@@ -18,7 +18,9 @@ import net.minecraftforge.network.NetworkHooks;
 public final class LevelPaymentMenu extends AbstractContainerMenu {
     public static final int COST = 10;
     public final Profession profession;
-    public final int current;
+    private final net.minecraft.world.inventory.DataSlot current = net.minecraft.world.inventory.DataSlot.standalone();
+
+    public int current() { return current.get(); }
     public final String resident;
     private final UUID stationId;
     private final UUID worker;
@@ -37,7 +39,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         this.stationId=stationId;
         this.worker=worker;
         this.profession=profession;
-        this.current=current;
+        this.current.set(current);
+        addDataSlot(this.current);
         this.epoch=epoch;
         this.resident=resident;
         funds=new SimpleContainer(current==0?5:1);
@@ -113,11 +116,11 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
                 ||Employment.epoch(post)!=epoch)return false;
         boolean atPost=p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64;
         var entity=level.getEntity(worker);
-        if(current==0)return atPost&&post.worker==null&&profession.sector==post.sector
+        if(current()==0)return atPost&&post.worker==null&&profession.sector==post.sector
                 &&(post.profession==null||post.profession==profession)&&EmploymentConfig.cost(post.sector)>=0
                 &&entity instanceof net.minecraft.world.entity.npc.Villager villager&&Employment.eligible(level,villager);
         return worker.equals(post.worker)&&profession==post.profession&&Employment.valid(level,worker)
-                &&(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&level(post,p)==current&&current<5;
+                &&(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&level(post,p)==current()&&current()<5;
     }
 
     static int level(EmploymentData.Station post,ServerPlayer player){
@@ -128,7 +131,12 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     @Override public boolean clickMenuButton(Player player,int action){
         if(!(player instanceof ServerPlayer p)||resolved||p.containerMenu!=this)return false;
         var post=station(p);
-        if(action==1){p.closeContainer();return true;}
+        if(action==1){
+            boolean returnToPost=current()>0&&valid(p,post);
+            p.closeContainer();
+            if(returnToPost)WorkBlock.open(p,post,p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64?null:worker);
+            return true;
+        }
         if(action!=0)return false;
         if(!valid(p,post)){p.closeContainer();return false;}
         int paid=completeSlots();
@@ -140,18 +148,24 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             p.closeContainer();
             return false;
         }
-        resolved=true;
-        if(current==0){
+        int previous=current();
+        if(previous==0){
             String result=Employment.hire(p,post,worker,profession,paid);
             if(!result.equals("ok")){p.closeContainer();return false;}
         }else{
             var data=WorkforceData.get(p.getLevel());
             var progress=data.progress(worker,profession.id());
-            data.setProgress(worker,profession.id(),current+1,progress.xp());
+            data.setProgress(worker,profession.id(),previous+1,progress.xp());
             if(profession==Profession.SOLDIER&&p.getLevel().getEntity(worker) instanceof net.minecraft.world.entity.LivingEntity living)
                 br.com.kraftcity.military.Military.stats(p.getLevel(),living);
         }
         for(int i=0;i<paid;i++)funds.setItem(i,ItemStack.EMPTY);
+        if(previous>0&&previous<4){
+            current.set(previous+1);
+            broadcastChanges();
+            return true;
+        }
+        resolved=true;
         p.closeContainer();
         WorkBlock.open(p,post,p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64?null:worker);
         return true;

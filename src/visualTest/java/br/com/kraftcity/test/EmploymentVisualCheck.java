@@ -133,8 +133,12 @@ public final class EmploymentVisualCheck {
             case 854->hired;
             case 861->PaymentVisualCheck.ready(mc,9);
             case 866,1053->PaymentVisualCheck.synchronizedFunds(mc,10,1);
-            case 868->PaymentVisualCheck.employed(mc);
+            case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==3;
             case 870->mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&m.snapshot.level()==3&&m.snapshot.xp()==57;
+            case 873->mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
+                &&gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                  .anyMatch(widget->widget.getMessage().getString().equals("Completa"));
+            case 874->PaymentVisualCheck.employed(mc);
             default->true;
         };
         if(!ready){check(++paymentDelay<240,"Employment payment synchronization timed out at step "+ticks);return;}
@@ -196,10 +200,22 @@ public final class EmploymentVisualCheck {
             System.out.println("EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED");
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),3,57);
         });
+        if(ticks==869)mc.gameMode.handleInventoryButtonClick(mc.player.containerMenu.containerId,1);
         if(ticks==870){check(hired&&mc.player.containerMenu instanceof WorkMenu m&&!m.hiring&&m.slots.get(0).getItem().getCount()==13,"Professional menu inventory did not sync");checkFarmerHeader(screen(mc),"Steve (Fazendeiro) - Lv. 3",50);
             checkCompactFarmer(mc,screen(mc),(WorkMenu)mc.player.containerMenu);
             check(button(screen(mc),"5×5").active&&button(screen(mc),"7×7").active&&button(screen(mc),"9×9").active&&!button(screen(mc),"13×13").active,"Farmer area level lock");
             capture(mc,"visual-farmer-inventory.png");}
+        if(ticks==871)click(screen(mc),"›");
+        if(ticks==872)click(screen(mc),"Aparência");
+        if(ticks==873){
+            var gallery=(br.com.residenciasaldeoes.client.AnchorScreen)mc.screen;
+            var menu=(br.com.residenciasaldeoes.menu.AnchorMenu)mc.player.containerMenu;
+            check(worker.equals(menu.workResident())&&menu.slots.isEmpty(),"Professional gallery opened for another resident or exposed output slots");
+            capture(mc,"visual-professional-appearance.png");
+            gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(widget->widget.getMessage().getString().equals("Cancelar")).findFirst().orElseThrow().onPress();
+            System.out.println("PROFESSIONAL_GALLERY_TARGET_PASSED");
+        }
         if(ticks==875)server.execute(()->{
             var player=server.getPlayerList().getPlayer(playerId);var resident=(Villager)player.getLevel().getEntity(worker);
             var level=player.getLevel();

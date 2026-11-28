@@ -39,11 +39,16 @@ final class MilitaryLoot {
         return movement;
     }
 
-    static boolean collect(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area,boolean approach){
-        if(java.util.stream.IntStream.range(0,SoldierMenu.STORAGE).allMatch(i->{
+    static boolean full(EmploymentData.Station station){
+        for(int i=0;i<SoldierMenu.STORAGE;i++){
             var stack=station.getItem(i);
-            return !stack.isEmpty()&&stack.getCount()>=stack.getMaxStackSize();
-        }))return false;
+            if(stack.isEmpty()||stack.getCount()<stack.getMaxStackSize())return false;
+        }
+        return true;
+    }
+
+    static boolean collect(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area,boolean approach){
+        if(full(station))return false;
         var mode=Military.mode(station);
         var center=Vec3.atCenterOf(station.pos);
         var survey=SURVEYS.get(soldier);
@@ -56,13 +61,13 @@ final class MilitaryLoot {
             SURVEYS.put(soldier,new Survey(level.getGameTime(),mode,items));
         }else items=survey.items();
         if(items.isEmpty())return false;
-        var protectedAreas=approach?protectedAreas(level,area):List.<AABB>of();
+        var homes=residentialAreas(level,area);
         int attempts=0;
         for(var item:items){
             var point=item.position();
             if(!item.isAlive()||!MilitaryDropOrigin.belongsTo(item,soldier)||item.hasPickUpDelay()||!area.contains(point)||capacity(station,item.getItem())==0
                 ||mode==Military.Mode.GUARD&&center.distanceToSqr(point)>625
-                ||blocked(protectedAreas,point))continue;
+                ||blocked(homes,point))continue;
             if(soldier.distanceToSqr(item)<=1.44&&soldier.hasLineOfSight(item)){
                 var stack=item.getItem();
                 int before=stack.getCount();
@@ -81,8 +86,8 @@ final class MilitaryLoot {
                 return true;
             }
             if(approach&&attempts++<16){
-                if(area.move(soldier,point,MilitaryArea.WALK,node->!blocked(protectedAreas,node))){
-                    protectRoute(soldier,protectedAreas);
+                if(area.move(soldier,point,MilitaryArea.WALK,node->!blocked(homes,node))){
+                    protectRoute(soldier,homes);
                     return true;
                 }
             }
@@ -94,7 +99,7 @@ final class MilitaryLoot {
         return areas.stream().anyMatch(box->box.contains(point));
     }
 
-    static List<AABB> protectedAreas(ServerLevel level,MilitaryArea area){
+    static List<AABB> residentialAreas(ServerLevel level,MilitaryArea area){
         var result=new ArrayList<AABB>();
         for(var home:ResidenceData.get(level).homes()){
             if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos))continue;
@@ -102,6 +107,11 @@ final class MilitaryLoot {
             var box=new AABB(home.pos.offset(-radius,1,-radius),home.pos.offset(radius+1,home.size+1,radius+1));
             if(area.intersects(box))result.add(box);
         }
+        return result;
+    }
+
+    static List<AABB> protectedAreas(ServerLevel level,MilitaryArea area){
+        var result=residentialAreas(level,area);
         for(var post:EmploymentData.get(level).stations()){
             if(!post.active||!post.dimension.equals(level.dimension())||post.sector==Profession.Sector.MILITARY||post.profession==Profession.COLLECTOR
                 ||!level.hasChunkAt(post.pos))continue;
@@ -117,7 +127,7 @@ final class MilitaryLoot {
         return result;
     }
 
-    private static int capacity(EmploymentData.Station station,ItemStack stack){
+    static int capacity(EmploymentData.Station station,ItemStack stack){
         for(int i=0;i<SoldierMenu.STORAGE;i++){
             int space=space(station.getItem(i),stack);
             if(space>0)return space;

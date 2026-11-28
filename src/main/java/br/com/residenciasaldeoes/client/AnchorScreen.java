@@ -57,7 +57,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private final List<Button> personalizationButtons=new ArrayList<>(),skinButtons=new ArrayList<>();
     private final List<SkinChoice> skinChoices=new ArrayList<>();
     private Button skinConfirm,skinCancel;
-    private Button skinPreviewCenter;
+    private Button skinPreviewCenter, skinModeButton;
+    private SkinApplicationMode pendingSkinMode=SkinApplicationMode.COMPLETE;
     private final List<Button> modelButtons=new ArrayList<>();
     private Button modelConfirm,modelCancel;
     private ResidentModelType pendingModel=ResidentModelType.VILLAGER;
@@ -97,6 +98,12 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         residents=List.copyOf(entries);scroll=Math.min(scroll,Math.max(0,residents.size()-VISIBLE_ROWS));previewOn=preview;
         if(previewButton!=null)previewButton.setMessage(previewLabel());
         if(selected!=null&&residents.stream().noneMatch(v->v.id().equals(selected))){selected=null;if(renameButton!=null)renameButton.active=false;if(renameOpen)closeRename(false);if(personalizationOpen)closeCustomization();if(skinOpen)closeSkinDialog();if(modelOpen)closeModelDialog();}
+        if(menu.workResident()!=null&&!skinOpen&&!modelOpen&&selected==null&&minecraft!=null
+                &&entries.stream().anyMatch(entry->entry.id().equals(menu.workResident()))){
+            selected=menu.workResident();
+            personalizationOpen=true;
+            openSkinDialog();
+        }
         if(renameButton!=null)renameButton.active=selected!=null&&!renameOpen;
         if(unlinkResidentButton!=null)unlinkResidentButton.active=selected!=null&&!renameOpen;
     }
@@ -105,6 +112,13 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
 
     @Override protected void init(){
         super.init();titleLabelX=(imageWidth-font.width(title))/2;titleLabelY=7;inventoryLabelY=1000;
+        if(menu.workResident()!=null){
+            boolean reopen=skinOpen||modelOpen;
+            if(reopen){skinOpen=false;modelOpen=false;selected=null;}
+            if(!residents.isEmpty())applySnapshot(residents,false);
+            ModNetwork.requestResidents(menu.getPos());
+            return;
+        }
         if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().location(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
         int sizeRowLeft=(imageWidth-(5*43+4*3))/2;
         for(int i=0;i<5;i++){final int size=ResidenceData.DIMENSIONS[i];addStyledButton(leftPos+sizeRowLeft+i*46,topPos+33,43,17,Component.literal(size+"x"+size),b->ModNetwork.action(menu.getPos(),0,size),0xFF0D4B25,0xFF70C982);}
@@ -115,7 +129,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         unlinkAllButton=addStyledButton(leftPos+actionRowLeft+118,topPos+UNLINK_BUTTON_Y,112,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());},0xFF0D4B25,0xFF70C982);
         previewButton=addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+actionRowLeft,
                 topPos+PREVIEW_BUTTON_Y,230,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
-                    ModNetwork.setPreview(menu.getPos(),previewOn);},()->previewOn));
+                    ModNetwork.setPreview(menu.getPos(),previewOn);},()->previewOn,br.com.kraftcity.employment.client.LimitsButton.Palette.RESIDENTIAL));
         // Pull an authoritative snapshot when a screen opens; the client cache is
         // only a fast initial display and may belong to an earlier menu session.
         ModNetwork.requestResidents(menu.getPos());
@@ -126,7 +140,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private Component unlinkAllLabel(){return Component.literal(confirmAll?"Confirmar Todos?":"Desvincular Todos");}
 
     private void openCustomization(){
-        if(selected==null||personalizationOpen||renameOpen||skinOpen)return;
+        if(menu.workResident()!=null||selected==null||personalizationOpen||renameOpen||skinOpen)return;
         personalizationOpen=true;dialogLeft=leftPos+(imageWidth-180)/2;dialogTop=topPos+(imageHeight-112)/2;
         registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;
         Component[] labels={Component.translatable("gui.residenciasaldeoes.rename"),Component.translatable("gui.residenciasaldeoes.change_skin"),Component.translatable("gui.residenciasaldeoes.back")};
@@ -156,6 +170,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         closeCustomization();skinOpen=true;draggingSkinPreview=false;draggingOpacitySlider=false;skinScroll=0;skinChoices.clear();skinChoices.add(new SkinChoice("",Component.translatable("gui.residenciasaldeoes.original_skin").getString(),null));
         ModNetwork.ResidentEntry selectedResident=residents.stream().filter(r->r.id().equals(selected)).findFirst().orElse(null);
         String current=selectedResident==null?"":selectedResident.skinKey();
+        pendingSkinMode=selectedResident==null?SkinApplicationMode.COMPLETE:selectedResident.skinMode();
         pendingSkin=current;pendingOpacity=selectedResident==null?100:selectedResident.opacity();
         pendingModel=selectedResident==null?ResidentModelType.VILLAGER:selectedResident.modelType();
         resetSkinPreviewView();
@@ -168,12 +183,19 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         updateSkinPreview();
         setMainButtonsActive(false);
         rebuildSkinButtons();
+        skinModeButton=addStyledButton(skinDialogLeft+153,skinDialogTop+5,60,14,skinModeLabel(),button->{
+            pendingSkinMode=pendingSkinMode==SkinApplicationMode.COMPLETE?SkinApplicationMode.PARTIAL:SkinApplicationMode.COMPLETE;
+            button.setMessage(skinModeLabel());
+            updateSkinPreview();
+        },0xFF0D4B25,0xFF70C982);
         skinOpacitySlider=new OpacitySlider(skinDialogLeft+25,skinDialogTop+134);
         if(skinPreviewVillager!=null)ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);
         skinConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmSkin(),0xFF0D4B25,0xFF70C982);
         skinCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeSkinDialog(),0xFF0D4B25,0xFF70C982);
         skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView(),0xFF0D4B25,0xFF70C982);
     }
+    private Component skinModeLabel(){return Component.literal(pendingSkinMode==SkinApplicationMode.COMPLETE?"Completa":"Parcial");}
+    private void removeSkinModeButton(){if(skinModeButton!=null)removeWidget(skinModeButton);skinModeButton=null;}
     private void resetSkinPreviewView(){skinPreviewYaw=SKIN_PREVIEW_DEFAULT_YAW;skinPreviewPitch=0.0F;}
     private void rebuildSkinButtons(){
         for(Button b:skinButtons)removeWidget(b);skinButtons.clear();
@@ -190,20 +212,19 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);
         if(pendingSkin.isEmpty()){VillagerSkinTextures.clear(skinPreviewVillager.getUUID());return;}
         SkinChoice option=skinChoices.stream().filter(o->o.id().equals(pendingSkin)).findFirst().orElse(null);
-        try{byte[] png=option!=null&&option.file()!=null?SkinFiles.read(option.file()):VillagerSkinTextures.getPng(selected);if(png!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,png,SkinApplicationMode.COMPLETE);}catch(IOException ignored){}
+        try{byte[] png=option!=null&&option.file()!=null?SkinFiles.read(option.file()):VillagerSkinTextures.getPng(selected);if(png!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,png,pendingSkinMode);}catch(IOException ignored){}
     }
     private void confirmSkin(){
         if(!skinOpen||selected==null)return;
         ModNetwork.ResidentEntry selectedResident=residents.stream().filter(r->r.id().equals(selected)).findFirst().orElse(null);
         String current=selectedResident==null?"":selectedResident.skinKey();
-        SkinApplicationMode currentMode=selectedResident==null?SkinApplicationMode.COMPLETE:selectedResident.skinMode();
-        if(pendingSkin.isEmpty()&&!current.isEmpty())ModNetwork.assignSkin(menu.getPos(),selected,"",new byte[0],SkinApplicationMode.COMPLETE);
+        if(pendingSkin.isEmpty())ModNetwork.assignSkin(menu.getPos(),selected,"",new byte[0],SkinApplicationMode.COMPLETE);
         else if(!pendingSkin.isEmpty()&&!pendingSkin.equals(current)){
             SkinChoice choice=skinChoices.stream().filter(o->o.id().equals(pendingSkin)).findFirst().orElse(null);
             if(choice==null||choice.file()==null)return;
-            try{ModNetwork.assignSkin(menu.getPos(),selected,choice.id(),SkinFiles.read(choice.file()),SkinApplicationMode.COMPLETE);}catch(IOException ignored){return;}
-        }else if(!pendingSkin.isEmpty()&&currentMode!=SkinApplicationMode.COMPLETE){
-            ModNetwork.assignSkin(menu.getPos(),selected,pendingSkin,new byte[0],SkinApplicationMode.COMPLETE);
+            try{ModNetwork.assignSkin(menu.getPos(),selected,choice.id(),SkinFiles.read(choice.file()),pendingSkinMode);}catch(IOException ignored){return;}
+        }else if(!pendingSkin.isEmpty()){
+            ModNetwork.assignSkin(menu.getPos(),selected,pendingSkin,new byte[0],pendingSkinMode);
         }
         if(selectedResident==null||selectedResident.opacity()!=pendingOpacity){
             // Keep this client's renderer current while the authoritative save/sync packet is in flight.
@@ -214,6 +235,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
     /** The model picker is the second step after skin and opacity have been saved. */
     private void transitionToModelDialog(){
+        removeSkinModeButton();
         for(Button b:skinButtons)removeWidget(b);skinButtons.clear();
         if(skinConfirm!=null)removeWidget(skinConfirm);if(skinCancel!=null)removeWidget(skinCancel);if(skinPreviewCenter!=null)removeWidget(skinPreviewCenter);
         skinConfirm=null;skinCancel=null;skinPreviewCenter=null;skinOpacitySlider=null;skinOpen=false;draggingOpacitySlider=false;draggingSkinPreview=false;
@@ -244,6 +266,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         closeModelDialog();
     }
     private void closeModelDialog(){
+        if(menu.workResident()!=null&&minecraft.gameMode!=null)
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,0);
         if(!modelOpen)return;
         for(Button b:modelButtons)removeWidget(b);modelButtons.clear();
         if(modelConfirm!=null)removeWidget(modelConfirm);if(modelCancel!=null)removeWidget(modelCancel);if(skinPreviewCenter!=null)removeWidget(skinPreviewCenter);
@@ -252,13 +276,16 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         skinPreviewVillager=null;setMainButtonsActive(true);openCustomization();
     }
     private void closeSkinDialog(){
+        if(menu.workResident()!=null&&minecraft.gameMode!=null)
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId,0);
         if(!skinOpen)return;
+        removeSkinModeButton();
         for(Button b:skinButtons)removeWidget(b);skinButtons.clear();
         if(skinConfirm!=null)removeWidget(skinConfirm);if(skinCancel!=null)removeWidget(skinCancel);if(skinPreviewCenter!=null)removeWidget(skinPreviewCenter);skinConfirm=null;skinCancel=null;skinPreviewCenter=null;skinOpacitySlider=null;
-        skinOpen=false;draggingSkinPreview=false;draggingOpacitySlider=false;if(skinPreviewVillager!=null){VillagerSkinTextures.clear(skinPreviewVillager.getUUID());ResidentOpacity.clear(skinPreviewVillager.getUUID());}skinPreviewVillager=null;setMainButtonsActive(true);openCustomization();
+        skinOpen=false;draggingSkinPreview=false;draggingOpacitySlider=false;if(skinPreviewVillager!=null){VillagerSkinTextures.clear(skinPreviewVillager.getUUID());ResidentOpacity.clear(skinPreviewVillager.getUUID());ResidentAppearanceModels.clear(skinPreviewVillager.getUUID());}skinPreviewVillager=null;setMainButtonsActive(true);openCustomization();
     }
     public static void skinReceived(UUID resident){Minecraft mc=Minecraft.getInstance();if(mc.screen instanceof AnchorScreen screen)screen.refreshPreviewSkin(resident);}
-    private void refreshPreviewSkin(UUID resident){if(!skinOpen||skinPreviewVillager==null||!resident.equals(selected)||!Objects.equals(pendingSkin,residents.stream().filter(r->r.id().equals(resident)).map(ModNetwork.ResidentEntry::skinKey).findFirst().orElse("")))return;byte[] bytes=VillagerSkinTextures.getPng(resident);if(bytes!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,bytes,SkinApplicationMode.COMPLETE);}
+    private void refreshPreviewSkin(UUID resident){if(!skinOpen||skinPreviewVillager==null||!resident.equals(selected)||!Objects.equals(pendingSkin,residents.stream().filter(r->r.id().equals(resident)).map(ModNetwork.ResidentEntry::skinKey).findFirst().orElse("")))return;byte[] bytes=VillagerSkinTextures.getPng(resident);if(bytes!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,bytes,pendingSkinMode);}
 
     private void openRename(){
         if(selected==null||renameOpen)return;
@@ -384,9 +411,10 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void renderSkinDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         fill(p,skinDialogLeft,skinDialogTop,skinDialogLeft+220,skinDialogTop+190,0xFF30251C);fill(p,skinDialogLeft+2,skinDialogTop+2,skinDialogLeft+218,skinDialogTop+188,0xFF644A30);
-        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");font.draw(p,heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
+        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");font.draw(p,heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
         fill(p,skinDialogLeft+7,skinDialogTop+22,skinDialogLeft+213,skinDialogTop+111,0xFF393125);
         for(Button b:skinButtons)b.render(p,x,y,q);
+        if(skinModeButton!=null)skinModeButton.render(p,x,y,q);
         if(skinChoices.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
         if(skinChoices.size()>5)renderSkinScrollbar(p);
         if(skinPreviewVillager!=null)renderSkinPreview(p);
@@ -496,6 +524,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         // Route only to skin-dialog widgets. The main-screen unlink buttons are
         // underneath this modal and share its footer coordinates.
         List<Button> overlay=new ArrayList<>(skinButtons);
+        if(skinModeButton!=null)overlay.add(skinModeButton);
         if(skinPreviewCenter!=null)overlay.add(skinPreviewCenter);
         if(skinConfirm!=null)overlay.add(skinConfirm);
         if(skinCancel!=null)overlay.add(skinCancel);

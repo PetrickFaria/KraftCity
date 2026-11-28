@@ -303,7 +303,7 @@ public final class FarmerLogistics {
         UNREACHABLE_ITEMS.remove(worker);
         rescan(worker);
     }
-    static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v){
+    public static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v){
         return collect(l,s,v,false);
     }
     private static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v,boolean closing){
@@ -472,7 +472,7 @@ public final class FarmerLogistics {
             boolean inside=area.expandTowards(0,-1,0).contains(point);
             double distance=point.distanceToSqr(Vec3.atCenterOf(s.pos));
             for(var other:farms){
-                if(!pickupArea(other.area).contains(point)||!ProfessionalLoot.matches(other.station.profession,e.getItem()))continue;
+                if(!pickupArea(other.area).contains(point)||!ProfessionalLoot.matches(l,other.station,e.getItem()))continue;
                 boolean otherInside=other.area.expandTowards(0,-1,0).contains(point);
                 double otherDistance=point.distanceToSqr(Vec3.atCenterOf(other.station.pos));
                 if(otherInside&&!inside||otherInside==inside&&(otherDistance<distance

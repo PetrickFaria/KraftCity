@@ -43,11 +43,10 @@ public final class MilitaryDropOrigin {
     }
 
     static boolean belongsTo(ItemEntity item, Villager soldier) {
-        if (item.getOwner() != null || item.getPersistentData().getBoolean(PERSONAL)) return false;
-        UUID owner = worker(item);
-        return item.getPersistentData().getBoolean(HOSTILE)
-                || (owner != null ? owner.equals(soldier.getUUID())
-                : !item.getPersistentData().getBoolean(PASSIVE) && !item.getItem().isDamageableItem() && !item.getItem().hasTag() && item.getItem().is(COMMON));
+        if (item.getOwner() != null) return false;
+        return item.getItem().is(COMMON) || item.getPersistentData().getBoolean(HOSTILE)
+                || soldier.getUUID().equals(worker(item))
+                || br.com.kraftcity.employment.WorkerPickup.allows(soldier, item.getItem());
     }
 
     public static boolean same(ItemEntity a, ItemEntity b) {
@@ -58,12 +57,24 @@ public final class MilitaryDropOrigin {
     }
 
     public static boolean reserved(ServerLevel level, ItemEntity item) {
-        UUID worker = worker(item);
-        if (worker == null || item.getOwner() != null || item.getPersistentData().getBoolean(PERSONAL)) return false;
-        var station = EmploymentData.get(level).assigned(worker);
-        return Military.military(station) && station.active && station.dimension.equals(level.dimension())
-                && level.hasChunkAt(station.pos) && level.getBlockEntity(station.pos) instanceof WorkBlockEntity post
-                && station.id.equals(post.identity()) && within(station, item.position());
+        if (item.getOwner() != null) return false;
+        for(var station : EmploymentData.get(level).stations()){
+            if(!Military.military(station)||!station.active||station.worker==null
+                    ||!station.dimension.equals(level.dimension())||!within(station,item.position())
+                    ||!Military.onDuty(level,station)||!level.hasChunkAt(station.pos)
+                    ||!(level.getBlockEntity(station.pos) instanceof WorkBlockEntity post)
+                    ||!station.id.equals(post.identity())
+                    ||!(level.getEntity(station.worker) instanceof Villager soldier)||!soldier.isAlive()
+                    ||soldier.isSleeping()||soldier.isNoAi()
+                    ||!belongsTo(item,soldier)||MilitaryLoot.capacity(station,item.getItem())==0
+                    ||MilitaryLoot.blocked(MilitaryLoot.residentialAreas(level,new MilitaryArea(station)),item.position())
+                    ||soldier.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced"))continue;
+            if(Military.mode(station)!=Military.Mode.FOLLOW
+                    ||(Military.linkedPlayer(level,station)!=null
+                    && soldier.distanceToSqr(Military.linkedPlayer(level,station))<=49
+                    && soldier.distanceToSqr(item)<=1.44))return true;
+        }
+        return false;
     }
 
     private static boolean within(EmploymentData.Station station, Vec3 position) {

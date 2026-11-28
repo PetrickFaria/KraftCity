@@ -24,7 +24,7 @@ final class PaymentVisualCheck {
     static void fund(Minecraft mc,int inventorySlot){
         if(!(mc.player.containerMenu instanceof LevelPaymentMenu menu))
             throw new IllegalStateException("Payment screen was not opened");
-        int index=menu.current==0?5:1;
+        int index=menu.current()==0?5:1;
         for(;index<menu.slots.size();index++){
             var slot=menu.getSlot(index);
             if(slot.getContainerSlot()==inventorySlot&&slot.getItem().is(Items.EMERALD)){

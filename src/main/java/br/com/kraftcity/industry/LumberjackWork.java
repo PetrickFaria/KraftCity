@@ -173,6 +173,21 @@ public final class LumberjackWork {
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
             return false;
         }
+        if(!job.isEmpty()&&job.getBoolean("started")){
+            // A destroyed pending log cannot invalidate the saved rest of a partly felled tree.
+            // Leave any replaced or player-placed block for the normal safety checks below.
+            var logs=job.getList("logs",Tag.TAG_COMPOUND);
+            boolean changed=false;
+            for(int index=logs.size()-1;index>=0;index--){
+                var pos=BlockPos.of(logs.getCompound(index).getLong("pos"));
+                if(level.isEmptyBlock(pos)){logs.remove(index);changed=true;}
+            }
+            if(changed)station.setChanged();
+            if(logs.isEmpty()){
+                finishTree(level,station,worker,session,job);
+                job=new CompoundTag();
+            }
+        }
         if (!job.isEmpty() && level.getGameTime()%20==0 && !validJob(level, area, job)) {
             clear(station, worker, session);
             job = new CompoundTag();
@@ -434,12 +449,16 @@ public final class LumberjackWork {
         logs.remove(0);
         session.resetCut(worker);
         if (logs.isEmpty()) {
-            LumberjackCanopy.finish(level, station, worker, job.getLongArray("canopy"));
-            station.industry.putLong("lumberjack_next_tree", level.getGameTime() + 100);
-            clear(station,worker,session);
+            finishTree(level,station,worker,session,job);
         }
         station.setChanged();
         return true;
+    }
+
+    private static void finishTree(ServerLevel level,EmploymentData.Station station,Villager worker,Session session,CompoundTag job){
+        LumberjackCanopy.finish(level,station,worker,job.getLongArray("canopy"));
+        station.industry.putLong("lumberjack_next_tree",level.getGameTime()+100);
+        clear(station,worker,session);
     }
 
     private static void crack(ServerLevel level,Villager worker,Session session,int stage){
@@ -533,7 +552,7 @@ public final class LumberjackWork {
                 new BlockPos(target.getX()+radius,base.getY()+1,target.getZ()+radius))) {
             int dx = cell.getX() - target.getX(), dz = cell.getZ() - target.getZ();
             var feet = Vec3.atBottomCenterOf(cell);
-            if ((dx != 0 || dz != 0) && withinReach(feet.x, feet.z, target, choppingTree) && walkable(level, cell, area)) {
+            if ((dx != 0 || dz != 0 || choppingTree && target.getY()>=cell.getY()+2) && withinReach(feet.x, feet.z, target, choppingTree) && walkable(level, cell, area)) {
                 var eyes = feet.add(0, worker.getEyeHeight(), 0);
                 if (clearStroke(level, worker, eyes, target, choppingTree)
                         && plantingFootprint.stream().allMatch(plot -> plot.equals(target) || withinReach(feet.x, feet.z, plot, false)

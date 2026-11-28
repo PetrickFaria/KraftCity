@@ -216,7 +216,11 @@ public final class MilitaryGameTests {
         check(f.s.getItem(0).getCount()==8,"Soldier unloaded during a threat");
         threat.discard();
         Military.tick(f.l,f.s,f.v);
-        check(f.s.getItem(0).getCount()==6&&chest.getItem(0).getCount()==64&&f.s.equipment.getItem(0)==sword,"Partial unload lost stock or equipment");
+        check(f.s.getItem(0).getCount()==8,"A partial daytime inventory triggered unloading");
+        for(int slot=0;slot<SoldierMenu.STORAGE;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        f.v.setPos(Vec3.atBottomCenterOf(chestPos.north()));
+        Military.tick(f.l,f.s,f.v);
+        check(f.s.getItem(0).getCount()==62&&chest.getItem(0).getCount()==64&&f.s.equipment.getItem(0)==sword,"Partial unload lost stock or equipment");
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
         check(chestPos.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,restored)),"Soldier chest link lost");
         for(int height:new int[]{-5,5,6})
@@ -343,7 +347,33 @@ public final class MilitaryGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(barrel.north()));
         Military.tick(f.l,f.s,f.v);
         var destination=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(barrel);
-        check(destination.countItem(Items.COBBLESTONE)==5&&f.s.getItem(0).isEmpty(),"Auto-discard did not use the ordinary barrel");
+        check(destination.isEmpty()&&f.s.getItem(0).getCount()==5,"A soldier used an unbound barrel.");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="military_nightly_discard",timeoutTicks=180)
+    public static void partial_military_stock_is_delivered_to_bound_chest_at_rest(GameTestHelper h){
+        var f=fixture(h,20);
+        clearTestHostiles(f);
+        var chestPos=f.p.east(2);
+        f.l.setBlock(chestPos,Blocks.BARREL.defaultBlockState(),3);
+        var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chestPos);
+        UUID binding=UUID.randomUUID();
+        chest.getPersistentData().putUUID("KraftCityDiscardIdentity",binding);
+        f.s.industry.putUUID("discard_binding_id",binding);
+        f.s.industry.putLong("discard_binding_pos",chestPos.asLong());
+        f.s.setItem(0,new ItemStack(Items.BONE,3));
+        f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+        f.v.setPos(Vec3.atBottomCenterOf(chestPos.north()));
+        Military.tick(f.l,f.s,f.v);
+        check(chest.isEmpty()&&f.s.countItem(Items.BONE)==3,"A soldier delivered partial stock during the day");
+        f.v.setNoAi(false);
+        f.l.setDayTime(13000);
+        check(Military.discardBeforeRest(f.l,f.v)&&chest.countItem(Items.BONE)==3
+            &&f.s.countItem(Items.BONE)==0&&f.s.equipment.getItem(0).is(Items.IRON_SWORD),
+            "Night delivery failed or consumed equipped items");
+        f.v.setNoAi(true);
+        f.l.setDayTime(6000);
         h.succeed();
     }
 
@@ -641,7 +671,7 @@ public final class MilitaryGameTests {
           .thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=1800,batch="military_city_workflow")
-    public static void guard_and_patrol_share_a_city_without_collecting_protected_items(GameTestHelper h){
+    public static void guard_and_patrol_share_a_city_with_workplace_loot_priority(GameTestHelper h){
         var f=fixture(h,20);
         clearTestHostiles(f);
         var neighbors=f.l.getEntitiesOfClass(Villager.class,f.v.getBoundingBox().inflate(100),
@@ -715,15 +745,16 @@ public final class MilitaryGameTests {
         rear.discard();
         creeper.discard();
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(!guardLoot.isAlive()&&guardBarrel.countItem(Items.COBBLESTONE)==4
-            &&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0025,"City guard did not collect, unload and return: "+f.v.position()))
+        h.startSequence().thenWaitUntil(()->check(!guardLoot.isAlive()&&guardBarrel.isEmpty()&&f.s.countItem(Items.COBBLESTONE)==4
+            &&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0025,"City guard did not collect, retain stock and return: "+f.v.position()))
             .thenExecute(()->patrol.setNoAi(false))
-            .thenWaitUntil(()->check(!patrolLoot.isAlive()&&patrolBarrel.countItem(Items.IRON_NUGGET)==5,
-                "City patrol did not collect at 29 blocks and unload: "+patrol.position()+" path="+patrol.getNavigation().getTargetPos()))
+            .thenWaitUntil(()->check(!patrolLoot.isAlive()&&patrolBarrel.isEmpty()&&patrolStation.countItem(Items.IRON_NUGGET)==5,
+                "City patrol did not collect at 29 blocks and retain stock: "+patrol.position()+" path="+patrol.getNavigation().getTargetPos()))
+            .thenWaitUntil(()->check(!protectedFarm.isAlive(),"Military pickup did not reach the overlapping farm"))
             .thenWaitUntil(()->check(patrol.getNavigation().getTargetPos()!=null
                 &&patrol.getNavigation().getTargetPos().distSqr(patrolChest)>4,"City patrol did not resume"))
             .thenExecute(()->{
-                check(protectedHouse.isAlive()&&protectedFarm.isAlive(),"Protected civic loot changed: residence="+protectedHouse.isAlive()
+                check(protectedHouse.isAlive()&&!protectedFarm.isAlive(),"Civic loot rule: residence="+protectedHouse.isAlive()
                     +" farm="+protectedFarm.isAlive()+" farm stock="+farm.getItem(0));
                 check(br.com.kraftcity.logistics.DiscardChests.automaticMilitaryDestinations(f.l,patrolStation).equals(List.of(patrolChest)),
                     "The unbound Ender chest became a candidate");
@@ -777,7 +808,7 @@ public final class MilitaryGameTests {
     }
 
     @GameTest(template="empty",batch="military_public_drops")
-    public static void soldier_collects_common_untagged_loot_but_skips_player_tosses(GameTestHelper h) {
+    public static void soldier_collects_common_loot_and_player_tosses(GameTestHelper h) {
         var f=fixture(h);
         clearTestHostiles(f);
         var where=f.v.blockPosition();
@@ -789,7 +820,7 @@ public final class MilitaryGameTests {
         Military.tick(f.l,f.s,f.v);
         Military.tick(f.l,f.s,f.v);
         check(!common.isAlive()&&f.s.countItem(Items.ROTTEN_FLESH)==3,"ordinary military loot stayed on the ground");
-        check(personal.isAlive()&&equipment.isAlive(),"soldier took a personal item");
+        check(!personal.isAlive()&&f.s.countItem(Items.BONE)==2&&equipment.isAlive(),"player-tossed bones were skipped or an unclassified sword was taken");
         h.succeed();
     }
 

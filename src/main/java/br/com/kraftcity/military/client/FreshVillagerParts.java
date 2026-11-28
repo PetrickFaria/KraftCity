@@ -33,7 +33,7 @@ final class FreshVillagerParts {
                                boolean named,List<ModelPart> chain){
         if(!part.visible)return null;
         chain.add(part);
-        named|=key.contains(id);
+        named|=key.equals(id)||key.endsWith(":"+id);
         var properties=(SoldierModelPartAccessor)(Object)part;
         if(named&&!part.skipDraw){
             for(var cube:properties.kraftcity$cubes())

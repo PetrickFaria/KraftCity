@@ -11,7 +11,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"17","17"::equals,"17"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"18","18"::equals,"18"::equals);
     public record Candidate(UUID id,String name,int cost){}
     public record Hire(int menu,UUID station,UUID worker,int profession){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
@@ -71,7 +71,24 @@ public final class WorkNetwork {
             ctx.get().setPacketHandled(true);
         }
     }
+    public record Appearance(int menu,UUID station){
+        void encode(FriendlyByteBuf data){data.writeVarInt(menu);data.writeUUID(station);}
+        static Appearance decode(FriendlyByteBuf data){return new Appearance(data.readVarInt(),data.readUUID());}
+        void handle(Supplier<NetworkEvent.Context> ctx){
+            var player=ctx.get().getSender();
+            if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
+                var current=player.containerMenu;
+                EmploymentData.Station post=null;
+                if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
+                if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
+                if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
+                if(post!=null)br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post);
+            }
+            ctx.get().setPacketHandled(true);
+        }
+    }
     public static void register(){
+        CHANNEL.messageBuilder(Appearance.class,7,NetworkDirection.PLAY_TO_SERVER).encoder(Appearance::encode).decoder(Appearance::decode).consumerMainThread(Appearance::handle).add();
         CHANNEL.messageBuilder(Upgrade.class,6,NetworkDirection.PLAY_TO_SERVER).encoder(Upgrade::encode).decoder(Upgrade::decode).consumerMainThread(Upgrade::handle).add();
         CHANNEL.messageBuilder(Activity.class,5,NetworkDirection.PLAY_TO_CLIENT).encoder(Activity::encode).decoder(Activity::decode).consumerMainThread(Activity::handle).add();
         CHANNEL.messageBuilder(Dismiss.class,4,NetworkDirection.PLAY_TO_SERVER).encoder(Dismiss::encode).decoder(Dismiss::decode).consumerMainThread(Dismiss::handle).add();

@@ -1139,11 +1139,16 @@ public class VillagerResidenceEvents {
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level instanceof ServerLevel level))return;
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);
+        if(villager.tickCount%20==0&&ResidenceData.get(level).owner(villager.getUUID())!=null)
+            br.com.kraftcity.industry.LumberjackAppearance.update(level,
+                br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         boolean workerRest=ownsWorkerRest(villager);
         if(br.com.kraftcity.employment.Employment.fleeing(villager)
             ||br.com.kraftcity.military.Military.isSoldier(villager)&&!workerRest)return;
         if(villager.tickCount%20==0&&villager.getPersistentData().hasUUID("residenciasaldeoes_resident_identity"))
             ResidenceData.get(level).updateResidentAge(villager);
+        if(workerRest&&br.com.kraftcity.military.Military.isSoldier(villager)
+                &&br.com.kraftcity.military.Military.discardBeforeRest(level,villager))return;
         var farmerNight=br.com.kraftcity.industry.FarmerLogistics.nightFarmer(level,villager);
         if(farmerNight&&villager.getPersistentData().contains(EMERALD_TRANSFER)){
             finishEmeraldTransfer(level,villager,villager.getPersistentData().getCompound(EMERALD_TRANSFER),true);

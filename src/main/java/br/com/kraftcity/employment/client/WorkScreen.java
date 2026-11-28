@@ -49,7 +49,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                         Component.literal(menu.settingsPage?"‹":"›"),b->{menu.settingsPage=!menu.settingsPage;buttons();}))
                         .active=menu.getCarried().isEmpty();
                 if(menu.settingsPage){
-                    if(menu.snapshot!=null&&menu.snapshot.employed())addUpgrade(12,48,menu.snapshot.level());
+                    if(menu.snapshot!=null&&menu.snapshot.employed()){
+                        addUpgrade(12,48,menu.snapshot.level());
+                        addAppearance(12,72,118);
+                    }
                     return;
                 }
                 for(int i=0;i<5;i++){
@@ -132,6 +135,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }));
         if(state.employed()){
             addUpgrade(77,52,state.level());
+            addAppearance(235,52,62);
             addRenderableWidget(new Button(leftPos+77,topPos+132,152,18,Component.translatable("gui.kraftcity.dismiss"),
                 b->minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
                     minecraft.setScreen(this);
@@ -147,8 +151,12 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 (button,pose,mouseX,mouseY)->renderTooltip(pose,Component.literal("Receber esmeraldas do pagamento anterior"),mouseX,mouseY)));
         }
     }
+    private void addAppearance(int x,int y,int width){
+        addRenderableWidget(new Button(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
+            button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));
+    }
     private void addUpgrade(int x,int y,int level){
-        var button=addRenderableWidget(new Button(leftPos+x,topPos+y,118,18,
+        var button=addRenderableWidget(new Button(leftPos+x,topPos+y,menu.fieldLayout?152:118,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
         button.active=level<5;

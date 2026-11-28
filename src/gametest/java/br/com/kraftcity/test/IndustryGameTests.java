@@ -3269,6 +3269,45 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=1500,batch="spruce_resume_two_by_two")
+    public static void lumberjack_finishes_two_by_two_spruce_after_an_external_cut_and_broken_axe(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,28,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var root=f.p.east(2).above();
+        var logs=new ArrayList<BlockPos>();
+        for(int x=0;x<2;x++)for(int z=0;z<2;z++){
+            var base=root.offset(x,0,z);
+            f.l.setBlockAndUpdate(base.below(),Blocks.DIRT.defaultBlockState());
+            for(int y=0;y<5;y++){
+                var log=base.above(y);
+                f.l.setBlockAndUpdate(log,Blocks.SPRUCE_LOG.defaultBlockState());
+                logs.add(log);
+            }
+        }
+        for(var leaf:BlockPos.betweenClosed(root.offset(-1,3,-1),root.offset(2,5,2)))
+            if(f.l.isEmptyBlock(leaf))f.l.setBlockAndUpdate(leaf,Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE,1));
+        var outside=root.west(2).above(4);
+        f.l.setBlockAndUpdate(outside,Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true));
+        var axe=new ItemStack(Items.NETHERITE_AXE);
+        axe.setDamageValue(axe.getMaxDamage()-1);
+        f.s.setItem(EmploymentData.TOOL,axe);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.north().above()));
+        f.v.setNoAi(false);
+        var removed=root.east().south().above(4);
+        h.startSequence().thenWaitUntil(()->check(f.s.getItem(EmploymentData.TOOL).isEmpty()
+            &&logs.stream().filter(f.l::isEmptyBlock).count()==1,"waiting for the first physical cut and tool break"))
+            .thenExecute(()->{
+                check(f.s.industry.contains("lumberjack_tree"),"Broken axe invalidated the spruce task");
+                f.l.destroyBlock(removed,false);
+                f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+            }).thenWaitUntil(()->check(logs.stream().allMatch(f.l::isEmptyBlock),"waiting for all spruce columns"))
+            .thenExecute(()->{
+                check(f.s.industry.getLong("lumberjack_cut_count")==19,"The tree was abandoned or the external cut was counted");
+                check(f.l.getBlockState(outside).is(Blocks.SPRUCE_LEAVES),"Player foliage was removed");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=420,batch="lumberjack_plant_buffer")
     public static void lumberjack_keeps_seed_until_edge_and_residence_margins_allow_planting(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});
@@ -3537,4 +3576,48 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+
+    @GameTest(template="empty",batch="lumberjack_level_appearance",timeoutTicks=80)
+    public static void lumberjack_appearance_has_five_levels_and_preserves_manual_original(GameTestHelper h) throws Exception {
+        var f=fixture(h,Profession.LUMBERJACK);
+        var data=ResidenceData.get(f.l);
+        var id=f.v.getUUID();
+        data.setResidentModel(id,br.com.residenciasaldeoes.data.ResidentModelType.STEVE);
+        data.setResidentOpacity(id,37);
+        var gallery=java.nio.file.Files.createTempDirectory("kraftcity-auto-skins-");
+        var update=br.com.kraftcity.industry.LumberjackAppearance.class.getDeclaredMethod("update",
+            ServerLevel.class,EmploymentData.Station.class,Villager.class,java.nio.file.Path.class);
+        update.setAccessible(true);
+        var image=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var bytes=new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image,"png",bytes);
+        try{
+            for(int professionLevel=1;professionLevel<=5;professionLevel++){
+                var key="A-Lenhador-"+professionLevel;
+                java.nio.file.Files.write(gallery.resolve(key+".png"),bytes.toByteArray());
+                level(f,professionLevel,0);
+                update.invoke(null,f.l,f.s,f.v,gallery);
+                check(data.residentSkin(id)!=null&&data.residentSkin(id).key().equals(key)
+                    &&data.skinOrigin(id)==ResidenceData.SkinOrigin.AUTOMATIC,"Automatic skin was missing for level "+professionLevel);
+            }
+            update.invoke(null,f.l,null,f.v,gallery);
+            check(data.residentSkin(id)==null&&data.skinOrigin(id)==ResidenceData.SkinOrigin.ORIGINAL,"Dismissal left the automatic outfit active");
+            data.setResidentSkin(id,"personal",bytes.toByteArray(),br.com.residenciasaldeoes.data.SkinApplicationMode.PARTIAL);
+            update.invoke(null,f.l,f.s,f.v,gallery);
+            check(data.residentSkin(id).key().equals("personal"),"Automatic update replaced a manual skin");
+            data.setResidentSkin(id,"",new byte[0],br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE);
+            update.invoke(null,f.l,f.s,f.v,gallery);
+            var restored=ResidenceData.load(data.save(new CompoundTag()));
+            check(restored.residentSkin(id)==null&&restored.skinOrigin(id)==ResidenceData.SkinOrigin.MANUAL,
+                "Explicit original skin did not survive serialization");
+            check(restored.residentOpacity(id)==37&&restored.residentModel(id)==br.com.residenciasaldeoes.data.ResidentModelType.STEVE,
+                "Automatic skin changed model or opacity");
+        }finally{
+            try(var files=java.nio.file.Files.list(gallery)){
+                for(var file:files.toList())java.nio.file.Files.delete(file);
+            }
+            java.nio.file.Files.delete(gallery);
+        }
+        h.succeed();
+    }
 }

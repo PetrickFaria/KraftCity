@@ -188,7 +188,7 @@ public final class MilitaryVisualCheck {
         });
         if(t==215)mc.getSingleplayerServer().execute(()->{
             var l=player(mc).getLevel();var s=station(l);
-            check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null,"Ordinary chest unexpectedly required a binding");
+            check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null,"An unbound chest was selected");
             check(s.getItem(0).getCount()==16,"Integrated combat discarded ammo before safety");
         });
         if(t==200)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();
@@ -203,7 +203,7 @@ public final class MilitaryVisualCheck {
             if(elapsed==135)mc.getSingleplayerServer().execute(()->{
                 var l=player(mc).getLevel();var s=station(l);var v=(Villager)l.getEntity(worker);
                 var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)l.getBlockEntity(POST.west(2).south(2));
-                check(chest.countItem(Items.ARROW)==16,"Integrated guard did not unload after battle");
+                check(chest.isEmpty()&&s.countItem(Items.ARROW)==16,"Daytime patrol lost or prematurely unloaded partial stock");
                 check(v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,"Guard did not physically return");Military.select(s,EntityType.COW,false);s.military.putString("mode","FREE");System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");System.out.println("MILITARY_GUARD_RETURN_PASSED");});
             if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=EntityType.COW.create(l);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,EntityType.COW,false);});
             if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();var s=station(l);check(!s.military.hasUUID("target"),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurt(net.minecraft.world.damagesource.DamageSource.playerAttack(player(mc)),1);check(s.military.hasUUID("orderedTarget"),"Player hit did not authorize follow");Military.select(s,EntityType.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=EntityType.ZOMBIE.create(l);

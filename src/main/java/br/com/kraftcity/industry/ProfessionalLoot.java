@@ -40,6 +40,12 @@ final class ProfessionalLoot {
         };
     }
 
+    static boolean matches(ServerLevel level, EmploymentData.Station station, ItemStack stack) {
+        return matches(station.profession,stack)
+                || station.worker!=null && level.getEntity(station.worker) instanceof Villager worker
+                    && br.com.kraftcity.employment.WorkerPickup.allows(worker,stack);
+    }
+
     private static boolean tagged(ItemStack stack, String name) {
         return stack.is(TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation(name)));
     }
@@ -56,7 +62,7 @@ final class ProfessionalLoot {
 
     static List<Reservation> reservations(ServerLevel level, AABB search) {
         return EmploymentData.get(level).stations().stream()
-                .filter(station -> station.profession != null && station.sector == Profession.Sector.INDUSTRIAL
+                .filter(station -> station.profession != null && (station.sector == Profession.Sector.INDUSTRIAL || station.sector == Profession.Sector.COMMERCIAL)
                         && station.profession != Profession.COLLECTOR && active(level, station))
                 .map(station -> {
                     var area = IndustrialWork.area(level, station);
@@ -69,11 +75,11 @@ final class ProfessionalLoot {
         if (MilitaryDropOrigin.reserved(level, item)) return false;
         var source = FarmerLogistics.harvestStation(item);
         if (station.id.equals(source)) return true;
-        if (station.profession != Profession.COLLECTOR) return matches(station.profession, item.getItem());
+        if (station.profession != Profession.COLLECTOR) return matches(level, station, item.getItem());
         for (var reservation : reservations) {
             var other = reservation.station;
             if (reservation.area.contains(item.position())
-                    && (other.id.equals(source) || matches(other.profession, item.getItem()))) return false;
+                    && (other.id.equals(source) || matches(level, other, item.getItem()))) return false;
         }
         return true;
     }

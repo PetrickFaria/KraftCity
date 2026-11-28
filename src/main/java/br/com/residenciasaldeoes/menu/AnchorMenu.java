@@ -24,9 +24,13 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import java.util.List;
 
 public class AnchorMenu extends AbstractContainerMenu {
+ private final java.util.UUID workStation, workResident;
+ public java.util.UUID workResident(){return workResident;}
  private final BlockPos pos;private final Player ownerPlayer;private int syncedResidents,syncedSize=3;private List<ModNetwork.ResidentEntry> lastResidents=List.of();private long lastResidentSync=Long.MIN_VALUE;
- public AnchorMenu(int id,Inventory i,FriendlyByteBuf b){this(id,i,b.readBlockPos());}
- public AnchorMenu(int id,Inventory i,BlockPos p){super(ResidenciasDosAldeoes.ANCHOR_MENU.get(),id);pos=p;ownerPlayer=i.player;
+ public AnchorMenu(int id,Inventory i,FriendlyByteBuf b){this(id,i,b.readBlockPos(),b.readableBytes()>0?b.readUUID():null,b.readableBytes()>0?b.readUUID():null);}
+ public AnchorMenu(int id,Inventory i,BlockPos p){this(id,i,p,null,null);}
+ private AnchorMenu(int id,Inventory i,BlockPos p,java.util.UUID station,java.util.UUID worker){super(ResidenciasDosAldeoes.ANCHOR_MENU.get(),id);pos=p;ownerPlayer=i.player;workStation=station;workResident=worker;
+  if(workResident!=null)return;
   BlockEntity anchor=i.player.level.getBlockEntity(p);
   Container output=anchor instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity be?be:new SimpleContainer(ResidentialAnchorBlockEntity.OUTPUT_SLOTS);
   int outputRowLeft=(272-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;
@@ -36,7 +40,7 @@ public class AnchorMenu extends AbstractContainerMenu {
   addDataSlot(new DataSlot(){public int get(){BlockEntity b=i.player.level.getBlockEntity(p);return b instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity a?a.getSize():3;}public void set(int v){syncedSize=v;}});
  }
  @Override public ItemStack quickMoveStack(Player player,int index){
-  if(index<0||index>=ResidentialAnchorBlockEntity.OUTPUT_SLOTS)return ItemStack.EMPTY;
+  if(workResident!=null||index<0||index>=ResidentialAnchorBlockEntity.OUTPUT_SLOTS)return ItemStack.EMPTY;
   Slot slot=slots.get(index);if(!slot.hasItem()||!slot.mayPickup(player))return ItemStack.EMPTY;
   ItemStack before=slot.getItem().copy();ItemStack offered=before.copy();int count=offered.getCount();
   player.getInventory().add(offered);int moved=count-offered.getCount();if(moved<=0)return ItemStack.EMPTY;
@@ -46,8 +50,55 @@ public class AnchorMenu extends AbstractContainerMenu {
  @Override public void broadcastChanges(){super.broadcastChanges();if(!(ownerPlayer instanceof ServerPlayer p)||!(p.level instanceof ServerLevel l))return;long now=l.getGameTime();boolean first=lastResidentSync==Long.MIN_VALUE;if(!first&&now-lastResidentSync<10)return;lastResidentSync=now;sendResidentSnapshot(p,l,now,first);}
  /** Sends the persistent resident records and their current resource indicators to this menu's player. */
  public void sendResidentSnapshot(ServerPlayer p){if(!(p.level instanceof ServerLevel l)||p.containerMenu!=this)return;lastResidentSync=l.getGameTime();sendResidentSnapshot(p,l,lastResidentSync,true);}
- private void sendResidentSnapshot(ServerPlayer p,ServerLevel l,long now,boolean force){ResidenceData d=ResidenceData.get(l);ResidenceData.Home h=d.home(l,pos);int configured=l.getBlockEntity(pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity be?be.getSize():h.size;int[] resources=countResources(l,pos,configured);List<java.util.UUID> ids=new java.util.ArrayList<>(d.residents(l.dimension(),pos));for(var id:ids)if(l.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager villager)d.updateResidentAge(villager);List<VillagerResidenceEvents.ProductionAllocation> allocation=VillagerResidenceEvents.allocateDailyProduction(ids,resources,d::residentIsBaby);java.util.ArrayList<ModNetwork.ResidentEntry> entries=new java.util.ArrayList<>(ids.size());for(int idx=0;idx<ids.size();idx++){var id=ids.get(idx);var benefits=allocation.get(idx);ResidenceData.ResidentSkin skin=d.residentSkin(id);entries.add(new ModNetwork.ResidentEntry(id,d.residentName(id),benefits.bed(),br.com.kraftcity.api.ResidentialWorkIndicator.resolve(l,id,benefits.workstation()),benefits.chest(),benefits.food(),skin==null?"":skin.key(),skin==null?br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE:skin.mode(),d.residentOpacity(id),d.residentModel(id)));}List<ModNetwork.ResidentEntry> es=List.copyOf(entries);if(force||!es.equals(lastResidents)||now%100==0){lastResidents=es;ModNetwork.sendResidents(p,pos,lastResidents);}}
+ private void sendResidentSnapshot(ServerPlayer p,ServerLevel l,long now,boolean force){ResidenceData d=ResidenceData.get(l);
+  if(workResident!=null){
+   if(!stillValid(p))return;
+   var skin=d.residentSkin(workResident);
+   var entry=new ModNetwork.ResidentEntry(workResident,d.residentName(workResident),false,true,false,false,
+      skin==null?"":skin.key(),skin==null?br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE:skin.mode(),
+      d.residentOpacity(workResident),d.residentModel(workResident));
+   var entries=List.of(entry);
+   if(force||!entries.equals(lastResidents)){lastResidents=entries;ModNetwork.sendResidents(p,pos,entries);}
+   return;
+  }
+  ResidenceData.Home h=d.home(l,pos);int configured=l.getBlockEntity(pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity be?be.getSize():h.size;int[] resources=countResources(l,pos,configured);List<java.util.UUID> ids=new java.util.ArrayList<>(d.residents(l.dimension(),pos));for(var id:ids)if(l.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager villager)d.updateResidentAge(villager);List<VillagerResidenceEvents.ProductionAllocation> allocation=VillagerResidenceEvents.allocateDailyProduction(ids,resources,d::residentIsBaby);java.util.ArrayList<ModNetwork.ResidentEntry> entries=new java.util.ArrayList<>(ids.size());for(int idx=0;idx<ids.size();idx++){var id=ids.get(idx);var benefits=allocation.get(idx);ResidenceData.ResidentSkin skin=d.residentSkin(id);entries.add(new ModNetwork.ResidentEntry(id,d.residentName(id),benefits.bed(),br.com.kraftcity.api.ResidentialWorkIndicator.resolve(l,id,benefits.workstation()),benefits.chest(),benefits.food(),skin==null?"":skin.key(),skin==null?br.com.residenciasaldeoes.data.SkinApplicationMode.COMPLETE:skin.mode(),d.residentOpacity(id),d.residentModel(id)));}List<ModNetwork.ResidentEntry> es=List.copyOf(entries);if(force||!es.equals(lastResidents)||now%100==0){lastResidents=es;ModNetwork.sendResidents(p,pos,lastResidents);}}
  public static int[] countResources(ServerLevel l,BlockPos a,int size){int r=size/2,beds=0,work=0,chests=0,cakes=0;for(int y=a.getY()+1;y<a.getY()+size+1;y++)for(int x=a.getX()-r;x<=a.getX()+r;x++)for(int z=a.getZ()-r;z<=a.getZ()+r;z++){BlockPos p=new BlockPos(x,y,z);if(!l.hasChunkAt(p))continue;var s=l.getBlockState(p);var b=s.getBlock();if(b==Blocks.CAKE)cakes++;if(b instanceof BedBlock&&s.getValue(BedBlock.PART)==net.minecraft.world.level.block.state.properties.BedPart.HEAD){BlockPos foot=p.relative(s.getValue(BedBlock.FACING).getOpposite());if(inside(a,size,foot)&&l.hasChunkAt(foot)&&l.getBlockState(foot).getBlock() instanceof BedBlock)beds++;}if(b instanceof ChestBlock&&s.getValue(ChestBlock.TYPE)!=net.minecraft.world.level.block.state.properties.ChestType.RIGHT)chests++;if(b==Blocks.COMPOSTER||b==Blocks.BARREL||b==Blocks.SMOKER||b==Blocks.BLAST_FURNACE||b==Blocks.FLETCHING_TABLE||b==Blocks.CARTOGRAPHY_TABLE||b==Blocks.BREWING_STAND||b==Blocks.CAULDRON||b==Blocks.LECTERN||b==Blocks.STONECUTTER||b==Blocks.LOOM||b==Blocks.GRINDSTONE||b==Blocks.SMITHING_TABLE||b==Blocks.CRAFTING_TABLE)work++;}return new int[]{beds,work,chests,cakes};}
  private static boolean inside(BlockPos a,int size,BlockPos p){int r=size/2;return p.getX()>=a.getX()-r&&p.getX()<=a.getX()+r&&p.getZ()>=a.getZ()-r&&p.getZ()<=a.getZ()+r&&p.getY()>=a.getY()+1&&p.getY()<a.getY()+size+1;}
- @Override public boolean stillValid(Player p){return p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64&&p.level.getBlockEntity(pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;}
+ public static void openWorkAppearance(ServerPlayer player,br.com.kraftcity.employment.EmploymentData.Station station){
+  var worker=station.worker;
+  if(worker==null)return;
+  var probe=new AnchorMenu(-1,player.getInventory(),station.pos,station.id,worker);
+  if(!probe.canEditAppearance(player,worker))return;
+  net.minecraftforge.network.NetworkHooks.openScreen(player,new net.minecraft.world.SimpleMenuProvider(
+      (id,inventory,p)->new AnchorMenu(id,inventory,station.pos,station.id,worker),
+      net.minecraft.network.chat.Component.literal("Aparência do Trabalhador")),
+      buffer->{buffer.writeBlockPos(station.pos);buffer.writeUUID(station.id);buffer.writeUUID(worker);});
+ }
+
+ public boolean canEditAppearance(ServerPlayer player,java.util.UUID resident){
+  if(resident==null||!stillValid(player)||!player.mayBuild()||player.isSpectator()||!player.getLevel().mayInteract(player,pos))return false;
+  var home=ResidenceData.get(player.getLevel()).owner(resident);
+  if(home==null||!home.dimension.equals(player.getLevel().dimension())
+     ||(workResident==null?!home.pos.equals(pos):!workResident.equals(resident)))return false;
+  var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
+      new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),net.minecraft.core.Direction.UP,pos,false));
+  return !permission.isCanceled()&&permission.getUseBlock()!=net.minecraftforge.eventbus.api.Event.Result.DENY;
+ }
+
+ @Override public boolean clickMenuButton(Player player,int action){
+  if(action!=0||workResident==null||!(player instanceof ServerPlayer server)||!stillValid(player))return false;
+  br.com.kraftcity.employment.WorkBlock.open(server,
+      br.com.kraftcity.employment.EmploymentData.get(server.getLevel()).station(workStation),null);
+  return true;
+ }
+
+ @Override public boolean stillValid(Player p){
+  if(workResident!=null){
+   if(p.level.isClientSide)return true;
+   if(!(p instanceof ServerPlayer player)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>=64)return false;
+   var station=br.com.kraftcity.employment.EmploymentData.get(player.getLevel()).station(workStation);
+   return station!=null&&station.active&&workResident.equals(station.worker)&&station.at(player.getLevel(),pos)
+        &&p.level.getBlockEntity(pos) instanceof br.com.kraftcity.employment.WorkBlockEntity post&&workStation.equals(post.identity());
+  }
+  return p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64&&p.level.getBlockEntity(pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;}
 }

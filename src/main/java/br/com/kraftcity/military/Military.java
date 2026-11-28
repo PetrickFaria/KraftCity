@@ -147,7 +147,7 @@ public final class Military {
         return dx*dx+dy*dy+dz*dz;
     }
 
-    private static Player linkedPlayer(ServerLevel level,EmploymentData.Station station){
+    static Player linkedPlayer(ServerLevel level,EmploymentData.Station station){
         return station.military.hasUUID("player")?level.getPlayerByUUID(station.military.getUUID("player")):null;
     }
 
@@ -269,18 +269,49 @@ public final class Military {
         station.military.remove("retreatUntil");
     }
 
+    public static boolean discardBeforeRest(ServerLevel level,Villager worker){
+        var station=station(worker);
+        if(!military(station)||onDuty(level,station)||worker.isSleeping()||worker.isTrading()
+                ||worker.isNoAi()||worker.isPassenger()||Employment.fleeing(worker))return false;
+        var state=station.military;
+        if(!state.getBoolean("resting")){
+            clearTask(worker,station);
+            state.putBoolean("resting",true);
+        }
+        long day=Math.floorDiv(level.getDayTime()+1000L,24000L);
+        if(state.contains("discard_rest_day")&&state.getLong("discard_rest_day")==day)
+            return continueRestDiscard(level,station,worker);
+        state.putLong("discard_rest_day",day);
+        state.putLong("discard_rest_until",level.getGameTime()+300);
+        station.setChanged();
+        return continueRestDiscard(level,station,worker);
+    }
+
+    private static boolean continueRestDiscard(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var state=station.military;
+        if(!state.contains("discard_rest_until"))return false;
+        if(level.getGameTime()<state.getLong("discard_rest_until")
+                &&target(level,station,worker)==null
+                &&MilitaryDiscard.tick(level,station,worker,new MilitaryArea(station),null,true))return true;
+        state.remove("discard_rest_until");
+        station.setChanged();
+        return false;
+    }
+
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
         if(!Employment.valid(l,v.getUUID()))return;
         bind(s,v);
         stats(l,v);
         if(!onDuty(l,s)){
-            if(!s.military.getBoolean("resting"))clearTask(v,s);
-            s.military.putBoolean("resting",true);
-            if(!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v))sleep(l,s,v);
+            if(!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v)){
+                if(discardBeforeRest(l,v))return;
+                sleep(l,s,v);
+            }
             heal(l,v);
             return;
         }
         s.military.remove("resting");
+        s.military.remove("discard_rest_until");
         if(v.isSleeping()){v.stopSleeping();v.getNavigation().stop();}
         heal(l,v);
         var area=new MilitaryArea(s);
@@ -320,7 +351,7 @@ public final class Military {
         if(rangedWeapon(s.equipment.getItem(0))&&retreat(l,s,v,area))return;
         if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
         MilitaryLoot.finish(v);
-        if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null))return;
+        if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
         if(mode(s)==Mode.FOLLOW){
             var owner=linkedPlayer(l,s);
             if(owner!=null){

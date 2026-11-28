@@ -55,6 +55,9 @@ public final class CommercialWork {
         String id=s.commerce.getString("recipe");var plan=id.isEmpty()?null:plans.stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);
         if(!id.isEmpty()&&plan==null){state(s,"Receita removida; operação pausada.");return;}
         if(s.profession==Profession.BAKER&&BakerWork.handleLogistics(l,s,v))return;
+        if(!v.isNoAi()&&recipeIdle(s)&&v.getPersistentData().contains("KraftCityPickupItems")
+                &&net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(l,v)
+                &&br.com.kraftcity.industry.FarmerLogistics.collect(l,s,v))return;
         if(plan==null){
             plan=plans.stream().filter(p->count(s,p.input())>=p.count()).findFirst().orElse(null);
             if(plan==null&&s.profession!=Profession.GRILL_COOK)plan=plans.get(0);
@@ -180,6 +183,9 @@ public final class CommercialWork {
             s.commerce.putLong("deposited_day",day);s.setChanged();
         }
 
+    }
+    private static boolean recipeIdle(EmploymentData.Station station){
+        return station.commerce.getInt("elapsed")==0;
     }
     public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.putInt("elapsed",0);s.setChanged();}
     public static void clearSamples(){SAMPLES.clear();}

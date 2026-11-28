@@ -23,9 +23,12 @@ public final class BuilderScreen extends AbstractContainerScreen<BuilderMenu> {
         if(professionalSettings){
             button(8,4,88,"Voltar",()->{professionalSettings=false;buttons();});
             int level=menu.snapshot.getInt("level");
-            if(menu.snapshot.getBoolean("employed"))
+            if(menu.snapshot.getBoolean("employed")){
                 button(8,31,130,level>=5?"Nível máximo":"Aumentar Nível",
                         ()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(new br.com.kraftcity.employment.WorkNetwork.Upgrade(menu.containerId,menu.stationId))).active=level<5;
+                button(8,53,130,"Aparência",()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(
+                    new br.com.kraftcity.employment.WorkNetwork.Appearance(menu.containerId,menu.stationId)));
+            }
             return;
         }
         if(materialView){button(8,26,130,"Total do esquema",()->command(9,"schema"));button(146,26,130,"Faltas da obra",()->command(9,"job")).active=menu.selectedJob!=null;button(302,26,130,"Voltar",()->{materialView=false;buttons();});button(8,272,80,"<",()->{materialPage=Math.max(0,materialPage-1);buttons();});button(94,272,80,">",()->{materialPage++;buttons();});return;}page=Math.max(0,Math.min(page,Math.max(0,(menu.library.size()-1)/7)));for(int i=0;i<7&&page*7+i<menu.library.size();i++){var e=menu.library.get(page*7+i);var id=e.getUUID("id");button(8,31+i*20,170,(id.equals(menu.selectedSchema)?"> ":"")+font.plainSubstrByWidth(e.getString("name"),150),()->command(0,id.toString()));}

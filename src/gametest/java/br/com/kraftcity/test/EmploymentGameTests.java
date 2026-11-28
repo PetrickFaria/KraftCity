@@ -350,4 +350,35 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
+
+    @GameTest(template="empty",batch="worker_pickup_command",timeoutTicks=80)
+    public static void worker_pickup_command_uses_the_held_registry_id_and_checks_permissions(GameTestHelper h) throws Exception {
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        check(attempt(f,Profession.COLLECTOR).equals("ok"),"Collector fixture hire failed");
+        f.resident.setPos(f.player.getX()+2,f.player.getY(),f.player.getZ());
+        f.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,f.resident.getEyePosition());
+        var item=new ItemStack(Items.SHEARS);
+        item.setDamageValue(7);
+        item.getOrCreateTag().putString("fixture","preserved");
+        f.player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item);
+        var dispatcher=f.level.getServer().getCommands().getDispatcher();
+        var source=f.player.createCommandSourceStack();
+        try{dispatcher.execute("kraftcity coleta adicionar",source.withPermission(0));}
+        catch(com.mojang.brigadier.exceptions.CommandSyntaxException expected){}
+        check(!WorkerPickup.allows(f.resident,item),"An unauthorized source changed the list");
+        check(dispatcher.execute("kraftcity coleta adicionar",source.withPermission(2))==1,"Operator could not add item");
+        check(WorkerPickup.allows(f.resident,new ItemStack(Items.SHEARS))&&f.player.getMainHandItem()==item
+            &&item.getDamageValue()==7&&"preserved".equals(item.getTag().getString("fixture")),"Registry ID or held stack changed");
+        var serialized=f.resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        var restored=EntityType.VILLAGER.create(f.level);
+        restored.load(serialized);
+        check(WorkerPickup.allows(restored,item),"Permission was lost when loading the entity");
+        check(dispatcher.execute("kraftcity coleta listar",source.withPermission(2))==1,"Cannot list entries");
+        check(dispatcher.execute("kraftcity coleta remover",source.withPermission(2))==1
+            &&!WorkerPickup.allows(f.resident,item),"Removal did not update the worker");
+        dispatcher.execute("kraftcity coleta adicionar",source.withPermission(2));
+        check(dispatcher.execute("kraftcity coleta limpar confirmar",source.withPermission(2))==1
+            &&!WorkerPickup.allows(f.resident,item),"Confirmed clear did not remove item");
+        h.succeed();
+    }
 }

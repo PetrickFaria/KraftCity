@@ -26,7 +26,7 @@ import javax.imageio.ImageIO;
 import java.util.function.Supplier;
 
 public final class ModNetwork {
- private static final String VERSION="10";
+ private static final String VERSION="11";
  public static final int MAX_SKIN_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
  public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ResidenciasDosAldeoes.MODID,"main"),()->VERSION,VERSION::equals,VERSION::equals);
  private static int id; private ModNetwork(){}
@@ -71,7 +71,19 @@ public final class ModNetwork {
   void encode(FriendlyByteBuf b){b.writeBlockPos(pos);b.writeVarInt(action);b.writeVarInt(value);b.writeBoolean(resident!=null);if(resident!=null)b.writeUUID(resident);b.writeUtf(text,128);}
   static Action decode(FriendlyByteBuf b){BlockPos p=b.readBlockPos();int a=b.readVarInt(),v=b.readVarInt();UUID u=b.readBoolean()?b.readUUID():null;return new Action(p,a,v,u,b.readUtf(128));}
   void handle(Supplier<NetworkEvent.Context> c){ServerPlayer p=c.get().getSender();if(p==null)return;c.get().enqueueWork(()->{
-   if(!(p.containerMenu instanceof AnchorMenu m)||!m.getPos().equals(pos)||!(p.level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity))return;
+   if(!(p.containerMenu instanceof AnchorMenu m)||!m.getPos().equals(pos)||!m.stillValid(p))return;
+   if(m.workResident()!=null||action>=9&&action<=11){
+    var level=p.getLevel();var data=ResidenceData.get(level);
+    if(action==8){m.sendResidentSnapshot(p);return;}
+    if(!m.canEditAppearance(p,resident))return;
+    switch(action){
+     case 9->sendSkin(p,resident,data.residentSkin(resident));
+     case 10->{data.setResidentOpacity(resident,value);broadcastOpacity(level,p,resident,data.residentOpacity(resident));m.sendResidentSnapshot(p);}
+     case 11->{var type=ResidentModelType.byId(value);data.setResidentModel(resident,type);broadcastResidentModel(level,p,resident,type);m.sendResidentSnapshot(p);}
+    }
+    return;
+   }
+   if(!(p.level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity))return;
    ResidentialAnchorBlockEntity be=(ResidentialAnchorBlockEntity)p.level.getBlockEntity(pos);ServerLevel sl=(ServerLevel)p.level;ResidenceData d=ResidenceData.get(sl);
    switch(action){
     case 0->{if(be.setSize(value))p.displayClientMessage(Component.translatable("message.residenciasaldeoes.size_set",value,value,value),true);else p.displayClientMessage(Component.translatable("message.residenciasaldeoes.size_blocked"),true);}
@@ -82,9 +94,6 @@ public final class ModNetwork {
     case 6->{d.unlinkResidents(sl,sl.dimension(),pos);p.displayClientMessage(Component.translatable("message.residenciasaldeoes.unlinked_all"),true);}
     case 7->{String key=previewKey(sl.dimension().location(),pos);p.getPersistentData().putBoolean(key,value!=0);br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(p);}
     case 8->m.sendResidentSnapshot(p);
-    case 9->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos))sendSkin(p,resident,d.residentSkin(resident));}}
-    case 10->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){int opacity=Math.max(0,Math.min(100,value));d.setResidentOpacity(resident,opacity);broadcastOpacity(sl,p,resident,opacity);m.sendResidentSnapshot(p);}}}
-    case 11->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){ResidentModelType type=ResidentModelType.byId(value);d.setResidentModel(resident,type);broadcastResidentModel(sl,p,resident,type);m.sendResidentSnapshot(p);}}}
     case 12->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)&&d.reorderResident(sl.dimension(),pos,resident,value))m.sendResidentSnapshot(p);}}
    }
   });c.get().setPacketHandled(true);}
@@ -97,9 +106,8 @@ public final class ModNetwork {
   void encode(FriendlyByteBuf b){b.writeBlockPos(pos);b.writeUUID(resident);b.writeUtf(key,64);b.writeByteArray(png);b.writeBoolean(mode==SkinApplicationMode.COMPLETE);}
   static AssignSkin decode(FriendlyByteBuf b){BlockPos p=b.readBlockPos();UUID id=b.readUUID();String key=b.readUtf(64);byte[] png=b.readByteArray(MAX_SKIN_BYTES);return new AssignSkin(p,id,key,png,b.readBoolean()?SkinApplicationMode.COMPLETE:SkinApplicationMode.PARTIAL);}
   void handle(Supplier<NetworkEvent.Context> c){ServerPlayer p=c.get().getSender();if(p==null)return;c.get().enqueueWork(()->{
-   if(!(p.containerMenu instanceof AnchorMenu m)||!m.getPos().equals(pos)||!(p.level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity))return;
-   ServerLevel level=(ServerLevel)p.level;ResidenceData data=ResidenceData.get(level);ResidenceData.Home home=data.owner(resident);
-   if(home==null||!home.dimension.equals(level.dimension())||!home.pos.equals(pos))return;
+   if(!(p.containerMenu instanceof AnchorMenu m)||!m.getPos().equals(pos)||!m.canEditAppearance(p,resident))return;
+   ResidenceData data=ResidenceData.get(p.getLevel());
    if(key.isEmpty()&&png.length==0){data.setResidentSkin(resident,"",new byte[0],mode);clearSkin(resident);m.sendResidentSnapshot(p);return;}
    if(!key.matches("[A-Za-z0-9._-]{1,64}"))return;
    if(png.length==0){if(!data.setResidentSkinMode(resident,key,mode))return;}
@@ -107,7 +115,7 @@ public final class ModNetwork {
    broadcastSkin(resident,data.residentSkin(resident));m.sendResidentSnapshot(p);
   });c.get().setPacketHandled(true);}
  }
- private static boolean validSkinPayload(byte[] png){
+ public static boolean validSkinPayload(byte[] png){
   if(png!=null&&png.length>3&&png[0]=='P'&&png[1]=='K'){try{WardrobePackage.parse(png);return true;}catch(Exception invalid){return false;}}
   if(png==null||png.length<24||png.length>MAX_SKIN_BYTES)return false;
   byte[] signature={(byte)137,80,78,71,13,10,26,10};for(int i=0;i<8;i++)if(png[i]!=signature[i])return false;

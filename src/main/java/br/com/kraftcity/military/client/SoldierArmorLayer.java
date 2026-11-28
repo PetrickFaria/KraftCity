@@ -69,9 +69,8 @@ public final class SoldierArmorLayer extends RenderLayer<Villager,VillagerModel<
     private static void fitLegHeight(ModelPart leg,float padding){
         // The villager's leg runs from local Y=0 to 12. Armor deformation extends both ends.
         leg.yScale*=12F/(12F+2F*padding);
-        offsetAlongPartY(leg,padding*leg.yScale);
-        // Seat the foot-facing shell slightly inside the visible sole rather than on its edge.
-        leg.y-=padding*.5F;
+        // Keep seam adjustments along the rendered leg's local axis during every step.
+        offsetAlongPartY(leg,padding*(leg.yScale-.5F));
         leg.xScale*=1.06F;
     }
 

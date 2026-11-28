@@ -15,10 +15,11 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class MilitaryDiscard {
-    static boolean tick(ServerLevel level,EmploymentData.Station station,Villager worker,MilitaryArea area,Player owner){
+    static boolean tick(ServerLevel level,EmploymentData.Station station,Villager worker,MilitaryArea area,Player owner,boolean resting){
         var target=DiscardBinding.boundPosition(level,station);
 
-        boolean following=Military.mode(station)==Military.Mode.FOLLOW;
+        if(target==null||!resting&&!MilitaryLoot.full(station))return false;
+        boolean following=!resting&&Military.mode(station)==Military.Mode.FOLLOW;
         if(following&&(owner==null||!area.contains(owner.position())||worker.distanceToSqr(owner)>49))return false;
 
         var weapon=station.equipment.getItem(0).getItem();
@@ -29,10 +30,7 @@ final class MilitaryDiscard {
             if(!ranged||!(stack.getItem() instanceof ArrowItem))offers[i]=stack.getCount();
         }
         if(!DiscardChests.hasOffers(offers))return false;
-        if(target!=null)return visit(level,station,worker,area,owner,following,target,offers);
-        for(var candidate:DiscardChests.automaticMilitaryDestinations(level,station))
-            if(DiscardChests.isAutomaticMilitaryContainer(level,candidate)&&visit(level,station,worker,area,owner,following,candidate,offers))return true;
-        return false;
+        return visit(level,station,worker,area,owner,following,target,offers);
     }
 
     private static boolean visit(ServerLevel level,EmploymentData.Station station,Villager worker,MilitaryArea area,
