@@ -31,6 +31,8 @@ import net.minecraftforge.event.level.BlockEvent;
 
 /** Server-thread jobs. Scans are bounded and persisted; no chunk is force loaded. */
 public final class IndustrialWork {
+    private static final Map<Villager,Long> POST_ROUTE_RETRY=new WeakHashMap<>();
+
     public static boolean industrial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.INDUSTRIAL;}
     public static boolean ownsNavigation(Villager v){
         if(!(v.level instanceof ServerLevel l))return false;
@@ -121,11 +123,18 @@ public final class IndustrialWork {
     }
     private static boolean resumeAtPost(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(worker.isNoAi())return true;
-        if(worker.distanceToSqr(Vec3.atCenterOf(station.pos))<=9)return false;
+        if(worker.distanceToSqr(Vec3.atCenterOf(station.pos))<=9){
+            POST_ROUTE_RETRY.remove(worker);
+            return false;
+        }
         var navigation=worker.getNavigation();
         var active=navigation.getPath();
         if(active!=null&&!navigation.isDone()&&active.getTarget().distSqr(station.pos)<=9)return true;
-        if(worker.tickCount%10!=0)return true;
+        // Station updates and entity ages have independent phases. A modulo check
+        // can miss every scheduled update when the station interval is divisible by ten.
+        long now=level.getGameTime();
+        if(now<POST_ROUTE_RETRY.getOrDefault(worker,Long.MIN_VALUE))return true;
+        POST_ROUTE_RETRY.put(worker,now+10);
         navigation.setMaxVisitedNodesMultiplier(5);
         try{
             var targets=new java.util.HashSet<BlockPos>();
