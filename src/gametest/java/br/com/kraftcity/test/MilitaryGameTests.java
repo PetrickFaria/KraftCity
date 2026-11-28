@@ -355,7 +355,7 @@ public final class MilitaryGameTests {
     public static void partial_military_stock_is_delivered_to_bound_chest_at_rest(GameTestHelper h){
         var f=fixture(h,20);
         clearTestHostiles(f);
-        var chestPos=f.p.east(2);
+        var chestPos=f.p.east(4).south();
         f.l.setBlock(chestPos,Blocks.BARREL.defaultBlockState(),3);
         var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chestPos);
         UUID binding=UUID.randomUUID();
@@ -364,17 +364,21 @@ public final class MilitaryGameTests {
         f.s.industry.putLong("discard_binding_pos",chestPos.asLong());
         f.s.setItem(0,new ItemStack(Items.BONE,3));
         f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
-        f.v.setPos(Vec3.atBottomCenterOf(chestPos.north()));
+        var start=Vec3.atBottomCenterOf(f.p.above());
+        f.v.setPos(start);
+        mode(f,Military.Mode.GUARD);
         Military.tick(f.l,f.s,f.v);
         check(chest.isEmpty()&&f.s.countItem(Items.BONE)==3,"A soldier delivered partial stock during the day");
         f.v.setNoAi(false);
         f.l.setDayTime(13000);
-        check(Military.discardBeforeRest(f.l,f.v)&&chest.countItem(Items.BONE)==3
-            &&f.s.countItem(Items.BONE)==0&&f.s.equipment.getItem(0).is(Items.IRON_SWORD),
-            "Night delivery failed or consumed equipped items");
-        f.v.setNoAi(true);
-        f.l.setDayTime(6000);
-        h.succeed();
+        h.succeedWhen(()->{
+            check(chest.countItem(Items.BONE)==3&&f.s.countItem(Items.BONE)==0,
+                "waiting for delivery at the bound chest");
+            check(f.v.distanceToSqr(start)>4&&f.s.equipment.getItem(0).is(Items.IRON_SWORD),
+                "Night delivery did not walk or consumed equipped items");
+            f.v.setNoAi(true);
+            f.l.setDayTime(6000);
+        });
     }
 
     @GameTest(template="empty",batch="military_loot_range")
@@ -645,7 +649,7 @@ public final class MilitaryGameTests {
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=1100,batch="military_live_loot")
-    public static void guard_walks_to_loot_at_10_and_25_unloads_and_returns(GameTestHelper h){
+    public static void guard_walks_to_loot_at_10_and_25_keeps_stock_and_returns(GameTestHelper h){
         var f=fixture(h,20);
         clearTestHostiles(f);
         var floor=f.p.below();
@@ -665,10 +669,11 @@ public final class MilitaryGameTests {
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chest);
-            check(barrel.countItem(Items.COBBLESTONE)==2&&barrel.countItem(Items.IRON_NUGGET)==3&&outside.isAlive(),
-              "Guard journey incomplete: "+f.v.position()+" / "+f.v.getNavigation().getTargetPos());
-        }).thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<1e-8,"Guard did not center after deposit"))
-          .thenSucceed();
+            check(!item10.isAlive()&&!item25.isAlive()&&outside.isAlive()&&barrel.isEmpty()
+                    &&f.s.countItem(Items.COBBLESTONE)==2&&f.s.countItem(Items.IRON_NUGGET)==3,
+              "Guard did not physically collect and retain the items in range: "+f.v.position()+" / "+f.v.getNavigation().getTargetPos());
+        }).thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<1e-8,"Guard did not return to its post"))
+          .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=1800,batch="military_city_workflow")
     public static void guard_and_patrol_share_a_city_with_workplace_loot_priority(GameTestHelper h){
