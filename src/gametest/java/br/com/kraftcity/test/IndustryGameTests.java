@@ -3308,6 +3308,45 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=3200,batch="spruce_vanilla_mega_resume")
+    public static void lumberjack_resumes_the_same_generated_mega_spruce_after_a_storm(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,44,post->{});
+        var root=f.p.east(3).above();
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-12,0,-12),f.p.offset(12,0,12)))
+            if(!floor.equals(f.p)&&!floor.equals(home))f.l.setBlockAndUpdate(floor,Blocks.DIRT.defaultBlockState());
+        var spruce=net.minecraft.data.worldgen.features.TreeFeatures.MEGA_SPRUCE.value();
+        check(spruce.place(f.l,f.l.getChunkSource().getGenerator(),net.minecraft.util.RandomSource.create(17),root),
+            "Vanilla mega spruce did not generate");
+        var logs=new ArrayList<BlockPos>();
+        for(var block:BlockPos.betweenClosed(root.offset(-6,0,-6),root.offset(6,32,6)))
+            if(f.l.getBlockState(block).is(Blocks.SPRUCE_LOG))logs.add(block.immutable());
+        check(logs.stream().filter(block->block.getY()==root.getY()).count()==4
+            &&logs.stream().anyMatch(block->block.getY()>f.p.getY()+7),"Fixture lacks 2×2 roots or an upper trunk");
+        f.v.setPos(Vec3.atBottomCenterOf(root.north(2)));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_cut_count")==1,"waiting for the first real cut"))
+            .thenExecute(()->{
+                f.l.setDayTime(13000);
+                f.l.setWeatherParameters(0,1200,true,true);
+                f.l.setRainLevel(1);
+                f.l.setThunderLevel(1);
+            }).thenIdle(45).thenExecute(()->{
+                check(f.s.industry.getLong("lumberjack_cut_count")==1&&f.s.industry.contains("lumberjack_tree"),
+                    "The interruption discarded or advanced the saved tree");
+                f.l.setDayTime(1000);
+                f.l.setWeatherParameters(12000,0,false,false);
+                f.l.setRainLevel(0);
+                f.l.setThunderLevel(0);
+            }).thenWaitUntil(()->check(logs.stream().allMatch(f.l::isEmptyBlock),"waiting for the remaining spruce logs"))
+            .thenWaitUntil(()->check(count(f,Items.SPRUCE_LOG)==logs.size(),"waiting for physical pickup of every log"))
+            .thenExecute(()->{
+                check(f.s.industry.getLong("lumberjack_cut_count")==logs.size(),"The resumed task lost or duplicated a cut");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=420,batch="lumberjack_plant_buffer")
     public static void lumberjack_keeps_seed_until_edge_and_residence_margins_allow_planting(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});

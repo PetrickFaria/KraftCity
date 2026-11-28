@@ -80,7 +80,9 @@ public final class IndustrialWork {
             return;
         }
         if(returnsToPost&&v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
-            if(resumeAtPost(l,s,v))return;
+            boolean canResumeTree=s.profession==Profession.LUMBERJACK&&LumberjackWork.startedTree(s)
+                    &&area(l,s).contains(v.position());
+            if(!canResumeTree&&resumeAtPost(l,s,v))return;
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
         long day=Math.floorDiv(l.getDayTime()+1000,24000);

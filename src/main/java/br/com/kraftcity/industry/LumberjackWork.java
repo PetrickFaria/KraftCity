@@ -117,6 +117,11 @@ public final class LumberjackWork {
         }
     }
 
+    static boolean startedTree(EmploymentData.Station station){
+        var job=station.industry.getCompound(JOB);
+        return !job.isEmpty()&&(!job.contains("started")||job.getBoolean("started"));
+    }
+
     public static void pause(Villager worker) {
         var session = SESSIONS.remove(worker);
         if (session != null) {
