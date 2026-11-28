@@ -416,10 +416,10 @@ public final class MilitaryVisualCheck {
             });
     }
 
-    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBoolean("visual_passed"),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getInt("visual_wear")&&s.equipment.getItem(1).is(Items.SHIELD)&&s.getItem(0).isEmpty(),"Military gear/inventory save");check(WorkforceData.get(l).progress(s.worker,Profession.SOLDIER.id()).xp()==s.military.getLong("visual_xp")&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,EntityType.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
+    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBoolean("visual_passed"),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getInt("visual_wear")&&s.equipment.getItem(1).is(Items.SHIELD)&&s.countItem(Items.ARROW)==16,"Military gear or retained daytime stock did not survive restart");check(WorkforceData.get(l).progress(s.worker,Profession.SOLDIER.id()).xp()==s.military.getLong("visual_xp")&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,EntityType.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
         check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
             &&l.getBlockEntity(chestPos) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel
-            &&barrel.countItem(Items.ARROW)==16,"Military linked barrel or stock lost");
+            &&barrel.isEmpty(),"Unbound barrel received stock before or after reopening");
         check(s.military.getLong("visual_kills")>0
             &&WorkforceData.get(l).soldierKills(s.worker)==s.military.getLong("visual_kills")
             &&Military.level(l,s.worker)==s.military.getInt("visual_level"),"Soldier kill ledger or level lost on restart");

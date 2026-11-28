@@ -190,6 +190,10 @@ public final class CommerceVisualCheck {
                 var l=mc.getSingleplayerServer().overworld();var s=station(l,0);
                 if(!bakerDawnStarted){
                     l.setDayTime(25000);
+                // The previous capture deliberately ended in a storm while the guard slept.
+                l.setWeatherParameters(12000,0,false,false);
+                l.setRainLevel(0F);
+                l.setThunderLevel(0F);
                     bakerDawnStarted=true;
                     return;
                 }
@@ -240,6 +244,10 @@ public final class CommerceVisualCheck {
                 var p=post(0);
                 server.getPlayerList().getPlayer(playerId).teleportTo(l,p.getX()+.5,p.getY(),p.getZ()+3.5,180,20);
                 l.setDayTime(25000);
+                // The previous capture deliberately ended in a storm while the guard slept.
+                l.setWeatherParameters(12000,0,false,false);
+                l.setRainLevel(0F);
+                l.setThunderLevel(0F);
             });
         }
         if(tick<=160||tick%20!=0||restoreComplete)return;
