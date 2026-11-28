@@ -111,7 +111,7 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
         drawCenteredString(pose,font,title,imageWidth/2,8,0xFFF6E8CC);
         if(blacklist)return;
         if(settings){
-            if(state!=null&&state.discard()!=null)drawCenteredString(pose,font,"Baú: "+state.discard().toShortString(),imageWidth/2,120,0xFFFFFF);
+            if(state!=null&&state.discard()!=null)drawCenteredString(pose,font,"Baú: "+state.discard().toShortString(),imageWidth/2,190,0xFFFFFF);
             return;
         }
         if(menu.legacyStorage)font.draw(pose,"Recuperar itens da versão anterior",42,34,0xFFFFFF);
