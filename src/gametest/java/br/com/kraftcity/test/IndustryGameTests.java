@@ -3112,12 +3112,13 @@ public final class IndustryGameTests {
         f.s.setItem(1,new ItemStack(Items.SPRUCE_SAPLING,12));
         f.s.setItem(2,new ItemStack(Items.BIRCH_SAPLING,12));
         f.s.setItem(3,new ItemStack(Items.JUNGLE_SAPLING,12));
+        f.s.industry.putString("lumberjack_species","minecraft:oak_log");
         f.v.setPos(Vec3.atBottomCenterOf(plots.get(0).south()));
         f.v.setNoAi(false);
         h.startSequence()
             .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")==1,"waiting for first plant"))
             .thenExecute(()->{
-                f.s.setItem(0,ItemStack.EMPTY);
+                f.s.industry.putString("lumberjack_species","minecraft:spruce_log");
                 f.l.setWeatherParameters(0,1000,true,true);
                 f.l.setRainLevel(1);
                 f.l.setThunderLevel(1);
@@ -3129,14 +3130,16 @@ public final class IndustryGameTests {
                 f.l.setThunderLevel(0);
             })
             .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")>=2,"did not resume planting"))
-            .thenExecute(()->f.s.setItem(1,ItemStack.EMPTY))
+            .thenExecute(()->f.s.industry.putString("lumberjack_species","minecraft:birch_log"))
             .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")>=3,"waiting for birch planting cycle"))
-            .thenExecute(()->f.s.setItem(2,ItemStack.EMPTY))
+            .thenExecute(()->f.s.industry.putString("lumberjack_species","minecraft:jungle_log"))
             .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")==4,"waiting for jungle planting cycle"))
             .thenExecute(()->{
                 for(var expected:List.of(Blocks.OAK_SAPLING,Blocks.SPRUCE_SAPLING,Blocks.BIRCH_SAPLING,Blocks.JUNGLE_SAPLING))
                     check(plots.stream().anyMatch(plot->f.l.getBlockState(plot).is(expected)),"missing sapling "+expected);
-                check(count(f,Items.JUNGLE_SAPLING)==11,"last cycle did not consume exactly one sapling");
+                check(f.s.countItem(Items.OAK_SAPLING)==63&&f.s.countItem(Items.SPRUCE_SAPLING)==11
+                        &&f.s.countItem(Items.BIRCH_SAPLING)==11&&f.s.countItem(Items.JUNGLE_SAPLING)==11,
+                        "replanting did not consume one sapling of each species");
                 f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_RANDOMTICKING).set(3,f.l.getServer());
                 f.v.setNoAi(true);
             }).thenSucceed();
