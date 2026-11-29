@@ -51,6 +51,8 @@ public final class FarmerLogistics {
     private static final Map<Villager,Long> AIRBORNE_SINCE=new WeakHashMap<>();
     private record Route(BlockPos target,BlockPos endpoint,double remaining,long progress,int retries){}
     private record Pickup(UUID item,long nextScan){}
+    private record Pursuit(UUID item,double closest,long lastProgress){}
+    private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
     private FarmerLogistics(){}
 
     private static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
@@ -303,6 +305,7 @@ public final class FarmerLogistics {
 
     public static void release(Villager worker){
         STOCK_BLOCKED.remove(worker);
+        PURSUITS.remove(worker);
         if(ROUTES.containsKey(worker))stopRoute(worker);
         PICKUPS.remove(worker);
         NEXT_DISCARD.remove(worker);
@@ -385,7 +388,10 @@ public final class FarmerLogistics {
             &&item.getItem().is(net.minecraft.tags.ItemTags.LOGS);
         if(!pickupReach(l,v,item,raised)||!field&&!area.contains(v.position())){
             int travel=approachPickup(l,v,item,area,farms,field,raised);
-            if(travel==0)return true;
+            if(travel==0){
+                if(s.profession!=Profession.LUMBERJACK||pickupProgress(v,item,now))return true;
+                stopRoute(v);
+            }
             if(!pickupReach(l,v,item,raised)||!field&&!area.contains(v.position())){
                 rejected.put(item.getUUID(),now+30);
                 rescan(v);
@@ -403,6 +409,7 @@ public final class FarmerLogistics {
                 v.take(item,take.getCount());
                 if(s.profession==Profession.COLLECTOR)IndustrialRules.progress(l,s);
                 if(remaining.isEmpty())item.discard();else item.setItem(remaining);
+                PURSUITS.remove(v);
                 stopRoute(v);
                 rescan(v);
                 return true;
@@ -412,6 +419,21 @@ public final class FarmerLogistics {
         rescan(v);
         return closing;
     }
+    private static boolean pickupProgress(Villager worker,ItemEntity item,long now){
+        // Partial paths and edge adjustments can alternate indefinitely under a high canopy.
+        // Release a stalled drop temporarily so the worker can reach another drop or its plot.
+        var id=item.getUUID();
+        var prior=PURSUITS.get(worker);
+        double distance=worker.position().distanceTo(item.position());
+        if(prior==null||!prior.item().equals(id)||distance+.25<prior.closest()){
+            PURSUITS.put(worker,new Pursuit(id,distance,now));
+            return true;
+        }
+        if(now-prior.lastProgress()<100)return true;
+        PURSUITS.remove(worker);
+        return false;
+    }
+
     private static boolean pickupReach(ServerLevel level,Villager worker,ItemEntity item,boolean raised){
         var box=item.getBoundingBox();
         var position=worker.position();

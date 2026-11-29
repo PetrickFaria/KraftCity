@@ -123,6 +123,7 @@ final class ApiaryHiveStock {
         if(!level.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL))return false;
         station.setItem(slot,item);
         station.setChanged();
+        worker.getNavigation().stop();
         worker.swing(InteractionHand.MAIN_HAND);
         return true;
     }
@@ -131,7 +132,7 @@ final class ApiaryHiveStock {
         var support=pos.below();
         var hit=new BlockHitResult(Vec3.atBottomCenterOf(pos),Direction.UP,support,false);
         if(!ApiaryWork.visible(level,worker,hit.getLocation(),support))
-            return ApiaryWork.approachHive(level,station,worker,pos);
+            return ApiaryWork.approachHiveInteraction(level,station,worker,pos,hit.getLocation(),support);
         var direction=facing(level,station,pos,area);
         var item=station.getItem(slot);
         if(direction==null||!isHive(item)||!IndustrialWork.allowed(level,station,worker,pos,null,"apiary_hive_place")
@@ -153,6 +154,7 @@ final class ApiaryHiveStock {
         }
         if(!success)return false;
         station.setChanged();
+        worker.getNavigation().stop();
         worker.swing(InteractionHand.MAIN_HAND);
         return true;
     }

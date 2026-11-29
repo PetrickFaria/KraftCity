@@ -263,17 +263,23 @@ public final class ApiaryWork {
     }
 
     static boolean approachHive(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos hive){
+        return approachHiveInteraction(level,station,worker,hive,Vec3.atCenterOf(hive),hive);
+    }
+
+    static boolean approachHiveInteraction(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                           BlockPos hive,Vec3 destination,BlockPos hitBlock){
         var bounds=IndustrialWork.area(level,station).expandTowards(0,-1,0);
-        var destination=Vec3.atCenterOf(hive);
         var options=new ArrayList<BlockPos>();
-        for(var direction:Direction.Plane.HORIZONTAL){
-            for(int down=0;down<=2;down++)options.add(hive.relative(direction).below(down));
+        for(var offset:BlockPos.betweenClosed(hive.offset(-2,-2,-2),hive.offset(2,0,2))){
+            if(!offset.equals(hive))options.add(offset.immutable());
         }
         options.sort(Comparator.comparingDouble(pos->worker.distanceToSqr(Vec3.atBottomCenterOf(pos))));
         for(var pos:options){
             if(!bounds.contains(Vec3.atCenterOf(pos))||!level.hasChunkAt(pos))continue;
             var eyes=Vec3.atBottomCenterOf(pos).add(0,worker.getEyeHeight(),0);
-            if(!hasView(level,worker,eyes,destination,hive))continue;
+            if(!hasView(level,worker,eyes,destination,hitBlock)
+                    ||!level.noCollision(worker,worker.getBoundingBox().move(Vec3.atBottomCenterOf(pos).subtract(worker.position())))
+                    ||level.getBlockState(pos.below()).getCollisionShape(level,pos.below()).isEmpty())continue;
             var path=worker.getNavigation().createPath(pos,0);
             if(path==null||!path.canReach())continue;
             boolean inside=true;
