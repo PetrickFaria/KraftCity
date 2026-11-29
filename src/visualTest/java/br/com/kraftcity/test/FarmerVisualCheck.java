@@ -31,6 +31,9 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 public final class FarmerVisualCheck {
     private static int restoredSleepTicks;
     private static volatile boolean restoredSleeping;
+    private static boolean restoredEnderVerified;
+    private static long restoredSceneArrival;
+    private static long restoredFarmersReady = -1;
     // This scenario has its own containers and neighbors, away from the GameTest grid.
     private static final BlockPos POST=new BlockPos(79,-61,-120);
     private static final BlockPos HOME=POST.offset(-7,0,-1);
@@ -456,33 +459,56 @@ public final class FarmerVisualCheck {
                 var level=server.overworld();
                 server.getPlayerList().getPlayer(player).teleportTo(level,BED.getX()+.5,BED.getY()+2,BED.getZ()+5.5,180,25);
                 level.setDayTime(13001);
+                restoredSceneArrival=level.getGameTime();
             }));
         }
         if(tick%10==0&&!restoredSleeping){
             var ownerId=mc.player.getUUID();
             server.execute(()->recordFailure(()->{
                 var level=server.overworld();
+                long now=level.getGameTime();
+                if(!level.hasChunkAt(POST)||!level.hasChunkAt(BED)
+                        ||!level.hasChunkAt(COMPANION_CHEST)||!level.hasChunkAt(ENDER_ALIAS)){
+                    check(now-restoredSceneArrival<500,"reopened farm chunks did not load");
+                    return;
+                }
+                if(!restoredEnderVerified){
+                    var owner=server.getPlayerList().getPlayer(ownerId);
+                    check(owner.getEnderChestInventory().countItem(Items.COBBLESTONE)==64
+                        &&br.com.kraftcity.logistics.DiscardChests.capability(level,COMPANION_CHEST)!=null
+                        &&br.com.kraftcity.logistics.DiscardChests.capability(level,ENDER_ALIAS)!=null,
+                        "explicit Ender link or deposited items were lost on restart");
+                    restoredEnderVerified=true;
+                    System.out.println("FARMER_AUTHORIZED_ENDER_RESTART_PASSED");
+                }
                 var station=station(level);
                 var residents=List.of(station.worker,station.industry.getUUID("visual_farmer_companion_0"),
                     station.industry.getUUID("visual_farmer_companion_1"));
-                var beds=new HashSet<BlockPos>();
+                var villagers=new ArrayList<Villager>();
                 for(var id:residents){
-                    if(!(level.getEntity(id) instanceof Villager villager)||!villager.isSleeping())return;
+                    if(!(level.getEntity(id) instanceof Villager villager)){
+                        check(now-restoredSceneArrival<500,"saved farmer did not load: "+id);
+                        return;
+                    }
+                    villagers.add(villager);
+                }
+                // Evaluate the existing 500-tick allowance in the world, after the scene loaded.
+                if(restoredFarmersReady<0)restoredFarmersReady=now;
+                var beds=new HashSet<BlockPos>();
+                for(var villager:villagers){
+                    if(!villager.isSleeping()){
+                        check(now-restoredFarmersReady<500,"farmer did not sleep at "+villager.position()
+                            +" · dayTime="+level.getDayTime()+" · navigation="+villager.getNavigation().getTargetPos());
+                        return;
+                    }
                     var bed=villager.getSleepingPos().orElseThrow();
-                    check(beds.add(bed)&&ResidenceData.get(level).ownsBed(level.dimension(),bed,id),
+                    check(beds.add(bed)&&ResidenceData.get(level).ownsBed(level.dimension(),bed,villager.getUUID()),
                         "reopened farm has a conflicting bed");
                 }
-                var owner=server.getPlayerList().getPlayer(ownerId);
-                check(owner.getEnderChestInventory().countItem(Items.COBBLESTONE)==64
-                    &&br.com.kraftcity.logistics.DiscardChests.capability(level,COMPANION_CHEST)!=null
-                    &&br.com.kraftcity.logistics.DiscardChests.capability(level,ENDER_ALIAS)!=null,
-                    "explicit Ender link or deposited items were lost on restart");
-                System.out.println("FARMER_AUTHORIZED_ENDER_RESTART_PASSED");
                 restoredSleeping=true;
             }));
         }
         if(serverFailure!=null)throw new IllegalStateException(serverFailure);
-        check(tick<500,"three farmers did not return to sleep in the reopened world");
         if(!restoredSleeping)return false;
         Screenshot.grab(new File("../build"),"visual-farmers-restored.png",mc.getMainRenderTarget(),m->{});
         System.out.println("FARMER_THREE_SLEEP_AFTER_RESTART_PASSED");
