@@ -11,6 +11,7 @@ import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import java.util.Comparator;
 import java.util.WeakHashMap;
+import java.util.function.IntSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -32,7 +33,7 @@ public final class BakerWork {
     private static final String QUOTA = "KraftCityBakerQuota";
     private static final String BATCH = "baker_batch";
     private static final WeakHashMap<Villager, Source> ROUTE = new WeakHashMap<>();
-    private static final WeakHashMap<Villager, PostDetour> POST_DETOURS = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, Detour> DETOURS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
     private static final int SUPPLY_RANGE = 100;
@@ -86,33 +87,34 @@ public final class BakerWork {
                 || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
                 || !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) return false;
         if (!worker.blockPosition().equals(feet) || Math.abs(worker.getY() - feet.getY()) > .125) {
-            withLongPathSearch(worker, () -> approachPost(level, worker, feet));
+            withLongPathSearch(worker, () -> approachTarget(level,worker,feet,
+                    () -> FarmerLogistics.approachWalkableCell(level,worker,feet)));
             return false;
         }
-        POST_DETOURS.remove(worker);
+        DETOURS.remove(worker);
         worker.getNavigation().stop();
         worker.getMoveControl().setWantedPosition(worker.getX(), worker.getY(), worker.getZ(), 0);
         worker.setDeltaMovement(0, worker.getDeltaMovement().y, 0);
         return true;
     }
 
-    private record PostDetour(BlockPos destination, BlockPos side, BlockPos ahead) {}
+    private record Detour(BlockPos destination, BlockPos side, BlockPos ahead) {}
 
-    private static int approachPost(ServerLevel level, Villager worker, BlockPos destination) {
-        var detour = POST_DETOURS.get(worker);
+    private static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
+        var detour = DETOURS.get(worker);
         if (detour != null && detour.destination.equals(destination)) {
             if (detour.side != null) {
                 int progress = FarmerLogistics.approachWalkableCell(level,worker,detour.side);
                 if (progress == 0) return 0;
                 if (progress == 1) {
-                    detour = new PostDetour(destination,null,detour.ahead);
-                    POST_DETOURS.put(worker,detour);
+                    detour = new Detour(destination,null,detour.ahead);
+                    DETOURS.put(worker,detour);
                 }
             }
             if (detour.side == null && FarmerLogistics.approachWalkableCell(level,worker,detour.ahead) == 0) return 0;
-            POST_DETOURS.remove(worker);
         }
-        int direct = FarmerLogistics.approachWalkableCell(level,worker,destination);
+        DETOURS.remove(worker);
+        int direct = route.getAsInt();
         if (direct >= 0 || !worker.isOnGround() || worker.isNoAi()) return direct;
 
         // Some modded containers report a passable path type while exposing a solid collision box.
@@ -126,7 +128,7 @@ public final class BakerWork {
             if (!level.hasChunkAt(ahead) || !level.getBlockState(ahead.below()).isFaceSturdy(level,ahead.below(),Direction.UP)
                     || !level.getBlockState(ahead).getCollisionShape(level,ahead).isEmpty()
                     || FarmerLogistics.approachWalkableCell(level,worker,side) != 0) continue;
-            POST_DETOURS.put(worker,new PostDetour(destination,side,ahead));
+            DETOURS.put(worker,new Detour(destination,side,ahead));
             return 0;
         }
         return -1;
@@ -216,7 +218,8 @@ public final class BakerWork {
                 || !DiscardChests.canOpen(level, source.pos, IndustrialWork.actor(level, station, worker))) return false;
         IndustrialIdle.interrupt(worker);
         WorkplaceVisits.allowSupplyVisit(worker);
-        int travel = withLongPathSearch(worker, () -> approachSupply(level, worker, source));
+        int travel = withLongPathSearch(worker, () -> approachTarget(level,worker,source.pos,
+                () -> approachSupply(level,worker,source)));
         if (travel < 0) return false;
         CommercialWork.state(station, "Buscando trigo no descarte do Fazendeiro.");
         if (travel > 0) return take(level, station, worker, source);
@@ -268,7 +271,7 @@ public final class BakerWork {
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }
 
-    private static int withLongPathSearch(Villager worker, java.util.function.IntSupplier findRoute) {
+    private static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
         var attribute = worker.getAttribute(Attributes.FOLLOW_RANGE);
         if (attribute == null || attribute.getValue() >= ROUTE_RANGE) return findRoute.getAsInt();
         double previous = attribute.getBaseValue();

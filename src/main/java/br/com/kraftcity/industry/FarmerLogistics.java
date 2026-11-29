@@ -73,16 +73,18 @@ public final class FarmerLogistics {
     }
 
     public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
-        return approach(level,worker,pos,.68,0,path->{
-            int first=path.getNextNodeIndex();
-            int end=Math.min(path.getNodeCount(),first+12);
-            for(int index=first;index<end;index++){
-                var feet=path.getEntityPosAtNode(worker,index);
-                var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
-                if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;
-            }
-            return true;
-        });
+        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path));
+    }
+
+    private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
+        int first=path.getNextNodeIndex();
+        int end=Math.min(path.getNodeCount(),first+12);
+        for(int index=first;index<end;index++){
+            var feet=path.getEntityPosAtNode(worker,index);
+            var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
+            if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;
+        }
+        return true;
     }
 
     private static int approach(ServerLevel l,Villager v,BlockPos pos,double radius,int accuracy){
@@ -578,20 +580,22 @@ public final class FarmerLogistics {
     public static int approachSupply(ServerLevel level, Villager worker, BlockPos pos,
                                      java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply,
                                      java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> supply) {
-        return approachInventory(level, worker, pos, hasSupply, supply);
+        return approachInventory(level, worker, pos, hasSupply, supply,
+                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path));
     }
 
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
         var tile=DiscardChests.capability(level,pos);
         return approachInventory(level,worker,pos,handler->station==null||DiscardChests.accepts(handler,station,offers),
-            side->DiscardChests.handler(tile,worker,side));
+            side->DiscardChests.handler(tile,worker,side),path->safeDiscardPath(level,worker,path));
     }
 
     private static int approachInventory(ServerLevel level,Villager worker,BlockPos pos,
                                          java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts,
-                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory){
+                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
+                                         java.util.function.Predicate<Path> permitted){
         if(DiscardChests.capability(level,pos)==null){
-            int result=approach(level,worker,pos,1.65,1,path->safeDiscardPath(level,worker,path));
+            int result=approach(level,worker,pos,1.65,1,permitted);
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }
         var current=inventory.apply(DiscardChests.interactionSide(pos,worker));
@@ -618,7 +622,7 @@ public final class FarmerLogistics {
         }
         access.sort(Comparator.comparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
         for(var feet:access){
-            int travel=approach(level,worker,feet,.68,0,path->safeDiscardPath(level,worker,path));
+            int travel=approach(level,worker,feet,.68,0,permitted);
             if(travel==0)return 0;
             var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
             if(travel==1&&handler!=null&&accepts.test(handler)
