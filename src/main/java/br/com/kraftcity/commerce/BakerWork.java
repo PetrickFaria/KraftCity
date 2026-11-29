@@ -18,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
@@ -32,7 +33,6 @@ import net.minecraftforge.items.wrapper.InvWrapper;
 
 public final class BakerWork {
     private static final String QUOTA = "KraftCityBakerQuota";
-    private static final String PROCESSING = "baker_processing";
     private static final WeakHashMap<Villager, Long> NEXT_DEPOSIT = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Source> ROUTE = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Detour> DETOURS = new WeakHashMap<>();
@@ -45,6 +45,67 @@ public final class BakerWork {
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();
 
     public static final int AREA_SIZE = 15;
+    public static final int STORAGE = 9;
+    public static final int RECIPE_TICKS = 1200;
+    public static final int WHEAT_PER_LOAF = 3;
+
+    public static void recoverStorage(EmploymentData.Station station) {
+        var stock = new SimpleContainer(STORAGE);
+        for (int slot = 0; slot < STORAGE; slot++) stock.setItem(slot, station.getItem(slot).copy());
+        boolean moved = false;
+        for (int slot = STORAGE; slot < EmploymentData.SLOTS; slot++) {
+            var stack = station.getItem(slot);
+            if (stack.isEmpty()) continue;
+            var remainder = stock.addItem(stack.copy());
+            if (remainder.getCount() == stack.getCount()) continue;
+            station.setItem(slot, remainder);
+            moved = true;
+        }
+        if (moved) for (int slot = 0; slot < STORAGE; slot++) station.setItem(slot, stock.getItem(slot));
+    }
+
+    static void migrate(EmploymentData.Station station) {
+        if (station.commerce.getBoolean("baker_production_slots")) return;
+        recoverStorage(station);
+        // Before production had a dedicated slot, a pending loaf was kept in shared stock.
+        for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
+            if (station.getItem(slot).is(Items.BREAD)) {
+                station.setItem(EmploymentData.BAKER_OUTPUT, station.removeItem(slot, 1));
+                break;
+            }
+        }
+        station.commerce.putBoolean("baker_production_slots", true);
+        station.setChanged();
+    }
+
+    public static int displayedProgress(EmploymentData.Station station) {
+        return pendingBread(station) || station.commerce.getBoolean("baker_completed") ? RECIPE_TICKS : station.commerce.getInt("elapsed");
+    }
+
+    private static boolean pendingBread(EmploymentData.Station station) {
+        return station.getItem(EmploymentData.BAKER_OUTPUT).is(Items.BREAD)
+                || station.getItem(EmploymentData.BAKER_CARGO).is(Items.BREAD);
+    }
+
+    private static int stock(EmploymentData.Station station) {
+        int wheat = station.getItem(EmploymentData.BAKER_INPUT).getCount();
+        for (int slot = 0; slot < STORAGE; slot++) {
+            if (station.getItem(slot).is(Items.WHEAT)) wheat += station.getItem(slot).getCount();
+        }
+        return wheat;
+    }
+
+    static void fillInput(EmploymentData.Station station) {
+        var input = station.getItem(EmploymentData.BAKER_INPUT);
+        for (int slot = 0; slot < STORAGE && input.getCount() < WHEAT_PER_LOAF; slot++) {
+            var stack = station.getItem(slot);
+            if (!stack.is(Items.WHEAT) || !input.isEmpty() && !ItemStack.isSameItemSameTags(input, stack)) continue;
+            var moved = station.removeItem(slot, WHEAT_PER_LOAF - input.getCount());
+            if (input.isEmpty()) input = moved;
+            else input.grow(moved.getCount());
+            station.setItem(EmploymentData.BAKER_INPUT, input);
+        }
+    }
 
     public static net.minecraft.world.phys.AABB area(BlockPos post) {
         int radius = AREA_SIZE / 2;
@@ -65,7 +126,26 @@ public final class BakerWork {
 
     private static CompoundTag quota(ServerLevel level, Villager worker) {
         var saved = worker.getPersistentData().getCompound(QUOTA);
-        return saved.contains("day") && saved.getLong("day") >= day(level) ? saved : new CompoundTag();
+        long shift = BakerShift.observe(level);
+        String dimension = level.dimension().location().toString();
+        if (saved.contains("shift")) {
+            if (saved.getLong("shift") == shift && saved.getString("dimension").equals(dimension)) return saved;
+            // Changing dimensions during a shift must not create a free new allowance.
+            if (!saved.getString("dimension").equals(dimension)) {
+                saved.putString("dimension", dimension);
+                saved.putLong("shift", shift);
+                return saved;
+            }
+        } else if (saved.contains("day") && shift == 0 && saved.getLong("day") >= day(level)) {
+            saved.putLong("shift", shift);
+            saved.putString("dimension", dimension);
+            return saved;
+        }
+        var next = new CompoundTag();
+        next.putLong("shift", shift);
+        next.putString("dimension", dimension);
+        worker.getPersistentData().put(QUOTA, next);
+        return next;
     }
 
     public static int collected(ServerLevel level, Villager worker) {
@@ -74,9 +154,7 @@ public final class BakerWork {
 
     private static void increment(ServerLevel level, Villager worker, String key, int count) {
         var data = quota(level, worker);
-        data.putLong("day", Math.max(day(level), data.contains("day") ? data.getLong("day") : Long.MIN_VALUE));
         data.putInt(key, data.getInt(key) + count);
-        worker.getPersistentData().put(QUOTA, data);
     }
 
     static void recordBread(ServerLevel level, Villager worker) {
@@ -176,24 +254,20 @@ public final class BakerWork {
     }
 
     static boolean deposit(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        if (station.commerce.getBoolean(RETURN)) return false;
-        if (CommercialWork.count(station, Items.BREAD) == 0) return false;
+        if (station.commerce.getBoolean(RETURN) || !pendingBread(station)) return false;
         var target = DiscardBinding.boundPosition(level, station);
         if (target == null) {
+            releaseCargo(station);
             CommercialWork.state(station, "Vincule o baú de descarte para entregar o pão.");
             return false;
         }
-        var offers = DiscardChests.offers(station, stack -> stack.is(Items.BREAD));
-        for (int i = 0; i < offers.length; i++) {
-            if (offers[i] > 0) {
-                java.util.Arrays.fill(offers, i + 1, offers.length, 0);
-                offers[i] = 1;
-                break;
-            }
-        }
+        boolean carrying = station.getItem(EmploymentData.BAKER_CARGO).is(Items.BREAD);
+        var offers = new int[EmploymentData.COMMERCIAL_SLOTS];
+        offers[carrying ? EmploymentData.BAKER_CARGO : EmploymentData.BAKER_OUTPUT] = 1;
         long now = level.getGameTime();
         if (now < NEXT_DEPOSIT.getOrDefault(worker, Long.MIN_VALUE)) return false;
         if (!DiscardChests.accepts(level, station, worker, target, offers)) {
+            releaseCargo(station);
             NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
             CommercialWork.state(station, "Pão reservado. Aguardando espaço no baú vinculado.");
             return false;
@@ -202,21 +276,33 @@ public final class BakerWork {
         int travel = withLongPathSearch(worker, () -> approachTarget(level, worker, target,
                 () -> FarmerLogistics.approachDiscard(level, worker, target)));
         if (travel < 0) {
+            releaseCargo(station);
             NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
             CommercialWork.state(station, "Baú de descarte inacessível.");
             return false;
         }
+        if (!carrying) {
+            station.setItem(EmploymentData.BAKER_CARGO, station.removeItem(EmploymentData.BAKER_OUTPUT, 1));
+            offers[EmploymentData.BAKER_OUTPUT] = 0;
+            offers[EmploymentData.BAKER_CARGO] = 1;
+        }
         CommercialWork.state(station, "Levando um pão ao baú vinculado.");
         if (travel > 0) {
-            int before = CommercialWork.count(station, Items.BREAD);
             DiscardChests.deposit(level, station, worker, target, offers, "commercial_deposit");
-            if (CommercialWork.count(station, Items.BREAD) == before) {
+            if (offers[EmploymentData.BAKER_CARGO] != 0) {
+                releaseCargo(station);
                 NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
                 return false;
             }
             markReturn(station);
         }
         return true;
+    }
+
+    public static void releaseCargo(EmploymentData.Station station) {
+        if (!station.getItem(EmploymentData.BAKER_CARGO).isEmpty() && station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) {
+            station.setItem(EmploymentData.BAKER_OUTPUT, station.removeItem(EmploymentData.BAKER_CARGO, 1));
+        }
     }
 
     static boolean handleLogistics(ServerLevel level, EmploymentData.Station station, Villager worker) {
@@ -229,31 +315,22 @@ public final class BakerWork {
             station.commerce.remove(RETURN);
             station.setChanged();
         }
-        if (CommercialWork.count(station, Items.BREAD) > 0) {
+        if (pendingBread(station)) {
             if (!deposit(level, station, worker)) atPost(level, station, worker);
             return true;
         }
         int limit = wheatLimit(CommercialWork.level(level, station));
-        int remaining = limit - collected(level, worker);
-        int bread = quota(level, worker).getInt("bread");
-        int stock = CommercialWork.count(station, Items.WHEAT);
-        if (stock < 3 && station.commerce.contains(PROCESSING)) {
-            station.commerce.remove(PROCESSING);
-            station.setChanged();
-        }
-        if (bread < limit / 3 && remaining > 0 && !station.commerce.getBoolean(PROCESSING)
-                && (stock < 3 || station.commerce.getInt("elapsed") == 0) && IndustrialWork.insert(station, new ItemStack(Items.WHEAT), false)
+        var quota = quota(level, worker);
+        int remaining = limit - quota.getInt("wheat");
+        int bread = quota.getInt("bread");
+        int stock = stock(station);
+        boolean processing = station.commerce.getInt("elapsed") > 0 || station.getItem(EmploymentData.BAKER_INPUT).getCount() == WHEAT_PER_LOAF;
+        if (bread < limit / WHEAT_PER_LOAF && remaining > 0 && (!processing || stock < WHEAT_PER_LOAF)
+                && IndustrialWork.insert(station, new ItemStack(Items.WHEAT), false)
                 && findSupply(level, station, worker)) return true;
-        if (bread < limit / 3 && stock >= 3) {
-            if (!station.commerce.getBoolean(PROCESSING)) {
-                station.commerce.putBoolean(PROCESSING, true);
-                station.commerce.remove("baker_batch");
-                station.setChanged();
-            }
-            return false;
-        }
-        atPost(level, station, worker);
-        CommercialWork.state(station, bread >= limit / 3 ? "Limite diário de pães atingido."
+        if (bread < limit / WHEAT_PER_LOAF && stock >= WHEAT_PER_LOAF) return false;
+        if (atPost(level, station, worker) && bread < limit / WHEAT_PER_LOAF) fillInput(station);
+        CommercialWork.state(station, bread >= limit / WHEAT_PER_LOAF ? "Limite diário de pães atingido."
                 : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte dos Fazendeiros.");
         return true;
     }

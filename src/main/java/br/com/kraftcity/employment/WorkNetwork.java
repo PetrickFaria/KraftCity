@@ -1,5 +1,8 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.commerce.CommercialWork;
+
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.*;
 import java.util.function.Supplier;
@@ -12,7 +15,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"19","19"::equals,"19"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"20","20"::equals,"20"::equals);
     public record Candidate(UUID id,String name,int cost,boolean rehire){}
     public record Hire(int menu,UUID station,UUID worker,int profession){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
@@ -104,12 +107,16 @@ public final class WorkNetwork {
                 workforce.hasEmploymentHistory(v.getUUID()))).toList():List.<Candidate>of();
         var progress=s.worker!=null&&s.profession!=null?br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(s.worker,s.profession.id()):new br.com.kraftcity.workforce.WorkforceData.Progress(0,0);
         String operationStatus=s.commerce.getString("status");
-        if(s.profession==Profession.BAKER && s.worker!=null && p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager baker){
-            int limit=br.com.kraftcity.commerce.BakerWork.wheatLimit(br.com.kraftcity.commerce.CommercialWork.level(p.getLevel(),s));
-            int collected=br.com.kraftcity.commerce.BakerWork.collected(p.getLevel(),baker);
+        boolean bakery=s.profession==Profession.BAKER;
+        int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getInt("elapsed");
+        int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level();
+        int duration=bakery?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
+        if(bakery && s.worker!=null && p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager baker){
+            int limit=BakerWork.wheatLimit(level);
+            int collected=BakerWork.collected(p.getLevel(),baker);
             operationStatus="Trigo hoje: "+collected+"/"+limit+" (restam "+Math.max(0,limit-collected)+") · "+operationStatus;
         }
-        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level(),progress.xp(),br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),s.commerce.getInt("elapsed"),s.worker!=null&&s.profession!=null?br.com.kraftcity.commerce.CommercialWork.duration(br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s)):1200,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s)));
+        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s)));
     }
     private static String workerName(ServerPlayer player,EmploymentData.Station station,br.com.residenciasaldeoes.data.ResidenceData home){
         var entity=player.getLevel().getEntity(station.worker);

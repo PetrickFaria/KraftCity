@@ -43,7 +43,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
     }
     @Override protected void init(){super.init();buttons();}
     private void buttons(){
-        clearWidgets();if(menu.fieldLayout){farmerButtons();return;}if(!menu.hiring){
+        clearWidgets();if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
             if(menu.profession!=null){
                 addRenderableWidget(new Button(leftPos+8,topPos+5,22,15,
                         Component.literal(menu.settingsPage?"‹":"›"),b->{menu.settingsPage=!menu.settingsPage;buttons();}))
@@ -55,7 +55,6 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     }
                     return;
                 }
-                if(menu.bakerLayout){bakerButtons();return;}
                 for(int i=0;i<5;i++){
                     final int size=5+2*i;
                     var button=addRenderableWidget(new Button(leftPos+8+i*36,topPos+165,34,18,Component.literal(size+"×"+size),b->option(size,0)));
@@ -100,6 +99,19 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
     private void bakerButtons(){
+        addRenderableWidget(new Button(leftPos+8,topPos+5,22,15,
+                Component.literal(menu.settingsPage||menu.recoveryPage?"‹":"›"), b->bakerPage(menu.settingsPage||menu.recoveryPage?0:1)))
+                .active=menu.getCarried().isEmpty();
+        if (menu.recoveryPage) return;
+        if (menu.settingsPage) {
+            if(menu.snapshot!=null&&menu.snapshot.employed()){
+                addUpgrade(12,48,menu.snapshot.level());
+                addAppearance(12,72,118);
+            }
+            addRenderableWidget(new Button(leftPos+12,topPos+96,118,17,Component.literal("Recuperar estoque"),
+                    b->bakerPage(2))).active=menu.getCarried().isEmpty();
+            return;
+        }
         addRenderableWidget(new LimitsButton(leftPos+110,topPos+115,54,17,Component.literal("Limites"),
                 b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
         var state=menu.snapshot;
@@ -115,6 +127,13 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         addRenderableWidget(new Button(leftPos+168,topPos+115,80,17,
                 Component.literal(state.discardLinked()?"Desvincular":"Vincular baú"),
                 b->option(0,state.discardLinked()?6:5)));
+    }
+
+    private void bakerPage(int page) {
+        if (!menu.getCarried().isEmpty() || minecraft.gameMode == null) return;
+        menu.setBakerPage(page);
+        minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 40 + page);
+        buttons();
     }
 
     private void farmerButtons(){
@@ -204,6 +223,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         fill(pose,leftPos,topPos,leftPos+imageWidth,topPos+imageHeight,0xFF30271F);
         fill(pose,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF66513A);
         if(menu.fieldLayout)drawFarmerBackground(pose);
+        if(menu.bakerLayout){
+            fill(pose,leftPos+4,topPos+4,leftPos+imageWidth-4,topPos+29,0xFF44372A);
+            WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+XP_Y,farmerXpWidth(),false);
+        }
         for(var slot:menu.slots){if(!slot.isActive())continue;int x=leftPos+slot.x,y=topPos+slot.y;fill(pose,x-1,y-1,x+17,y+17,0xFF251F18);fill(pose,x,y,x+16,y+16,0xFFB69B73);}
     }
     private int areaButtonX(int option){
@@ -243,11 +266,19 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             return;
         }
+        if(menu.bakerLayout){
+            drawCenteredString(pose,font,farmerTitle(154),imageWidth/2,8,0xFFF6E8CC);
+            if(menu.settingsPage)return;
+            font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
+            if(menu.recoveryPage){
+                drawCenteredString(pose,font,"Estoque anterior · retire os itens",imageWidth/2,32,0xFFF6E8CC);
+            }else drawBakerLabels(pose,menu.snapshot);
+            return;
+        }
         drawCenteredString(pose,font,title,imageWidth/2,6,0xFFFFFF);
         if(menu.settingsPage)return;
         font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFFFFF);
         var s=menu.snapshot;
-        if(menu.bakerLayout){drawBakerLabels(pose,s);return;}
         if(menu.hiring){
             font.draw(pose,"Residentes desempregados",8,19,0xFFFFFF);font.draw(pose,"Profissões",181,19,0xFFFFFF);
             if(s!=null&&s.candidates().isEmpty())font.draw(pose,"Nenhum elegível carregado.",8,35,0xFFE1C6A7);
@@ -279,19 +310,19 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         }
     }
     private void drawBakerLabels(PoseStack pose,WorkNetwork.Snapshot state){
-        font.draw(pose,"Inventário comum (3 × 9)",WorkMenu.BAKER_GRID_X,17,0xFFFFFF);
-        if(state==null)return;
-        font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(state.worker(),216),8,94,0xFFFFFF);
-        font.draw(pose,"Nível: "+state.level()+"   XP: "+state.xp()+"   Área: "+state.size()+"×"+state.size()+"×"+state.size(),8,104,0xFFFFFF);
-        if(state.employed()){
-            int progress=(int)(Math.max(0,state.xp())%25);
-            fill(pose,73,84,235,89,0xFF30271F);
-            fill(pose,73,84,73+(state.level()>=5?162:162*progress/25),89,0xFF55CC77);
-            font.draw(pose,state.elapsed()/20+"/"+state.duration()/20+" s",253,116,0xFFFFFF);
-            fill(pose,253,128,298,131,0xFF30271F);
-            fill(pose,253,128,253+45*Math.min(state.elapsed(),state.duration())/Math.max(1,state.duration()),131,0xFF55CC77);
-        }
-        font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,137,0xFFFFCC66);
+        drawCenteredString(pose,font,"Trigo",WorkMenu.BAKER_WHEAT_X+8,30,0xFFF6E8CC);
+        drawCenteredString(pose,font,"Pão",WorkMenu.BAKER_BREAD_X+8,30,0xFFF6E8CC);
+        int arrow = imageWidth / 2;
+        fill(pose,arrow-11,47,arrow+8,50,0xFFEDD49A);
+        fill(pose,arrow+3,43,arrow+5,54,0xFFEDD49A);
+        fill(pose,arrow+5,45,arrow+7,52,0xFFEDD49A);
+        fill(pose,arrow+7,47,arrow+9,50,0xFFEDD49A);
+        int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
+        fill(pose,72,61,234,68,0xFF30271F);
+        fill(pose,73,62,73+160*percent/100,67,0xFFD6A950);
+        drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);
+        drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
+        if(state!=null) font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,137,0xFFFFCC66);
     }
 
     @Override public void render(PoseStack pose,int mx,int my,float partial){

@@ -236,9 +236,10 @@ public final class IndustrialWork {
     public static boolean food(ItemStack s){return s.is(Items.WHEAT)||s.is(Items.CARROT)||s.is(Items.POTATO)||s.is(Items.BEETROOT)||s.is(Items.WHEAT_SEEDS)||s.is(Items.BEETROOT_SEEDS)||s.is(Items.MELON_SEEDS)||s.is(Items.PUMPKIN_SEEDS);}
     /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
-        var copy=new SimpleContainer(27);for(int i=0;i<27;i++)copy.setItem(i,s.getItem(i).copy());
+        int capacity=s.profession==Profession.BAKER?br.com.kraftcity.commerce.BakerWork.STORAGE:27;
+        var copy=new SimpleContainer(capacity);for(int i=0;i<capacity;i++)copy.setItem(i,s.getItem(i).copy());
         for(ItemStack out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
-        if(commit){for(int i=0;i<27;i++)s.setItem(i,copy.getItem(i));s.setChanged();}return true;
+        if(commit){for(int i=0;i<capacity;i++)s.setItem(i,copy.getItem(i));s.setChanged();}return true;
     }
     public static boolean exchange(EmploymentData.Station s,int consumed,int amount,List<ItemStack> outputs,boolean commit){
         var copy=new SimpleContainer(27);for(int i=0;i<27;i++)copy.setItem(i,s.getItem(i).copy());

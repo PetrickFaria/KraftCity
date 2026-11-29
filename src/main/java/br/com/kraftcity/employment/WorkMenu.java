@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.commerce.BakerWork;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -14,10 +15,13 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int FARM_WIDTH=306, FARM_HEIGHT=235, FARM_GRID_X=73, FARM_PLAYER_Y=157;
     public static final int FARM_AUX_Y=41, FARM_STOCK_Y=69;
     public static final int BAKER_WIDTH=306, BAKER_HEIGHT=237, BAKER_GRID_X=73;
-    public static final int BAKER_STOCK_Y=28, BAKER_PLAYER_Y=159;
+    public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=159, BAKER_RECIPE_Y=40;
+    public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
+    private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
+    private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
     public static int farmAuxX(int slot){return 61+slot*84;}
     public final boolean farmer, fieldLayout, bakerLayout;
-    public boolean settingsPage;
+    public boolean settingsPage, recoveryPage;
     private final int ownSlots;
     public final BlockPos pos;
     public final UUID stationId;
@@ -30,6 +34,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public WorkNetwork.Snapshot snapshot;
     private String status="";
     private int militaryPaymentLimit;
+    private DataSlot bakerProgress, bakerInputLocked;
     private long lastSync=Long.MIN_VALUE;
     public WorkMenu(int id,Inventory inv,FriendlyByteBuf b){
         this(id,inv,b.readBlockPos(),b.readUUID(),b.readBoolean(),b.readEnum(Profession.Sector.class),b.readInt(),b.readBoolean()?b.readUUID():null,null);
@@ -40,18 +45,21 @@ public final class WorkMenu extends AbstractContainerMenu {
     private WorkMenu(int id,Inventory inv,BlockPos pos,UUID identity,boolean hiring,Profession.Sector sector,int profession,UUID worker,Container container){
         super(WorkModule.MENU.get(),id);this.pos=pos;this.stationId=identity;this.hiring=hiring;this.sector=sector;
         this.profession=profession>=0&&profession<Profession.values().length?Profession.values()[profession]:null;
-        this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(EmploymentData.SLOTS):container;
+        this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS):container;
         farmer=!hiring&&this.profession==Profession.FARMER;
         bakerLayout=!hiring&&this.profession==Profession.BAKER;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR);
-        if (bakerLayout && container != null) {
-            recoverBakerSlots(container);
-        }
+        if (bakerLayout && container instanceof EmploymentData.Station station) BakerWork.recoverStorage(station);
         if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
             int stockY=fieldLayout?FARM_STOCK_Y:bakerLayout?BAKER_STOCK_Y:26;
-            for(int row=0;row<3;row++)for(int col=0;col<9;col++)
+            for(int row=0;row<(bakerLayout?1:3);row++)for(int col=0;col<9;col++)
                 addSlot(pageSlot(inventory,row*9+col,stockX+col*18,stockY+row*18));
+            if(bakerLayout) {
+                addBakerSlots();
+                bakerProgress = addDataSlot(bakerData(BakerWork::displayedProgress));
+                bakerInputLocked = addDataSlot(bakerData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
+            }
             if(fieldLayout){
                 int[] inputs={EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:this.profession==Profession.LUMBERJACK?2:inputs.length);i++){
@@ -87,26 +95,56 @@ public final class WorkMenu extends AbstractContainerMenu {
             addSlot(pageSlot(inv,9+row*9+col,playerX+col*18,playerY+row*18));
         for(int col=0;col<9;col++)addSlot(pageSlot(inv,col,playerX+col*18,playerY+58));
     }
-    private static void recoverBakerSlots(Container inventory) {
-        for (int hidden = EmploymentData.TOOL; hidden < EmploymentData.SLOTS; hidden++) {
-            var stack = inventory.getItem(hidden);
-            if (stack.isEmpty()) continue;
-            var common = new SimpleContainer(EmploymentData.COMMON);
-            for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
-                common.setItem(slot, inventory.getItem(slot).copy());
+    private void addBakerSlots() {
+        addSlot(new Slot(inventory, EmploymentData.BAKER_INPUT, BAKER_WHEAT_X, BAKER_RECIPE_Y) {
+            @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
+            @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.WHEAT); }
+            @Override public int getMaxStackSize() { return BakerWork.WHEAT_PER_LOAF; }
+            @Override public boolean mayPickup(Player player) {
+                return isActive() && bakerInputLocked.get() == 0;
             }
-            var remainder = common.addItem(stack.copy());
-            if (remainder.getCount() == stack.getCount()) continue;
-            for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
-                inventory.setItem(slot, common.getItem(slot));
-            }
-            inventory.setItem(hidden, remainder);
+        });
+        addSlot(new Slot(inventory, EmploymentData.BAKER_OUTPUT, BAKER_BREAD_X, BAKER_RECIPE_Y) {
+            @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
+            @Override public boolean mayPlace(ItemStack stack) { return false; }
+            @Override public boolean mayPickup(Player player) { return isActive(); }
+        });
+        for (int slot = BakerWork.STORAGE; slot < EmploymentData.SLOTS; slot++) {
+            int offset = slot - BakerWork.STORAGE;
+            addSlot(new Slot(inventory, slot, BAKER_GRID_X + offset % 9 * 18, 42 + offset / 9 * 18) {
+                @Override public boolean isActive() { return recoveryPage; }
+                @Override public boolean mayPlace(ItemStack stack) { return false; }
+                @Override public boolean mayPickup(Player player) { return recoveryPage; }
+            });
         }
+    }
+
+    private DataSlot bakerData(java.util.function.ToIntFunction<EmploymentData.Station> read) {
+        if (!(inventory instanceof EmploymentData.Station station)) return DataSlot.standalone();
+        return new DataSlot() {
+            @Override public int get() { return read.applyAsInt(station); }
+            @Override public void set(int value) { }
+        };
+    }
+
+    public int bakerProgress() { return bakerProgress.get(); }
+
+    public void setBakerPage(int page) {
+        settingsPage = page == 1;
+        recoveryPage = page == 2;
+    }
+
+    @Override public boolean clickMenuButton(Player player, int id) {
+        if (!bakerLayout || id < 40 || id > 42 || !stillValid(player) || !getCarried().isEmpty()) return false;
+        setBakerPage(id-40);
+        return true;
     }
 
     private Slot pageSlot(Container container,int index,int x,int y){
         return new Slot(container,index,x,y){
-            @Override public boolean isActive(){return !settingsPage;}
+            @Override public boolean isActive(){return !settingsPage&&(!bakerLayout||!recoveryPage||container!=inventory);}
+            @Override public boolean mayPlace(ItemStack stack){return !bakerLayout||isActive();}
+            @Override public boolean mayPickup(Player player){return !bakerLayout||isActive();}
         };
     }
     public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
@@ -212,12 +250,20 @@ public final class WorkMenu extends AbstractContainerMenu {
             long now=p.level.getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
         super.broadcastChanges();
     }
-    @Override public void clicked(int slot,int button,ClickType type,Player p){if(stillValid(p))super.clicked(slot,button,type,p);}
+    @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
+        if(bakerLayout && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
+        super.clicked(slot,button,type,p);}
     @Override public ItemStack quickMoveStack(Player p,int index){
         if(!stillValid(p)||index<0||index>=slots.size())return ItemStack.EMPTY;
-        Slot slot=slots.get(index);if(!slot.hasItem())return ItemStack.EMPTY;
+        Slot slot=slots.get(index);if(!slot.hasItem()||bakerLayout&&!slot.mayPickup(p))return ItemStack.EMPTY;
         ItemStack item=slot.getItem(),before=item.copy();int own=ownSlots;
         if(index<own){if(!moveItemStackTo(item,own,slots.size(),true))return ItemStack.EMPTY;}
+        else if(bakerLayout){
+            if(settingsPage||recoveryPage)return ItemStack.EMPTY;
+            if(item.is(Items.WHEAT)) slots.get(BAKER_INPUT_INDEX).safeInsert(item);
+            if(!item.isEmpty()) moveItemStackTo(item,0,BakerWork.STORAGE,false);
+            if(item.getCount()==before.getCount())return ItemStack.EMPTY;
+        }
         else if(!fieldLayout&&item.is(Items.EMERALD)){
             slots.get(own-1).safeInsert(item);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;

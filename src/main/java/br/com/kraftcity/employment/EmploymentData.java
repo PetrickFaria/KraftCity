@@ -15,6 +15,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 public final class EmploymentData extends SavedData {
     public static final String NAME="kraftcity_employment";
     public static final int COMMON=27, TOOL=27, INPUT_A=28, INPUT_B=29, EQUIPMENT=30, PAYMENT=31, SLOTS=32;
+    public static final int BAKER_INPUT=32, BAKER_OUTPUT=33, BAKER_CARGO=34, COMMERCIAL_SLOTS=35;
     private long revision;
     public long revision(){return revision;}
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
@@ -61,7 +62,7 @@ public final class EmploymentData extends SavedData {
         public CompoundTag commerce=new CompoundTag();
         public CompoundTag military=new CompoundTag();
         public final SimpleContainer equipment=new SimpleContainer(6){@Override public void setChanged(){super.setChanged();Station.this.setChanged();}};
-        private Station(EmploymentData owner,UUID id,Profession.Sector sector){super(SLOTS);this.owner=owner;this.id=id;this.sector=sector;}
+        private Station(EmploymentData owner,UUID id,Profession.Sector sector){super(sector==Profession.Sector.COMMERCIAL?COMMERCIAL_SLOTS:SLOTS);this.owner=owner;this.id=id;this.sector=sector;}
         @Override public void setChanged(){super.setChanged();if(owner!=null){owner.revision++;owner.setDirty();}}
         public boolean at(ServerLevel level,BlockPos position){return active&&dimension.equals(level.dimension())&&pos.equals(position);}
     }
@@ -72,7 +73,7 @@ public final class EmploymentData extends SavedData {
             if(s.profession!=null)t.putString("profession",s.profession.id().toString());
             if(s.worker!=null)t.putUUID("worker",s.worker);
             t.putBoolean("active",s.active);t.putString("dimension",s.dimension.location().toString());t.putLong("position",s.pos.asLong());
-            ListTag items=new ListTag();for(int i=0;i<SLOTS;i++)if(!s.getItem(i).isEmpty()){
+            ListTag items=new ListTag();for(int i=0;i<s.getContainerSize();i++)if(!s.getItem(i).isEmpty()){
                 CompoundTag item=s.getItem(i).save(new CompoundTag());item.putInt("slot",i);items.add(item);
             }
             t.put("military",s.military.copy());ListTag gear=new ListTag();for(int i=0;i<6;i++){CompoundTag e=s.equipment.getItem(i).save(new CompoundTag());e.putInt("slot",i);gear.add(e);}t.put("military_equipment",gear);
@@ -96,7 +97,7 @@ public final class EmploymentData extends SavedData {
             s.industry=t.getCompound("industry").copy();s.commerce=t.getCompound("commerce").copy();
             s.profession=Profession.byId(t.getString("profession"));s.worker=t.hasUUID("worker")?t.getUUID("worker"):null;
             s.active=t.getBoolean("active");s.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));s.pos=BlockPos.of(t.getLong("position"));
-            for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=SLOTS)throw new IllegalArgumentException("Invalid station slot");s.setItem(slot,ItemStack.of(e));}
+            for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");s.setItem(slot,ItemStack.of(e));}
             if(data.stations.putIfAbsent(s.id,s)!=null)throw new IllegalArgumentException("Duplicate station identity");
         }
         data.setDirty(false);return data;

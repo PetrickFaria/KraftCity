@@ -260,6 +260,7 @@ public final class Employment {
             }
             if(s.profession==Profession.LUMBERJACK&&level.getEntity(worker) instanceof Villager lumberjack)br.com.kraftcity.industry.LumberjackWork.pause(lumberjack);
             if(s.profession==Profession.BEEKEEPER)br.com.kraftcity.industry.ApiaryWork.releaseColony(level,s);
+            if(s.profession==Profession.BAKER)br.com.kraftcity.commerce.BakerWork.releaseCargo(s);
             if(s.profession==Profession.FARMER){
                 br.com.kraftcity.industry.IndustrialRules.size(level,s);
                 s.industry.putUUID("farmer_area_owner",worker);

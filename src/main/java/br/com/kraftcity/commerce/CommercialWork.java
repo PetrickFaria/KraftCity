@@ -41,6 +41,10 @@ public final class CommercialWork {
         if(!l.getServer().isSameThread())throw new IllegalStateException("Commercial work off server thread");
         if(elapsedTicks<0||elapsedTicks>20)throw new IllegalArgumentException("Unbounded operation delta");
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
+        if(s.profession==Profession.BAKER){
+            BakerShift.observe(l);
+            BakerWork.migrate(s);
+        }
         if(!IndustrialWork.day(l)){
             if(Math.floorMod(l.getDayTime(),24000)<13000&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()){
                 if(s.profession==Profession.BAKER) BakerWork.deposit(l,s,v);
@@ -54,7 +58,10 @@ public final class CommercialWork {
         if(plans.isEmpty()){state(s,"Receita aprovada indisponível.");IndustrialWork.alert(l,s,"recipe","Receita apropriada não encontrada no jogo/datapack.");return;}
         String id=s.commerce.getString("recipe");var plan=id.isEmpty()?null:plans.stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);
         if(!id.isEmpty()&&plan==null){state(s,"Receita removida; operação pausada.");return;}
-        if(s.profession==Profession.BAKER&&BakerWork.handleLogistics(l,s,v))return;
+        if(s.profession==Profession.BAKER){
+            bake(l,s,v,plan==null?plans.get(0):plan,elapsedTicks);
+            return;
+        }
         if(s.profession!=Profession.BAKER&&!v.isNoAi()&&recipeIdle(s)&&v.getPersistentData().contains("KraftCityPickupItems")
                 &&net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(l,v)
                 &&br.com.kraftcity.industry.FarmerLogistics.collect(l,s,v))return;
@@ -66,7 +73,6 @@ public final class CommercialWork {
             s.commerce.putString("recipe",plan.id().toString());s.commerce.putInt("elapsed",0);s.setChanged();
         }
         if(count(s,plan.input())<plan.count()){
-            if(s.profession==Profession.BAKER)return;
             var supply=findSupply(l,s,v,List.of(plan));
             if(supply==null){state(s,"Estoque insuficiente; progresso preservado.");IndustrialWork.alert(l,s,"stock","Faltam insumos necessários no posto e nos descartes industriais carregados.");return;}
             state(s,"Buscando insumos no descarte industrial.");
@@ -75,24 +81,64 @@ public final class CommercialWork {
             if(!IndustrialWork.allowed(l,s,v,supply.chest.pos(),null,"commercial_supply")||!stillWorker(l,s,v)||v.distanceToSqr(Vec3.atCenterOf(supply.chest.pos()))>9)return;
             take(l,s,supply,plan.count()-count(s,plan.input()));return;
         }
-        if(!(s.profession==Profession.BAKER?BakerWork.atPost(l,s,v):reach(v,s.pos))){state(s,"Indo ao posto de trabalho.");return;}
+        if(!reach(v,s.pos)){state(s,"Indo ao posto de trabalho.");return;}
         if(s.profession==Profession.GRILL_COOK&&!fuelAvailable(s,plan)){
             state(s,EmploymentConfig.COOKING_FUEL.get()==EmploymentConfig.CookingFuel.PENDING?"Combustível pendente; produção pausada.":"Falta combustível vanilla.");
             IndustrialWork.alert(l,s,"fuel",s.commerce.getString("status"));return;
         }
-        if(!IndustrialWork.allowed(l,s,v,s.pos,null,"commercial_produce")||!stillWorker(l,s,v)
-                ||s.profession==Profession.BAKER&&(!IndustrialWork.day(l)||!ownsNavigation(v)||!BakerWork.atPost(l,s,v))){state(s,"Proteção/vínculo recusou a operação.");return;}
+        if(!IndustrialWork.allowed(l,s,v,s.pos,null,"commercial_produce")||!stillWorker(l,s,v)){state(s,"Proteção/vínculo recusou a operação.");return;}
         int elapsed=Math.min(duration(level(l,s)),s.commerce.getInt("elapsed")+elapsedTicks);
         s.commerce.putInt("elapsed",elapsed);state(s,"Produzindo; insumos consumidos ao concluir.");s.setChanged();
         if(elapsed<duration(level(l,s)))return;
         if(!complete(l,s,plan)){state(s,"Saída cheia ou insumo alterado; operação pronta aguardando.");IndustrialWork.alert(l,s,"space","Libere espaço para o resultado; insumos e progresso foram preservados.");return;}
-        if(s.profession==Profession.BAKER)BakerWork.recordBread(l,v);
         var data=WorkforceData.get(l);var old=data.progress(s.worker,s.profession.id());long xp=old.xp()+1;
         data.setProgress(s.worker,s.profession.id(),Math.min(5,Math.max(old.level(),1+(int)Math.min(4,xp/25))),xp);
         s.commerce.remove("recipe");s.commerce.putInt("elapsed",0);state(s,"Receita concluída.");s.setChanged();
     }
+    private static void bake(ServerLevel level, EmploymentData.Station station, Villager worker,
+                             CommercialRecipes.Plan plan, int ticks) {
+        if (BakerWork.handleLogistics(level, station, worker)) return;
+        if (!BakerWork.atPost(level, station, worker)) {
+            state(station, "Indo ao posto de trabalho.");
+            return;
+        }
+        if (!IndustrialWork.allowed(level, station, worker, station.pos, null, "commercial_produce")
+                || !stillWorker(level, station, worker) || !IndustrialWork.day(level) || !ownsNavigation(worker)
+                || !BakerWork.atPost(level, station, worker)) {
+            state(station, "Proteção/vínculo recusou a operação.");
+            return;
+        }
+        BakerWork.fillInput(station);
+        var input = station.getItem(EmploymentData.BAKER_INPUT);
+        if (!input.is(Items.WHEAT) || input.getCount() != BakerWork.WHEAT_PER_LOAF
+                || !station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) return;
+        int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + ticks);
+        station.commerce.putString("recipe", plan.id().toString());
+        station.commerce.remove("baker_completed");
+        station.commerce.putInt("elapsed", elapsed);
+        state(station, "Produzindo pão.");
+        station.setChanged();
+        if (elapsed < BakerWork.RECIPE_TICKS) return;
+        station.removeItem(EmploymentData.BAKER_INPUT, BakerWork.WHEAT_PER_LOAF);
+        station.setItem(EmploymentData.BAKER_OUTPUT, plan.output());
+        BakerWork.recordBread(level, worker);
+        var data = WorkforceData.get(level);
+        var old = data.progress(worker.getUUID(), Profession.BAKER.id());
+        long xp = old.xp() + 1;
+        data.setProgress(worker.getUUID(), Profession.BAKER.id(), Math.min(5, Math.max(old.level(), 1 + (int)Math.min(4, xp / 25))), xp);
+        station.commerce.remove("recipe");
+        station.commerce.putInt("elapsed", 0);
+        station.commerce.putBoolean("baker_completed", true);
+        state(station, "Pão pronto.");
+        station.setChanged();
+    }
+
     static boolean stillWorker(ServerLevel l,EmploymentData.Station s,Villager v){return commercial(s)&&v.getUUID().equals(s.worker)&&l.getEntity(s.worker)==v&&Employment.valid(l,s.worker);}
-    public static int count(EmploymentData.Station s,Item input){int n=s.getItem(28).is(input)?s.getItem(28).getCount():0;for(int i=0;i<27;i++)if(s.getItem(i).is(input))n+=s.getItem(i).getCount();return n;}
+    public static int count(EmploymentData.Station s,Item input){
+        int bakery=0;
+        if(s.profession==Profession.BAKER) for(int slot=EmploymentData.BAKER_INPUT;slot<EmploymentData.COMMERCIAL_SLOTS;slot++)
+            if(s.getItem(slot).is(input)) bakery+=s.getItem(slot).getCount();
+        int n=s.getItem(28).is(input)?s.getItem(28).getCount():0;for(int i=0;i<27;i++)if(s.getItem(i).is(input))n+=s.getItem(i).getCount();return n+bakery;}
     private static boolean reach(Villager v,BlockPos p){
         if(v.distanceToSqr(Vec3.atCenterOf(p))<=9){v.getNavigation().stop();return true;}
         v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,Employment.WORK_SPEED);return false;
@@ -187,7 +233,7 @@ public final class CommercialWork {
     private static boolean recipeIdle(EmploymentData.Station station){
         return station.commerce.getInt("elapsed")==0;
     }
-    public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.putInt("elapsed",0);s.setChanged();}
+    public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.remove("baker_completed");s.commerce.putInt("elapsed",0);s.setChanged();}
     public static void clearSamples(){SAMPLES.clear();}
     private CommercialWork(){}
 }

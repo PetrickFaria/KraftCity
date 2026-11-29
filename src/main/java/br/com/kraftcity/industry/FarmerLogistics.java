@@ -140,7 +140,7 @@ public final class FarmerLogistics {
         // Crop recovery and end-of-shift delivery have bounded movement sequences.
         boolean workRoute=!IndustrialWork.day(l)||station!=null
             &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
-        double speed=workRoute?Employment.WORK_SPEED:Employment.WALK_SPEED;
+        double speed=workRoute&&(station==null||station.profession!=Profession.BAKER)?Employment.WORK_SPEED:Employment.WALK_SPEED;
         if(path!=null&&path.canReach()&&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
             ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
             return 0;

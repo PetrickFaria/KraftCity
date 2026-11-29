@@ -32,12 +32,14 @@ public final class CommerceVisualCheck {
     private static volatile boolean done,nightReady,restoreComplete;
     private static volatile String problem="";
     private static volatile int stage=-1;
-    private static int ticks,readyTicks,paymentWait;private static boolean builderReturned, bakerDawnStarted, bakerPartialStarted;
+    private static int ticks,readyTicks,paymentWait;private static boolean builderReturned, bakerNightStarted, bakerDawnStarted, bakerPartialStarted;
+    private static boolean bakerProgressCaptured;
+    private static long bakerVisualXp;
     private static final long[] began=new long[3];
     private static final boolean[] visited=new boolean[3];
     private static BlockPos post(int i){return new BlockPos(100+18*i,-60,40);}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
-    private static int count(EmploymentData.Station s,Item item){int n=0;for(int i=0;i<27;i++)if(s.getItem(i).is(item))n+=s.getItem(i).getCount();return n;}
+    private static int count(EmploymentData.Station s,Item item){return CommercialWork.count(s,item);}
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static void bind(EmploymentData.Station station, BarrelBlockEntity barrel){
         var id=UUID.randomUUID();
@@ -114,7 +116,7 @@ public final class CommerceVisualCheck {
     private static void verifyBakerGuiScales(Minecraft mc, WorkScreen screen) {
         var menu=screen.getMenu();
         int oldWidth=screen.width, oldHeight=screen.height;
-        check(menu.bakerLayout&&menu.slots.size()==63,"Unexpected bakery menu slots");
+        check(menu.bakerLayout&&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==47,"Unexpected bakery menu slots");
         for(int[] resolution:new int[][]{{960,720},{1280,720},{1600,900},{1920,1080}}) {
             for(int scale:new int[]{1,2,3,0}) {
                 int effective=1;
@@ -128,6 +130,9 @@ public final class CommerceVisualCheck {
                 click(screen,"›");
                 check(menu.settingsPage&&button(screen,"Aparência")!=null
                         &&button(screen,"Aumentar Nível")!=null,"Bakery settings controls are missing");
+                click(screen,"Recuperar estoque");
+                check(menu.recoveryPage&&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==59,
+                        "Bakery overflow cannot be recovered");
                 click(screen,"‹");
             }
         }
@@ -201,6 +206,14 @@ public final class CommerceVisualCheck {
                 ((Villager)l.getEntity(s.worker)).setNoAi(false);began[i]=l.getGameTime();
             });
             if(ticks>60&&ticks%10==0)mc.getSingleplayerServer().execute(()->poll(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
+            if(i==0&&!bakerProgressCaptured&&mc.screen instanceof WorkScreen screen
+                    &&screen.getMenu().snapshot!=null&&screen.getMenu().snapshot.elapsed()>=300
+                    &&screen.getMenu().snapshot.elapsed()<900
+                    &&screen.getMenu().inventory.getItem(EmploymentData.BAKER_INPUT).getCount()==3){
+                check(screen.getMenu().snapshot.duration()==1200,"Bakery progress has the wrong duration");
+                capture(mc,"visual-commerce-baker-progress.png");
+                bakerProgressCaptured=true;
+            }
             if(done){
                 readyTicks++;
                 if(readyTicks==15){
@@ -208,7 +221,21 @@ public final class CommerceVisualCheck {
                     if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.screen);
                     capture(mc,"visual-commerce-"+JOBS[i].path+".png");
                 }
-                if(readyTicks==25){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
+                if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
+                    var l=mc.getSingleplayerServer().overworld();var s=station(l,0);var data=WorkforceData.get(l);
+                    bakerVisualXp=data.progress(s.worker,Profession.BAKER.id()).xp();
+                    data.setProgress(s.worker,Profession.BAKER.id(),5,100);
+                });
+                if(i==0&&readyTicks==35){
+                    check(mc.screen instanceof WorkScreen&&((WorkScreen)mc.screen).getMenu().snapshot.level()==5,
+                            "Level 5 bakery menu did not synchronize");
+                    capture(mc,"visual-commerce-baker-level5.png");
+                    mc.getSingleplayerServer().execute(()->{
+                        var l=mc.getSingleplayerServer().overworld();var s=station(l,0);
+                        WorkforceData.get(l).setProgress(s.worker,Profession.BAKER.id(),1,bakerVisualXp);
+                    });
+                }
+                if(readyTicks==(i==0?45:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
                     if(stage<3){int next=stage;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),next));}
                 }
             }
@@ -216,8 +243,16 @@ public final class CommerceVisualCheck {
         }else{
             if(ticks%10==0&&!nightReady)mc.getSingleplayerServer().execute(()->{
                 var l=mc.getSingleplayerServer().overworld();var s=station(l,0);
+                if(!bakerNightStarted){
+                    if (!(l.getEntity(s.worker) instanceof Villager baker)) return;
+                    check(BakerWork.collected(l,baker)==15,"Expected the original quota to be exhausted");
+                    timeCommand(l,"night");
+                    check(!IndustrialWork.day(l),"Night command did not end the work shift");
+                    bakerNightStarted=true;
+                    return;
+                }
                 if(!bakerDawnStarted){
-                    l.setDayTime(25000);
+                    timeCommand(l,"day");
                     bakerDawnStarted=true;
                     return;
                 }
@@ -225,18 +260,24 @@ public final class CommerceVisualCheck {
                     // The Butcher from the preceding scene can collect from the same Farmer at dawn.
                     var butcherPost=l.getBlockEntity(post(2).east(8));
                     if (!(butcherPost instanceof WorkBlockEntity butcher)
-                            || butcher.station().industry.getLong("supplied_day")!=2) return;
+                            || butcher.station().industry.getLong("supplied_day")!=1) return;
                     var sourcePosition=BlockPos.of(s.commerce.getLong("visual_source"));
-                    if (!(l.getEntity(s.worker) instanceof Villager)
+                    if (!(l.getEntity(s.worker) instanceof Villager baker)
                             || !(l.getBlockEntity(sourcePosition) instanceof BarrelBlockEntity source)) return;
+                    check(BakerWork.collected(l,baker)==0,"Night-to-day command did not restore the quota");
                     // Keep the next day's bread in stock for the existing restore assertion.
                     s.industry.remove("discard_binding_id");
                     s.industry.remove("discard_binding_pos");
-                    check(IndustrialWork.transfer(source,new ItemStack(Items.WHEAT,3)).isEmpty(),"Could not provision the restart round");
+                    check(IndustrialWork.transfer(source,new ItemStack(Items.WHEAT,15)).isEmpty(),"Could not provision the restart round");
                     bakerPartialStarted=true;
                     System.out.println("BAKER_VISUAL_RESTART_ROUND_STOCKED");
                 }
                 if(s.commerce.getInt("elapsed")>=1100){
+                    var baker=(Villager)l.getEntity(s.worker);
+                    check(baker!=null&&BakerWork.collected(l,baker)==15,"Baker did not physically refill the quota after the command");
+                    timeCommand(l,"day");
+                    check(BakerWork.collected(l,baker)==15,"Day-to-day command restored the quota");
+                    System.out.println("BAKER_VISUAL_COMMAND_TRANSITION_PASSED");
                     s.commerce.putInt("visual_partial",s.commerce.getInt("elapsed"));s.commerce.putInt("visual_bread_before",count(s,Items.BREAD));s.commerce.putLong("visual_xp_before",WorkforceData.get(l).progress(s.worker,Profession.BAKER.id()).xp());s.setChanged();
                     l.setDayTime(37001);var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());p.teleportTo(l,60.5,-57,10.5,180,20);nightReady=true;System.out.println("COMMERCE_PARTIAL_OPERATION_SAVED_FOR_RESTART");
                 }
@@ -252,7 +293,7 @@ public final class CommerceVisualCheck {
         }
         var baker=station(l,0);check(baker.commerce.getInt("elapsed")==baker.commerce.getInt("visual_partial")&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getInt("visual_bread_before"),"Partial recipe changed during offline/night pause");
         if(l.getEntity(baker.worker) instanceof Villager worker)
-            check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==3,"Baker quota reset after reopening");
+            check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==15,"Baker quota reset after reopening");
         check(station(l,2).commerce.getLong("heat")==1400,"Vanilla fuel credit not persistent");
         System.out.println("COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED");
     }
@@ -286,9 +327,9 @@ public final class CommerceVisualCheck {
                 check(tick<800,"Reloaded baker did not finish: "+s.commerce.getString("status"));
                 return;
             }
-            check(bread==before+1&&wheat==0,"Resumed recipe duplicated/lost output after JVM restart");
-            check(l.getEntity(s.worker) instanceof Villager worker && br.com.kraftcity.commerce.BakerWork.collected(l,worker)==3,
-                "Baker quota lost after JVM restart");
+            check(bread==before+1&&wheat==12,"Resumed recipe duplicated/lost output after JVM restart");
+            check(l.getEntity(s.worker) instanceof Villager worker && br.com.kraftcity.commerce.BakerWork.collected(l,worker)==0,
+                "Dawn after restart did not advance the professional shift");
             System.out.println("BAKER_VISUAL_QUOTA_RESTART_PASSED");
             check(xp==beforeXp+1,"Reloaded recipe XP duplicated");
             check(station(l,2).commerce.getLong("heat")==1400,"Unrelated fuel credit changed during baker recovery");
@@ -297,6 +338,11 @@ public final class CommerceVisualCheck {
                 restoreComplete=true;
             }
         });
+    }
+    private static void timeCommand(ServerLevel level, String value) {
+        var server=level.getServer();
+        check(server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                "time set "+value)>0,"Could not set time to "+value);
     }
     private CommerceVisualCheck(){}
 }

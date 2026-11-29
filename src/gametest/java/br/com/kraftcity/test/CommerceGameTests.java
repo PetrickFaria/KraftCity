@@ -45,7 +45,7 @@ public final class CommerceGameTests {
         if(prof==Profession.BAKER)v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(p.above()));
         check(result.equals("ok"),"commercial hire "+prof+" result="+result+" cost="+EmploymentConfig.cost(Profession.Sector.COMMERCIAL)+" eligible="+Employment.eligible(l,v));return new F(l,s,v,player,home,p);
     }
-    private static int count(F f,Item item){int n=0;for(int i=0;i<27;i++)if(f.s.getItem(i).is(item))n+=f.s.getItem(i).getCount();return n;}
+    private static int count(F f,Item item){return CommercialWork.count(f.s,item);}
     private static void work(F f,int ticks){while(ticks>0){int n=Math.min(ticks,20);CommercialWork.step(f.l,f.s,n);ticks-=n;}}
     private static void level(F f,int n,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),n,xp);}
     private static BarrelBlockEntity barrel(F f,BlockPos p){f.l.setBlock(p,Blocks.BARREL.defaultBlockState(),3);DiscardChests.invalidate(f.l);return (BarrelBlockEntity)f.l.getBlockEntity(p);}
@@ -109,9 +109,12 @@ public final class CommerceGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void commercial_levels_derive_from_completed_recipes_at_25_50_75_100(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);for(int i=1;i<=100;i++){
-            f.l.setDayTime(24000L*i+1000);f.s.setItem(0,new ItemStack(Items.WHEAT,3));int before=CommercialWork.level(f.l,f.s);work(f,CommercialWork.duration(before));
+            f.l.setDayTime(13000);work(f,1);
+            f.l.setDayTime(1000);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,1199);
+            check(count(f,Items.BREAD)==0,"bread completed early at level "+CommercialWork.level(f.l,f.s));
+            work(f,1);
             var progress=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id());check(progress.xp()==i&&progress.level()==Math.min(5,1+i/25),"commercial threshold "+i);
-            for(int slot=0;slot<27;slot++)if(f.s.getItem(slot).is(Items.BREAD))f.s.setItem(slot,ItemStack.EMPTY);
+            f.s.setItem(EmploymentData.BAKER_OUTPUT,ItemStack.EMPTY);
         }
         int[] times={1200,1000,800,600,300};for(int i=1;i<=5;i++)check(CommercialWork.duration(i)==times[i-1],"commercial seconds Lv"+i);h.succeed();
     }
@@ -130,13 +133,13 @@ public final class CommerceGameTests {
         work(f,100);check(f.s.commerce.getInt("elapsed")==500,"ordinary rain paused commercial work");
         f.l.setThunderLevel(1F);work(f,200);check(f.s.commerce.getInt("elapsed")==500,"storm work");
         f.l.setWeatherParameters(10000,0,false,false);f.l.setRainLevel(0F);f.l.setThunderLevel(0F);
-        f.s.setItem(0,ItemStack.EMPTY);work(f,200);check(f.s.commerce.getInt("elapsed")==500,"missing input reset progress");f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,700);check(count(f,Items.BREAD)==1,"pause resume output");h.succeed();
+        f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);work(f,200);check(f.s.commerce.getInt("elapsed")==500,"missing input reset progress");f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,700);check(count(f,Items.BREAD)==1,"pause resume output");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void housing_loss_blocks_work_and_same_profession_rehire_retains_level_and_partial_recipe(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);level(f,4,75);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,300);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());work(f,600);
         check(f.s.worker==null&&count(f,Items.BREAD)==0&&f.s.commerce.getInt("elapsed")==300,"homeless production/partial loss");
-        check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok"),"recovered home");check(f.s.worker==null,"automatic rehire");check(Employment.hire(f.player,f.s,f.v.getUUID(),Profession.BAKER).equals("ok"),"rehire");work(f,300);
+        check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok"),"recovered home");check(f.s.worker==null,"automatic rehire");check(Employment.hire(f.player,f.s,f.v.getUUID(),Profession.BAKER).equals("ok"),"rehire");work(f,900);
         var id=f.v.getUUID();
         var history=WorkforceData.get(f.l);
         var p=history.progress(id,Profession.BAKER.id());
@@ -355,6 +358,8 @@ public final class CommerceGameTests {
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
             work(f, 1);
             for(int slot=0;slot<27;slot++)if(f.s.getItem(slot).is(Items.WHEAT))f.s.setItem(slot,ItemStack.EMPTY);
+            f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);
+            CommercialWork.cancel(f.s);
         }
         var copy = EntityType.VILLAGER.create(f.l);
         copy.load(f.v.saveWithoutId(new CompoundTag()));
@@ -362,8 +367,9 @@ public final class CommerceGameTests {
         f.l.setDayTime(22999);
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==75,"reset before professional day");
         f.l.setDayTime(23000);
-        check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==0,"did not reset at professional day");
+        check(BakerWork.collected(f.l,copy)==0,"did not reset at professional day");
         f.l.setDayTime(1000);
+        check(BakerWork.collected(f.l,f.v)==0,"same transition was missed for another loaded worker");
         h.succeed();
     }
 
@@ -475,6 +481,16 @@ public final class CommerceGameTests {
         supply.setItem(0,new ItemStack(Items.WHEAT,9));
         supply.setItem(1,new ItemStack(Items.WHEAT_SEEDS,4));
         f.v.setNoAi(false);
+        boolean[] walked={false,false};
+        h.onEachTick(()->{
+            if(f.v.getNavigation().isDone()||Employment.fleeing(f.v))return;
+            String status=f.s.commerce.getString("status");
+            int route=status.startsWith("Buscando trigo")?0:status.startsWith("Levando um pão")?1:-1;
+            if(route<0)return;
+            double speed=f.v.getMoveControl().getSpeedModifier();
+            if(speed==Employment.WALK_SPEED)walked[route]=true;
+            check(speed<=Employment.WALK_SPEED,"Baker ran along a professional route: "+speed);
+        });
         h.startSequence().thenExecuteAfter(15,()->check(supply.countItem(Items.WHEAT)==9,"distant wheat extracted"))
             .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==9,"waiting for first physical collection "+f.v.position()))
             .thenExecute(()->check(f.v.distanceToSqr(Vec3.atCenterOf(supply.getBlockPos()))<=4,"took wheat out of reach"))
@@ -491,7 +507,11 @@ public final class CommerceGameTests {
                 if(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0009)work(f,1200);
                 check(output.countItem(Items.BREAD)==5,"waiting second physical delivery "+f.v.position());
             })
-            .thenExecute(()->{check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");f.v.setNoAi(true);})
+            .thenExecute(()->{
+                check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");
+                check(walked[0]&&walked[1],"Both professional paths must use the vanilla walking multiplier");
+                f.v.setNoAi(true);
+            })
             .thenSucceed();
     }
 
@@ -596,7 +616,7 @@ public final class CommerceGameTests {
     @GameTest(template="empty",batch="baker_legacy_inventory")
     public static void baker_menu_recovers_legacy_inputs_without_losing_overflow(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        for(int slot=0;slot<BakerWork.STORAGE;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.WHEAT,15));
         new WorkMenu(1,f.player.getInventory(),f.s,false,null);
@@ -605,11 +625,96 @@ public final class CommerceGameTests {
         f.s.setItem(0,ItemStack.EMPTY);
         f.s.setItem(1,ItemStack.EMPTY);
         var menu=new WorkMenu(2,f.player.getInventory(),f.s,false,null);
-        check(menu.slots.size()==63&&count(f,Items.WHEAT)==15&&count(f,Items.IRON_PICKAXE)==1
+        check(menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==47&&count(f,Items.WHEAT)==15&&count(f,Items.IRON_PICKAXE)==1
                 &&f.s.getItem(EmploymentData.TOOL).isEmpty()&&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Legacy recovery or slot layout");
         check(WorkMenu.BAKER_WIDTH<=320&&WorkMenu.BAKER_HEIGHT<=240&&menu.slots.stream().allMatch(
                 slot->slot.x>=0&&slot.x+16<=WorkMenu.BAKER_WIDTH&&slot.y>=0&&slot.y+16<=WorkMenu.BAKER_HEIGHT),
                 "The baker's inventory must fit the minimum logical GUI dimensions");
         h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=80,batch="baker_menu_production")
+    public static void baker_limits_manual_input_and_recovers_full_legacy_storage(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        var inv=f.player.getInventory();
+        var menu=new WorkMenu(1,inv,f.s,false,null);
+        int input=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==EmploymentData.BAKER_INPUT)
+                .findFirst().orElseThrow().index;
+        int output=input+1;
+        int firstPlayer=menu.slots.size()-36;
+        inv.setItem(9,new ItemStack(Items.WHEAT,8));
+        menu.quickMoveStack(f.player,firstPlayer);
+        check(f.s.getItem(EmploymentData.BAKER_INPUT).getCount()==3&&count(f,Items.WHEAT)==8,"shift click duplicated or overfilled wheat");
+        check(!menu.slots.get(input).mayPlace(new ItemStack(Items.WHEAT_SEEDS))
+                &&!menu.slots.get(output).mayPlace(new ItemStack(Items.BREAD)),"invalid production slot insertion");
+        work(f,300);
+        check(!menu.slots.get(input).mayPickup(f.player)&&BakerWork.displayedProgress(f.s)==300,"input not reserved at 25 percent");
+        level(f,5,100);
+        work(f,899);
+        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty(),"level-up accelerated recipe");
+        work(f,1);
+        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).getCount()==1&&count(f,Items.WHEAT)==5
+                &&BakerWork.displayedProgress(f.s)==1200,"incorrect production slot result");
+        menu.quickMoveStack(f.player,output);
+        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&inv.countItem(Items.BREAD)==1,"output shift click lost or duplicated bread");
+        for (int slot=0;slot<BakerWork.STORAGE;slot++) f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        f.s.setItem(10,new ItemStack(Items.DIAMOND,12));
+        check(menu.clickMenuButton(f.player,42),"could not open recovery page");
+        var legacy=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==10).findFirst().orElseThrow();
+        check(legacy.isActive()&&!legacy.mayPlace(new ItemStack(Items.DIAMOND)),"overflow is not read-only");
+        menu.quickMoveStack(f.player,legacy.index);
+        check(inv.countItem(Items.DIAMOND)==12&&f.s.getItem(10).isEmpty(),"legacy overflow could not be recovered");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="baker_command_shift")
+    public static void baker_shift_resets_only_on_observed_night_to_day(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        var farmer=source(f,Profession.FARMER,f.p.east(6));
+        var chest=barrel(f,f.p.east(5));
+        bind(farmer,chest);
+        chest.setItem(0,new ItemStack(Items.WHEAT,30));
+        f.v.setPos(Vec3.atBottomCenterOf(chest.getBlockPos().south()));
+        work(f,1);
+        check(BakerWork.collected(f.l,f.v)==15&&chest.countItem(Items.WHEAT)==15,"first physical withdrawal");
+        var server=f.l.getServer();
+        var command=server.createCommandSourceStack().withSuppressedOutput();
+        server.getCommands().performPrefixedCommand(command,"time set day");
+        server.getCommands().performPrefixedCommand(command,"time set 25000");
+        check(BakerWork.collected(f.l,f.v)==15,"day-to-day changes reset the quota");
+        server.getCommands().performPrefixedCommand(command,"time set night");
+        work(f,1);
+        check(BakerWork.collected(f.l,f.v)==15&&count(f,Items.WHEAT)==15,"night did not preserve stock and quota");
+        server.getCommands().performPrefixedCommand(command,"time set 1000");
+        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15,"numeric dawn did not reset cleanly");
+        work(f,1);
+        check(BakerWork.collected(f.l,f.v)==15&&count(f,Items.WHEAT)==30&&chest.isEmpty(),"second physical withdrawal");
+        server.getCommands().performPrefixedCommand(command,"time set day");
+        check(BakerWork.collected(f.l,f.v)==15,"repeated daytime command reset quota");
+        var daylight=f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+        boolean original=daylight.get();
+        try {
+            daylight.set(false,server);
+            server.getCommands().performPrefixedCommand(command,"time set night");
+            server.getCommands().performPrefixedCommand(command,"time set day");
+            check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==30,"commands did not reset while daylight was frozen");
+        } finally {
+            daylight.set(original,server);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1240,batch="baker_full_minute")
+    public static void baker_level_five_uses_full_simulation_minute_at_the_post(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        level(f,5,100);
+        f.s.setItem(EmploymentData.BAKER_INPUT,new ItemStack(Items.WHEAT,3));
+        long[] started={0};
+        h.startSequence().thenWaitUntil(()->check(f.s.commerce.getInt("elapsed")>0,"waiting for first processing tick"))
+                .thenExecute(()->started[0]=f.l.getGameTime()-f.s.commerce.getInt("elapsed"))
+                .thenWaitUntil(()->check(f.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.BREAD),"waiting for real-time bread output"))
+                .thenExecute(()->check(f.l.getGameTime()-started[0]>=1200&&f.l.getGameTime()-started[0]<=1201
+                        &&f.s.getItem(EmploymentData.BAKER_INPUT).isEmpty(),"production duration or wheat mismatch"))
+                .thenSucceed();
+    }
+
 }
