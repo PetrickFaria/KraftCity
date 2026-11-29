@@ -602,7 +602,19 @@ public final class LumberjackWork {
         candidates.sort(Comparator.comparingDouble(cell -> Vec3.atBottomCenterOf(cell).distanceToSqr(worker.position())));
         for (var cell : candidates) {
             if (cell.distSqr(worker.blockPosition()) == 0) continue;
-            var path = worker.getNavigation().createPath(cell,0);
+            var navigation = worker.getNavigation();
+            int distance = (int)Math.ceil(worker.position().distanceTo(Vec3.atBottomCenterOf(cell)));
+            Path path;
+            if (distance + 2 > worker.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE)) {
+                navigation.setMaxVisitedNodesMultiplier(4F);
+                try {
+                    path = navigation.createPath(cell, 0, distance + 24);
+                } finally {
+                    navigation.resetMaxVisitedNodesMultiplier();
+                }
+            } else {
+                path = navigation.createPath(cell, 0);
+            }
             if (path == null || !path.canReach() || !insidePath(path,area,worker)) continue;
             IndustrialIdle.interrupt(worker);
             if (worker.getNavigation().moveTo(path,Employment.WORK_SPEED)) {

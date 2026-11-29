@@ -111,6 +111,7 @@ public final class CommerceGameTests {
         var f=fixture(h,Profession.BAKER);for(int i=1;i<=100;i++){
             f.l.setDayTime(24000L*i+1000);f.s.setItem(0,new ItemStack(Items.WHEAT,3));int before=CommercialWork.level(f.l,f.s);work(f,CommercialWork.duration(before));
             var progress=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id());check(progress.xp()==i&&progress.level()==Math.min(5,1+i/25),"commercial threshold "+i);
+            for(int slot=0;slot<27;slot++)if(f.s.getItem(slot).is(Items.BREAD))f.s.setItem(slot,ItemStack.EMPTY);
         }
         int[] times={1200,1000,800,600,300};for(int i=1;i<=5;i++)check(CommercialWork.duration(i)==times[i-1],"commercial seconds Lv"+i);h.succeed();
     }
@@ -162,12 +163,12 @@ public final class CommerceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void discard_range_is_five_from_area_edge_with_stable_nearest_tie_break(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);var near=f.p.west();barrel(f,near);barrel(f,f.p.east());barrel(f,f.p.east(9).above());barrel(f,f.p.east(10).above());
+        var f=fixture(h,Profession.BAKER);var near=f.p.west();barrel(f,near);barrel(f,f.p.east());barrel(f,f.p.east(12).above());barrel(f,f.p.east(13).above());
         var area=IndustrialWork.area(f.l,f.s);
-        check(area.equals(new net.minecraft.world.phys.AABB(f.p.offset(-4,1,-4),f.p.offset(5,10,5)))
-                &&IndustrialRules.size(f.l,f.s)==9,"fixed baker area must start above the workplace");
-        check(DiscardChests.inRange(area,f.p.east(9).above())&&!DiscardChests.inRange(area,f.p.east(10).above()),"five-block border range");
-        var list=DiscardChests.around(f.l,f.s,area);check(list.get(0).pos().equals(near)&&list.stream().anyMatch(a->a.pos().equals(f.p.east(9).above()))&&list.stream().noneMatch(a->a.pos().equals(f.p.east(10).above())),"nearest deterministic/range");h.succeed();
+        check(area.equals(new net.minecraft.world.phys.AABB(f.p.offset(-7,1,-7),f.p.offset(8,16,8)))
+                &&IndustrialRules.size(f.l,f.s)==15,"fixed baker area must start above the workplace");
+        check(DiscardChests.inRange(area,f.p.east(12).above())&&!DiscardChests.inRange(area,f.p.east(13).above()),"five-block border range");
+        var list=DiscardChests.around(f.l,f.s,area);check(list.get(0).pos().equals(near)&&list.stream().anyMatch(a->a.pos().equals(f.p.east(12).above()))&&list.stream().noneMatch(a->a.pos().equals(f.p.east(13).above())),"nearest deterministic/range");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=120,batch="baker_withdrawal")
     public static void no_remote_extraction_before_worker_reaches_industrial_chest(GameTestHelper h){
@@ -194,7 +195,7 @@ public final class CommerceGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void evening_deposits_finished_products_only_and_full_chest_never_loses_items(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var pos=f.p.west();var chest=barrel(f,pos);bind(f.s,chest);f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.setItem(1,new ItemStack(Items.WHEAT,2));f.l.setDayTime(12000);
-        work(f,20);check(count(f,Items.BREAD)==0&&count(f,Items.WHEAT)==2&&chest.getItem(0).is(Items.BREAD),"evening product/input handling");
+        work(f,20);check(count(f,Items.BREAD)==2&&count(f,Items.WHEAT)==2&&chest.getItem(0).getCount()==1,"evening product/input handling");
         for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.commerce.remove("deposited_day");work(f,20);check(count(f,Items.BREAD)==3,"full discard lost items");f.l.setDayTime(1000);h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
@@ -256,7 +257,7 @@ public final class CommerceGameTests {
     public static void commercial_two_menus_and_reconnection_point_to_exact_same_persistent_inventory(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,600);
         var a=new WorkMenu(1,f.player.getInventory(),f.s,false,null);var b=new WorkMenu(2,f.player.getInventory(),f.s,false,f.v.getUUID());
-        check(a.inventory==b.inventory&&a.slots.size()==68,"commercial shared menu");var reconnected=new WorkMenu(3,f.player.getInventory(),f.s,false,null);check(reconnected.inventory==a.inventory&&f.s.commerce.getInt("elapsed")==600,"reconnect lost partial/inventory");h.succeed();
+        check(a.inventory==b.inventory&&a.slots.size()==63,"commercial shared menu");var reconnected=new WorkMenu(3,f.player.getInventory(),f.s,false,null);check(reconnected.inventory==a.inventory&&f.s.commerce.getInt("elapsed")==600,"reconnect lost partial/inventory");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=100,batch="baker_quota")
     public static void baker_retries_empty_bound_chest_then_deposits_nine_plus_six(GameTestHelper h) {
@@ -272,40 +273,44 @@ public final class CommerceGameTests {
         supply.setItem(1, new ItemStack(Items.WHEAT_SEEDS, 4));
         work(f, 20);
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l, f.v)==0, "empty source spent quota");
-        h.startSequence().thenExecuteAfter(2,()->supply.setItem(0,new ItemStack(Items.WHEAT,9))).thenWaitUntil(() -> {
-            f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.south()));
-            work(f,20);
-            check(count(f,Items.WHEAT)==9,"waiting for first restock");
-        }).thenExecute(() -> {
-            for (int wave = 0; wave < 2; wave++) {
-                if(wave==1){
-                    supply.setItem(0, new ItemStack(Items.WHEAT,64));
-                    f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.south()));
+        h.startSequence().thenExecuteAfter(2,()->supply.setItem(0,new ItemStack(Items.WHEAT,9)))
+                .thenWaitUntil(() -> {
+                    f.v.setPos(Vec3.atBottomCenterOf(target.south()));
                     work(f,20);
-                }
-                int wheat = wave==0 ? 9 : 6;
-                check(count(f, Items.WHEAT)==wheat, "wrong withdrawal for wave "+wave);
-                work(f, 1200);
-                check(count(f, Items.BREAD)==0, "baked remotely");
-                f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
-                work(f, (wheat/3)*1200);
-                check(count(f, Items.WHEAT)==0 && count(f, Items.BREAD)==wheat/3, "wrong recipe ratio");
-                f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.west().south()));
-                work(f, 20);
-                check(count(f, Items.BREAD)==0 && output.getItem(0).getCount()==(wave==0?3:5), "bread not delivered");
-                f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
-                // Pause at the post with no further operation until the next sample.
-                CommercialWork.step(f.l,f.s,0);
-            }
-            f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.south()));
-            work(f, 20);
-            check(supply.getItem(0).getCount()==58 && supply.getItem(1).getCount()==4
-                    && personal.getItem(0).getCount()==64, "quota or source isolation failed");
-            check(br.com.kraftcity.commerce.BakerWork.collected(f.l,f.v)==15,"quota is not cumulative");
-        }).thenSucceed();
+                    check(count(f,Items.WHEAT)==9,"waiting for first restock");
+                }).thenExecute(() -> {
+                    deliverBakeryTestWave(f,output,9,0);
+                    supply.setItem(0,new ItemStack(Items.WHEAT,64));
+                }).thenWaitUntil(() -> {
+                    f.v.setPos(Vec3.atBottomCenterOf(target.south()));
+                    work(f,20);
+                    check(count(f,Items.WHEAT)==6,"waiting for second restock");
+                }).thenExecute(() -> {
+                    deliverBakeryTestWave(f,output,6,3);
+                    f.v.setPos(Vec3.atBottomCenterOf(target.south()));
+                    work(f,20);
+                    check(supply.getItem(0).getCount()==58 && supply.getItem(1).getCount()==4
+                            && personal.getItem(0).getCount()==64,"quota or source isolation failed");
+                    check(BakerWork.collected(f.l,f.v)==15,"quota is not cumulative");
+                }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="baker_remainders")
+    private static void deliverBakeryTestWave(F f, BarrelBlockEntity output, int wheat, int previous) {
+        work(f,1200);
+        check(count(f,Items.BREAD)==0,"baked remotely");
+        for(int loaf=1;loaf<=wheat/3;loaf++){
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+            work(f,1200);
+            check(count(f,Items.WHEAT)==wheat-loaf*3&&count(f,Items.BREAD)==1,"wrong recipe ratio");
+            f.v.setPos(Vec3.atBottomCenterOf(output.getBlockPos().south()));
+            work(f,20);
+            check(count(f,Items.BREAD)==0&&output.countItem(Items.BREAD)==previous+loaf,"individual delivery failed");
+        }
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        CommercialWork.step(f.l,f.s,0);
+    }
+
+    @GameTest(template="empty",timeoutTicks=65,batch="baker_remainders")
     public static void baker_combines_small_supplies_from_two_bound_farmers(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var first=barrel(f,f.p.east(5));
@@ -319,13 +324,16 @@ public final class CommerceGameTests {
         work(f,20);
         check(count(f,Items.WHEAT)==1&&count(f,Items.BREAD)==0,"one wheat was lost or baked");
         second.setItem(0,new ItemStack(Items.WHEAT,2));
-        f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(second.getBlockPos().south()));
-        work(f,20);
-        f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
-        work(f,1200);
-        check(count(f,Items.BREAD)==1&&count(f,Items.WHEAT)==0&&
-                br.com.kraftcity.commerce.BakerWork.collected(f.l,f.v)==3,"remainders were not conserved");
-        h.succeed();
+        h.startSequence().thenWaitUntil(() -> {
+            f.v.setPos(Vec3.atBottomCenterOf(second.getBlockPos().south()));
+            work(f,20);
+            check(count(f,Items.WHEAT)==3,"waiting for second farmer's wheat: "+f.s.commerce);
+        }).thenExecute(() -> {
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+            work(f,1200);
+            check(count(f,Items.BREAD)==1&&count(f,Items.WHEAT)==0&&BakerWork.collected(f.l,f.v)==3,
+                    "remainders were not conserved: "+f.s.commerce);
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="baker_levels")
@@ -342,7 +350,7 @@ public final class CommerceGameTests {
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.south()));
             work(f, 1);
-            check(count(f,Items.WHEAT)==15,"level increase reused already-spent quota");
+            check(count(f,Items.WHEAT)==15,"level "+level+" increase reused already-spent quota: stock="+count(f,Items.WHEAT)+" collected="+BakerWork.collected(f.l,f.v)+" "+f.s.commerce);
             check(br.com.kraftcity.commerce.BakerWork.collected(f.l,f.v)==level*15, "wrong cumulative level quota");
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
             work(f, 1);
@@ -470,15 +478,19 @@ public final class CommerceGameTests {
         h.startSequence().thenExecuteAfter(15,()->check(supply.countItem(Items.WHEAT)==9,"distant wheat extracted"))
             .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==9,"waiting for first physical collection "+f.v.position()))
             .thenExecute(()->check(f.v.distanceToSqr(Vec3.atCenterOf(supply.getBlockPos()))<=4,"took wheat out of reach"))
-            .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting first physical return "+f.v.position()))
-            .thenExecute(()->work(f,3600))
-            .thenWaitUntil(()->check(output.countItem(Items.BREAD)==3,"waiting first physical delivery "+f.v.position()))
+            .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting first physical return "+f.v.position()+" post="+f.p+" status="+f.s.commerce+" path="+f.v.getNavigation().getTargetPos()))
+            .thenWaitUntil(()->{
+                if(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0009)work(f,1200);
+                check(output.countItem(Items.BREAD)==3,"waiting first physical delivery "+f.v.position());
+            })
             .thenExecute(()->supply.setItem(0,new ItemStack(Items.WHEAT,7)))
             .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"waiting second physical collection "+f.v.position()))
             .thenExecute(()->check(supply.countItem(Items.WHEAT)==1&&supply.countItem(Items.WHEAT_SEEDS)==4,"quota or source isolation"))
             .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting second physical return "+f.v.position()))
-            .thenExecute(()->work(f,2400))
-            .thenWaitUntil(()->check(output.countItem(Items.BREAD)==5,"waiting second physical delivery "+f.v.position()))
+            .thenWaitUntil(()->{
+                if(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0009)work(f,1200);
+                check(output.countItem(Items.BREAD)==5,"waiting second physical delivery "+f.v.position());
+            })
             .thenExecute(()->{check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");f.v.setNoAi(true);})
             .thenSucceed();
     }
@@ -526,4 +538,75 @@ public final class CommerceGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=1600,batch="baker_closed_gates")
+    public static void baker_crosses_two_closed_gates_visits_three_sources_and_delivers_individual_loaves(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER,82);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-6,-1,-3),f.p.offset(27,-1,3)))
+            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for(int x=-6;x<=27;x++)for(int z:new int[]{-2,2})
+            f.l.setBlockAndUpdate(f.p.offset(x,0,z),Blocks.OAK_FENCE.defaultBlockState());
+        var gate1=f.p.east(4);
+        var gate2=f.p.east(9);
+        var gateState=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,net.minecraft.core.Direction.EAST);
+        for(var gate:List.of(gate1,gate2)){
+            f.l.setBlockAndUpdate(gate,gateState);
+            for(int z:new int[]{-1,1})f.l.setBlockAndUpdate(gate.south(z),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        int[] amount={5,7,20};
+        var sources=new java.util.ArrayList<BarrelBlockEntity>();
+        for(int i=0;i<amount.length;i++){
+            var chest=barrel(f,f.p.offset(13+5*i,0,1));
+            bind(source(f,Profession.FARMER,chest.getBlockPos().south(2)),chest);
+            chest.setItem(0,new ItemStack(Items.WHEAT,amount[i]));
+            sources.add(chest);
+        }
+        var output=barrel(f,f.p.offset(-4,0,1));
+        bind(f.s,output);
+        f.v.setNoAi(false);
+        var center=Vec3.atBottomCenterOf(f.p.above());
+        int[] loaf={0};
+        boolean[] opened=new boolean[2];
+        h.onEachTick(()->{
+            opened[0]|=f.l.getBlockState(gate1).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
+            opened[1]|=f.l.getBlockState(gate2).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
+        });
+        h.startSequence()
+            .thenWaitUntil(()->check(sources.get(0).isEmpty(),"First closed gate blocked supply: "+f.v.position()))
+            .thenExecute(()->check(sources.get(1).countItem(Items.WHEAT)==7,"Second source visited before first"))
+            .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"Waiting for multi-source supply: "+f.v.position()))
+            .thenExecute(()->check(sources.get(1).isEmpty()&&sources.get(2).countItem(Items.WHEAT)==17,"Multi-source quota"))
+            .thenWaitUntil(()->{
+                if (f.v.position().distanceToSqr(center)<.0009) work(f,1200);
+                int delivered=output.countItem(Items.BREAD);
+                if(delivered>loaf[0]){
+                    check(delivered==loaf[0]+1,"Bulk delivery");
+                    loaf[0]=delivered;
+                }
+                check(delivered==5&&f.v.position().distanceToSqr(center)<.0009,
+                        "Waiting for individual deliveries and final return: "+delivered+" at "+f.v.position());
+            }).thenExecute(()->{
+                check(opened[0]&&opened[1],"Baker did not open both gates");
+                check(!f.l.getBlockState(gate1).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN)
+                        &&!f.l.getBlockState(gate2).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),"Used gates did not close");
+                check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"Bread stock conservation");
+                check(f.v.getYHeadRot()==f.l.getBlockState(f.p).getValue(WorkBlock.FACING).toYRot(),"Baker not facing front");
+            }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="baker_legacy_inventory")
+    public static void baker_menu_recovers_legacy_inputs_without_losing_overflow(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.WHEAT,15));
+        new WorkMenu(1,f.player.getInventory(),f.s,false,null);
+        check(f.s.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE)
+                &&f.s.getItem(EmploymentData.INPUT_A).getCount()==15,"Full inventory lost legacy items");
+        f.s.setItem(0,ItemStack.EMPTY);
+        f.s.setItem(1,ItemStack.EMPTY);
+        var menu=new WorkMenu(2,f.player.getInventory(),f.s,false,null);
+        check(menu.slots.size()==63&&count(f,Items.WHEAT)==15&&count(f,Items.IRON_PICKAXE)==1
+                &&f.s.getItem(EmploymentData.TOOL).isEmpty()&&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Legacy recovery or slot layout");
+        h.succeed();
+    }
 }

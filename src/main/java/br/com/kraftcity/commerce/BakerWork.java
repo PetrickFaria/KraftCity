@@ -2,6 +2,7 @@ package br.com.kraftcity.commerce;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkplaceVisits;
 import br.com.kraftcity.industry.FarmerLogistics;
@@ -31,9 +32,11 @@ import net.minecraftforge.items.wrapper.InvWrapper;
 
 public final class BakerWork {
     private static final String QUOTA = "KraftCityBakerQuota";
-    private static final String BATCH = "baker_batch";
+    private static final String PROCESSING = "baker_processing";
+    private static final WeakHashMap<Villager, Long> NEXT_DEPOSIT = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Source> ROUTE = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Detour> DETOURS = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, DetourAttempts> DETOUR_ATTEMPTS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
     private static final int SUPPLY_RANGE = 100;
@@ -41,7 +44,7 @@ public final class BakerWork {
     private static final WeakHashMap<Villager, Long> NEXT_SCAN = new WeakHashMap<>();
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();
 
-    public static final int AREA_SIZE = 9;
+    public static final int AREA_SIZE = 15;
 
     public static net.minecraft.world.phys.AABB area(BlockPos post) {
         int radius = AREA_SIZE / 2;
@@ -93,12 +96,26 @@ public final class BakerWork {
         }
         DETOURS.remove(worker);
         worker.getNavigation().stop();
+        var center = Vec3.atBottomCenterOf(feet);
+        if (worker.position().subtract(center).horizontalDistanceSqr() > .0009) {
+            worker.getMoveControl().setWantedPosition(center.x, center.y, center.z, .15);
+            return false;
+        }
         worker.getMoveControl().setWantedPosition(worker.getX(), worker.getY(), worker.getZ(), 0);
         worker.setDeltaMovement(0, worker.getDeltaMovement().y, 0);
+        var facing = level.getBlockState(station.pos).getValue(WorkBlock.FACING);
+        float yaw = facing.toYRot();
+        worker.setYRot(yaw);
+        worker.setYHeadRot(yaw);
+        worker.setYBodyRot(yaw);
+        worker.setXRot(0);
+        worker.getLookControl().setLookAt(worker.getX() + facing.getStepX() * 4,
+                worker.getEyeY(), worker.getZ() + facing.getStepZ() * 4);
         return true;
     }
 
     private record Detour(BlockPos destination, BlockPos side, BlockPos ahead) {}
+    private record DetourAttempts(BlockPos destination, int count, long until) {}
 
     private static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
         var detour = DETOURS.get(worker);
@@ -115,7 +132,16 @@ public final class BakerWork {
         }
         DETOURS.remove(worker);
         int direct = route.getAsInt();
-        if (direct >= 0 || !worker.isOnGround() || worker.isNoAi()) return direct;
+        if (direct >= 0) {
+            DETOUR_ATTEMPTS.remove(worker);
+            return direct;
+        }
+        if (!worker.isOnGround() || worker.isNoAi() || Math.abs(worker.getY() - destination.getY()) > 4) return -1;
+        long now = level.getGameTime();
+        var attempts = DETOUR_ATTEMPTS.get(worker);
+        int count = attempts != null && attempts.destination.equals(destination) && attempts.until > now ? attempts.count : 0;
+        if (count >= 3) return -1;
+        DETOUR_ATTEMPTS.put(worker, new DetourAttempts(destination, count + 1, now + 200));
 
         // Some modded containers report a passable path type while exposing a solid collision box.
         // Walk to one side and beyond that collision before requesting the long path again.
@@ -149,25 +175,51 @@ public final class BakerWork {
     }
 
     static boolean deposit(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        var offers = DiscardChests.offers(station, stack -> stack.is(Items.BREAD));
-        if (!DiscardChests.hasOffers(offers)) return false;
+        if (station.commerce.getBoolean(RETURN)) return false;
+        if (CommercialWork.count(station, Items.BREAD) == 0) return false;
         var target = DiscardBinding.boundPosition(level, station);
-        if (target == null || !DiscardChests.accepts(level, station, worker, target, offers)) return false;
-        IndustrialIdle.interrupt(worker);
+        if (target == null) {
+            CommercialWork.state(station, "Vincule o baú de descarte para entregar o pão.");
+            return false;
+        }
+        var offers = DiscardChests.offers(station, stack -> stack.is(Items.BREAD));
+        for (int i = 0; i < offers.length; i++) {
+            if (offers[i] > 0) {
+                java.util.Arrays.fill(offers, i + 1, offers.length, 0);
+                offers[i] = 1;
+                break;
+            }
+        }
+        long now = level.getGameTime();
+        if (now < NEXT_DEPOSIT.getOrDefault(worker, Long.MIN_VALUE)) return false;
+        if (!DiscardChests.accepts(level, station, worker, target, offers)) {
+            NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+            CommercialWork.state(station, "Pão reservado. Aguardando espaço no baú vinculado.");
+            return false;
+        }
         WorkplaceVisits.allowSupplyVisit(worker);
-        int travel = withLongPathSearch(worker, () -> FarmerLogistics.approachDiscard(level, worker, target));
-        if (travel < 0) return false;
-        CommercialWork.state(station, "Levando pão ao baú vinculado.");
+        int travel = withLongPathSearch(worker, () -> approachTarget(level, worker, target,
+                () -> FarmerLogistics.approachDiscard(level, worker, target)));
+        if (travel < 0) {
+            NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+            CommercialWork.state(station, "Baú de descarte inacessível.");
+            return false;
+        }
+        CommercialWork.state(station, "Levando um pão ao baú vinculado.");
         if (travel > 0) {
             int before = CommercialWork.count(station, Items.BREAD);
             DiscardChests.deposit(level, station, worker, target, offers, "commercial_deposit");
-            if (CommercialWork.count(station, Items.BREAD) == before) return false;
+            if (CommercialWork.count(station, Items.BREAD) == before) {
+                NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+                return false;
+            }
             markReturn(station);
         }
         return true;
     }
 
     static boolean handleLogistics(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        IndustrialIdle.interrupt(worker);
         if (station.commerce.getBoolean(RETURN)) {
             if (!atPost(level, station, worker)) {
                 CommercialWork.state(station, "Voltando ao posto de padeiro.");
@@ -175,56 +227,55 @@ public final class BakerWork {
             }
             station.commerce.remove(RETURN);
             station.setChanged();
-            if (CommercialWork.count(station, Items.WHEAT) < 3) return true;
+        }
+        if (CommercialWork.count(station, Items.BREAD) > 0) {
+            if (!deposit(level, station, worker)) atPost(level, station, worker);
+            return true;
         }
         int limit = wheatLimit(CommercialWork.level(level, station));
-        boolean canBake = quota(level, worker).getInt("bread") < limit / 3
-                && CommercialWork.count(station, Items.WHEAT) >= 3;
-        if (!canBake && station.commerce.contains(BATCH)) {
-            station.commerce.remove(BATCH);
+        int remaining = limit - collected(level, worker);
+        int bread = quota(level, worker).getInt("bread");
+        int stock = CommercialWork.count(station, Items.WHEAT);
+        if (stock < 3 && station.commerce.contains(PROCESSING)) {
+            station.commerce.remove(PROCESSING);
             station.setChanged();
         }
-        if (!station.commerce.getBoolean(BATCH) && deposit(level, station, worker)) return true;
-        if (canBake) {
-            IndustrialIdle.interrupt(worker);
-            if (!station.commerce.getBoolean(BATCH)) {
-                station.commerce.putBoolean(BATCH, true);
+        if (bread < limit / 3 && remaining > 0 && !station.commerce.getBoolean(PROCESSING)
+                && (stock < 3 || station.commerce.getInt("elapsed") == 0) && IndustrialWork.insert(station, new ItemStack(Items.WHEAT), false)
+                && findSupply(level, station, worker)) return true;
+        if (bread < limit / 3 && stock >= 3) {
+            if (!station.commerce.getBoolean(PROCESSING)) {
+                station.commerce.putBoolean(PROCESSING, true);
+                station.commerce.remove("baker_batch");
                 station.setChanged();
             }
             return false;
         }
-        if (quota(level, worker).getInt("bread") >= limit / 3) {
-            atPost(level, station, worker);
-            CommercialWork.state(station, "Limite diário de pães atingido.");
-            return true;
-        }
-        int remaining = limit - collected(level, worker);
-        if (remaining <= 0) {
-            atPost(level, station, worker);
-            CommercialWork.state(station, "Cota de coleta atingida.");
-            return true;
-        }
+        atPost(level, station, worker);
+        CommercialWork.state(station, bread >= limit / 3 ? "Limite diário de pães atingido."
+                : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte dos Fazendeiros.");
+        return true;
+    }
+
+    private static boolean findSupply(ServerLevel level, EmploymentData.Station station, Villager worker) {
         var route = ROUTE.remove(worker);
         if (route != null) {
             if (posStillBound(level, station, route) && visit(level, station, worker, route)) return true;
             worker.getNavigation().stop();
         }
         long now = level.getGameTime();
-        if (now >= NEXT_SCAN.getOrDefault(worker, Long.MIN_VALUE)) {
-            var farmers = EmploymentData.get(level).stations().stream()
-                    .filter(source -> source.profession == Profession.FARMER && source.dimension.equals(station.dimension))
-                    .map(source -> new Source(source, DiscardBinding.boundPosition(level, source)))
-                    .filter(source -> validSource(level, station, source))
-                    .sorted(Comparator.<Source>comparingDouble(source -> source.pos.distSqr(station.pos))
-                            .thenComparing(source -> source.pos)).toList();
-            for (var source : farmers) {
-                if (visit(level, station, worker, source)) return true;
-            }
-            NEXT_SCAN.put(worker, now + RETRY_TICKS);
+        if (now < NEXT_SCAN.getOrDefault(worker, Long.MIN_VALUE)) return false;
+        var farmers = EmploymentData.get(level).stations().stream()
+                .filter(source -> source.profession == Profession.FARMER && source.dimension.equals(station.dimension))
+                .map(source -> new Source(source, DiscardBinding.boundPosition(level, source)))
+                .filter(source -> validSource(level, station, source))
+                .sorted(Comparator.<Source>comparingDouble(source -> source.pos.distSqr(station.pos))
+                        .thenComparing(source -> source.pos)).toList();
+        for (var source : farmers) {
+            if (visit(level, station, worker, source)) return true;
         }
-        IndustrialIdle.tick(level, station, worker);
-        CommercialWork.state(station, "Aguardando trigo no descarte dos Fazendeiros.");
-        return true;
+        NEXT_SCAN.put(worker, now + RETRY_TICKS);
+        return false;
     }
 
     private static boolean visit(ServerLevel level, EmploymentData.Station station, Villager worker, Source source) {
@@ -349,7 +400,6 @@ public final class BakerWork {
             }
             if (moved == 0) return false;
             br.com.kraftcity.logistics.DiscardLids.afterApproval(level, level.getBlockEntity(pos));
-            markReturn(station);
             return true;
         } finally {
             TAKING.remove(worker);

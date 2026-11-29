@@ -41,6 +41,9 @@ public final class WorkMenu extends AbstractContainerMenu {
         this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(EmploymentData.SLOTS):container;
         farmer=!hiring&&this.profession==Profession.FARMER;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR);
+        if (!hiring && this.profession == Profession.BAKER && container != null) {
+            recoverBakerSlots(container);
+        }
         if(!hiring){
             for(int row=0;row<3;row++)for(int col=0;col<9;col++)
                 addSlot(pageSlot(inventory,row*9+col,(fieldLayout?FARM_GRID_X:94)+col*18,(fieldLayout?FARM_STOCK_Y:26)+row*18));
@@ -61,9 +64,9 @@ public final class WorkMenu extends AbstractContainerMenu {
                         }
                     });
                 }
-            }else for(int i=0;i<4;i++)addSlot(pageSlot(inventory,EmploymentData.TOOL+i,94+i*36,101));
+            }else if(this.profession!=Profession.BAKER) for(int i=0;i<4;i++)addSlot(pageSlot(inventory,EmploymentData.TOOL+i,94+i*36,101));
         }
-        if(!fieldLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
+        if(!fieldLayout&&this.profession!=Profession.BAKER)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
             @Override public boolean isActive(){return !hiring&&!settingsPage;}
             @Override public boolean mayPickup(Player player){return !hiring;}
             @Override public boolean mayPlace(ItemStack stack){
@@ -79,6 +82,23 @@ public final class WorkMenu extends AbstractContainerMenu {
             addSlot(pageSlot(inv,9+row*9+col,playerX+col*18,playerY+row*18));
         for(int col=0;col<9;col++)addSlot(pageSlot(inv,col,playerX+col*18,playerY+58));
     }
+    private static void recoverBakerSlots(Container inventory) {
+        for (int hidden = EmploymentData.TOOL; hidden < EmploymentData.SLOTS; hidden++) {
+            var stack = inventory.getItem(hidden);
+            if (stack.isEmpty()) continue;
+            var common = new SimpleContainer(EmploymentData.COMMON);
+            for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
+                common.setItem(slot, inventory.getItem(slot).copy());
+            }
+            var remainder = common.addItem(stack.copy());
+            if (remainder.getCount() == stack.getCount()) continue;
+            for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
+                inventory.setItem(slot, common.getItem(slot));
+            }
+            inventory.setItem(hidden, remainder);
+        }
+    }
+
     private Slot pageSlot(Container container,int index,int x,int y){
         return new Slot(container,index,x,y){
             @Override public boolean isActive(){return !settingsPage;}

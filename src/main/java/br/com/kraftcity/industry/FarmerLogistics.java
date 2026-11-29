@@ -76,7 +76,7 @@ public final class FarmerLogistics {
     }
 
     public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
-        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path));
+        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path,true));
     }
 
     private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
@@ -654,7 +654,7 @@ public final class FarmerLogistics {
                                      java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply,
                                      java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> supply) {
         return approachInventory(level, worker, pos, hasSupply, supply,
-                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path));
+                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true));
     }
 
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){

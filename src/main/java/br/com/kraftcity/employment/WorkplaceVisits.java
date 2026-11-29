@@ -51,6 +51,7 @@ public final class WorkplaceVisits {
         var own=employment.assigned(villager.getUUID());
         if(own!=null&&(own.profession==Profession.BUILDER||own.profession==Profession.SOLDIER
                 ||own.profession==Profession.BEEKEEPER&&IndustrialWork.ownsNavigation(villager)
+                ||own.profession==Profession.BAKER&&br.com.kraftcity.commerce.CommercialWork.ownsNavigation(villager)
                 ||!villager.getNavigation().isDone()||AUTHORIZED_UNTIL.getOrDefault(villager,0L)>now))return;
         var position=villager.position().add(0,.125,0);
         var walk=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null);

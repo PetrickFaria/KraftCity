@@ -82,7 +82,7 @@ public final class Military {
             v.setItemSlot(GEAR[i],s.equipment.getItem(i));
         }v.setDropChance(GEAR[i],0);}v.setCanPickUpLoot(false);v.setLeftHanded(false);}
     public static void release(ServerLevel l,UUID worker){var s=EmploymentData.get(l).assigned(worker);if(!military(s))return;s.military.remove("target");
-        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){v.stopUsingItem();for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");}
+        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){MilitaryWater.clear(v);v.stopUsingItem();for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");}
         s.setChanged();
     }
     public static boolean selected(EmploymentData.Station s,EntityType<?> type){
@@ -302,6 +302,11 @@ public final class Military {
         if(!Employment.valid(l,v.getUUID()))return;
         bind(s,v);
         stats(l,v);
+        var area=new MilitaryArea(s);
+        if (MilitaryWater.handle(l,s,v,area,onDuty(l,s)&&mode(s)==Mode.FOLLOW ? linkedPlayer(l,s) : null)) {
+            heal(l,v);
+            return;
+        }
         if(!onDuty(l,s)){
             if(!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v)){
                 if(discardBeforeRest(l,v))return;
@@ -314,7 +319,6 @@ public final class Military {
         s.military.remove("discard_rest_until");
         if(v.isSleeping()){v.stopSleeping();v.getNavigation().stop();}
         heal(l,v);
-        var area=new MilitaryArea(s);
         var navigation=v.getNavigation();
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){

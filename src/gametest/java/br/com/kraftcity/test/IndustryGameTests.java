@@ -3037,6 +3037,38 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=1050,batch="lumberjack_opposite_corners")
+    public static void lumberjack_crosses_selected_fifty_five_block_square_to_cut_and_replant(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK,106,post->{});
+        level(f,5,100);
+        check(IndustrialRules.selectSize(f.l,f.s,55),"Could not select 55×55");
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-27,-1,-27),f.p.offset(27,-1,27)))
+            f.l.setBlockAndUpdate(cell,Blocks.DIRT.defaultBlockState());
+        var tickets=new HashSet<ChunkPos>();
+        for(int x=-27;x<=43;x+=16)for(int z=-27;z<=43;z+=16){
+            var chunk=new ChunkPos(f.p.offset(x,0,z));
+            if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
+        }
+        var root=f.p.offset(25,0,25);
+        var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
+        recordSaplingPlacement(f,root,sapling);
+        var random=net.minecraft.util.RandomSource.create(9);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"Opposite-corner tree did not grow");
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING,4));
+        var from=Vec3.atBottomCenterOf(f.p.offset(-27,0,-27));
+        f.v.setPos(from);
+        f.v.setNoAi(false);
+        h.succeedWhen(()->{
+            check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING),"Distant tree not replanted: "+f.v.position());
+            check(count(f,Items.BIRCH_LOG)>0&&f.v.distanceToSqr(from)>3600,"Distant trunk was not physically reached and collected");
+            f.v.setNoAi(true);
+            for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+        });
+    }
+
     private static void lumberTime(GameTestHelper h,Item axe,int ticks){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var p:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))) f.l.setBlockAndUpdate(p,Blocks.DIRT.defaultBlockState());
@@ -3211,7 +3243,8 @@ public final class IndustryGameTests {
                 +" seeds="+f.s.getItem(EmploymentData.INPUT_A)+" finishing="+f.s.industry.getCompound("lumberjack_finishing")))
           .thenExecute(()->{
               for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
-              loose(f,f.p.south(2),Items.STICK);
+              // Put the blocked pickup in the worker's search range regardless of which plot ended last.
+              loose(f,f.v.blockPosition(),Items.STICK);
           }).thenWaitUntil(()->{
               check(barrel.countItem(Items.BIRCH_LOG)>0,"waiting for delivery caused by a blocked pickup");
               check(count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");

@@ -1272,4 +1272,24 @@ public final class MilitaryGameTests {
             h.succeed();
         });
     }
+    @GameTest(template="empty",timeoutTicks=300,batch="military_water_escape")
+    public static void guard_pushed_into_three_block_pool_returns_to_post(GameTestHelper h) {
+        var f=fixture(h,32);
+        mode(f,Military.Mode.GUARD);
+        var pool=f.p.east(5);
+        for (var pos : BlockPos.betweenClosed(pool.offset(-3,-4,-3),pool.offset(3,-1,3)))
+            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for (var pos : BlockPos.betweenClosed(pool.offset(-2,-3,-2),pool.offset(2,-1,2)))
+            f.l.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState());
+        var at=Vec3.atBottomCenterOf(pool.west(2));
+        f.v.setPos(at.x,at.y+.1,at.z);
+        f.v.setDeltaMovement(.15,-.35,0);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(f.v.isInWaterOrBubble(),"Soldier never entered the pool"))
+            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.isOnGround(),"Soldier remained in water: "+f.v.position()))
+            .thenWaitUntil(()->check(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
+                    "Soldier did not return to guard post: "+f.v.position()))
+            .thenExecute(()->check(f.s.worker.equals(f.v.getUUID())&&Military.mode(f.s)==Military.Mode.GUARD,"Guard lost duties"))
+            .thenSucceed();
+    }
 }

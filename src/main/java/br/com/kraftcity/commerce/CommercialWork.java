@@ -55,7 +55,7 @@ public final class CommercialWork {
         String id=s.commerce.getString("recipe");var plan=id.isEmpty()?null:plans.stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);
         if(!id.isEmpty()&&plan==null){state(s,"Receita removida; operação pausada.");return;}
         if(s.profession==Profession.BAKER&&BakerWork.handleLogistics(l,s,v))return;
-        if(!v.isNoAi()&&recipeIdle(s)&&v.getPersistentData().contains("KraftCityPickupItems")
+        if(s.profession!=Profession.BAKER&&!v.isNoAi()&&recipeIdle(s)&&v.getPersistentData().contains("KraftCityPickupItems")
                 &&net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(l,v)
                 &&br.com.kraftcity.industry.FarmerLogistics.collect(l,s,v))return;
         if(plan==null){

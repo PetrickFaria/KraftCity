@@ -237,18 +237,23 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }
         }else{
             font.draw(pose,"Inventário comum (3 × 9)",94,16,0xFFFFFF);
-            String[] labels=switch(menu.profession){
-                case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
-                case SHEPHERD->new String[]{"Tes.","Trigo","Ins.2","Equip."};
-                case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
-                case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
-                case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
-                case BAKER->new String[]{"Ferr.","Trigo","Ins.2","Equip."};
-                case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};
-                case GRILL_COOK->new String[]{"Ferr.","Carne","Ins.2","Comb."};
-                default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
-            };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
-            font.draw(pose,"Esmer.",270,91,0xFFFFFF);
+            if (menu.profession != Profession.BAKER) {
+                String[] labels=switch(menu.profession){
+                    case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
+                    case SHEPHERD->new String[]{"Tes.","Trigo","Ins.2","Equip."};
+                    case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
+                    case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
+                    case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
+                    case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};
+                    case GRILL_COOK->new String[]{"Ferr.","Carne","Ins.2","Comb."};
+                    default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
+                };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
+                font.draw(pose,"Esmer.",270,91,0xFFFFFF);
+            } else if (s != null && s.employed()) {
+                int progress = (int)(Math.max(0, s.xp()) % 25);
+                fill(pose,94,94,256,99,0xFF30271F);
+                fill(pose,94,94,94+(s.level()>=5?162:162*progress/25),99,0xFF55CC77);
+            }
             if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size()+(menu.profession==Profession.BAKER?"×"+s.size():""),8,155,0xFFFFFF);}
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){

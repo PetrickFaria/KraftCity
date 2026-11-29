@@ -37,9 +37,9 @@ public final class WorkerGates {
         if(path==null||path.isDone())return;
         long now=level.getGameTime();
         if(NEXT_OPEN.getOrDefault(worker,Long.MIN_VALUE)>now)return;
-        for(int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+2);i++){
+        for(int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+4);i++){
             var pos=path.getNode(i).asBlockPos();
-            if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>4)return;
+            if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>6.25)continue;
             var state=level.getBlockState(pos);
             boolean door=state.is(BlockTags.WOODEN_DOORS)&&state.getBlock() instanceof DoorBlock
                 &&(VillagerResidenceEvents.ownsWorkerRest(worker)||Employment.seekingShelter(worker))
@@ -78,17 +78,19 @@ public final class WorkerGates {
             var state=level.getBlockState(pos);
             if(!state.is(entry.getValue().block())||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return true;
-            if(now<entry.getValue().closeAfter()||!level.getEntities(null,new AABB(pos).inflate(.85,1,.85)).isEmpty())return false;
+            if(now<entry.getValue().closeAfter()||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,new AABB(pos).inflate(.85,1,.85)).isEmpty())return false;
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
             if(station==null||!IndustrialWork.allowed(level,station,worker,pos,null,door?"close_door":"close_gate")
                 ||level.getBlockState(pos)!=state)return true;
+            var actor=IndustrialWork.actor(level,station,worker);
+            if(!level.mayInteract(actor,pos))return true;
+            var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
+            var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return true;
             if(door)((DoorBlock)state.getBlock()).setOpen(null,level,state,pos,false);
-            else if(level.setBlock(pos,state.setValue(FenceGateBlock.OPEN,false),Block.UPDATE_ALL)){
-                level.playSound(null,pos,net.minecraft.sounds.SoundEvents.FENCE_GATE_CLOSE,
-                    net.minecraft.sounds.SoundSource.BLOCKS,.8F,1F);
-            }
+            else state.use(level,actor,InteractionHand.MAIN_HAND,hit);
             return true;
         });
     }
