@@ -262,7 +262,7 @@ public final class EmploymentVisualCheck {
                 var level=server.overworld();var s=station(level,POST);
                 check(s.worker==null&&s.getItem(0).getCount()==13&&ResidenceData.get(level).owner(worker)!=null,"Dismissal lost housing or inventory");
                 s.setItem(31,new ItemStack(Items.EMERALD,1));
-                check(Employment.hire(server.getPlayerList().getPlayer(playerId),s,worker,Profession.FARMER).equals("ok"),"One-emerald rehire failed");
+                check(Employment.hire(server.getPlayerList().getPlayer(playerId),s,worker,Profession.FARMER).equals("ok"),"Free rehire failed");
                 System.out.println("EMPLOYMENT_DISMISS_GRAPHICAL_PASSED");
             });
         }
@@ -318,13 +318,13 @@ public final class EmploymentVisualCheck {
         if(ticks==1020)click(screen(mc),"Contratar");
         if(ticks==1040){
             selectWorker(mc);
-            click(screen(mc),"Contratar");
+            capture(mc,"visual-free-rehire.png");
+            click(screen(mc),"Recontratar grátis");
         }
-        if(ticks==1046)PaymentVisualCheck.fund(mc,1);
-        if(ticks==1053)PaymentVisualCheck.confirm(mc,10,1);
+        if(ticks==1053)check(!(mc.player.containerMenu instanceof LevelPaymentMenu),"Rehire opened payment");
         if(ticks==1060)server.execute(()->{
             var level=server.overworld();var s=station(level,POST);var progress=WorkforceData.get(level).progress(worker,Profession.FARMER.id());
-            check(server.getPlayerList().getPlayer(playerId).getInventory().getItem(1).isEmpty(),"Rehire did not consume ten emeralds");
+            check(server.getPlayerList().getPlayer(playerId).getInventory().getItem(1).getCount()==10,"Rehire charged emeralds");
             check(worker.equals(s.worker)&&progress.level()==3&&progress.xp()==57&&s.getItem(0).getCount()==13&&s.getItem(31).isEmpty(),"Rehire lost progression/items or charged incorrectly");
             check(ResidenceData.get(level).bedClaim(worker)!=null&&ResidenceData.get(level).bedClaim(worker).bed().equals(BED),"Bed claim changed during employment lifecycle");
             rehired=true;System.out.println("EMPLOYMENT_REHIRE_PROGRESS_PASSED");
@@ -373,7 +373,7 @@ public final class EmploymentVisualCheck {
         check(ResidenceData.get(level).owner(dismissed).pos.equals(HOME)
             &&WorkforceData.get(level).worker(dismissed).orElseThrow().workstation().isEmpty()
             &&WorkforceData.get(level).progress(dismissed,Profession.BAKER.id()).equals(new WorkforceData.Progress(2,31))
-            &&Employment.cost(level,Profession.Sector.INDUSTRIAL,dismissed)==1,"Dismissed resident history or fee changed after reload");
+            &&Employment.cost(level,Profession.Sector.INDUSTRIAL,dismissed)==0,"Dismissed resident history or fee changed after reload");
         System.out.println("EMPLOYMENT_DISMISS_WORLD_RESTART_PASSED");
         System.out.println("EMPLOYMENT_WORLD_RESTART_PASSED");
     }

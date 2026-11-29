@@ -131,14 +131,12 @@ public final class EmploymentGameTests {
         var other=f.pos.south(3);
         f.level.setBlock(other,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var second=((WorkBlockEntity)f.level.getBlockEntity(other)).station();
-        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("payment"),"no emerald hire");
-        second.setItem(31,new ItemStack(Items.EMERALD,2));
-        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("ok"),"cross-profession rehire");
-        check(second.getItem(31).getCount()==1&&history.progress(id,Profession.BUTCHER.id()).xp()==0,"wrong rehire fee or transferred XP");
+        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("ok"),"re-employment without emeralds");
+        check(second.getItem(31).isEmpty()&&history.progress(id,Profession.BUTCHER.id()).xp()==0,"re-employment transferred XP");
         history.setProgress(id,Profession.BUTCHER.id(),2,25);
         check(Employment.dismiss(f.player,second,Employment.epoch(second)),"butcher dismissal");
         f.station.setItem(31,new ItemStack(Items.EMERALD,1));
-        check(attempt(f,Profession.FARMER).equals("ok")&&f.station.getItem(31).isEmpty(),"single emerald same job");
+        check(attempt(f,Profession.FARMER).equals("ok")&&f.station.getItem(31).getCount()==1,"rehire consumed an emerald");
         check(!Employment.dismiss(f.player,f.station,epoch)&&f.station.worker.equals(id),"stale dismissal affected new assignment");
         check(history.progress(id,Profession.FARMER.id()).equals(new WorkforceData.Progress(5,123))
             &&history.progress(id,Profession.BUTCHER.id()).equals(new WorkforceData.Progress(2,25)),"profession histories mixed");

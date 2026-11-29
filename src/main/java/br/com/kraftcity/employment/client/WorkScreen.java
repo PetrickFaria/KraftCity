@@ -92,7 +92,8 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         int row=0;for(var p:Profession.values())if(p.sector==menu.sector&&(menu.profession==null||menu.profession==p)){
             addRenderableWidget(new Button(leftPos+181,topPos+(industrial?27:30)+row++*(industrial?16:20),161,industrial?16:18,Component.literal((profession==p?"> ":"")+p.label),b->{profession=p;buttons();}));
         }
-        Button hire=addRenderableWidget(new Button(leftPos+216,topPos+155,126,20,Component.literal("Contratar"),b->{
+        boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.cost()==0);
+        Button hire=addRenderableWidget(new Button(leftPos+194,topPos+155,148,20,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
             if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
@@ -241,7 +242,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
             };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
             font.draw(pose,"Esmer.",270,91,0xFFFFFF);
-            if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size(),8,155,0xFFFFFF);}
+            if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size()+(menu.profession==Profession.BAKER?"×"+s.size():""),8,155,0xFFFFFF);}
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){
                     font.draw(pose,"Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFF);

@@ -24,6 +24,11 @@ final class FreshVillagerParts {
         return find("root",root,"nose",8,10,8,false,new ArrayList<>());
     }
 
+    static Anchor coat(ModelPart root){
+        var vanilla=find("root",root,"jacket",8,20,6,false,new ArrayList<>());
+        return vanilla!=null?vanilla:find("root",root,"coat",8,20,6,false,new ArrayList<>());
+    }
+
     static Anchor leg(ModelPart root,String name){
         var animated=find("root",root,name+"2",4,12,4,false,new ArrayList<>());
         return animated!=null?animated:find("root",root,name,4,12,4,false,new ArrayList<>());

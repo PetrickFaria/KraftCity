@@ -84,6 +84,15 @@ final class ArcaneDiscard {
     }
 
     static IItemHandler inventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station) {
+        return inventory(level, tile, station, false);
+    }
+
+    static IItemHandler supplyInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station) {
+        return inventory(level, tile, station, true);
+    }
+
+    private static IItemHandler inventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station,
+                                          boolean wheatSupply) {
         if (!DiscardBinding.targets(level, station, tile.getBlockPos()) || !channelMatches(tile, station)
             || !unobstructed(level, tile)) return null;
         var owner = level.getServer().getPlayerList().getPlayer(station.industry.getUUID(OWNER));
@@ -94,7 +103,8 @@ final class ArcaneDiscard {
             var inventory = (SimpleContainer)api.inventory.invoke(storage, owner.getUUID(), station.industry.getInt(CHANNEL));
             return new InvWrapper(inventory) {
                 @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                    return ItemStack.EMPTY;
+                    return wheatSupply && getStackInSlot(slot).is(net.minecraft.world.item.Items.WHEAT)
+                            ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
                 }
             };
         } catch (ReflectiveOperationException | ClassCastException failure) {

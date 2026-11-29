@@ -173,7 +173,17 @@ public final class DiscardChests {
         return be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
     }
 
-    private static Direction interactionSide(BlockPos pos,Villager worker){
+    public static IItemHandler supplyHandler(ServerLevel level, BlockEntity be, Villager worker,
+                                            EmploymentData.Station source, Direction side) {
+        if (source.profession != br.com.kraftcity.employment.Profession.FARMER
+                || !DiscardBinding.targets(level, source, be.getBlockPos())) return null;
+        if (ArcaneDiscard.isEnder(be)) return ArcaneDiscard.supplyInventory(level, be, source);
+        if (be instanceof EnderChestBlockEntity chest && be.getBlockState().is(Blocks.ENDER_CHEST))
+            return DiscardBinding.permitsEnder(level, source, chest) ? EnderDiscard.inventory(chest) : null;
+        return handler(be, worker, side);
+    }
+
+    public static Direction interactionSide(BlockPos pos,Villager worker){
         var delta=worker.position().add(0,.75,0).subtract(Vec3.atCenterOf(pos));
         return Direction.getNearest(delta.x,delta.y,delta.z);
     }

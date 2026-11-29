@@ -12,6 +12,7 @@ import br.com.kraftcity.logistics.DiscardChests;
 import java.util.Comparator;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -37,6 +38,14 @@ public final class BakerWork {
     private static final double ROUTE_RANGE = SUPPLY_RANGE + 28;
     private static final WeakHashMap<Villager, Long> NEXT_SCAN = new WeakHashMap<>();
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();
+
+    public static final int AREA_SIZE = 9;
+
+    public static net.minecraft.world.phys.AABB area(BlockPos post) {
+        int radius = AREA_SIZE / 2;
+        return new net.minecraft.world.phys.AABB(post.offset(-radius, 1, -radius),
+                post.offset(radius + 1, AREA_SIZE + 1, radius + 1));
+    }
 
     private BakerWork() {}
 
@@ -165,11 +174,11 @@ public final class BakerWork {
     }
 
     private static boolean visit(ServerLevel level, EmploymentData.Station station, Villager worker, Source source) {
-        if (!hasWheat(level, worker, source.pos)
+        if (!hasWheat(level, worker, source)
                 || !DiscardChests.canOpen(level, source.pos, IndustrialWork.actor(level, station, worker))) return false;
         IndustrialIdle.interrupt(worker);
         WorkplaceVisits.allowSupplyVisit(worker);
-        int travel = withLongPathSearch(worker, () -> FarmerLogistics.approachSupply(level, worker, source.pos, BakerWork::containsWheat));
+        int travel = withLongPathSearch(worker, () -> approachSupply(level, worker, source));
         if (travel < 0) return false;
         CommercialWork.state(station, "Buscando trigo no descarte do Fazendeiro.");
         if (travel > 0) return take(level, station, worker, source);
@@ -177,15 +186,17 @@ public final class BakerWork {
         return true;
     }
 
-    private static boolean hasWheat(ServerLevel level, Villager worker, BlockPos pos) {
-        var container = supplyInventory(level, worker, pos);
-        if (container != null && containsWheat(container)) return true;
-        var block = DiscardChests.capability(level, pos);
-        if (block != null) {
-            for (var side : net.minecraft.core.Direction.values()) {
-                var handler = DiscardChests.handler(block, worker, side);
-                if (handler != null && containsWheat(handler)) return true;
-            }
+    private static int approachSupply(ServerLevel level, Villager worker, Source source) {
+        return FarmerLogistics.approachSupply(level, worker, source.pos, BakerWork::containsWheat,
+                side -> supplyInventory(level,worker,source,side));
+    }
+
+    private static boolean hasWheat(ServerLevel level, Villager worker, Source source) {
+        var container = DiscardChests.at(level, source.pos);
+        if (container != null) return containsWheat(new InvWrapper(container));
+        for (var side : Direction.values()) {
+            var inventory = supplyInventory(level,worker,source,side);
+            if (inventory != null && containsWheat(inventory)) return true;
         }
         return false;
     }
@@ -198,11 +209,11 @@ public final class BakerWork {
         return false;
     }
 
-    private static IItemHandler supplyInventory(ServerLevel level, Villager worker, BlockPos pos) {
-        var container = DiscardChests.at(level, pos);
+    private static IItemHandler supplyInventory(ServerLevel level, Villager worker, Source source, Direction side) {
+        var container = DiscardChests.at(level, source.pos);
         if (container != null) return new InvWrapper(container);
-        var block = DiscardChests.capability(level, pos);
-        return block == null ? null : DiscardChests.accessibleHandler(block, worker);
+        var block = DiscardChests.capability(level, source.pos);
+        return block == null ? null : DiscardChests.supplyHandler(level, block, worker, source.station, side);
     }
 
     private static boolean posStillBound(ServerLevel level, EmploymentData.Station station, Source source) {
@@ -250,8 +261,8 @@ public final class BakerWork {
                     || !CommercialWork.ownsNavigation(worker)
                     || !posStillBound(level, station, source)
                     || !DiscardChests.canOpen(level, pos, actor)
-                    || FarmerLogistics.approachSupply(level, worker, pos, BakerWork::containsWheat) != 1) return false;
-            var container = supplyInventory(level, worker, pos);
+                    || approachSupply(level, worker, source) != 1) return false;
+            var container = supplyInventory(level, worker, source, DiscardChests.interactionSide(source.pos,worker));
             if (container == null) return false;
             int remaining = wheatLimit(CommercialWork.level(level, station)) - collected(level, worker);
             int moved = 0;

@@ -8,6 +8,7 @@ import br.com.kraftcity.workforce.WorkforceData;
 import br.com.kraftcity.employment.Profession;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +70,7 @@ public final class LumberjackWork {
         int seed = -1;
         int selectedWidth;
         long plantCheckAfter;
+        final Map<PlantingAttempt,Long> plantingRetry = new HashMap<>();
         int crackStage = -1;
         long depositAfter;
         boolean depositRoute;
@@ -610,13 +612,23 @@ public final class LumberjackWork {
     }
 
     private record Planting(BlockPos pos, int slot) {}
+    private record PlantingAttempt(BlockPos pos, net.minecraft.world.item.Item item) {}
+
+    static boolean hasPlantingStock(EmploymentData.Station station) {
+        return IndustrialWork.find(station,LumberjackWork::sapling,0,EmploymentData.INPUT_A+1)>=0;
+    }
 
     private static Planting findPlanting(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
         var seeds = new ArrayList<Integer>();
         for (int slot=0;slot<=EmploymentData.INPUT_A;slot++) {
             if (slot!=EmploymentData.TOOL && sapling(station.getItem(slot))) seeds.add(slot);
         }
-        if (seeds.isEmpty()) return null;
+        if (seeds.isEmpty()) {
+            trace(worker,"planting: no saplings in professional inventory");
+            return null;
+        }
+        long now=level.getGameTime();
+        session.plantingRetry.values().removeIf(until->until<=now);
         var species = station.industry.getString("lumberjack_species");
         seeds.sort(Comparator.comparingInt(slot -> preferred(species,station.getItem(slot))?0:1));
         var protectedAreas=protectedAreas(level,station,area);
@@ -626,10 +638,13 @@ public final class LumberjackWork {
                     && (level.getBlockState(pos.below()).is(BlockTags.DIRT) || level.getBlockState(pos.below()).is(Blocks.MUD))) candidates.add(pos.immutable());
         }
         candidates.sort(Comparator.comparingDouble(pos -> Vec3.atBottomCenterOf(pos).distanceToSqr(worker.position())));
+        boolean validPlot=false;
         for (int slot : seeds) {
             var stack = station.getItem(slot);
             for (var pos : candidates) {
                 if (!plantable(level,station.pos,area,protectedAreas,pos,stack)) continue;
+                validPlot=true;
+                if (session.plantingRetry.containsKey(new PlantingAttempt(pos,stack.getItem()))) continue;
                 session.routeAfter=0;
                 var footprint = plantingCells(pos, stack);
                 if (canPlantFromHere(level, worker, area, pos, footprint)
@@ -638,6 +653,8 @@ public final class LumberjackWork {
                 }
             }
         }
+        trace(worker,validPlot?"planting: valid plots are unreachable or temporarily refused"
+                :"planting: no plots satisfy soil, margins, light and obstacle clearance");
         return null;
     }
 
@@ -686,7 +703,7 @@ public final class LumberjackWork {
         }
         for(var other:EmploymentData.get(level).stations()){
             if(other==station||!other.active||!other.dimension.equals(level.dimension()))continue;
-            AABB bounds=IndustrialWork.industrial(other)?IndustrialWork.area(level,other):
+            AABB bounds=(IndustrialWork.industrial(other)||other.profession==Profession.BAKER)?IndustrialWork.area(level,other):
                 other.profession==Profession.SOLDIER?new AABB(other.pos):null;
             if(bounds!=null&&nearby.intersects(bounds))result.add(bounds);
             if(other.worker!=null)WorkforceData.get(level).worker(other.worker).flatMap(WorkerRecord::area)
@@ -766,12 +783,16 @@ public final class LumberjackWork {
                         worker.swing(InteractionHand.MAIN_HAND,true);
                         station.industry.putLong("lumberjack_plant_count",station.industry.getLong("lumberjack_plant_count")+placed);
                         IndustrialRules.progress(level,station);
+                        session.planting = null;
+                        stop(worker,session);
+                        return true;
                     } else {
                         for (int i=0;i<placed;i++) level.setBlock(cells.get(i),old.get(i),Block.UPDATE_ALL);
                     }
                 }
             }
         }
+        session.plantingRetry.put(new PlantingAttempt(pos,seed.getItem()),level.getGameTime()+200);
         session.planting = null;
         stop(worker,session);
         return false;

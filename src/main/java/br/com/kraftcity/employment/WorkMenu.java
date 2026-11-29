@@ -116,7 +116,25 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
     public void openPayment(ServerPlayer player,UUID worker,int selected){
         if(!hiring||!stillValid(player)||selected<0||selected>=Profession.values().length)return;
-        LevelPaymentMenu.open(player,station(),worker,Profession.values()[selected],0);
+        var station=station();
+        if(Employment.cost(player.getLevel(),station.sector,worker)==0
+                &&br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker)){
+            if(!player.isAlive()||!player.mayBuild()||player.isSpectator()||!player.getLevel().mayInteract(player,pos))return;
+            var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
+                    net.minecraft.core.Direction.UP,pos,false);
+            var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
+            if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY||!stillValid(player))return;
+            if(br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker)){
+                var result=Employment.hire(player,station,worker,Profession.values()[selected]);
+                status=result.equals("ok")?"Recontratação gratuita concluída.":"Morador ou posto indisponível.";
+                if(result.equals("ok")){
+                    player.closeContainer();
+                    WorkBlock.open(player,station);
+                }else sync(player);
+            }
+            return;
+        }
+        LevelPaymentMenu.open(player,station,worker,Profession.values()[selected],0);
     }
 
     public void hire(ServerPlayer p,UUID worker,int selected){

@@ -15,7 +15,7 @@ public final class SoldierLegPoseCapture {
     private final Villager villager;
     private final ModelPart root;
     private boolean resolved;
-    private FreshVillagerParts.Anchor left, right;
+    private FreshVillagerParts.Anchor left, right, coat;
     private Matrices leftPose, rightPose;
 
     private record Matrices(Matrix4f pose, Matrix3f normal) {
@@ -45,20 +45,25 @@ public final class SoldierLegPoseCapture {
         if (frames.isEmpty()) FRAMES.remove();
     }
 
-    public static void record(ModelPart.Cube cube, PoseStack.Pose pose) {
+    public static boolean record(ModelPart.Cube cube, PoseStack.Pose pose) {
         var frames = FRAMES.get();
-        if (frames == null) return;
+        if (frames == null) return false;
         var frame = frames.peek();
         // Resolve after model providers have selected and prepared this frame's geometry.
         if (!frame.resolved) {
             frame.resolved = true;
             frame.left = FreshVillagerParts.leg(frame.root, "left_leg");
             frame.right = FreshVillagerParts.leg(frame.root, "right_leg");
+            if (!frame.villager.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS).isEmpty())
+                frame.coat = FreshVillagerParts.coat(frame.root);
         }
+        // The long robe is attached to the breathing torso. Its hem can cover both independently animated leggings.
+        if (frame.coat != null && frame.coat.geometry() == cube) return true;
         if (frame.left != null && frame.left.geometry() == cube && frame.leftPose == null)
             frame.leftPose = new Matrices(pose);
         if (frame.right != null && frame.right.geometry() == cube && frame.rightPose == null)
             frame.rightPose = new Matrices(pose);
+        return false;
     }
 
     static boolean apply(Villager villager, boolean left, PoseStack poses) {

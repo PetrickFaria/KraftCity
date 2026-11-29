@@ -563,28 +563,31 @@ public final class FarmerLogistics {
     }
 
     public static int approachSupply(ServerLevel level, Villager worker, BlockPos pos,
-                                     java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply) {
-        return approachInventory(level, worker, pos, hasSupply);
+                                     java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply,
+                                     java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> supply) {
+        return approachInventory(level, worker, pos, hasSupply, supply);
     }
 
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
-        return approachInventory(level,worker,pos,handler->station==null||DiscardChests.accepts(handler,station,offers));
+        var tile=DiscardChests.capability(level,pos);
+        return approachInventory(level,worker,pos,handler->station==null||DiscardChests.accepts(handler,station,offers),
+            side->DiscardChests.handler(tile,worker,side));
     }
 
     private static int approachInventory(ServerLevel level,Villager worker,BlockPos pos,
-                                         java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts){
-        var be=DiscardChests.capability(level,pos);
-        if(be==null){
+                                         java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts,
+                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory){
+        if(DiscardChests.capability(level,pos)==null){
             int result=approach(level,worker,pos,1.65,1,path->safeDiscardPath(level,worker,path));
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }
-        var current=DiscardChests.accessibleHandler(be,worker);
+        var current=inventory.apply(DiscardChests.interactionSide(pos,worker));
         if(current!=null&&accepts.test(current)
             &&worker.distanceToSqr(Vec3.atCenterOf(pos))<=2.72&&visible(level,worker,Vec3.atCenterOf(pos),pos))return 1;
         var access=new ArrayList<BlockPos>();
         for(var side:Direction.Plane.HORIZONTAL){
             var at=pos.relative(side);
-            var handler=DiscardChests.handler(be,worker,side);
+            var handler=inventory.apply(side);
             if(!level.hasChunkAt(at)||handler==null||!accepts.test(handler))continue;
             for(int y=0;y>=-1;y--){
                 var feet=at.above(y);
@@ -593,7 +596,7 @@ public final class FarmerLogistics {
             }
         }
         for(var face:List.of(Direction.UP,Direction.DOWN)){
-            var handler=DiscardChests.handler(be,worker,face);
+            var handler=inventory.apply(face);
             if(handler==null||!accepts.test(handler))continue;
             var feet=face==Direction.UP?pos.above():pos.below(2);
             if(level.hasChunkAt(feet)&&level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
@@ -604,7 +607,7 @@ public final class FarmerLogistics {
         for(var feet:access){
             int travel=approach(level,worker,feet,.68,0,path->safeDiscardPath(level,worker,path));
             if(travel==0)return 0;
-            var handler=DiscardChests.accessibleHandler(be,worker);
+            var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
             if(travel==1&&handler!=null&&accepts.test(handler)
                 &&visible(level,worker,Vec3.atCenterOf(pos),pos))return 1;
         }

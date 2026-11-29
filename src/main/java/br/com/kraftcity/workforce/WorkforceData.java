@@ -35,7 +35,17 @@ public final class WorkforceData extends SavedData {
     private final Map<UUID,Map<ResourceLocation,Progress>> history=new LinkedHashMap<>();
     public boolean hasEmploymentHistory(UUID worker){
         var record=workers.get(worker);
-        return history.containsKey(worker)||record!=null&&record.profession().isPresent();
+        return history.getOrDefault(worker,Map.of()).entrySet().stream()
+            .anyMatch(entry -> knownProfession(entry.getKey()) && validLevel(entry.getValue().level()))
+            || record!=null && validLevel(record.level()) && record.profession().filter(WorkforceData::knownProfession).isPresent();
+    }
+
+    private static boolean knownProfession(ResourceLocation id){
+        return java.util.Arrays.stream(br.com.kraftcity.employment.Profession.values()).anyMatch(job -> job.id().equals(id));
+    }
+
+    private static boolean validLevel(int level){
+        return level>=1 && level<=5;
     }
     public Progress progress(UUID worker,ResourceLocation profession){
         Progress saved=history.getOrDefault(worker,Map.of()).get(profession);

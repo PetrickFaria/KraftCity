@@ -136,7 +136,7 @@ public final class CommerceGameTests {
         var f=fixture(h,Profession.BAKER);level(f,4,75);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,300);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());work(f,600);
         check(f.s.worker==null&&count(f,Items.BREAD)==0&&f.s.commerce.getInt("elapsed")==300,"homeless production/partial loss");
         check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok"),"recovered home");check(f.s.worker==null,"automatic rehire");check(Employment.hire(f.player,f.s,f.v.getUUID(),Profession.BAKER).equals("ok"),"rehire");work(f,300);
-        var p=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id());check(count(f,Items.BREAD)==1&&p.level()==4&&p.xp()==76&&f.s.getItem(31).getCount()==19,"rehire history/payment");h.succeed();
+        var p=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id());check(count(f,Items.BREAD)==1&&p.level()==4&&p.xp()==76&&f.s.getItem(31).getCount()==20,"rehire history/payment");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void schema_one_roundtrip_keeps_partial_recipe_heat_and_all_existing_inventory_slots(GameTestHelper h){
@@ -152,9 +152,12 @@ public final class CommerceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void discard_range_is_five_from_area_edge_with_stable_nearest_tie_break(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);var near=f.p.west();barrel(f,near);barrel(f,f.p.east());barrel(f,f.p.east(7));barrel(f,f.p.east(8));
-        var area=IndustrialWork.area(f.l,f.s);check(DiscardChests.inRange(area,f.p.east(7))&&!DiscardChests.inRange(area,f.p.east(8)),"five-block border range");
-        var list=DiscardChests.around(f.l,f.s,area);check(list.get(0).pos().equals(near)&&list.stream().anyMatch(a->a.pos().equals(f.p.east(7)))&&list.stream().noneMatch(a->a.pos().equals(f.p.east(8))),"nearest deterministic/range");h.succeed();
+        var f=fixture(h,Profession.BAKER);var near=f.p.west();barrel(f,near);barrel(f,f.p.east());barrel(f,f.p.east(9).above());barrel(f,f.p.east(10).above());
+        var area=IndustrialWork.area(f.l,f.s);
+        check(area.equals(new net.minecraft.world.phys.AABB(f.p.offset(-4,1,-4),f.p.offset(5,10,5)))
+                &&IndustrialRules.size(f.l,f.s)==9,"fixed baker area must start above the workplace");
+        check(DiscardChests.inRange(area,f.p.east(9).above())&&!DiscardChests.inRange(area,f.p.east(10).above()),"five-block border range");
+        var list=DiscardChests.around(f.l,f.s,area);check(list.get(0).pos().equals(near)&&list.stream().anyMatch(a->a.pos().equals(f.p.east(9).above()))&&list.stream().noneMatch(a->a.pos().equals(f.p.east(10).above())),"nearest deterministic/range");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=120,batch="baker_withdrawal")
     public static void no_remote_extraction_before_worker_reaches_industrial_chest(GameTestHelper h){
@@ -430,6 +433,44 @@ public final class CommerceGameTests {
             check(BakerWork.collected(f.l, f.v) == 6, "incorrect cumulative wheat tally across visits");
             for (var chunk : tickets) f.l.setChunkForced(chunk.x, chunk.z, false);
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1300,batch="baker_real_two_trips")
+    public static void baker_walks_two_real_supply_and_delivery_trips_at_level_one(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER,40);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(30,-1,4)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var farmer=source(f,Profession.FARMER,f.p.east(20));
+        var resident=EntityType.VILLAGER.create(f.l);
+        resident.setPos(Vec3.atBottomCenterOf(farmer.pos.south()));
+        resident.setNoAi(true);
+        f.l.addFreshEntity(resident);
+        check(ResidenceData.get(f.l).link(f.l,f.home,resident).equals("ok"),"link farmer");
+        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"BakerSupplyEmployer"));
+        employer.setPos(resident.position());
+        farmer.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
+        check(Employment.hire(employer,farmer,resident.getUUID(),Profession.FARMER).equals("ok"),"hire farmer");
+        var supply=barrel(f,f.p.east(19));
+        bind(farmer,supply);
+        var output=barrel(f,f.p.west(3));
+        bind(f.s,output);
+        supply.setItem(0,new ItemStack(Items.WHEAT,9));
+        supply.setItem(1,new ItemStack(Items.WHEAT_SEEDS,4));
+        f.v.setNoAi(false);
+        h.startSequence().thenExecuteAfter(15,()->check(supply.countItem(Items.WHEAT)==9,"distant wheat extracted"))
+            .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==9,"waiting for first physical collection "+f.v.position()))
+            .thenExecute(()->check(f.v.distanceToSqr(Vec3.atCenterOf(supply.getBlockPos()))<=4,"took wheat out of reach"))
+            .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting first physical return "+f.v.position()))
+            .thenExecute(()->work(f,3600))
+            .thenWaitUntil(()->check(output.countItem(Items.BREAD)==3,"waiting first physical delivery "+f.v.position()))
+            .thenExecute(()->supply.setItem(0,new ItemStack(Items.WHEAT,7)))
+            .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"waiting second physical collection "+f.v.position()))
+            .thenExecute(()->check(supply.countItem(Items.WHEAT)==1&&supply.countItem(Items.WHEAT_SEEDS)==4,"quota or source isolation"))
+            .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting second physical return "+f.v.position()))
+            .thenExecute(()->work(f,2400))
+            .thenWaitUntil(()->check(output.countItem(Items.BREAD)==5,"waiting second physical delivery "+f.v.position()))
+            .thenExecute(()->{check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");f.v.setNoAi(true);})
+            .thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=1600,batch="baker_distance_hundred")

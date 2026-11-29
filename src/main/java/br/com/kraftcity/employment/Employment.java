@@ -269,7 +269,7 @@ public final class Employment {
 
     public static int cost(ServerLevel level,Profession.Sector sector,UUID worker){
         int first=EmploymentConfig.cost(sector);
-        return first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker)?1:first;
+        return first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker)?0:first;
     }
 
     public static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch){
@@ -323,6 +323,7 @@ public final class Employment {
                 ||player.distanceToSqr(s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5)>64)return "invalid";
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
         if(EmploymentConfig.cost(s.sector)<0)return "pending";
+        boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker);
         int price=paidLevel==0?cost(level,s.sector,worker):0;
         var payment=s.getItem(EmploymentData.PAYMENT);
         if(price>0&&(!payment.is(Items.EMERALD)||payment.getCount()<price))return "payment";
@@ -358,7 +359,7 @@ public final class Employment {
         converted.bind(s.id);s.profession=profession;s.worker=worker;s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
         var previous=workforce.worker(worker).orElse(null);
-        int starting=Math.max(paidLevel,Math.max(1,progress.level()));
+        int starting=Math.max(rehire?0:paidLevel,Math.max(1,progress.level()));
         if(profession==Profession.BUILDER)starting=Math.max(starting,br.com.kraftcity.builder.BuilderWork.level(progress.xp()));
         workforce.setProgress(worker,profession.id(),starting,progress.xp());
         workforce.put(new WorkerRecord(worker,Optional.of(profession.id()),starting,
