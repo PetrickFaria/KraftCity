@@ -127,12 +127,12 @@ public final class EmploymentVisualCheck {
     public static void tick(Minecraft mc,int ticks){
         ticks-=paymentDelay;
         boolean ready=switch(ticks){
-            case 815,1046->PaymentVisualCheck.ready(mc,1);
+            case 815->PaymentVisualCheck.ready(mc,1);
             case 825->PaymentVisualCheck.synchronizedFunds(mc,25,2);
             case 850,1060->PaymentVisualCheck.employed(mc);
             case 854->hired;
             case 861->PaymentVisualCheck.ready(mc,9);
-            case 866,1053->PaymentVisualCheck.synchronizedFunds(mc,10,1);
+            case 866->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==3;
             case 870->mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&m.snapshot.level()==3&&m.snapshot.xp()==57;
             case 873->mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
