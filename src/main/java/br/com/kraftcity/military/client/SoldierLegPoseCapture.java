@@ -6,7 +6,10 @@ import com.mojang.math.Matrix4f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterials;
 
 /** Records the matrices that emitted the visible leg geometry in the current render. */
 public final class SoldierLegPoseCapture {
@@ -14,6 +17,7 @@ public final class SoldierLegPoseCapture {
 
     private final Villager villager;
     private final ModelPart root;
+    private final boolean fullyArmored;
     private boolean resolved;
     private FreshVillagerParts.Anchor left, right, coat;
     private Matrices leftPose, rightPose;
@@ -27,6 +31,12 @@ public final class SoldierLegPoseCapture {
     private SoldierLegPoseCapture(Villager villager, ModelPart root) {
         this.villager = villager;
         this.root = root;
+        fullyArmored = isVanillaArmor(villager, EquipmentSlot.LEGS) && isVanillaArmor(villager, EquipmentSlot.FEET);
+    }
+
+    private static boolean isVanillaArmor(Villager villager, EquipmentSlot slot) {
+        return villager.getItemBySlot(slot).getItem() instanceof ArmorItem armor
+                && armor.getSlot() == slot && armor.getMaterial() instanceof ArmorMaterials;
     }
 
     public static void begin(Villager villager, ModelPart root) {
@@ -54,15 +64,19 @@ public final class SoldierLegPoseCapture {
             frame.resolved = true;
             frame.left = FreshVillagerParts.leg(frame.root, "left_leg");
             frame.right = FreshVillagerParts.leg(frame.root, "right_leg");
-            if (!frame.villager.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS).isEmpty())
+            if (!frame.villager.getItemBySlot(EquipmentSlot.LEGS).isEmpty())
                 frame.coat = FreshVillagerParts.coat(frame.root);
         }
         // The long robe is attached to the breathing torso. Its hem can cover both independently animated leggings.
         if (frame.coat != null && frame.coat.geometry() == cube) return true;
-        if (frame.left != null && frame.left.geometry() == cube && frame.leftPose == null)
-            frame.leftPose = new Matrices(pose);
-        if (frame.right != null && frame.right.geometry() == cube && frame.rightPose == null)
-            frame.rightPose = new Matrices(pose);
+        if (frame.left != null && frame.left.geometry() == cube) {
+            if (frame.leftPose == null) frame.leftPose = new Matrices(pose);
+            return frame.fullyArmored;
+        }
+        if (frame.right != null && frame.right.geometry() == cube) {
+            if (frame.rightPose == null) frame.rightPose = new Matrices(pose);
+            return frame.fullyArmored;
+        }
         return false;
     }
 

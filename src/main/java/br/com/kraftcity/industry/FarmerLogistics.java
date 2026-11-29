@@ -72,6 +72,19 @@ public final class FarmerLogistics {
         return approach(l,v,pos,adjacent?1.38:.68,adjacent?1:0);
     }
 
+    public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
+        return approach(level,worker,pos,.68,0,path->{
+            int first=path.getNextNodeIndex();
+            int end=Math.min(path.getNodeCount(),first+12);
+            for(int index=first;index<end;index++){
+                var feet=path.getEntityPosAtNode(worker,index);
+                var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
+                if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;
+            }
+            return true;
+        });
+    }
+
     private static int approach(ServerLevel l,Villager v,BlockPos pos,double radius,int accuracy){
         return approach(l,v,pos,radius,accuracy,path->true);
     }

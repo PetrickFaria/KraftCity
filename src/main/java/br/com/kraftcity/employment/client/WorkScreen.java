@@ -55,7 +55,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     }
                     return;
                 }
-                for(int i=0;i<5;i++){
+                for(int i=0;menu.profession!=Profession.BAKER&&i<5;i++){
                     final int size=5+2*i;
                     var button=addRenderableWidget(new Button(leftPos+8+i*36,topPos+165,34,18,Component.literal(size+"×"+size),b->option(size,0)));
                     button.active=menu.snapshot!=null&&(menu.snapshot.level()>=5||size==br.com.kraftcity.industry.IndustrialRules.maximumSize(menu.snapshot.level()));
@@ -92,7 +92,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         int row=0;for(var p:Profession.values())if(p.sector==menu.sector&&(menu.profession==null||menu.profession==p)){
             addRenderableWidget(new Button(leftPos+181,topPos+(industrial?27:30)+row++*(industrial?16:20),161,industrial?16:18,Component.literal((profession==p?"> ":"")+p.label),b->{profession=p;buttons();}));
         }
-        boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.cost()==0);
+        boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire()&&c.cost()==0);
         Button hire=addRenderableWidget(new Button(leftPos+194,topPos+155,148,20,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
             if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
         }));

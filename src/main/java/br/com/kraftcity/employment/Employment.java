@@ -227,8 +227,15 @@ public final class Employment {
         br.com.kraftcity.builder.BuilderWork.release(level,worker);
         br.com.kraftcity.military.Military.release(level,worker);
         var data=EmploymentData.get(level);
+        var workforce=WorkforceData.get(level);
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)br.com.kraftcity.industry.IndustrialWork.restoreHand(v);
         for(var s:data.stations())if(worker.equals(s.worker)){
+            if (s.active && s.profession != null && workforce.worker(worker)
+                    .flatMap(WorkerRecord::profession).filter(s.profession.id()::equals).isPresent()) {
+                var saved = workforce.progress(worker, s.profession.id());
+                // Legacy paid workers can store level zero even though their effective level is one.
+                if (saved.level() == 0) workforce.setProgress(worker, s.profession.id(), 1, saved.xp());
+            }
             if(s.profession==Profession.LUMBERJACK&&level.getEntity(worker) instanceof Villager lumberjack)br.com.kraftcity.industry.LumberjackWork.pause(lumberjack);
             if(s.profession==Profession.BEEKEEPER)br.com.kraftcity.industry.ApiaryWork.releaseColony(level,s);
             if(s.profession==Profession.FARMER){
@@ -236,7 +243,7 @@ public final class Employment {
                 s.industry.putUUID("farmer_area_owner",worker);
             }
             s.worker=null;s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLong("epoch")+1);s.setChanged();}
-        var workforce=WorkforceData.get(level);var old=workforce.worker(worker).orElse(null);
+        var old=workforce.worker(worker).orElse(null);
         if(old!=null&&old.workstation().isPresent()){
             old.profession().ifPresent(p->{var progress=workforce.progress(worker,p);workforce.setProgress(worker,p,old.level(),progress.xp());});
             workforce.put(new WorkerRecord(worker,old.profession(),old.level(),Optional.empty(),old.area(),old.inventory()));

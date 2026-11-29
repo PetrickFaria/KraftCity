@@ -32,6 +32,7 @@ public final class BakerWork {
     private static final String QUOTA = "KraftCityBakerQuota";
     private static final String BATCH = "baker_batch";
     private static final WeakHashMap<Villager, Source> ROUTE = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, PostDetour> POST_DETOURS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
     private static final int SUPPLY_RANGE = 100;
@@ -85,13 +86,50 @@ public final class BakerWork {
                 || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
                 || !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) return false;
         if (!worker.blockPosition().equals(feet) || Math.abs(worker.getY() - feet.getY()) > .125) {
-            withLongPathSearch(worker, () -> FarmerLogistics.approachCell(level, worker, feet, false));
+            withLongPathSearch(worker, () -> approachPost(level, worker, feet));
             return false;
         }
+        POST_DETOURS.remove(worker);
         worker.getNavigation().stop();
         worker.getMoveControl().setWantedPosition(worker.getX(), worker.getY(), worker.getZ(), 0);
         worker.setDeltaMovement(0, worker.getDeltaMovement().y, 0);
         return true;
+    }
+
+    private record PostDetour(BlockPos destination, BlockPos side, BlockPos ahead) {}
+
+    private static int approachPost(ServerLevel level, Villager worker, BlockPos destination) {
+        var detour = POST_DETOURS.get(worker);
+        if (detour != null && detour.destination.equals(destination)) {
+            if (detour.side != null) {
+                int progress = FarmerLogistics.approachWalkableCell(level,worker,detour.side);
+                if (progress == 0) return 0;
+                if (progress == 1) {
+                    detour = new PostDetour(destination,null,detour.ahead);
+                    POST_DETOURS.put(worker,detour);
+                }
+            }
+            if (detour.side == null && FarmerLogistics.approachWalkableCell(level,worker,detour.ahead) == 0) return 0;
+            POST_DETOURS.remove(worker);
+        }
+        int direct = FarmerLogistics.approachWalkableCell(level,worker,destination);
+        if (direct >= 0 || !worker.isOnGround() || worker.isNoAi()) return direct;
+
+        // Some modded containers report a passable path type while exposing a solid collision box.
+        // Walk to one side and beyond that collision before requesting the long path again.
+        var from = worker.blockPosition();
+        var forward = Direction.getNearest(destination.getX()-from.getX(),0,destination.getZ()-from.getZ());
+        if (forward.getAxis().isVertical()) return -1;
+        for (var direction : java.util.List.of(forward.getClockWise(),forward.getCounterClockWise())) {
+            var side = from.relative(direction,2);
+            var ahead = side.relative(forward,4);
+            if (!level.hasChunkAt(ahead) || !level.getBlockState(ahead.below()).isFaceSturdy(level,ahead.below(),Direction.UP)
+                    || !level.getBlockState(ahead).getCollisionShape(level,ahead).isEmpty()
+                    || FarmerLogistics.approachWalkableCell(level,worker,side) != 0) continue;
+            POST_DETOURS.put(worker,new PostDetour(destination,side,ahead));
+            return 0;
+        }
+        return -1;
     }
 
     static boolean deposit(ServerLevel level, EmploymentData.Station station, Villager worker) {
