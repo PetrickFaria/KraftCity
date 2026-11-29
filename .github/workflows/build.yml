@@ -96,7 +96,9 @@ jobs:
         timeout-minutes: 25
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
-        timeout-minutes: 25
+        # 1.1.45 used 24m59s for the then-current suite. Leave time for the
+        # added live navigation fixtures and for saving the generated world.
+        timeout-minutes: 30
         run: python3 tools/run_gametest_ci.py
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20
