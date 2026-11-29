@@ -213,13 +213,15 @@ public final class LumberjackWork {
             if(session.depositRoute)return true;
             FarmerLogistics.rescan(worker);
         }
-        if(FarmerLogistics.collect(level,station,worker)){
+        var finishing=station.industry.getCompound(FINISHING);
+        boolean picking=session.planting==null&&!finishing.getBoolean("collected");
+        if(picking&&FarmerLogistics.collect(level,station,worker)){
             session.suspendCut(worker);
             session.path=null;
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
             return true;
         }
-        if(FarmerLogistics.lumberjackPickupBlocked(worker)){
+        if(picking&&FarmerLogistics.lumberjackPickupBlocked(worker)){
             session.depositRoute=FarmerLogistics.deliverCollected(level,station,worker);
             if(session.depositRoute){
                 session.suspendCut(worker);
@@ -231,10 +233,15 @@ public final class LumberjackWork {
         if (!job.isEmpty() && cutTicks(axe) > 0) return !activeCut && chop(level, station, worker, session, area, job, axe);
         session.resetCut(worker);
         long now=level.getGameTime();
-        var finishing=station.industry.getCompound(FINISHING);
         if(!finishing.isEmpty()){
-            long collectAfter=finishing.getLong("collect_after");
-            if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,area))return true;
+            if(!finishing.getBoolean("collected")){
+                long collectAfter=finishing.getLong("collect_after");
+                if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,area))return true;
+                // Once the path to a plot is chosen, unrelated drops must not take over
+                // movement again. The phase also survives a storm or a world restart.
+                finishing.putBoolean("collected",true);
+                station.setChanged();
+            }
             if(session.planting==null&&finishing.hasUUID("plot")){
                 selectPlanting(level,station,worker,session,area,finishing.getUUID("plot"));
             }
@@ -490,6 +497,7 @@ public final class LumberjackWork {
         station.setChanged();
         session.resetCut(worker);
         session.scanAfter = Math.max(session.scanAfter, worker.level.getGameTime()+10);
+        session.routeAfter=0;
         stop(worker,session);
     }
 

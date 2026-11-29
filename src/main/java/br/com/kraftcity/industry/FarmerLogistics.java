@@ -79,9 +79,15 @@ public final class FarmerLogistics {
     }
 
     private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
+        return collisionClear(level,worker,path,false);
+    }
+
+    private static boolean collisionClear(ServerLevel level,Villager worker,Path path,boolean allowGates){
         int first=path.getNextNodeIndex();
         int end=Math.min(path.getNodeCount(),first+12);
         for(int index=first;index<end;index++){
+            if(allowGates&&level.getBlockState(path.getNode(index).asBlockPos()).getBlock()
+                    instanceof net.minecraft.world.level.block.FenceGateBlock)continue;
             var feet=path.getEntityPosAtNode(worker,index);
             var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
             if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;
@@ -386,20 +392,23 @@ public final class FarmerLogistics {
         }
         boolean raised=s.profession==Profession.LUMBERJACK&&s.id.equals(harvestStation(item))
             &&item.getItem().is(net.minecraft.tags.ItemTags.LOGS);
-        if(!pickupReach(l,v,item,raised)||!field&&!area.contains(v.position())){
-            int travel=approachPickup(l,v,item,area,farms,field,raised);
+        boolean fromBank=field&&!v.isInWaterOrBubble()&&(item.isInWaterOrBubble()
+            ||l.getFluidState(item.blockPosition()).is(net.minecraft.tags.FluidTags.WATER));
+        boolean avoidContainers=s.profession==Profession.COLLECTOR;
+        if(!pickupReach(l,v,item,raised,fromBank)||!field&&!area.contains(v.position())){
+            int travel=approachPickup(l,v,item,area,farms,field,raised,avoidContainers);
             if(travel==0){
-                if(s.profession!=Profession.LUMBERJACK||pickupProgress(v,item,now))return true;
+                if((s.profession!=Profession.LUMBERJACK&&!avoidContainers)||pickupProgress(v,item,now))return true;
                 stopRoute(v);
             }
-            if(!pickupReach(l,v,item,raised)||!field&&!area.contains(v.position())){
+            if(!pickupReach(l,v,item,raised,fromBank)||!field&&!area.contains(v.position())){
                 rejected.put(item.getUUID(),now+30);
                 rescan(v);
                 return closing;
             }
         }
         if(IndustrialWork.allowed(l,s,v,item.blockPosition(),item,switch(s.profession){case BEEKEEPER->"apiary_collect";case FARMER->"farmer_collect";case LUMBERJACK->"lumberjack_collect";default->"worker_collect";})
-            &&eligible(l,s,area,search,farms,s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):reservations,item,false)&&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised)
+            &&eligible(l,s,area,search,farms,s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):reservations,item,false)&&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
             &&Employment.valid(l,v.getUUID())&&v.getUUID().equals(s.worker)){
             var take=item.getItem().copy();
             while(!take.isEmpty()&&!IndustrialWork.insert(s,take,false))take.shrink(1);
@@ -420,8 +429,8 @@ public final class FarmerLogistics {
         return closing;
     }
     private static boolean pickupProgress(Villager worker,ItemEntity item,long now){
-        // Partial paths and edge adjustments can alternate indefinitely under a high canopy.
-        // Release a stalled drop temporarily so the worker can reach another drop or its plot.
+        // Edge adjustments and paths around containers can repeat without moving closer.
+        // Release a stalled drop temporarily so another task or a fresh approach can proceed.
         var id=item.getUUID();
         var prior=PURSUITS.get(worker);
         double distance=worker.position().distanceTo(item.position());
@@ -434,18 +443,22 @@ public final class FarmerLogistics {
         return false;
     }
 
-    private static boolean pickupReach(ServerLevel level,Villager worker,ItemEntity item,boolean raised){
+    private static boolean pickupReach(ServerLevel level,Villager worker,ItemEntity item,boolean raised,boolean fromBank){
         var box=item.getBoundingBox();
         var position=worker.position();
         double x=net.minecraft.util.Mth.clamp(position.x,box.minX,box.maxX);
-        double handY=raised?net.minecraft.util.Mth.clamp(box.getCenter().y,position.y+.45,position.y+1.45):position.y+.45;
+        // Lean down from a solid bank to reach a floating item below foot level.
+        // The same distance and collision ray still apply.
+        double handY=raised?net.minecraft.util.Mth.clamp(box.getCenter().y,position.y+.45,position.y+1.45)
+            :position.y+(fromBank?.1:.45);
         double y=net.minecraft.util.Mth.clamp(handY,box.minY,box.maxY);
         double z=net.minecraft.util.Mth.clamp(position.z,box.minZ,box.maxZ);
         return new Vec3(position.x,handY,position.z).distanceToSqr(x,y,z)<=1.21
             &&(visible(level,worker,new Vec3(x,y,z),null)||visible(level,worker,box.getCenter(),null));
     }
 
-    private static int approachPickup(ServerLevel level,Villager worker,ItemEntity item,net.minecraft.world.phys.AABB area,List<NeighborFarm> farms,boolean field,boolean raised){
+    private static int approachPickup(ServerLevel level,Villager worker,ItemEntity item,AABB area,List<NeighborFarm> farms,
+                                      boolean field,boolean raised,boolean avoidContainers){
         var origin=new BlockPos(item.position().add(0,.2,0));
         var current=ROUTES.get(worker);
         var cells=new ArrayList<BlockPos>();
@@ -462,6 +475,7 @@ public final class FarmerLogistics {
             .thenComparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
         for(var at:cells){
             int travel=approach(level,worker,at,.68,0,path->{
+                if(avoidContainers&&!collisionClear(level,worker,path,true))return false;
                 var start=worker.position();
                 boolean startsOutside=!field&&!area.contains(start)||exclusiveNeighbor(area,farms,start);
                 boolean enteredOwnRoute=!startsOutside;
