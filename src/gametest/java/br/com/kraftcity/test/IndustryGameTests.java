@@ -2897,12 +2897,13 @@ public final class IndustryGameTests {
 
     private static void assertLumberjackFellsVanillaTree(GameTestHelper h, boolean boneMeal) {
         var f = fixture(h, Profession.LUMBERJACK, 24, post -> {});
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         // The full suite reuses ground-level fixtures. Supply an isolated footing
         // through the worker's bounds, including the canopy's possible landing cells.
         for (var cell : BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,12,7))) {
             if (cell.getY() == f.p.getY() - 1) {
                 f.l.setBlockAndUpdate(cell, Blocks.DIRT.defaultBlockState());
-            } else if (!cell.equals(f.p) && !f.l.isEmptyBlock(cell)) {
+            } else if (!cell.equals(f.p) && !cell.equals(home) && !f.l.isEmptyBlock(cell)) {
                 f.l.removeBlock(cell, false);
             }
         }
@@ -3167,12 +3168,11 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1550,batch="lumberjack_three_complete_cycles")
     public static void lumberjack_picks_up_replants_and_then_starts_the_next_tree(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
-        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var roots=List.of(f.p.east(4),f.p.east(4).south(6),f.p.east(4).north(6));
+        var f=fixture(h,Profession.LUMBERJACK,64,post->{});
+        var roots=List.of(f.p.east(4),f.p.east(4).south(5),f.p.east(4).north(5));
         var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
         for(var root:roots)lumberClearance(f,root);
-        for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12)))
             f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
         for(var root:roots){
             recordSaplingPlacement(f,root,sapling);
@@ -3181,7 +3181,7 @@ public final class IndustryGameTests {
             sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
             check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"tree fixture did not grow");
         }
-        var chest=f.p.west(3).above();
+        var chest=f.p.west(3);
         f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(chest);
         var identity=UUID.randomUUID();
@@ -3203,10 +3203,10 @@ public final class IndustryGameTests {
             check(f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING),"waiting for the first exact replant");
             check(count(f,Items.BIRCH_LOG)>0,"first plot was replanted before collecting timber");
         }).thenWaitUntil(()->check(roots.stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)),
-            "waiting for all three exact replants"))
+            "waiting for exact replants, worker at "+f.v.position()+" roots="+roots.stream().map(f.l::getBlockState).toList()))
           .thenExecute(()->{
               for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
-              loose(f,f.p.south(2).above(),Items.STICK);
+              loose(f,f.p.south(2),Items.STICK);
           }).thenWaitUntil(()->{
               check(barrel.countItem(Items.BIRCH_LOG)>0,"waiting for delivery caused by a blocked pickup");
               check(count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");
