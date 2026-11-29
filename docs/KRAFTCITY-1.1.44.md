@@ -23,7 +23,7 @@ Minecraft Java 1.19.2 · Forge 43.5.0 · Java 17
 
 ## C. Pendências
 
-A validação e a publicação desta versão ainda estão em andamento.
+A nova execução oficial e a publicação desta versão ainda estão em andamento.
 
 ## D. Correção adicional
 
@@ -34,6 +34,9 @@ A versão 1.1.43 encerrou o servidor integrado ao abrir uma cópia de `Teste.rar
 - Base preservada em `dd6343052e18e19fb05ad73e4b0965cb6486309f`, com a execução aprovada da versão 1.1.43. [GitHub Actions da base](https://github.com/PetrickFaria/KraftCity/actions/runs/46214484709)
 - SHA-256 do `Teste.rar` preservado: `8adada6412f7a65ea92530d2661b6ed26091dfd455ce9a334833b9774e08364c`. O Apicultor está ligado ao posto em `(-12, -43, -10)`, com seleção anterior de 11×11. O posto do Coletor em `(-6, -43, -16)` tem seleção de 55×55.
 - Os 12 verificadores estáticos foram aprovados na primeira rodada local. A suíte completa, a validação visual e a persistência serão registradas aqui após concluídas.
+- No save fornecido, o retorno ao apiário foi substituído por uma rota de `WorkplaceVisits` para o perímetro do Coletor em `(-8, -42, 12)`. O rastreamento da correção também confirmou que o transporte residencial de esmeraldas ainda pôde sair do apiário. Ao reabrir a cópia em outra JVM, as 60 posições amostradas ficaram dentro do apiário e a seleção migrada foi mantida em 15×15×7.
+- Os 10 GameTests direcionados foram aprovados. No mundo dessa rodada, reabri a fila de replantio em outro servidor Forge e confirmei uma muda de bétula e quatro de carvalho escuro replantadas nas cinco posições registradas.
+- A primeira execução oficial registrou 370 aprovações e uma falha na cena de recolocação do ninho em cerca isolada. A cena passou para uma altura reservada no mundo de testes para isolar a área ampliada dos outros lotes. As verificações de estoque, orientação, mel e abelha alojada continuam ativas. Os quatro GameTests direcionados de colmeias passaram após o isolamento. [Primeira execução oficial](https://github.com/PetrickFaria/KraftCity/actions/runs/46223243342)
 
 ## F. Entrega
 

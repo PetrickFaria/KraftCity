@@ -741,7 +741,8 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=270,batch="kc130_hive_stock")
     public static void apiary_saves_occupied_nest_and_replaces_it_on_an_isolated_fence(GameTestHelper h){
-        var f=fixture(h,Profession.BEEKEEPER);
+        // The wider apiary can otherwise see fences and hives left by nearby batches.
+        var f=fixture(h,Profession.BEEKEEPER,68,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var start=Vec3.atBottomCenterOf(f.p.above());
         f.v.setPos(start);
@@ -772,7 +773,9 @@ public final class IndustryGameTests {
             check(f.l.isEmptyBlock(fence.above())&&f.l.isEmptyBlock(fence.east().above()),"A connected fence was used");
             f.l.removeBlock(fence.east(),false);
         }).thenWaitUntil(()->{
-            check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement");
+            check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement"
+                +" worker="+f.v.position()+" stock="+count(f,Items.BEE_NEST)
+                +" active hives="+f.s.industry.getList("apiary_hives",Tag.TAG_LONG));
             check(f.l.getBlockState(fence.above()).getValue(BeehiveBlock.FACING)==Direction.EAST,"hive did not face the work block front");
             check(count(f,Items.BEE_NEST)==0&&f.l.getBlockState(fence.above()).getValue(BeehiveBlock.HONEY_LEVEL)==3
                 &&((BeehiveBlockEntity)f.l.getBlockEntity(fence.above())).getOccupantCount()==1,"Placement lost data or duplicated stock");
