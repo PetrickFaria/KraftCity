@@ -717,4 +717,49 @@ public final class CommerceGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=2200,batch="bakery_fenced_stair_roundtrip")
+    public static void bakery_walks_fenced_stairs_down_for_wheat_up_to_bake_and_down_with_bread(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER,55);
+        // Layout from the world archive: a single oak stair lane, reversed upside-down stairs
+        // supporting it, and staggered full-height fence segments on both sides.
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-3,-1,0),f.p.offset(10,-1,4)))
+            if(!pos.equals(f.p.below()))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(5,-6,-14),f.p.offset(11,-6,-5)))
+            f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
+        for(int step=1;step<=5;step++){
+            var tread=f.p.offset(8,-step,-step);
+            f.l.setBlock(tread,Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH),3);
+            f.l.setBlock(tread.south(),Blocks.OAK_STAIRS.defaultBlockState()
+                    .setValue(StairBlock.FACING,Direction.NORTH).setValue(StairBlock.HALF,Half.TOP),3);
+            for(var side:List.of(Direction.EAST,Direction.WEST)){
+                f.l.setBlock(tread.relative(side).above(),Blocks.OAK_FENCE.defaultBlockState(),3);
+                if(step<5)f.l.setBlock(tread.relative(side).above(2),Blocks.OAK_FENCE.defaultBlockState(),3);
+            }
+        }
+        var gate=f.p.offset(8,0,1);
+        f.l.setBlock(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.NORTH),3);
+        for(var side:List.of(Direction.EAST,Direction.WEST))
+            f.l.setBlock(gate.relative(side),Blocks.OAK_FENCE.defaultBlockState(),3);
+        var trunk=source(f,Profession.FARMER,f.p.offset(5,-5,-11));
+        var supply=barrel(f,f.p.offset(6,-5,-11));
+        f.l.setBlock(f.p.offset(7,-5,-7),Blocks.STONE.defaultBlockState(),3);
+        var output=barrel(f,f.p.offset(7,-4,-7));
+        bind(trunk,supply);bind(f.s,output);
+        supply.setItem(0,new ItemStack(Items.WHEAT,3));
+        f.v.setNoAi(false);
+        boolean[] stairs={false,false,false};
+        h.onEachTick(()->{
+            if(Math.abs(f.v.getX()-(f.p.getX()+8.5))>.30||f.v.getY()>f.p.getY()-1||f.v.getY()<f.p.getY()-4)return;
+            if(supply.countItem(Items.WHEAT)>0)stairs[0]=true;
+            else if(!f.s.getItem(EmploymentData.BAKER_CARGO).isEmpty())stairs[2]=true;
+            else if(output.isEmpty())stairs[1]=true;
+        });
+        h.startSequence().thenWaitUntil(()->check(supply.isEmpty(),"waiting for downstairs wheat at "+f.v.position()+" "+f.s.commerce))
+            .thenWaitUntil(()->check(f.s.commerce.getInt("elapsed")>0,"waiting for upstairs production at "+f.v.position()+" "+f.s.commerce))
+            .thenWaitUntil(()->check(output.countItem(Items.BREAD)==1,"waiting for downstairs delivery at "+f.v.position()+" "+f.s.commerce))
+            .thenExecute(()->check(stairs[0]&&stairs[1]&&stairs[2]&&BakerWork.collected(f.l,f.v)==3,
+                    "worker bypassed the stairs or lost stock: "+java.util.Arrays.toString(stairs)))
+            .thenSucceed();
+    }
+
 }

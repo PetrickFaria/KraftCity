@@ -1,5 +1,6 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
@@ -29,7 +30,7 @@ public final class DiscardBinding {
     private static final String TARGET = "discard_binding_pos";
     private static final String ID = "discard_binding_id";
     private static final String TILE_ID = "KraftCityDiscardIdentity";
-    private record Selection(ServerLevel level, UUID station, long expires) {}
+    private record Selection(ServerLevel level, UUID station, long expires, long epoch, UUID previous, long position) {}
     private static final Map<ServerPlayer, Selection> SELECTIONS = new WeakHashMap<>();
 
     public static void begin(ServerPlayer player, EmploymentData.Station station) {
@@ -38,13 +39,16 @@ public final class DiscardBinding {
             message(player, "Você não tem acesso para vincular um recipiente a este trabalhador.");
             return;
         }
-        if (linked(level, station)) {
+        boolean replacing = linked(level, station);
+        if (replacing && station.profession!=Profession.BAKER) {
             message(player, "Desvincule o recipiente atual antes de escolher outro.");
             return;
         }
-        SELECTIONS.put(player, new Selection(level, station.id, level.getGameTime()+600));
+        SELECTIONS.put(player, new Selection(level, station.id, level.getGameTime()+600, Employment.epoch(station),
+                replacing?station.industry.getUUID(ID):null, station.industry.getLong(TARGET)));
         player.closeContainer();
-        message(player, "Clique com o botão direito no recipiente de descarte em até 30 segundos.");
+        message(player, replacing?"Clique no novo recipiente em até 30 segundos. O vínculo atual será mantido até a substituição."
+                :"Clique com o botão direito no recipiente de descarte em até 30 segundos.");
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -55,7 +59,8 @@ public final class DiscardBinding {
         var level = player.getLevel();
         var station = EmploymentData.get(level).station(selection.station);
         if (!realPlayer(player) || selection.level!=level || selection.expires<level.getGameTime() || !valid(level, station)
-            || !level.mayInteract(player, station.pos) || linked(level, station)) {
+            || !level.mayInteract(player, station.pos) || Employment.epoch(station)!=selection.epoch
+            || !sameBinding(level,station,selection)) {
             SELECTIONS.remove(player);
             message(player, "Seleção encerrada. Abra o posto para tentar novamente.");
             return;
@@ -104,6 +109,12 @@ public final class DiscardBinding {
         station.setChanged();
         SELECTIONS.remove(player);
         message(player, "Baú de Descarte vinculado.");
+    }
+
+    private static boolean sameBinding(ServerLevel level,EmploymentData.Station station,Selection selection) {
+        if(!linked(level,station))return selection.previous==null;
+        return station.profession==Profession.BAKER&&station.industry.getUUID(ID).equals(selection.previous)
+                &&station.industry.getLong(TARGET)==selection.position;
     }
 
     private static boolean supports(ServerLevel level, EmploymentData.Station station, BlockPos pos) {

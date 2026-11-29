@@ -112,6 +112,20 @@ public final class IndustryVisualCheck {
             default->false;
         };
         check(worked,"Industry profession produced no real result: "+profession);
+        if(profession==Profession.BEEKEEPER){
+            var hivePos=target.above();
+            var ready=l.getBlockState(hivePos).setValue(BeehiveBlock.HONEY_LEVEL,5);
+            // Keep the second bee stored during the remaining independent scenes using
+            // the vanilla obstructed-exit rule.
+            l.setBlock(hivePos.relative(ready.getValue(BeehiveBlock.FACING)),Blocks.STONE.defaultBlockState(),3);
+            l.setBlock(hivePos,ready,3);
+            var hive=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos);
+            hive.addOccupant(EntityType.BEE.create(l),false);
+            IndustrialWork.tick(l,s);
+            check(count(s,Items.HONEY_BOTTLE)==1&&hive.getOccupantCount()==2
+                    &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
+            System.out.println("APIARY_STORED_WILD_HARVEST_BLOCKED");
+        }
         s.industry.putBoolean("preview",true);s.setChanged();IndustryNetwork.sendBounds(p);WorkBlock.open(p,s);
         System.out.println("INDUSTRY_"+profession.name()+"_FUNCTIONAL_PASSED");
     }
@@ -414,6 +428,11 @@ public final class IndustryVisualCheck {
                 check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");
                 check(s.industry.getCompound("apiary_bees").size()==1
                     &&s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG).size()==1,"Apiary bonds lost");
+                var pending=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(s.pos.east().above());
+                check(pending!=null&&pending.getOccupantCount()==2
+                        &&pending.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5
+                        &&count(s,Items.HONEY_BOTTLE)==1,"Pending wild occupant or honey changed across restart");
+                System.out.println("APIARY_STORED_WILD_RESTART_PASSED");
                 System.out.println("APIARY_WORLD_RESTART_PASSED");
             }
         }

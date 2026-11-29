@@ -140,8 +140,10 @@ public final class FarmerLogistics {
         // Crop recovery and end-of-shift delivery have bounded movement sequences.
         boolean workRoute=!IndustrialWork.day(l)||station!=null
             &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
-        double speed=workRoute&&(station==null||station.profession!=Profession.BAKER)?Employment.WORK_SPEED:Employment.WALK_SPEED;
-        if(path!=null&&path.canReach()&&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
+        boolean baker=station!=null&&station.profession==Profession.BAKER;
+        double speed=workRoute&&!baker?Employment.WORK_SPEED:Employment.WALK_SPEED;
+        if(path!=null&&(path.canReach()||baker&&accuracy==0&&advancesTowards(v,path,pos))
+                &&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
             ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
             return 0;
         }
@@ -150,6 +152,15 @@ public final class FarmerLogistics {
         com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} released inaccessible route to {} after {} retries",
             v.getUUID(),v.position(),pos,retries);
         return -1;
+    }
+
+    private static boolean advancesTowards(Villager worker,Path path,BlockPos destination){
+        // A partial path may finish at the foot of a stairway before the search
+        // reaches the adjacent doorway. Walk that segment and compute the remainder there.
+        if(path.getNodeCount()<2||path.getEndNode()==null)return false;
+        var target=Vec3.atBottomCenterOf(destination);
+        var end=Vec3.atBottomCenterOf(path.getEndNode().asBlockPos());
+        return end.distanceTo(target)+.75<worker.position().distanceTo(target);
     }
 
     private static double remaining(Villager worker){
@@ -654,20 +665,30 @@ public final class FarmerLogistics {
                                      java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply,
                                      java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> supply) {
         return approachInventory(level, worker, pos, hasSupply, supply,
-                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true));
+                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true),true);
+    }
+
+    public static int approachBakeryDiscard(ServerLevel level,Villager worker,EmploymentData.Station station,
+                                             BlockPos pos,int[] offers){
+        var container=DiscardChests.at(level,pos);
+        var tile=container==null?DiscardChests.capability(level,pos):null;
+        var local=container==null?null:new net.minecraftforge.items.wrapper.InvWrapper(container);
+        return approachInventory(level,worker,pos,handler->DiscardChests.accepts(handler,station,offers),
+                side->local!=null?local:DiscardChests.handler(tile,worker,side),
+                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true),true);
     }
 
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
         var tile=DiscardChests.capability(level,pos);
         return approachInventory(level,worker,pos,handler->station==null||DiscardChests.accepts(handler,station,offers),
-            side->DiscardChests.handler(tile,worker,side),path->safeDiscardPath(level,worker,path));
+            side->DiscardChests.handler(tile,worker,side),path->safeDiscardPath(level,worker,path),false);
     }
 
     private static int approachInventory(ServerLevel level,Villager worker,BlockPos pos,
                                          java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts,
                                          java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
-                                         java.util.function.Predicate<Path> permitted){
-        if(DiscardChests.capability(level,pos)==null){
+                                         java.util.function.Predicate<Path> permitted,boolean useAccessCells){
+        if(!useAccessCells&&DiscardChests.capability(level,pos)==null){
             int result=approach(level,worker,pos,1.65,1,permitted);
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }

@@ -274,7 +274,7 @@ public final class BakerWork {
         }
         WorkplaceVisits.allowSupplyVisit(worker);
         int travel = withLongPathSearch(worker, () -> approachTarget(level, worker, target,
-                () -> FarmerLogistics.approachDiscard(level, worker, target)));
+                () -> FarmerLogistics.approachBakeryDiscard(level, worker, station, target, offers)));
         if (travel < 0) {
             releaseCargo(station);
             NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);

@@ -29,7 +29,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         imageWidth=menu.fieldLayout?WorkMenu.FARM_WIDTH:menu.bakerLayout?WorkMenu.BAKER_WIDTH:350;
         imageHeight=menu.fieldLayout?WorkMenu.FARM_HEIGHT:menu.bakerLayout?WorkMenu.BAKER_HEIGHT:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?296:280;
         inventoryLabelX=menu.fieldLayout?WorkMenu.FARM_GRID_X:menu.bakerLayout?WorkMenu.BAKER_GRID_X:94;
-        inventoryLabelY=menu.fieldLayout?146:menu.bakerLayout?148:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
+        inventoryLabelY=menu.fieldLayout?146:menu.bakerLayout?128:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
         titleLabelY=6;
     }
     @SubscribeEvent public static void setup(FMLClientSetupEvent event){event.enqueueWork(()->{
@@ -99,34 +99,35 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
     private void bakerButtons(){
-        addRenderableWidget(new Button(leftPos+8,topPos+5,22,15,
-                Component.literal(menu.settingsPage||menu.recoveryPage?"‹":"›"), b->bakerPage(menu.settingsPage||menu.recoveryPage?0:1)))
-                .active=menu.getCarried().isEmpty();
-        if (menu.recoveryPage) return;
-        if (menu.settingsPage) {
-            if(menu.snapshot!=null&&menu.snapshot.employed()){
-                addUpgrade(12,48,menu.snapshot.level());
-                addAppearance(12,72,118);
-            }
-            addRenderableWidget(new Button(leftPos+12,topPos+96,118,17,Component.literal("Recuperar estoque"),
-                    b->bakerPage(2))).active=menu.getCarried().isEmpty();
-            return;
-        }
-        addRenderableWidget(new LimitsButton(leftPos+110,topPos+115,54,17,Component.literal("Limites"),
-                b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        addRenderableWidget(new Button(leftPos+imageWidth-28,topPos+5,20,15,
+                Component.literal(menu.settingsPage||menu.recoveryPage?"‹":"›"),
+                b->bakerPage(menu.settingsPage||menu.recoveryPage?0:1))).active=menu.getCarried().isEmpty();
         var state=menu.snapshot;
-        if(state==null)return;
+        if(menu.recoveryPage||state==null)return;
         if(!state.employed()){
-            addRenderableWidget(new Button(leftPos+170,topPos+115,82,17,Component.literal("Contratar"),
+            if(!menu.settingsPage)addRenderableWidget(new Button(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
                     b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
-        addRenderableWidget(new Button(leftPos+232,topPos+5,66,15,Component.translatable("gui.kraftcity.dismiss"),
-                b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
-        addRenderableWidget(new Button(leftPos+8,topPos+115,98,17,Component.literal("Cancelar operação"),b->option(0,4)));
-        addRenderableWidget(new Button(leftPos+168,topPos+115,80,17,
-                Component.literal(state.discardLinked()?"Desvincular":"Vincular baú"),
-                b->option(0,state.discardLinked()?6:5)));
+        if(!menu.settingsPage){
+            if(menu.hasBakeryOverflow()){
+                addRenderableWidget(new Button(leftPos+241,topPos+WorkMenu.BAKER_STOCK_Y-1,60,18,
+                        Component.literal("Excedente"),b->bakerPage(2))).active=menu.getCarried().isEmpty();
+            }
+            return;
+        }
+
+        addUpgrade(24,48,state.level());
+        addAppearance(164,48,118);
+        addRenderableWidget(new LimitsButton(leftPos+24,topPos+74,118,18,Component.literal("Mostrar Limites"),
+                b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        addRenderableWidget(new Button(leftPos+164,topPos+74,118,18,Component.literal("Vincular Baú"),b->option(0,5)));
+        addRenderableWidget(new Button(leftPos+24,topPos+115,118,18,Component.translatable("gui.kraftcity.dismiss"),
+                b->minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
+                    minecraft.setScreen(this);
+                    if(confirmed)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()));
+                },Component.literal("Demitir trabalhador?"),
+                    Component.literal("O trabalhador conserva seu histórico profissional.")))));
     }
 
     private void bakerPage(int page) {
@@ -267,8 +268,13 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             return;
         }
         if(menu.bakerLayout){
-            drawCenteredString(pose,font,farmerTitle(154),imageWidth/2,8,0xFFF6E8CC);
-            if(menu.settingsPage)return;
+            drawCenteredString(pose,font,farmerTitle(216),imageWidth/2,8,0xFFF6E8CC);
+            if(menu.settingsPage){
+                if(menu.snapshot!=null&&menu.snapshot.employed())
+                    drawCenteredString(pose,font,menu.snapshot.discardLinked()?"Baú vinculado · clique para substituir":"Nenhum baú vinculado",
+                            223,99,0xFFF6E8CC);
+                return;
+            }
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             if(menu.recoveryPage){
                 drawCenteredString(pose,font,"Estoque anterior · retire os itens",imageWidth/2,32,0xFFF6E8CC);
@@ -322,7 +328,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         fill(pose,73,62,73+160*percent/100,67,0xFFD6A950);
         drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);
         drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
-        if(state!=null) font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,137,0xFFFFCC66);
+        if(state!=null) font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,115,0xFFFFCC66);
     }
 
     @Override public void render(PoseStack pose,int mx,int my,float partial){

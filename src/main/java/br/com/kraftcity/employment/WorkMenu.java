@@ -14,8 +14,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int PAYMENT_LIMIT=15;
     public static final int FARM_WIDTH=306, FARM_HEIGHT=235, FARM_GRID_X=73, FARM_PLAYER_Y=157;
     public static final int FARM_AUX_Y=41, FARM_STOCK_Y=69;
-    public static final int BAKER_WIDTH=306, BAKER_HEIGHT=237, BAKER_GRID_X=73;
-    public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=159, BAKER_RECIPE_Y=40;
+    public static final int BAKER_WIDTH=306, BAKER_HEIGHT=217, BAKER_GRID_X=73;
+    public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=139, BAKER_RECIPE_Y=40;
     public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
     private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
     private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
@@ -38,6 +38,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     private long lastSync=Long.MIN_VALUE;
     public WorkMenu(int id,Inventory inv,FriendlyByteBuf b){
         this(id,inv,b.readBlockPos(),b.readUUID(),b.readBoolean(),b.readEnum(Profession.Sector.class),b.readInt(),b.readBoolean()?b.readUUID():null,null);
+        if(b.readBoolean()&&bakerLayout)setBakerPage(1);
     }
     public WorkMenu(int id,Inventory inv,EmploymentData.Station s,boolean hiring,UUID worker){
         this(id,inv,s.pos,s.id,hiring,s.sector,s.profession==null?-1:s.profession.ordinal(),worker,s);
@@ -128,6 +129,14 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
 
     public int bakerProgress() { return bakerProgress.get(); }
+
+    public boolean hasBakeryOverflow() {
+        if (!bakerLayout) return false;
+        for (int slot = BakerWork.STORAGE; slot < EmploymentData.SLOTS; slot++) {
+            if (!inventory.getItem(slot).isEmpty()) return true;
+        }
+        return false;
+    }
 
     public void setBakerPage(int page) {
         settingsPage = page == 1;

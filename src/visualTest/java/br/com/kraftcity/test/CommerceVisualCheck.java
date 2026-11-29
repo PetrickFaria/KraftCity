@@ -33,7 +33,7 @@ public final class CommerceVisualCheck {
     private static volatile String problem="";
     private static volatile int stage=-1;
     private static int ticks,readyTicks,paymentWait;private static boolean builderReturned, bakerNightStarted, bakerDawnStarted, bakerPartialStarted;
-    private static boolean bakerProgressCaptured;
+    private static boolean bakerProgressCaptured, bakerPreviewBefore;
     private static long bakerVisualXp;
     private static final long[] began=new long[3];
     private static final boolean[] visited=new boolean[3];
@@ -127,13 +127,18 @@ public final class CommerceVisualCheck {
                         "Bakery panel overflows the scaled viewport");
                 for(var slot:menu.slots)if(slot.isActive())
                     check(left+slot.x+16<=screen.width&&top+slot.y+16<=screen.height,"Bakery inventory is clipped");
-                click(screen,"›");
-                check(menu.settingsPage&&button(screen,"Aparência")!=null
-                        &&button(screen,"Aumentar Nível")!=null,"Bakery settings controls are missing");
-                click(screen,"Recuperar estoque");
-                check(menu.recoveryPage&&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==59,
-                        "Bakery overflow cannot be recovered");
+                var next=button(screen,"›");
+                check(next!=null&&next.x==left+screen.getXSize()-28&&next.y==top+5,"Bakery page switch alignment");
+                for(var label:List.of("Cancelar operação","Limites","Vincular Baú","Desvincular","Demitir"))
+                    check(button(screen,label)==null,"Administrative action in production: "+label);
+                next.onPress();
+                check(menu.settingsPage,"Bakery settings did not open");
+                for(var label:List.of("Aumentar Nível","Aparência","Mostrar Limites","Vincular Baú","Demitir"))
+                    check(button(screen,label)!=null,"Bakery settings is missing "+label);
+                var back=button(screen,"‹");
+                check(back!=null&&back.x==next.x&&back.y==next.y&&back.getWidth()==next.getWidth(),"Bakery reverse navigation alignment");
                 click(screen,"‹");
+                check(!menu.settingsPage&&!menu.recoveryPage,"Could not return to bakery production");
             }
         }
         screen.resize(mc,oldWidth,oldHeight);
@@ -212,6 +217,12 @@ public final class CommerceVisualCheck {
                     &&screen.getMenu().inventory.getItem(EmploymentData.BAKER_INPUT).getCount()==3){
                 check(screen.getMenu().snapshot.duration()==1200,"Bakery progress has the wrong duration");
                 capture(mc,"visual-commerce-baker-progress.png");
+                int progress=screen.getMenu().bakerProgress();
+                click(screen,"›");
+                click(screen,"‹");
+                check(screen.getMenu().bakerProgress()==progress
+                        &&screen.getMenu().inventory.getItem(EmploymentData.BAKER_INPUT).getCount()==3,
+                        "Page changes modified the active recipe");
                 bakerProgressCaptured=true;
             }
             if(done){
@@ -220,6 +231,11 @@ public final class CommerceVisualCheck {
                     check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");
                     if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.screen);
                     capture(mc,"visual-commerce-"+JOBS[i].path+".png");
+                    if(i==0)click((WorkScreen)mc.screen,"›");
+                }
+                if(i==0&&readyTicks==16){
+                    capture(mc,"visual-commerce-baker-settings.png");
+                    click((WorkScreen)mc.screen,"‹");
                 }
                 if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
                     var l=mc.getSingleplayerServer().overworld();var s=station(l,0);var data=WorkforceData.get(l);
@@ -235,7 +251,39 @@ public final class CommerceVisualCheck {
                         WorkforceData.get(l).setProgress(s.worker,Profession.BAKER.id(),1,bakerVisualXp);
                     });
                 }
-                if(readyTicks==(i==0?45:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
+                if(i==0&&readyTicks==37){
+                    var screen=(WorkScreen)mc.screen;
+                    bakerPreviewBefore=screen.getMenu().snapshot.preview();
+                    click(screen,"›");
+                    click(screen,"Mostrar Limites");
+                }
+                if(i==0&&readyTicks==54){
+                    var screen=(WorkScreen)mc.screen;
+                    check(screen.getMenu().snapshot.preview()!=bakerPreviewBefore,"Bakery limits did not change");
+                    check(screen.getMenu().snapshot.discardLinked(),"Changing pages or bounds lost the bakery binding");
+                    click(screen,"Vincular Baú");
+                }
+                if(i==0&&readyTicks==67)mc.getSingleplayerServer().execute(()->{
+                    var server=mc.getSingleplayerServer();
+                    var player=server.getPlayerList().getPlayer(mc.player.getUUID());
+                    var l=server.overworld();
+                    var s=station(l,0);
+                    var previous=post(0).west(2).south(2);
+                    var replacement=previous.west();
+                    check(previous.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
+                            "Replacing the bakery binding cleared it prematurely");
+                    var invalid=previous.above(3);
+                    useDiscard(player,invalid);
+                    check(previous.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
+                            "Invalid replacement removed the old bakery binding");
+                    l.setBlock(replacement,Blocks.BARREL.defaultBlockState(),3);
+                    useDiscard(player,replacement);
+                    check(replacement.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s))
+                            &&((BarrelBlockEntity)l.getBlockEntity(previous)).countItem(Items.BREAD)==5,
+                            "Replacement did not preserve the old chest inventory");
+                    System.out.println("BAKER_SETTINGS_BINDING_REPLACEMENT_PASSED");
+                });
+                if(readyTicks==(i==0?85:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
                     if(stage<3){int next=stage;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),next));}
                 }
             }
@@ -339,6 +387,11 @@ public final class CommerceVisualCheck {
             }
         });
     }
+    private static void useDiscard(ServerPlayer player,BlockPos pos){
+        net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
+                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
+    }
+
     private static void timeCommand(ServerLevel level, String value) {
         var server=level.getServer();
         check(server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
