@@ -19,6 +19,16 @@ public abstract class ApiaryBeePollinationMixin {
         kraftcity$bee=bee;
     }
 
+    @Inject(method="canBeeContinueToUse",at=@At("HEAD"),cancellable=true)
+    private void kraftcity$stopWithoutFlower(CallbackInfoReturnable<Boolean> callback){
+        if(kraftcity$bee!=null&&kraftcity$bee.getSavedFlowerPos()==null)callback.setReturnValue(false);
+    }
+
+    @Inject(method="tick",at=@At("HEAD"),cancellable=true)
+    private void kraftcity$skipMissingFlower(CallbackInfo callback){
+        if(kraftcity$bee!=null&&kraftcity$bee.getSavedFlowerPos()==null)callback.cancel();
+    }
+
     @Inject(method="canBeeUse",at=@At("HEAD"),cancellable=true)
     private void kraftcity$spaceOutNectarCycles(CallbackInfoReturnable<Boolean> callback){
         var bee=kraftcity$bee;

@@ -211,7 +211,8 @@ public final class FarmerLogistics {
     }
 
     static void stayInField(ServerLevel l,EmploymentData.Station s,Villager v){
-        stayInField(l,s,v,IndustrialWork.area(l,s));
+        var bounds=IndustrialWork.area(l,s);
+        stayInField(l,s,v,s.profession==Profession.BEEKEEPER?bounds.expandTowards(0,-1,0):bounds);
     }
 
     static void stayInField(ServerLevel l,EmploymentData.Station s,Villager v,AABB area){
@@ -324,8 +325,10 @@ public final class FarmerLogistics {
     private static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v,boolean closing){
         var state=PICKUPS.get(v);
         long now=l.getGameTime();
-        var area=IndustrialWork.area(l,s);
-        boolean field=fieldWorker(s);
+        var work=IndustrialWork.area(l,s);
+        boolean apiary=s.profession==Profession.BEEKEEPER;
+        boolean field=fieldWorker(s)&&!apiary;
+        var area=apiary?work.expandTowards(0,-1,0):work;
         var search=field?pickupArea(area):area;
         var reservations=s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):List.<ProfessionalLoot.Reservation>of();
         var farms=EmploymentData.get(l).stations().stream().filter(other->other!=s&&ProfessionalLoot.active(l,other)

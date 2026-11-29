@@ -17,7 +17,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class IndustrialIdle {
-    private record Walk(Path path,long resumeAfter){}
+    private record Walk(Path path,long resumeAfter,long deadline){}
+    static final int WALK_TICKS=100;
+    static final int REST_TICKS=60;
     private static final Map<Villager,Walk> WALKS=new WeakHashMap<>();
 
     private IndustrialIdle(){}
@@ -26,6 +28,16 @@ public final class IndustrialIdle {
         var walk=WALKS.remove(worker);
         if(walk!=null&&walk.path()!=null&&worker.getNavigation().getPath()==walk.path())
             worker.getNavigation().stop();
+    }
+
+    static void enforceDeadline(Villager worker){
+        var walk=WALKS.get(worker);
+        if(walk==null||walk.deadline()==0||worker.level.getGameTime()<walk.deadline())return;
+        boolean walking=walk.path()!=null&&worker.getNavigation().getPath()==walk.path();
+        interrupt(worker);
+        if(!IndustrialWork.ownsNavigation(worker)||!walking&&!worker.getNavigation().isDone())return;
+        if(walking)worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
+        pause(worker,worker.level.getGameTime(),true);
     }
 
     public static void tick(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -40,20 +52,34 @@ public final class IndustrialIdle {
             FarmerLogistics.stayInField(level,station,worker,area);
             return;
         }
+        boolean industrial=IndustrialWork.industrial(station);
+        long deadline=0;
+        if(walk!=null&&walk.deadline()>0){
+            if(now>=walk.deadline()){
+                interrupt(worker);
+                pause(worker,now,industrial);
+                return;
+            }
+            deadline=walk.deadline();
+        }
         if(walk!=null&&walk.path()!=null){
             if(navigation.getPath()==walk.path()&&!navigation.isDone()
                     &&area.contains(Vec3.atBottomCenterOf(walk.path().getTarget())))return;
             interrupt(worker);
-            pause(worker,now);
-            return;
+            if(!industrial){
+                pause(worker,now,false);
+                return;
+            }
         }
         if(!navigation.isDone())return;
-        if(walk==null){
-            pause(worker,now);
+        if(walk!=null&&now<walk.resumeAfter())return;
+        if(walk==null&&!industrial){
+            pause(worker,now,false);
             return;
         }
-        if(now<walk.resumeAfter())return;
-        var foreign=EmploymentData.get(level).stations().stream()
+        if(industrial&&deadline==0)deadline=now+WALK_TICKS;
+        // An active apiary may be nested entirely inside another professional area.
+        var foreign=station.profession==Profession.BEEKEEPER?List.<AABB>of():EmploymentData.get(level).stations().stream()
             .filter(other->other!=station&&other.active&&other.worker!=null&&station.dimension.equals(other.dimension))
             .map(other->IndustrialWork.area(level,other)).toList();
         var start=worker.blockPosition();
@@ -63,15 +89,16 @@ public final class IndustrialIdle {
             if(destination.distSqr(start)<4||!valid(level,destination,area,foreign))continue;
             var path=navigation.createPath(destination,0);
             if(path!=null&&path.canReach()&&validPath(level,path,area,foreign)&&navigation.moveTo(path,.55)){
-                WALKS.put(worker,new Walk(path,0));
+                WALKS.put(worker,new Walk(path,0,deadline));
                 return;
             }
         }
-        pause(worker,now);
+        if(industrial)WALKS.put(worker,new Walk(null,now+10,deadline));
+        else pause(worker,now,false);
     }
 
-    private static void pause(Villager worker,long now){
-        WALKS.put(worker,new Walk(null,now+35+worker.getRandom().nextInt(66)));
+    private static void pause(Villager worker,long now,boolean industrial){
+        WALKS.put(worker,new Walk(null,now+(industrial?REST_TICKS:35+worker.getRandom().nextInt(66)),0));
         if(worker.getRandom().nextBoolean())
             worker.getLookControl().setLookAt(worker.getX()+worker.getRandom().nextInt(7)-3,
                 worker.getEyeY(),worker.getZ()+worker.getRandom().nextInt(7)-3);

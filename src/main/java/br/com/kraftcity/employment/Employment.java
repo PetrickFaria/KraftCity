@@ -360,7 +360,7 @@ public final class Employment {
         }
         if(profession==Profession.BEEKEEPER&&(!s.industry.hasUUID("apiary_worker")
                 ||!worker.equals(s.industry.getUUID("apiary_worker")))){
-            s.industry.putInt("size",7);
+            br.com.kraftcity.industry.IndustrialRules.setApiaryWidth(s,br.com.kraftcity.industry.IndustrialRules.minimumSize(profession));
             s.industry.putUUID("apiary_worker",worker);
         }
         converted.bind(s.id);s.profession=profession;s.worker=worker;s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();

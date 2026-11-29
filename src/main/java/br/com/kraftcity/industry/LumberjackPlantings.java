@@ -1,0 +1,170 @@
+package br.com.kraftcity.industry;
+
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.SaplingBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.registries.ForgeRegistries;
+
+/** Per-dimension provenance, independent of which worker operates a post. */
+public final class LumberjackPlantings extends SavedData {
+    record Plot(UUID id,ResourceLocation block,List<BlockPos> roots,boolean ready){}
+    private record Growth(ResourceLocation block,List<BlockPos> roots){}
+    private static final Map<ServerLevel,List<Growth>> CAPTURED_GROWTH=new WeakHashMap<>();
+    private final Map<BlockPos,ResourceLocation> seedlings=new HashMap<>();
+    private final Map<BlockPos,Plot> grownRoots=new HashMap<>();
+    private final Map<UUID,Plot> plots=new HashMap<>();
+
+    static LumberjackPlantings get(ServerLevel level){
+        return level.getDataStorage().computeIfAbsent(LumberjackPlantings::read,LumberjackPlantings::new,
+            "kraftcity_lumberjack_plantings");
+    }
+
+    static void placed(ServerLevel level,BlockPos pos,BlockState state){
+        if(!(state.getBlock() instanceof SaplingBlock)||EmploymentData.get(level).stations().stream().noneMatch(
+            station->station.profession==Profession.LUMBERJACK&&station.dimension.equals(level.dimension())
+                &&IndustrialWork.area(level,station).contains(Vec3.atCenterOf(pos))))return;
+        get(level).remember(pos,state);
+    }
+
+    private void remember(BlockPos pos,BlockState state){
+        var previous=grownRoots.get(pos);
+        if(previous!=null)remove(previous);
+        seedlings.put(pos.immutable(),ForgeRegistries.BLOCKS.getKey(state.getBlock()));
+        setDirty();
+    }
+
+    static void playerBroke(ServerLevel level,BlockPos pos){
+        var data=get(level);
+        if(data.seedlings.remove(pos)!=null)data.setDirty();
+        var grown=data.grownRoots.get(pos);
+        if(grown!=null)data.remove(grown);
+    }
+
+    public static void grew(ServerLevel level,BlockState sapling,List<BlockPos> footprint){
+        var data=get(level);
+        if(footprint.stream().noneMatch(data.seedlings::containsKey))return;
+        var growth=new Growth(ForgeRegistries.BLOCKS.getKey(sapling.getBlock()),
+            footprint.stream().map(BlockPos::immutable).toList());
+        // Forge can still roll back the tree after a player uses bone meal.
+        if(level.captureBlockSnapshots)
+            CAPTURED_GROWTH.computeIfAbsent(level,key->new ArrayList<>()).add(growth);
+        else data.confirmGrowth(level,growth);
+    }
+
+    static void settleGrowth(ServerLevel level){
+        var captured=CAPTURED_GROWTH.remove(level);
+        if(captured==null)return;
+        var data=get(level);
+        for(var growth:captured)data.confirmGrowth(level,growth);
+    }
+
+    private void confirmGrowth(ServerLevel level,Growth growth){
+        if(growth.roots().stream().anyMatch(pos->!level.getBlockState(pos).is(BlockTags.LOGS)))return;
+        boolean registered=growth.roots().stream().allMatch(pos->growth.block().equals(seedlings.get(pos)));
+        for(var pos:growth.roots())if(seedlings.remove(pos)!=null)setDirty();
+        if(registered)add(new Plot(UUID.randomUUID(),growth.block(),growth.roots(),false));
+    }
+
+    void claim(CompoundTag job){
+        Set<BlockPos> roots=new HashSet<>();
+        Arrays.stream(job.getLongArray("roots")).mapToObj(BlockPos::of).forEach(roots::add);
+        var plot=grownRoots.get(BlockPos.of(job.getLong("base")));
+        if(plot!=null&&roots.equals(Set.copyOf(plot.roots())))job.putUUID("planting",plot.id());
+    }
+
+    void completed(CompoundTag job){
+        if(!job.hasUUID("planting"))return;
+        var plot=plots.get(job.getUUID("planting"));
+        if(plot==null||plot.ready())return;
+        remove(plot);
+        var conflicts=plots.values().stream().filter(Plot::ready)
+            .filter(previous->previous.roots().stream().anyMatch(plot.roots()::contains)).toList();
+        for(var previous:conflicts)remove(previous);
+        add(new Plot(plot.id(),plot.block(),plot.roots(),true));
+    }
+
+    List<Plot> ready(){
+        return plots.values().stream().filter(Plot::ready).toList();
+    }
+
+    boolean pending(Plot plot){return plot.equals(plots.get(plot.id()));}
+
+    void replanted(Plot plot,BlockState state){
+        remove(plot);
+        for(var pos:plot.roots())remember(pos,state);
+    }
+
+    private void add(Plot plot){
+        if(!plot.ready())for(var root:plot.roots()){
+            var previous=grownRoots.get(root);
+            if(previous!=null)remove(previous);
+        }
+        plots.put(plot.id(),plot);
+        if(!plot.ready())for(var root:plot.roots())grownRoots.put(root,plot);
+        setDirty();
+    }
+
+    private void remove(Plot plot){
+        plots.remove(plot.id());
+        if(!plot.ready())for(var root:plot.roots())grownRoots.remove(root,plot);
+        setDirty();
+    }
+
+    private static LumberjackPlantings read(CompoundTag nbt){
+        var data=new LumberjackPlantings();
+        for(var entry:nbt.getList("seedlings",Tag.TAG_COMPOUND)){
+            var row=(CompoundTag)entry;
+            var block=ResourceLocation.tryParse(row.getString("block"));
+            if(block!=null)data.seedlings.put(BlockPos.of(row.getLong("pos")),block);
+        }
+        for(var entry:nbt.getList("plots",Tag.TAG_COMPOUND)){
+            var row=(CompoundTag)entry;
+            var block=ResourceLocation.tryParse(row.getString("block"));
+            var roots=Arrays.stream(row.getLongArray("roots")).mapToObj(BlockPos::of).distinct().toList();
+            if(block!=null&&row.hasUUID("id")&&(roots.size()==1||roots.size()==4))
+                data.add(new Plot(row.getUUID("id"),block,roots,row.getBoolean("ready")));
+        }
+        return data;
+    }
+
+    @Override public CompoundTag save(CompoundTag nbt){
+        var starts=new ListTag();
+        seedlings.forEach((pos,block)->{
+            var row=new CompoundTag();
+            row.putLong("pos",pos.asLong());
+            row.putString("block",block.toString());
+            starts.add(row);
+        });
+        var records=new ListTag();
+        for(var plot:plots.values()){
+            var row=new CompoundTag();
+            row.putUUID("id",plot.id());
+            row.putString("block",plot.block().toString());
+            row.putLongArray("roots",plot.roots().stream().mapToLong(BlockPos::asLong).toArray());
+            row.putBoolean("ready",plot.ready());
+            records.add(row);
+        }
+        nbt.put("seedlings",starts);
+        nbt.put("plots",records);
+        return nbt;
+    }
+}

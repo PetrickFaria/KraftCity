@@ -330,12 +330,12 @@ public final class IndustryVisualCheck {
             if(phase==50)Screenshot.grab(new File("../build"),"visual-industry-"+Profession.values()[i].path+".png",mc.getMainRenderTarget(),message->{});
             if(i==5&&phase==52){
                 var menu=(WorkMenu)mc.player.containerMenu;
-                check(menu.snapshot.size()==7&&menu.snapshot.level()==1,"Apiary client did not receive its new initial area");
+                check(menu.snapshot.size()==11&&menu.snapshot.level()==1,"Apiary client did not receive its new initial area");
                 var sizes=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
                     .map(net.minecraft.client.gui.components.Button.class::cast)
                     .filter(button->button.getMessage().getString().contains("×")).toList();
                 check(sizes.stream().map(button->button.getMessage().getString()).toList()
-                    .equals(List.of("7×7","9×9","11×11","13×13","15×15"))
+                    .equals(List.of("11×11×7","13×13×7","15×15×7","17×17×7","19×19×7"))
                     &&sizes.get(0).active&&sizes.stream().skip(1).noneMatch(button->button.active),"Apiary width options desynchronized");
                 press(mc,"›");
                 check(menu.slots.stream().noneMatch(net.minecraft.world.inventory.Slot::isActive),"Apiary settings exposed stock slots");
@@ -411,6 +411,7 @@ public final class IndustryVisualCheck {
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");
             if(i==5){
                 check(count(s,Items.HONEY_BOTTLE)>0,"Honey output lost");
+                check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");
                 check(s.industry.getCompound("apiary_bees").size()==1
                     &&s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG).size()==1,"Apiary bonds lost");
                 System.out.println("APIARY_WORLD_RESTART_PASSED");

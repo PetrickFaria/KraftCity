@@ -30,6 +30,8 @@
     "ResidentialDoorWeatherMixin",
     "WorkerAcquirePoiMixin",
     "IndustrialNavigationMixin",
+    "LumberjackTreeGrowthMixin",
+    "LumberjackMegaTreeGrowthMixin",
     "ResidentSleepRecoveryMixin",
     "IndustrialIrrigationMixin",
     "DiscardChestLidMixin",

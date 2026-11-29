@@ -100,6 +100,10 @@ public final class ApiaryWork {
     static boolean tick(ServerLevel level,EmploymentData.Station station,Villager worker,boolean mobGriefing){
         prepareColony(station);
         var work=IndustrialWork.area(level,station);
+        if(!work.expandTowards(0,-1,0).contains(worker.position().add(0,.125,0))&&!worker.isNoAi()){
+            FarmerLogistics.stayInField(level,station,worker);
+            return true;
+        }
         if(FLOWER_SWINGS.getOrDefault(worker,0L)<=level.getGameTime())show(worker,collectionItem(station));
         var hives=registeredHives(level,station,work);
         var roster=station.industry.getCompound(BEES);
@@ -157,7 +161,7 @@ public final class ApiaryWork {
                 return true;
             }
             scan(worker,level.isRaining()?"rain":"no_eligible_bee",nearby.size(),eligible.size(),flowers,population,capacity,null);
-            if(mobGriefing&&breed(level,station,worker,bees,flowers))return true;
+            if(mobGriefing&&breed(level,station,worker,bees,flowers,hives))return true;
         }
         return false;
     }
@@ -356,9 +360,10 @@ public final class ApiaryWork {
         station.setChanged();
     }
 
-    private static boolean breed(ServerLevel level,EmploymentData.Station station,Villager worker,List<Bee> bees,ItemStack flowers){
+    private static boolean breed(ServerLevel level,EmploymentData.Station station,Villager worker,List<Bee> bees,ItemStack flowers,List<BlockPos> hives){
         long now=level.getGameTime();
-        if(station.industry.getLong("apiary_breed_until")>now||flowers.getCount()<2)return false;
+        if(station.industry.getLong("apiary_breed_until")>now||flowers.getCount()<2
+                ||beeCount(station)>=breedingCapacity(level,station,hives))return false;
         var parents=bees.stream().filter(bee->owned(bee.getPersistentData(),station)
             &&bee.getAge()==0&&bee.canFallInLove()&&!bee.isAngry()&&!bee.hasStung())
             .sorted(Comparator.comparingDouble(worker::distanceToSqr)).toList();
@@ -368,8 +373,7 @@ public final class ApiaryWork {
         show(worker,flowers);
         for(var bee:pair){
             if(!visible(level,worker,bee.getEyePosition(),null)){
-                worker.getNavigation().moveTo(bee,Employment.WALK_SPEED);
-                return true;
+                return approachInside(worker,bee.blockPosition(),IndustrialWork.area(level,station).expandTowards(0,-1,0));
             }
             if(!IndustrialWork.allowed(level,station,worker,bee.blockPosition(),bee,"apiary_breed"))return false;
         }
@@ -386,6 +390,15 @@ public final class ApiaryWork {
         station.industry.putUUID("apiary_breed_pair",attempt);
         station.setChanged();
         return true;
+    }
+
+    private static boolean approachInside(Villager worker,BlockPos target,AABB bounds){
+        var path=worker.getNavigation().createPath(target,1);
+        if(path==null||!path.canReach())return false;
+        for(int i=0;i<path.getNodeCount();i++){
+            if(!bounds.contains(Vec3.atBottomCenterOf(path.getNode(i).asBlockPos())))return false;
+        }
+        return worker.getNavigation().moveTo(path,Employment.WALK_SPEED);
     }
 
     static boolean visible(ServerLevel level,Villager worker,Vec3 target,BlockPos block){
@@ -411,10 +424,29 @@ public final class ApiaryWork {
     }
 
     static int hiveCapacity(ServerLevel level,EmploymentData.Station station){
-        return Math.min(IndustrialRules.level(level,station),1+(IndustrialRules.size(level,station)-7)/2);
+        return Math.min(IndustrialRules.level(level,station),1+(IndustrialRules.size(level,station)-IndustrialRules.minimumSize(Profession.BEEKEEPER))/2);
     }
 
     private static int capacity(ServerLevel level,EmploymentData.Station station){return 3*hiveCapacity(level,station);}
+
+    private static int breedingCapacity(ServerLevel level,EmploymentData.Station station,List<BlockPos> hives){
+        int capacity=0;
+        for(var pos:hives){
+            if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity hive))continue;
+            int otherOccupants=0;
+            for(var occupant:hive.writeBees()){
+                var data=((CompoundTag)occupant).getCompound(BeehiveBlockEntity.ENTITY_DATA).getCompound("ForgeData");
+                if(!owned(data,station))otherOccupants++;
+            }
+            capacity+=Math.max(0,3-otherOccupants);
+        }
+        return Math.min(capacity,capacity(level,station));
+    }
+
+    private static boolean birthHasRoom(ServerLevel level,EmploymentData.Station station){
+        return beeCount(station)<breedingCapacity(level,station,
+            registeredHives(level,station,IndustrialWork.area(level,station)));
+    }
 
     // Legacy registry entries are booleans. A long in the same entry records a known habitual hive.
     public static void recordHive(ServerLevel level,CompoundTag data,BlockPos pos){
@@ -577,7 +609,7 @@ public final class ApiaryWork {
         a.remove(BREED);
         b.remove(BREED);
         if(station.industry.hasUUID("apiary_breed_pair")&&!pair.equals(station.industry.getUUID("apiary_breed_pair"))
-            ||beeCount(station)>=capacity(level,station)){
+            ||!birthHasRoom(level,station)){
             event.setCanceled(true);
             return;
         }
@@ -595,7 +627,7 @@ public final class ApiaryWork {
         var station=EmploymentData.get(level).station(data.getUUID("KCApiaryNewborn"));
         data.remove("KCApiaryNewborn");
         if(station!=null&&station.active&&station.worker!=null&&station.dimension.equals(level.dimension())
-            &&beeCount(station)<capacity(level,station)){
+            &&birthHasRoom(level,station)){
             station.industry.remove("apiary_breed_until");
             station.industry.remove("apiary_breed_pair");
             bind(level,station,bee);

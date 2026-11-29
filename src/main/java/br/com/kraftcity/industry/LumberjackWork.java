@@ -1,10 +1,7 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.Employment;
-import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.employment.EmploymentData;
-import br.com.kraftcity.workforce.WorkerRecord;
-import br.com.kraftcity.workforce.WorkforceData;
 import br.com.kraftcity.employment.Profession;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
@@ -22,7 +19,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
@@ -35,9 +31,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.FlowerBlock;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.TallFlowerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -66,7 +60,7 @@ public final class LumberjackWork {
         Path path;
         long routeAfter;
         long stockAfter;
-        BlockPos planting;
+        LumberjackPlantings.Plot planting;
         int seed = -1;
         int selectedWidth;
         long plantCheckAfter;
@@ -189,7 +183,10 @@ public final class LumberjackWork {
                 var pos=BlockPos.of(logs.getCompound(index).getLong("pos"));
                 if(level.isEmptyBlock(pos)){logs.remove(index);changed=true;}
             }
-            if(changed)station.setChanged();
+            if(changed){
+                job.remove("planting");
+                station.setChanged();
+            }
             if(logs.isEmpty()){
                 finishTree(level,station,worker,session,job);
                 job=new CompoundTag();
@@ -249,7 +246,7 @@ public final class LumberjackWork {
                     && level.getGameTime() >= station.industry.getLong("lumberjack_next_tree")) {
                 var planting = findPlanting(level, station, worker, session, area);
                 if (planting != null) {
-                    session.planting = planting.pos();
+                    session.planting = planting.plot();
                     session.seed = planting.slot();
                 }
             }
@@ -320,7 +317,7 @@ public final class LumberjackWork {
         var roots = tree.logs().stream().map(LumberjackTrees.Log::pos)
                 .filter(pos -> pos.getY()==tree.base().getY()).mapToLong(BlockPos::asLong).toArray();
         job.putLongArray("roots",roots);
-        job.putString("species", tree.logs().get(0).state().getString("Name"));
+        LumberjackPlantings.get(level).claim(job);
         var logs = new ListTag();
         for (var log : tree.logs()) {
             var row = new CompoundTag();
@@ -451,7 +448,6 @@ public final class LumberjackWork {
         axe.hurtAndBreak(1,worker,v -> v.broadcastBreakEvent(InteractionHand.MAIN_HAND));
         if (TRACE) LOGGER.info("Lumberjack worker={} broke log {} after {} ticks",worker.getUUID(),target,session.elapsed);
         station.industry.putLong("lumberjack_cut_count",station.industry.getLong("lumberjack_cut_count")+1);
-        station.industry.putString("lumberjack_species",job.getString("species"));
         IndustrialRules.progress(level,station);
         logs.remove(0);
         session.resetCut(worker);
@@ -464,6 +460,7 @@ public final class LumberjackWork {
 
     private static void finishTree(ServerLevel level,EmploymentData.Station station,Villager worker,Session session,CompoundTag job){
         LumberjackCanopy.finish(level,station,worker,job.getLongArray("canopy"));
+        LumberjackPlantings.get(level).completed(job);
         station.industry.putLong("lumberjack_next_tree",level.getGameTime()+100);
         clear(station,worker,session);
     }
@@ -606,12 +603,7 @@ public final class LumberjackWork {
         session.path = null;
     }
 
-    private static Iterable<BlockPos> cells(AABB area) {
-        return BlockPos.betweenClosed(new BlockPos(area.minX,area.minY,area.minZ),
-                new BlockPos(area.maxX-1,area.maxY-1,area.maxZ-1));
-    }
-
-    private record Planting(BlockPos pos, int slot) {}
+    private record Planting(LumberjackPlantings.Plot plot,int slot) {}
     private record PlantingAttempt(BlockPos pos, net.minecraft.world.item.Item item) {}
 
     static boolean hasPlantingStock(EmploymentData.Station station) {
@@ -619,133 +611,37 @@ public final class LumberjackWork {
     }
 
     private static Planting findPlanting(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
-        var seeds = new ArrayList<Integer>();
-        for (int slot=0;slot<=EmploymentData.INPUT_A;slot++) {
-            if (slot!=EmploymentData.TOOL && sapling(station.getItem(slot))) seeds.add(slot);
-        }
-        if (seeds.isEmpty()) {
-            trace(worker,"planting: no saplings in professional inventory");
-            return null;
-        }
-        long now=level.getGameTime();
-        session.plantingRetry.values().removeIf(until->until<=now);
-        var species = station.industry.getString("lumberjack_species");
-        seeds.sort(Comparator.comparingInt(slot -> preferred(species,station.getItem(slot))?0:1));
-        var protectedAreas=protectedAreas(level,station,area);
-        var candidates = new ArrayList<BlockPos>();
-        for (var pos : cells(area)) {
-            if (LumberjackTrees.loaded(level,pos) && low(level.getBlockState(pos))
-                    && (level.getBlockState(pos.below()).is(BlockTags.DIRT) || level.getBlockState(pos.below()).is(Blocks.MUD))) candidates.add(pos.immutable());
-        }
-        candidates.sort(Comparator.comparingDouble(pos -> Vec3.atBottomCenterOf(pos).distanceToSqr(worker.position())));
-        boolean validPlot=false;
-        for (int slot : seeds) {
-            var stack = station.getItem(slot);
-            for (var pos : candidates) {
-                if (!plantable(level,station.pos,area,protectedAreas,pos,stack)) continue;
-                validPlot=true;
-                if (session.plantingRetry.containsKey(new PlantingAttempt(pos,stack.getItem()))) continue;
-                session.routeAfter=0;
-                var footprint = plantingCells(pos, stack);
-                if (canPlantFromHere(level, worker, area, pos, footprint)
-                        || route(level, worker, session, area, pos, pos, false, footprint)) {
-                    return new Planting(pos,slot);
-                }
+        if(!hasPlantingStock(station))return null;
+        session.plantingRetry.values().removeIf(until->until<=level.getGameTime());
+        var candidates=LumberjackPlantings.get(level).ready().stream()
+            .filter(plot->area.contains(Vec3.atCenterOf(plot.roots().get(0))))
+            .sorted(Comparator.comparingDouble(plot->worker.distanceToSqr(Vec3.atCenterOf(plot.roots().get(0)))))
+            .toList();
+        for(var plot:candidates){
+            var pos=plot.roots().get(0);
+            for(int slot=0;slot<=EmploymentData.INPUT_A;slot++){
+                var seed=station.getItem(slot);
+                if(slot==EmploymentData.TOOL||!plantable(level,area,plot,seed)
+                    ||session.plantingRetry.containsKey(new PlantingAttempt(pos,seed.getItem())))continue;
+                if(canPlantFromHere(level,worker,area,pos,plot.roots())||
+                        route(level,worker,session,area,pos,pos,false,plot.roots()))return new Planting(plot,slot);
+                session.plantingRetry.put(new PlantingAttempt(pos,seed.getItem()),level.getGameTime()+200);
             }
         }
-        trace(worker,validPlot?"planting: valid plots are unreachable or temporarily refused"
-                :"planting: no plots satisfy soil, margins, light and obstacle clearance");
         return null;
     }
 
-    private static boolean preferred(String species, ItemStack seed) {
-        var item = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(seed.getItem());
-        return item!=null && (species.equals(item.toString().replace("_sapling","_log"))
-                || seed.is(Items.MANGROVE_PROPAGULE) && species.equals("minecraft:mangrove_log"));
-    }
-
-    private static List<BlockPos> plantingCells(BlockPos pos,ItemStack seed) {
-        return seed.is(Items.DARK_OAK_SAPLING)?List.of(pos,pos.east(),pos.south(),pos.south().east()):List.of(pos);
-    }
-
-    static boolean plantable(ServerLevel level, BlockPos ownPost, AABB area, List<AABB> protectedAreas, BlockPos pos, ItemStack seed) {
-        if (!sapling(seed)) return false;
-        var footprint = plantingCells(pos,seed);
-        if (seed.getCount()<footprint.size()) return false;
-        var plant = ((BlockItem)seed.getItem()).getBlock().defaultBlockState();
-        int clearance=seed.is(Items.JUNGLE_SAPLING)||seed.is(Items.SPRUCE_SAPLING)||seed.is(Items.MANGROVE_PROPAGULE)?15:9;
-        for (var root : footprint) {
-            if (!plantingMargins(area,protectedAreas,root) || !LumberjackTrees.loaded(level,root)
-                    || !level.getWorldBorder().isWithinBounds(root) || !low(level.getBlockState(root))
-                    || !level.getFluidState(root).isEmpty() || !validSoil(level.getBlockState(root.below()),seed) || !plant.canSurvive(level,root) || level.getMaxLocalRawBrightness(root)<9) return false;
-            for (int x=-6;x<=6;x++) for (int z=-6;z<=6;z++) {
-                if (x*x+z*z>=49) continue;
-                for (int y=0;y<clearance;y++) {
-                    var test = root.offset(x,y,z);
-                    // Allow this station in the outer setback, but keep the growth space clear.
-                    if(test.equals(ownPost)&&x*x+z*z>4)continue;
-                    if (!LumberjackTrees.loaded(level,test) || !level.getFluidState(test).isEmpty()
-                            || !low(level.getBlockState(test))) return false;
-                }
-            }
+    private static boolean plantable(ServerLevel level,AABB area,LumberjackPlantings.Plot plot,ItemStack seed){
+        if(!sapling(seed)||seed.getCount()<plot.roots().size())return false;
+        var block=((BlockItem)seed.getItem()).getBlock();
+        if(!plot.block().equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(block)))return false;
+        var plant=block.defaultBlockState();
+        for(var root:plot.roots()){
+            if(!area.contains(Vec3.atCenterOf(root))||!LumberjackTrees.loaded(level,root)
+                ||!level.getWorldBorder().isWithinBounds(root)||!level.getBlockState(root).isAir()
+                ||!level.getFluidState(root).isEmpty()||!plant.canSurvive(level,root))return false;
         }
         return true;
-    }
-
-    private static List<AABB> protectedAreas(ServerLevel level,EmploymentData.Station station,AABB area){
-        var nearby=area.inflate(5);
-        var result=new ArrayList<AABB>();
-        for(var home:ResidenceData.get(level).homes()){
-            if(!home.dimension.equals(level.dimension()))continue;
-            int radius=home.size/2;
-            var bounds=new AABB(home.pos.offset(-radius,1,-radius),home.pos.offset(radius+1,home.size+1,radius+1));
-            if(nearby.intersects(bounds))result.add(bounds);
-        }
-        for(var other:EmploymentData.get(level).stations()){
-            if(other==station||!other.active||!other.dimension.equals(level.dimension()))continue;
-            AABB bounds=(IndustrialWork.industrial(other)||other.profession==Profession.BAKER)?IndustrialWork.area(level,other):
-                other.profession==Profession.SOLDIER?new AABB(other.pos):null;
-            if(bounds!=null&&nearby.intersects(bounds))result.add(bounds);
-            if(other.worker!=null)WorkforceData.get(level).worker(other.worker).flatMap(WorkerRecord::area)
-                .filter(work->work.dimension().equals(level.dimension()))
-                .map(work->new AABB(work.min(),work.max().offset(1,1,1)))
-                .filter(nearby::intersects).ifPresent(result::add);
-        }
-        var construction=BuilderData.get(level);
-        for(var job:construction.jobs.values()){
-            if(job.cancelled||!job.dimension.equals(level.dimension()))continue;
-            var paper=construction.papers.get(job.paper);
-            var blueprint=paper==null?null:construction.library.get(paper.schema);
-            if(blueprint==null||job.done.cardinality()>=blueprint.cells.size())continue;
-            var bounds=new AABB(job.origin,job.origin.offset(blueprint.transformedSize(job.rotation)));
-            if(nearby.intersects(bounds))result.add(bounds);
-        }
-        return result;
-    }
-
-    static boolean plantingMargins(AABB area,List<AABB> protectedAreas,BlockPos root){
-        var point=Vec3.atCenterOf(root);
-        if(!area.contains(point)||point.x<area.minX+3||point.x>area.maxX-3
-                ||point.z<area.minZ+3||point.z>area.maxZ-3)return false;
-        // Euclidean distance to the nearest point of each protected volume.
-        for(var bounds:protectedAreas){
-            double dx=Math.max(0,Math.max(bounds.minX-point.x,point.x-bounds.maxX));
-            double dy=Math.max(0,Math.max(bounds.minY-point.y,point.y-bounds.maxY));
-            double dz=Math.max(0,Math.max(bounds.minZ-point.z,point.z-bounds.maxZ));
-            if(dx*dx+dy*dy+dz*dz<25)return false;
-        }
-        return true;
-    }
-
-    private static boolean validSoil(BlockState state, ItemStack seed) {
-        return state.is(BlockTags.DIRT) || seed.is(Items.MANGROVE_PROPAGULE) && state.is(Blocks.MUD);
-    }
-
-    private static boolean low(BlockState state) {
-        return state.isAir() || state.is(Blocks.GRASS) || state.is(Blocks.TALL_GRASS)
-                || state.is(Blocks.FERN) || state.is(Blocks.LARGE_FERN)
-                || state.getBlock() instanceof FlowerBlock && !state.is(Blocks.WITHER_ROSE)
-                || state.getBlock() instanceof TallFlowerBlock;
     }
 
     private static boolean canPlantFromHere(ServerLevel level, Villager worker, AABB area, BlockPos root, List<BlockPos> footprint) {
@@ -754,14 +650,15 @@ public final class LumberjackWork {
 
     private static boolean plant(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
         var seed = station.getItem(session.seed);
-        var pos = session.planting;
-        var cells = plantingCells(pos, seed);
+        var plot=session.planting;
+        var pos=plot.roots().get(0);
+        var cells=plot.roots();
+        var plantings=LumberjackPlantings.get(level);
         boolean inReach = canPlantFromHere(level, worker, area, pos, cells);
         if (!inReach && level.getGameTime()<session.plantCheckAfter && session.path!=null
                 && worker.getNavigation().getPath()==session.path && !worker.getNavigation().isDone()) return true;
         session.plantCheckAfter=level.getGameTime()+10;
-        var protectedAreas=protectedAreas(level,station,area);
-        if (plantable(level,station.pos,area,protectedAreas,pos,seed)) {
+        if (plantings.pending(plot)&&plantable(level,area,plot,seed)) {
             ItemStack display=seed.copy();
             display.setCount(1);
             IndustrialWork.displayTool(worker,display);
@@ -771,15 +668,16 @@ public final class LumberjackWork {
                 var block = ((BlockItem)seed.getItem()).getBlock().defaultBlockState();
                 if (cells.stream().allMatch(cell -> reachable(level,worker,area,cell,pos,false)
                         && level.mayInteract(IndustrialWork.actor(level,station,worker),cell)
-                        && IndustrialWork.placeAllowed(level,station,worker,cell,block)) && plantable(level,station.pos,area,protectedAreas(level,station,area),pos,seed)) {
+                        && IndustrialWork.placeAllowed(level,station,worker,cell,block)) && plantable(level,area,plot,seed)) {
                     var old = cells.stream().map(level::getBlockState).toList();
                     int placed = 0;
                     for (var cell : cells) {
-                        if (!level.setBlock(cell,block,Block.UPDATE_ALL)) break;
+                        if(!level.isEmptyBlock(cell)||!level.setBlock(cell,block,Block.UPDATE_ALL))break;
                         placed++;
                     }
-                    if (placed==cells.size()) {
+                    if(placed==cells.size()&&cells.stream().allMatch(cell->level.getBlockState(cell).is(block.getBlock()))){
                         seed.shrink(placed);
+                        plantings.replanted(plot,block);
                         worker.swing(InteractionHand.MAIN_HAND,true);
                         station.industry.putLong("lumberjack_plant_count",station.industry.getLong("lumberjack_plant_count")+placed);
                         IndustrialRules.progress(level,station);
@@ -787,7 +685,10 @@ public final class LumberjackWork {
                         stop(worker,session);
                         return true;
                     } else {
-                        for (int i=0;i<placed;i++) level.setBlock(cells.get(i),old.get(i),Block.UPDATE_ALL);
+                        for(int i=0;i<placed;i++){
+                            var cell=cells.get(i);
+                            if(level.getBlockState(cell).is(block.getBlock()))level.setBlock(cell,old.get(i),Block.UPDATE_ALL);
+                        }
                     }
                 }
             }

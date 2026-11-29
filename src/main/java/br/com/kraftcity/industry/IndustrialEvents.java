@@ -17,6 +17,7 @@ public final class IndustrialEvents {
     private final Map<UUID,Long> next=new HashMap<>();private int cursor;
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent e){
         var server=ServerLifecycleHooks.getCurrentServer();if(e.phase!=TickEvent.Phase.END||server==null)return;
+        for(var level:server.getAllLevels())LumberjackPlantings.settleGrowth(level);
         var industrial=EmploymentData.get(server.overworld()).stations().stream().filter(IndustrialWork::industrial).toList();
         for(var station:industrial)if(station.profession==Profession.LUMBERJACK){
             var level=server.getLevel(station.dimension);
@@ -31,7 +32,18 @@ public final class IndustrialEvents {
         if(now%20==0)for(ServerPlayer p:server.getPlayerList().getPlayers())IndustryNetwork.sendBounds(p);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){LumberjackTrees.placed(event);}
+    public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
+        LumberjackTrees.placed(event);
+        if(event.getLevel() instanceof ServerLevel level
+            &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof net.minecraftforge.common.util.FakePlayer)
+            &&!event.isCanceled())LumberjackPlantings.placed(level,event.getPos(),event.getPlacedBlock());
+    }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void broke(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
+        if(event.getLevel() instanceof ServerLevel level
+            &&!(event.getPlayer() instanceof net.minecraftforge.common.util.FakePlayer)&&!event.isCanceled())
+            LumberjackPlantings.playerBroke(level,event.getPos());
+    }
     @SubscribeEvent public void trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l){
             var station=EmploymentData.get(l).assigned(v.getUUID());
@@ -52,6 +64,12 @@ public final class IndustrialEvents {
         }else p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Animal indisponível ou fora da área."));
         e.setCanceled(true);e.setCancellationResult(InteractionResult.SUCCESS);
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void endIdleWalk(LivingEvent.LivingTickEvent event){
+        if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
+            IndustrialIdle.enforceDeadline(worker);
+    }
+
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
         if(!(e.getEntity() instanceof Wolf w)||!(w.level instanceof ServerLevel l)||w.tickCount%20!=0||!w.getPersistentData().hasUUID("KraftCityCaretaker")||w.getOwnerUUID()!=null)return;
         if(l.getEntity(w.getPersistentData().getUUID("KraftCityCaretaker")) instanceof Villager v&&v.isAlive()){

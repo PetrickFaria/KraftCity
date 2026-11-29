@@ -319,6 +319,8 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=180,batch="apiary_breeding")
     public static void beekeeper_breeds_bees_without_destroying_hives(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
+        var hive=f.p.west(2).above();
+        f.l.setBlockAndUpdate(hive,Blocks.BEEHIVE.defaultBlockState());
         var first=apiaryBee(f,1);
         var second=apiaryBee(f,1);
         f.s.setItem(29,new ItemStack(Items.DANDELION,4));
@@ -334,13 +336,56 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=110,batch="apiary_live_capacity")
+    public static void apiary_counts_only_live_hives_and_physical_occupants(GameTestHelper h){
+        var f=fixture(h,Profession.BEEKEEPER,32,post->{});
+        level(f,5,100);
+        check(IndustrialRules.selectSize(f.l,f.s,19),"Select maximum apiary");
+        var first=apiaryBee(f,1);
+        var second=apiaryBee(f,1);
+        var third=apiaryBee(f,1);
+        f.s.setItem(29,new ItemStack(Items.DANDELION,3));
+        step(f,3);
+        check(f.s.industry.getCompound("apiary_bees").size()==3,"Expected three bound bees before considering reproduction");
+        f.s.setItem(29,new ItemStack(Items.DANDELION,2));
+        f.s.setItem(30,new ItemStack(Items.BEEHIVE));
+        var hive=f.p.west(2).above();
+        var out=f.p.east(10).above();
+        f.l.setBlock(out,Blocks.BEEHIVE.defaultBlockState(),3);
+        step(f,1);
+        check(!first.isInLove()&&!second.isInLove()&&f.s.getItem(29).getCount()==2,
+            "An inventory hive or a hive outside the area counted as available");
+        f.l.setBlock(hive,Blocks.BEEHIVE.defaultBlockState(),3);
+        ((BeehiveBlockEntity)f.l.getBlockEntity(hive)).addOccupant(third,false);
+        step(f,1);
+        check(!first.isInLove()&&!second.isInLove()&&f.s.getItem(29).getCount()==2,
+            "One placed hive counted as more than three spaces or forgot the housed bee");
+        var secondHive=f.p.west(3).above();
+        f.l.setBlock(secondHive,Blocks.BEEHIVE.defaultBlockState(),3);
+        var other=(BeehiveBlockEntity)f.l.getBlockEntity(secondHive);
+        for(int i=0;i<3;i++)other.addOccupant(EntityType.BEE.create(f.l),false);
+        step(f,1);
+        check(!first.isInLove()&&!second.isInLove()&&f.s.getItem(29).getCount()==2,
+            "Wild occupants did not reserve real spaces");
+        f.l.setBlock(secondHive,Blocks.BEE_NEST.defaultBlockState(),3);
+        step(f,1);
+        check(first.isInLove()&&second.isInLove()&&f.s.getItem(29).isEmpty(),
+            "A second usable hive did not enable reproduction");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=50,batch="apiary_area")
     public static void apiary_dimensions_and_hive_limits_follow_manual_selection(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
-        check(IndustrialRules.size(f.l,f.s)==7&&!IndustrialRules.selectSize(f.l,f.s,5)
-            &&!IndustrialRules.selectSize(f.l,f.s,9),"Wrong initial or locked apiary width");
-        f.s.industry.putInt("size",5);
-        check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getInt("size")==7,"Old apiary width did not migrate");
+        check(IndustrialRules.size(f.l,f.s)==11&&!IndustrialRules.selectSize(f.l,f.s,7)
+            &&!IndustrialRules.selectSize(f.l,f.s,13),"Wrong initial or locked apiary width");
+        for(int legacy=7;legacy<=15;legacy+=2){
+            f.s.industry.remove("apiary_width");
+            f.s.industry.putInt("size",legacy);
+            check(IndustrialRules.size(f.l,f.s)==legacy+4&&!f.s.industry.contains("size")
+                &&IndustrialRules.size(f.l,f.s)==legacy+4,"Legacy selection did not migrate exactly once");
+        }
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Reset first selection for hive checks");
         var near=hive(f,true);
         var extra=f.p.west().above();
         for(var alternative:List.of(extra,f.p.north().above(),f.p.south().above(),
@@ -355,10 +400,10 @@ public final class IndustryGameTests {
             int next=IndustrialRules.maximumSize(Profession.BEEKEEPER,lv);
             check(IndustrialRules.selectSize(f.l,f.s,next),"Cannot select unlocked area");
             var area=IndustrialWork.area(f.l,f.s);
-            check(area.getXsize()==next&&area.getZsize()==next&&area.getYsize()==5&&area.minY==f.p.getY()+1,"Incorrect apiary bounds");
+            check(area.getXsize()==next&&area.getZsize()==next&&area.getYsize()==7&&area.minY==f.p.getY()+1,"Incorrect apiary bounds");
             step(f,1);
             for(int tier=1;tier<=lv;tier++){
-                check(IndustrialRules.selectSize(f.l,f.s,5+2*tier),"Cannot select legal width");
+                check(IndustrialRules.selectSize(f.l,f.s,9+2*tier),"Cannot select legal width");
                 step(f,1);
                 check(f.s.industry.getList("apiary_hives",Tag.TAG_LONG).size()==tier,"Wrong hive cap at level "+lv+" / tier "+tier);
             }
@@ -368,9 +413,7 @@ public final class IndustryGameTests {
         var hives=f.s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG);
         check(hives.size()==5&&!hives.contains(net.minecraft.nbt.LongTag.valueOf(near.asLong()))
             &&f.l.getBlockState(extra).is(Blocks.BEE_NEST),"Destroyed hive was retained or nest ignored");
-        f.s.industry.putInt("size",13);
-        check(IndustrialRules.size(f.l,f.s)==13,"Migrating a width still available changed it");
-        check(IndustrialRules.selectSize(f.l,f.s,7),"Larger apiary could not select a smaller width");
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Larger apiary could not select a smaller width");
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=100,batch="apiary_nectar")
@@ -529,7 +572,7 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.BEEKEEPER);
         f.l.setRainLevel(0);
         f.l.setThunderLevel(0);
-        check(IndustrialRules.selectSize(f.l,f.s,7),"Could not select the initial apiary");
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Could not select the initial apiary");
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-5),f.p.offset(12,-1,5)))
             f.l.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
         if(withHive)f.l.setBlock(f.p.north(2).above(),Blocks.BEEHIVE.defaultBlockState(),3);
@@ -723,7 +766,7 @@ public final class IndustryGameTests {
             f.l.setBlock(fence,Blocks.OAK_FENCE.defaultBlockState(),3);
         }).thenIdle(30).thenExecute(()->{
             check(f.l.isEmptyBlock(fence.above()),"Promotion alone placed a second hive");
-            check(IndustrialRules.selectSize(f.l,f.s,9),"Lv2 could not select 9x9");
+            check(IndustrialRules.selectSize(f.l,f.s,13),"Lv2 could not select 13x13");
             f.l.setBlock(fence.east(),Blocks.OAK_FENCE.defaultBlockState(),3);
         }).thenIdle(30).thenExecute(()->{
             check(f.l.isEmptyBlock(fence.above())&&f.l.isEmptyBlock(fence.east().above()),"A connected fence was used");
@@ -765,10 +808,10 @@ public final class IndustryGameTests {
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
         level(f,3,50);
-        check(IndustrialRules.selectSize(f.l,f.s,11),"Select Lv3 area");
+        check(IndustrialRules.selectSize(f.l,f.s,15),"Select Lv3 area");
         var near=f.p.west().above();
         var inner=f.p.east(2).above();
-        var outer=f.p.north(5).above();
+        var outer=f.p.north(7).above();
         for(var pos:List.of(near,inner,outer))f.l.setBlock(pos,Blocks.BEE_NEST.defaultBlockState(),3);
         f.l.setBlock(inner,f.l.getBlockState(inner).setValue(BeehiveBlock.HONEY_LEVEL,3),3);
         var bee=apiaryBee(f,1);
@@ -776,7 +819,7 @@ public final class IndustryGameTests {
         step(f,1);
         var bond=bee.getPersistentData().getUUID("KCApiaryBee");
         ApiaryWork.recordHive(f.l,bee.getPersistentData(),inner);
-        check(IndustrialRules.selectSize(f.l,f.s,7),"Shrink apiary");
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Shrink apiary");
         f.v.setNoAi(false);
         h.startSequence().thenIdle(90).thenExecute(()->{
             var registered=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
@@ -796,7 +839,7 @@ public final class IndustryGameTests {
                 &&item.getTagElement("BlockStateTag").getString("honey_level").equals("3"),"Stored identity or honey lost");
         }).thenExecute(()->{
             f.l.setBlock(f.p.south(2).above(),Blocks.OAK_FENCE.defaultBlockState(),3);
-            check(IndustrialRules.selectSize(f.l,f.s,11),"Expand without another promotion");
+            check(IndustrialRules.selectSize(f.l,f.s,15),"Expand without another promotion");
         }).thenWaitUntil(()->{
             var placed=f.p.south(2).above(2);
             check(f.l.getBlockState(placed).is(Blocks.BEE_NEST)&&count(f,Items.BEE_NEST)==0,"Waiting for stocked nest");
@@ -820,7 +863,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         h.startSequence().thenIdle(90).thenExecute(()->{
             check(count(f,Items.BEEHIVE)==0&&count(f,Items.HONEYCOMB)==6,"Promotion alone authorized crafting");
-            check(IndustrialRules.selectSize(f.l,f.s,9),"Expand to crafting capacity");
+            check(IndustrialRules.selectSize(f.l,f.s,13),"Expand to crafting capacity");
             f.s.setItem(2,ItemStack.EMPTY);
         }).thenIdle(45).thenExecute(()->{
             check(count(f,Items.BEEHIVE)==0&&count(f,Items.HONEYCOMB)==6,"Two planks authorized crafting");
@@ -3050,99 +3093,72 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="lumberjack_minimum_replant")
-    public static void lumberjack_walks_to_legal_ground_in_the_minimum_area(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_minimum_replant")
+    public static void lumberjack_never_plants_arbitrary_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         var root=f.p.east(4).south(3);
-        var start=Vec3.atBottomCenterOf(f.p.west(4).south(3));
         for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
             f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
         lumberClearance(f,root);
         f.l.setBlockAndUpdate(root.below(),Blocks.DIRT.defaultBlockState());
-        f.v.setPos(start);
-        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_SAPLING));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_SAPLING,5));
         f.v.setNoAi(false);
-        h.succeedWhen(()->{
-            check(f.l.getBlockState(root).is(Blocks.OAK_SAPLING),"waiting for a valid sapling near the station");
-            check(f.v.distanceToSqr(start)>9&&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"replant did not require walking and exactly one seed");
+        h.startSequence().thenIdle(200).thenExecute(()->{
+            check(f.l.isEmptyBlock(root)&&f.s.getItem(EmploymentData.INPUT_A).getCount()==5
+                &&f.s.industry.getLong("lumberjack_plant_count")==0,"Free planting consumed stock");
             f.v.setNoAi(true);
-        });
+        }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="lumberjack_replant")
-    public static void lumberjack_replants_a_single_sapling_after_respecting_the_clearance(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,32,post->{});
-        level(f,5,100);
-        check(IndustrialRules.selectSize(f.l,f.s,25),"select replant area");
-        var seed=f.p.east(8);
-        for(var soil:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12))) f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
-        lumberClearance(f,seed);
-        f.l.setBlockAndUpdate(seed.below(),Blocks.DIRT.defaultBlockState());
-        f.l.setBlockAndUpdate(seed,Blocks.DANDELION.defaultBlockState());
-        f.v.setPos(seed.getX()+.5,seed.getY(),seed.getZ()+1.5);
-        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
-        var obstacle=seed.north(6);
-        f.l.setBlockAndUpdate(obstacle,Blocks.STONE.defaultBlockState());
-        f.v.setNoAi(false);
-        h.runAfterDelay(70,()->{
-            check(!f.l.getBlockState(seed).is(Blocks.BIRCH_SAPLING)&&f.s.getItem(28).getCount()==1,"planted too near an obstacle");
-            f.l.removeBlock(obstacle,false);
-        });
-        h.succeedWhen(()->{
-            check(f.l.getBlockState(seed).is(Blocks.BIRCH_SAPLING),"waiting for a legal sapling");
-            check(f.s.getItem(28).isEmpty(),"seed was not consumed");
-            f.v.setNoAi(true);
-        });
+    private static void recordSaplingPlacement(F f,BlockPos root,SaplingBlock sapling){
+        var player=new net.minecraft.server.level.ServerPlayer(f.l.getServer(),f.l,
+            new GameProfile(UUID.randomUUID(),"ForestryTest"),null);
+        f.l.setBlockAndUpdate(root,sapling.defaultBlockState());
+        var snapshot=net.minecraftforge.common.util.BlockSnapshot.create(f.l.dimension(),f.l,root);
+        MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent(
+            snapshot,f.l.getBlockState(root.below()),player));
     }
 
-    @GameTest(template="empty",timeoutTicks=900,batch="lumberjack_replant_cycles")
-    public static void lumberjack_plants_mixed_stock_across_successive_cycles_and_a_storm(GameTestHelper h){
+    private static void reserveStorageForLogs(F f,Item log){
+        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        f.s.setItem(0,new ItemStack(log));
+    }
+
+    @GameTest(template="empty",timeoutTicks=850,batch="lumberjack_replant")
+    public static void lumberjack_replants_only_the_original_species_after_completion(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
-        level(f,5,100);
-        check(IndustrialRules.selectSize(f.l,f.s,35),"select forestry area");
-        for(var soil:BlockPos.betweenClosed(f.p.offset(-17,-1,-17),f.p.offset(17,-1,17)))
-            f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
-        var plots=List.of(f.p.offset(9,0,12),f.p.offset(9,0,4),f.p.offset(9,0,-4),f.p.offset(9,0,-12));
-        for(var plot:plots){
-            lumberClearance(f,plot);
-            f.l.setBlockAndUpdate(plot.below(),Blocks.DIRT.defaultBlockState());
-        }
-        f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_RANDOMTICKING).set(0,f.l.getServer());
-        f.s.setItem(0,new ItemStack(Items.OAK_SAPLING,64));
-        f.s.setItem(1,new ItemStack(Items.SPRUCE_SAPLING,12));
-        f.s.setItem(2,new ItemStack(Items.BIRCH_SAPLING,12));
-        f.s.setItem(3,new ItemStack(Items.JUNGLE_SAPLING,12));
-        f.s.industry.putString("lumberjack_species","minecraft:oak_log");
-        f.v.setPos(Vec3.atBottomCenterOf(plots.get(0).south()));
+        var root=f.p.east(6);
+        lumberClearance(f,root);
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
+            f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
+        var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
+        recordSaplingPlacement(f,root,sapling);
+        var random=net.minecraft.util.RandomSource.create(9);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"Fixture failed to grow the recorded tree");
+        f.v.setPos(Vec3.atBottomCenterOf(root.west(2)));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_SAPLING,4));
+        // Allow timber pickup while leaving all dropped seedlings on the ground.
+        reserveStorageForLogs(f,Items.BIRCH_LOG);
         f.v.setNoAi(false);
-        h.startSequence()
-            .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")==1,"waiting for first plant"))
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
+            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full registered trunk cut"))
             .thenExecute(()->{
-                f.s.industry.putString("lumberjack_species","minecraft:spruce_log");
-                f.l.setWeatherParameters(0,1000,true,true);
-                f.l.setRainLevel(1);
-                f.l.setThunderLevel(1);
-            })
-            .thenExecuteAfter(25,()->{
-                check(f.s.industry.getLong("lumberjack_plant_count")==1,"planted during thunder");
-                f.l.setWeatherParameters(10000,0,false,false);
-                f.l.setRainLevel(0);
-                f.l.setThunderLevel(0);
-            })
-            .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")>=2,"did not resume planting"))
-            .thenExecute(()->f.s.industry.putString("lumberjack_species","minecraft:birch_log"))
-            .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")>=3,"waiting for birch planting cycle"))
-            .thenExecute(()->f.s.industry.putString("lumberjack_species","minecraft:jungle_log"))
-            .thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_plant_count")==4,"waiting for jungle planting cycle"))
-            .thenExecute(()->{
-                for(var expected:List.of(Blocks.OAK_SAPLING,Blocks.SPRUCE_SAPLING,Blocks.BIRCH_SAPLING,Blocks.JUNGLE_SAPLING))
-                    check(plots.stream().anyMatch(plot->f.l.getBlockState(plot).is(expected)),"missing sapling "+expected);
-                check(f.s.countItem(Items.OAK_SAPLING)==63&&f.s.countItem(Items.SPRUCE_SAPLING)==11
-                        &&f.s.countItem(Items.BIRCH_SAPLING)==11&&f.s.countItem(Items.JUNGLE_SAPLING)==11,
-                        "replanting did not consume one sapling of each species");
-                f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_RANDOMTICKING).set(3,f.l.getServer());
-                f.v.setNoAi(true);
-            }).thenSucceed();
+                f.l.setBlockAndUpdate(root,Blocks.STONE.defaultBlockState());
+            }).thenIdle(130).thenExecute(()->{
+                check(f.l.getBlockState(root).is(Blocks.STONE)
+                    &&f.s.getItem(EmploymentData.INPUT_A).getCount()==4,"Blocked plot or wrong species was used");
+                f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
+            }).thenIdle(75).thenExecute(()->{
+                check(f.l.getBlockState(root).is(Blocks.STONE)&&f.s.getItem(EmploymentData.INPUT_A).getCount()==1,
+                    "Replanting replaced a player block");
+                f.l.removeBlock(root,false);
+                f.l.setBlockAndUpdate(root.south(),Blocks.STONE.defaultBlockState());
+            }).thenWaitUntil(()->check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)
+                &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Waiting for exact replant near an obstacle and boundary"))
+            .thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=620,batch="lumberjack_protection")
@@ -3221,34 +3237,38 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="lumberjack_dark_oak")
+    @GameTest(template="empty",timeoutTicks=2400,batch="lumberjack_dark_oak")
     public static void lumberjack_dark_oak_waits_for_four_saplings(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,32,post->{});
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         level(f,5,100);
         check(IndustrialRules.selectSize(f.l,f.s,25),"select dark oak area");
         var root=f.p.east(8);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12)))
-            f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(cell,Blocks.DIRT.defaultBlockState());
         lumberClearance(f,root);
         var square=List.of(root,root.east(),root.south(),root.south().east());
-        for(var cell:square)f.l.setBlockAndUpdate(cell.below(),Blocks.DIRT.defaultBlockState());
-        f.s.setItem(28,new ItemStack(Items.DARK_OAK_SAPLING));
-        var firstPlotOnly = Vec3.atBottomCenterOf(root.west(2)).add(-.5, 0, 0);
-        f.v.setPos(firstPlotOnly);
+        var sapling=(SaplingBlock)Blocks.DARK_OAK_SAPLING;
+        for(var cell:square)recordSaplingPlacement(f,cell,sapling);
+        var random=net.minecraft.util.RandomSource.create(11);
+        var trigger=root.south().east();
+        sapling.advanceTree(f.l,trigger,f.l.getBlockState(trigger),random);
+        sapling.advanceTree(f.l,trigger,f.l.getBlockState(trigger),random);
+        check(square.stream().allMatch(cell->f.l.getBlockState(cell).is(Blocks.DARK_OAK_LOG)),
+            "Fixture failed to grow the four registered saplings");
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.DARK_OAK_SAPLING));
+        f.v.setPos(Vec3.atBottomCenterOf(root.west(2)));
+        reserveStorageForLogs(f,Items.DARK_OAK_LOG);
         f.v.setNoAi(false);
-        h.runAfterDelay(80,()->{
-            check(square.stream().noneMatch(cell->f.l.getBlockState(cell).is(Blocks.DARK_OAK_SAPLING))
-                &&f.s.getItem(28).getCount()==1,"dark oak used only one sapling");
-            f.v.getNavigation().stop();
-            f.v.setPos(firstPlotOnly);
-            f.s.setItem(28,new ItemStack(Items.DARK_OAK_SAPLING,4));
-        });
-        h.succeedWhen(()->{
-            check(square.stream().allMatch(cell->f.l.getBlockState(cell).is(Blocks.DARK_OAK_SAPLING)),"waiting for dark oak square");
-            check(f.s.getItem(28).isEmpty(),"did not consume the four saplings");
-            check(f.v.position().distanceToSqr(firstPlotOnly) > .25, "Did not approach the whole planting square");
-            f.v.setNoAi(true);
-        });
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
+            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full 2x2 trunk cut: "+f.s.industry.getLong("lumberjack_cut_count")))
+            .thenIdle(120).thenExecute(()->{
+                check(square.stream().allMatch(f.l::isEmptyBlock)
+                    &&f.s.getItem(EmploymentData.INPUT_A).getCount()==1,"Dark oak used a partial footprint");
+                f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.DARK_OAK_SAPLING,4));
+            }).thenWaitUntil(()->check(square.stream().allMatch(cell->f.l.getBlockState(cell).is(Blocks.DARK_OAK_SAPLING))
+                &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Waiting for exact 2x2 replant"))
+            .thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=360,batch="lumberjack_reduce")
@@ -3398,33 +3418,18 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=420,batch="lumberjack_plant_buffer")
-    public static void lumberjack_keeps_seed_until_edge_and_residence_margins_allow_planting(GameTestHelper h){
+    public static void lumberjack_harvests_a_natural_tree_without_creating_a_plot(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});
-        level(f,2,25);
-        check(IndustrialRules.selectSize(f.l,f.s,25),"select larger planting area");
-        var edge=f.p.east(10);
-        var allowed=f.p.east(9);
-        for(var floor:BlockPos.betweenClosed(f.p.offset(5,-1,-7),f.p.offset(15,-1,7)))
-            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        lumberClearance(f,allowed);
-        f.l.setBlockAndUpdate(edge.below(),Blocks.DIRT.defaultBlockState());
-        var residence=allowed.east(7).below();
-        f.l.setBlockAndUpdate(residence,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(residence)).setSize(9);
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var root=lumberTree(f,f.p.east(2).above(),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
+        f.v.setPos(Vec3.atBottomCenterOf(root.south()));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
-        f.v.setPos(Vec3.atBottomCenterOf(allowed.north(2)));
         f.v.setNoAi(false);
-        h.startSequence().thenIdle(85).thenExecute(()->{
-            check(f.l.isEmptyBlock(edge)&&f.s.getItem(28).getCount()==1,"planted within two blocks of the edge");
-            f.l.setBlockAndUpdate(edge.below(),Blocks.STONE.defaultBlockState());
-            f.l.setBlockAndUpdate(allowed.below(),Blocks.DIRT.defaultBlockState());
-        }).thenIdle(80).thenExecute(()->{
-            check(f.l.isEmptyBlock(allowed)&&f.s.getItem(28).getCount()==1,"planted within five blocks of a residence");
-            f.l.removeBlock(residence,false);
-        }).thenWaitUntil(()->{
-            check(f.l.getBlockState(allowed).is(Blocks.BIRCH_SAPLING)&&f.s.getItem(28).isEmpty(),"waiting for legal planting");
-            f.v.setNoAi(true);
-        }).thenSucceed();
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
+            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the natural trunk cut"))
+            .thenIdle(140).thenExecute(()->check(f.l.isEmptyBlock(root)&&f.s.industry.getLong("lumberjack_plant_count")==0,
+                "Natural tree was assigned a replant plot")).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=380,batch="lumberjack_bound_barrel")
@@ -3522,6 +3527,21 @@ public final class IndustryGameTests {
         }).thenWaitUntil(() -> {
             check(!reserved.isAlive() && count(f,Items.BEEHIVE)==1, "waiting for the beekeeper to collect the hive");
             check(station.countItem(Items.BEEHIVE)==1, "collector duplicated or took the apiary hive");
+            var progress=WorkforceData.get(f.l);
+            progress.setProgress(collector.getUUID(),Profession.COLLECTOR.id(),3,50);
+            check(IndustrialRules.selectSize(f.l,station,35),"Enlarge the collector area around the entire apiary");
+            var own=IndustrialWork.area(f.l,f.s);
+            var other=IndustrialWork.area(f.l,station);
+            check(other.minX<own.minX&&other.maxX>own.maxX&&other.minZ<own.minZ&&other.maxZ>own.maxZ,
+                "Apiary must be nested horizontally inside collector limits");
+            f.v.getNavigation().stop();
+            f.v.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET,
+                new net.minecraft.world.entity.ai.memory.WalkTarget(pos.east(6).above(),.8F,0));
+        }).thenExecuteFor(165,()->{
+            var bounds=IndustrialWork.area(f.l,f.s).expandTowards(0,-1,0);
+            check(bounds.contains(f.v.position().add(0,.125,0))&&!WorkplaceVisits.leaving(f.v),
+                "The collector displaced the active beekeeper from its own apiary");
+        }).thenExecute(()->{
             collector.setNoAi(true);
             f.v.setNoAi(true);
         }).thenSucceed();
