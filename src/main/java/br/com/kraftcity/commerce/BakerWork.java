@@ -53,7 +53,7 @@ public final class BakerWork {
         var stock = new SimpleContainer(STORAGE);
         for (int slot = 0; slot < STORAGE; slot++) stock.setItem(slot, station.getItem(slot).copy());
         boolean moved = false;
-        for (int slot = STORAGE; slot < EmploymentData.SLOTS; slot++) {
+        for (int slot = STORAGE; slot < EmploymentData.PAYMENT; slot++) {
             var stack = station.getItem(slot);
             if (stack.isEmpty()) continue;
             var remainder = stock.addItem(stack.copy());

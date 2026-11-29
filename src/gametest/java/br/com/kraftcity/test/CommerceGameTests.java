@@ -260,7 +260,7 @@ public final class CommerceGameTests {
     public static void commercial_two_menus_and_reconnection_point_to_exact_same_persistent_inventory(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,600);
         var a=new WorkMenu(1,f.player.getInventory(),f.s,false,null);var b=new WorkMenu(2,f.player.getInventory(),f.s,false,f.v.getUUID());
-        check(a.inventory==b.inventory&&a.slots.size()==63,"commercial shared menu");var reconnected=new WorkMenu(3,f.player.getInventory(),f.s,false,null);check(reconnected.inventory==a.inventory&&f.s.commerce.getInt("elapsed")==600,"reconnect lost partial/inventory");h.succeed();
+        check(a.inventory==b.inventory&&a.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==47,"commercial shared menu");var reconnected=new WorkMenu(3,f.player.getInventory(),f.s,false,null);check(reconnected.inventory==a.inventory&&f.s.commerce.getInt("elapsed")==600,"reconnect lost partial/inventory");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=100,batch="baker_quota")
     public static void baker_retries_empty_bound_chest_then_deposits_nine_plus_six(GameTestHelper h) {
