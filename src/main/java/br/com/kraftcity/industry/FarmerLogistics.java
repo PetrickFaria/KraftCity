@@ -53,6 +53,7 @@ public final class FarmerLogistics {
     private record Pickup(UUID item,long nextScan){}
     private record Pursuit(UUID item,double closest,long lastProgress){}
     private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
+    private static final Map<Villager,Long> LAST_FOREST_PICKUP=new WeakHashMap<>();
     private FarmerLogistics(){}
 
     private static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
@@ -333,6 +334,10 @@ public final class FarmerLogistics {
     public static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v){
         return collect(l,s,v,false);
     }
+    static long lastForestPickup(Villager worker){
+        return LAST_FOREST_PICKUP.getOrDefault(worker,0L);
+    }
+
     static boolean lumberjackPickupBlocked(Villager worker){
         return STOCK_BLOCKED.contains(worker);
     }
@@ -417,6 +422,7 @@ public final class FarmerLogistics {
                 remaining.shrink(take.getCount());
                 v.take(item,take.getCount());
                 if(s.profession==Profession.COLLECTOR)IndustrialRules.progress(l,s);
+                if(s.profession==Profession.LUMBERJACK&&s.id.equals(harvestStation(item)))LAST_FOREST_PICKUP.put(v,now);
                 if(remaining.isEmpty())item.discard();else item.setItem(remaining);
                 PURSUITS.remove(v);
                 stopRoute(v);

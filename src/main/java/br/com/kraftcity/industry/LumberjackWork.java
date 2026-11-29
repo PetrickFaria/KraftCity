@@ -49,6 +49,7 @@ public final class LumberjackWork {
     private static final String FINISHING = "lumberjack_finishing";
     public static final String CHOPPING_AXE = "KCLumberjackChopping";
     private static final int SEARCH_INTERVAL = 60;
+    private static final int PICKUP_TIMEOUT_WITHOUT_TRANSFER = 200;
     private static final double WORK_REACH = 3;
     private static final Map<Villager, Session> SESSIONS = new WeakHashMap<>();
 
@@ -214,6 +215,15 @@ public final class LumberjackWork {
             FarmerLogistics.rescan(worker);
         }
         var finishing=station.industry.getCompound(FINISHING);
+        long now=level.getGameTime();
+        long collectAfter=finishing.getLong("collect_after");
+        if(!finishing.isEmpty()&&!finishing.getBoolean("collected")
+                &&now-Math.max(collectAfter,FarmerLogistics.lastForestPickup(worker))>=PICKUP_TIMEOUT_WITHOUT_TRANSFER){
+            // Several stranded items can alternate as targets without a single transfer.
+            // Leave them on the ground for later and complete the recorded plot first.
+            FarmerLogistics.release(worker);
+            finishCollecting(station,finishing);
+        }
         boolean picking=session.planting==null&&!finishing.getBoolean("collected");
         if(picking&&FarmerLogistics.collect(level,station,worker)){
             session.suspendCut(worker);
@@ -232,15 +242,12 @@ public final class LumberjackWork {
         }
         if (!job.isEmpty() && cutTicks(axe) > 0) return !activeCut && chop(level, station, worker, session, area, job, axe);
         session.resetCut(worker);
-        long now=level.getGameTime();
         if(!finishing.isEmpty()){
             if(!finishing.getBoolean("collected")){
-                long collectAfter=finishing.getLong("collect_after");
                 if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,area))return true;
                 // Once the path to a plot is chosen, unrelated drops must not take over
                 // movement again. The phase also survives a storm or a world restart.
-                finishing.putBoolean("collected",true);
-                station.setChanged();
+                finishCollecting(station,finishing);
             }
             if(session.planting==null&&finishing.hasUUID("plot")){
                 selectPlanting(level,station,worker,session,area,finishing.getUUID("plot"));
@@ -269,6 +276,11 @@ public final class LumberjackWork {
         stop(worker, session);
         IndustrialWork.displayTool(worker, ItemStack.EMPTY);
         return false;
+    }
+
+    private static void finishCollecting(EmploymentData.Station station,CompoundTag finishing){
+        finishing.putBoolean("collected",true);
+        station.setChanged();
     }
 
     private static LumberjackTrees.Tree selectTree(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {

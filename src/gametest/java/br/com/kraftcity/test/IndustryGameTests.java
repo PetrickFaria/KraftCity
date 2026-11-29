@@ -41,10 +41,9 @@ public final class IndustryGameTests {
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.generic(profession.sector).defaultBlockState(),3);
-        // Forestry scenarios hire in the same tick, so register the worker in the
-        // post chunk before checking the employment API across a chunk boundary.
-        var spawn=profession==Profession.LUMBERJACK?new BlockPos(8,2+elevation,9):new BlockPos(3,2+elevation,2);
-        var v=h.spawn(EntityType.VILLAGER,spawn);v.setNoAi(true);v.setAge(0);
+        // Register workers where they will be hired. Crossing a chunk immediately
+        // after spawning can otherwise leave the entity tracker between chunks.
+        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,2+elevation,9));v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(p)).station();s.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(profession.sector)));
