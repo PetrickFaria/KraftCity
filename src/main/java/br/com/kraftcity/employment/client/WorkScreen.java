@@ -26,10 +26,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
 
     public WorkScreen(WorkMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);
-        imageWidth=menu.fieldLayout?WorkMenu.FARM_WIDTH:350;
-        imageHeight=menu.fieldLayout?WorkMenu.FARM_HEIGHT:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?296:280;
-        inventoryLabelX=menu.fieldLayout?WorkMenu.FARM_GRID_X:94;
-        inventoryLabelY=menu.fieldLayout?146:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
+        imageWidth=menu.fieldLayout?WorkMenu.FARM_WIDTH:menu.bakerLayout?WorkMenu.BAKER_WIDTH:350;
+        imageHeight=menu.fieldLayout?WorkMenu.FARM_HEIGHT:menu.bakerLayout?WorkMenu.BAKER_HEIGHT:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?296:280;
+        inventoryLabelX=menu.fieldLayout?WorkMenu.FARM_GRID_X:menu.bakerLayout?WorkMenu.BAKER_GRID_X:94;
+        inventoryLabelY=menu.fieldLayout?146:menu.bakerLayout?148:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
         titleLabelY=6;
     }
     @SubscribeEvent public static void setup(FMLClientSetupEvent event){event.enqueueWork(()->{
@@ -55,7 +55,8 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     }
                     return;
                 }
-                for(int i=0;menu.profession!=Profession.BAKER&&i<5;i++){
+                if(menu.bakerLayout){bakerButtons();return;}
+                for(int i=0;i<5;i++){
                     final int size=5+2*i;
                     var button=addRenderableWidget(new Button(leftPos+8+i*36,topPos+165,34,18,Component.literal(size+"×"+size),b->option(size,0)));
                     button.active=menu.snapshot!=null&&(menu.snapshot.level()>=5||size==br.com.kraftcity.industry.IndustrialRules.maximumSize(menu.snapshot.level()));
@@ -98,6 +99,24 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
+    private void bakerButtons(){
+        addRenderableWidget(new LimitsButton(leftPos+110,topPos+115,54,17,Component.literal("Limites"),
+                b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        var state=menu.snapshot;
+        if(state==null)return;
+        if(!state.employed()){
+            addRenderableWidget(new Button(leftPos+170,topPos+115,82,17,Component.literal("Contratar"),
+                    b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
+            return;
+        }
+        addRenderableWidget(new Button(leftPos+232,topPos+5,66,15,Component.translatable("gui.kraftcity.dismiss"),
+                b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
+        addRenderableWidget(new Button(leftPos+8,topPos+115,98,17,Component.literal("Cancelar operação"),b->option(0,4)));
+        addRenderableWidget(new Button(leftPos+168,topPos+115,80,17,
+                Component.literal(state.discardLinked()?"Desvincular":"Vincular baú"),
+                b->option(0,state.discardLinked()?6:5)));
+    }
+
     private void farmerButtons(){
         var state=menu.snapshot;
         addRenderableWidget(new Button(leftPos+imageWidth-23,topPos+5,17,15,
@@ -228,6 +247,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         if(menu.settingsPage)return;
         font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFFFFF);
         var s=menu.snapshot;
+        if(menu.bakerLayout){drawBakerLabels(pose,s);return;}
         if(menu.hiring){
             font.draw(pose,"Residentes desempregados",8,19,0xFFFFFF);font.draw(pose,"Profissões",181,19,0xFFFFFF);
             if(s!=null&&s.candidates().isEmpty())font.draw(pose,"Nenhum elegível carregado.",8,35,0xFFE1C6A7);
@@ -237,24 +257,18 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }
         }else{
             font.draw(pose,"Inventário comum (3 × 9)",94,16,0xFFFFFF);
-            if (menu.profession != Profession.BAKER) {
-                String[] labels=switch(menu.profession){
-                    case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
-                    case SHEPHERD->new String[]{"Tes.","Trigo","Ins.2","Equip."};
-                    case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
-                    case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
-                    case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
-                    case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};
-                    case GRILL_COOK->new String[]{"Ferr.","Carne","Ins.2","Comb."};
-                    default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
-                };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
-                font.draw(pose,"Esmer.",270,91,0xFFFFFF);
-            } else if (s != null && s.employed()) {
-                int progress = (int)(Math.max(0, s.xp()) % 25);
-                fill(pose,94,94,256,99,0xFF30271F);
-                fill(pose,94,94,94+(s.level()>=5?162:162*progress/25),99,0xFF55CC77);
-            }
-            if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size()+(menu.profession==Profession.BAKER?"×"+s.size():""),8,155,0xFFFFFF);}
+            String[] labels=switch(menu.profession){
+                case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
+                case SHEPHERD->new String[]{"Tes.","Trigo","Ins.2","Equip."};
+                case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
+                case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
+                case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
+                case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};
+                case GRILL_COOK->new String[]{"Ferr.","Carne","Ins.2","Comb."};
+                default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
+            };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
+            font.draw(pose,"Esmer.",270,91,0xFFFFFF);
+            if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size(),8,155,0xFFFFFF);}
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){
                     font.draw(pose,"Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFF);
@@ -264,6 +278,22 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }
         }
     }
+    private void drawBakerLabels(PoseStack pose,WorkNetwork.Snapshot state){
+        font.draw(pose,"Inventário comum (3 × 9)",WorkMenu.BAKER_GRID_X,17,0xFFFFFF);
+        if(state==null)return;
+        font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(state.worker(),216),8,94,0xFFFFFF);
+        font.draw(pose,"Nível: "+state.level()+"   XP: "+state.xp()+"   Área: "+state.size()+"×"+state.size()+"×"+state.size(),8,104,0xFFFFFF);
+        if(state.employed()){
+            int progress=(int)(Math.max(0,state.xp())%25);
+            fill(pose,73,84,235,89,0xFF30271F);
+            fill(pose,73,84,73+(state.level()>=5?162:162*progress/25),89,0xFF55CC77);
+            font.draw(pose,state.elapsed()/20+"/"+state.duration()/20+" s",253,116,0xFFFFFF);
+            fill(pose,253,128,298,131,0xFF30271F);
+            fill(pose,253,128,253+45*Math.min(state.elapsed(),state.duration())/Math.max(1,state.duration()),131,0xFF55CC77);
+        }
+        font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,137,0xFFFFCC66);
+    }
+
     @Override public void render(PoseStack pose,int mx,int my,float partial){
         renderBackground(pose);super.render(pose,mx,my,partial);renderTooltip(pose,mx,my);
         if(!menu.fieldLayout||menu.snapshot==null||!menu.snapshot.employed())return;

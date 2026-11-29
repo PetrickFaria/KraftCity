@@ -111,6 +111,30 @@ public final class CommerceVisualCheck {
             var next=screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().equals(">")).findFirst().orElseThrow();check(next.active,"Commercial resident not eligible");next.onPress();
         }click(screen,suffix);click(screen,JOBS[stage].label);
     }
+    private static void verifyBakerGuiScales(Minecraft mc, WorkScreen screen) {
+        var menu=screen.getMenu();
+        int oldWidth=screen.width, oldHeight=screen.height;
+        check(menu.bakerLayout&&menu.slots.size()==63,"Unexpected bakery menu slots");
+        for(int[] resolution:new int[][]{{960,720},{1280,720},{1600,900},{1920,1080}}) {
+            for(int scale:new int[]{1,2,3,0}) {
+                int effective=1;
+                while((scale==0||effective<scale)&&resolution[0]/(effective+1)>=320&&resolution[1]/(effective+1)>=240)effective++;
+                screen.resize(mc,resolution[0]/effective,resolution[1]/effective);
+                int left=screen.getGuiLeft(),top=screen.getGuiTop();
+                check(left>=0&&top>=0&&left+screen.getXSize()<=screen.width&&top+screen.getYSize()<=screen.height,
+                        "Bakery panel overflows the scaled viewport");
+                for(var slot:menu.slots)if(slot.isActive())
+                    check(left+slot.x+16<=screen.width&&top+slot.y+16<=screen.height,"Bakery inventory is clipped");
+                click(screen,"›");
+                check(menu.settingsPage&&button(screen,"Aparência")!=null
+                        &&button(screen,"Aumentar Nível")!=null,"Bakery settings controls are missing");
+                click(screen,"‹");
+            }
+        }
+        screen.resize(mc,oldWidth,oldHeight);
+        System.out.println("BAKER_GUI_SCALE_MATRIX_PASSED");
+    }
+
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(),message->{});}
     @net.minecraftforge.eventbus.api.SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public static void actualSupply(WorkActionEvent e){if(!e.action.equals("commercial_supply")||!e.station.commerce.contains("visual_stage"))return;int i=e.station.commerce.getInt("visual_stage");if(i<0||i>=3||!e.station.pos.equals(post(i)))return;check(e.worker.distanceToSqr(Vec3.atCenterOf(e.position))<=9,"Commercial supply occurred without physical arrival");var inventory=DiscardChests.at(e.level,e.position);check(inventory!=null,"Commercial supply accessed absent container");visited[i]=true;e.station.commerce.putLong("visual_actual_supply",e.position.asLong());}
@@ -179,7 +203,11 @@ public final class CommerceVisualCheck {
             if(ticks>60&&ticks%10==0)mc.getSingleplayerServer().execute(()->poll(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
             if(done){
                 readyTicks++;
-                if(readyTicks==15){check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");capture(mc,"visual-commerce-"+JOBS[i].path+".png");}
+                if(readyTicks==15){
+                    check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");
+                    if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.screen);
+                    capture(mc,"visual-commerce-"+JOBS[i].path+".png");
+                }
                 if(readyTicks==25){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
                     if(stage<3){int next=stage;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),next));}
                 }

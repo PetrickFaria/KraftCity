@@ -607,6 +607,9 @@ public final class CommerceGameTests {
         var menu=new WorkMenu(2,f.player.getInventory(),f.s,false,null);
         check(menu.slots.size()==63&&count(f,Items.WHEAT)==15&&count(f,Items.IRON_PICKAXE)==1
                 &&f.s.getItem(EmploymentData.TOOL).isEmpty()&&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Legacy recovery or slot layout");
+        check(WorkMenu.BAKER_WIDTH<=320&&WorkMenu.BAKER_HEIGHT<=240&&menu.slots.stream().allMatch(
+                slot->slot.x>=0&&slot.x+16<=WorkMenu.BAKER_WIDTH&&slot.y>=0&&slot.y+16<=WorkMenu.BAKER_HEIGHT),
+                "The baker's inventory must fit the minimum logical GUI dimensions");
         h.succeed();
     }
 }

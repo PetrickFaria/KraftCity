@@ -13,8 +13,10 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int PAYMENT_LIMIT=15;
     public static final int FARM_WIDTH=306, FARM_HEIGHT=235, FARM_GRID_X=73, FARM_PLAYER_Y=157;
     public static final int FARM_AUX_Y=41, FARM_STOCK_Y=69;
+    public static final int BAKER_WIDTH=306, BAKER_HEIGHT=237, BAKER_GRID_X=73;
+    public static final int BAKER_STOCK_Y=28, BAKER_PLAYER_Y=159;
     public static int farmAuxX(int slot){return 61+slot*84;}
-    public final boolean farmer, fieldLayout;
+    public final boolean farmer, fieldLayout, bakerLayout;
     public boolean settingsPage;
     private final int ownSlots;
     public final BlockPos pos;
@@ -40,13 +42,16 @@ public final class WorkMenu extends AbstractContainerMenu {
         this.profession=profession>=0&&profession<Profession.values().length?Profession.values()[profession]:null;
         this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(EmploymentData.SLOTS):container;
         farmer=!hiring&&this.profession==Profession.FARMER;
+        bakerLayout=!hiring&&this.profession==Profession.BAKER;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR);
-        if (!hiring && this.profession == Profession.BAKER && container != null) {
+        if (bakerLayout && container != null) {
             recoverBakerSlots(container);
         }
         if(!hiring){
+            int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
+            int stockY=fieldLayout?FARM_STOCK_Y:bakerLayout?BAKER_STOCK_Y:26;
             for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-                addSlot(pageSlot(inventory,row*9+col,(fieldLayout?FARM_GRID_X:94)+col*18,(fieldLayout?FARM_STOCK_Y:26)+row*18));
+                addSlot(pageSlot(inventory,row*9+col,stockX+col*18,stockY+row*18));
             if(fieldLayout){
                 int[] inputs={EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:this.profession==Profession.LUMBERJACK?2:inputs.length);i++){
@@ -76,8 +81,8 @@ public final class WorkMenu extends AbstractContainerMenu {
                 return hiring&&sector==Profession.Sector.INDUSTRIAL?PAYMENT_LIMIT:super.getMaxStackSize();}
         });
         ownSlots=slots.size();
-        int playerX=fieldLayout?FARM_GRID_X:94;
-        int playerY=fieldLayout?FARM_PLAYER_Y:198+(!hiring&&sector==Profession.Sector.COMMERCIAL?16:0);
+        int playerX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
+        int playerY=fieldLayout?FARM_PLAYER_Y:bakerLayout?BAKER_PLAYER_Y:198+(!hiring&&sector==Profession.Sector.COMMERCIAL?16:0);
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
             addSlot(pageSlot(inv,9+row*9+col,playerX+col*18,playerY+row*18));
         for(int col=0;col<9;col++)addSlot(pageSlot(inv,col,playerX+col*18,playerY+58));
