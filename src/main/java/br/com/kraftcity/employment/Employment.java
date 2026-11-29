@@ -17,6 +17,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 public final class Employment {
     /** Base speed used by the vanilla Villager work, idle and rest behavior packages. */
     public static final double WALK_SPEED = 0.5;
+    public static final double WORK_SPEED = 0.8;
     static final ThreadLocal<Boolean> CONVERTING=ThreadLocal.withInitial(()->false);
     private Employment(){}
     public static boolean eligible(ServerLevel level,Villager v){
@@ -221,8 +222,29 @@ public final class Employment {
         if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity existing&&existing.identity()==null
                 &&existing.getBlockState().getBlock() instanceof WorkBlock block&&block.sector==s.sector&&block.profession==s.profession)existing.bind(s.id);
         if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity()))makePortable(level,s);
-        else if(s.worker!=null)valid(level,s.worker);
+        else if(s.worker!=null&&valid(level,s.worker)&&s.profession==Profession.COLLECTOR
+                &&level.getEntity(s.worker) instanceof Villager worker)reconcileCollector(level,s,worker);
     }
+    private static void reconcileCollector(ServerLevel level,EmploymentData.Station station,Villager worker){
+        // A station and the loaded block must agree on the employment. Vanilla's
+        // NONE profession is intentional for custom professions.
+        var block=level.getBlockState(station.pos).getBlock();
+        if(!(block instanceof WorkBlock work)||work.profession!=Profession.COLLECTOR
+                ||EmploymentData.get(level).assigned(worker.getUUID())!=station)return;
+        var id=worker.getUUID();
+        var workforce=WorkforceData.get(level);
+        var previous=workforce.worker(id).orElse(null);
+        var profession=Profession.COLLECTOR.id();
+        var post=new Workstation(profession,station.dimension,station.pos);
+        if(previous!=null&&previous.profession().filter(profession::equals).isPresent()
+                &&previous.workstation().filter(post::equals).isPresent())return;
+        var history=workforce.progress(id,profession);
+        workforce.put(new WorkerRecord(id,Optional.of(profession),Math.max(1,history.level()),
+            Optional.of(post),previous==null?Optional.empty():previous.area(),previous==null?List.of():previous.inventory()));
+        if(!br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(worker.position()))
+            worker.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
+    }
+
     public static void release(ServerLevel level,UUID worker){
         br.com.kraftcity.builder.BuilderWork.release(level,worker);
         br.com.kraftcity.military.Military.release(level,worker);
@@ -268,7 +290,9 @@ public final class Employment {
     }
     public static boolean indicator(ServerLevel level,UUID worker,boolean legacy){
         // Preserve every legacy indicator for villagers never participating in the new system.
-        return WorkforceData.get(level).worker(worker).filter(w->w.profession().isPresent()).isPresent()?valid(level,worker):legacy;
+        return (EmploymentData.get(level).assigned(worker)!=null
+            ||WorkforceData.get(level).worker(worker).filter(w->w.profession().isPresent()).isPresent())
+            ?valid(level,worker):legacy;
     }
     public static long epoch(EmploymentData.Station station){
         return station.industry.getLong("employment_epoch");
@@ -357,6 +381,7 @@ public final class Employment {
             s.industry.putUUID("lumberjack_area_owner",worker);
             s.industry.remove("lumberjack_tree");
             s.industry.remove("lumberjack_next_tree");
+            s.industry.remove("lumberjack_finishing");
         }
         if(profession==Profession.BEEKEEPER&&(!s.industry.hasUUID("apiary_worker")
                 ||!worker.equals(s.industry.getUUID("apiary_worker")))){

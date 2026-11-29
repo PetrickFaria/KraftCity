@@ -46,6 +46,7 @@ public final class LumberjackWork {
     static final Logger LOGGER = LogUtils.getLogger();
     private static final Map<Villager, String> LAST_STATE = new WeakHashMap<>();
     private static final String JOB = "lumberjack_tree";
+    private static final String FINISHING = "lumberjack_finishing";
     public static final String CHOPPING_AXE = "KCLumberjackChopping";
     private static final int SEARCH_INTERVAL = 60;
     private static final double WORK_REACH = 3;
@@ -66,7 +67,6 @@ public final class LumberjackWork {
         long plantCheckAfter;
         final Map<PlantingAttempt,Long> plantingRetry = new HashMap<>();
         int crackStage = -1;
-        long depositAfter;
         boolean depositRoute;
 
         void suspendCut(Villager worker) {
@@ -199,7 +199,7 @@ public final class LumberjackWork {
         boolean activeCut = !job.isEmpty() && (!job.contains("started") || job.getBoolean("started")) && cutTicks(axe) > 0;
         if (activeCut) {
             // A full inventory can block the next cut. Finish that delivery before resuming.
-            if (session.depositRoute || level.getGameTime() < session.stockAfter) {
+            if (session.depositRoute || session.stockAfter > 0) {
                 session.depositRoute = FarmerLogistics.deliverCollected(level, station, worker);
                 if (session.depositRoute || level.getGameTime() < session.stockAfter) {
                     IndustrialWork.displayTool(worker, ItemStack.EMPTY);
@@ -208,15 +208,19 @@ public final class LumberjackWork {
             }
             if (chop(level, station, worker, session, area, job, axe)) return true;
         }
+        if(session.depositRoute){
+            session.depositRoute=FarmerLogistics.deliverCollected(level,station,worker);
+            if(session.depositRoute)return true;
+            FarmerLogistics.rescan(worker);
+        }
         if(FarmerLogistics.collect(level,station,worker)){
             session.suspendCut(worker);
             session.path=null;
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
             return true;
         }
-        if(session.depositRoute||level.getGameTime()>=session.depositAfter){
+        if(FarmerLogistics.lumberjackPickupBlocked(worker)){
             session.depositRoute=FarmerLogistics.deliverCollected(level,station,worker);
-            session.depositAfter=level.getGameTime()+40;
             if(session.depositRoute){
                 session.suspendCut(worker);
                 session.path=null;
@@ -226,32 +230,35 @@ public final class LumberjackWork {
         }
         if (!job.isEmpty() && cutTicks(axe) > 0) return !activeCut && chop(level, station, worker, session, area, job, axe);
         session.resetCut(worker);
-        if (level.getGameTime() >= session.scanAfter) {
-            if (TRACE) LOGGER.info("Lumberjack worker={} on duty, axe={}, cut ticks={}, bounds={}",
-                    worker.getUUID(), axe, cutTicks(axe), area);
-            session.scanAfter = level.getGameTime() + SEARCH_INTERVAL;
-            if (cutTicks(axe) > 0 && job.isEmpty()
-                    && level.getGameTime() >= station.industry.getLong("lumberjack_next_tree")) {
-                var tree = selectTree(level, station, worker, session, area);
-                if (tree != null) {
-                    job = write(level,tree,worker);
-                    job.putBoolean("started", false);
-                    station.industry.put(JOB, job);
-                    station.setChanged();
-                    session.planting = null;
-                    return chop(level, station, worker, session, area, job, axe);
-                }
+        long now=level.getGameTime();
+        var finishing=station.industry.getCompound(FINISHING);
+        if(!finishing.isEmpty()){
+            long collectAfter=finishing.getLong("collect_after");
+            if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,area))return true;
+            if(session.planting==null&&finishing.hasUUID("plot")){
+                selectPlanting(level,station,worker,session,area,finishing.getUUID("plot"));
             }
-            if (session.planting == null && job.isEmpty()
-                    && level.getGameTime() >= station.industry.getLong("lumberjack_next_tree")) {
-                var planting = findPlanting(level, station, worker, session, area);
-                if (planting != null) {
-                    session.planting = planting.plot();
-                    session.seed = planting.slot();
+            if(session.planting!=null&&plant(level,station,worker,session,area))return true;
+            station.industry.remove(FINISHING);
+            station.setChanged();
+            session.scanAfter=now;
+        }
+        if(session.planting!=null&&plant(level,station,worker,session,area))return true;
+        if(now>=session.scanAfter){
+            session.scanAfter=now+SEARCH_INTERVAL;
+            selectPlanting(level,station,worker,session,area,null);
+            if(session.planting!=null&&plant(level,station,worker,session,area))return true;
+            if(cutTicks(axe)>0&&now>=station.industry.getLong("lumberjack_next_tree")){
+                var tree=selectTree(level,station,worker,session,area);
+                if(tree!=null){
+                    job=write(level,tree,worker);
+                    job.putBoolean("started",false);
+                    station.industry.put(JOB,job);
+                    station.setChanged();
+                    return chop(level,station,worker,session,area,job,axe);
                 }
             }
         }
-        if (session.planting != null && job.isEmpty() && plant(level, station, worker, session, area)) return true;
         stop(worker, session);
         IndustrialWork.displayTool(worker, ItemStack.EMPTY);
         return false;
@@ -391,6 +398,7 @@ public final class LumberjackWork {
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
             return true;
         }
+        session.stockAfter=0;
         var displayed=axe.copy();
         displayed.getOrCreateTag().putBoolean(CHOPPING_AXE,true);
         IndustrialWork.displayTool(worker,displayed);
@@ -461,6 +469,12 @@ public final class LumberjackWork {
     private static void finishTree(ServerLevel level,EmploymentData.Station station,Villager worker,Session session,CompoundTag job){
         LumberjackCanopy.finish(level,station,worker,job.getLongArray("canopy"));
         LumberjackPlantings.get(level).completed(job);
+        var finishing=new CompoundTag();
+        // Fresh drops need time to land and become collectible after the last cut.
+        finishing.putLong("collect_after",level.getGameTime()+40);
+        if(job.hasUUID("planting"))finishing.putUUID("plot",job.getUUID("planting"));
+        station.industry.put(FINISHING,finishing);
+        session.stockAfter=0;
         station.industry.putLong("lumberjack_next_tree",level.getGameTime()+100);
         clear(station,worker,session);
     }
@@ -571,7 +585,7 @@ public final class LumberjackWork {
             var path = worker.getNavigation().createPath(cell,0);
             if (path == null || !path.canReach() || !insidePath(path,area,worker)) continue;
             IndustrialIdle.interrupt(worker);
-            if (worker.getNavigation().moveTo(path,Employment.WALK_SPEED)) {
+            if (worker.getNavigation().moveTo(path,Employment.WORK_SPEED)) {
                 session.path = path;
                 return true;
             }
@@ -603,18 +617,18 @@ public final class LumberjackWork {
         session.path = null;
     }
 
-    private record Planting(LumberjackPlantings.Plot plot,int slot) {}
     private record PlantingAttempt(BlockPos pos, net.minecraft.world.item.Item item) {}
 
     static boolean hasPlantingStock(EmploymentData.Station station) {
         return IndustrialWork.find(station,LumberjackWork::sapling,0,EmploymentData.INPUT_A+1)>=0;
     }
 
-    private static Planting findPlanting(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
-        if(!hasPlantingStock(station))return null;
+    private static void selectPlanting(ServerLevel level, EmploymentData.Station station, Villager worker,
+                                       Session session, AABB area, java.util.UUID required) {
+        if(!hasPlantingStock(station))return;
         session.plantingRetry.values().removeIf(until->until<=level.getGameTime());
         var candidates=LumberjackPlantings.get(level).ready().stream()
-            .filter(plot->area.contains(Vec3.atCenterOf(plot.roots().get(0))))
+            .filter(plot->(required==null||required.equals(plot.id()))&&area.contains(Vec3.atCenterOf(plot.roots().get(0))))
             .sorted(Comparator.comparingDouble(plot->worker.distanceToSqr(Vec3.atCenterOf(plot.roots().get(0)))))
             .toList();
         for(var plot:candidates){
@@ -624,11 +638,14 @@ public final class LumberjackWork {
                 if(slot==EmploymentData.TOOL||!plantable(level,area,plot,seed)
                     ||session.plantingRetry.containsKey(new PlantingAttempt(pos,seed.getItem())))continue;
                 if(canPlantFromHere(level,worker,area,pos,plot.roots())||
-                        route(level,worker,session,area,pos,pos,false,plot.roots()))return new Planting(plot,slot);
+                        route(level,worker,session,area,pos,pos,false,plot.roots())){
+                    session.planting=plot;
+                    session.seed=slot;
+                    return;
+                }
                 session.plantingRetry.put(new PlantingAttempt(pos,seed.getItem()),level.getGameTime()+200);
             }
         }
-        return null;
     }
 
     private static boolean plantable(ServerLevel level,AABB area,LumberjackPlantings.Plot plot,ItemStack seed){

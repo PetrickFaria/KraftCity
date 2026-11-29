@@ -2,7 +2,11 @@ package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
-import java.util.List;
+import br.com.kraftcity.employment.Employment;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
@@ -22,6 +26,8 @@ public final class IndustrialIdle {
     static final int REST_TICKS=60;
     private static final Map<Villager,Walk> WALKS=new WeakHashMap<>();
 
+    private static final Map<Villager,Deque<BlockPos>> RECENT=new WeakHashMap<>();
+
     private IndustrialIdle(){}
 
     public static void interrupt(Villager worker){
@@ -35,7 +41,7 @@ public final class IndustrialIdle {
         if(walk==null||walk.deadline()==0||worker.level.getGameTime()<walk.deadline())return;
         boolean walking=walk.path()!=null&&worker.getNavigation().getPath()==walk.path();
         interrupt(worker);
-        if(!IndustrialWork.ownsNavigation(worker)||!walking&&!worker.getNavigation().isDone())return;
+        if(!(IndustrialWork.ownsNavigation(worker)||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(worker))||!walking&&!worker.getNavigation().isDone())return;
         if(walking)worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
         pause(worker,worker.level.getGameTime(),true);
     }
@@ -52,7 +58,7 @@ public final class IndustrialIdle {
             FarmerLogistics.stayInField(level,station,worker,area);
             return;
         }
-        boolean industrial=IndustrialWork.industrial(station);
+        boolean industrial=IndustrialWork.industrial(station)||station.profession==Profession.BAKER;
         long deadline=0;
         if(walk!=null&&walk.deadline()>0){
             if(now>=walk.deadline()){
@@ -78,17 +84,22 @@ public final class IndustrialIdle {
             return;
         }
         if(industrial&&deadline==0)deadline=now+WALK_TICKS;
-        // An active apiary may be nested entirely inside another professional area.
-        var foreign=station.profession==Profession.BEEKEEPER?List.<AABB>of():EmploymentData.get(level).stations().stream()
-            .filter(other->other!=station&&other.active&&other.worker!=null&&station.dimension.equals(other.dimension))
-            .map(other->IndustrialWork.area(level,other)).toList();
+        var recent=RECENT.computeIfAbsent(worker,key->new ArrayDeque<>());
         var start=worker.blockPosition();
-        for(int i=0;i<14;i++){
-            var destination=start.offset(worker.getRandom().nextInt(9)-4,
-                worker.getRandom().nextInt(3)-1,worker.getRandom().nextInt(9)-4);
-            if(destination.distSqr(start)<4||!valid(level,destination,area,foreign))continue;
+        var candidates=new ArrayList<BlockPos>(18);
+        for(int i=0;i<18;i++){
+            int radius=i<9?5:i<15?9:3;
+            var destination=start.offset(worker.getRandom().nextInt(2*radius+1)-radius,
+                worker.getRandom().nextInt(3)-1,worker.getRandom().nextInt(2*radius+1)-radius);
+            if(destination.distSqr(start)>=4&&valid(level,destination,area))candidates.add(destination);
+        }
+        candidates.sort(Comparator.comparingDouble(pos->recent.stream()
+            .mapToDouble(pos::distSqr).min().orElse(0)*-1));
+        for(var destination:candidates){
             var path=navigation.createPath(destination,0);
-            if(path!=null&&path.canReach()&&validPath(level,path,area,foreign)&&navigation.moveTo(path,.55)){
+            if(path!=null&&path.canReach()&&validPath(level,path,area)&&navigation.moveTo(path,Employment.WALK_SPEED)){
+                recent.addLast(destination);
+                if(recent.size()>6)recent.removeFirst();
                 WALKS.put(worker,new Walk(path,0,deadline));
                 return;
             }
@@ -104,17 +115,17 @@ public final class IndustrialIdle {
                 worker.getEyeY(),worker.getZ()+worker.getRandom().nextInt(7)-3);
     }
 
-    private static boolean validPath(ServerLevel level,Path path,AABB area,List<AABB> foreign){
+    private static boolean validPath(ServerLevel level,Path path,AABB area){
         for(int i=0;i<path.getNodeCount();i++){
             var node=path.getNode(i);
-            if(!valid(level,new BlockPos(node.x,node.y,node.z),area,foreign))return false;
+            if(!valid(level,new BlockPos(node.x,node.y,node.z),area))return false;
         }
         return true;
     }
 
-    private static boolean valid(ServerLevel level,BlockPos pos,AABB area,List<AABB> foreign){
+    private static boolean valid(ServerLevel level,BlockPos pos,AABB area){
         var center=Vec3.atBottomCenterOf(pos);
-        if(!area.contains(center)||!level.hasChunkAt(pos)||foreign.stream().anyMatch(bounds->bounds.contains(center)))return false;
+        if(!area.contains(center)||!level.hasChunkAt(pos))return false;
         var feet=level.getBlockState(pos);
         var floor=level.getBlockState(pos.below());
         return !(feet.getBlock() instanceof BushBlock)&&!(floor.getBlock() instanceof FarmBlock)

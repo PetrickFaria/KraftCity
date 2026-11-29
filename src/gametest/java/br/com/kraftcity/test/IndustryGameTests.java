@@ -2896,9 +2896,10 @@ public final class IndustryGameTests {
     }
 
     private static void assertLumberjackFellsVanillaTree(GameTestHelper h, boolean boneMeal) {
-        var f = fixture(h, Profession.LUMBERJACK);
-        // The full suite reuses space for multiple batches. Keep this approach and canopy clear.
-        for (var cell : BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(4,12,4))) {
+        var f = fixture(h, Profession.LUMBERJACK, 24, post -> {});
+        // The full suite reuses ground-level fixtures. Supply an isolated footing
+        // through the worker's bounds, including the canopy's possible landing cells.
+        for (var cell : BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,12,7))) {
             if (cell.getY() == f.p.getY() - 1) {
                 f.l.setBlockAndUpdate(cell, Blocks.DIRT.defaultBlockState());
             } else if (!cell.equals(f.p) && !f.l.isEmptyBlock(cell)) {
@@ -3162,6 +3163,55 @@ public final class IndustryGameTests {
             }).thenWaitUntil(()->check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)
                 &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Waiting for exact replant near an obstacle and boundary"))
             .thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1550,batch="lumberjack_three_complete_cycles")
+    public static void lumberjack_picks_up_replants_and_then_starts_the_next_tree(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var roots=List.of(f.p.east(4),f.p.east(4).south(6),f.p.east(4).north(6));
+        var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
+        for(var root:roots)lumberClearance(f,root);
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
+            f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
+        for(var root:roots){
+            recordSaplingPlacement(f,root,sapling);
+            var random=net.minecraft.util.RandomSource.create(9);
+            sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+            sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+            check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"tree fixture did not grow");
+        }
+        var chest=f.p.west(3).above();
+        f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(chest);
+        var identity=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.putLong("discard_binding_pos",chest.asLong());
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING,3));
+        f.v.setPos(Vec3.atBottomCenterOf(roots.get(0).west(2)));
+        f.v.setNoAi(false);
+        h.onEachTick(()->{
+            if(f.s.industry.getLong("lumberjack_plant_count")<3)
+                check(barrel.isEmpty(),"partial inventory was unloaded during the shift");
+            if(!f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING))
+                check(roots.subList(1,3).stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_LOG)),
+                    "a second trunk was started before first replant");
+        });
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING),"waiting for the first exact replant");
+            check(count(f,Items.BIRCH_LOG)>0,"first plot was replanted before collecting timber");
+        }).thenWaitUntil(()->check(roots.stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)),
+            "waiting for all three exact replants"))
+          .thenExecute(()->{
+              for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
+              loose(f,f.p.south(2).above(),Items.STICK);
+          }).thenWaitUntil(()->{
+              check(barrel.countItem(Items.BIRCH_LOG)>0,"waiting for delivery caused by a blocked pickup");
+              check(count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");
+              check(f.s.getItem(EmploymentData.TOOL).is(Items.NETHERITE_AXE),"delivery moved the worker's axe");
+          }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=620,batch="lumberjack_protection")
@@ -3456,6 +3506,9 @@ public final class IndustryGameTests {
             barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
             f.s.industry.putLong("discard_binding_pos",endpoint.asLong());
             f.s.industry.putUUID("discard_binding_id",identity);
+        }).thenIdle(65).thenExecute(()->{
+            check(barrel.isEmpty()&&count(f,Items.OAK_LOG)==8,"partial stock was delivered before the end of the shift");
+            f.l.setDayTime(12000);
         }).thenWaitUntil(()->{
             check(barrel.getItem(0).is(Items.OAK_LOG)&&barrel.getItem(0).getCount()==8,"waiting for the bound barrel delivery");
             check(f.v.distanceToSqr(Vec3.atCenterOf(endpoint))<=2.73,"remote barrel delivery");
@@ -3666,6 +3719,35 @@ public final class IndustryGameTests {
             f.l.setWeatherParameters(10000,0,false,false);
             f.l.setRainLevel(0);
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="collector_reconcile_employment")
+    public static void collector_recovers_missing_professional_record_from_bound_block(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR,36,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var id=f.v.getUUID();
+        var workforce=WorkforceData.get(f.l);
+        workforce.setProgress(id,Profession.COLLECTOR.id(),3,47);
+        workforce.remove(id);
+        f.s.setItem(0,new ItemStack(Items.FEATHER,4));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.west(3).above()));
+        var drop=loose(f,f.p.east(3).above(),Items.LEATHER);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(workforce.worker(id).flatMap(record->record.workstation())
+                .filter(post->post.position().equals(f.p)&&post.type().equals(Profession.COLLECTOR.id())).isPresent(),
+                "waiting for reconciliation from the loaded station");
+            check(workforce.progress(id,Profession.COLLECTOR.id()).level()==3
+                &&workforce.progress(id,Profession.COLLECTOR.id()).xp()>=47,"repair lost progression");
+            check(f.s.countItem(Items.FEATHER)==4,"repair lost storage");
+        }).thenWaitUntil(()->check(!drop.isAlive()&&count(f,Items.LEATHER)==1,"waiting for physical pickup"))
+          .thenExecute(()->{
+              Employment.release(f.l,id);
+              Employment.reconcile(f.l,f.s);
+              check(EmploymentData.get(f.l).assigned(id)==null
+                  &&workforce.worker(id).flatMap(record->record.workstation()).isEmpty(),"dismissal was undone");
+              f.v.setNoAi(true);
+          }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=520,batch="collector_return_at_dawn")

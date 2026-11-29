@@ -93,13 +93,16 @@ public final class WorkerTextures {
         var key=new ArmSource(skin,robe);
         var previous=ARMS.get(key);
         if(previous!=null&&previous.source==source)return previous.generated;
-        var garment=mc.getResourceManager().getResource(robe).isPresent()?robe:DEFAULT_ROBE;
-        try(var robeFile=mc.getResourceManager().open(garment);var fabric=NativeImage.read(robeFile)){
+        try{
             NativeImage sleeve;
             if(source instanceof DynamicTexture dynamic && dynamic.getPixels()!=null){
                 sleeve=customSleeves(dynamic.getPixels());
-            }else try(var input=mc.getResourceManager().open(skin);var original=NativeImage.read(input)){
-                sleeve=sleeves(original,fabric);
+            }else {
+                var garment=mc.getResourceManager().getResource(robe).isPresent()?robe:DEFAULT_ROBE;
+                try(var input=mc.getResourceManager().open(skin);var original=NativeImage.read(input);
+                    var robeFile=mc.getResourceManager().open(garment);var fabric=NativeImage.read(robeFile)){
+                    sleeve=sleeves(original,fabric);
+                }
             }
             if(previous!=null)textures.release(previous.generated);
             if(ARMS.size()>=128&&previous==null){
@@ -109,7 +112,9 @@ public final class WorkerTextures {
                 textures.release(oldest.generated);
             }
             var resource=new ResourceLocation(KraftCity.MOD_ID,"worker_arms/"+serial++);
-            textures.register(resource,new DynamicTexture(sleeve));
+            var generated=new DynamicTexture(sleeve);
+            generated.setFilter(false,false);
+            textures.register(resource,generated);
             ARMS.put(key,new ArmTexture(source,resource));
             return resource;
         }catch(IOException failure){
@@ -118,13 +123,17 @@ public final class WorkerTextures {
     }
 
     private static NativeImage customSleeves(NativeImage source){
-        var result=new NativeImage(64,64,true);
+        int scale=source.getWidth()/64;
+        var result=new NativeImage(source.getWidth(),source.getHeight(),true);
         // Vanilla's crossed-arm sleeves are 4×8×4 cuboids at UV (44,22).
-        // Preserve each face and stretch only the vertical sides to the straight-arm height.
-        for(int y=22;y<38;y++){
-            int sourceY=y<26?y:26+(y-26)*8/12;
-            for(int x=44;x<60;x++){
-                result.setPixelRGBA(x,y,source.getPixelRGBA(x*source.getWidth()/64,sourceY*source.getHeight()/64));
+        // Extend the upper sleeve to fit the straight pose; preserve the cap and the
+        // lower four rows at their original scale so cuffs and glove trim keep their shape.
+        for(int y=22*scale;y<38*scale;y++){
+            int sourceY=y;
+            if(y>=34*scale)sourceY=y-4*scale;
+            else if(y>=26*scale)sourceY=26*scale+(y-26*scale)/2;
+            for(int x=44*scale;x<60*scale;x++){
+                result.setPixelRGBA(x,y,source.getPixelRGBA(x,sourceY));
             }
         }
         return result;

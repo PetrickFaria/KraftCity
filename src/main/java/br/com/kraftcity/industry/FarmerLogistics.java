@@ -129,8 +129,9 @@ public final class FarmerLogistics {
         if(path==null&&avoid!=null&&retries<=2)path=workPath(l,v,pos,accuracy,null,permitted);
         var station=EmploymentData.get(l).assigned(v.getUUID());
         // Crop recovery and end-of-shift delivery have bounded movement sequences.
-        boolean timedRoute=!IndustrialWork.day(l)||station!=null&&station.profession==Profession.FARMER;
-        double speed=timedRoute?.8:Employment.WALK_SPEED;
+        boolean workRoute=!IndustrialWork.day(l)||station!=null
+            &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
+        double speed=workRoute?Employment.WORK_SPEED:Employment.WALK_SPEED;
         if(path!=null&&path.canReach()&&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
             ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
             return 0;
@@ -301,6 +302,7 @@ public final class FarmerLogistics {
     }
 
     public static void release(Villager worker){
+        STOCK_BLOCKED.remove(worker);
         if(ROUTES.containsKey(worker))stopRoute(worker);
         PICKUPS.remove(worker);
         NEXT_DISCARD.remove(worker);
@@ -322,6 +324,18 @@ public final class FarmerLogistics {
     public static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v){
         return collect(l,s,v,false);
     }
+    static boolean lumberjackPickupBlocked(Villager worker){
+        return STOCK_BLOCKED.contains(worker);
+    }
+
+    private static final Set<Villager> STOCK_BLOCKED=Collections.newSetFromMap(new WeakHashMap<>());
+
+    static boolean hasOwnForestDrops(ServerLevel level,EmploymentData.Station station,AABB area){
+        return !level.getEntitiesOfClass(ItemEntity.class,area,
+            item->item.isAlive()&&item.getOwner()==null&&station.id.equals(harvestStation(item))
+                &&hasRoom(station,item.getItem())).isEmpty();
+    }
+
     private static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v,boolean closing){
         var state=PICKUPS.get(v);
         long now=l.getGameTime();
@@ -342,7 +356,12 @@ public final class FarmerLogistics {
             if(item!=null)stopRoute(v);
             if(state!=null&&state.nextScan>now)return closing;
             var candidates=l.getEntitiesOfClass(ItemEntity.class,search,
-                e->!rejected.containsKey(e.getUUID())&&eligible(l,s,area,search,farms,reservations,e,false));
+                e->!rejected.containsKey(e.getUUID())&&eligible(l,s,area,search,farms,reservations,e,false,false));
+            if(s.profession==Profession.LUMBERJACK){
+                if(!closing&&candidates.stream().anyMatch(e->!hasRoom(s,e.getItem())))STOCK_BLOCKED.add(v);
+                else STOCK_BLOCKED.remove(v);
+            }
+            candidates.removeIf(e->!hasRoom(s,e.getItem()));
             var order=Comparator.<ItemEntity>comparingInt(e->area.expandTowards(0,-1,0).contains(e.position())?0:1);
             if(s.profession==Profession.LUMBERJACK){
                 // Collect this tree's timber near the current footing before descending for its outer drops.
@@ -477,6 +496,12 @@ public final class FarmerLogistics {
 
     private static boolean eligible(ServerLevel l,EmploymentData.Station s,net.minecraft.world.phys.AABB area,
                                     net.minecraft.world.phys.AABB search,List<NeighborFarm> farms,List<ProfessionalLoot.Reservation> reservations,ItemEntity e,boolean allowDelay){
+        return eligible(l,s,area,search,farms,reservations,e,allowDelay,true);
+    }
+
+    private static boolean eligible(ServerLevel l,EmploymentData.Station s,net.minecraft.world.phys.AABB area,
+                                    net.minecraft.world.phys.AABB search,List<NeighborFarm> farms,List<ProfessionalLoot.Reservation> reservations,
+                                    ItemEntity e,boolean allowDelay,boolean requireRoom){
         if(e==null||e.getOwner()!=null||!e.isAlive()||!allowDelay&&e.hasPickUpDelay()||!search.contains(e.position())||!l.hasChunkAt(e.blockPosition()))return false;
         if(!ProfessionalLoot.eligible(l,s,e,reservations))return false;
         var point=e.position();
@@ -497,8 +522,11 @@ public final class FarmerLogistics {
                     ||otherDistance==distance&&other.station.id.compareTo(s.id)<0))return false;
             }
         }
-        var stack=e.getItem();
-        for(int i=0;i<27;i++){
+        return !requireRoom||hasRoom(s,e.getItem());
+    }
+
+    private static boolean hasRoom(EmploymentData.Station s,ItemStack stack){
+        for(int i=0;i<EmploymentData.COMMON;i++){
             var stored=s.getItem(i);
             if(stored.isEmpty()||ItemStack.isSameItemSameTags(stored,stack)&&stored.getCount()<stored.getMaxStackSize())return true;
         }

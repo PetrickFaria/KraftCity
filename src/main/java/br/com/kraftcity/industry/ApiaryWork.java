@@ -282,7 +282,7 @@ public final class ApiaryWork {
                 inside=false;
                 break;
             }
-            if(inside&&worker.getNavigation().moveTo(path,Employment.WALK_SPEED))return true;
+            if(inside&&worker.getNavigation().moveTo(path,Employment.WORK_SPEED))return true;
         }
         return false;
     }
@@ -398,7 +398,7 @@ public final class ApiaryWork {
         for(int i=0;i<path.getNodeCount();i++){
             if(!bounds.contains(Vec3.atBottomCenterOf(path.getNode(i).asBlockPos())))return false;
         }
-        return worker.getNavigation().moveTo(path,Employment.WALK_SPEED);
+        return worker.getNavigation().moveTo(path,Employment.WORK_SPEED);
     }
 
     static boolean visible(ServerLevel level,Villager worker,Vec3 target,BlockPos block){
