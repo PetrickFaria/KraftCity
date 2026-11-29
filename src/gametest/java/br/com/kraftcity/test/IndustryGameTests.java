@@ -1963,7 +1963,8 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
-        var workplace=f.p.east(3);
+        // A 15-block bakery centered here overlaps the east side of the field.
+        var workplace=f.p.east(6);
         f.l.setBlock(workplace,WorkModule.COMMERCIAL.get().defaultBlockState(),3);
         var baker=((WorkBlockEntity)f.l.getBlockEntity(workplace)).station();
         var guest=EntityType.VILLAGER.create(f.l);
@@ -1972,7 +1973,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(guest);
         check(ResidenceData.get(f.l).link(f.l,home,guest).equals("ok"),"link guest to existing home");
         var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"WorkplaceVisitTest"));
-        player.setPos(guest.getX(),guest.getY(),guest.getZ());
+        player.setPos(Vec3.atBottomCenterOf(workplace.south()));
         baker.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.COMMERCIAL)));
         check(Employment.hire(player,baker,guest.getUUID(),Profession.BAKER).equals("ok"),"hire visiting baker");
         // A removed recipe pauses production and supply runs, so the test

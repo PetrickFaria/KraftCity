@@ -89,6 +89,7 @@ public final class BakerWork {
                 || !station.id.equals(post.identity())
                 || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
                 || !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) return false;
+        WorkplaceVisits.allowSupplyVisit(worker);
         if (!worker.blockPosition().equals(feet) || Math.abs(worker.getY() - feet.getY()) > .125) {
             withLongPathSearch(worker, () -> approachTarget(level,worker,feet,
                     () -> FarmerLogistics.approachWalkableCell(level,worker,feet)));
