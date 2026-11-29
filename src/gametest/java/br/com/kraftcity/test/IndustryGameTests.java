@@ -3201,11 +3201,12 @@ public final class IndustryGameTests {
             .thenSucceed();
     }
 
-    // The residential scheduler can legitimately pause a long forestry shift.
-    // The dedicated test still checks the exact 100-tick cutoff between trees.
     @GameTest(template="empty",timeoutTicks=2600,batch="lumberjack_three_complete_cycles")
     public static void lumberjack_picks_up_replants_and_then_starts_the_next_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,64,post->{});
+        // Other batches leave an emerald chest within courier range. Keep this worker
+        // on the forestry shift so unrelated residential trips cannot consume its test budget.
+        f.v.getPersistentData().putLong("residenciasaldeoes_courier_retry_after",f.l.getGameTime()+2600);
         var roots=List.of(f.p.east(4),f.p.east(4).south(5),f.p.east(4).north(5));
         var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
         for(var root:roots)lumberClearance(f,root);
@@ -3244,8 +3245,9 @@ public final class IndustryGameTests {
                 +" seeds="+f.s.getItem(EmploymentData.INPUT_A)+" finishing="+f.s.industry.getCompound("lumberjack_finishing")))
           .thenExecute(()->{
               for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
-              // Put the blocked pickup in the worker's search range regardless of which plot ended last.
-              loose(f,f.v.blockPosition(),Items.STICK);
+              // Recreate a drop from this station at the location of the last replant.
+              var drop=loose(f,f.v.blockPosition(),Items.STICK);
+              drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,f.s.id);
           }).thenWaitUntil(()->{
               check(barrel.countItem(Items.BIRCH_LOG)>0,"waiting for delivery caused by a blocked pickup");
               check(count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");
