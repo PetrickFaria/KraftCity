@@ -119,19 +119,33 @@ public final class BakerWork {
 
         // Some modded containers report a passable path type while exposing a solid collision box.
         // Walk to one side and beyond that collision before requesting the long path again.
-        var from = worker.blockPosition();
+        // Farmland and dirt paths are one sixteenth lower than their logical walking cells.
+        var from = new BlockPos(worker.position().add(0,.125,0));
         var forward = Direction.getNearest(destination.getX()-from.getX(),0,destination.getZ()-from.getZ());
         if (forward.getAxis().isVertical()) return -1;
+        // A short route can cross an open gate without including an unrelated collision farther away.
+        for (int distance=4; distance>=1; distance--) {
+            var ahead = from.relative(forward,distance);
+            if (ahead.equals(destination) || ahead.distSqr(destination)>=from.distSqr(destination)
+                    || !walkableWaypoint(level,ahead) || FarmerLogistics.approachWalkableCell(level,worker,ahead)!=0) continue;
+            DETOURS.put(worker,new Detour(destination,null,ahead));
+            return 0;
+        }
         for (var direction : java.util.List.of(forward.getClockWise(),forward.getCounterClockWise())) {
             var side = from.relative(direction,2);
             var ahead = side.relative(forward,4);
-            if (!level.hasChunkAt(ahead) || !level.getBlockState(ahead.below()).isFaceSturdy(level,ahead.below(),Direction.UP)
-                    || !level.getBlockState(ahead).getCollisionShape(level,ahead).isEmpty()
-                    || FarmerLogistics.approachWalkableCell(level,worker,side) != 0) continue;
+            if (!walkableWaypoint(level,ahead) || FarmerLogistics.approachWalkableCell(level,worker,side)!=0) continue;
             DETOURS.put(worker,new Detour(destination,side,ahead));
             return 0;
         }
         return -1;
+    }
+
+    private static boolean walkableWaypoint(ServerLevel level,BlockPos feet) {
+        var support=feet.below();
+        return level.hasChunkAt(feet) && level.getFluidState(feet).isEmpty()
+                && level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
+                && !level.getBlockState(support).getCollisionShape(level,support).isEmpty();
     }
 
     static boolean deposit(ServerLevel level, EmploymentData.Station station, Villager worker) {
