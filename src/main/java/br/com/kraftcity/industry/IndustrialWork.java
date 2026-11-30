@@ -218,7 +218,7 @@ public final class IndustrialWork {
     public static void replenish(EmploymentData.Station s){
         switch(s.profession){
             case FARMER->{restoreFarmerInput(s);move(s,27,x->x.getItem() instanceof HoeItem);move(s,28,x->x.is(Items.BONE_MEAL));move(s,30,x->x.is(Items.WATER_BUCKET));}
-            case BUTCHER->{move(s,27,x->x.getItem() instanceof AxeItem);for(int i=28;i<=30;i++)move(s,i,IndustrialWork::food);}
+            case BUTCHER->{move(s,27,x->x.getItem() instanceof AxeItem);for(int i=28;i<=30;i++)move(s,i,IndustrialWork::butcherFood);}
             case SHEPHERD->{move(s,27,x->x.getItem() instanceof ShearsItem);move(s,28,x->x.is(Items.WHEAT));}
             case LUMBERJACK->{move(s,27,x->LumberjackWork.cutTicks(x)>0);move(s,28,LumberjackWork::sapling);}
             case FISHERMAN->move(s,27,x->x.getItem() instanceof FishingRodItem);
@@ -235,6 +235,9 @@ public final class IndustrialWork {
     }
     public static int find(EmploymentData.Station s,Predicate<ItemStack> p,int min,int max){for(int i=min;i<max;i++)if(!s.getItem(i).isEmpty()&&p.test(s.getItem(i)))return i;return -1;}
     public static boolean food(ItemStack s){return s.is(Items.WHEAT)||s.is(Items.CARROT)||s.is(Items.POTATO)||s.is(Items.BEETROOT)||s.is(Items.WHEAT_SEEDS)||s.is(Items.BEETROOT_SEEDS)||s.is(Items.MELON_SEEDS)||s.is(Items.PUMPKIN_SEEDS);}
+    static boolean butcherFood(ItemStack stack){
+        return food(stack)||stack.is(Items.DANDELION)||stack.is(Items.GOLDEN_CARROT);
+    }
     /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
         int capacity=s.sector==Profession.Sector.COMMERCIAL?br.com.kraftcity.commerce.BakerWork.STORAGE:27;

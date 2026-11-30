@@ -254,6 +254,9 @@ public final class IndustryGameTests {
             check(first.isAlive()&&second.isAlive()&&f.s.getItem(28).isEmpty()&&f.s.getItem(29).isEmpty(),"breeding resource debit");
         }).thenIdle(110).thenExecute(()->{
             check(first.isAlive()&&second.isAlive()&&child[0].isAlive()&&child[0].isBaby(),"aborted growth");
+            var snapshot=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            var pending=snapshot.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
+            check(pending.size()==1&&pending.getCompound(0).getUUID("child").equals(child[0].getUUID()),"saved cycle lost its calf");
             // Shorten only the remaining vanilla aging interval in this fixture.
             child[0].setAge(-1);
         }).thenWaitUntil(()->{

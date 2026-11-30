@@ -597,8 +597,8 @@ public final class FarmerLogistics {
         if(!fieldWorker(s)){
             boolean reserved=switch(s.profession){
                 case LUMBERJACK->LumberjackWork.sapling(stack)||LumberjackWork.cutTicks(stack)>0;
-                case BUTCHER->stack.getItem() instanceof net.minecraft.world.item.AxeItem||IndustrialWork.food(stack)
-                    ||stack.is(net.minecraft.world.item.Items.BUCKET)||stack.is(net.minecraft.world.item.Items.DANDELION)
+                case BUTCHER->stack.getItem() instanceof net.minecraft.world.item.AxeItem||IndustrialWork.butcherFood(stack)
+                    ||stack.is(net.minecraft.world.item.Items.BUCKET)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS);
                 case SHEPHERD->stack.is(net.minecraft.world.item.Items.SHEARS)||stack.is(net.minecraft.world.item.Items.WHEAT);
                 case BREEDER->stack.is(net.minecraft.world.item.Items.BONE)
