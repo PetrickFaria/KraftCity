@@ -31,7 +31,7 @@ public final class IndustryVisualCheck {
         pendingCapture=null;
     }
 
-    private static boolean captureReady(String filename){
+    static boolean captureReady(String filename){
         if(filename.equals(completedCapture))return true;
         pendingCapture=filename;
         return false;
