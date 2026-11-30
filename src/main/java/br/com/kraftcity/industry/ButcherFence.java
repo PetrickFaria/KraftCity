@@ -113,36 +113,44 @@ final class ButcherFence {
             IndustrialWork.alert(level, station, "fence_gate", "Falta uma posição segura para o portão no perímetro.");
             return false;
         }
-        var target = gatePos;
-        if (target == null) {
-            openings.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
+        var targets = new ArrayList<BlockPos>();
+        if (gatePos != null) targets.add(gatePos);
+        else {
             for (var opening : openings) {
-                if (canBuild(level, standFor(center, opening, r))
-                        && level.getEntities(null, new AABB(opening).expandTowards(0, .5, 0)).isEmpty()) {
-                    target = opening;
-                    break;
-                }
+                if (canBuild(level, standFor(center, opening, r)) && vacant(level, opening)) targets.add(opening);
             }
+            targets.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
         }
-        if (target == null) return false;
+        if (targets.isEmpty()) return false;
         boolean gate = gatePos != null;
         String productKey = gate ? GATE : FENCES;
         var stack = stock(station, productKey);
         if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
 
-        var workerPos=worker.blockPosition();
-        if (Math.abs(workerPos.getX()-center.getX())>=r || Math.abs(workerPos.getZ()-center.getZ())>=r) {
-            int entry=enter(level, worker, center, r, gates);
-            if (entry == 0) return true;
+        var workerPos = worker.blockPosition();
+        if ((Math.abs(workerPos.getX()-center.getX()) >= r || Math.abs(workerPos.getZ()-center.getZ()) >= r)
+                && enter(level, worker, center, r, gates) == 0) return true;
+        for (var target : targets) {
+            if (!vacant(level, target)) continue;
+            var stand = standFor(center, target, r);
+            int travel = FarmerLogistics.approachWalkableCell(level, worker, stand);
+            if (travel == 0) return true;
+            if (travel > 0 && place(level, station, worker, stack, target, r, gate, productKey)) return true;
         }
-        var stand = standFor(center, target, r);
-        int travel = FarmerLogistics.approachWalkableCell(level, worker, stand);
-        if (travel <= 0) return travel == 0;
+        IndustrialWork.alert(level, station, "fence_access", "Há posições do cercado sem acesso seguro para construção.");
+        return false;
+    }
+
+    private static boolean vacant(ServerLevel level, BlockPos target) {
+        return level.getEntities(null, new AABB(target).expandTowards(0, .5, 0)).isEmpty();
+    }
+
+    private static boolean place(ServerLevel level, EmploymentData.Station station, Villager worker,
+                                 ItemStack stack, BlockPos target, int r, boolean gate, String productKey) {
         var state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
         if (gate) state = state.setValue(FenceGateBlock.FACING, inward(station.pos, target, r));
-        if (!level.getEntities(null, new AABB(target).expandTowards(0, .5, 0)).isEmpty()
-                || !canBuild(level, target) || !state.canSurvive(level, target)
-                || !IndustrialWork.placeAllowed(level, station, worker, target, state)
+        if (!vacant(level, target) || !canBuild(level, target) || !state.canSurvive(level, target)
+                || !IndustrialWork.placeAllowed(level, station, worker, target, state, "build_fence")
                 || !canBuild(level, target)) return false;
         if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
         stack.shrink(1);

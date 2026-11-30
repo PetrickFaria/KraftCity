@@ -302,7 +302,10 @@ public final class IndustrialWork {
         }
     }
     static boolean placeAllowed(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos p,BlockState next){
-        if(!allowed(l,s,v,p,null,"plant"))return false;
+        return placeAllowed(l,s,v,p,next,"plant");
+    }
+    static boolean placeAllowed(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos p,BlockState next,String action){
+        if(!allowed(l,s,v,p,null,action))return false;
         var snapshot=BlockSnapshot.create(l.dimension(),l,p);
         // Event listeners can inspect the proposed state without observing a
         // premature replacement in the world or running its block callbacks.

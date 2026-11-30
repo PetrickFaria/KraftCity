@@ -47,6 +47,10 @@ public final class ButcherWork {
                         && data.getLong("KCHerdEpoch") == Employment.epoch(station));
     }
 
+    private static boolean legacy(EmploymentData.Station station, Animal animal) {
+        return owns(station, animal) && !animal.getPersistentData().hasUUID(WORKER);
+    }
+
     private static void claim(EmploymentData.Station station, Animal animal) {
         var data = animal.getPersistentData();
         data.putUUID(OWNER, station.id);
@@ -155,23 +159,26 @@ public final class ButcherWork {
                 data.remove(OWNER);
                 data.remove(WORKER);
             }
-            if (owns(station, animal) && !data.hasUUID(WORKER)) {
+            if (legacy(station, animal)) {
                 candidates.add(animal);
                 continue;
             }
             var observations = data.getCompound(CANDIDATES);
             String key = station.id.toString();
             var observation = observations.getCompound(key);
-            if (!observation.contains(SINCE)) observation.putLong(SINCE, now);
+            if (!observation.contains(SINCE) || observation.getLong("epoch") != Employment.epoch(station)) {
+                observation.putLong(SINCE, now);
+                observation.putLong("epoch", Employment.epoch(station));
+            }
             observation.putUUID("station",station.id);
             observations.put(key, observation);
             data.put(CANDIDATES, observations);
             if (now - observation.getLong(SINCE) >= STAY) candidates.add(animal);
         }
-        candidates.sort(Comparator.<Animal>comparingInt(a -> owns(station, a) ? 0 : 1)
+        candidates.sort(Comparator.<Animal>comparingInt(a -> legacy(station, a) ? 0 : 1)
                 .thenComparingLong(a -> {
                     var data = a.getPersistentData();
-                    return owns(station, a) ? data.getLong("KCIndustryBorn")
+                    return legacy(station, a) ? data.getLong("KCIndustryBorn")
                             : data.getCompound(CANDIDATES).getCompound(station.id.toString()).getLong(SINCE);
                 }).thenComparingInt(Animal::getId));
         for (var animal : candidates) {
@@ -392,8 +399,10 @@ public final class ButcherWork {
         for (var id : List.copyOf(observations.getAllKeys())) {
             var observation = observations.getCompound(id);
             var station = observation.hasUUID("station") ? EmploymentData.get(level).station(observation.getUUID("station")) : null;
-            if (station == null || station.profession != Profession.BUTCHER || !station.at(level, station.pos)
-                    || !IndustrialWork.area(level, station).contains(animal.position())) observations.remove(id);
+            if (station == null || station.profession != Profession.BUTCHER || station.worker == null
+                    || !station.at(level, station.pos) || !IndustrialWork.area(level, station).contains(animal.position())) {
+                observations.remove(id);
+            }
         }
         if (observations.isEmpty()) data.remove(CANDIDATES);
     }
