@@ -400,10 +400,6 @@ public final class CommerceVisualCheck {
                     return;
                 }
                 if(!bakerPartialStarted){
-                    // The Butcher from the preceding scene can collect from the same Farmer at dawn.
-                    var butcherPost=l.getBlockEntity(post(2).east(8));
-                    if (!(butcherPost instanceof WorkBlockEntity butcher)
-                            || butcher.station().industry.getLong("supplied_day")!=1) return;
                     var sourcePosition=BlockPos.of(s.commerce.getLong("visual_source"));
                     if (!(l.getEntity(s.worker) instanceof Villager baker)
                             || !(l.getBlockEntity(sourcePosition) instanceof BarrelBlockEntity source)) return;
