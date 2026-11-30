@@ -168,7 +168,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         }
         resolved=true;
         p.closeContainer();
-        WorkBlock.open(p,post,p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64?null:worker,false,profession==Profession.BAKER);
+        WorkBlock.open(p,post,p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64?null:worker,false,previous>0&&profession==Profession.BAKER);
         return true;
     }
 
