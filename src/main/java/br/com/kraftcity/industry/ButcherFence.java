@@ -121,7 +121,8 @@ final class ButcherFence {
         if (gatePos != null) targets.add(gatePos);
         else {
             for (var opening : openings) {
-                if (canBuild(level, standFor(center, opening, r)) && vacant(level, opening)) targets.add(opening);
+                if (canBuild(level, standFor(center, opening, r))
+                        && level.getEntities(worker, placementVolume(opening)).isEmpty()) targets.add(opening);
             }
             targets.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
         }
@@ -132,6 +133,10 @@ final class ButcherFence {
         if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
 
         for (var target : targets) {
+            if (worker.getBoundingBox().intersects(placementVolume(target))) {
+                int travel = gateLanding(level, worker, standFor(center, target, r));
+                if (travel == 0) return true;
+            }
             // Either side of the enclosure is a valid work position if the villager can reach the opening.
             var targetCenter=Vec3.atCenterOf(target);
             if(worker.distanceToSqr(targetCenter)<=4.5 && FarmerLogistics.visible(level,worker,targetCenter,target)
@@ -154,8 +159,12 @@ final class ButcherFence {
         return false;
     }
 
+    private static AABB placementVolume(BlockPos target) {
+        return new AABB(target).expandTowards(0, .5, 0);
+    }
+
     private static boolean vacant(ServerLevel level, BlockPos target) {
-        return level.getEntities(null, new AABB(target).expandTowards(0, .5, 0)).isEmpty();
+        return level.getEntities(null, placementVolume(target)).isEmpty();
     }
 
     private static boolean place(ServerLevel level, EmploymentData.Station station, Villager worker,
