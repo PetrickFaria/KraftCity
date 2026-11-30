@@ -306,12 +306,39 @@ public final class CommerceGameTests {
                     &&count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==26,"real farmer-confectioner chain/reserve");
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(template="empty",timeoutTicks=950,batch="butcher_grill")
     public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_vanilla_fuel(GameTestHelper h){
-        var f=fixture(h,Profession.GRILL_COOK);var butcher=industrialSource(h,f,Profession.BUTCHER);var chestPos=butcher.p.west();var chest=barrel(f,chestPos);chest.clearContent();bind(butcher.s,chest);butcher.s.setItem(27,new ItemStack(Items.WOODEN_AXE));
-        for(int i=0;i<3;i++){var cow=EntityType.COW.create(f.l);cow.setAge(0);cow.setNoAi(true);cow.setPos(butcher.p.getX()+1.5,butcher.p.getY(),butcher.p.getZ()+.5);cow.getPersistentData().putUUID("KCIndustryStation",butcher.s.id);cow.getPersistentData().putLong("KCIndustryBorn",-1000000+i);f.l.addFreshEntity(cow);}
-        IndustrialWork.tick(f.l,butcher.s);check(count(butcher,Items.BEEF)==1,"real butcher production");IndustrialWork.deposit(f.l,butcher.s,butcher.v);f.s.setItem(30,new ItemStack(Items.COAL));takeAndProduce(f,chestPos);
-        check(count(f,Items.COOKED_BEEF)==1&&f.s.commerce.getLong("heat")==1400,"real butcher-grill chain");h.succeed();
+        var grill=fixture(h,Profession.GRILL_COOK);
+        var butcher=industrialSource(h,grill,Profession.BUTCHER);
+        var chestPos=butcher.p.west();
+        var chest=barrel(grill,chestPos);
+        chest.clearContent();
+        bind(butcher.s,chest);
+        butcher.s.setItem(27,new ItemStack(Items.WOODEN_AXE));
+        butcher.s.setItem(28,new ItemStack(Items.WHEAT,2));
+        for(var cell:BlockPos.betweenClosed(butcher.p.offset(-3,0,-3),butcher.p.offset(3,0,3))){
+            butcher.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
+            if(Math.abs(cell.getX()-butcher.p.getX())==3||Math.abs(cell.getZ()-butcher.p.getZ())==3)
+                butcher.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+        }
+        for(int n=0;n<2;n++){
+            var cow=EntityType.COW.create(grill.l);
+            cow.setAge(0);
+            cow.setPos(Vec3.atBottomCenterOf(butcher.p.south(2).east(n)));
+            grill.l.addFreshEntity(cow);
+        }
+        butcher.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            var calf=grill.l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class,
+                    IndustrialWork.area(grill.l,butcher.s),net.minecraft.world.entity.animal.Cow::isBaby).stream().findFirst().orElse(null);
+            check(calf!=null,"vanilla calf not born");
+            calf.setAge(-1);
+        }).thenWaitUntil(()->check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the butcher's discard"))
+            .thenExecute(()->{
+                grill.s.setItem(30,new ItemStack(Items.COAL));
+                takeAndProduce(grill,chestPos);
+                check(count(grill,Items.COOKED_BEEF)==1&&grill.s.commerce.getLong("heat")==1400,"real butcher-grill chain");
+            }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=180,batch="commercial_empty_bucket_reclaim")
     public static void butcher_reclaims_empty_bucket_and_leaves_other_discard_items(GameTestHelper h) {

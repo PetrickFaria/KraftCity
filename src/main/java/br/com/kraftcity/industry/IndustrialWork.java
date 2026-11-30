@@ -43,7 +43,7 @@ public final class IndustrialWork {
             &&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean day(ServerLevel l){long t=Math.floorMod(l.getDayTime(),24000);return t<12000||t>=23000;}
-    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(IndustrialRules.centeredArea(s.profession))return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
+    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(IndustrialRules.centeredArea(s.profession))return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(s.profession==Profession.BUTCHER)return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
         boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
@@ -89,7 +89,7 @@ public final class IndustrialWork {
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
         long day=Math.floorDiv(l.getDayTime()+1000,24000);
-        if((s.profession==Profession.BUTCHER||s.profession==Profession.SHEPHERD)&&s.industry.getLong("supplied_day")!=day+1){
+        if(s.profession==Profession.SHEPHERD&&s.industry.getLong("supplied_day")!=day+1){
             dawnSupply(l,s,v);s.industry.putLong("supplied_day",day+1);s.setChanged();
         }
         replenish(s);showTool(v,s);
@@ -104,7 +104,7 @@ public final class IndustrialWork {
             return;
         }
         boolean busy;
-        if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&mobGriefing
+        if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&mobGriefing
                 &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)))busy=true;
         else busy=switch(s.profession){
             case FARMER->{
@@ -113,8 +113,7 @@ public final class IndustrialWork {
                 FarmerLogistics.stayInField(l,s,v);
                 yield true;
             }
-            case BUTCHER->animals(l,s,v,s.profession)
-                    || br.com.kraftcity.commerce.SpecialtyWork.reclaimButcherBuckets(l,s,v);
+            case BUTCHER->ButcherWork.tick(l,s,v);
             case SHEPHERD,BREEDER->animals(l,s,v,s.profession);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
@@ -178,7 +177,7 @@ public final class IndustrialWork {
         if(denied)alert(l,s,"protection","A proteção recusou esta ação de trabalho.");
         return !denied;
     }
-    private static boolean reach(Villager v,BlockPos p){
+    static boolean reach(Villager v,BlockPos p){
         if(v.distanceToSqr(Vec3.atCenterOf(p))<=9){v.getNavigation().stop();v.lookAt(EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(p));return true;}
         v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,Employment.WORK_SPEED);return false;
     }
@@ -323,11 +322,10 @@ public final class IndustrialWork {
         @Override public BlockState getPlacedBlock(){return proposed==null?super.getPlacedBlock():proposed;}
     }
 
-    private static boolean livestock(Animal a){return a instanceof Cow||a instanceof Pig||a instanceof Sheep||a instanceof Chicken||a instanceof Rabbit;}
     private static boolean animals(ServerLevel l,EmploymentData.Station s,Villager v,Profession profession){
-        List<Animal> animals=l.getEntitiesOfClass(Animal.class,area(l,s),a->a.isAlive()&&(profession==Profession.SHEPHERD?a instanceof Sheep:profession==Profession.BREEDER?a instanceof Wolf:livestock(a)&&s.id.equals(a.getPersistentData().hasUUID("KCIndustryStation")?a.getPersistentData().getUUID("KCIndustryStation"):null)));
+        List<Animal> animals=l.getEntitiesOfClass(Animal.class,area(l,s),a->a.isAlive()&&(profession==Profession.SHEPHERD?a instanceof Sheep:a instanceof Wolf));
         for(var a:animals)if(!a.getPersistentData().contains("KCIndustryBorn"))a.getPersistentData().putLong("KCIndustryBorn",l.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
-        int adults=(int)animals.stream().filter(a->!a.isBaby()).count(),capacity=IndustrialRules.capacity(IndustrialRules.level(l,s));
+        int capacity=IndustrialRules.capacity(IndustrialRules.level(l,s));
         if(animals.isEmpty())alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.BREEDER){
             int cared=(int)animals.stream().filter(a->a.getPersistentData().hasUUID("KraftCityCaretaker")&&s.worker.equals(a.getPersistentData().getUUID("KraftCityCaretaker"))).count();
@@ -350,33 +348,7 @@ public final class IndustrialWork {
                 sheep.setSheared(true);insert(s,result,true);IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
             }
         }
-        if(profession==Profession.BUTCHER){
-            var tool=s.getItem(27);if(!(tool.getItem() instanceof AxeItem)){alert(l,s,"tool","Falta machado utilizável.");return false;}
-            if(adults>capacity){
-                var chosen=animals.stream().filter(a->!a.isBaby()&&animals.stream().filter(b->!b.isBaby()&&b.getType()==a.getType()).count()>=3)
-                    .min(Comparator.comparingLong(a->a.getPersistentData().getLong("KCIndustryBorn"))).orElse(null);
-                if(chosen!=null){
-                    if(!reach(v,chosen.blockPosition()))return true;if(!allowed(l,s,v,chosen.blockPosition(),chosen,"slaughter")||MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(actor(l,s,v),chosen)))return true;
-                    // Calculate the real entity loot table once, without world drops. Then apply the explicit meat tier rule.
-                    var ctx=new LootContext.Builder(l).withParameter(LootContextParams.THIS_ENTITY,chosen).withParameter(LootContextParams.ORIGIN,chosen.position())
-                        .withParameter(LootContextParams.DAMAGE_SOURCE,net.minecraft.world.damagesource.DamageSource.mobAttack(v)).withOptionalParameter(LootContextParams.KILLER_ENTITY,v);
-                    var drops=new ArrayList<>(l.getServer().getLootTables().get(chosen.getLootTable()).getRandomItems(ctx.create(LootContextParamSets.ENTITY)));
-                    for(var out:drops)if(out.getItem().isEdible()&&out.getItem().getFoodProperties().isMeat())out.setCount(1+l.random.nextInt(IndustrialTools.tier(tool)+1));
-                    if(!outputs(s,drops,false)){alert(l,s,"space","Sem espaço para o abate; animal preservado.");return false;}
-                    // Forge death cancellation is respected; discard avoids invoking vanilla loot a second time.
-                    if(MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.living.LivingDeathEvent(chosen,net.minecraft.world.damagesource.DamageSource.mobAttack(v))))return true;
-                    outputs(s,drops,true);chosen.discard();IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
-                }
-            }
-            int bucket=s.industry.contains("milk")&&l.getGameTime()-s.industry.getLong("milk")<1200?-1:find(s,x->x.is(Items.BUCKET),0,27);
-            if(bucket>=0)for(var a:animals)if(a instanceof Cow&&!a.isBaby()&&(!a.getPersistentData().contains("KCIndustryMilk")||l.getGameTime()-a.getPersistentData().getLong("KCIndustryMilk")>=1200)){
-                if(!reach(v,a.blockPosition()))return true;
-                if(!exchange(s,bucket,1,List.of(new ItemStack(Items.MILK_BUCKET)),false)||!allowed(l,s,v,a.blockPosition(),a,"milk"))continue;
-                exchange(s,bucket,1,List.of(new ItemStack(Items.MILK_BUCKET)),true);a.getPersistentData().putLong("KCIndustryMilk",l.getGameTime());s.industry.putLong("milk",l.getGameTime());s.setChanged();return true;
-            }
-        }
-        boolean breed=profession==Profession.BUTCHER?adults<=capacity&&animals.size()-adults<2:animals.size()<capacity;
-        if(breed&&breed(l,s,v,animals,profession))return true;
+        if(animals.size()<capacity&&breed(l,s,v,animals,profession))return true;
         if(profession==Profession.BREEDER){
             for(var a:animals)if(a instanceof Wolf w&&w.getOwnerUUID()==null&&w.getPersistentData().hasUUID("KraftCityCaretaker")&&s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))
                     &&(!w.getPersistentData().contains("KCCareAt")||l.getGameTime()-w.getPersistentData().getLong("KCCareAt")>=EmploymentConfig.CARE_TICKS.get())){

@@ -56,9 +56,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     return;
                 }
                 for(int i=0;i<5;i++){
-                    final int size=5+2*i;
+                    boolean butcher=menu.profession==Profession.BUTCHER;
+                    final int size=(butcher?7:5)+2*i;
                     var button=addRenderableWidget(new Button(leftPos+8+i*36,topPos+165,34,18,Component.literal(size+"×"+size),b->option(size,0)));
-                    button.active=menu.snapshot!=null&&(menu.snapshot.level()>=5||size==br.com.kraftcity.industry.IndustrialRules.maximumSize(menu.snapshot.level()));
+                    button.active=menu.snapshot!=null&&(butcher?size<=IndustrialRules.maximumSize(menu.profession,menu.snapshot.level()):menu.snapshot.level()>=5||size==br.com.kraftcity.industry.IndustrialRules.maximumSize(menu.snapshot.level()));
                 }
                 boolean manualDiscard=br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession);
                 addRenderableWidget(new LimitsButton(leftPos+191,topPos+165,manualDiscard?54:70,18,Component.literal("Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
@@ -68,7 +69,6 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 if(menu.sector==Profession.Sector.COMMERCIAL)addRenderableWidget(new Button(leftPos+8,topPos+121,96,16,Component.literal("Cancelar operação"),b->option(0,4)));
                 if(manualDiscard&&current!=null&&current.employed())
                     addDiscardButton(248,165,94,current.discardLinked());
-                if(menu.profession==Profession.BUTCHER)addRenderableWidget(new Button(leftPos+8,topPos+115,110,18,Component.literal("Cadastrar animais"),b->option(0,3)));
             }
             if(menu.snapshot!=null&&!menu.snapshot.employed())
                 addRenderableWidget(new Button(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));

@@ -40,6 +40,7 @@
     "HarvestTraceMixin",
     "ProfessionalFoodMixin",
     "HarvestItemMergeMixin",
+    "ButcherEggMixin",
     "WorkerGatePathMixin",
     "BakerStairNavigationMixin",
     "MilitaryEquipmentMixin",

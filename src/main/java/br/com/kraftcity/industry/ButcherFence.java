@@ -1,0 +1,236 @@
+package br.com.kraftcity.industry;
+
+import br.com.kraftcity.commerce.SpecialtyWork;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.phys.AABB;
+
+final class ButcherFence {
+    private static final String PLANKS = "butcher_planks";
+    private static final String STICKS = "butcher_sticks";
+    private static final String FENCES = "butcher_fences";
+    private static final String GATE = "butcher_gate";
+    private static final AbstractContainerMenu CRAFTING = new AbstractContainerMenu(null, -1) {
+        @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return false; }
+        @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int slot) { return ItemStack.EMPTY; }
+    };
+
+    private ButcherFence() {}
+
+    private static ItemStack stock(EmploymentData.Station station, String key) {
+        return ItemStack.of(station.industry.getCompound(key));
+    }
+
+    private static void store(EmploymentData.Station station, String key, ItemStack stack) {
+        if (stack.isEmpty()) station.industry.remove(key);
+        else station.industry.put(key, stack.save(new net.minecraft.nbt.CompoundTag()));
+        station.setChanged();
+    }
+
+    private static ItemStack craft(ServerLevel level, ItemStack... input) {
+        var grid = new CraftingContainer(CRAFTING, 3, 3);
+        for (int i = 0; i < input.length; i++) grid.setItem(i, input[i].copy());
+        return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level)
+                .filter(recipe -> recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty))
+                .map(recipe -> recipe.assemble(grid)).orElse(ItemStack.EMPTY);
+    }
+
+    private static ItemStack product(ServerLevel level, ItemStack planks, boolean gate) {
+        var stick = new ItemStack(Items.STICK);
+        return gate ? craft(level, stick, planks, stick, stick, planks, stick)
+                    : craft(level, planks, stick, planks, planks, stick, planks);
+    }
+
+    private static ItemStack usablePlanks(ServerLevel level, ItemStack log) {
+        if (!log.is(ItemTags.LOGS)) return ItemStack.EMPTY;
+        var planks = craft(level, log);
+        if (!planks.is(ItemTags.PLANKS)) return ItemStack.EMPTY;
+        var fence = product(level, planks, false);
+        var gate = product(level, planks, true);
+        if (!(fence.getItem() instanceof BlockItem rail) || !rail.getBlock().defaultBlockState().is(BlockTags.FENCES)
+                || !(gate.getItem() instanceof BlockItem entry) || !(entry.getBlock() instanceof FenceGateBlock)) return ItemStack.EMPTY;
+        return planks;
+    }
+
+    private static boolean canBuild(ServerLevel level, BlockPos pos) {
+        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())
+                || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var nearby = level.getBlockState(pos.relative(side));
+            if (nearby.getBlock() instanceof net.minecraft.world.level.block.DoorBlock) return false;
+        }
+        return true;
+    }
+
+    static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        int r = IndustrialRules.size(level, station) / 2;
+        int y = fenceHeight(level, station, r);
+        var center = station.pos.atY(y);
+        var perimeter = new ArrayList<BlockPos>();
+        var openings = new ArrayList<BlockPos>();
+        boolean hasGate = false;
+        for (int x = -r; x <= r; x++) {
+            for (int z = -r; z <= r; z++) {
+                if (Math.abs(x) != r && Math.abs(z) != r) continue;
+                var pos = center.offset(x, 0, z);
+                if (!level.hasChunkAt(pos)) return false;
+                var state = level.getBlockState(pos);
+                if (state.getBlock() instanceof FenceGateBlock) hasGate = true;
+                if (state.is(BlockTags.FENCES) || state.getBlock() instanceof FenceGateBlock) continue;
+                if (canBuild(level, pos)) openings.add(pos);
+                perimeter.add(pos);
+            }
+        }
+        if (perimeter.isEmpty()) {
+            if (!hasGate) IndustrialWork.alert(level, station, "fence_gate", "Cercado sem portão. Instale um portão para liberar a passagem.");
+            return false;
+        }
+        if (openings.size() < perimeter.size())
+            IndustrialWork.alert(level, station, "fence_terrain", "Há posições do cercado bloqueadas ou sem apoio no nível do posto.");
+        if (openings.isEmpty()) return false;
+
+        var gatePos = hasGate ? null : gateSite(level, center, r, openings);
+        if (!hasGate && gatePos == null) {
+            IndustrialWork.alert(level, station, "fence_gate", "Falta uma posição segura para o portão no perímetro.");
+            return false;
+        }
+        var target = gatePos;
+        if (target == null) {
+            openings.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
+            for (var opening : openings) {
+                if (canBuild(level, standFor(center, opening, r))
+                        && level.getEntities(null, new AABB(opening).expandTowards(0, .5, 0)).isEmpty()) {
+                    target = opening;
+                    break;
+                }
+            }
+        }
+        if (target == null) return false;
+        boolean gate = gatePos != null;
+        String productKey = gate ? GATE : FENCES;
+        var stack = stock(station, productKey);
+        if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
+
+        var stand = standFor(center, target, r);
+        int travel = FarmerLogistics.approachWalkableCell(level, worker, stand);
+        if (travel <= 0) return travel == 0;
+        var state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
+        if (gate) state = state.setValue(FenceGateBlock.FACING, inward(station.pos, target, r));
+        if (!level.getEntities(null, new AABB(target).expandTowards(0, .5, 0)).isEmpty()
+                || !canBuild(level, target) || !state.canSurvive(level, target)
+                || !IndustrialWork.placeAllowed(level, station, worker, target, state)
+                || !canBuild(level, target)) return false;
+        if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
+        stack.shrink(1);
+        store(station, productKey, stack);
+        return true;
+    }
+
+    private static int fenceHeight(ServerLevel level, EmploymentData.Station station, int radius) {
+        int selected = station.industry.getInt("butcher_fence_y");
+        if (station.industry.contains("butcher_fence_y") && Math.abs(selected - station.pos.getY()) <= 2) return selected;
+        int best = -1;
+        int y = station.pos.getY() + 1;
+        for (int offset : new int[]{1, 0, -1, 2, -2}) {
+            int score = 0;
+            int height = station.pos.getY() + offset;
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    if (Math.abs(x) != radius && Math.abs(z) != radius) continue;
+                    var cell = station.pos.offset(x, offset, z);
+                    if (!level.hasChunkAt(cell)) return y;
+                    var state = level.getBlockState(cell);
+                    if (state.is(BlockTags.FENCES) || state.getBlock() instanceof FenceGateBlock) score += 3;
+                    else if (canBuild(level, cell)) score++;
+                }
+            }
+            if (score > best) {
+                best = score;
+                y = height;
+            }
+        }
+        if (best > 0) {
+            station.industry.putInt("butcher_fence_y", y);
+            station.setChanged();
+        }
+        return y;
+    }
+
+    private static BlockPos standFor(BlockPos center, BlockPos pos, int radius) {
+        int dx = center.getX() - pos.getX();
+        int dz = center.getZ() - pos.getZ();
+        return pos.offset(Math.abs(dx) == radius ? Integer.signum(dx) : 0, 0,
+                Math.abs(dz) == radius ? Integer.signum(dz) : 0);
+    }
+
+    private static Direction inward(BlockPos center, BlockPos pos, int radius) {
+        int dx = pos.getX() - center.getX();
+        if (Math.abs(dx) == radius) return dx > 0 ? Direction.WEST : Direction.EAST;
+        return pos.getZ() > center.getZ() ? Direction.NORTH : Direction.SOUTH;
+    }
+
+    private static BlockPos gateSite(ServerLevel level, BlockPos center, int radius, List<BlockPos> openings) {
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            var pos = center.relative(direction, radius);
+            if (openings.contains(pos) && canBuild(level, pos.relative(direction))
+                    && canBuild(level, pos.relative(direction.getOpposite()))) return pos;
+        }
+        return null;
+    }
+
+    private static boolean prepare(ServerLevel level, EmploymentData.Station station, Villager worker,
+                                   boolean gate, String productKey) {
+        var planks = stock(station, PLANKS);
+        var sticks = stock(station, STICKS);
+        int plankCost = gate ? 2 : 4;
+        int stickCost = gate ? 4 : 2;
+        if (planks.getCount() >= plankCost && sticks.getCount() >= stickCost) {
+            var result = product(level, planks, gate);
+            if (result.isEmpty()) return false;
+            planks.shrink(plankCost);
+            sticks.shrink(stickCost);
+            store(station, PLANKS, planks);
+            store(station, STICKS, sticks);
+            store(station, productKey, result);
+            return true;
+        }
+        if (sticks.getCount() < stickCost && planks.getCount() >= 2) {
+            var made = craft(level, planks, ItemStack.EMPTY, ItemStack.EMPTY, planks);
+            if (!made.is(Items.STICK)) return false;
+            made.grow(sticks.getCount());
+            planks.shrink(2);
+            store(station, PLANKS, planks);
+            store(station, STICKS, made);
+            return true;
+        }
+        java.util.function.Predicate<ItemStack> usable = log -> {
+            var boards = usablePlanks(level, log);
+            return !boards.isEmpty() && (planks.isEmpty() || ItemStack.isSameItemSameTags(planks, boards));
+        };
+        int slot = IndustrialWork.find(station, usable, 0, 27);
+        if (slot < 0) return SpecialtyWork.supplyButcher(level, station, worker, Profession.LUMBERJACK, usable, 1);
+        var made = usablePlanks(level, station.getItem(slot));
+        made.grow(planks.getCount());
+        station.removeItem(slot, 1);
+        store(station, PLANKS, made);
+        return true;
+    }
+}

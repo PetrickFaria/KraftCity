@@ -53,16 +53,9 @@ public final class IndustrialEvents {
             }
         }
     }
-    @SubscribeEvent public void animal(PlayerInteractEvent.EntityInteract e){
-        if(!(e.getEntity() instanceof ServerPlayer p)||!(e.getTarget() instanceof Animal a)||!p.getPersistentData().hasUUID("KCRegisterAnimal"))return;
-        var id=p.getPersistentData().getUUID("KCRegisterAnimal");var s=EmploymentData.get(p.getLevel()).station(id);
-        if(s!=null&&s.active&&s.profession==Profession.BUTCHER&&s.dimension.equals(p.level.dimension())&&IndustrialWork.area(p.getLevel(),s).contains(a.position())
-                &&(a instanceof Cow||a instanceof Sheep||a instanceof Pig||a instanceof Chicken||a instanceof Rabbit)
-                &&(!a.getPersistentData().hasUUID("KCIndustryStation")||id.equals(a.getPersistentData().getUUID("KCIndustryStation")))){
-            a.getPersistentData().putUUID("KCIndustryStation",id);a.getPersistentData().putLong("KCIndustryBorn",p.level.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
-            p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Animal registrado no posto. Agache e clique no posto para encerrar o cadastro."));
-        }else p.sendSystemMessage(net.minecraft.network.chat.Component.literal("Animal indisponível ou fora da área."));
-        e.setCanceled(true);e.setCancellationResult(InteractionResult.SUCCESS);
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void butcherBirth(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
+        ButcherWork.birth(event);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
@@ -79,13 +72,24 @@ public final class IndustrialEvents {
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level)ButcherWork.joined(level,animal);
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel l&&!Employment.active(v))IndustrialWork.restoreHand(v);
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void butcherDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event){
+        if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level
+            && event.getSource().getEntity() instanceof Villager worker
+            && worker.getUUID().equals(animal.getPersistentData().hasUUID("KCHerdWorker")
+                ? animal.getPersistentData().getUUID("KCHerdWorker") : null))
+            event.getDrops().forEach(drop -> ButcherWork.markDrop(level,animal,drop));
+    }
+
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGH)
     public void died(net.minecraftforge.event.entity.living.LivingDeathEvent e){
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel)LumberjackWork.pause(v);
     }
     @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
+        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level)ButcherWork.removed(level,animal);
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel)LumberjackWork.unloaded(v);
     }
     @SubscribeEvent public void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}

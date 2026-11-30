@@ -71,7 +71,12 @@ public final class IndustryVisualCheck {
                 var arcane=arcaneBlock();
                 l.setBlock(pos.south().east(),(arcane==null?Blocks.CHEST:arcane).defaultBlockState(),3);
                 if(arcane!=null)l.setBlock(pos.south().east(2),arcane.defaultBlockState(),3);s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));s.setItem(27,new ItemStack(IndustrialTools.HOE.get()));s.setItem(30,new ItemStack(Items.WATER_BUCKET));l.setBlock(target,Blocks.FARMLAND.defaultBlockState(),3);l.setBlock(target.above(),Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7),3);s.industry.putInt("cursor",67);}
-            case BUTCHER->{s.setItem(27,new ItemStack(IndustrialTools.AXE.get()));var old=animal(l,s,EntityType.COW);old.getPersistentData().putLong("KCIndustryBorn",-1000000);animal(l,s,EntityType.COW);animal(l,s,EntityType.COW);}
+            case BUTCHER->{
+                s.setItem(0,new ItemStack(Items.BUCKET));
+                var cow=animal(l,s,EntityType.COW);
+                cow.setPos(v.position().add(.8,0,0));
+                v.setNoAi(false);
+            }
             case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
             case FISHERMAN->{s.setItem(27,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));var water=pos.offset(0,-2,0);for(BlockPos at:BlockPos.betweenClosed(water.offset(-1,-1,-1),water.offset(1,1,1)))l.setBlock(at,Blocks.WATER.defaultBlockState(),3);s.industry.putLong("water",water.asLong());s.industry.putInt("fish_elapsed",IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1));}
             case BREEDER->{WorkforceData.get(l).setProgress(v.getUUID(),profession.id(),2,25);s.setItem(28,new ItemStack(Items.BONE,8));s.setItem(29,new ItemStack(Items.BEEF,2));for(var w:List.of(animal(l,s,EntityType.WOLF),animal(l,s,EntityType.WOLF))){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",v.getUUID());}}
@@ -104,7 +109,7 @@ public final class IndustryVisualCheck {
         }
         boolean worked=switch(profession){
             case FARMER->count(s,Items.WHEAT)>0;
-            case BUTCHER->count(s,Items.BEEF)>0;
+            case BUTCHER->count(s,Items.MILK_BUCKET)==1;
             case SHEPHERD->count(s,Items.WHITE_WOOL)>0;
             case FISHERMAN->count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0;
             case BREEDER->l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(l,s),Wolf::isBaby).size()==1;

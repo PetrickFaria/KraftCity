@@ -75,6 +75,11 @@ final class ProfessionalLoot {
         if (MilitaryDropOrigin.reserved(level, item)) return false;
         var source = FarmerLogistics.harvestStation(item);
         if (station.id.equals(source)) return true;
+        if (item.getItem().is(Items.EGG) && source != null) {
+            var butcher = EmploymentData.get(level).station(source);
+            if (active(level, butcher) && butcher.profession == Profession.BUTCHER
+                    && IndustrialWork.area(level, butcher).contains(item.position())) return false;
+        }
         if (station.profession != Profession.COLLECTOR) return matches(level, station, item.getItem());
         for (var reservation : reservations) {
             var other = reservation.station;

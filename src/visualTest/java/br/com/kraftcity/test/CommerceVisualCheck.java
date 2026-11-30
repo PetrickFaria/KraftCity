@@ -90,7 +90,10 @@ public final class CommerceVisualCheck {
             s.commerce.putUUID("visual_cane_post",src.id);
             supplier.setNoAi(false);
         }else{
-            src.setItem(27,new ItemStack(Items.WOODEN_AXE));for(int n=0;n<3;n++){var cow=EntityType.COW.create(l);cow.setAge(0);cow.setNoAi(true);cow.setPos(sourcePos.getX()+1.5,sourcePos.getY(),sourcePos.getZ()+.5);cow.getPersistentData().putUUID("KCIndustryStation",src.id);cow.getPersistentData().putLong("KCIndustryBorn",-1000000+n);l.addFreshEntity(cow);}IndustrialWork.tick(l,src);check(count(src,Items.BEEF)==1,"Real butcher source");s.setItem(30,new ItemStack(Items.COAL));
+            // Stock the supplier for the graphical merchant scenario. The live herd
+            // and the supplier-to-grill production chain run in the Forge GameTests.
+            src.setItem(0,new ItemStack(Items.BEEF));
+            s.setItem(30,new ItemStack(Items.COAL));
         }
         bind(src,(BarrelBlockEntity)l.getBlockEntity(chestPos));
         if(i==1) {

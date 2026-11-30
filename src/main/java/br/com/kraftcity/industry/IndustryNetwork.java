@@ -28,7 +28,6 @@ public final class IndustryNetwork {
                     }
                     else if(command==1){s.industry.putBoolean("preview",!s.industry.getBoolean("preview"));s.setChanged();sendBounds(p);}
                     else if(command==4&&s.sector==Profession.Sector.COMMERCIAL){br.com.kraftcity.commerce.CommercialWork.cancel(s);}
-                    else if(command==3&&s.profession==Profession.BUTCHER){p.getPersistentData().putUUID("KCRegisterAnimal",station);p.closeContainer();p.sendSystemMessage(Component.literal("Clique nos animais que você colocou na área. Agache e clique no posto para encerrar."));}
                     else if(command==5&&br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)){
                         br.com.kraftcity.logistics.DiscardBinding.begin(p,s);
                         if(p.containerMenu!=m){c.get().setPacketHandled(true);return;}
@@ -39,10 +38,10 @@ public final class IndustryNetwork {
             }c.get().setPacketHandled(true);
         }
     }
-    public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill){}
+    public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill,boolean butcher){}
     public record Bounds(List<Bound> entries){
-        public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);}}
-        public static Bounds decode(FriendlyByteBuf b){int n=b.readVarInt();if(n<0||n>4096)throw new IllegalArgumentException("bounds");var out=new ArrayList<Bound>();for(int i=0;i<n;i++)out.add(new Bound(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));return new Bounds(List.copyOf(out));}
+        public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);b.writeBoolean(e.butcher);}}
+        public static Bounds decode(FriendlyByteBuf b){int n=b.readVarInt();if(n<0||n>4096)throw new IllegalArgumentException("bounds");var out=new ArrayList<Bound>();for(int i=0;i<n;i++)out.add(new Bound(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));return new Bounds(List.copyOf(out));}
         public void handle(Supplier<NetworkEvent.Context> c){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.WorkPreview.set(entries));c.get().setPacketHandled(true);}
     }
     public static void register(){
@@ -51,7 +50,7 @@ public final class IndustryNetwork {
     }
     public static void sendBounds(ServerPlayer p){
         var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&s.industry.getBoolean("preview")&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)
-            list.add(new Bound(s.dimension.location(),s.pos,IndustrialRules.size(p.getLevel(),s),s.profession==Profession.FARMER,s.profession==Profession.BEEKEEPER,IndustrialRules.centeredArea(s.profession),s.sector==Profession.Sector.COMMERCIAL,s.profession==Profession.GRILL_COOK));
+            list.add(new Bound(s.dimension.location(),s.pos,IndustrialRules.size(p.getLevel(),s),s.profession==Profession.FARMER,s.profession==Profession.BEEKEEPER,IndustrialRules.centeredArea(s.profession),s.sector==Profession.Sector.COMMERCIAL,s.profession==Profession.GRILL_COOK,s.profession==Profession.BUTCHER));
         WorkNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Bounds(List.copyOf(list)));
     }
     private IndustryNetwork(){}

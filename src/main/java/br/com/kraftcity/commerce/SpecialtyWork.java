@@ -418,6 +418,32 @@ public final class SpecialtyWork {
                 &&IndustrialWork.day(level)&&CommercialWork.ownsNavigation(worker);
     }
 
+    public static boolean supplyButcher(ServerLevel level, EmploymentData.Station station, Villager worker,
+                                        Profession supplier, Predicate<ItemStack> desired, int requested) {
+        var sources = new ArrayList<Source>();
+        for (var post : EmploymentData.get(level).stations()) {
+            if (post.profession != supplier || !post.at(level, post.pos) || !level.hasChunkAt(post.pos)
+                    || post.pos.distSqr(station.pos) > 4096) continue;
+            var pos = DiscardBinding.boundPosition(level, post);
+            if (pos != null && !pos.equals(DiscardBinding.boundPosition(level, station))) sources.add(new Source(post, pos));
+        }
+        sources.sort(Comparator.comparingDouble(source -> source.pos.distSqr(station.pos)));
+        for (var source : sources) {
+            if (!validSource(level, source) || !hasContents(level, worker, source, desired)) continue;
+            int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
+                    handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));
+            if (travel == 0) return true;
+            if (travel < 0 || !mayOpen(level, station, worker, source.pos, "butcher_supply") || !validSource(level, source)) continue;
+            var inv = inventory(level, worker, source, DiscardChests.interactionSide(source.pos, worker));
+            int slot = first(inv, desired);
+            if (slot < 0) continue;
+            var expected = inv.extractItem(slot, requested, true);
+            if (!expected.isEmpty() && desired.test(expected)
+                    && IndustrialWork.insert(station, expected, false) && acceptExtracted(worker, inv, slot, station, expected)) return true;
+        }
+        return false;
+    }
+
     public static boolean reclaimButcherBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
         if(worker.isNoAi()||level.getGameTime()<nextBuckets.getOrDefault(worker,0L))return false;
         var pos=DiscardBinding.boundPosition(level,station);
@@ -441,7 +467,7 @@ public final class SpecialtyWork {
 
     private static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,
                                             EmploymentData.Station station,ItemStack expected) {
-        var pulled=inventory.extractItem(slot,1,false);
+        var pulled=inventory.extractItem(slot,expected.getCount(),false);
         if(ItemStack.matches(pulled,expected)&&IndustrialWork.insert(station,pulled,true))return true;
         restoreExtracted(worker,inventory,slot,pulled);
         return false;

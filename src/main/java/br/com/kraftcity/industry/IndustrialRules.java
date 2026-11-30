@@ -21,10 +21,16 @@ public final class IndustrialRules {
     public static int level(ServerLevel l,EmploymentData.Station s){return s.worker==null||s.profession==null?1:Math.min(5,Math.max(1,WorkforceData.get(l).progress(s.worker,s.profession.id()).level()));}
     public static int maximumSize(int level){return 3+2*Math.min(5,Math.max(1,level));}
     public static boolean centeredArea(Profession profession){return profession==Profession.LUMBERJACK||profession==Profession.COLLECTOR;}
-    public static int minimumSize(Profession profession){return centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:5;}
+    public static int minimumSize(Profession profession){return centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:profession==Profession.BUTCHER?7:5;}
     public static int maximumSize(Profession profession,int level){
         return centeredArea(profession)?lumberjackWidth(Math.min(5,Math.max(1,level))-1):maximumSize(level)+(minimumSize(profession)-5);
     }
+    public static final int BUTCHER_HEIGHT=5;
+    public static net.minecraft.world.phys.AABB butcherBounds(net.minecraft.core.BlockPos post,int width){
+        int r=width/2;
+        return new net.minecraft.world.phys.AABB(post.offset(-r,-2,-r),post.offset(r+1,3,r+1));
+    }
+    public static int butcherCapacity(int level){return 1+Math.max(1,Math.min(5,level));}
     public static final int APIARY_HEIGHT=7;
     public static net.minecraft.world.phys.AABB apiaryBounds(net.minecraft.core.BlockPos post,int width){
         int radius=width/2;
@@ -61,6 +67,13 @@ public final class IndustrialRules {
             int width=s.industry.getInt("apiary_width");
             return width>=minimumSize(s.profession)&&validSize(width,19)?width:minimumSize(s.profession);
         }
+        if(s.profession==Profession.BUTCHER){
+            if(!s.industry.contains("butcher_width")){
+                s.industry.putInt("butcher_width",validSize(selected,13)?Math.max(7,selected):7);
+                s.setChanged();
+            }
+            return Math.min(s.worker==null?15:max,Math.max(7,s.industry.getInt("butcher_width")));
+        }
         if(s.profession==Profession.FARMER){
             if(validSize(selected,13))return selected;
             int legacy=s.industry.getInt("zigzag_size");
@@ -85,9 +98,9 @@ public final class IndustrialRules {
             setLumberjackWidth(s,size);return true;
         }
         if(s.profession==Profession.COLLECTOR&&!validLumberjackWidth(size,max))return false;
-        if(s.profession!=Profession.COLLECTOR&&(size<minimumSize(s.profession)||!validSize(size,max)||s.profession!=Profession.FARMER&&s.profession!=Profession.BEEKEEPER&&level(l,s)<5&&size!=max))return false;
+        if(s.profession!=Profession.COLLECTOR&&(size<minimumSize(s.profession)||!validSize(size,max)||s.profession!=Profession.FARMER&&s.profession!=Profession.BEEKEEPER&&s.profession!=Profession.BUTCHER&&level(l,s)<5&&size!=max))return false;
         if(s.profession==Profession.BEEKEEPER)setApiaryWidth(s,size);
-        else s.industry.putInt("size",size);
+        else s.industry.putInt(s.profession==Profession.BUTCHER?"butcher_width":"size",size);
         s.industry.remove("cursor");s.setChanged();return true;
     }
     public static int capacity(int level){return 2*Math.min(5,Math.max(1,level));}

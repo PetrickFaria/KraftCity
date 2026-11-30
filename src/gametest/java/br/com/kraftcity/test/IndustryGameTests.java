@@ -164,33 +164,161 @@ public final class IndustryGameTests {
         p=crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
         step(f,1);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7,"lost crop when full");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void butcher_slaughters_oldest_over_capacity_preserving_pair_and_babies(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);f.s.setItem(27,new ItemStack(Items.IRON_AXE));
-        var oldest=animal(f,EntityType.COW,false);oldest.getPersistentData().putLong("KCIndustryBorn",-1000000);
-        animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);var baby=animal(f,EntityType.COW,true);
-        step(f,1);check(!oldest.isAlive()&&baby.isAlive(),"did not slaughter oldest adult");
-        check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),a->!a.isBaby()&&a.isAlive()).size()==2,"lost breeding pair");
-        check(count(f,Items.BEEF)>=1&&count(f,Items.BEEF)<=2,"axe tier meat yield");
-        step(f,1);check(baby.isAlive(),"baby slaughtered");h.succeed();
+    @GameTest(template="empty",timeoutTicks=390,batch="butcher_herd")
+    public static void butcher_never_slaughters_unlinked_adults_or_babies(GameTestHelper h){
+        var f=butcherPen(h);
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        var cows=new ArrayList<Cow>();
+        for(int i=0;i<4;i++){
+            var cow=penAnimal(f,EntityType.COW,f.p.south(2).east(i%3-1));
+            cow.setNoAi(true);
+            cows.add(cow);
+        }
+        cows.get(3).setBaby(true);
+        h.runAfterDelay(270,()->{
+            check(cows.stream().allMatch(Cow::isAlive),"unrelated cattle culled");
+            check(cows.get(3).isBaby(),"baby was replaced");
+            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"wrong Lv1 capacity");
+            h.succeed();
+        });
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void butcher_ignores_unregistered_animals_and_species_without_pair(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);f.s.setItem(27,new ItemStack(Items.IRON_AXE));
-        var cow=animal(f,EntityType.COW,false);var pig=animal(f,EntityType.PIG,false);var chicken=animal(f,EntityType.CHICKEN,false);
-        var wild=animal(f,EntityType.COW,false);wild.getPersistentData().remove("KCIndustryStation");
-        step(f,2);check(cow.isAlive()&&pig.isAlive()&&chicken.isAlive()&&wild.isAlive(),"unpaired or unregistered animal killed");h.succeed();
+
+    @GameTest(template="empty",timeoutTicks=620,batch="butcher_herd")
+    public static void butcher_replaces_departing_member_and_preserves_mixed_species(GameTestHelper h){
+        var f=butcherPen(h);
+        var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var chicken=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        cow.setNoAi(true);
+        chicken.setNoAi(true);
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        f.s.setItem(28,new ItemStack(Items.WHEAT,2));
+        h.runAfterDelay(150,()->{
+            check(cow.getPersistentData().hasUUID("KCHerdWorker")&&chicken.getPersistentData().hasUUID("KCHerdWorker"),
+                    "mixed pair was not admitted");
+            check(f.s.getItem(28).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
+            chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5)));
+        });
+        var replacement=new Cow[1];
+        h.runAfterDelay(200,()->{
+            replacement[0]=penAnimal(f,EntityType.COW,f.p.south(2).east());
+            replacement[0].setNoAi(true);
+        });
+        h.runAfterDelay(450,()->{
+            check(!chicken.getPersistentData().hasUUID("KCHerdWorker")&&chicken.isAlive(),"departed chicken was not released");
+            check(f.v.getUUID().equals(replacement[0].getPersistentData().getUUID("KCHerdWorker")),"replacement not admitted");
+            h.succeed();
+        });
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void butcher_breeds_pair_with_food_and_milk_respects_one_minute(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);f.s.setItem(27,new ItemStack(Items.IRON_AXE));f.s.setItem(28,new ItemStack(Items.WHEAT,2));
-        var a=animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);step(f,1);
-        check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1&&f.s.getItem(28).isEmpty(),"breeding transaction");
-        f.s.setItem(0,new ItemStack(Items.BUCKET,2));step(f,1);check(count(f,Items.MILK_BUCKET)==1,"milk collection");
-        // Other cow is also viable; mark it recently milked so the same cow cannot be reused.
-        for(var c:f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s)))if(!c.isBaby())c.getPersistentData().putLong("KCIndustryMilk",f.l.getGameTime());
-        step(f,1);check(count(f,Items.MILK_BUCKET)==1,"milk cooldown bypass");a.getPersistentData().putLong("KCIndustryMilk",f.l.getGameTime()-1200);f.s.industry.putLong("milk",f.l.getGameTime()-1200);step(f,1);check(count(f,Items.MILK_BUCKET)==2,"milk cooldown never ends");h.succeed();
+
+    @GameTest(template="empty",timeoutTicks=780,batch="butcher_breeding")
+    public static void butcher_feeds_pair_and_waits_for_vanilla_birth_and_growth(GameTestHelper h){
+        var f=butcherPen(h);
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        f.s.setItem(28,new ItemStack(Items.WHEAT));
+        f.s.setItem(29,new ItemStack(Items.WHEAT));
+        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var child=new Cow[1];
+        h.startSequence().thenWaitUntil(()->{
+            child[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).stream().findFirst().orElse(null);
+            check(child[0]!=null,"vanilla calf not born");
+            check(first.isAlive()&&second.isAlive()&&f.s.getItem(28).isEmpty()&&f.s.getItem(29).isEmpty(),"breeding resource debit");
+        }).thenIdle(110).thenExecute(()->{
+            check(first.isAlive()&&second.isAlive()&&child[0].isAlive()&&child[0].isBaby(),"aborted growth");
+            // Shorten only the remaining vanilla aging interval in this fixture.
+            child[0].setAge(-1);
+        }).thenWaitUntil(()->{
+            check(!first.isAlive()&&second.isAlive()&&child[0].isAlive()&&!child[0].isBaby(),"adult rotation did not keep the younger pair");
+        }).thenSucceed();
     }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    public static void butcher_area_choices_are_level_gated_and_do_not_grow_automatically(GameTestHelper h) {
+        var f=fixture(h,Profession.BUTCHER);
+        for(int n=1;n<=5;n++){
+            int width=5+2*n;
+            level(f,n,(n-1)*25);
+            check(IndustrialRules.size(f.l,f.s)==(n==1?7:width-2),"automatic expansion at "+n);
+            check(IndustrialRules.butcherCapacity(n)==n+1,"capacity at "+n);
+            check(IndustrialRules.selectSize(f.l,f.s,width)&&!IndustrialRules.selectSize(f.l,f.s,width+2),"invalid size selection");
+            var box=IndustrialWork.area(f.l,f.s);
+            check(box.getXsize()==width&&box.getZsize()==width&&box.getYsize()==5
+                &&box.getCenter().equals(Vec3.atCenterOf(f.p)),"area dimensions or center at "+n);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
+    public static void butcher_level_two_keeps_lone_cow_and_collects_milk_and_naturally_laid_egg(GameTestHelper h){
+        var f=butcherPen(h);
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"Lv2 area not selectable");
+        f.s.setItem(0,new ItemStack(Items.BUCKET));
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
+        var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        cow.setNoAi(true);
+        var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
+        var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        first.eggTime=160;
+        second.eggTime=10000;
+        var baby=new Chicken[1];
+        h.startSequence().thenWaitUntil(()->{
+            baby[0]=f.l.getEntitiesOfClass(Chicken.class,IndustrialWork.area(f.l,f.s),Chicken::isBaby).stream().findFirst().orElse(null);
+            check(baby[0]!=null,"vanilla chick not born");
+        }).thenIdle(85).thenExecute(()->{
+            check(first.isAlive()&&second.isAlive()&&baby[0].isBaby(),"chicken slaughtered during growth");
+            baby[0].setAge(-1);
+        }).thenWaitUntil(()->check(count(f,Items.EGG)==1&&count(f,Items.MILK_BUCKET)==1
+                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Lv2 livestock products or adult rotation missing"))
+                .thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
+    public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
+        var f=butcherPen(h);
+        var gap=f.p.north(3);
+        var corner=f.p.north(3).east(3);
+        f.l.removeBlock(gap,false);
+        f.l.removeBlock(corner,false);
+        var source=f.p.east(5);
+        var chestPos=source.south(2);
+        f.l.setBlockAndUpdate(source,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
+        var lumberjack=((WorkBlockEntity)f.l.getBlockEntity(source)).station();
+        f.l.setBlockAndUpdate(chestPos,Blocks.BARREL.defaultBlockState());
+        var chest=(BarrelBlockEntity)f.l.getBlockEntity(chestPos);
+        UUID token=UUID.randomUUID();
+        chest.getPersistentData().putUUID("KraftCityDiscardIdentity",token);
+        lumberjack.industry.putUUID("discard_binding_id",token);
+        lumberjack.industry.putLong("discard_binding_pos",chestPos.asLong());
+        br.com.kraftcity.logistics.DiscardChests.invalidate(f.l);
+        chest.setItem(0,new ItemStack(Items.OAK_LOG,8));
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getBlockState(gap).is(Blocks.OAK_FENCE_GATE),"oak gate missing");
+            check(f.l.getBlockState(corner).is(Blocks.OAK_FENCE),"oak fence repair missing");
+            check(chest.countItem(Items.OAK_LOG)==5,"wrong lumber withdrawal");
+        }).thenSucceed();
+    }
+
+    private static F butcherPen(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(5,-1,5)))
+            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-3,0,-3),f.p.offset(3,0,3)))
+            if(Math.abs(pos.getX()-f.p.getX())==3||Math.abs(pos.getZ()-f.p.getZ())==3)
+                f.l.setBlockAndUpdate(pos,Blocks.OAK_FENCE.defaultBlockState());
+        f.v.setNoAi(false);
+        return f;
+    }
+
+    private static <T extends Animal> T penAnimal(F f,EntityType<T> type,BlockPos pos){
+        var animal=type.create(f.l);
+        animal.setPos(Vec3.atBottomCenterOf(pos));
+        animal.setAge(0);
+        f.l.addFreshEntity(animal);
+        return animal;
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void shepherd_shears_never_kills_and_expansion_only_breeding(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));f.s.setItem(28,new ItemStack(Items.WHEAT,4));
@@ -1301,17 +1429,16 @@ public final class IndustryGameTests {
         check(n>0&&count(f,Items.WHITE_WOOL)==n&&extra==0,"duplicate shared target action");h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void milk_exchange_can_use_slot_freed_by_last_empty_bucket(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);f.s.setItem(27,new ItemStack(Items.IRON_AXE));animal(f,EntityType.COW,false);
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BUCKET));
-        step(f,1);check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==0,"full-inventory bucket exchange");h.succeed();
-    }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void breeding_accepts_two_food_items_split_between_slots(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);f.s.setItem(27,new ItemStack(Items.IRON_AXE));animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);
-        f.s.setItem(28,new ItemStack(Items.WHEAT));f.s.setItem(29,new ItemStack(Items.WHEAT));step(f,1);
-        check(f.s.getItem(28).isEmpty()&&f.s.getItem(29).isEmpty()&&f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1,"split food transaction");h.succeed();
+    @GameTest(template="empty",timeoutTicks=270,batch="butcher_milk")
+    public static void milk_exchange_reuses_freed_slot_and_respects_cooldown(GameTestHelper h){
+        var f=butcherPen(h);
+        var cow=penAnimal(f,EntityType.COW,f.p.south(2));
+        cow.setNoAi(true);
+        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        f.s.setItem(0,new ItemStack(Items.BUCKET));
+        h.startSequence().thenWaitUntil(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==0,"full-inventory bucket exchange"))
+                .thenExecute(()->f.s.setItem(1,new ItemStack(Items.BUCKET))).thenIdle(45)
+                .thenExecute(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==1,"milk cooldown bypass")).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void every_job_stops_without_its_indispensable_consumables(GameTestHelper h){
@@ -1331,7 +1458,7 @@ public final class IndustryGameTests {
                 default->{}
             }
             step(f,1);check(WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,"free progress without requirement "+p);
-            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR),
+            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER),
                     "indispensable supply warning did not match profession "+p);
         }h.succeed();
     }
