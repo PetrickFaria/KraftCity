@@ -26,7 +26,7 @@ import net.minecraftforge.event.level.BlockEvent;
 /** Conservative recognition of a rooted trunk with a naturally supported crown. */
 final class LumberjackTrees extends SavedData {
     static final int HEIGHT = 32;
-    static final int RADIUS = 4;
+    static final int RADIUS = 8;
     static final int MAX_LOGS = 160;
     private final Set<Long> constructed = new HashSet<>();
 
@@ -152,13 +152,20 @@ final class LumberjackTrees extends SavedData {
                 pending.add(next);
             }
         }
-        long inside = logs.stream().filter(log -> area.contains(Vec3.atCenterOf(log.pos()))).count();
-        if (inside * 2 < logs.size()) return rejected(base, "less than half of the trunk in the area", base);
+        if (!halfInside(area, logs.stream().mapToLong(log -> log.pos().asLong()).toArray())) return rejected(base, "less than half of the trunk in the area", base);
         if (leaves.size() < 5) return rejected(base, "insufficient natural foliage", base);
         if (!validRoots(roots)) return rejected(base, "multiple unrelated roots", base);
         logs.sort(Comparator.comparingInt((Log log) -> log.pos().getY())
                 .thenComparingInt(log -> log.pos().getX()).thenComparingInt(log -> log.pos().getZ()));
         return new Tree(base.immutable(), List.copyOf(logs));
+    }
+
+    static boolean halfInside(AABB area, long[] footprint) {
+        if (footprint.length == 0 || footprint.length > MAX_LOGS) return false;
+        long inside=0;
+        for (long pos : footprint)
+            if (area.contains(Vec3.atCenterOf(BlockPos.of(pos)))) inside++;
+        return inside * 2 >= footprint.length;
     }
 
     private static Tree rejected(BlockPos base, String reason, BlockPos pos) {

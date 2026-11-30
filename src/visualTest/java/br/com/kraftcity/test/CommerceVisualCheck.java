@@ -36,6 +36,7 @@ public final class CommerceVisualCheck {
     private static boolean bakerProgressCaptured, bakerPreviewBefore;
     private static long bakerVisualXp;
     private static final long[] began=new long[3];
+    private static final long[] producingAt={-1,-1,-1};
     private static final boolean[] visited=new boolean[3];
     private static BlockPos post(int i){return new BlockPos(100+18*i,-60,40);}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
@@ -177,7 +178,25 @@ public final class CommerceVisualCheck {
 
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(),message->{});}
     @net.minecraftforge.eventbus.api.SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
-    public static void actualSupply(WorkActionEvent e){if(!e.action.equals("commercial_supply")||!e.station.commerce.contains("visual_stage"))return;int i=e.station.commerce.getInt("visual_stage");if(i<0||i>=3||!e.station.pos.equals(post(i)))return;check(e.worker.distanceToSqr(Vec3.atCenterOf(e.position))<=9,"Commercial supply occurred without physical arrival");var inventory=DiscardChests.at(e.level,e.position);check(inventory!=null,"Commercial supply accessed absent container");visited[i]=true;e.station.commerce.putLong("visual_actual_supply",e.position.asLong());}
+    public static void actualSupply(WorkActionEvent event) {
+        if(!event.station.commerce.contains("visual_stage"))return;
+        int i=event.station.commerce.getInt("visual_stage");
+        if(i<0||i>=3||!event.station.pos.equals(post(i)))return;
+        if(event.action.equals("commercial_supply")){
+            check(event.worker.distanceToSqr(Vec3.atCenterOf(event.position))<=9,"Commercial supply occurred without physical arrival");
+            check(DiscardChests.at(event.level,event.position)!=null,"Commercial supply accessed absent container");
+            visited[i]=true;
+        }
+        if(event.action.equals("commercial_produce")&&i>0) {
+            var facing=event.level.getBlockState(post(i)).getValue(WorkBlock.FACING);
+            var feet=i==1?post(i).above():post(i).relative(facing);
+            var direction=i==1?facing:facing.getOpposite();
+            check(event.worker.position().distanceToSqr(Vec3.atBottomCenterOf(feet))<.02
+                    &&Math.abs(net.minecraft.util.Mth.wrapDegrees(event.worker.getYRot()-direction.toYRot()))<1,
+                    "Worker did not produce at the exact work point facing "+direction);
+            if(producingAt[i]<0)producingAt[i]=event.level.getGameTime();
+        }
+    }
     private static void poll(ServerPlayer player,int i){
         if(stage!=i||done)return;
         var l=player.getLevel();var s=station(l,i);
@@ -222,7 +241,8 @@ public final class CommerceVisualCheck {
         }
         if(produced>0&&!done){
             check(visited[i],"Merchant did not physically reach upstream chest");
-            check(l.getGameTime()-began[i]>=CommercialWork.duration(i==0?1:5),"Commercial product completed before real operation duration");
+            check(l.getGameTime()-began[i]>=1200,"Commercial product completed before real operation duration");
+            if(i>0)check(producingAt[i]>=0&&l.getGameTime()-producingAt[i]>=1199,"Commercial worker rushed the production timer");
             check(s.getItem(31).isEmpty()&&s.profession==JOBS[i]&&ResidenceData.get(l).owner(s.worker)!=null,"Contract/home conservation");
             var data=WorkforceData.get(l).progress(s.worker,JOBS[i].id());check(data.xp()>=(i==0?1:101),"Commercial XP missing");
             s.commerce.putBoolean("visual_chain_passed",true);s.setChanged();done=true;System.out.println("COMMERCE_"+JOBS[i].name()+"_CHAIN_AND_TIMER_PASSED");
@@ -419,6 +439,12 @@ public final class CommerceVisualCheck {
         if(l.getEntity(baker.worker) instanceof Villager worker)
             check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==15,"Baker quota reset after reopening");
         check(station(l,2).commerce.getLong("heat")==1400,"Vanilla fuel credit not persistent");
+        for(int i=1;i<3;i++){
+            var output=(BarrelBlockEntity)l.getBlockEntity(post(i).west(2).south(2));
+            check(output.countItem(i==1?Items.CAKE:Items.COOKED_BEEF)==1,"Commercial output lost on restart");
+        }
+        var returns=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,1).commerce.getLong("visual_milk_source")));
+        check(returns.countItem(Items.BUCKET)==1&&returns.countItem(Items.MILK_BUCKET)==0,"Returned bucket lost on restart");
         System.out.println("COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED");
     }
     public static boolean restoreComplete(){return restoreComplete;}

@@ -3224,7 +3224,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_giant_rejected")
+    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_giant_threshold")
     public static void lumberjack_rejects_a_tree_with_less_than_half_inside(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))

@@ -376,11 +376,7 @@ public final class LumberjackWork {
                 if (!area.contains(Vec3.atCenterOf(BlockPos.of(root)))) return false;
             return true;
         }
-        if (footprint.length > LumberjackTrees.MAX_LOGS) return false;
-        int inside = 0;
-        for (long pos : footprint)
-            if (area.contains(Vec3.atCenterOf(BlockPos.of(pos)))) inside++;
-        return inside * 2 >= footprint.length;
+        return LumberjackTrees.halfInside(area, footprint);
     }
 
     private static AABB choppingArea(AABB area, BlockPos base, BlockPos target) {

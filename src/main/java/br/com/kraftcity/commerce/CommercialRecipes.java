@@ -45,12 +45,14 @@ public final class CommercialRecipes {
             }
         }else if(profession==Profession.GRILL_COOK){
             var recipes=new ArrayList<AbstractCookingRecipe>();
-            recipes.addAll(l.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING));
-            recipes.addAll(l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING));
+            var stable=Comparator.comparing((AbstractCookingRecipe recipe)->recipe.getId().toString());
+            var furnace=l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING);
+            l.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING).stream().sorted(stable).forEach(recipes::add);
+            furnace.stream().sorted(stable).forEach(recipes::add);
             var found=new HashSet<Item>();
             for(var recipe:recipes) {
                 var result=recipe.getResultItem();
-                if(recipe.getIngredients().size()!=1||result.getCount()!=1||!result.getItem().isEdible()
+                if(recipe.getIngredients().size()!=1||result.getCount()!=1||rawMeat(result)||!result.getItem().isEdible()
                         ||!result.getItem().getFoodProperties().isMeat())continue;
                 for(var entry:recipe.getIngredients().get(0).getItems()) {
                     var input=entry.getItem();
@@ -58,7 +60,7 @@ public final class CommercialRecipes {
                     if(!rawMeat(entry)||input==result.getItem()||vanilla>=0&&!result.is(COOKED.get(vanilla))
                             ||!found.add(input))continue;
                     // Preserve furnace-based fuel credit when a furnace recipe also exists.
-                    int heat=l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING).stream()
+                    int heat=furnace.stream().sorted(stable)
                             .filter(candidate->candidate.getResultItem().is(result.getItem())
                                 &&candidate.getIngredients().get(0).test(entry))
                             .mapToInt(AbstractCookingRecipe::getCookingTime).findFirst().orElse(recipe.getCookingTime());

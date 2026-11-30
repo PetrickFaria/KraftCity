@@ -273,12 +273,14 @@ public final class CommerceGameTests {
         var root=farm.p.east().above();farm.v.setPos(root.getX()+.5,root.getY(),root.getZ()+.5);farm.l.setBlock(root.below(2),Blocks.STONE.defaultBlockState(),3);farm.l.setBlock(root.below(),Blocks.SAND.defaultBlockState(),3);farm.l.setBlock(root.below().south(),Blocks.WATER.defaultBlockState(),3);
         for(int n=0;n<3;n++)farm.l.setBlock(root.above(n),Blocks.SUGAR_CANE.defaultBlockState(),3);IndustrialWork.tick(farm.l,farm.s);
         check(farm.l.getBlockState(root).is(Blocks.SUGAR_CANE)&&farm.l.getBlockState(root.above()).isAir()&&count(farm,Items.SUGAR_CANE)==25,"cane must drop into world");
-        h.succeedWhen(()->{
+        h.startSequence().thenWaitUntil(()->{
             IndustrialWork.tick(farm.l,farm.s);
-            check(count(farm,Items.SUGAR_CANE)==27,"worker has not recovered both cane drops yet");
+            check(count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==27,"worker has not recovered both cane drops yet");
+        }).thenExecute(()->{
             IndustrialWork.deposit(farm.l,farm.s,farm.v);takeAndProduce(f,chestPos);
-            check(count(f,Items.CAKE)==1&&farm.s.getItem(0).getCount()==10,"real farmer-confectioner chain/reserve");
-        });
+            check(count(f,Items.CAKE)==1&&farm.s.getItem(0).getCount()==10
+                    &&count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==26,"real farmer-confectioner chain/reserve");
+        }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_vanilla_fuel(GameTestHelper h){

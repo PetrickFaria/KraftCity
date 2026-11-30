@@ -80,6 +80,19 @@ public final class SpecialtyWork {
             station.setChanged();
             return;
         }
+        var pastry = station.profession==Profession.CONFECTIONER;
+        if (pastry && quota(level,worker,station.profession).getInt("cakes")>=dailyLimit(CommercialWork.level(level,station))) {
+            if (!returnBuckets(level,station,worker)) {
+                BakerWork.atPost(level,station,worker);
+                CommercialWork.state(station,"Limite diário de bolos atingido.");
+            }
+            return;
+        }
+        if (pastry &&station.commerce.getList(RETURNS,Tag.TAG_COMPOUND).size()>=MAX_PENDING_RETURNS) {
+            if (!returnBuckets(level,station,worker))
+                CommercialWork.state(station,"Aguardando espaço para devolver baldes ao fornecedor.");
+            return;
+        }
         ItemStack result = result(level, station);
         if (!result.isEmpty()) {
             if (!BakerWork.atPost(level, station, worker)) {
@@ -102,9 +115,13 @@ public final class SpecialtyWork {
             if (delta > 0 && elapsed % 40 < delta) worker.swing(InteractionHand.MAIN_HAND, true);
             if (elapsed < BakerWork.RECIPE_TICKS || !station.getItem(OUTPUT).isEmpty()) return;
             if (meat != null && !spendFuel(station, meat)) return;
-            if (station.profession == Profession.CONFECTIONER && !emptyBucket(station)) return;
+            if (pastry && !emptyBucket(station)) return;
             for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,1);
             station.setItem(OUTPUT, result);
+            if (pastry) {
+                var counters=quota(level,worker,station.profession);
+                counters.putInt("cakes",counters.getInt("cakes")+1);
+            }
             station.commerce.putInt("elapsed", 0);
             station.setChanged();
             var data = WorkforceData.get(level);
