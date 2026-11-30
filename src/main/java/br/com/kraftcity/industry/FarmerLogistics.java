@@ -56,7 +56,7 @@ public final class FarmerLogistics {
     private static final Map<Villager,Long> LAST_FOREST_PICKUP=new WeakHashMap<>();
     private FarmerLogistics(){}
 
-    private static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
+    static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
         var eye=v.getEyePosition();
         int minX=(int)Math.floor(Math.min(eye.x,target.x))>>4,maxX=(int)Math.floor(Math.max(eye.x,target.x))>>4;
         int minZ=(int)Math.floor(Math.min(eye.z,target.z))>>4,maxZ=(int)Math.floor(Math.max(eye.z,target.z))>>4;

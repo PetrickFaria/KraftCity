@@ -131,6 +131,15 @@ final class ButcherFence {
         var stack = stock(station, productKey);
         if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
 
+        for (var target : targets) {
+            // Either side of the enclosure is a valid work position if the villager can reach the opening.
+            var targetCenter=Vec3.atCenterOf(target);
+            if(worker.distanceToSqr(targetCenter)<=4.5 && FarmerLogistics.visible(level,worker,targetCenter,target)
+                    && place(level,station,worker,stack,target,r,gate,productKey)) {
+                worker.getNavigation().stop();
+                return true;
+            }
+        }
         var workerPos = worker.blockPosition();
         if ((Math.abs(workerPos.getX()-center.getX()) >= r || Math.abs(workerPos.getZ()-center.getZ()) >= r)
                 && enter(level, worker, center, r, gates) == 0) return true;
