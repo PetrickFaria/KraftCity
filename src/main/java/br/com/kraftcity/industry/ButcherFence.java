@@ -1,6 +1,7 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.commerce.SpecialtyWork;
+import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import java.util.ArrayList;
@@ -20,7 +21,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 final class ButcherFence {
     private static final String PLANKS = "butcher_planks";
@@ -169,14 +173,43 @@ final class ButcherFence {
             if(worker.blockPosition().equals(gate)
                 ||worker.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(outside))<.7){
                 if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
-                int crossed=FarmerLogistics.approachWalkableCell(level,worker,inside);
+                int crossed=gateLanding(level,worker,inside);
                 if(crossed>=0)return crossed;
             }else{
-                int approach=FarmerLogistics.approachWalkableCell(level,worker,outside);
+                int approach=gateLanding(level,worker,outside);
                 if(approach>=0)return 0;
             }
         }
         return -1;
+    }
+
+    private static int gateLanding(ServerLevel level,Villager worker,BlockPos destination){
+        var start=worker.position();
+        var end=Vec3.atBottomCenterOf(destination);
+        double distance=start.distanceTo(end);
+        if (distance > .55 && distance <= 4 && Math.abs(start.y-end.y) < .1
+                && directLanding(level,worker,start,end,distance)){
+            var navigation=worker.getNavigation();
+            var active=navigation.getPath();
+            if (active!=null && !navigation.isDone() && destination.equals(active.getTarget())
+                    && active.getNodeCount()==1) return 0;
+            var node=new Node(destination.getX(),destination.getY(),destination.getZ());
+            if (navigation.moveTo(new Path(List.of(node),destination,true),Employment.WORK_SPEED)) return 0;
+        }
+        return FarmerLogistics.approachWalkableCell(level,worker,destination);
+    }
+
+    private static boolean directLanding(ServerLevel level,Villager worker,Vec3 start,Vec3 end,double distance){
+        int samples=(int)Math.ceil(distance*5);
+        for(int i=1;i<=samples;i++){
+            var sample=start.lerp(end,i/(double)samples);
+            var feet=new BlockPos(sample);
+            var support=feet.below();
+            if(!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty()
+                ||!level.getBlockState(support).isFaceSturdy(level,support,Direction.UP)
+                ||!level.noCollision(worker,worker.getBoundingBox().move(sample.subtract(start)).deflate(.01)))return false;
+        }
+        return true;
     }
 
     private static int fenceHeight(ServerLevel level, EmploymentData.Station station, int radius) {
