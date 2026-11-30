@@ -64,12 +64,7 @@ public final class SpecialtyWork {
     public static int dailyLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) - 1; }
 
     static void tick(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
-        if (!station.commerce.getBoolean("specialty_slots")) {
-            station.commerce.remove("recipe");
-            station.commerce.putInt("elapsed", 0);
-            station.commerce.putBoolean("specialty_slots", true);
-            station.setChanged();
-        }
+        if (!station.commerce.getBoolean("specialty_slots")) migrate(level,station);
         if (!station.getItem(OUTPUT).isEmpty()) {
             deliver(level, station, worker);
             return;
@@ -142,6 +137,27 @@ public final class SpecialtyWork {
                 && FarmerLogistics.collect(level,station,worker)) return;
         BakerWork.atPost(level, station, worker);
         CommercialWork.state(station, "Aguardando insumos nos descartes dos fornecedores.");
+    }
+
+    private static void migrate(ServerLevel level,EmploymentData.Station station) {
+        int elapsed=0;
+        var previous=net.minecraft.resources.ResourceLocation.tryParse(station.commerce.getString("recipe"));
+        if(station.profession==Profession.GRILL_COOK&&previous!=null&&station.getItem(INPUT).isEmpty()
+                &&level.getRecipeManager().byKey(previous).orElse(null) instanceof net.minecraft.world.item.crafting.AbstractCookingRecipe old
+                &&old.getIngredients().size()==1) {
+            int slot=EmploymentData.INPUT_A;
+            if(!old.getIngredients().get(0).test(station.getItem(slot)))
+                slot=IndustrialWork.find(station,old.getIngredients().get(0)::test,0,EmploymentData.COMMON);
+            if(slot>=0&&meatPlan(level,station.getItem(slot))!=null) {
+                station.setItem(INPUT,station.removeItem(slot,1));
+                elapsed=Math.max(0,Math.min(BakerWork.RECIPE_TICKS,station.commerce.getInt("elapsed")));
+            }
+        }
+        // Former sugar recipes cannot be resumed as cake recipes, but all inventory is retained.
+        station.commerce.remove("recipe");
+        station.commerce.putInt("elapsed",elapsed);
+        station.commerce.putBoolean("specialty_slots",true);
+        station.setChanged();
     }
 
     private static List<Integer> inputSlots(ServerLevel level,EmploymentData.Station station) {

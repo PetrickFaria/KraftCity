@@ -190,6 +190,22 @@ public final class CommerceGameTests {
         check(EmploymentData.load(legacy).station(f.s.id).getItem(EmploymentData.SPECIALTY_INPUT).getCount()==1,"legacy schema inventory");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    public static void smoker_migrates_the_unfinished_legacy_meat_cycle(GameTestHelper h) {
+        var f=fixture(h,Profession.GRILL_COOK);
+        f.s.commerce.putString("recipe","minecraft:cooked_beef");
+        f.s.commerce.putInt("elapsed",500);
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BEEF));
+        f.s.setItem(0,new ItemStack(Items.CHICKEN));
+        f.s.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.COAL));
+        work(f,699);
+        check(f.s.commerce.getInt("elapsed")==1199&&f.s.getItem(EmploymentData.SPECIALTY_INPUT).is(Items.BEEF)
+                &&count(f,Items.COOKED_BEEF)==0,"legacy cooking progress or input not carried forward");
+        work(f,1);
+        check(count(f,Items.COOKED_BEEF)==1&&count(f,Items.CHICKEN)==1,"legacy recipe produced a different item");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void cancelled_operation_changes_no_inventory_or_xp(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,600);CommercialWork.cancel(f.s);check(f.s.commerce.getInt("elapsed")==0&&count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0,"cancel debit");h.succeed();
     }
