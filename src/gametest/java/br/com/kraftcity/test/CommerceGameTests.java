@@ -334,10 +334,17 @@ public final class CommerceGameTests {
             check(calf!=null,"vanilla calf not born");
             calf.setAge(-1);
         }).thenWaitUntil(()->check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the butcher's discard"))
-            .thenExecute(()->{
+            .thenExecute(()->grill.v.setPos(Vec3.atBottomCenterOf(chestPos.south())))
+            .thenWaitUntil(()->{
+                work(grill,20);
+                check(count(grill,Items.BEEF)>0,"grill could not withdraw professional beef");
+            }).thenExecute(()->{
                 grill.s.setItem(30,new ItemStack(Items.COAL));
-                takeAndProduce(grill,chestPos);
-                check(count(grill,Items.COOKED_BEEF)==1&&grill.s.commerce.getLong("heat")==1400,"real butcher-grill chain");
+                var state=grill.l.getBlockState(grill.p);
+                grill.v.setPos(Vec3.atBottomCenterOf(grill.p.relative(state.getValue(WorkBlock.FACING))));
+                work(grill,1200);
+                check(count(grill,Items.COOKED_BEEF)==1&&grill.s.commerce.getLong("heat")==1400,
+                        "real butcher-grill chain: "+grill.s.commerce);
             }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=180,batch="commercial_empty_bucket_reclaim")

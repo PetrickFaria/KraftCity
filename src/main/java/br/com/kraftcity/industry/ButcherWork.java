@@ -402,7 +402,8 @@ public final class ButcherWork {
         var data = animal.getPersistentData();
         if (!data.hasUUID(OWNER) || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
-        if (station == null || station.worker == null || !owns(station, animal)) return;
+        if (station == null || station.profession != Profession.BUTCHER || station.worker == null
+                || !owns(station, animal)) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {
             if (animal.getUUID().equals(slots.getCompound(i).getUUID("id"))) slots.remove(i);

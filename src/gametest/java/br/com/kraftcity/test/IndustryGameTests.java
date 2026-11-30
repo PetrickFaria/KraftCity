@@ -210,6 +210,35 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=280,batch="butcher_herd")
+    public static void butcher_overlapping_posts_admit_once_and_ignore_a_pass_through(GameTestHelper h){
+        var f=butcherPen(h);
+        var secondPos=f.p.east(2);
+        f.l.setBlockAndUpdate(secondPos,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var second=((WorkBlockEntity)f.l.getBlockEntity(secondPos)).station();
+        var worker=EntityType.VILLAGER.create(f.l);
+        worker.setPos(Vec3.atBottomCenterOf(secondPos.south()));
+        f.l.addFreshEntity(worker);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"second butcher residence");
+        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
+        player.setPos(worker.position());
+        second.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(second.sector)));
+        check(Employment.hire(player,second,worker.getUUID(),Profession.BUTCHER).equals("ok"),"second butcher hire");
+        var stayed=penAnimal(f,EntityType.COW,f.p.south(2));
+        stayed.setNoAi(true);
+        var passing=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        passing.setNoAi(true);
+        h.runAfterDelay(35,()->passing.setPos(Vec3.atBottomCenterOf(f.p.east(6))));
+        h.runAfterDelay(220,()->{
+            int firstCount=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size();
+            int secondCount=second.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size();
+            check(firstCount+secondCount==1&&stayed.getPersistentData().hasUUID("KCHerdWorker"),"overlap granted duplicate or missing ownership");
+            check(!passing.getPersistentData().hasUUID("KCHerdWorker"),"transient animal registered");
+            h.succeed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=780,batch="butcher_breeding")
     public static void butcher_feeds_pair_and_waits_for_vanilla_birth_and_growth(GameTestHelper h){
         var f=butcherPen(h);
