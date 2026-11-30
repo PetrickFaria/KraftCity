@@ -32,8 +32,10 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         }
         if(callback.getReturnValue()!=BlockPathTypes.WALKABLE||!(worker.level instanceof ServerLevel world))return;
         var support=level.getBlockState(pos.below());
-        if(!support.is(BlockTags.FENCES)&&!(support.getBlock() instanceof FenceBlock)
-                &&!(support.getBlock() instanceof FenceGateBlock))return;
+        // A closed gate uses a separate walkable path type above. Keep both cells
+        // available to its existing open-and-close logic.
+        if(support.getBlock() instanceof FenceGateBlock
+                ||!support.is(BlockTags.FENCES)&&!(support.getBlock() instanceof FenceBlock))return;
         var station=EmploymentData.get(world).assigned(worker.getUUID());
         // The nominal block above a rail intersects its 1.5-block collision shape.
         // Reject it during search so a real stair route remains eligible.
