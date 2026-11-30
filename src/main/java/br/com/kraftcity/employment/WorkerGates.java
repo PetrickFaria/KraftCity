@@ -52,20 +52,36 @@ public final class WorkerGates {
                 if(!(state.getBlock() instanceof DoorBlock))continue;
             }
             if(state.getValue(BlockStateProperties.OPEN))continue;
-            NEXT_OPEN.put(worker,now+10);
-            var actor=IndustrialWork.actor(level,station,worker);
-            var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
-            if(!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")||!level.mayInteract(actor,pos))return;
-            var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
-            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return;
-            if(door)((DoorBlock)state.getBlock()).setOpen(null,level,state,pos,true);
-            else state.use(level,actor,InteractionHand.MAIN_HAND,hit);
-            var opened=level.getBlockState(pos);
-            if(opened.is(state.getBlock())&&opened.getValue(BlockStateProperties.OPEN)){
-                OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15));
-            }
+            open(level,worker,station,pos,state,door);
             return;
         }
+    }
+
+    public static boolean openFenceGate(ServerLevel level,Villager worker,BlockPos pos){
+        if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>6.25
+            ||worker.isNoAi()||worker.isSleeping())return false;
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        var state=level.getBlockState(pos);
+        if(station==null||!station.active||!(state.getBlock() instanceof FenceGateBlock))return false;
+        return state.getValue(BlockStateProperties.OPEN)||open(level,worker,station,pos,state,false);
+    }
+
+    private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
+                                BlockPos pos,net.minecraft.world.level.block.state.BlockState state,boolean door){
+        long now=level.getGameTime();
+        NEXT_OPEN.put(worker,now+10);
+        var actor=IndustrialWork.actor(level,station,worker);
+        var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
+        if(!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")
+            ||!level.mayInteract(actor,pos))return false;
+        var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+        if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return false;
+        if(door)((DoorBlock)state.getBlock()).setOpen(null,level,state,pos,true);
+        else state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+        var opened=level.getBlockState(pos);
+        if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
+        OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15));
+        return true;
     }
 
     static void closeVacant(ServerLevel level){

@@ -300,7 +300,16 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 default->new String[]{"Ferr.","Ins.1","Ins.2","Equip."};
             };for(int i=0;i<4;i++)font.draw(pose,labels[i],94+i*36,91,0xFFFFFF);
             font.draw(pose,"Esmer.",270,91,0xFFFFFF);
-            if(s!=null){font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+s.size()+"×"+s.size(),8,155,0xFFFFFF);}
+            if(s!=null){
+                font.draw(pose,"Trabalhador: "+font.plainSubstrByWidth(s.worker(),240),8,142,0xFFFFFF);
+                String area=s.size()+"×"+s.size();
+                String capacity="";
+                if(menu.profession==Profession.BUTCHER){
+                    area+="×"+IndustrialRules.BUTCHER_HEIGHT;
+                    capacity="   Capacidade: "+IndustrialRules.butcherCapacity(s.level())+" adultos";
+                }
+                font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+area+capacity,8,155,0xFFFFFF);
+            }
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){
                     font.draw(pose,"Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFF);

@@ -86,19 +86,20 @@ final class ButcherFence {
         var center = station.pos.atY(y);
         var perimeter = new ArrayList<BlockPos>();
         var openings = new ArrayList<BlockPos>();
-        boolean hasGate = false;
+        var gates = new ArrayList<BlockPos>();
         for (int x = -r; x <= r; x++) {
             for (int z = -r; z <= r; z++) {
                 if (Math.abs(x) != r && Math.abs(z) != r) continue;
                 var pos = center.offset(x, 0, z);
                 if (!level.hasChunkAt(pos)) return false;
                 var state = level.getBlockState(pos);
-                if (state.getBlock() instanceof FenceGateBlock) hasGate = true;
+                if (state.getBlock() instanceof FenceGateBlock) gates.add(pos);
                 if (state.is(BlockTags.FENCES) || state.getBlock() instanceof FenceGateBlock) continue;
                 if (canBuild(level, pos)) openings.add(pos);
                 perimeter.add(pos);
             }
         }
+        boolean hasGate = !gates.isEmpty();
         if (perimeter.isEmpty()) {
             if (!hasGate) IndustrialWork.alert(level, station, "fence_gate", "Cercado sem portão. Instale um portão para liberar a passagem.");
             return false;
@@ -129,6 +130,11 @@ final class ButcherFence {
         var stack = stock(station, productKey);
         if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
 
+        var workerPos=worker.blockPosition();
+        if (Math.abs(workerPos.getX()-center.getX())>=r || Math.abs(workerPos.getZ()-center.getZ())>=r) {
+            int entry=enter(level, worker, center, r, gates);
+            if (entry == 0) return true;
+        }
         var stand = standFor(center, target, r);
         int travel = FarmerLogistics.approachWalkableCell(level, worker, stand);
         if (travel <= 0) return travel == 0;
@@ -142,6 +148,27 @@ final class ButcherFence {
         stack.shrink(1);
         store(station, productKey, stack);
         return true;
+    }
+
+    /** Approach an exterior landing first so the navigator crosses the gate straight on. */
+    private static int enter(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates){
+        gates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
+        for(var gate:gates){
+            var inward=inward(center,gate,radius);
+            var inside=gate.relative(inward);
+            var outside=gate.relative(inward.getOpposite());
+            if(!canBuild(level,inside)||!canBuild(level,outside))continue;
+            if(worker.blockPosition().equals(gate)
+                ||worker.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(outside))<.7){
+                if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
+                int crossed=FarmerLogistics.approachWalkableCell(level,worker,inside);
+                if(crossed>=0)return crossed;
+            }else{
+                int approach=FarmerLogistics.approachWalkableCell(level,worker,outside);
+                if(approach>=0)return 0;
+            }
+        }
+        return -1;
     }
 
     private static int fenceHeight(ServerLevel level, EmploymentData.Station station, int radius) {

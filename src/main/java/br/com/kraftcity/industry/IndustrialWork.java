@@ -177,7 +177,7 @@ public final class IndustrialWork {
         if(denied)alert(l,s,"protection","A proteção recusou esta ação de trabalho.");
         return !denied;
     }
-    static boolean reach(Villager v,BlockPos p){
+    private static boolean reach(Villager v,BlockPos p){
         if(v.distanceToSqr(Vec3.atCenterOf(p))<=9){v.getNavigation().stop();v.lookAt(EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(p));return true;}
         v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,Employment.WORK_SPEED);return false;
     }
