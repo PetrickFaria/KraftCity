@@ -43,7 +43,7 @@ public final class IndustrialWork {
             &&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean day(ServerLevel l){long t=Math.floorMod(l.getDayTime(),24000);return t<12000||t>=23000;}
-    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.profession==Profession.BAKER)return br.com.kraftcity.commerce.BakerWork.area(s.pos);if(IndustrialRules.centeredArea(s.profession))return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
+    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(IndustrialRules.centeredArea(s.profession))return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
         boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
@@ -113,7 +113,9 @@ public final class IndustrialWork {
                 FarmerLogistics.stayInField(l,s,v);
                 yield true;
             }
-            case BUTCHER,SHEPHERD,BREEDER->animals(l,s,v,s.profession);
+            case BUTCHER->animals(l,s,v,s.profession)
+                    || br.com.kraftcity.commerce.SpecialtyWork.reclaimButcherBuckets(l,s,v);
+            case SHEPHERD,BREEDER->animals(l,s,v,s.profession);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
@@ -236,7 +238,7 @@ public final class IndustrialWork {
     public static boolean food(ItemStack s){return s.is(Items.WHEAT)||s.is(Items.CARROT)||s.is(Items.POTATO)||s.is(Items.BEETROOT)||s.is(Items.WHEAT_SEEDS)||s.is(Items.BEETROOT_SEEDS)||s.is(Items.MELON_SEEDS)||s.is(Items.PUMPKIN_SEEDS);}
     /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
-        int capacity=s.profession==Profession.BAKER?br.com.kraftcity.commerce.BakerWork.STORAGE:27;
+        int capacity=s.sector==Profession.Sector.COMMERCIAL?br.com.kraftcity.commerce.BakerWork.STORAGE:27;
         var copy=new SimpleContainer(capacity);for(int i=0;i<capacity;i++)copy.setItem(i,s.getItem(i).copy());
         for(ItemStack out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
         if(commit){for(int i=0;i<capacity;i++)s.setItem(i,copy.getItem(i));s.setChanged();}return true;

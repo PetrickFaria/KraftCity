@@ -91,7 +91,26 @@ public final class CommerceVisualCheck {
         }else{
             src.setItem(27,new ItemStack(Items.WOODEN_AXE));for(int n=0;n<3;n++){var cow=EntityType.COW.create(l);cow.setAge(0);cow.setNoAi(true);cow.setPos(sourcePos.getX()+1.5,sourcePos.getY(),sourcePos.getZ()+.5);cow.getPersistentData().putUUID("KCIndustryStation",src.id);cow.getPersistentData().putLong("KCIndustryBorn",-1000000+n);l.addFreshEntity(cow);}IndustrialWork.tick(l,src);check(count(src,Items.BEEF)==1,"Real butcher source");s.setItem(30,new ItemStack(Items.COAL));
         }
-        if(i==0)bind(src,(BarrelBlockEntity)l.getBlockEntity(chestPos));
+        bind(src,(BarrelBlockEntity)l.getBlockEntity(chestPos));
+        if(i==1) {
+            var box=(BarrelBlockEntity)l.getBlockEntity(chestPos);
+            box.setItem(1,new ItemStack(Items.WHEAT));
+            var butcherPos=p.west(7);
+            l.setBlock(butcherPos,WorkModule.PROFESSIONAL.get(Profession.BUTCHER).get().defaultBlockState(),3);
+            var butcher=((WorkBlockEntity)l.getBlockEntity(butcherPos)).station();
+            var returns=butcherPos.south(2);
+            l.setBlock(returns,Blocks.BARREL.defaultBlockState(),3);
+            var butcherBox=(BarrelBlockEntity)l.getBlockEntity(returns);
+            butcherBox.setItem(0,new ItemStack(Items.MILK_BUCKET));
+            butcherBox.setItem(1,new ItemStack(Items.EGG));
+            bind(butcher,butcherBox);
+            s.commerce.putLong("visual_milk_source",returns.asLong());
+        }
+        if(i!=0) {
+            var output=p.west(2).south(2);
+            l.setBlock(output,Blocks.BARREL.defaultBlockState(),3);
+            bind(s,(BarrelBlockEntity)l.getBlockEntity(output));
+        }
         IndustrialWork.deposit(l,src,supplier);
         if(i==0){
             var source=(BarrelBlockEntity)l.getBlockEntity(chestPos);
@@ -174,7 +193,7 @@ public final class CommerceVisualCheck {
         var v=(Villager)l.getEntity(s.worker);var chest=BlockPos.of(s.commerce.getLong("visual_source"));
         if(v!=null&&v.distanceToSqr(Vec3.atCenterOf(chest))<=9)visited[i]=true;
         if(!done&&l.getGameTime()%200==0)System.out.println("COMMERCE_DEBUG "+JOBS[i]+" elapsed="+s.commerce.getInt("elapsed")+" pos="+(v==null?"unloaded":v.position())+" status="+s.commerce.getString("status"));
-        Item product=i==0?Items.BREAD:i==1?Items.SUGAR:Items.COOKED_BEEF;
+        Item product=i==0?Items.BREAD:i==1?Items.CAKE:Items.COOKED_BEEF;
         int produced=count(s,product);
         if(i==0&&!done){
             var target=(BarrelBlockEntity)l.getBlockEntity(post(0).west(2).south(2));
@@ -190,6 +209,16 @@ public final class CommerceVisualCheck {
                     &&CommercialWork.count(s,Items.WHEAT)==0&&count(s,Items.BREAD)==0,"Bakery daily conservation");
             produced=stored;
             System.out.println("BAKER_VISUAL_NINE_PLUS_SIX_PASSED");
+        }
+        if(i!=0) {
+            var target=(BarrelBlockEntity)l.getBlockEntity(post(i).west(2).south(2));
+            produced=target.countItem(product);
+            if(i==1) {
+                var origin=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(s.commerce.getLong("visual_milk_source")));
+                if(origin.countItem(Items.BUCKET)!=1)return;
+                check(origin.countItem(Items.MILK_BUCKET)==0,"Milk bucket duplicated during return");
+                if(produced>0)System.out.println("CONFECTIONER_BUCKET_RETURN_PASSED");
+            }
         }
         if(produced>0&&!done){
             check(visited[i],"Merchant did not physically reach upstream chest");
@@ -241,6 +270,16 @@ public final class CommerceVisualCheck {
                 if(readyTicks==15){
                     check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");
                     if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.screen);
+                    else {
+                        var screen=(WorkScreen)mc.screen;
+                        var menu=screen.getMenu();
+                        check(menu.bakerLayout&&menu.snapshot.duration()==1200
+                                &&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==(i==1?50:47),
+                                "Production layout slots or duration for "+JOBS[i]);
+                        click(screen,"›");
+                        exactButton(screen,"Desvincular Baú");
+                        click(screen,"‹");
+                    }
                     capture(mc,"visual-commerce-"+JOBS[i].path+".png");
                     if(i==0)click((WorkScreen)mc.screen,"›");
                 }

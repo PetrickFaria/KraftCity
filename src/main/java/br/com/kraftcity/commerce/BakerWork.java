@@ -162,9 +162,13 @@ public final class BakerWork {
     }
 
     static boolean atPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        var feet = station.pos.above();
+        var facing = level.getBlockState(station.pos).hasProperty(WorkBlock.FACING)
+                ? level.getBlockState(station.pos).getValue(WorkBlock.FACING) : Direction.NORTH;
+        boolean smoker = station.profession == Profession.GRILL_COOK;
+        var feet = smoker ? station.pos.relative(facing) : station.pos.above();
         if (!level.hasChunkAt(feet.above()) || !(level.getBlockEntity(station.pos) instanceof WorkBlockEntity post)
                 || !station.id.equals(post.identity())
+                || smoker && !walkableWaypoint(level, feet)
                 || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()
                 || !level.getBlockState(feet.above()).getCollisionShape(level, feet.above()).isEmpty()) return false;
         WorkplaceVisits.allowSupplyVisit(worker);
@@ -182,7 +186,7 @@ public final class BakerWork {
         }
         worker.getMoveControl().setWantedPosition(worker.getX(), worker.getY(), worker.getZ(), 0);
         worker.setDeltaMovement(0, worker.getDeltaMovement().y, 0);
-        var facing = level.getBlockState(station.pos).getValue(WorkBlock.FACING);
+        if (smoker) facing = facing.getOpposite();
         float yaw = facing.toYRot();
         worker.setYRot(yaw);
         worker.setYHeadRot(yaw);
@@ -196,7 +200,7 @@ public final class BakerWork {
     private record Detour(BlockPos destination, BlockPos side, BlockPos ahead) {}
     private record DetourAttempts(BlockPos destination, int count, long until) {}
 
-    private static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
+    static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
         var detour = DETOURS.get(worker);
         if (detour != null && detour.destination.equals(destination)) {
             if (detour.side != null) {
@@ -414,7 +418,7 @@ public final class BakerWork {
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }
 
-    private static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
+    static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
         var attribute = worker.getAttribute(Attributes.FOLLOW_RANGE);
         if (attribute == null || attribute.getValue() >= ROUTE_RANGE) return findRoute.getAsInt();
         double previous = attribute.getBaseValue();

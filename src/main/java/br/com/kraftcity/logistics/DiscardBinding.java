@@ -84,7 +84,7 @@ public final class DiscardBinding {
             return;
         }
         var tile = level.getBlockEntity(pos);
-        if (station.profession==Profession.BAKER && (tile instanceof EnderChestBlockEntity || ArcaneDiscard.isEnder(tile))) {
+        if (station.sector==Profession.Sector.COMMERCIAL && (tile instanceof EnderChestBlockEntity || ArcaneDiscard.isEnder(tile))) {
             message(player, "Vincule um recipiente de descarte com inventário local.");
             return;
         }
@@ -125,7 +125,7 @@ public final class DiscardBinding {
 
     public static boolean supportsManualBinding(Profession profession){
         return profession!=null&&(profession.sector==Profession.Sector.INDUSTRIAL
-            ||profession==Profession.BAKER||profession==Profession.SOLDIER);
+            ||profession.sector==Profession.Sector.COMMERCIAL||profession==Profession.SOLDIER);
     }
 
     private static boolean valid(ServerLevel level, EmploymentData.Station station) {
@@ -169,6 +169,10 @@ public final class DiscardBinding {
         return true;
     }
 
+    public static UUID bindingIdentity(EmploymentData.Station station) {
+        return station.industry.hasUUID(ID) ? station.industry.getUUID(ID) : null;
+    }
+
     static boolean targets(ServerLevel level, EmploymentData.Station station, BlockPos pos) {
         return linked(level, station) && station.industry.getLong(TARGET)==pos.asLong();
     }
@@ -203,7 +207,7 @@ public final class DiscardBinding {
 
     private static boolean allowsAutomaticDestination(EmploymentData.Station station) {
         return !station.industry.getBoolean(MANUAL_ONLY) && station.profession != Profession.LUMBERJACK
-            && station.profession != Profession.COLLECTOR && station.profession != Profession.BAKER
+            && station.profession != Profession.COLLECTOR && station.sector != Profession.Sector.COMMERCIAL
             && station.profession != Profession.SOLDIER;
     }
 

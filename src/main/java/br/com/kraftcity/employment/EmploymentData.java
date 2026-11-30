@@ -15,7 +15,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 public final class EmploymentData extends SavedData {
     public static final String NAME="kraftcity_employment";
     public static final int COMMON=27, TOOL=27, INPUT_A=28, INPUT_B=29, EQUIPMENT=30, PAYMENT=31, SLOTS=32;
-    public static final int BAKER_INPUT=32, BAKER_OUTPUT=33, BAKER_CARGO=34, COMMERCIAL_SLOTS=35;
+    public static final int BAKER_INPUT=32, BAKER_OUTPUT=33, BAKER_CARGO=34, SPECIALTY_INPUT=35, COMMERCIAL_SLOTS=39;
     private long revision;
     public long revision(){return revision;}
     private final Map<UUID,Station> stations=new LinkedHashMap<>();

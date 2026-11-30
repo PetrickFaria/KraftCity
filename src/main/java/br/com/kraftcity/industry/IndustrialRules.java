@@ -41,7 +41,7 @@ public final class IndustrialRules {
         s.setChanged();
     }
     public static int size(ServerLevel l,EmploymentData.Station s){
-        if(s.profession==Profession.BAKER)return br.com.kraftcity.commerce.BakerWork.AREA_SIZE;
+        if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.BakerWork.AREA_SIZE;
         int max=maximumSize(s.profession,level(l,s));
         int selected=s.industry.getInt("size");
         if(s.profession==Profession.LUMBERJACK){
@@ -78,7 +78,7 @@ public final class IndustrialRules {
     }
     private static boolean validSize(int size,int max){return size>=5&&size<=max&&size%2==1;}
     public static boolean selectSize(ServerLevel l,EmploymentData.Station s,int size){
-        if(s.profession==Profession.BAKER)return false;
+        if(s.sector==Profession.Sector.COMMERCIAL)return false;
         int max=maximumSize(s.profession,level(l,s));
         if(s.profession==Profession.LUMBERJACK){
             if(!validLumberjackWidth(size,max))return false;

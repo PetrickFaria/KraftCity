@@ -307,9 +307,16 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         }
     }
     private void drawBakerLabels(PoseStack pose,WorkNetwork.Snapshot state){
-        drawCenteredString(pose,font,"Trigo",WorkMenu.BAKER_WHEAT_X+8,30,0xFFF6E8CC);
-        drawCenteredString(pose,font,"Pão",WorkMenu.BAKER_BREAD_X+8,30,0xFFF6E8CC);
-        int arrow = imageWidth / 2;
+        boolean pastry=menu.profession==Profession.CONFECTIONER;
+        boolean smoker=menu.profession==Profession.GRILL_COOK;
+        if(pastry) {
+            var labels=new String[]{"Trigo","Cana","Leite","Ovo"};
+            for(int i=0;i<labels.length;i++)
+                drawCenteredString(pose,font,labels[i],WorkMenu.pastryInputX(i)+8,30,0xFFF6E8CC);
+        } else drawCenteredString(pose,font,smoker?"Carne crua":"Trigo",WorkMenu.BAKER_WHEAT_X+8,30,0xFFF6E8CC);
+        drawCenteredString(pose,font,pastry?"Bolo":smoker?"Carne cozida":"Pão",
+                (pastry?WorkMenu.PASTRY_OUTPUT_X:WorkMenu.BAKER_BREAD_X)+8,30,0xFFF6E8CC);
+        int arrow = pastry?228:imageWidth/2;
         fill(pose,arrow-11,47,arrow+8,50,0xFFEDD49A);
         fill(pose,arrow+3,43,arrow+5,54,0xFFEDD49A);
         fill(pose,arrow+5,45,arrow+7,52,0xFFEDD49A);

@@ -25,9 +25,9 @@ import net.minecraftforge.event.level.BlockEvent;
 
 /** Conservative recognition of a rooted trunk with a naturally supported crown. */
 final class LumberjackTrees extends SavedData {
-    private static final int HEIGHT = 32;
-    private static final int RADIUS = 4;
-    private static final int MAX_LOGS = 160;
+    static final int HEIGHT = 32;
+    static final int RADIUS = 4;
+    static final int MAX_LOGS = 160;
     private final Set<Long> constructed = new HashSet<>();
 
     record Log(BlockPos pos, CompoundTag state) {}
@@ -101,7 +101,7 @@ final class LumberjackTrees extends SavedData {
     }
 
     private static Tree identify(ServerLevel level, BlockPos base, AABB area, BlockPos workPost, boolean recovering) {
-        if (!area.contains(Vec3.atBottomCenterOf(base)) || !loaded(level, base)) return null;
+        if (!loaded(level, base) || !loaded(level, base.below())) return null;
         var trunk = level.getBlockState(base);
         if (!trunk.is(BlockTags.LOGS) || !grounded(level, base, trunk)) return null;
         if (!recovering && placed(level, base)) return rejected(base, "player-placed root", base);
@@ -120,7 +120,7 @@ final class LumberjackTrees extends SavedData {
             if (logs.size() >= MAX_LOGS || !loaded(level, pos) || placed(level, pos) != recovering
                     || !level.getWorldBorder().isWithinBounds(pos)) return rejected(base, "unsafe or player-placed log", pos);
             if (pos.getY() == base.getY()) {
-                if (!grounded(level, pos, trunk) || !area.contains(Vec3.atBottomCenterOf(pos))) return rejected(base, "invalid root", pos);
+                if (!grounded(level, pos, trunk)) return rejected(base, "invalid root", pos);
                 roots.add(pos);
             }
             logs.add(new Log(pos, NbtUtils.writeBlockState(level.getBlockState(pos))));
@@ -152,6 +152,8 @@ final class LumberjackTrees extends SavedData {
                 pending.add(next);
             }
         }
+        long inside = logs.stream().filter(log -> area.contains(Vec3.atCenterOf(log.pos()))).count();
+        if (inside * 2 < logs.size()) return rejected(base, "less than half of the trunk in the area", base);
         if (leaves.size() < 5) return rejected(base, "insufficient natural foliage", base);
         if (!validRoots(roots)) return rejected(base, "multiple unrelated roots", base);
         logs.sort(Comparator.comparingInt((Log log) -> log.pos().getY())

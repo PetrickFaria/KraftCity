@@ -15,7 +15,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"22","22"::equals,"22"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"23","23"::equals,"23"::equals);
     public record Candidate(UUID id,String name,int cost,boolean rehire){}
     public record Hire(int menu,UUID station,UUID worker,int profession){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
@@ -110,7 +110,7 @@ public final class WorkNetwork {
         boolean bakery=s.profession==Profession.BAKER;
         int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getInt("elapsed");
         int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level();
-        int duration=bakery?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
+        int duration=s.sector==Profession.Sector.COMMERCIAL?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
         if(bakery && s.worker!=null && p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager baker){
             int limit=BakerWork.wheatLimit(level);
             int collected=BakerWork.collected(p.getLevel(),baker);

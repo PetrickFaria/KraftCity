@@ -3208,6 +3208,39 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=1700,batch="lumberjack_giant_threshold")
+    public static void lumberjack_fells_all_logs_of_a_tree_exactly_half_inside(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))
+            f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
+        var root=lumberTree(f,f.p.east(2),Blocks.SPRUCE_LOG,Blocks.SPRUCE_LEAVES,16);
+        f.v.setPos(Vec3.atBottomCenterOf(root.south()));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            for(int y=0;y<16;y++)
+                check(!f.l.getBlockState(root.above(y)).is(Blocks.SPRUCE_LOG),"Uncut giant tree log at height "+y);
+            check(f.s.industry.getLong("lumberjack_cut_count")==16,"Incomplete or duplicated tree cut");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_giant_rejected")
+    public static void lumberjack_rejects_a_tree_with_less_than_half_inside(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))
+            f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
+        var root=lumberTree(f,f.p.east(2),Blocks.SPRUCE_LOG,Blocks.SPRUCE_LEAVES,17);
+        f.v.setPos(Vec3.atBottomCenterOf(root.south()));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(200).thenExecute(()->{
+            for(int y=0;y<17;y++)
+                check(f.l.getBlockState(root.above(y)).is(Blocks.SPRUCE_LOG),"Ineligible tree was cut");
+            check(!f.s.industry.contains("lumberjack_tree"),"Ineligible tree was assigned");
+            f.v.setNoAi(true);
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_minimum_replant")
     public static void lumberjack_never_plants_arbitrary_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});

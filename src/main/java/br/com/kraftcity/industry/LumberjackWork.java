@@ -169,7 +169,7 @@ public final class LumberjackWork {
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
             return false;
         }
-        if(!job.isEmpty()&&!rootsInArea(area,job)){
+        if(!job.isEmpty()&&!eligibleInArea(area,job)){
             stop(worker,session);
             session.resetCut(worker);
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
@@ -285,10 +285,11 @@ public final class LumberjackWork {
 
     private static LumberjackTrees.Tree selectTree(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
         var bases = new ArrayList<BlockPos>();
-        int minX=(int)area.minX, maxX=(int)area.maxX-1;
-        int minY=Math.max(level.getMinBuildHeight(),(int)area.minY);
+        int reach = LumberjackTrees.RADIUS;
+        int minX=(int)area.minX-reach, maxX=(int)area.maxX-1+reach;
+        int minY=Math.max(level.getMinBuildHeight()+1,(int)area.minY-LumberjackTrees.HEIGHT+1);
         int maxY=Math.min(level.getMaxBuildHeight(),(int)area.maxY)-1;
-        int minZ=(int)area.minZ, maxZ=(int)area.maxZ-1;
+        int minZ=(int)area.minZ-reach, maxZ=(int)area.maxZ-1+reach;
         for(int cx=minX>>4;cx<=maxX>>4;cx++)for(int cz=minZ>>4;cz<=maxZ>>4;cz++){
             var chunk=level.getChunkSource().getChunkNow(cx,cz);
             if(chunk==null)continue;
@@ -317,7 +318,9 @@ public final class LumberjackWork {
             var first = tree.logs().get(0).pos();
             if (!IndustrialWork.allowed(level, station, worker, first, null, "lumberjack_select")) continue;
             session.routeAfter = 0;
-            if (chopReachable(level, worker, area, first, base, station.pos) || route(level, worker, session, area, first, base, true)) return tree;
+            var approach = choppingArea(area, tree.base(), first);
+            if (chopReachable(level, worker, approach, first, tree.base(), station.pos)
+                    || route(level, worker, session, approach, first, tree.base(), true)) return tree;
             if (TRACE) LOGGER.info("Lumberjack worker={} cannot reach tree at {}", worker.getUUID(), base);
         }
         return null;
@@ -352,6 +355,7 @@ public final class LumberjackWork {
             logs.add(row);
         }
         job.put("logs", logs);
+        job.putLongArray("footprint", tree.logs().stream().mapToLong(log -> log.pos().asLong()).toArray());
         job.putLongArray("canopy", LumberjackCanopy.snapshot(level, tree.logs()));
         return job;
     }
@@ -363,23 +367,39 @@ public final class LumberjackWork {
         return true;
     }
 
-    private static boolean rootsInArea(AABB area, CompoundTag job){
-        if(!area.contains(Vec3.atBottomCenterOf(BlockPos.of(job.getLong("base")))))return false;
-        for(long root:job.getLongArray("roots"))
-            if(!area.contains(Vec3.atBottomCenterOf(BlockPos.of(root))))return false;
-        return true;
+    private static boolean eligibleInArea(AABB area, CompoundTag job) {
+        var footprint = job.getLongArray("footprint");
+        if (footprint.length == 0) {
+            // Existing jobs already had their roots validated before the first strike.
+            if (!area.contains(Vec3.atCenterOf(BlockPos.of(job.getLong("base"))))) return false;
+            for (long root : job.getLongArray("roots"))
+                if (!area.contains(Vec3.atCenterOf(BlockPos.of(root)))) return false;
+            return true;
+        }
+        if (footprint.length > LumberjackTrees.MAX_LOGS) return false;
+        int inside = 0;
+        for (long pos : footprint)
+            if (area.contains(Vec3.atCenterOf(BlockPos.of(pos)))) inside++;
+        return inside * 2 >= footprint.length;
+    }
+
+    private static AABB choppingArea(AABB area, BlockPos base, BlockPos target) {
+        if (area.contains(Vec3.atCenterOf(target)) && area.contains(Vec3.atCenterOf(base))) return area;
+        // This additional approach space exists only for a certified target in the active tree.
+        var feet = new BlockPos(target.getX(), base.getY(), target.getZ());
+        return area.minmax(new AABB(feet).inflate(WORK_REACH, 2, WORK_REACH));
     }
 
     private static boolean validJob(ServerLevel level, AABB area, CompoundTag job) {
         BlockPos base = BlockPos.of(job.getLong("base"));
-        if (!area.contains(Vec3.atBottomCenterOf(base)) || !LumberjackTrees.loaded(level, base)) return false;
+        if (!eligibleInArea(area, job) || !LumberjackTrees.loaded(level, base)) return false;
         for (long key : job.getLongArray("roots")) {
             var root = BlockPos.of(key);
-            if (!area.contains(Vec3.atBottomCenterOf(root)) || !LumberjackTrees.loaded(level,root)
+            if (!LumberjackTrees.loaded(level,root)
                     || !LumberjackTrees.rootSupport(level.getBlockState(root.below()))) return false;
         }
         var logs = job.getList("logs", Tag.TAG_COMPOUND);
-        if (logs.isEmpty() || logs.size() > 160) return false;
+        if (logs.isEmpty() || logs.size() > LumberjackTrees.MAX_LOGS) return false;
         for (var row : logs) {
             var entry = (CompoundTag) row;
             BlockPos pos = BlockPos.of(entry.getLong("pos"));
@@ -394,16 +414,17 @@ public final class LumberjackWork {
         var logs = job.getList("logs", Tag.TAG_COMPOUND);
         var first = logs.getCompound(0);
         BlockPos target = BlockPos.of(first.getLong("pos")), base = BlockPos.of(job.getLong("base"));
-        if (!LumberjackTrees.loaded(level,target) || !area.contains(Vec3.atBottomCenterOf(base))
+        if (!LumberjackTrees.loaded(level,target)
                 || LumberjackTrees.placed(level,target)
                 || !first.getCompound("state").equals(NbtUtils.writeBlockState(level.getBlockState(target)))) {
             clear(station,worker,session);
             return false;
         }
-        if (!chopReachable(level, worker, area, target, base, station.pos)) {
+        var approach = choppingArea(area, base, target);
+        if (!chopReachable(level, worker, approach, target, base, station.pos)) {
             session.suspendCut(worker);
             IndustrialWork.displayTool(worker,axe);
-            if (route(level, worker, session, area, target, base, true)) {
+            if (route(level, worker, session, approach, target, base, true)) {
                 if (TRACE) trace(worker, "walking to log " + target);
                 return true;
             }

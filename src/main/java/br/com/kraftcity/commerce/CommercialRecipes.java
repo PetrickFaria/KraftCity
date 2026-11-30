@@ -25,9 +25,9 @@ public final class CommercialRecipes {
     public static void invalidate(){CACHE.clear();}
     private static List<Plan> resolve(ServerLevel l,Profession profession){
         var out=new ArrayList<Plan>();
-        if(profession==Profession.BAKER||profession==Profession.CONFECTIONER){
-            Item ingredient=profession==Profession.BAKER?Items.WHEAT:Items.SUGAR_CANE;
-            Item product=profession==Profession.BAKER?Items.BREAD:Items.SUGAR;
+        if(profession==Profession.BAKER){
+            Item ingredient=Items.WHEAT;
+            Item product=Items.BREAD;
             for(var recipe:l.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)){
                 if(!recipe.getResultItem().is(product))continue;
                 var ingredients=recipe.getIngredients();int count=0;boolean valid=true;
@@ -44,14 +44,34 @@ public final class CommercialRecipes {
                 out.add(new Plan(recipe.getId(),ingredient,count,result,0));
             }
         }else if(profession==Profession.GRILL_COOK){
-            for(var recipe:l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING))for(int i=0;i<RAW.size();i++){
-                if(recipe.getIngredients().size()!=1||!recipe.getIngredients().get(0).test(new ItemStack(RAW.get(i)))||!recipe.getResultItem().is(COOKED.get(i))||recipe.getResultItem().getCount()!=1)continue;
-                out.add(new Plan(recipe.getId(),RAW.get(i),1,recipe.getResultItem(),recipe.getCookingTime()));
+            var recipes=new ArrayList<AbstractCookingRecipe>();
+            recipes.addAll(l.getRecipeManager().getAllRecipesFor(RecipeType.SMOKING));
+            recipes.addAll(l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING));
+            var found=new HashSet<Item>();
+            for(var recipe:recipes) {
+                var result=recipe.getResultItem();
+                if(recipe.getIngredients().size()!=1||result.getCount()!=1||!result.getItem().isEdible()
+                        ||!result.getItem().getFoodProperties().isMeat())continue;
+                for(var entry:recipe.getIngredients().get(0).getItems()) {
+                    var input=entry.getItem();
+                    int vanilla=RAW.indexOf(input);
+                    if(!rawMeat(entry)||input==result.getItem()||vanilla>=0&&!result.is(COOKED.get(vanilla))
+                            ||!found.add(input))continue;
+                    // Preserve furnace-based fuel credit when a furnace recipe also exists.
+                    int heat=l.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING).stream()
+                            .filter(candidate->candidate.getResultItem().is(result.getItem())
+                                &&candidate.getIngredients().get(0).test(entry))
+                            .mapToInt(AbstractCookingRecipe::getCookingTime).findFirst().orElse(recipe.getCookingTime());
+                    out.add(new Plan(recipe.getId(),input,1,result,heat));
+                }
             }
         }
         out.sort(Comparator.comparing(p->p.id().toString()));return List.copyOf(out);
     }
     public static Plan byId(ServerLevel l,Profession profession,String id){return plans(l,profession).stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);}
-    public static boolean product(Profession profession,ItemStack s){return switch(profession){case BAKER->s.is(Items.BREAD);case CONFECTIONER->s.is(Items.SUGAR);case GRILL_COOK->COOKED.contains(s.getItem());default->false;};}
+    public static boolean product(Profession profession,ItemStack s){return switch(profession){case BAKER->s.is(Items.BREAD);case CONFECTIONER->s.is(Items.CAKE);case GRILL_COOK->s.getItem().isEdible()&&s.getItem().getFoodProperties().isMeat()&&!rawMeat(s);default->false;};}
+    private static final net.minecraft.tags.TagKey<Item> RAW_MEATS=net.minecraft.tags.TagKey.create(
+            net.minecraft.core.Registry.ITEM_REGISTRY,new ResourceLocation("forge","raw_meats"));
+    public static boolean rawMeat(ItemStack stack) { return RAW.contains(stack.getItem())||stack.is(RAW_MEATS); }
     private CommercialRecipes(){}
 }

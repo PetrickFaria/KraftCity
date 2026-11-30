@@ -1,7 +1,8 @@
 {
   "variants": {
-    "": {
-      "model": "residenciasaldeoes:block/work_grill_cook"
-    }
+    "facing=north": { "model": "residenciasaldeoes:block/work_grill_cook" },
+    "facing=east": { "model": "residenciasaldeoes:block/work_grill_cook", "y": 90 },
+    "facing=south": { "model": "residenciasaldeoes:block/work_grill_cook", "y": 180 },
+    "facing=west": { "model": "residenciasaldeoes:block/work_grill_cook", "y": 270 }
   }
 }

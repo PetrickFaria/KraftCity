@@ -1,6 +1,7 @@
 package br.com.kraftcity.employment;
 
 import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.commerce.SpecialtyWork;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -19,6 +20,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
     private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
     private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
+    public static int pastryInputX(int index){return 25+53*index;}
+    public static final int PASTRY_OUTPUT_X=260;
     public static int farmAuxX(int slot){return 61+slot*84;}
     public final boolean farmer, fieldLayout, bakerLayout;
     public boolean settingsPage, recoveryPage;
@@ -48,7 +51,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         this.profession=profession>=0&&profession<Profession.values().length?Profession.values()[profession]:null;
         this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS):container;
         farmer=!hiring&&this.profession==Profession.FARMER;
-        bakerLayout=!hiring&&this.profession==Profession.BAKER;
+        bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR);
         if (bakerLayout && container instanceof EmploymentData.Station station) BakerWork.recoverStorage(station);
         if(!hiring){
@@ -57,8 +60,10 @@ public final class WorkMenu extends AbstractContainerMenu {
             for(int row=0;row<(bakerLayout?1:3);row++)for(int col=0;col<9;col++)
                 addSlot(pageSlot(inventory,row*9+col,stockX+col*18,stockY+row*18));
             if(bakerLayout) {
-                addBakerSlots();
-                bakerProgress = addDataSlot(bakerData(BakerWork::displayedProgress));
+                addCommercialRecipeSlots();
+                bakerProgress = addDataSlot(bakerData(station -> station.profession==Profession.BAKER
+                        ? BakerWork.displayedProgress(station) : station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()
+                        ? station.commerce.getInt("elapsed") : BakerWork.RECIPE_TICKS));
                 bakerInputLocked = addDataSlot(bakerData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
             }
             if(fieldLayout){
@@ -78,9 +83,9 @@ public final class WorkMenu extends AbstractContainerMenu {
                         }
                     });
                 }
-            }else if(this.profession!=Profession.BAKER) for(int i=0;i<4;i++)addSlot(pageSlot(inventory,EmploymentData.TOOL+i,94+i*36,101));
+            }else if(!bakerLayout) for(int i=0;i<4;i++)addSlot(pageSlot(inventory,EmploymentData.TOOL+i,94+i*36,101));
         }
-        if(!fieldLayout&&this.profession!=Profession.BAKER)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
+        if(!fieldLayout&&!bakerLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
             @Override public boolean isActive(){return !hiring&&!settingsPage;}
             @Override public boolean mayPickup(Player player){return !hiring;}
             @Override public boolean mayPlace(ItemStack stack){
@@ -96,16 +101,25 @@ public final class WorkMenu extends AbstractContainerMenu {
             addSlot(pageSlot(inv,9+row*9+col,playerX+col*18,playerY+row*18));
         for(int col=0;col<9;col++)addSlot(pageSlot(inv,col,playerX+col*18,playerY+58));
     }
-    private void addBakerSlots() {
-        addSlot(new Slot(inventory, EmploymentData.BAKER_INPUT, BAKER_WHEAT_X, BAKER_RECIPE_Y) {
-            @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
-            @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.WHEAT); }
-            @Override public int getMaxStackSize() { return BakerWork.WHEAT_PER_LOAF; }
-            @Override public boolean mayPickup(Player player) {
-                return isActive() && bakerInputLocked.get() == 0;
-            }
-        });
-        addSlot(new Slot(inventory, EmploymentData.BAKER_OUTPUT, BAKER_BREAD_X, BAKER_RECIPE_Y) {
+    private void addCommercialRecipeSlots() {
+        boolean baker=profession==Profession.BAKER;
+        boolean pastry=profession==Profession.CONFECTIONER;
+        int inputs=baker?1:SpecialtyWork.countInputs(profession);
+        for(int i=0;i<inputs;i++) {
+            final int ingredient=i;
+            int slot=baker?EmploymentData.BAKER_INPUT:EmploymentData.SPECIALTY_INPUT+i;
+            int x=pastry?pastryInputX(i):BAKER_WHEAT_X;
+            addSlot(new Slot(inventory,slot,x,BAKER_RECIPE_Y) {
+                @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
+                @Override public boolean mayPlace(ItemStack stack) {
+                    return isActive() && bakerInputLocked.get()==0 && (baker ? stack.is(Items.WHEAT)
+                            : pastry && SpecialtyWork.acceptsInput(profession,ingredient,stack,null));
+                }
+                @Override public int getMaxStackSize() { return baker?BakerWork.WHEAT_PER_LOAF:1; }
+                @Override public boolean mayPickup(Player player) { return isActive() && bakerInputLocked.get()==0; }
+            });
+        }
+        addSlot(new Slot(inventory,EmploymentData.BAKER_OUTPUT,pastry?PASTRY_OUTPUT_X:BAKER_BREAD_X,BAKER_RECIPE_Y) {
             @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
             @Override public boolean mayPlace(ItemStack stack) { return false; }
             @Override public boolean mayPickup(Player player) { return isActive(); }
@@ -269,7 +283,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(index<own){if(!moveItemStackTo(item,own,slots.size(),true))return ItemStack.EMPTY;}
         else if(bakerLayout){
             if(settingsPage||recoveryPage)return ItemStack.EMPTY;
-            if(item.is(Items.WHEAT)) slots.get(BAKER_INPUT_INDEX).safeInsert(item);
+            if(profession==Profession.BAKER&&item.is(Items.WHEAT)) slots.get(BAKER_INPUT_INDEX).safeInsert(item);
             if(!item.isEmpty()) moveItemStackTo(item,0,BakerWork.STORAGE,false);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }
