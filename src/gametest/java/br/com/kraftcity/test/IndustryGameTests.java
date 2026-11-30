@@ -3083,8 +3083,26 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_upper_corner")
-    public static void lumberjack_cuts_tree_starting_at_upper_corner(GameTestHelper h){
-        assertLumberjackCutsAtCorner(h,7);
+    public static void lumberjack_cuts_eligible_tree_through_upper_corner(GameTestHelper h){
+        // Two of the four logs are within the top of the volume, including Y+7.
+        assertLumberjackCutsAtCorner(h,6);
+    }
+
+    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_upper_corner")
+    public static void lumberjack_rejects_tree_with_only_its_root_at_upper_corner(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK,12,post->{});
+        var edge=f.p.offset(7,7,7);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(0,6,3),edge.below()))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var root=lumberTree(f,edge,Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
+        f.v.setPos(Vec3.atBottomCenterOf(root.west(5).north(2)));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(200).thenExecute(()->{
+            for(int y=0;y<4;y++)check(f.l.getBlockState(root.above(y)).is(Blocks.OAK_LOG),"25% tree at the upper corner was cut");
+            check(!f.s.industry.contains("lumberjack_tree"),"25% tree at the upper corner was assigned");
+            f.v.setNoAi(true);
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_lower_corner")
