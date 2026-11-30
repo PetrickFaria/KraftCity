@@ -60,15 +60,14 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     var button=addRenderableWidget(new Button(leftPos+8+i*36,topPos+165,34,18,Component.literal(size+"×"+size),b->option(size,0)));
                     button.active=menu.snapshot!=null&&(menu.snapshot.level()>=5||size==br.com.kraftcity.industry.IndustrialRules.maximumSize(menu.snapshot.level()));
                 }
-                addRenderableWidget(new LimitsButton(leftPos+191,topPos+165,70,18,Component.literal("Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+                boolean manualDiscard=br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession);
+                addRenderableWidget(new LimitsButton(leftPos+191,topPos+165,manualDiscard?54:70,18,Component.literal("Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
                 var current=menu.snapshot;
                 if(current!=null&&current.employed())addRenderableWidget(new Button(leftPos+276,topPos+2,66,14,
                     Component.translatable("gui.kraftcity.dismiss"),b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,current.epoch()))));
                 if(menu.sector==Profession.Sector.COMMERCIAL)addRenderableWidget(new Button(leftPos+8,topPos+121,96,16,Component.literal("Cancelar operação"),b->option(0,4)));
-                if(br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession)&&current!=null&&current.employed())
-                    addRenderableWidget(new Button(leftPos+264,topPos+165,78,18,
-                        Component.literal(current.discardLinked()?"Desvincular":"Vincular baú"),
-                        b->option(0,current.discardLinked()?6:5)));
+                if(manualDiscard&&current!=null&&current.employed())
+                    addDiscardButton(248,165,94,current.discardLinked());
                 if(menu.profession==Profession.BUTCHER)addRenderableWidget(new Button(leftPos+8,topPos+115,110,18,Component.literal("Cadastrar animais"),b->option(0,3)));
             }
             if(menu.snapshot!=null&&!menu.snapshot.employed())
@@ -117,12 +116,14 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             return;
         }
 
-        addUpgrade(24,48,state.level());
-        addAppearance(164,48,118);
-        addRenderableWidget(new LimitsButton(leftPos+24,topPos+74,118,18,Component.literal("Mostrar Limites"),
-                b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
-        addRenderableWidget(new Button(leftPos+164,topPos+74,118,18,Component.literal("Vincular Baú"),b->option(0,5)));
-        addRenderableWidget(new Button(leftPos+24,topPos+115,118,18,Component.translatable("gui.kraftcity.dismiss"),
+        int buttonWidth=152;
+        int columnX=(imageWidth-buttonWidth)/2;
+        addUpgrade(columnX,42,buttonWidth,state.level());
+        addAppearance(columnX,68,buttonWidth);
+        addRenderableWidget(new LimitsButton(leftPos+columnX,topPos+94,buttonWidth,18,
+                Component.literal("Mostrar Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        addDiscardButton(columnX,120,buttonWidth,state.discardLinked());
+        addRenderableWidget(new Button(leftPos+columnX,topPos+146,buttonWidth,18,Component.translatable("gui.kraftcity.dismiss"),
                 b->minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
                     minecraft.setScreen(this);
                     if(confirmed)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()));
@@ -160,20 +161,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         addRenderableWidget(new LimitsButton(leftPos+77,topPos+106,152,18,
             Component.literal("Exibir Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
         if(state==null)return;
-        addRenderableWidget(new Button(leftPos+77,topPos+80,152,18,
-            Component.literal(state.discardLinked()?"Baú Especial Vinculado":"Vincular Baú Especial"),b->{
-                if(!state.discardLinked()){
-                    option(0,5);
-                    minecraft.player.closeContainer();
-                    return;
-                }
-                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
-                    minecraft.setScreen(this);
-                    if(confirmed)option(0,6);
-                },Component.literal("Desvincular o Baú de Descarte?"),
-                    Component.literal("Confirme para remover a associação deste posto."),
-                    Component.literal("Desvincular"),Component.literal("Cancelar")));
-            }));
+        addDiscardButton(77,80,152,state.discardLinked());
         if(state.employed()){
             addUpgrade(77,52,state.level());
             addAppearance(235,52,62);
@@ -192,12 +180,20 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 (button,pose,mouseX,mouseY)->renderTooltip(pose,Component.literal("Receber esmeraldas do pagamento anterior"),mouseX,mouseY)));
         }
     }
+    private void addDiscardButton(int x,int y,int width,boolean linked) {
+        addRenderableWidget(DiscardBindingButton.create(leftPos+x,topPos+y,width,this,linked,
+                ()->option(0,5),()->option(0,6)));
+    }
+
     private void addAppearance(int x,int y,int width){
         addRenderableWidget(new Button(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
             button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));
     }
     private void addUpgrade(int x,int y,int level){
-        var button=addRenderableWidget(new Button(leftPos+x,topPos+y,menu.fieldLayout?152:118,18,
+        addUpgrade(x,y,menu.fieldLayout?152:118,level);
+    }
+    private void addUpgrade(int x,int y,int width,int level){
+        var button=addRenderableWidget(new Button(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
         button.active=level<5;
@@ -269,12 +265,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         }
         if(menu.bakerLayout){
             drawCenteredString(pose,font,farmerTitle(216),imageWidth/2,8,0xFFF6E8CC);
-            if(menu.settingsPage){
-                if(menu.snapshot!=null&&menu.snapshot.employed())
-                    drawCenteredString(pose,font,menu.snapshot.discardLinked()?"Baú vinculado":"Nenhum baú vinculado",
-                            223,99,0xFFF6E8CC);
-                return;
-            }
+            if(menu.settingsPage)return;
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             if(menu.recoveryPage){
                 drawCenteredString(pose,font,"Estoque anterior · retire os itens",imageWidth/2,32,0xFFF6E8CC);

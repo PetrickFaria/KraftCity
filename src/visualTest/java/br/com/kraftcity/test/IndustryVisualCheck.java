@@ -192,7 +192,7 @@ public final class IndustryVisualCheck {
                 ||!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)return false;
             if(!menu.settingsPage)press(mc,"›");
             if(!captureReady("visual-farmer-discard-unbound.png"))return false;
-            press(mc,"Vincular Baú Especial");
+            press(mc,"Vincular Baú");
         }
         if(phase==11){
             if(mc.screen!=null)return false;
@@ -218,7 +218,7 @@ public final class IndustryVisualCheck {
             check(menu.snapshot.discardLinked(),"Bound chest was missing from the menu");
             if(!menu.settingsPage)press(mc,"›");
             if(!captureReady("visual-farmer-discard-linked.png"))return false;
-            press(mc,"Baú Especial Vinculado");
+            press(mc,"Desvincular Baú");
             check(mc.screen instanceof net.minecraft.client.gui.screens.ConfirmScreen,"No unlink confirmation");
         }
         if(phase==24){
@@ -227,7 +227,7 @@ public final class IndustryVisualCheck {
             check(((WorkMenu)mc.player.containerMenu).snapshot.discardLinked(),"Cancel changed the link");
         }
         if(phase==26){
-            press(mc,"Baú Especial Vinculado");
+            press(mc,"Desvincular Baú");
             press(mc,"Desvincular");
         }
         if(phase==32){
@@ -320,7 +320,7 @@ public final class IndustryVisualCheck {
         return true;
     }
 
-    private static boolean collectorSceneDone;
+    private static boolean collectorSceneDone, discardSceneDone;
 
     public static void tick(Minecraft mc,int ticks){
         int elapsed=ticks-1120-bindingDelay;if(elapsed<0)return;int i=elapsed/70,phase=elapsed%70;
@@ -409,10 +409,12 @@ public final class IndustryVisualCheck {
         });
         if(elapsed>=450){
             if(!farmerSceneDone){farmerSceneDone=FarmerVisualCheck.tick(mc);return;}
+            if(!discardSceneDone){discardSceneDone=DiscardBindingVisualCheck.tick(mc);return;}
             CommerceVisualCheck.tick(mc,ticks);
         }
     }
     public static void verifyRestore(ServerLevel l){
+        DiscardBindingVisualCheck.verifyRestore(l);
         for(int i=0;i<6;i++){
             var s=station(l,i);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.values()[i]&&s.industry.getString("visual_test").equals("six_jobs_passed"),"Industry post state lost #"+i);
             var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());check(progress.xp()>=1,"Industry progression lost #"+i);

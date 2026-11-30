@@ -252,7 +252,7 @@ public final class IndustrialWork {
         if(s.profession==Profession.LUMBERJACK)return;
         if(FarmerLogistics.fieldWorker(s)){FarmerLogistics.depositDirect(l,s,v);return;}
         var offers=FarmerLogistics.offers(s);
-        var destinations=DiscardChests.destinations(l,s,area(l,s));
+        var destinations=br.com.kraftcity.logistics.DiscardBinding.destinations(l,s,area(l,s));
         for(var pos:destinations){
             if(!DiscardChests.hasOffers(offers))break;
             DiscardChests.deposit(l,s,v,pos,offers,"deposit");

@@ -14,7 +14,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.registries.ForgeRegistries;
 
 public final class MilitaryNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","military"),()->"5","5"::equals,"5"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","military"),()->"6","6"::equals,"6"::equals);
     public record Command(int menu,UUID station,int command,String value){
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(command);b.writeUtf(value,160);}
         static Command decode(FriendlyByteBuf b){return new Command(b.readInt(),b.readUUID(),b.readInt(),b.readUtf(160));}
@@ -37,7 +37,7 @@ public final class MilitaryNetwork {
             case 1->{if(value.equals("DAY")||value.equals("NIGHT"))s.military.putString("shift",value);}
             case 2->{var key=ResourceLocation.tryParse(value);var type=key==null?null:ForgeRegistries.ENTITY_TYPES.getValue(key);if(type!=null&&type!=EntityType.PLAYER)Military.select(s,type,!Military.selected(s,type));}
             case 3->{}case 4->{if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
-            case 5->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.begin(p,s);}
+            case 5->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.begin(p,s);if(p.containerMenu!=m)return;}
             case 6->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.unlink(p,s);}
             default->{return;}}
         s.setChanged();send(p,m,command==2||command==3);

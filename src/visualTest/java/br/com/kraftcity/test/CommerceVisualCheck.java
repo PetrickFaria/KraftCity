@@ -113,6 +113,12 @@ public final class CommerceVisualCheck {
             var next=screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().equals(">")).findFirst().orElseThrow();check(next.active,"Commercial resident not eligible");next.onPress();
         }click(screen,suffix);click(screen,JOBS[stage].label);
     }
+    private static Button exactButton(net.minecraft.client.gui.screens.Screen screen,String label){
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow(
+                        ()->new IllegalStateException("Missing exact button "+label));
+    }
+
     private static void verifyBakerGuiScales(Minecraft mc, WorkScreen screen) {
         var menu=screen.getMenu();
         int oldWidth=screen.width, oldHeight=screen.height;
@@ -133,8 +139,13 @@ public final class CommerceVisualCheck {
                     check(button(screen,label)==null,"Administrative action in production: "+label);
                 next.onPress();
                 check(menu.settingsPage,"Bakery settings did not open");
-                for(var label:List.of("Aumentar Nível","Aparência","Mostrar Limites","Vincular Baú","Demitir"))
-                    check(button(screen,label)!=null,"Bakery settings is missing "+label);
+                int row=0;
+                for(var label:List.of("Aumentar Nível","Aparência","Mostrar Limites","Desvincular Baú","Demitir")){
+                    var admin=exactButton(screen,label);
+                    check(admin.getWidth()==152&&admin.getHeight()==18&&admin.x*2+admin.getWidth()==left*2+screen.getXSize()
+                            &&admin.y==top+42+26*row++&&mc.font.width(label)+8<=admin.getWidth()
+                            &&admin.y+admin.getHeight()<top+screen.getYSize(),"Invalid bakery column geometry: "+label);
+                }
                 var back=button(screen,"‹");
                 check(back!=null&&back.x==next.x&&back.y==next.y&&back.getWidth()==next.getWidth(),"Bakery reverse navigation alignment");
                 click(screen,"‹");
@@ -261,29 +272,48 @@ public final class CommerceVisualCheck {
                     var screen=(WorkScreen)mc.screen;
                     check(screen.getMenu().snapshot.preview()!=bakerPreviewBefore,"Bakery limits did not change");
                     check(screen.getMenu().snapshot.discardLinked(),"Changing pages or bounds lost the bakery binding");
-                    click(screen,"Vincular Baú");
+                    exactButton(screen,"Desvincular Baú").onPress();
+                    exactButton(mc.screen,"Desvincular").onPress();
                 }
-                if(i==0&&readyTicks==67)mc.getSingleplayerServer().execute(()->{
+                if(i==0&&readyTicks==66){
+                    var screen=(WorkScreen)mc.screen;
+                    check(!screen.getMenu().snapshot.discardLinked(),"Unlink did not synchronize in the open menu");
+                    exactButton(screen,"Vincular Baú").onPress();
+                }
+                if(i==0&&readyTicks==79)mc.getSingleplayerServer().execute(()->{
                     var server=mc.getSingleplayerServer();
                     var player=server.getPlayerList().getPlayer(mc.player.getUUID());
                     var l=server.overworld();
                     var s=station(l,0);
                     var previous=post(0).west(2).south(2);
                     var replacement=previous.west();
-                    check(previous.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
-                            "Replacing the bakery binding cleared it prematurely");
                     var invalid=previous.above(3);
                     useDiscard(player,invalid);
-                    check(previous.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
-                            "Invalid replacement removed the old bakery binding");
+                    check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
+                            &&((BarrelBlockEntity)l.getBlockEntity(previous)).countItem(Items.BREAD)==5,
+                            "Unlink or invalid selection modified the old chest");
                     l.setBlock(replacement,Blocks.BARREL.defaultBlockState(),3);
                     useDiscard(player,replacement);
-                    check(replacement.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s))
-                            &&((BarrelBlockEntity)l.getBlockEntity(previous)).countItem(Items.BREAD)==5,
-                            "Replacement did not preserve the old chest inventory");
-                    System.out.println("BAKER_SETTINGS_BINDING_REPLACEMENT_PASSED");
+                    check(replacement.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
+                            "Selecting the barrel did not create the link");
+                    WorkBlock.open(player,s);
                 });
-                if(readyTicks==(i==0?85:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
+                if(i==0&&readyTicks==92){
+                    var screen=(WorkScreen)mc.screen;
+                    if(!screen.getMenu().settingsPage)click(screen,"›");
+                    exactButton(screen,"Desvincular Baú");
+                    mc.getSingleplayerServer().execute(()->{
+                        var l=mc.getSingleplayerServer().overworld();
+                        l.removeBlock(post(0).west(3).south(2),false);
+                    });
+                }
+                if(i==0&&readyTicks==106){
+                    var screen=(WorkScreen)mc.screen;
+                    check(!screen.getMenu().snapshot.discardLinked(),"Destroyed barrel left a stale snapshot");
+                    exactButton(screen,"Vincular Baú");
+                    System.out.println("BAKER_DYNAMIC_DISCARD_GUI_PASSED");
+                }
+                if(readyTicks==(i==0?110:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
                     if(stage<3){int next=stage;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),next));}
                 }
             }
@@ -314,8 +344,7 @@ public final class CommerceVisualCheck {
                             || !(l.getBlockEntity(sourcePosition) instanceof BarrelBlockEntity source)) return;
                     check(BakerWork.collected(l,baker)==0,"Night-to-day command did not restore the quota");
                     // Keep the next day's bread in stock for the existing restore assertion.
-                    s.industry.remove("discard_binding_id");
-                    s.industry.remove("discard_binding_pos");
+                    check(!br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"The removed bakery binding returned");
                     check(IndustrialWork.transfer(source,new ItemStack(Items.WHEAT,15)).isEmpty(),"Could not provision the restart round");
                     bakerPartialStarted=true;
                     System.out.println("BAKER_VISUAL_RESTART_ROUND_STOCKED");
@@ -339,7 +368,12 @@ public final class CommerceVisualCheck {
             var s=station(l,i);check(s.active&&s.worker!=null&&s.profession==JOBS[i]&&s.commerce.getBoolean("visual_chain_passed")&&s.getItem(31).isEmpty(),"Commercial reload contract "+i);
             check(ResidenceData.get(l).owner(s.worker)!=null&&WorkforceData.get(l).progress(s.worker,JOBS[i].id()).xp()>=(i==0?1:101),"Commercial history/home reload "+i);
         }
-        var baker=station(l,0);check(baker.commerce.getInt("elapsed")==baker.commerce.getInt("visual_partial")&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getInt("visual_bread_before"),"Partial recipe changed during offline/night pause");
+        var baker=station(l,0);
+        check(!br.com.kraftcity.logistics.DiscardBinding.linked(l,baker)
+                &&((BarrelBlockEntity)l.getBlockEntity(post(0).west(2).south(2))).countItem(Items.BREAD)==5,
+                "Removed bakery binding or the old barrel changed at restart");
+        System.out.println("BAKER_DISCARD_UNLINK_RESTART_PASSED");
+        check(baker.commerce.getInt("elapsed")==baker.commerce.getInt("visual_partial")&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getInt("visual_bread_before"),"Partial recipe changed during offline/night pause");
         if(l.getEntity(baker.worker) instanceof Villager worker)
             check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==15,"Baker quota reset after reopening");
         check(station(l,2).commerce.getLong("heat")==1400,"Vanilla fuel credit not persistent");

@@ -1,0 +1,252 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlock;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkMenu;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.employment.client.WorkScreen;
+import br.com.kraftcity.industry.IndustrialWork;
+import br.com.kraftcity.logistics.DiscardBinding;
+import br.com.kraftcity.logistics.DiscardChests;
+import br.com.kraftcity.military.SoldierMenu;
+import br.com.kraftcity.military.client.SoldierScreen;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+final class DiscardBindingVisualCheck {
+    private static final List<Profession> JOBS = List.of(Profession.BUTCHER, Profession.SHEPHERD,
+            Profession.FISHERMAN, Profession.BREEDER, Profession.BEEKEEPER, Profession.LUMBERJACK,
+            Profession.COLLECTOR, Profession.SOLDIER);
+    private static int job;
+    private static int phase;
+    private static int waited;
+    private static boolean triedCancellation, soldierRebinding;
+    private static volatile boolean serverReady;
+    private static volatile RuntimeException failure;
+
+    private static BlockPos post(int job) {
+        return new BlockPos(480+8*(job%4), -58, 80+12*(job/4));
+    }
+
+    private static EmploymentData.Station station(ServerLevel level, int index) {
+        return ((WorkBlockEntity)level.getBlockEntity(post(index))).station();
+    }
+
+    private static BlockPos box(int index) {
+        return post(index).south().east();
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new IllegalStateException(message);
+    }
+
+    private static void setup(ServerPlayer player,int index) {
+        var level=player.getLevel();
+        var pos=post(index);
+        var profession=JOBS.get(index);
+        level.setDayTime(13001);
+        player.teleportTo(level,pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
+        level.getChunkAt(pos);
+        for(var floor:BlockPos.betweenClosed(pos.offset(-4,-1,-4),pos.offset(4,-1,4)))
+            level.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
+        var home=pos.west(3).below();
+        level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        var worker=EntityType.VILLAGER.create(level);
+        worker.setAge(0);
+        worker.setNoAi(true);
+        worker.setPos(Vec3.atBottomCenterOf(pos.south()));
+        level.addFreshEntity(worker);
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Discard test residence "+profession);
+        var block=profession==Profession.SOLDIER ? WorkModule.MILITARY.get() : WorkModule.INDUSTRIAL.get();
+        level.setBlock(pos,block.defaultBlockState(),3);
+        var station=station(level,index);
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(player,station,worker.getUUID(),profession).equals("ok"),"Discard test hiring "+profession);
+        station.setItem(0,new ItemStack(Items.BRICKS,7));
+        level.setBlock(pos.north().east(),Blocks.BARREL.defaultBlockState(),3);
+        var target=box(index);
+        if(profession==Profession.LUMBERJACK) {
+            var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
+            level.setBlock(target,chest.setValue(ChestBlock.TYPE,ChestType.LEFT),3);
+            level.setBlock(target.east(),chest.setValue(ChestBlock.TYPE,ChestType.RIGHT),3);
+        } else level.setBlock(target,Blocks.BARREL.defaultBlockState(),3);
+        var container=DiscardChests.at(level,target);
+        check(container!=null,"Missing discard test container");
+        if(full(index)) {
+            for(int slot=0;slot<container.getContainerSize();slot++)container.setItem(slot,new ItemStack(Items.DIAMOND,64));
+        } else if(index!=1)container.setItem(0,new ItemStack(Items.DIAMOND,13));
+        WorkBlock.open(player,station);
+    }
+
+    private static Button button(Minecraft mc,String label) {
+        if(mc.screen==null)return null;
+        for(var child:mc.screen.children())
+            if(child instanceof Button button&&button.getMessage().getString().equals(label))return button;
+        return null;
+    }
+
+    private static Button discardButton(Minecraft mc,String label) {
+        if(mc.player.containerMenu instanceof WorkMenu menu&&menu.snapshot==null
+                ||mc.player.containerMenu instanceof SoldierMenu soldier&&soldier.state==null)return null;
+        if(!(mc.screen instanceof WorkScreen)&&!(mc.screen instanceof SoldierScreen))return null;
+        var action=button(mc,label);
+        var navigation=button(mc,"›");
+        if(action==null&&navigation!=null) {
+            navigation.onPress();
+            action=button(mc,label);
+        }
+        return action;
+    }
+
+    private static void onServer(Minecraft mc,java.util.function.Consumer<ServerPlayer> operation) {
+        serverReady=false;
+        var id=mc.player.getUUID();
+        var server=mc.getSingleplayerServer();
+        server.execute(()->{
+            try { operation.accept(server.getPlayerList().getPlayer(id)); }
+            catch(RuntimeException error) { failure=error; }
+            finally { serverReady=true; }
+        });
+    }
+
+    private static boolean full(int index) {
+        return index==0||index==JOBS.size()-1;
+    }
+
+    private static void expectContents(ServerLevel level,int index) {
+        var station=station(level,index);
+        var items=DiscardChests.at(level,box(index));
+        int expected=full(index)?items.getContainerSize()*64:index==1?0:13;
+        check(items.countItem(Items.DIAMOND)==expected&&station.getItem(0).is(Items.BRICKS)
+                &&station.getItem(0).getCount()==7,"Discard modified container or worker items "+JOBS.get(index));
+    }
+
+    static boolean tick(Minecraft mc) {
+        if(failure!=null)throw failure;
+        if(job==JOBS.size())return true;
+        int index=job;
+        check(++waited<180,"Discard screen/packet timeout "+JOBS.get(index)+" phase "+phase);
+        switch(phase) {
+            case 0 -> onServer(mc,p->setup(p,index));
+            case 1 -> {
+                if(!serverReady)return false;
+                var bind=discardButton(mc,"Vincular Baú");
+                if(bind==null)return false;
+                bind.onPress();
+            }
+            case 2 -> {
+                if(mc.screen!=null)return false;
+                if(index==1&&!triedCancellation) {
+                    onServer(mc,p->{
+                        var pos=post(index);
+                        p.setShiftKeyDown(true);
+                        try { net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,InteractionHand.MAIN_HAND,pos,
+                                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false)); }
+                        finally { p.setShiftKeyDown(false); }
+                        var target=box(index);
+                        net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,InteractionHand.MAIN_HAND,target,
+                                new BlockHitResult(Vec3.atCenterOf(target),Direction.UP,target,false));
+                        var station=station(p.getLevel(),index);
+                        check(!DiscardBinding.linked(p.getLevel(),station),"Cancelled selection created a link");
+                        WorkBlock.open(p,station);
+                    });
+                    triedCancellation=true;
+                    phase=1;
+                    waited=0;
+                    return false;
+                }
+                var pos=box(index);
+                mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,
+                        new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
+            }
+            case 3 -> {
+                if(waited<8)return false;
+                onServer(mc,p->{
+                    var level=p.getLevel();
+                    var station=station(level,index);
+                    check(box(index).equals(DiscardBinding.boundPosition(level,station)),"Bind rejected "+JOBS.get(index));
+                    expectContents(level,index);
+                    WorkBlock.open(p,station);
+                });
+            }
+            case 4 -> {
+                if(!serverReady)return false;
+                var unlink=discardButton(mc,"Desvincular Baú");
+                if(unlink==null)return false;
+                if(!soldierRebinding) {
+                    unlink.onPress();
+                    var confirm=button(mc,"Desvincular");
+                    check(confirm!=null,"No confirmation "+JOBS.get(index));
+                    confirm.onPress();
+                }
+            }
+            case 5 -> {
+                boolean keep=soldierRebinding;
+                if(!keep&&discardButton(mc,"Vincular Baú")==null)return false;
+                onServer(mc,p->{
+                    var level=p.getLevel();
+                    var station=station(level,index);
+                    check(DiscardBinding.linked(level,station)==keep,"Unexpected discard state "+JOBS.get(index));
+                    if(!keep)check(DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)).isEmpty(),
+                            "Unlink enabled automatic destinations "+JOBS.get(index));
+                    expectContents(level,index);
+                });
+            }
+            case 6 -> {
+                if(!serverReady)return false;
+                if(index==JOBS.size()-1&&!soldierRebinding) {
+                    soldierRebinding=true;
+                    phase=1;
+                    waited=0;
+                    return false;
+                }
+                mc.player.closeContainer();
+                System.out.println("DISCARD_BUTTON_GUI_PASSED "+JOBS.get(index));
+                job++;
+                phase=0;
+                waited=0;
+                return job==JOBS.size();
+            }
+            default -> throw new IllegalStateException("Unexpected discard phase");
+        }
+        phase++;
+        waited=0;
+        return false;
+    }
+
+    static void verifyRestore(ServerLevel level) {
+        for(int i=0;i<JOBS.size();i++) {
+            level.getChunkAt(post(i));
+            var station=station(level,i);
+            boolean keep=i==JOBS.size()-1;
+            check(DiscardBinding.linked(level,station)==keep,"Incorrect link after restart "+JOBS.get(i));
+            if(!keep)check(DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)).isEmpty(),
+                    "Automatic destinations returned after restart "+JOBS.get(i));
+            expectContents(level,i);
+        }
+        System.out.println("PROFESSIONAL_DISCARD_RESTART_PASSED");
+    }
+
+    private DiscardBindingVisualCheck() {}
+}

@@ -77,7 +77,9 @@ for marker in ('MILITARY_RANGED_GRAPHICS_AND_AMMO_PASSED','MILITARY_GRAPHICAL_CO
     if marker not in text:fail('Military client check missing '+marker)
 for marker in ('BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
     if marker not in text:fail('Builder client check missing '+marker)
-if "BAKER_SETTINGS_BINDING_REPLACEMENT_PASSED" not in text:fail("Bakery settings did not safely replace the linked chest.")
+if "BAKER_DYNAMIC_DISCARD_GUI_PASSED" not in text:fail("Bakery binding state did not update after unlink, rebind and destruction.")
+for job in ('BUTCHER','SHEPHERD','FISHERMAN','BREEDER','BEEKEEPER','LUMBERJACK','COLLECTOR','SOLDIER'):
+    if f'DISCARD_BUTTON_GUI_PASSED {job}' not in text:fail('Discard button did not pass for '+job)
 if "BAKER_VISUAL_COMMAND_TRANSITION_PASSED" not in text:fail("Bakery quota did not follow the real day/night commands.")
 if "BAKER_VISUAL_NINE_PLUS_SIX_PASSED" not in text:fail("Bakery did not finish the two-wave scenario.")
 print('Real Minecraft client captured all required scenes; image inspection is still required.')
@@ -91,6 +93,8 @@ with restore_log.open('w') as out:
     restored=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','-Pvisual_restore=true','runClient'],stdout=out,stderr=subprocess.STDOUT,timeout=180)
 restored_text=restore_log.read_text(errors='replace')
 print('\n'.join(restored_text.splitlines()[-25:]))
+if 'PROFESSIONAL_DISCARD_RESTART_PASSED' not in restored_text or 'BAKER_DISCARD_UNLINK_RESTART_PASSED' not in restored_text:
+    fail('Professional discard links or inventories did not survive restart.')
 if 'COLLECTOR_WORLD_RESTART_PASSED' not in restored_text:fail('Collector did not survive restart.')
 if 'TEN_SLOTS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Ten stored output stacks did not survive a complete Minecraft process restart.')

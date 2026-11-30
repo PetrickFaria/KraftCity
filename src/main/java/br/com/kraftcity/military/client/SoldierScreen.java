@@ -44,13 +44,8 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
             addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+36,topPos+68,174,18,
                     Component.literal("Limites"),b->MilitaryPreview.toggle(menu.pos),()->MilitaryPreview.enabled(menu.pos),br.com.kraftcity.employment.client.LimitsButton.Palette.RED));
             if(state!=null&&state.employed()){
-                button(36,92,174,state.discard()!=null?"Desvincular baú":"Vincular baú especial",()->{
-                    if(state.discard()==null)send(5,"");
-                    else Minecraft.getInstance().setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
-                        Minecraft.getInstance().setScreen(this);
-                        if(confirmed)send(6,"");
-                    },Component.literal("Desvincular baú?"),Component.literal(state.discard().toShortString())));
-                });
+                addRenderableWidget(br.com.kraftcity.employment.client.DiscardBindingButton.create(
+                        leftPos+36,topPos+92,174,this,state.discard()!=null,()->send(5,""),()->send(6,"")));
             }
             else if(state!=null)button(36,92,174,"Treinar residente",()->send(4,""));
             if(state!=null&&state.employed())button(36,114,174,"Aparência",()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(
