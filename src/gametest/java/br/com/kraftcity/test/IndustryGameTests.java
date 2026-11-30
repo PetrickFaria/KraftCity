@@ -309,6 +309,8 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
     public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=butcherPen(h);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var gap=f.p.north(3);
         var corner=f.p.north(3).east(3);
         f.l.removeBlock(gap,false);
@@ -325,13 +327,20 @@ public final class IndustryGameTests {
         lumberjack.industry.putLong("discard_binding_pos",chestPos.asLong());
         br.com.kraftcity.logistics.DiscardChests.invalidate(f.l);
         chest.setItem(0,new ItemStack(Items.OAK_LOG,8));
+        var passedThrough=new boolean[1];
+        for (int tick=40;tick<1000;tick+=4) h.runAfterDelay(tick,()->{
+            var gate=f.l.getBlockState(gap);
+            if (gate.is(Blocks.OAK_FENCE_GATE)&&gate.getValue(FenceGateBlock.OPEN)
+                    &&f.v.distanceToSqr(Vec3.atCenterOf(gap))<4) passedThrough[0]=true;
+        });
         h.startSequence().thenWaitUntil(()->{
             check(f.l.getBlockState(gap).is(Blocks.OAK_FENCE_GATE),"oak gate missing");
             check(f.l.getBlockState(corner).is(Blocks.OAK_FENCE),"oak fence repair missing, worker="+f.v.position()
                     +" target="+f.v.getNavigation().getTargetPos()+" logs="+chest.countItem(Items.OAK_LOG)
                     +" gate="+f.l.getBlockState(gap)+" stock="+f.s.industry);
             check(chest.countItem(Items.OAK_LOG)==5,"wrong lumber withdrawal");
-        }).thenSucceed();
+        }).thenWaitUntil(()->check(passedThrough[0]&&!f.l.getBlockState(gap).getValue(FenceGateBlock.OPEN),
+                "worker gate did not open for passage and close again")).thenSucceed();
     }
 
     private static F butcherPen(GameTestHelper h){
