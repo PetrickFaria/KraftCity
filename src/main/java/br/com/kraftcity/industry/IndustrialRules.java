@@ -72,7 +72,14 @@ public final class IndustrialRules {
                 s.industry.putInt("butcher_width",validSize(selected,13)?Math.max(7,selected):7);
                 s.setChanged();
             }
-            return Math.min(s.worker==null?15:max,Math.max(7,s.industry.getInt("butcher_width")));
+            int saved=s.industry.getInt("butcher_width");
+            int limit=s.worker==null?15:max;
+            int width=validSize(saved,15)?Math.max(7,Math.min(limit,saved)):7;
+            if(saved!=width){
+                s.industry.putInt("butcher_width",width);
+                s.setChanged();
+            }
+            return width;
         }
         if(s.profession==Profession.FARMER){
             if(validSize(selected,13))return selected;

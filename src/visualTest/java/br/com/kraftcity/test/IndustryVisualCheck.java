@@ -75,6 +75,7 @@ public final class IndustryVisualCheck {
                 s.setItem(0,new ItemStack(Items.BUCKET));
                 var cow=animal(l,s,EntityType.COW);
                 cow.setPos(v.position().add(.8,0,0));
+                s.industry.putUUID("visual_herd_cow",cow.getUUID());
                 v.setNoAi(false);
             }
             case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
@@ -131,6 +132,7 @@ public final class IndustryVisualCheck {
                     &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
             System.out.println("APIARY_STORED_WILD_HARVEST_BLOCKED");
         }
+        if(profession==Profession.BUTCHER)v.setNoAi(true);
         s.industry.putBoolean("preview",true);s.setChanged();IndustryNetwork.sendBounds(p);WorkBlock.open(p,s);
         System.out.println("INDUSTRY_"+profession.name()+"_FUNCTIONAL_PASSED");
     }
@@ -425,7 +427,14 @@ public final class IndustryVisualCheck {
             var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());check(progress.xp()>=1,"Industry progression lost #"+i);
             if(i==0)check(count(s,Items.WHEAT)>0&&s.getItem(30).is(Items.WATER_BUCKET)
                 &&IndustrialRules.size(l,s)==7,"Farmer production, water or selected area lost");
-            if(i==1)check(count(s,Items.BEEF)>0,"Butcher output lost");
+            if(i==1){
+                check(count(s,Items.MILK_BUCKET)==1&&IndustrialRules.size(l,s)==7
+                    &&IndustrialWork.area(l,s).getYsize()==5,"Butcher milk or area lost");
+                var herd=s.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND);
+                check(herd.size()==1&&herd.getCompound(0).getUUID("id").equals(s.industry.getUUID("visual_herd_cow")),
+                    "Butcher herd registration lost");
+                System.out.println("BUTCHER_HERD_WORLD_RESTART_PASSED");
+            }
             if(i==2)check(count(s,Items.WHITE_WOOL)>0&&s.getItem(27).is(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get())
                 &&s.getItem(27).getDamageValue()>0,"Shepherd output or worn stone shears lost");
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0

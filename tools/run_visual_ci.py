@@ -112,6 +112,7 @@ if 'INDUSTRY_SIX_JOBS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Six industrial jobs did not survive process restart.')
 if 'APIARY_STORED_WILD_HARVEST_BLOCKED' not in text or 'APIARY_STORED_WILD_RESTART_PASSED' not in restored_text:
     fail('Apiary did not preserve the wild occupant and unharvested honey.')
+if 'BUTCHER_HERD_WORLD_RESTART_PASSED' not in restored_text:fail('Butcher herd did not survive JVM restart.')
 if 'APIARY_WORLD_RESTART_PASSED' not in restored_text:fail('Apiary bonds did not survive JVM restart.')
 if 'MILITARY_WORLD_RESTART_PASSED' not in restored_text:fail('Military did not survive JVM restart.')
 if 'FARMER_CURE_AFTER_JVM_RESTART_PASSED' not in restored_text:fail('Infected farmer did not retain identity and progress after JVM restart.')

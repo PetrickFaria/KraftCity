@@ -27,7 +27,6 @@ public final class ButcherWork {
     private static final String WORKER = "KCHerdWorker";
     private static final String CANDIDATES = "KCHerdCandidates";
     private static final String SINCE = "KCHerdSince";
-    private static final String SEEN = "KCHerdSeen";
     private static final String PAIR = "KCHerdPair";
     private static final String HERD = "butcher_herd";
     private static final String CYCLES = "butcher_cycles";
@@ -150,8 +149,9 @@ public final class ButcherWork {
             var data = animal.getPersistentData();
             if (data.hasUUID(OWNER) && !owns(station, animal)) {
                 var previous = EmploymentData.get(level).station(data.getUUID(OWNER));
-                if (previous != null && previous.active && previous.worker != null
-                        && owns(previous, animal)) continue;
+                if (previous != null && previous.profession == Profession.BUTCHER
+                        && previous.at(level, previous.pos) && previous.worker != null && owns(previous, animal)
+                        && (!data.hasUUID(WORKER) || registered(previous, animal))) continue;
                 data.remove(OWNER);
                 data.remove(WORKER);
             }
@@ -160,12 +160,10 @@ public final class ButcherWork {
                 continue;
             }
             var observations = data.getCompound(CANDIDATES);
-            observations.getAllKeys().stream().filter(key -> now - observations.getCompound(key).getLong(SEEN) > GRACE)
-                    .toList().forEach(observations::remove);
             String key = station.id.toString();
             var observation = observations.getCompound(key);
             if (!observation.contains(SINCE)) observation.putLong(SINCE, now);
-            observation.putLong(SEEN, now);
+            observation.putUUID("station",station.id);
             observations.put(key, observation);
             data.put(CANDIDATES, observations);
             if (now - observation.getLong(SINCE) >= STAY) candidates.add(animal);
@@ -181,7 +179,10 @@ public final class ButcherWork {
             admit(station, animal, now);
             adults.add(animal);
         }
-        if (!herd.isEmpty()) station.setChanged();
+        if (!herd.isEmpty() && now - station.industry.getLong("butcher_last_snapshot") >= 100) {
+            station.industry.putLong("butcher_last_snapshot",now);
+            station.setChanged();
+        }
         return adults;
     }
 
@@ -197,6 +198,15 @@ public final class ButcherWork {
 
     private static String species(Animal animal) {
         return net.minecraft.world.entity.EntityType.getKey(animal.getType()).toString();
+    }
+
+    private static boolean registered(EmploymentData.Station station, Animal animal) {
+        if (isCycleChild(station, animal)) return true;
+        var list = station.industry.getList(HERD, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            if (animal.getUUID().equals(list.getCompound(i).getUUID("id"))) return true;
+        }
+        return false;
     }
 
     private static boolean isCycleChild(EmploymentData.Station station, Animal animal) {
@@ -225,7 +235,7 @@ public final class ButcherWork {
             if (!IndustrialWork.exchange(station, bucket, 1, result, true)) return false;
             data.putLong("KCIndustryMilk", now);
             station.industry.putLong("milk", now);
-            station.setChanged();
+            IndustrialRules.progress(level, station);
             return true;
         }
         return false;
@@ -373,6 +383,19 @@ public final class ButcherWork {
             station.setChanged();
             return;
         }
+    }
+
+    static void observeMovement(ServerLevel level, Animal animal) {
+        var data = animal.getPersistentData();
+        if (!data.contains(CANDIDATES, Tag.TAG_COMPOUND)) return;
+        var observations = data.getCompound(CANDIDATES);
+        for (var id : List.copyOf(observations.getAllKeys())) {
+            var observation = observations.getCompound(id);
+            var station = observation.hasUUID("station") ? EmploymentData.get(level).station(observation.getUUID("station")) : null;
+            if (station == null || station.profession != Profession.BUTCHER || !station.at(level, station.pos)
+                    || !IndustrialWork.area(level, station).contains(animal.position())) observations.remove(id);
+        }
+        if (observations.isEmpty()) data.remove(CANDIDATES);
     }
 
     static void removed(ServerLevel level, Animal animal) {

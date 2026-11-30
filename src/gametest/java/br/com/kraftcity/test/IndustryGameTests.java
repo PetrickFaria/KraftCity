@@ -295,7 +295,9 @@ public final class IndustryGameTests {
         chest.setItem(0,new ItemStack(Items.OAK_LOG,8));
         h.startSequence().thenWaitUntil(()->{
             check(f.l.getBlockState(gap).is(Blocks.OAK_FENCE_GATE),"oak gate missing");
-            check(f.l.getBlockState(corner).is(Blocks.OAK_FENCE),"oak fence repair missing");
+            check(f.l.getBlockState(corner).is(Blocks.OAK_FENCE),"oak fence repair missing, worker="+f.v.position()
+                    +" target="+f.v.getNavigation().getTargetPos()+" logs="+chest.countItem(Items.OAK_LOG)
+                    +" gate="+f.l.getBlockState(gap)+" stock="+f.s.industry);
             check(chest.countItem(Items.OAK_LOG)==5,"wrong lumber withdrawal");
         }).thenSucceed();
     }

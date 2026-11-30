@@ -3,13 +3,10 @@ package br.com.kraftcity.industry;
 import br.com.kraftcity.employment.*;
 import java.util.*;
 import net.minecraft.server.level.*;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.*;
 import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
@@ -61,6 +58,8 @@ public final class IndustrialEvents {
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
+        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level)
+            ButcherWork.observeMovement(level,animal);
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
