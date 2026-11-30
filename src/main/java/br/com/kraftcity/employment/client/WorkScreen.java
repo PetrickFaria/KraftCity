@@ -271,7 +271,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             drawCenteredString(pose,font,farmerTitle(216),imageWidth/2,8,0xFFF6E8CC);
             if(menu.settingsPage){
                 if(menu.snapshot!=null&&menu.snapshot.employed())
-                    drawCenteredString(pose,font,menu.snapshot.discardLinked()?"Baú vinculado · clique para substituir":"Nenhum baú vinculado",
+                    drawCenteredString(pose,font,menu.snapshot.discardLinked()?"Baú vinculado":"Nenhum baú vinculado",
                             223,99,0xFFF6E8CC);
                 return;
             }
