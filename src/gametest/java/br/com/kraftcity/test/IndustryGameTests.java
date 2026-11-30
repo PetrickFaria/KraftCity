@@ -3241,6 +3241,32 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=1500,batch="lumberjack_giant_threshold")
+    public static void lumberjack_collects_its_own_logs_outside_the_horizontal_boundary(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        var root=f.p.east(8);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-3,-1,-4),root.offset(3,-1,4)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(root.below(),Blocks.DIRT.defaultBlockState());
+        var logs=new ArrayList<BlockPos>();
+        for(int y=0;y<6;y++) {
+            logs.add(root.above(y));
+            logs.add(root.west().above(y+2));
+        }
+        for(var pos:logs)f.l.setBlockAndUpdate(pos,Blocks.OAK_LOG.defaultBlockState());
+        var crown=root.west().above(7);
+        var leaf=Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE,1);
+        for(var direction:Direction.Plane.HORIZONTAL)f.l.setBlockAndUpdate(crown.relative(direction),leaf);
+        f.l.setBlockAndUpdate(crown.above(),leaf);
+        f.v.setPos(Vec3.atBottomCenterOf(root.south()));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(logs.stream().noneMatch(pos->f.l.getBlockState(pos).is(Blocks.OAK_LOG)),"border tree still has logs");
+            check(count(f,Items.OAK_LOG)==12,"missing timber from the tree outside the area");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_minimum_replant")
     public static void lumberjack_never_plants_arbitrary_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
