@@ -245,7 +245,10 @@ public final class CommerceVisualCheck {
                     if(i==0)click((WorkScreen)mc.screen,"›");
                 }
                 if(i==0&&readyTicks==16){
-                    capture(mc,"visual-commerce-baker-settings.png");
+                    if(!IndustryVisualCheck.captureReady("visual-commerce-baker-settings.png")) {
+                        readyTicks--;
+                        return;
+                    }
                     click((WorkScreen)mc.screen,"‹");
                 }
                 if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
