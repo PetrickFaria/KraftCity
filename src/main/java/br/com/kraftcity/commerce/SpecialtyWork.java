@@ -13,6 +13,8 @@ import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
@@ -45,6 +47,7 @@ public final class SpecialtyWork {
     private static final String RECEIPT = "KraftCityMilkReceipt";
     private static final String RETURNS = "empty_bucket_returns";
     private static final int MAX_PENDING_RETURNS = 36;
+    private static final Set<Villager> processing=new HashSet<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextScan = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Source> supplyRoute = new WeakHashMap<>();
@@ -64,6 +67,15 @@ public final class SpecialtyWork {
     public static int dailyLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) - 1; }
 
     static void tick(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
+        if(!processing.add(worker))return;
+        try {
+            process(level,station,worker,delta);
+        } finally {
+            processing.remove(worker);
+        }
+    }
+
+    private static void process(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if (!station.commerce.getBoolean("specialty_slots")) migrate(level,station);
         if (!station.getItem(OUTPUT).isEmpty()) {
             deliver(level, station, worker);
@@ -312,14 +324,11 @@ public final class SpecialtyWork {
         if(tagged.is(Items.MILK_BUCKET))tagged.getOrCreateTag().put(RECEIPT,receipt(level,source));
         if(!IndustrialWork.insert(station,tagged,false))return false;
         var actual=inventory.extractItem(slot,1,false);
-        if(!ItemStack.matches(actual,preview)) {
-            if(!actual.isEmpty()) {
-                var remainder=inventory.insertItem(slot,actual,false);
-                if(!remainder.isEmpty())worker.spawnAtLocation(remainder);
-            }
+        if(!ItemStack.matches(actual,preview)||!CommercialWork.stillWorker(level,station,worker)
+                ||!validSource(level,source)||!IndustrialWork.insert(station,tagged,true)) {
+            restoreExtracted(worker,inventory,slot,actual);
             return false;
         }
-        IndustrialWork.insert(station,tagged,true);
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getInt(key)+1);
@@ -425,11 +434,15 @@ public final class SpecialtyWork {
                                             EmploymentData.Station station,ItemStack expected) {
         var pulled=inventory.extractItem(slot,1,false);
         if(ItemStack.matches(pulled,expected)&&IndustrialWork.insert(station,pulled,true))return true;
-        if(!pulled.isEmpty()) {
-            var remainder=inventory.insertItem(slot,pulled,false);
+        restoreExtracted(worker,inventory,slot,pulled);
+        return false;
+    }
+
+    private static void restoreExtracted(Villager worker,IItemHandler inventory,int slot,ItemStack extracted) {
+        if(!extracted.isEmpty()) {
+            var remainder=inventory.insertItem(slot,extracted,false);
             if(!remainder.isEmpty())worker.spawnAtLocation(remainder);
         }
-        return false;
     }
 
     private static boolean mayOpen(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,String action) {
