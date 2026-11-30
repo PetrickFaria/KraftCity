@@ -107,16 +107,18 @@ final class DiscardBindingVisualCheck {
     }
 
     private static Button discardButton(Minecraft mc,String label) {
-        if(mc.player.containerMenu instanceof WorkMenu menu&&menu.snapshot==null
-                ||mc.player.containerMenu instanceof SoldierMenu soldier&&soldier.state==null)return null;
-        if(!(mc.screen instanceof WorkScreen)&&!(mc.screen instanceof SoldierScreen))return null;
-        var action=button(mc,label);
+        if(mc.screen instanceof WorkScreen work) {
+            var menu=work.getMenu();
+            if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.snapshot==null)return null;
+        } else if(mc.screen instanceof SoldierScreen screen) {
+            var menu=screen.getMenu();
+            if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.state==null)return null;
+        } else return null;
         var navigation=button(mc,"›");
-        if(action==null&&navigation!=null) {
-            navigation.onPress();
-            action=button(mc,label);
-        }
-        return action;
+        boolean settingsNeeded=mc.screen instanceof SoldierScreen
+                ||mc.player.containerMenu instanceof WorkMenu menu&&menu.fieldLayout&&!menu.settingsPage;
+        if(settingsNeeded&&navigation!=null)navigation.onPress();
+        return button(mc,label);
     }
 
     private static void onServer(Minecraft mc,java.util.function.Consumer<ServerPlayer> operation) {
@@ -221,7 +223,6 @@ final class DiscardBindingVisualCheck {
                     waited=0;
                     return false;
                 }
-                mc.player.closeContainer();
                 System.out.println("DISCARD_BUTTON_GUI_PASSED "+JOBS.get(index));
                 job++;
                 phase=0;
