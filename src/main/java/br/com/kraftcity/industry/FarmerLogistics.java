@@ -367,7 +367,8 @@ public final class FarmerLogistics {
         var work=IndustrialWork.area(l,s);
         boolean apiary=s.profession==Profession.BEEKEEPER;
         boolean field=fieldWorker(s)&&!apiary;
-        var area=apiary?work.expandTowards(0,-1,0):work;
+        var area=apiary?work.expandTowards(0,-1,0):s.profession==Profession.LUMBERJACK
+                ?LumberjackWork.pickupBounds(s,work):work;
         var search=field?pickupArea(area):area;
         var reservations=s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):List.<ProfessionalLoot.Reservation>of();
         var farms=EmploymentData.get(l).stations().stream().filter(other->other!=s&&ProfessionalLoot.active(l,other)
@@ -560,6 +561,8 @@ public final class FarmerLogistics {
         var point=e.position();
         if(exclusiveNeighbor(area,farms,point))return false;
         UUID source=harvestStation(e);
+        if(s.profession==Profession.LUMBERJACK&&!s.id.equals(source)
+                &&!IndustrialWork.area(l,s).contains(point))return false;
         if(source!=null&&!source.equals(s.id)){
             var owner=EmploymentData.get(l).station(source);
             if(s.profession!=Profession.COLLECTOR&&ProfessionalLoot.active(l,owner))return false;

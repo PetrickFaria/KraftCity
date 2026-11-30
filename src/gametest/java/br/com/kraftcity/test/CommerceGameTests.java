@@ -281,7 +281,8 @@ public final class CommerceGameTests {
         int produced=count(farm,Items.WHEAT);check(produced>=3,"real farmer wheat production");IndustrialWork.deposit(farm.l,farm.s,farm.v);
         takeAndProduce(f,chestPos);check(count(f,Items.BREAD)==1,"real farmer-baker chain output");int left=0;for(int slot=0;slot<27;slot++)if(chest.getItem(slot).is(Items.WHEAT))left+=chest.getItem(slot).getCount();check(left+count(f,Items.WHEAT)+3==produced,"wheat conservation");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    // Allow the normal 40-tick source backoff after the drops become collectible.
+    @GameTest(template="empty",timeoutTicks=110,batch="commerce")
     public static void complete_farmer_to_confectioner_chain_harvests_mature_cane_leaving_root(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);var farm=industrialSource(h,f,Profession.FARMER);var chestPos=farm.p.west();var chest=barrel(f,chestPos);chest.clearContent();bind(farm.s,chest);
         f.s.setItem(0,new ItemStack(Items.WHEAT));f.s.setItem(1,new ItemStack(Items.MILK_BUCKET));f.s.setItem(2,new ItemStack(Items.EGG));
@@ -293,7 +294,14 @@ public final class CommerceGameTests {
             IndustrialWork.tick(farm.l,farm.s);
             check(count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==27,"worker has not recovered both cane drops yet");
         }).thenExecute(()->{
-            IndustrialWork.deposit(farm.l,farm.s,farm.v);takeAndProduce(f,chestPos);
+            IndustrialWork.deposit(farm.l,farm.s,farm.v);
+            f.v.setPos(Vec3.atBottomCenterOf(chestPos.south()));
+        }).thenWaitUntil(()->{
+            work(f,0);
+            check(count(f,Items.SUGAR_CANE)==1,"confectioner is waiting for the bound source rescan");
+        }).thenExecute(()->{
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+            work(f,1200);
             check(count(f,Items.CAKE)==1&&farm.s.getItem(0).getCount()==10
                     &&count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==26,"real farmer-confectioner chain/reserve");
         }).thenSucceed();

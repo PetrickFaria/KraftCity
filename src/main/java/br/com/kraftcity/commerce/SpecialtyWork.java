@@ -386,11 +386,20 @@ public final class SpecialtyWork {
 
     private static void deliver(ServerLevel level,EmploymentData.Station station,Villager worker) {
         var pos=DiscardBinding.boundPosition(level,station);
-        if(pos==null){CommercialWork.state(station,"Vincule o baú de descarte.");return;}
+        if(pos==null) {
+            BakerWork.atPost(level,station,worker);
+            CommercialWork.state(station,"Vincule o baú de descarte.");
+            return;
+        }
         var offered=new int[EmploymentData.COMMERCIAL_SLOTS];
         offered[OUTPUT]=1;
         int travel=visit(level,worker,pos,()->FarmerLogistics.approachBakeryDiscard(level,worker,station,pos,offered));
-        if(travel<=0)return;
+        if(travel<0) {
+            BakerWork.atPost(level,station,worker);
+            CommercialWork.state(station,"Aguardando acesso ou espaço no baú de descarte.");
+            return;
+        }
+        if(travel==0)return;
         DiscardChests.deposit(level,station,worker,pos,offered,"commercial_deposit");
         if(station.getItem(OUTPUT).isEmpty()) {
             station.commerce.putBoolean("specialty_return",true);

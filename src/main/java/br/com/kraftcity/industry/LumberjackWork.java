@@ -244,7 +244,7 @@ public final class LumberjackWork {
         session.resetCut(worker);
         if(!finishing.isEmpty()){
             if(!finishing.getBoolean("collected")){
-                if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,area))return true;
+                if(now<collectAfter||now<collectAfter+100&&FarmerLogistics.hasOwnForestDrops(level,station,pickupBounds(station,area)))return true;
                 // Once the path to a plot is chosen, unrelated drops must not take over
                 // movement again. The phase also survives a storm or a world restart.
                 finishCollecting(station,finishing);
@@ -356,8 +356,19 @@ public final class LumberjackWork {
         }
         job.put("logs", logs);
         job.putLongArray("footprint", tree.logs().stream().mapToLong(log -> log.pos().asLong()).toArray());
+        var bounds = new AABB(tree.base());
+        for (var log : tree.logs()) bounds=bounds.minmax(new AABB(log.pos()));
+        job.putLong("drop_min", BlockPos.asLong((int)bounds.minX-1,(int)bounds.minY-2,(int)bounds.minZ-1));
+        job.putLong("drop_max", BlockPos.asLong((int)bounds.maxX+1,(int)bounds.maxY,(int)bounds.maxZ+1));
         job.putLongArray("canopy", LumberjackCanopy.snapshot(level, tree.logs()));
         return job;
+    }
+
+    static AABB pickupBounds(EmploymentData.Station station,AABB area) {
+        var work=station.industry.getCompound(JOB);
+        if(work.isEmpty())work=station.industry.getCompound(FINISHING);
+        if(!work.contains("drop_min")||!work.contains("drop_max"))return area;
+        return area.minmax(new AABB(BlockPos.of(work.getLong("drop_min")),BlockPos.of(work.getLong("drop_max"))));
     }
 
     private static boolean jobLoaded(ServerLevel level,CompoundTag job) {
@@ -508,6 +519,10 @@ public final class LumberjackWork {
         var finishing=new CompoundTag();
         // Fresh drops need time to land and become collectible after the last cut.
         finishing.putLong("collect_after",level.getGameTime()+40);
+        if(job.contains("drop_min")&&job.contains("drop_max")) {
+            finishing.putLong("drop_min",job.getLong("drop_min"));
+            finishing.putLong("drop_max",job.getLong("drop_max"));
+        }
         if(job.hasUUID("planting"))finishing.putUUID("plot",job.getUUID("planting"));
         station.industry.put(FINISHING,finishing);
         session.stockAfter=0;
