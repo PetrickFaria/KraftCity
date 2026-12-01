@@ -6,6 +6,7 @@ import sys
 import struct
 import time
 import os
+import signal
 
 def annotate_error(message):
     if 'GITHUB_ACTIONS' in os.environ:
@@ -101,7 +102,15 @@ if 'KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED' not in text:
 restore_log=Path('client-restore-console.log')
 restore_started=time.time()
 with restore_log.open('w') as out:
-    restored=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','-Pvisual_restore=true','runClient'],stdout=out,stderr=subprocess.STDOUT,timeout=180)
+    with subprocess.Popen(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','-Pvisual_restore=true','runClient'],
+                          stdout=out,stderr=subprocess.STDOUT,start_new_session=True) as restored:
+        try:
+            # The measured restart exceeded three minutes while restoring the
+            # saved bakery, construction project and night-time bed claims.
+            restore_status=restored.wait(timeout=240)
+        except subprocess.TimeoutExpired:
+            os.killpg(restored.pid,signal.SIGTERM)
+            fail('Minecraft did not complete graphical persistence within four minutes.')
 restored_text=restore_log.read_text(errors='replace')
 print('\n'.join(restored_text.splitlines()[-25:]))
 if 'PROFESSIONAL_DISCARD_RESTART_PASSED' not in restored_text or 'BAKER_DISCARD_UNLINK_RESTART_PASSED' not in restored_text:
@@ -132,8 +141,8 @@ for marker in ('COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED','COMMERCE_PARTIAL_RE
 for marker in ('BUILDER_WORLD_RESTART_PASSED','BUILDER_13_BLOCKS_RESERVE_RESUPPLY_PASSED','BUILDER_RESUMED_ONCE_PASSED'):
     if marker not in restored_text:fail('Builder restart missing '+marker)
 if "BAKER_VISUAL_QUOTA_RESTART_PASSED" not in restored_text:fail("Bakery quota did not survive reopening.")
-if restored.returncode and 'Gradle build daemon disappeared unexpectedly' not in restored_text:
-    fail(restored.returncode)
+if restore_status and 'Gradle build daemon disappeared unexpectedly' not in restored_text:
+    fail(restore_status)
 p=Path('build/screenshots/visual-anchor-restored.png')
 if not p.exists() or p.stat().st_mtime < restore_started:fail('Fresh restored anchor screenshot missing.')
 print('Fresh Minecraft process verified all ten stored stacks after reopening the saved world.')
