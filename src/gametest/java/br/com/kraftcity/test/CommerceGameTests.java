@@ -340,7 +340,7 @@ public final class CommerceGameTests {
         }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=950,batch="butcher_grill")
-    public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_vanilla_fuel(GameTestHelper h){
+    public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_evening_discard(GameTestHelper h){
         var grill=fixture(h,Profession.GRILL_COOK);
         var butcher=industrialSource(h,grill,Profession.BUTCHER);
         var chestPos=butcher.p.west().above();
@@ -367,8 +367,17 @@ public final class CommerceGameTests {
                     IndustrialWork.area(grill.l,butcher.s),net.minecraft.world.entity.animal.Cow::isBaby).stream().findFirst().orElse(null);
             check(calf!=null,"vanilla calf not born");
             calf.setAge(-1);
-        }).thenWaitUntil(()->check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the butcher's discard"))
-            .thenExecute(()->grill.v.setPos(Vec3.atBottomCenterOf(chestPos.south())))
+        }).thenWaitUntil(()->{
+            check(count(butcher,Items.BEEF)>0,"adult loot did not reach the butcher's stock");
+            check(chest.countItem(Items.BEEF)==0,"adult loot was discarded during the shift");
+        }).thenExecute(()->grill.l.setDayTime(13000))
+            .thenWaitUntil(()->{
+                FarmerLogistics.beforeHome(grill.l,butcher.v);
+                check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard");
+            }).thenExecute(()->{
+                grill.l.setDayTime(1000);
+                grill.v.setPos(Vec3.atBottomCenterOf(chestPos.south()));
+            })
             .thenWaitUntil(()->{
                 work(grill,20);
                 check(count(grill,Items.BEEF)>0,"grill could not withdraw professional beef");
