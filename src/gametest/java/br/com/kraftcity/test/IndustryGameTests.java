@@ -549,6 +549,34 @@ public final class IndustryGameTests {
             .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_collector_sharing")
+    public static void two_collectors_cannot_take_the_same_drop(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR,32,post->{});
+        var secondPost=f.p.east(4);
+        f.l.setBlockAndUpdate(secondPost,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var second=((WorkBlockEntity)f.l.getBlockEntity(secondPost)).station();
+        var worker=EntityType.VILLAGER.create(f.l);
+        worker.setNoAi(true);
+        worker.setAge(0);
+        var shared=f.p.east(2).above();
+        f.l.setBlockAndUpdate(shared.below(),Blocks.STONE.defaultBlockState());
+        worker.setPos(Vec3.atBottomCenterOf(shared));
+        f.l.addFreshEntity(worker);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+        check(ResidenceData.get(f.l).link(f.l,home.pos,worker).equals("ok"),"second collector residence");
+        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedCollector"));
+        employer.setPos(worker.position());
+        second.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
+        check(Employment.hire(employer,second,worker.getUUID(),Profession.COLLECTOR).equals("ok"),"second collector hiring");
+        f.v.setPos(Vec3.atBottomCenterOf(shared));
+        var item=loose(f,shared,Items.COBBLESTONE);
+        check(br.com.kraftcity.industry.FarmerLogistics.collect(f.l,f.s,f.v),"first collector did not pick up");
+        check(!br.com.kraftcity.industry.FarmerLogistics.collect(f.l,second,worker)
+            &&!item.isAlive()&&count(f,Items.COBBLESTONE)==1&&second.countItem(Items.COBBLESTONE)==0,
+            "overlapping collectors duplicated the drop");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
     public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
