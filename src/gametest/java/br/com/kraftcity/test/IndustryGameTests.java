@@ -633,14 +633,15 @@ public final class IndustryGameTests {
             check(barrel.isEmpty()&&count(f,product)==5,"daytime discard");
         }
         f.l.setDayTime(13000);
-        FarmerLogistics.beforeHome(f.l,f.v);
-        check(barrel.countItem(product)==5&&count(f,product)==0,"evening discard missing");
-        f.s.setItem(0,new ItemStack(product,1));
-        FarmerLogistics.beforeHome(f.l,f.v);
-        check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
-        f.v.setNoAi(true);
-        f.l.setDayTime(1000);
-        h.succeed();
+        // The full batch can place the test across a chunk edge. The server must
+        // update the villager's section before the residence tick can own its route.
+        h.startSequence().thenWaitUntil(()->check(barrel.countItem(product)==5&&count(f,product)==0,
+            "evening discard missing")).thenExecute(()->{
+                f.s.setItem(0,new ItemStack(product,1));
+                FarmerLogistics.beforeHome(f.l,f.v);
+                check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
+                f.v.setNoAi(true);
+            }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=50,batch="kc153_front")
