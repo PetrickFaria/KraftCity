@@ -116,7 +116,7 @@ final class ButcherFence {
                 station.industry.remove("husbandry_previous_radius");
                 station.setChanged();
             }
-            return recoverOldFence(level,station,worker,center,r);
+            return recoverOldFence(level,station,worker,center,r,gates);
         }
         if (openings.size() < perimeter.size())
             IndustrialWork.alert(level, station, "fence_terrain", "Há posições do cercado bloqueadas ou sem apoio no nível do posto.");
@@ -158,7 +158,7 @@ final class ButcherFence {
         var workerPos = worker.blockPosition();
         boolean outside=Math.abs(workerPos.getX()-center.getX())>r||Math.abs(workerPos.getZ()-center.getZ())>r;
         boolean requiresExterior=targets.stream().noneMatch(pos->canBuild(level,standFor(center,pos,r)));
-        if(outside!=requiresExterior&&crossGates(level,worker,center,r,gates,requiresExterior)==0)return true;
+        if(outside!=requiresExterior&&crossGates(level,worker,center,r,gates,requiresExterior,null)==0)return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
             var inside=standFor(center,target,r);
@@ -188,7 +188,7 @@ final class ButcherFence {
     }
 
     private static boolean recoverOldFence(ServerLevel level,EmploymentData.Station station,Villager worker,
-                                           BlockPos center,int radius){
+                                           BlockPos center,int radius,List<BlockPos> gates){
         var owned=station.industry.getCompound("husbandry_fence_placements");
         for(String key:List.copyOf(owned.getAllKeys())){
             var pos=BlockPos.of(Long.parseLong(key));
@@ -205,7 +205,10 @@ final class ButcherFence {
             if(!IndustrialWork.insert(station,item,false))return false;
             var target=Vec3.atCenterOf(pos);
             if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,pos)){
-                if(FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
+                var from=worker.blockPosition();
+                boolean inside=Math.max(Math.abs(from.getX()-center.getX()),Math.abs(from.getZ()-center.getZ()))<=radius;
+                if(crossGates(level,worker,center,radius,gates,inside,pos)>=0
+                        ||FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
                 continue;
             }
             if(!IndustrialWork.breakAllowed(level,station,worker,pos)||level.getBlockState(pos)!=state||!vacant(level,pos))continue;
@@ -244,7 +247,8 @@ final class ButcherFence {
     }
 
     /** Guide the villager through aligned gates one cell at a time. */
-    private static int crossGates(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates,boolean leaving){
+    private static int crossGates(ServerLevel level,Villager worker,BlockPos center,int radius,
+                                  List<BlockPos> gates,boolean leaving,BlockPos workTarget){
         gates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
         for(var gate:gates){
             if(!usableGate(level,center,gate,radius))continue;
@@ -258,6 +262,12 @@ final class ButcherFence {
             var offset=worker.position().subtract(origin);
             double progress=offset.dot(axis);
             int length=start.distManhattan(finish);
+            if(workTarget!=null){
+                double projected=Vec3.atBottomCenterOf(workTarget).subtract(origin).dot(axis);
+                length=net.minecraft.util.Mth.clamp((int)Math.round(projected),1,length);
+                finish=start.relative(direction,length);
+                if(finish.distSqr(workTarget)>4)continue;
+            }
             if(progress<-.55||progress>length+.55||offset.subtract(axis.scale(progress)).lengthSqr()>.36){
                 if(gateLanding(level,worker,start)>=0)return 0;
                 continue;
