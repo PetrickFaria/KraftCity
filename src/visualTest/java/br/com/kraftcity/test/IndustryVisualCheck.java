@@ -47,7 +47,7 @@ public final class IndustryVisualCheck {
     // Use an isolated strip so its leftover containers cannot receive demo output.
     private static BlockPos post(int i){return new BlockPos(100+i*18,-57,-120);}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
-    private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l);a.setPos(s.pos.getX()+1.5,s.pos.getY(),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().putUUID("KCIndustryStation",s.id);l.addFreshEntity(a);return a;}
+    private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l);a.setPos(s.pos.getX()+1.5,s.pos.getY()+(IndustrialRules.husbandry(s.profession)?1:0),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().putUUID("KCIndustryStation",s.id);l.addFreshEntity(a);return a;}
     private static int count(EmploymentData.Station s,Item item){int n=0;for(int i=0;i<27;i++)if(s.getItem(i).is(item))n+=s.getItem(i).getCount();return n;}
     private static void setup(ServerPlayer p,int i){
         var l=p.getLevel();
@@ -74,6 +74,7 @@ public final class IndustryVisualCheck {
             case BUTCHER->{
                 s.setItem(0,new ItemStack(Items.BUCKET));
                 var cow=animal(l,s,EntityType.COW);
+                v.setPos(v.position().add(0,1,0));
                 cow.setPos(v.position().add(.8,0,0));
                 s.industry.putUUID("visual_herd_cow",cow.getUUID());
                 v.setNoAi(false);
@@ -337,7 +338,7 @@ public final class IndustryVisualCheck {
                 return;
             }
             if(phase==0)mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
-            if(phase==45){check(mc.screen instanceof WorkScreen,"Industry menu missing");check(mc.player.containerMenu instanceof WorkMenu m&&m.slots.size()==(i==0||i==5?66:68)&&m.snapshot!=null,"Industry menu not synchronized");}
+            if(phase==45){check(mc.screen instanceof WorkScreen,"Industry menu missing");check(mc.player.containerMenu instanceof WorkMenu m&&m.slots.size()==(i==0||i==5?66:IndustrialRules.husbandry(m.profession)?67:68)&&m.snapshot!=null,"Industry menu not synchronized");}
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.level()==2&&menu.snapshot.size()==5,"Lv2 changed the active area");

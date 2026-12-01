@@ -23,6 +23,9 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static int pastryInputX(int index){return 25+53*index;}
     public static final int PASTRY_OUTPUT_X=260;
     public static int farmAuxX(int slot){return 61+slot*84;}
+    public int auxX(int slot){
+        return br.com.kraftcity.industry.IndustrialRules.husbandry(profession)?35+slot*73:farmAuxX(slot);
+    }
     public final boolean farmer, fieldLayout, bakerLayout;
     public boolean settingsPage, recoveryPage;
     private final int ownSlots;
@@ -52,7 +55,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS):container;
         farmer=!hiring&&this.profession==Profession.FARMER;
         bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
-        fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR);
+        fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR||br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession));
         if (bakerLayout && container instanceof EmploymentData.Station station) BakerWork.recoverStorage(station);
         if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
@@ -67,13 +70,16 @@ public final class WorkMenu extends AbstractContainerMenu {
                 bakerInputLocked = addDataSlot(bakerData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
             }
             if(fieldLayout){
-                int[] inputs={EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
+                boolean husbandry=br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession);
+                int[] inputs=husbandry?new int[]{27,28,29,30}
+                    :new int[]{EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:this.profession==Profession.LUMBERJACK?2:inputs.length);i++){
                     int inputIndex=i;
-                    addSlot(new Slot(inventory,inputs[i],farmAuxX(i),FARM_AUX_Y){
+                    addSlot(new Slot(inventory,inputs[i],auxX(i),FARM_AUX_Y){
                         @Override public boolean isActive(){return !settingsPage;}
                         @Override public boolean mayPlace(ItemStack stack){
                             if(WorkMenu.this.profession==Profession.LUMBERJACK)return inputIndex==0?br.com.kraftcity.industry.LumberjackWork.cutTicks(stack)>0:br.com.kraftcity.industry.LumberjackWork.sapling(stack);
+                            if(husbandry)return true;
                             if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(index,stack);
                             return switch(index){
                                 case 0->stack.getItem() instanceof HoeItem;

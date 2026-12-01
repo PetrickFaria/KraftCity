@@ -153,7 +153,9 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             boolean apiary=menu.profession==Profession.BEEKEEPER;
             for(int i=0;i<5;i++){
                 int size=centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
-                String dimensions=size+"×"+size+(centered?"×"+IndustrialRules.LUMBERJACK_HEIGHT:apiary?"×"+IndustrialRules.APIARY_HEIGHT:"");
+                String dimensions=size+"×"+size+(centered?"×"+(menu.profession==Profession.COLLECTOR
+                    ?IndustrialRules.COLLECTOR_HEIGHT:IndustrialRules.LUMBERJACK_HEIGHT)
+                    :apiary?"×"+IndustrialRules.APIARY_HEIGHT:IndustrialRules.husbandry(menu.profession)?"×5":"");
                 var button=addRenderableWidget(new Button(leftPos+areaButtonX(i),topPos+FARM_AREA_Y,
                     areaButtonWidth(),17,Component.literal(dimensions),b->option(size,0)));
                 button.active=state!=null&&size<=IndustrialRules.maximumSize(menu.profession,state.level());
@@ -239,7 +241,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
     }
 
     private boolean wideAreaButtons(){
-        return IndustrialRules.centeredArea(menu.profession)||menu.profession==Profession.BEEKEEPER;
+        return IndustrialRules.centeredArea(menu.profession)||menu.profession==Profession.BEEKEEPER||IndustrialRules.husbandry(menu.profession);
     }
     private void drawFarmerBackground(PoseStack pose){
         fill(pose,leftPos+4,topPos+4,leftPos+imageWidth-4,topPos+29,0xFF44372A);
@@ -261,8 +263,16 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             if(menu.settingsPage)return;
             String[] inputs=menu.profession==Profession.COLLECTOR?new String[0]:menu.farmer?FARM_INPUTS:menu.profession==Profession.LUMBERJACK
                 ?new String[]{"Machado","Mudas"}:new String[]{"Tesoura","Frasco de Vidro","Flor"};
+            if(IndustrialRules.husbandry(menu.profession)){
+                inputs=switch(menu.profession){
+                    case BUTCHER->new String[]{"Machado","Alimento 1","Alimento 2","Alimento 3"};
+                    case SHEPHERD->new String[]{"Tesoura","Trigo","Insumo","Equipamento"};
+                    default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
+                };
+                if(menu.snapshot!=null)font.draw(pose,"Capacidade: "+IndustrialRules.butcherCapacity(menu.snapshot.level()),8,142,0xFFF6E8CC);
+            }
             for(int i=0;i<inputs.length;i++)
-                drawCenteredString(pose,font,inputs[i],WorkMenu.farmAuxX(i)+8,31,0xFFF6E8CC);
+                drawCenteredString(pose,font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
             drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             return;
