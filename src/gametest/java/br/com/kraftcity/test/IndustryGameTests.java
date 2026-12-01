@@ -371,6 +371,42 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=1550,batch="butcher_nested_fence_resize")
+    public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
+        var f=butcherPen(h);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
+            if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3))){
+            if(Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()))==3)
+                f.l.setBlockAndUpdate(pos,Blocks.OAK_FENCE.defaultBlockState());
+        }
+        for(int radius:new int[]{3,4})
+            f.l.setBlockAndUpdate(f.p.south(radius).above(),Blocks.OAK_FENCE_GATE.defaultBlockState());
+        var recover=f.p.south(4).east().above();
+        var owned=new CompoundTag();
+        owned.putString(Long.toString(recover.asLong()),"minecraft:oak_fence");
+        f.s.industry.put("husbandry_fence_placements",owned);
+        f.s.setItem(0,new ItemStack(Items.OAK_LOG,8));
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"could not select the next pen size");
+        var ring=new ArrayList<BlockPos>();
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-5,1,-5),f.p.offset(5,1,5))){
+            if(Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()))==5)
+                ring.add(pos.immutable());
+        }
+        h.startSequence().thenWaitUntil(()->{
+            long pieces=ring.stream().filter(pos->f.l.getBlockState(pos).is(Blocks.OAK_FENCE)
+                ||f.l.getBlockState(pos).is(Blocks.OAK_FENCE_GATE)).count();
+            check(pieces==40,"waiting for exterior ring, pieces="+pieces+" worker="+f.v.position());
+            check(f.l.getBlockState(f.p.south(5).above()).is(Blocks.OAK_FENCE_GATE),"new gate did not align with the existing passage");
+        }).thenWaitUntil(()->{
+            check(f.l.isEmptyBlock(recover)&&count(f,Items.OAK_FENCE)==1,"owned piece was not recovered exactly once");
+            check(f.l.getBlockState(f.p.south(3).above()).is(Blocks.OAK_FENCE_GATE)
+                &&f.l.getBlockState(f.p.south(4).above()).is(Blocks.OAK_FENCE_GATE),"an existing manual gate was removed");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))

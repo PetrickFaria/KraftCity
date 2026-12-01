@@ -158,8 +158,7 @@ final class ButcherFence {
         var workerPos = worker.blockPosition();
         boolean outside=Math.abs(workerPos.getX()-center.getX())>r||Math.abs(workerPos.getZ()-center.getZ())>r;
         boolean requiresExterior=targets.stream().noneMatch(pos->canBuild(level,standFor(center,pos,r)));
-        if(!outside&&requiresExterior&&leave(level,worker,center,r,gates)==0)return true;
-        if(outside&&!requiresExterior&&enter(level,worker,center,r,gates)==0)return true;
+        if(outside!=requiresExterior&&crossGates(level,worker,center,r,gates,requiresExterior)==0)return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
             var inside=standFor(center,target,r);
@@ -244,46 +243,31 @@ final class ButcherFence {
         return true;
     }
 
-    /** Approach an exterior landing first so the navigator crosses the gate straight on. */
-    private static int enter(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates){
-        gates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
-        for(var gate:gates){
-            var inward=inward(center,gate,radius);
-            var inside=gate.relative(inward);
-            var outside=gate.relative(inward.getOpposite());
-            if(!gateLandingClear(level,inside,inward)||!canBuild(level,outside))continue;
-            if(worker.blockPosition().equals(gate)
-                ||worker.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(outside))<.7){
-                if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
-                if(level.getBlockState(inside).getBlock() instanceof FenceGateBlock
-                        &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,inside))continue;
-                int crossed=gateLanding(level,worker,inside);
-                if(crossed>=0)return crossed;
-            }else{
-                int approach=gateLanding(level,worker,outside);
-                if(approach>=0)return 0;
-            }
-        }
-        return -1;
-    }
-
-    private static int leave(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates){
+    /** Guide the villager through aligned gates one cell at a time. */
+    private static int crossGates(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates,boolean leaving){
         gates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
         for(var gate:gates){
             if(!usableGate(level,center,gate,radius))continue;
-            var inward=inward(center,gate,radius);
-            var inner=gate.relative(inward);
-            var outer=gate.relative(inward.getOpposite());
-            boolean oldGate=level.getBlockState(inner).getBlock() instanceof FenceGateBlock;
-            var landing=oldGate?inner.relative(inward):inner;
-            if(worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25){
-                if(gateLanding(level,worker,landing)>=0)return 0;
+            var direction=inward(center,gate,radius);
+            if(leaving)direction=direction.getOpposite();
+            var reverse=direction.getOpposite();
+            var start=passageEnd(level,gate.relative(reverse),reverse);
+            var finish=passageEnd(level,gate.relative(direction),direction);
+            var origin=Vec3.atBottomCenterOf(start);
+            var axis=Vec3.atLowerCornerOf(direction.getNormal());
+            var offset=worker.position().subtract(origin);
+            double progress=offset.dot(axis);
+            int length=start.distManhattan(finish);
+            if(progress<-.55||progress>length+.55||offset.subtract(axis.scale(progress)).lengthSqr()>.36){
+                if(gateLanding(level,worker,start)>=0)return 0;
                 continue;
             }
-            if(oldGate&&worker.distanceToSqr(Vec3.atCenterOf(inner))<=6.25
-                    &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,inner))continue;
-            if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
-            if(gateLanding(level,worker,outer)>=0)return 0;
+            int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+.25)));
+            var next=start.relative(direction,step);
+            if(level.getBlockState(next).getBlock() instanceof FenceGateBlock
+                    &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))continue;
+            int travel=gateLanding(level,worker,next);
+            if(travel>=0)return next.equals(finish)?travel:0;
         }
         return -1;
     }
@@ -365,18 +349,23 @@ final class ButcherFence {
         if(dx==dz)return false;
         Direction inside=inward(center,pos,radius);
         return level.getBlockState(pos).getValue(FenceGateBlock.FACING).getAxis()==inside.getAxis()
-            &&gateLandingClear(level,pos.relative(inside),inside)
-            &&gateLandingClear(level,pos.relative(inside.getOpposite()),inside.getOpposite());
+            &&passageEnd(level,pos.relative(inside),inside)!=null
+            &&passageEnd(level,pos.relative(inside.getOpposite()),inside.getOpposite())!=null;
     }
 
-    private static boolean gateLandingClear(ServerLevel level,BlockPos pos,Direction direction){
-        if(canBuild(level,pos))return true;
-        // Legacy rings are one cell inward. An aligned existing gate is a valid
-        // passage, even when the other cells in that inner ring are closed.
-        var state=level.getBlockState(pos);
-        return state.getBlock() instanceof FenceGateBlock
-            &&state.getValue(FenceGateBlock.FACING).getAxis()==direction.getAxis()
-            &&level.isEmptyBlock(pos.above())&&canBuild(level,pos.relative(direction));
+    private static BlockPos passageEnd(ServerLevel level,BlockPos pos,Direction direction){
+        // An older fence ring remains intact while the new one is built. Several
+        // neighboring aligned gates can form one passage between the rings.
+        int span=IndustrialRules.maximumSize(Profession.BUTCHER,5)/2+2;
+        for(int i=0;i<span;i++){
+            if(canBuild(level,pos))return pos;
+            if(!level.hasChunkAt(pos)||!level.isEmptyBlock(pos.above()))return null;
+            var state=level.getBlockState(pos);
+            if(!(state.getBlock() instanceof FenceGateBlock)
+                    ||state.getValue(FenceGateBlock.FACING).getAxis()!=direction.getAxis())return null;
+            pos=pos.relative(direction);
+        }
+        return null;
     }
 
     private static Direction inward(BlockPos center, BlockPos pos, int radius) {
@@ -393,7 +382,7 @@ final class ButcherFence {
                 for(int sign:new int[]{1,-1}){
                     var pos=middle.relative(sideways,distance*sign);
                     if(openings.contains(pos)&&canBuild(level,pos.relative(outward))
-                            &&gateLandingClear(level,pos.relative(outward.getOpposite()),outward.getOpposite()))return pos;
+                            &&passageEnd(level,pos.relative(outward.getOpposite()),outward.getOpposite())!=null)return pos;
                     if(distance==0)break;
                 }
             }
