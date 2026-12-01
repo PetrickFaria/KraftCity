@@ -237,15 +237,15 @@ public final class IndustrialWork {
     /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
         int capacity=s.sector==Profession.Sector.COMMERCIAL?br.com.kraftcity.commerce.BakerWork.STORAGE:27;
-        var copy=new SimpleContainer(capacity);for(int i=0;i<capacity;i++)copy.setItem(i,s.getItem(i).copy());
+        var copy=new SimpleContainer(capacity);for(int i=0;i<capacity;i++)EmploymentData.restoreStack(copy,i,s.getItem(i).copy());
         for(ItemStack out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
-        if(commit){for(int i=0;i<capacity;i++)s.setItem(i,copy.getItem(i));s.setChanged();}return true;
+        if(commit){for(int i=0;i<capacity;i++)EmploymentData.restoreStack(s,i,copy.getItem(i));s.setChanged();}return true;
     }
     public static boolean exchange(EmploymentData.Station s,int consumed,int amount,List<ItemStack> outputs,boolean commit){
-        var copy=new SimpleContainer(27);for(int i=0;i<27;i++)copy.setItem(i,s.getItem(i).copy());
+        var copy=new SimpleContainer(27);for(int i=0;i<27;i++)EmploymentData.restoreStack(copy,i,s.getItem(i).copy());
         if(consumed>=0&&consumed<27){if(copy.getItem(consumed).getCount()<amount)return false;copy.removeItem(consumed,amount);}
         for(var out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
-        if(commit){for(int i=0;i<27;i++)s.setItem(i,copy.getItem(i));s.setChanged();}return true;
+        if(commit){for(int i=0;i<27;i++)EmploymentData.restoreStack(s,i,copy.getItem(i));s.setChanged();}return true;
     }
     public static boolean insert(EmploymentData.Station s,ItemStack out,boolean commit){return outputs(s,List.of(out),commit);}
     public static void deposit(ServerLevel l,EmploymentData.Station s,Villager v){

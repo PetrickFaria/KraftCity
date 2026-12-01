@@ -69,11 +69,11 @@ final class ApiaryHiveStock {
                 planks-=used;
                 stack.shrink(used);
             }
-            plan.setItem(slot,stack);
+            EmploymentData.restoreStack(plan,slot,stack);
         }
         if(combs>0||planks>0||!plan.addItem(new ItemStack(Items.BEEHIVE)).isEmpty())return false;
         for(int slot=0;slot<EmploymentData.COMMON;slot++){
-            if(!ItemStack.matches(station.getItem(slot),plan.getItem(slot)))station.setItem(slot,plan.getItem(slot));
+            if(!ItemStack.matches(station.getItem(slot),plan.getItem(slot)))EmploymentData.restoreStack(station,slot,plan.getItem(slot));
         }
         station.setChanged();
         return true;

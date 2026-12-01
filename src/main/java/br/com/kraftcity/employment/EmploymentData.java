@@ -66,6 +66,19 @@ public final class EmploymentData extends SavedData {
         @Override public void setChanged(){super.setChanged();if(owner!=null){owner.revision++;owner.setDirty();}}
         public boolean at(ServerLevel level,BlockPos position){return active&&dimension.equals(level.dimension())&&pos.equals(position);}
     }
+    /** Keep saved contents if a mod or configuration that permitted larger stacks is absent. */
+    public static void restoreStack(SimpleContainer inventory,int slot,ItemStack stack){
+        if(stack.getCount()<=inventory.getMaxStackSize()){
+            inventory.setItem(slot,stack);
+            return;
+        }
+        int count=stack.getCount();
+        stack.setCount(inventory.getMaxStackSize());
+        inventory.setItem(slot,stack);
+        stack.setCount(count);
+        inventory.setChanged();
+    }
+
     @Override public CompoundTag save(CompoundTag root){
         root.putInt("schema",1);ListTag entries=new ListTag();
         for(Station s:stations.values()){
@@ -93,11 +106,11 @@ public final class EmploymentData extends SavedData {
             data.infections.put(UUID.fromString(key),infections.getUUID(key));
         for(Tag raw:root.getList("stations",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)raw;Station s=new Station(data,t.getUUID("id"),Profession.Sector.valueOf(t.getString("sector")));
-            s.military=t.getCompound("military").copy();for(Tag rawGear:t.getList("military_equipment",Tag.TAG_COMPOUND)){var e=(CompoundTag)rawGear;int slot=e.getInt("slot");if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");s.equipment.setItem(slot,ItemStack.of(e));}
+            s.military=t.getCompound("military").copy();for(Tag rawGear:t.getList("military_equipment",Tag.TAG_COMPOUND)){var e=(CompoundTag)rawGear;int slot=e.getInt("slot");if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStack.of(e));}
             s.industry=t.getCompound("industry").copy();s.commerce=t.getCompound("commerce").copy();
             s.profession=Profession.byId(t.getString("profession"));s.worker=t.hasUUID("worker")?t.getUUID("worker"):null;
             s.active=t.getBoolean("active");s.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));s.pos=BlockPos.of(t.getLong("position"));
-            for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");s.setItem(slot,ItemStack.of(e));}
+            for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");restoreStack(s,slot,ItemStack.of(e));}
             if(data.stations.putIfAbsent(s.id,s)!=null)throw new IllegalArgumentException("Duplicate station identity");
         }
         data.setDirty(false);return data;

@@ -203,14 +203,18 @@ public final class EmploymentGameTests {
     public static void block_break_drops_stackable_generic_and_inventory_once(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.BUTCHER).equals("ok"),"Hire failed");
-        f.station.setItem(0,new ItemStack(Items.APPLE,13));
+        EmploymentData.restoreStack(f.station,0,new ItemStack(Items.APPLE,89));
         f.station.setItem(27,new ItemStack(Items.IRON_AXE));
+        var persisted=EmploymentData.load(EmploymentData.get(f.level).save(new net.minecraft.nbt.CompoundTag())).station(f.station.id);
+        check(persisted.getItem(0).getCount()==89,"load truncated the stack saved under an earlier stack configuration");
+        check(br.com.kraftcity.industry.IndustrialWork.insert(f.station,new ItemStack(Items.POTATO),true)
+            &&f.station.getItem(0).getCount()==89,"professional inventory copy truncated a saved stack");
         f.level.destroyBlock(f.pos,true);
         check(!f.station.active&&f.station.worker==null&&f.station.isEmpty(),"Broken post retained inventory");
         var all=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2));
         var generic=new ItemStack(WorkModule.INDUSTRIAL.get());
         check(all.stream().filter(e->ItemStack.matches(e.getItem(),generic)).count()==1,"generic block missing or duplicated");
-        check(all.stream().filter(e->e.getItem().is(Items.APPLE)).mapToInt(e->e.getItem().getCount()).sum()==13,"lost apples");
+        check(all.stream().filter(e->e.getItem().is(Items.APPLE)).mapToInt(e->e.getItem().getCount()).sum()==89,"lost apples");
         check(all.stream().filter(e->e.getItem().is(Items.IRON_AXE)).count()==1,"lost axe");
         check(EmploymentData.get(f.level).station(f.station.id)==null,"retained obsolete station");
         h.succeed();

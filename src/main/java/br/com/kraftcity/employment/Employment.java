@@ -183,9 +183,10 @@ public final class Employment {
         if(station.worker!=null)release(level,station.worker);
         station.active=false;
         EmploymentData.get(level).remove(station.id);
-        var standard=new SimpleContainer(station.getContainerSize());
-        for(int slot=0;slot<standard.getContainerSize();slot++)standard.setItem(slot,station.removeItemNoUpdate(slot));
-        Containers.dropContents(level,station.pos,standard);
+        for(int slot=0;slot<station.getContainerSize();slot++){
+            var stack=station.removeItemNoUpdate(slot);
+            if(!stack.isEmpty())Containers.dropItemStack(level,station.pos.getX(),station.pos.getY(),station.pos.getZ(),stack);
+        }
         Containers.dropContents(level,station.pos,station.equipment);
         station.equipment.clearContent();
         int buckets=station.commerce.getList("empty_bucket_returns",net.minecraft.nbt.Tag.TAG_COMPOUND).size();
