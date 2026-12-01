@@ -880,11 +880,12 @@ public final class FarmerLogistics {
     /** A successful transfer releases the walking command before another task can take control. */
     private static boolean seekDiscard(ServerLevel level,EmploymentData.Station station,Villager worker,Set<Long> tried){
         long now=level.getGameTime();
-        if(now<NEXT_DISCARD.getOrDefault(worker,0L))return false;
+        boolean husbandry=IndustrialWork.eveningOnly(station.profession);
+        if(now<NEXT_DISCARD.getOrDefault(worker,0L))return husbandry;
         var items=offers(station);
         if(!DiscardChests.hasOffers(items))return false;
         var destinations=new ArrayList<>(br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)));
-        if(IndustrialWork.eveningOnly(station.profession)){
+        if(husbandry){
             var bound=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
             destinations.removeIf(pos->!pos.equals(bound));
         }
@@ -909,6 +910,13 @@ public final class FarmerLogistics {
             int left=Arrays.stream(items).sum();
             com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} finished discard at {}, arrival={}, inserted={}",
                 worker.getUUID(),worker.position(),pos,result,offered-left);
+            if(result<0&&husbandry){
+                // Livestock can cross the access route after the worker starts walking.
+                stopRoute(worker);
+                BLOCKED.remove(worker);
+                NEXT_DISCARD.put(worker,now+20);
+                return true;
+            }
             tried.add(pos.asLong());
             station.industry.putLongArray("farmer_discard_tried",tried.stream().mapToLong(Long::longValue).toArray());
         }

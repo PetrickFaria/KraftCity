@@ -498,55 +498,87 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=100,batch="kc153_collector_edges")
     public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
-        var f=fixture(h,Profession.COLLECTOR,32,post->{});
+        var f=fixture(h,Profession.COLLECTOR,220,post->{});
         int[] widths={25,55,75,100,125};
         var directions=List.of(Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST);
-        for(int n=1;n<=widths.length;n++){
-            level(f,n,(n-1)*25L);
-            int width=widths[n-1];
-            check(IndustrialRules.selectSize(f.l,f.s,width),"collector width");
+        var cells=new ArrayList<BlockPos>();
+        for(int width:widths){
             int min=-width/2,max=width-width/2-1;
-            int[][] corners={{min,min},{max,max},{min,max},{max,min}};
-            for(int i=0;i<corners.length;i++){
-                var cell=f.p.offset(corners[i][0],1,corners[i][1]);
-                var outside=cell.relative(directions.get(i));
-                f.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
-                f.l.setBlockAndUpdate(outside.below(),Blocks.STONE.defaultBlockState());
-                var permitted=loose(f,cell,Items.COBBLESTONE);
-                var excluded=loose(f,outside,Items.DIRT);
-                f.v.setPos(Vec3.atBottomCenterOf(cell));
-                int before=count(f,Items.COBBLESTONE);
-                check(br.com.kraftcity.industry.FarmerLogistics.collect(f.l,f.s,f.v)
-                    &&!permitted.isAlive()&&count(f,Items.COBBLESTONE)==before+1,
-                    "collector missed corner "+width+" at "+cell);
-                check(excluded.isAlive()&&count(f,Items.DIRT)==0,"collector collected beyond width "+width);
-                excluded.discard();
-            }
+            cells.addAll(List.of(f.p.offset(min,1,min),f.p.offset(max,1,max),
+                f.p.offset(min,1,max),f.p.offset(max,1,min)));
         }
-        h.succeed();
+        var tickets=new HashSet<ChunkPos>();
+        var outsideCells=new ArrayList<BlockPos>();
+        for(int i=0;i<cells.size();i++){
+            var cell=cells.get(i);
+            var outside=cell.relative(directions.get(i%4));
+            outsideCells.add(outside);
+            keepCollectorTestChunk(f,cell,tickets);
+            keepCollectorTestChunk(f,outside,tickets);
+        }
+        h.startSequence().thenWaitUntil(()->check(cells.stream().allMatch(f.l::isPositionEntityTicking)
+            &&outsideCells.stream().allMatch(f.l::isPositionEntityTicking),"corner chunks did not start ticking"))
+            .thenExecute(()->{
+                for(int n=1;n<=widths.length;n++){
+                    level(f,n,(n-1)*25L);
+                    int width=widths[n-1];
+                    check(IndustrialRules.selectSize(f.l,f.s,width),"collector width");
+                    for(int i=(n-1)*4;i<n*4;i++){
+                        var cell=cells.get(i);
+                        var outside=outsideCells.get(i);
+                        f.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
+                        f.l.setBlockAndUpdate(outside.below(),Blocks.STONE.defaultBlockState());
+                        var permitted=loose(f,cell,Items.COBBLESTONE);
+                        var excluded=loose(f,outside,Items.DIRT);
+                        f.v.setPos(Vec3.atBottomCenterOf(cell));
+                        int before=count(f,Items.COBBLESTONE);
+                        check(br.com.kraftcity.industry.FarmerLogistics.collect(f.l,f.s,f.v)
+                            &&!permitted.isAlive()&&count(f,Items.COBBLESTONE)==before+1,
+                            "collector missed corner "+width+" at "+cell);
+                        check(excluded.isAlive()&&count(f,Items.DIRT)==0,"collector collected beyond width "+width);
+                        excluded.discard();
+                    }
+                }
+                for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+            }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=650,batch="kc153_collector_travel")
     public static void collector_walks_to_a_far_drop_at_maximum_area_with_many_candidates(GameTestHelper h){
-        var f=fixture(h,Profession.COLLECTOR,32,post->{});
+        var f=fixture(h,Profession.COLLECTOR,250,post->{});
         level(f,5,100);
         check(IndustrialRules.selectSize(f.l,f.s,125),"collector width");
         for(var floor:BlockPos.betweenClosed(f.p.offset(0,0,-2),f.p.offset(62,0,2))){
             if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         }
-        var target=loose(f,f.p.east(48).above(),Items.COBBLESTONE);
+        var tickets=new HashSet<ChunkPos>();
+        for(int dx=0;dx<=64;dx+=8)
+            for(int dz=-2;dz<=22;dz+=8)keepCollectorTestChunk(f,f.p.offset(dx,0,dz),tickets);
+        var targetPos=f.p.east(48).above();
+        var center=Vec3.atBottomCenterOf(targetPos);
+        var target=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x,center.y,center.z,new ItemStack(Items.COBBLESTONE));
+        target.setDeltaMovement(Vec3.ZERO);
         target.setNoGravity(true);
-        for(int i=0;i<220;i++){
-            // Separate stacks and keep the nearest candidate reachable along the central lane.
-            var item=loose(f,f.p.offset(52+i%11,1,3+i/11),Items.DIRT);
-            item.setNoGravity(true);
-        }
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
-        f.v.setNoAi(false);
-        check(target.isAlive()&&count(f,Items.COBBLESTONE)==0,"drop started in stock");
-        h.startSequence().thenWaitUntil(()->check(!target.isAlive()&&count(f,Items.COBBLESTONE)==1
-            &&f.v.distanceToSqr(target.position())<4,"collector did not physically reach the distant drop: "+f.v.position()))
-            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+        h.startSequence().thenWaitUntil(()->check(f.l.isPositionEntityTicking(targetPos),"target chunk did not start ticking"))
+            .thenExecute(()->{
+                check(f.l.addFreshEntity(target)&&count(f,Items.COBBLESTONE)==0,"drop did not start on the floor");
+                for(int i=0;i<220;i++){
+                    var item=loose(f,f.p.offset(52+i%11,1,3+i/11),Items.DIRT);
+                    item.setNoGravity(true);
+                }
+                f.v.setNoAi(false);
+            }).thenWaitUntil(()->check(!target.isAlive()&&count(f,Items.COBBLESTONE)==1
+                &&f.v.distanceToSqr(target.position())<4,"collector did not physically reach the distant drop: "+f.v.position()))
+            .thenExecute(()->{
+                f.v.setNoAi(true);
+                for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+            }).thenSucceed();
+    }
+
+    private static void keepCollectorTestChunk(F f,BlockPos pos,Set<ChunkPos> tickets){
+        var chunk=new ChunkPos(pos);
+        if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
     }
 
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_collector_sharing")
