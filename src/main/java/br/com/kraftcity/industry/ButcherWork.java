@@ -147,6 +147,52 @@ public final class ButcherWork {
         return true;
     }
 
+    static boolean resizeHerd(ServerLevel level, EmploymentData.Station station, Villager worker){
+        int pending=station.industry.getInt("husbandry_pending_width");
+        if(pending==0||worker.isNoAi())return false;
+        var target=IndustrialRules.butcherBounds(station.pos,pending);
+        if(canReduce(level,station,target)){
+            IndustrialRules.selectSize(level,station,pending);
+            return false;
+        }
+        for(String key:List.of(HERD,CYCLES)){
+            var list=station.industry.getList(key,Tag.TAG_COMPOUND);
+            String identity=key.equals(HERD)?"id":"child";
+            for(int i=0;i<list.size();i++){
+                var record=list.getCompound(i);
+                if(!record.hasUUID(identity)||!(level.getEntity(record.getUUID(identity)) instanceof Animal animal)
+                        ||!animal.isAlive()||target.contains(animal.position()))continue;
+                int travel=approach(worker,animal);
+                if(travel==0)return true;
+                if(travel<0||!IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"guide_herd"))continue;
+                if(guideInto(level,animal,target))return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean guideInto(ServerLevel level,Animal animal,
+                                     net.minecraft.world.phys.AABB target){
+        var navigation=animal.getNavigation();
+        if(!navigation.isDone()&&navigation.getTargetPos()!=null
+                &&target.contains(net.minecraft.world.phys.Vec3.atCenterOf(navigation.getTargetPos())))return true;
+        var candidates=new ArrayList<BlockPos>();
+        var min=new BlockPos(target.minX,target.minY,target.minZ);
+        var max=new BlockPos(target.maxX-1,target.maxY-1,target.maxZ-1);
+        for(var pos:BlockPos.betweenClosed(min,max)){
+            if(level.hasChunkAt(pos)&&level.isEmptyBlock(pos)&&level.isEmptyBlock(pos.above())
+                    &&level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),net.minecraft.core.Direction.UP)){
+                candidates.add(pos.immutable());
+            }
+        }
+        candidates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(animal.position())));
+        for(var pos:candidates.stream().limit(8).toList()){
+            var path=navigation.createPath(pos,0);
+            if(path!=null&&path.canReach()&&navigation.moveTo(path,1.0))return true;
+        }
+        return false;
+    }
+
     static List<Animal> regularAnimals(ServerLevel level, EmploymentData.Station station) {
         if (!station.industry.hasUUID("butcher_worker")
                 || !station.worker.equals(station.industry.getUUID("butcher_worker"))

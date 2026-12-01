@@ -109,8 +109,8 @@ public final class IndustrialWork {
                 FarmerLogistics.stayInField(l,s,v);
                 yield true;
             }
-            case BUTCHER->ButcherWork.tick(l,s,v);
-            case SHEPHERD,BREEDER->animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
+            case BUTCHER->ButcherWork.resizeHerd(l,s,v)||ButcherWork.tick(l,s,v);
+            case SHEPHERD,BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
