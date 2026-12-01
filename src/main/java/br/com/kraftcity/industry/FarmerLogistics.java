@@ -88,8 +88,7 @@ public final class FarmerLogistics {
         int first=path.getNextNodeIndex();
         int end=Math.min(path.getNodeCount(),first+12);
         for(int index=first;index<end;index++){
-            if(allowGates&&level.getBlockState(path.getNode(index).asBlockPos()).getBlock()
-                    instanceof net.minecraft.world.level.block.FenceGateBlock)continue;
+            if(allowGates&&br.com.kraftcity.employment.WorkerGates.passable(level,worker,path.getNode(index).asBlockPos()))continue;
             var feet=path.getEntityPosAtNode(worker,index);
             var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
             if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;

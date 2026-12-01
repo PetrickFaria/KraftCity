@@ -2,6 +2,7 @@ package br.com.kraftcity.employment;
 
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.data.ResidenceData;
+import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import com.mojang.authlib.GameProfile;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import java.util.HashMap;
@@ -35,6 +36,13 @@ public final class WorkerGates {
         return Employment.active(villager)||ResidenceData.get(level).owner(villager.getUUID())!=null;
     }
 
+    public static boolean passable(ServerLevel level,Villager worker,BlockPos pos){
+        var state=level.getBlockState(pos);
+        if(state.getBlock() instanceof FenceGateBlock)return manages(level,worker);
+        return state.getBlock() instanceof DoorBlock&&state.is(BlockTags.WOODEN_DOORS)
+                &&manages(level,worker)&&!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos);
+    }
+
     static void openAlongPath(ServerLevel level,Villager worker){
         if(worker.isNoAi()||worker.isSleeping())return;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
@@ -51,6 +59,7 @@ public final class WorkerGates {
                 &&!worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
                 &&!worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer");
             if(!door&&!(state.getBlock() instanceof FenceGateBlock))continue;
+            if(!passable(level,worker,pos))continue;
             if(door&&state.getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER){
                 pos=pos.below();
                 state=level.getBlockState(pos);
