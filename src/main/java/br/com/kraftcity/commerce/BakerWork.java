@@ -204,7 +204,7 @@ public final class BakerWork {
     private record Detour(BlockPos destination, BlockPos side, BlockPos ahead) {}
     private record DetourAttempts(BlockPos destination, int count, long until) {}
 
-    static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
+    public static int approachTarget(ServerLevel level, Villager worker, BlockPos destination, IntSupplier route) {
         var detour = DETOURS.get(worker);
         if (detour != null && detour.destination.equals(destination)) {
             if (detour.side != null) {
