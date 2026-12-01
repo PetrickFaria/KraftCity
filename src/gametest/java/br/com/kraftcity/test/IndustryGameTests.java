@@ -1780,7 +1780,7 @@ public final class IndustryGameTests {
         check(!sheep.isSheared()&&count(f,Items.WHITE_WOOL)==9,"night produced wool or deposited remotely");
         h.startSequence().thenWaitUntil(()->{
             check(barrel.countItem(Items.WHITE_WOOL)==9&&f.v.distanceToSqr(Vec3.atCenterOf(pos))<=2.73,
-                "waiting for physical night delivery");
+                "waiting for physical night delivery, barrel="+barrel.countItem(Items.WHITE_WOOL)+" worker="+f.v.position()+" closing="+f.s.industry);
         }).thenIdle(20).thenExecute(()->{
             check(!sheep.isSheared()&&count(f,Items.WHITE_WOOL)==0&&barrel.countItem(Items.WHITE_WOOL)==9,
                 "night production or repeated deposit");
