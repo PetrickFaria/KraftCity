@@ -40,8 +40,8 @@ final class DiscardBindingVisualCheck {
     private static int job;
     private static int phase;
     private static int waited;
-    private static boolean triedCancellation, soldierRebinding;
-    private static volatile boolean serverReady;
+    private static boolean triedCancellation, soldierRebinding, setupPreloaded;
+    private static volatile boolean serverReady, trackingWorkerChunk;
     private static volatile RuntimeException failure;
 
     private static BlockPos post(int job) {
@@ -65,8 +65,6 @@ final class DiscardBindingVisualCheck {
         var pos=post(index);
         var profession=JOBS.get(index);
         level.setDayTime(13001);
-        player.teleportTo(level,pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
-        level.getChunkAt(pos);
         for(var floor:BlockPos.betweenClosed(pos.offset(-4,-1,-4),pos.offset(4,-1,4)))
             level.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
         var home=pos.west(3).below();
@@ -82,7 +80,9 @@ final class DiscardBindingVisualCheck {
         level.setBlock(pos,block.defaultBlockState(),3);
         var station=station(level,index);
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
-        check(Employment.hire(player,station,worker.getUUID(),profession).equals("ok"),"Discard test hiring "+profession);
+        String result=Employment.hire(player,station,worker.getUUID(),profession);
+        check(result.equals("ok"),"Discard test hiring "+profession+" result="+result
+                +" tracked="+(level.getEntity(worker.getUUID())==worker));
         station.setItem(0,new ItemStack(Items.BRICKS,7));
         level.setBlock(pos.north().east(),Blocks.BARREL.defaultBlockState(),3);
         var target=box(index);
@@ -150,7 +150,23 @@ final class DiscardBindingVisualCheck {
         int index=job;
         check(++waited<180,"Discard screen/packet timeout "+JOBS.get(index)+" phase "+phase);
         switch(phase) {
-            case 0 -> onServer(mc,p->setup(p,index));
+            case 0 -> {
+                if(!setupPreloaded){
+                    setupPreloaded=true;
+                    onServer(mc,p->{
+                        var pos=post(index);
+                        p.teleportTo(p.getLevel(),pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
+                        p.getLevel().getChunkAt(pos.south());
+                    });
+                    return false;
+                }
+                if(!serverReady)return false;
+                if(!trackingWorkerChunk){
+                    onServer(mc,p->trackingWorkerChunk=p.getLevel().isPositionEntityTicking(post(index).south()));
+                    return false;
+                }
+                onServer(mc,p->setup(p,index));
+            }
             case 1 -> {
                 if(!serverReady)return false;
                 var bind=discardButton(mc,"Vincular Baú");
@@ -225,6 +241,8 @@ final class DiscardBindingVisualCheck {
                 }
                 System.out.println("DISCARD_BUTTON_GUI_PASSED "+JOBS.get(index));
                 job++;
+                setupPreloaded=false;
+                trackingWorkerChunk=false;
                 phase=0;
                 waited=0;
                 return job==JOBS.size();
