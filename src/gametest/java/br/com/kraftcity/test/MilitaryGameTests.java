@@ -97,7 +97,29 @@ public final class MilitaryGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void break_recoverable_token_retains_one_inventory_and_progress(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));f.s.setItem(0,new ItemStack(Items.ARROW,12));WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),2,75000);f.l.removeBlock(f.p,false);check(!f.s.active&&f.s.worker==null&&f.v.getMainHandItem().isEmpty()&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&f.s.getItem(0).getCount()==12,"Break authority");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==75000,"Break XP");var tokens=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(f.p).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation"));check(tokens.size()==1,"One recovery token");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void shifts_sleeping_soldier_never_fights(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,1);f.l.setDayTime(14000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Day soldier at night");f.s.military.putString("shift","NIGHT");check(Military.onDuty(f.l,f.s),"Night duty");f.l.setDayTime(1000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Night soldier daytime");h.succeed();}
 
-    @GameTest(template="empty",timeoutTicks=80,batch="military_shield") public static void shield_blocks_and_wears_vanilla_amount(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var shield=new ItemStack(Items.SHIELD);f.s.equipment.setItem(1,shield);Military.bind(f.s,f.v);f.s.military.putUUID("target",z.getUUID());f.v.setYRot(Direction.EAST.toYRot());f.v.startUsingItem(InteractionHand.OFF_HAND);for(int i=0;i<6;i++)f.v.tick();float before=f.v.getHealth();f.v.setYRot(Direction.EAST.toYRot());f.v.hurt(DamageSource.mobAttack(z),4);check(f.v.getHealth()==before&&shield.getDamageValue()==5,"Shield block/wear hp="+f.v.getHealth()+" damage="+shield.getDamageValue()+" blocking="+f.v.isBlocking()+" usingTicks="+f.v.getTicksUsingItem());h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="military_shield")
+    public static void shield_blocks_and_wears_vanilla_amount(GameTestHelper h){
+        var f=fixture(h);
+        var zombie=mob(f,EntityType.ZOMBIE,5);
+        var shield=new ItemStack(Items.SHIELD);
+        f.s.equipment.setItem(1,shield);
+        Military.bind(f.s,f.v);
+        f.s.military.putUUID("target",zombie.getUUID());
+        float east=Direction.EAST.toYRot();
+        f.v.setYRot(east);
+        f.v.startUsingItem(InteractionHand.OFF_HAND);
+        for(int i=0;i<6;i++)f.v.tick();
+        float before=f.v.getHealth();
+        // A directional block uses the villager's look vector.
+        f.v.setYRot(east);
+        f.v.setYHeadRot(east);
+        f.v.setXRot(0);
+        f.v.hurt(DamageSource.mobAttack(zombie),4);
+        check(f.v.getHealth()==before&&shield.getDamageValue()==5,
+            "Shield block/wear hp="+f.v.getHealth()+" damage="+shield.getDamageValue()
+            +" blocking="+f.v.isBlocking()+" usingTicks="+f.v.getTicksUsingItem());
+        h.succeed();
+    }
     @GameTest(template="empty",timeoutTicks=100,batch="military_sleep") public static void residential_bed_day_sleep_night_shift_no_threat_wake_and_double_healing(GameTestHelper h){var f=fixture(h);f.s.military.putString("shift","NIGHT");var bed=f.home.east();f.l.setBlock(bed,Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD).setValue(BedBlock.FACING,Direction.EAST),3);f.v.setPos(bed.getX()+.5,bed.getY(),bed.getZ()+.5);f.v.setHealth(5);f.v.tickCount=100;Military.tick(f.l,f.s,f.v);check(f.v.isSleeping()&&f.v.getHealth()==5,"Daytime bed sleep added premature healing");var z=mob(f,EntityType.ZOMBIE,1);check(!Military.authorized(f.l,f.s,f.v,z),"Sleeping soldier woke for target");check(ResidenceData.get(f.l).bedClaim(f.v.getUUID())!=null,"Bed claim lost");f.l.setDayTime(14000);Military.tick(f.l,f.s,f.v);check(!f.v.isSleeping(),"Night shift did not wake for duty");f.l.setDayTime(1000);h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void zombie_block_break_cannot_duplicate_or_rehire_until_cured(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);f.l.removeBlock(f.p,false);check(f.s.worker==null&&!f.s.active&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&z.getMainHandItem().isEmpty(),"Detached zombie retained equipment clone");check(Military.station(z)==f.s,"Suspended transformation lost identity");var cured=Military.cure(f.l,z);check(cured!=null&&cured.getMainHandItem().isEmpty()&&!f.s.military.getBoolean("zombie")&&f.s.worker==null,"Cure auto-employed detached soldier");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void final_zombie_death_respects_vanishing(GameTestHelper h){var f=fixture(h);var sword=new ItemStack(Items.IRON_SWORD);sword.enchant(Enchantments.VANISHING_CURSE,1);f.s.equipment.setItem(0,sword);var z=Military.zombify(f.l,f.v);z.hurt(DamageSource.GENERIC,1000);check(f.s.equipment.isEmpty()&&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(2),e->e.getItem().is(Items.IRON_SWORD)).isEmpty(),"Vanishing curse duplicated drop");h.succeed();}
