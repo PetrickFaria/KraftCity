@@ -38,7 +38,9 @@ public final class CommerceVisualCheck {
     private static final long[] began=new long[3];
     private static final long[] producingAt={-1,-1,-1};
     private static final boolean[] visited=new boolean[3];
-    private static BlockPos post(int i){return new BlockPos(100+18*i,-60,40);}
+    // The imported GameTest world can contain other bound suppliers near spawn.
+    // Keep the three commerce scenes within range of their own staged supplies.
+    private static BlockPos post(int i){return new BlockPos(-620+18*i,-60,40);}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
     private static int count(EmploymentData.Station s,Item item){return CommercialWork.count(s,item);}
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
