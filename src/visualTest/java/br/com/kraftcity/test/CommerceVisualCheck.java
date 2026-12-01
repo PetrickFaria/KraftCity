@@ -32,7 +32,9 @@ public final class CommerceVisualCheck {
     private static volatile boolean done,nightReady,restoreComplete;
     private static volatile String problem="";
     private static volatile int stage=-1;
-    private static int ticks,readyTicks,paymentWait;private static boolean builderReturned, bakerNightStarted, bakerDawnStarted, bakerPartialStarted;
+    private static boolean preloaded;
+    private static volatile boolean setupInFlight, setupComplete;
+    private static int ticks,readyTicks,paymentWait,setupWait;private static boolean builderReturned, bakerNightStarted, bakerDawnStarted, bakerPartialStarted;
     private static boolean bakerProgressCaptured, bakerPreviewBefore;
     private static long bakerVisualXp;
     private static final long[] began=new long[3];
@@ -54,19 +56,18 @@ public final class CommerceVisualCheck {
     }
     private static void setup(ServerPlayer player,int i){
         var l=player.getLevel();var p=post(i);l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0F);
-        player.teleportTo(l,p.getX()+.5,p.getY(),p.getZ()+2.5,180,20);
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(p).inflate(7)).forEach(Entity::discard);
         // Solid terrain throughout the residential influence area; no walkable cavity beneath the test platform.
         for(int x=-10;x<=18;x++)for(int z=-10;z<=10;z++)for(int y=-3;y<=-1;y++)l.setBlock(p.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
         for(int x=-5;x<=13;x++)for(int z=-5;z<=5;z++){l.setBlock(p.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(p.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(p.offset(-2,0,-2),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
         var home=p.offset(-3,-1,0);l.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
-        Villager v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(home.getX()+1.5,p.getY(),home.getZ()+.5);l.addFreshEntity(v);
+        Villager v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Commercial visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Comerciante "+JOBS[i].label);worker=v.getUUID();v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=station(l,i);player.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
         // Upstream materials come from real mature crop / adult animal operations.
         var sourcePos=p.east(8);l.setBlock(sourcePos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var src=((WorkBlockEntity)l.getBlockEntity(sourcePos)).station();
-        var supplier=EntityType.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(home.getX()+1.5,p.getY(),home.getZ()+.5);l.addFreshEntity(supplier);
+        var supplier=EntityType.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
         check(ResidenceData.get(l).link(l,home,supplier).equals("ok"),"Supplier home");supplier.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);
         var employer=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
         var sourceJob=i==2?Profession.BUTCHER:Profession.FARMER;check(Employment.hire(employer,src,supplier.getUUID(),sourceJob).equals("ok"),"Supplier hire");
@@ -253,9 +254,47 @@ public final class CommerceVisualCheck {
             s.commerce.putBoolean("visual_chain_passed",true);s.setChanged();done=true;System.out.println("COMMERCE_"+JOBS[i].name()+"_CHAIN_AND_TIMER_PASSED");
         }
     }
+    private static boolean sceneReady(Minecraft mc,int i){
+        if(setupComplete){
+            return ticks>0||mc.screen instanceof WorkScreen screen
+                &&screen.getMenu().pos.equals(post(i))&&screen.getMenu().snapshot!=null;
+        }
+        if(setupInFlight)return false;
+        setupInFlight=true;
+        var server=mc.getSingleplayerServer();
+        var id=mc.player.getUUID();
+        boolean movePlayer=!preloaded;
+        preloaded=true;
+        server.execute(()->{
+            try{
+                var player=server.getPlayerList().getPlayer(id);
+                var level=player.getLevel();
+                var pos=post(i);
+                if(movePlayer){
+                    player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180,20);
+                    level.getChunkAt(pos.east(8).south());
+                }else if(level.isPositionEntityTicking(pos.south())
+                        &&level.isPositionEntityTicking(pos.east(8).south())){
+                    setup(player,i);
+                    setupComplete=true;
+                }
+            }catch(RuntimeException failure){
+                problem="Commercial scene "+JOBS[i]+": "+failure.getMessage();
+            }finally{
+                setupInFlight=false;
+            }
+        });
+        return false;
+    }
+
     public static void tick(Minecraft mc,int global){
-        if(stage<0){stage=0;ticks=0;done=false;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),0));}
-        check(problem.isEmpty(),problem);if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.getLevel(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5,180,20);});return;}ticks++;
+        if(stage<0)stage=0;
+        check(problem.isEmpty(),problem);
+        if(stage<3&&!sceneReady(mc,stage)){
+            check(++setupWait<240,"Commercial setup did not synchronize: "+JOBS[stage]);
+            return;
+        }
+        if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.getLevel(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5,180,20);});return;}ticks++;
         if(stage<3){
             int i=stage;
             if(ticks==25){check(mc.screen instanceof WorkScreen,"Commercial hiring screen missing");select(mc);}
@@ -381,7 +420,9 @@ public final class CommerceVisualCheck {
                     System.out.println("BAKER_DYNAMIC_DISCARD_GUI_PASSED");
                 }
                 if(readyTicks==(i==0?110:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
-                    if(stage<3){int next=stage;mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),next));}
+                    preloaded=false;
+                    setupComplete=false;
+                    setupWait=0;
                 }
             }
             check(ticks<(i==0?7900:2200),"Commercial production/navigation timed out: "+JOBS[i]);
