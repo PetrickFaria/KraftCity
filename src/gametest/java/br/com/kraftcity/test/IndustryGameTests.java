@@ -3316,7 +3316,8 @@ public final class IndustryGameTests {
     }
 
     private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height){
-        var f=fixture(h,Profession.LUMBERJACK,12,post->{});
+        // Keep the whole lower terrace above the superflat base layers.
+        var f=fixture(h,Profession.LUMBERJACK,24,post->{});
         var edge=f.p.offset(7,height,7);
         var outside=f.p.offset(-8,height,7);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-8,height-1,3),edge.below()))
@@ -3328,7 +3329,7 @@ public final class IndustryGameTests {
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.v.setNoAi(false);
         h.succeedWhen(()->{
-            check(count(f,Items.OAK_LOG)==4,"worker did not finish the boundary tree");
+            check(count(f,Items.OAK_LOG)==4,"worker did not finish the boundary tree at "+root+" from "+f.v.position()+" state="+f.s.industry);
             check(f.v.distanceToSqr(start)>1,"worker did not approach the boundary tree");
             check(f.l.isEmptyBlock(root)&&f.l.isEmptyBlock(root.above(3)),"boundary tree left logs");
             check(f.l.getBlockState(outside).is(Blocks.OAK_LOG),"cut an independent tree outside the area");
