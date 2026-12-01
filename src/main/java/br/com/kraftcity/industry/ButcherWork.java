@@ -113,6 +113,26 @@ public final class ButcherWork {
         return ButcherFence.tick(level, station, worker);
     }
 
+    public static boolean blocksGateEntry(ServerLevel level, BlockPos gate, Animal animal) {
+        for(var station:EmploymentData.get(level).stations()){
+            if(!IndustrialRules.husbandry(station.profession)||station.worker==null
+                    ||!station.at(level,station.pos)||gate.getY()!=(station.industry.contains("butcher_fence_y")
+                        ?station.industry.getInt("butcher_fence_y"):station.pos.getY()+1))continue;
+            int dx=gate.getX()-station.pos.getX(),dz=gate.getZ()-station.pos.getZ();
+            int radius=IndustrialRules.size(level,station)/2+1;
+            if(Math.max(Math.abs(dx),Math.abs(dz))!=radius
+                    ||Math.abs(dx)==Math.abs(dz))continue;
+            var records=station.industry.getList(HERD,Tag.TAG_COMPOUND);
+            if(records.size()<IndustrialRules.butcherCapacity(IndustrialRules.level(level,station))
+                    ||registered(station,animal))continue;
+            boolean side=Math.abs(dx)==radius;
+            int outward=Integer.signum(side?dx:dz);
+            double offset=side?animal.getX()-(gate.getX()+.5):animal.getZ()-(gate.getZ()+.5);
+            if(offset*outward>=0)return true;
+        }
+        return false;
+    }
+
     static boolean canReduce(ServerLevel level, EmploymentData.Station station, net.minecraft.world.phys.AABB target) {
         for(String key:List.of(HERD,CYCLES)){
             var list=station.industry.getList(key,Tag.TAG_COMPOUND);

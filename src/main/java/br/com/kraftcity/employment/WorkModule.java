@@ -26,7 +26,7 @@ public final class WorkModule {
     public static final Map<Profession,RegistryObject<WorkBlock>> PROFESSIONAL=new EnumMap<>(Profession.class);
     static { for(var p:Profession.values())PROFESSIONAL.put(p,block("work_"+p.path,p.sector,p)); }
     private static RegistryObject<WorkBlock> block(String id,Profession.Sector sector,Profession profession){
-        var block=BLOCKS.register(id,()->new WorkBlock(sector,profession));ITEMS.register(id,()->new WorkBlockItem(block.get()));return block;
+        var block=BLOCKS.register(id,()->profession==Profession.GRILL_COOK?new GrillWorkBlock():new WorkBlock(sector,profession));ITEMS.register(id,()->new WorkBlockItem(block.get()));return block;
     }
     public static final RegistryObject<BlockEntityType<WorkBlockEntity>> ENTITY=ENTITIES.register("workstation",()->BlockEntityType.Builder.of(WorkBlockEntity::new,BLOCKS.getEntries().stream().map(RegistryObject::get).toArray(Block[]::new)).build(null));
     public static final RegistryObject<MenuType<WorkMenu>> MENU=MENUS.register("workstation",()->IForgeMenuType.create(WorkMenu::new));

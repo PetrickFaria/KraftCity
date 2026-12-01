@@ -42,6 +42,7 @@
     "HarvestItemMergeMixin",
     "ButcherEggMixin",
     "WorkerGatePathMixin",
+    "HusbandryGateCollisionMixin",
     "BakerStairNavigationMixin",
     "MilitaryEquipmentMixin",
     "SoldierBoundaryMixin",

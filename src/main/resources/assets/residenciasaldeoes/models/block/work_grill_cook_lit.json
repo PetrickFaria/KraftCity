@@ -1,0 +1,6 @@
+{
+  "parent": "residenciasaldeoes:block/work_grill_cook",
+  "textures": {
+    "front": "minecraft:block/smoker_front_on"
+  }
+}

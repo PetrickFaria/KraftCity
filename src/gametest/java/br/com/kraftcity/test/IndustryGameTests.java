@@ -347,6 +347,30 @@ public final class IndustryGameTests {
                 "worker gate did not open for passage and close again")).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=260,batch="husbandry_gate_admission")
+    public static void fully_occupied_pen_blocks_new_animals_at_the_open_gate(GameTestHelper h){
+        var f=butcherPen(h);
+        var gate=f.p.north(4).above();
+        var open=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true)
+                .setValue(FenceGateBlock.FACING,Direction.SOUTH);
+        f.l.setBlockAndUpdate(gate,open);
+        var first=penAnimal(f,EntityType.COW,f.p.south());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        first.setNoAi(true);second.setNoAi(true);
+        var outside=penAnimal(f,EntityType.CHICKEN,f.p.north(5));
+        outside.setNoAi(true);
+        h.runAfterDelay(180,()->{
+            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"test pen not full");
+            var outsider=net.minecraft.world.phys.shapes.CollisionContext.of(outside);
+            var resident=net.minecraft.world.phys.shapes.CollisionContext.of(first);
+            var worker=net.minecraft.world.phys.shapes.CollisionContext.of(f.v);
+            check(!open.getCollisionShape(f.l,gate,outsider).isEmpty(),"extra animal could enter an occupied pen");
+            check(open.getCollisionShape(f.l,gate,resident).isEmpty()&&open.getCollisionShape(f.l,gate,worker).isEmpty(),
+                    "gate blocked an admitted animal or the worker");
+            h.succeed();
+        });
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))

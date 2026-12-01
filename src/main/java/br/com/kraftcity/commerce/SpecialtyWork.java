@@ -112,6 +112,7 @@ public final class SpecialtyWork {
                     || !BakerWork.atPost(level, station, worker)
                     || !ItemStack.matches(result,result(level,station))) return;
             int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + delta);
+            if(delta>0&&station.profession==Profession.GRILL_COOK)br.com.kraftcity.employment.GrillWorkBlock.showProduction(level,station.pos);
             station.commerce.putInt("elapsed", elapsed);
             station.setChanged();
             CommercialWork.state(station, "Produzindo no posto.");
