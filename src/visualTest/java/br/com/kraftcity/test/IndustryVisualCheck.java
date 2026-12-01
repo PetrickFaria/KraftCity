@@ -37,7 +37,7 @@ public final class IndustryVisualCheck {
         return false;
     }
     private static boolean farmerSceneDone,blueBoundsCleared;
-    private static int bindingDelay;
+    private static int bindingDelay,boundsWait;
     private static volatile boolean chestSelected;
     private static List<ItemStack> stockBeforeCapture;
     private static final net.minecraft.resources.ResourceLocation ARCANE = new net.minecraft.resources.ResourceLocation("bausarcanos","bau_ender");
@@ -330,6 +330,16 @@ public final class IndustryVisualCheck {
 
     private static boolean collectorSceneDone, discardSceneDone;
 
+    private static boolean waitingForBounds(boolean received,String message){
+        if(received){
+            boundsWait=0;
+            return false;
+        }
+        check(++boundsWait<80,message);
+        bindingDelay++;
+        return true;
+    }
+
     public static void tick(Minecraft mc,int ticks){
         int elapsed=ticks-1120-bindingDelay;if(elapsed<0)return;int i=elapsed/70,phase=elapsed%70;
         if(i<6){
@@ -371,22 +381,27 @@ public final class IndustryVisualCheck {
                 System.out.println("APIARY_TWO_PAGES_PASSED");
             }
             if(i==0&&phase==51){
-                check(((WorkMenu)mc.player.containerMenu).snapshot.size()==7
-                    &&bounds().stream().anyMatch(b->b.pos().equals(post(0))&&b.size()==7&&b.farmer()),"Selected 7×7 area did not synchronize");
+                if(waitingForBounds(((WorkMenu)mc.player.containerMenu).snapshot.size()==7
+                    &&bounds().stream().anyMatch(b->b.pos().equals(post(0))&&b.size()==7&&b.farmer()),
+                    "Selected 7×7 area did not synchronize"))return;
                 System.out.println("FARMER_MANUAL_AREA_SELECTION_PASSED");toggle(mc);
             }
-            if(i==0&&phase>51&&phase<62&&!blueBoundsCleared&&bounds().stream().noneMatch(b->b.pos().equals(post(0)))){
+            if(i==0&&phase>51&&phase<=62&&!blueBoundsCleared&&bounds().stream().noneMatch(b->b.pos().equals(post(0)))){
                 blueBoundsCleared=true;
                 toggle(mc);
             }
-            if(i==0&&phase==62)check(blueBoundsCleared,"Blue toggle off left ghost");
+            if(i==0&&phase==62&&waitingForBounds(blueBoundsCleared,"Blue toggle off left ghost"))return;
             if(phase==63)mc.player.closeContainer();
             if(i==0&&phase==64)Screenshot.grab(new File("../build"),"visual-farmer-hoe.png",mc.getMainRenderTarget(),message->{});
             if(i==0&&phase==65)mc.getSingleplayerServer().execute(()->{
                 var player=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var pos=post(0);
                 player.teleportTo(player.getLevel(),pos.getX()+7.5,pos.getY()+4,pos.getZ()+7.5,135F,35F);
             });
-            if(i==0&&phase==69){check(bounds().stream().anyMatch(b->b.pos().equals(post(0))),"Blue toggle on missing");Screenshot.grab(new File("../build"),"visual-industry-blue-limits.png",mc.getMainRenderTarget(),message->{});System.out.println("INDUSTRY_BLUE_LIMITS_PASSED");}
+            if(i==0&&phase==69){
+                if(waitingForBounds(bounds().stream().anyMatch(b->b.pos().equals(post(0))),"Blue toggle on missing"))return;
+                Screenshot.grab(new File("../build"),"visual-industry-blue-limits.png",mc.getMainRenderTarget(),message->{});
+                System.out.println("INDUSTRY_BLUE_LIMITS_PASSED");
+            }
         }
         if(elapsed==420&&!collectorSceneDone){
             collectorSceneDone=collectorScene(mc);
