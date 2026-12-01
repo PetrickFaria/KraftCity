@@ -562,6 +562,37 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=50,batch="kc153_front")
+    public static void automatic_gate_uses_four_facings_and_moves_an_old_owned_gate(GameTestHelper h){
+        var f=butcherPen(h);
+        for(var at:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
+            if(!at.equals(f.p)&&!f.l.getBlockState(at).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        for(var facing:Direction.Plane.HORIZONTAL){
+            f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,facing));
+            var front=f.p.relative(facing,4).above();
+            var rear=f.p.relative(facing.getOpposite(),4).above();
+            f.v.setPos(Vec3.atBottomCenterOf(front.relative(facing.getOpposite())));
+            f.l.removeBlock(front,false);
+            f.s.industry.put("butcher_gate",new ItemStack(Items.OAK_FENCE_GATE).save(new CompoundTag()));
+            IndustrialWork.tick(f.l,f.s);
+            check(f.l.getBlockState(front).is(Blocks.OAK_FENCE_GATE),"new gate did not face "+facing);
+            f.l.setBlockAndUpdate(front,Blocks.OAK_FENCE.defaultBlockState());
+            f.l.setBlockAndUpdate(rear,Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(FenceGateBlock.FACING,facing));
+            var owned=new CompoundTag();
+            owned.putString(Long.toString(front.asLong()),"minecraft:oak_fence");
+            owned.putString(Long.toString(rear.asLong()),"minecraft:oak_fence_gate");
+            f.s.industry.put("husbandry_fence_placements",owned);
+            IndustrialWork.tick(f.l,f.s);
+            check(f.l.getBlockState(front).is(Blocks.OAK_FENCE_GATE)
+                &&f.l.getBlockState(rear).is(Blocks.OAK_FENCE),"closed gate relocation failed for "+facing);
+            f.l.setBlockAndUpdate(front,Blocks.OAK_FENCE.defaultBlockState());
+        }
+        f.v.setNoAi(true);
+        h.succeed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
