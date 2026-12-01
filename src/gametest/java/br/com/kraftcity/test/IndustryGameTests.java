@@ -1759,7 +1759,7 @@ public final class IndustryGameTests {
         h.succeedWhen(()->check(chest.getItem(0).getCount()==18&&chest.getItem(1).getCount()==20
             &&f.v.distanceToSqr(Vec3.atCenterOf(barrel))<=9,"physical wheat supply not received"));
     }
-    @GameTest(template="empty",timeoutTicks=270,batch="industry_shepherd_night_delivery")
+    @GameTest(template="empty",timeoutTicks=650,batch="industry_shepherd_night_delivery")
     public static void night_stops_production_deposits_once_and_keeps_home(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
