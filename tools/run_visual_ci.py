@@ -24,13 +24,15 @@ sys.excepthook=annotate_failure
 
 if not shutil.which('xvfb-run'):
     fail('Xvfb is unavailable.')
-source=Path('run-gametest/world')
-if not source.exists():
-    fail('GameTest world unavailable for graphical inspection.')
-# Replace this generated fixture before the first JVM; the second JVM below reopens it unchanged.
+flat_world_settings=Path('run-gametest/world/level.dat')
+if not flat_world_settings.exists():
+    fail('GameTest flat-world settings unavailable for graphical inspection.')
+# Keep the flat terrain settings without importing active workers and tasks from
+# unrelated GameTests. The client prepares its own fixtures, then reopens that save.
 visual_world=Path('run/saves/visual-check')
 if visual_world.exists():shutil.rmtree(visual_world)
-shutil.copytree(source,visual_world)
+visual_world.mkdir(parents=True)
+shutil.copy2(flat_world_settings,visual_world/'level.dat')
 # Use Portuguese labels and keep vanilla tutorial overlays out of UI captures.
 Path('run').mkdir(exist_ok=True)
 Path('run/options.txt').write_text('lang:pt_br\nguiScale:3\nsimulationDistance:8\ntutorialStep:none\n')
