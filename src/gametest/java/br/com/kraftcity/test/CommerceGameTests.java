@@ -324,23 +324,24 @@ public final class CommerceGameTests {
     public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_vanilla_fuel(GameTestHelper h){
         var grill=fixture(h,Profession.GRILL_COOK);
         var butcher=industrialSource(h,grill,Profession.BUTCHER);
-        var chestPos=butcher.p.west();
+        var chestPos=butcher.p.west().above();
         var chest=barrel(grill,chestPos);
         chest.clearContent();
         bind(butcher.s,chest);
         butcher.s.setItem(27,new ItemStack(Items.WOODEN_AXE));
         butcher.s.setItem(28,new ItemStack(Items.WHEAT,2));
-        for(var cell:BlockPos.betweenClosed(butcher.p.offset(-3,0,-3),butcher.p.offset(3,0,3))){
-            butcher.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
+        for(var cell:BlockPos.betweenClosed(butcher.p.offset(-3,1,-3),butcher.p.offset(3,1,3))){
+            if(!cell.below().equals(butcher.p))butcher.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
             if(Math.abs(cell.getX()-butcher.p.getX())==3||Math.abs(cell.getZ()-butcher.p.getZ())==3)
                 butcher.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
         }
         for(int n=0;n<2;n++){
             var cow=EntityType.COW.create(grill.l);
             cow.setAge(0);
-            cow.setPos(Vec3.atBottomCenterOf(butcher.p.south(2).east(n)));
+            cow.setPos(Vec3.atBottomCenterOf(butcher.p.south(2).east(n).above()));
             grill.l.addFreshEntity(cow);
         }
+        butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
         butcher.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
             var calf=grill.l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class,

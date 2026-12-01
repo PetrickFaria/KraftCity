@@ -57,7 +57,7 @@ public final class IndustryGameTests {
     private static int index(F f,BlockPos p){int size=IndustrialRules.size(f.l,f.s),r=size/2;return ((p.getZ()-f.p.getZ()+r)*size+p.getX()-f.p.getX()+r)*5+p.getY()-f.p.getY()+(f.s.profession==Profession.FARMER?-1:2);}
     private static BlockPos crop(F f,BlockState state){BlockPos p=f.p.east().above();f.l.setBlock(p.below(),Blocks.FARMLAND.defaultBlockState(),3);f.l.setBlock(p,state,3);f.v.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);return p;}
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
-    private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY(),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
+    private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void farmer_mature_only_replants_same_species_and_progresses_at_25_50_75_100(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.NETHERITE_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,64));
@@ -309,13 +309,13 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
     public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=butcherPen(h);
-        for(var floor:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
-            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        var gap=f.p.north(3);
-        var corner=f.p.north(3).east(3);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
+            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var gap=f.p.north(4).above();
+        var corner=f.p.north(4).east(4).above();
         f.l.removeBlock(gap,false);
         f.l.removeBlock(corner,false);
-        var source=f.p.east(5);
+        var source=f.p.east(6).above();
         var chestPos=source.south(2);
         f.l.setBlockAndUpdate(source,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
         var lumberjack=((WorkBlockEntity)f.l.getBlockEntity(source)).station();
@@ -338,25 +338,30 @@ public final class IndustryGameTests {
             check(f.l.getBlockState(corner).is(Blocks.OAK_FENCE),"oak fence repair missing, worker="+f.v.position()
                     +" gap="+gap+" corner="+corner+" target="+f.v.getNavigation().getTargetPos()+" logs="+chest.countItem(Items.OAK_LOG)
                     +" gate="+f.l.getBlockState(gap)+" stock="+f.s.industry);
-            check(chest.countItem(Items.OAK_LOG)==5,"wrong lumber withdrawal");
+            check(chest.countItem(Items.OAK_LOG)==7,"wrong lumber withdrawal");
+        }).thenExecute(()->{
+            var destination=gap.north(3);
+            var path=f.v.getNavigation().createPath(destination,0);
+            check(path!=null&&path.canReach()&&f.v.getNavigation().moveTo(path,.8),"no route through new gate");
         }).thenWaitUntil(()->check(passedThrough[0]&&!f.l.getBlockState(gap).getValue(FenceGateBlock.OPEN),
                 "worker gate did not open for passage and close again")).thenSucceed();
     }
 
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
-        for(var pos:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(5,-1,5)))
-            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
-        for(var pos:BlockPos.betweenClosed(f.p.offset(-3,0,-3),f.p.offset(3,0,3)))
-            if(Math.abs(pos.getX()-f.p.getX())==3||Math.abs(pos.getZ()-f.p.getZ())==3)
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
+            if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-4,1,-4),f.p.offset(4,1,4)))
+            if(Math.abs(pos.getX()-f.p.getX())==4||Math.abs(pos.getZ()-f.p.getZ())==4)
                 f.l.setBlockAndUpdate(pos,Blocks.OAK_FENCE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
         f.v.setNoAi(false);
         return f;
     }
 
     private static <T extends Animal> T penAnimal(F f,EntityType<T> type,BlockPos pos){
         var animal=type.create(f.l);
-        animal.setPos(Vec3.atBottomCenterOf(pos));
+        animal.setPos(Vec3.atBottomCenterOf(pos.above()));
         animal.setAge(0);
         f.l.addFreshEntity(animal);
         return animal;
