@@ -132,7 +132,7 @@ final class ButcherFence {
         if (gatePos != null) targets.add(gatePos);
         else {
             for (var opening : openings) {
-                if ((canBuild(level,standFor(center,opening,r))||canBuild(level,outsideStand(center,opening,r)))
+                if (!workStands(level,opening).isEmpty()
                         && level.getEntities(worker, placementVolume(opening)).isEmpty()) targets.add(opening);
             }
             targets.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
@@ -145,8 +145,8 @@ final class ButcherFence {
 
         for (var target : targets) {
             if (worker.getBoundingBox().intersects(placementVolume(target))) {
-                int travel = gateLanding(level, worker, standFor(center, target, r));
-                if (travel == 0) return true;
+                for(var stand:workStands(level,target))
+                    if(gateLanding(level,worker,stand)==0)return true;
             }
             // Either side of the enclosure is a valid work position if the villager can reach the opening.
             var targetCenter=Vec3.atCenterOf(target);
@@ -158,16 +158,14 @@ final class ButcherFence {
         }
         var workerPos = worker.blockPosition();
         boolean outside=Math.abs(workerPos.getX()-center.getX())>r||Math.abs(workerPos.getZ()-center.getZ())>r;
-        boolean requiresExterior=targets.stream().noneMatch(pos->canBuild(level,standFor(center,pos,r)));
+        boolean requiresExterior=targets.stream().flatMap(pos->workStands(level,pos).stream())
+            .noneMatch(stand->Math.abs(stand.getX()-center.getX())<r&&Math.abs(stand.getZ()-center.getZ())<r);
         if(outside!=requiresExterior&&crossGates(level,worker,center,r,gates,requiresExterior,null)==0)return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
-            var inside=standFor(center,target,r);
-            var exterior=outsideStand(center,target,r);
-            var first=inside.distToCenterSqr(worker.position())<=exterior.distToCenterSqr(worker.position())?inside:exterior;
-            var second=first.equals(inside)?exterior:inside;
-            for(var stand:List.of(first,second)){
-                if(!canBuild(level,stand))continue;
+            var stands=workStands(level,target);
+            stands.sort(Comparator.comparingDouble(stand->stand.distToCenterSqr(worker.position())));
+            for(var stand:stands){
                 int travel=FarmerLogistics.approachWalkableCell(level,worker,stand);
                 if(travel==0)return true;
                 if(travel>0&&place(level,station,worker,stack,target,r,gate,productKey))return true;
@@ -342,16 +340,16 @@ final class ButcherFence {
         return y;
     }
 
-    private static BlockPos standFor(BlockPos center, BlockPos pos, int radius) {
-        int dx = center.getX() - pos.getX();
-        int dz = center.getZ() - pos.getZ();
-        return pos.offset(Math.abs(dx) == radius ? Integer.signum(dx) : 0, 0,
-                Math.abs(dz) == radius ? Integer.signum(dz) : 0);
-    }
-
-    private static BlockPos outsideStand(BlockPos center,BlockPos pos,int radius){
-        var inside=standFor(center,pos,radius);
-        return pos.offset(pos.getX()-inside.getX(),0,pos.getZ()-inside.getZ());
+    private static List<BlockPos> workStands(ServerLevel level,BlockPos target){
+        var stands=new ArrayList<BlockPos>(8);
+        for(int dx=-1;dx<=1;dx++){
+            for(int dz=-1;dz<=1;dz++){
+                if(dx==0&&dz==0)continue;
+                var stand=target.offset(dx,0,dz);
+                if(canBuild(level,stand))stands.add(stand);
+            }
+        }
+        return stands;
     }
 
     private static boolean usableGate(ServerLevel level,BlockPos center,BlockPos pos,int radius){

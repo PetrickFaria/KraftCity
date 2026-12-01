@@ -385,6 +385,10 @@ public final class IndustryGameTests {
         }
         for(int radius:new int[]{3,4})
             f.l.setBlockAndUpdate(f.p.south(radius).above(),Blocks.OAK_FENCE_GATE.defaultBlockState());
+        // The player's chest blocks the direct exterior stand for one piece.
+        var chest=f.p.south(6).east(2).above();
+        f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
+        ((BarrelBlockEntity)f.l.getBlockEntity(chest)).setItem(0,new ItemStack(Items.DIAMOND,3));
         var recover=f.p.south(4).east().above();
         var owned=new CompoundTag();
         owned.putString(Long.toString(recover.asLong()),"minecraft:oak_fence");
@@ -406,6 +410,8 @@ public final class IndustryGameTests {
             check(f.l.isEmptyBlock(recover)&&count(f,Items.OAK_FENCE)==1,"owned piece was not recovered exactly once");
             check(f.l.getBlockState(f.p.south(3).above()).is(Blocks.OAK_FENCE_GATE)
                 &&f.l.getBlockState(f.p.south(4).above()).is(Blocks.OAK_FENCE_GATE),"an existing manual gate was removed");
+            check(f.l.getBlockEntity(chest) instanceof BarrelBlockEntity stock&&stock.countItem(Items.DIAMOND)==3,
+                "the worker changed the container blocking direct access");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
