@@ -2,6 +2,7 @@ package br.com.kraftcity.test;
 
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.builder.client.BuilderArmsLayer;
+import br.com.kraftcity.employment.Profession;
 import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
 import br.com.residenciasaldeoes.data.ResidentModelType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -37,8 +38,9 @@ import net.minecraft.world.item.Items;
 
 public final class ToolVisualCheck extends Screen {
     private static final String[] CAPTURES={"materials","first-person","third-person","worker-hand","worker-animation",
-        "worker-back","worker-back-side","worker-back-running","worker-back-front"};
+        "worker-back","worker-back-side","worker-back-running","worker-back-front","commerce-pose-a","commerce-pose-b"};
     private static final Item[] IRON={Items.IRON_SWORD,Items.IRON_AXE,Items.IRON_HOE};
+    private static final Profession[] COMMERCIAL={Profession.BAKER,Profession.CONFECTIONER,Profession.GRILL_COOK};
     private static Item[] emerald(){
         return new Item[]{IndustrialTools.SWORD.get(),IndustrialTools.AXE.get(),IndustrialTools.HOE.get()};
     }
@@ -91,7 +93,36 @@ public final class ToolVisualCheck extends Screen {
         screen.verifyMountedGeometry();
         screen.verifySteveToolLayer();
         screen.verifySharedRenderer();
+        screen.verifyCommercialArms();
         mc.setScreen(screen);
+    }
+
+    private void verifyCommercialArms(){
+        var worker=workers[0];
+        var right=new ModelPart(List.of(),Map.of());
+        var left=new ModelPart(List.of(),Map.of());
+        var steve=ResidentAppearanceModels.steveModel();
+        for(var profession:COMMERCIAL){
+            WorkerPose.receive(worker.getId(),worker.getUUID(),profession,true,true,ItemStack.EMPTY);
+            BuilderArmsLayer.poseArms(worker,right,left,0,0,0,false);
+            float rightFirst=right.xRot,leftFirst=left.xRot;
+            steve.setupAnim(worker,0,0,0,0,0);
+            check(Math.abs(steve.rightArm.xRot-rightFirst)<.001F&&Math.abs(steve.leftArm.xRot-leftFirst)<.001F,
+                "First production pose differs between models: "+profession);
+            BuilderArmsLayer.poseArms(worker,right,left,0,0,5,false);
+            steve.setupAnim(worker,0,0,5,0,0);
+            check(Math.abs(steve.rightArm.xRot-right.xRot)<.001F&&Math.abs(steve.leftArm.xRot-left.xRot)<.001F,
+                "Second production pose differs between models: "+profession);
+            check(Math.abs(rightFirst-right.xRot)>.2F,"Production right arm stayed still: "+profession);
+            check(profession==Profession.GRILL_COOK?leftFirst==0&&left.xRot==0:Math.abs(leftFirst-left.xRot)>.1F,
+                "Incorrect production left arm movement: "+profession);
+        }
+        WorkerPose.receive(worker.getId(),worker.getUUID(),Profession.GRILL_COOK,true,false,ItemStack.EMPTY);
+        BuilderArmsLayer.poseArms(worker,right,left,0,0,5,false);
+        steve.setupAnim(worker,0,0,5,0,0);
+        check(right.xRot==0&&left.xRot==0&&steve.rightArm.xRot==0&&steve.leftArm.xRot==0,
+            "Commercial production pose lingered while idle");
+        System.out.println("COMMERCIAL_VILLAGER_AND_STEVE_PRODUCTION_ARMS_PASSED");
     }
 
     private void verifyMountedGeometry(){
@@ -280,6 +311,11 @@ public final class ToolVisualCheck extends Screen {
 
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float tick){
         renderBackground(pose);
+        if(phase>=9){
+            renderCommercialPoses(pose);
+            renderedPhase=phase;
+            return;
+        }
         if(phase!=0){
             renderComparison(pose);
             renderedPhase=phase;
@@ -296,6 +332,24 @@ public final class ToolVisualCheck extends Screen {
         drawRow(IndustrialTools.matrix().get(3),height/2+52);
         drawRow(IndustrialTools.matrix().get(4),height/2+76);
         renderedPhase=phase;
+    }
+
+    private void renderCommercialPoses(PoseStack pose){
+        for(int i=0;i<COMMERCIAL.length;i++){
+            int x=width/2+(i-1)*145;
+            var profession=COMMERCIAL[i];
+            drawCenteredString(pose,font,Component.literal(profession.label),x,height/2-95,0xFFFFFF);
+            for(int j=0;j<2;j++){
+                var worker=workers[i*2+j];
+                ResidentAppearanceModels.set(worker.getUUID(),j==0?ResidentModelType.VILLAGER:ResidentModelType.STEVE);
+                worker.tickCount=phase==9?0:5;
+                worker.animationSpeed=worker.animationSpeedOld=0;
+                worker.attackAnim=worker.oAttackAnim=0;
+                worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
+                WorkerPose.receive(worker.getId(),worker.getUUID(),profession,true,true,ItemStack.EMPTY);
+                renderMountedWorker(worker,x+(j==0?-32:32),height/2+55,220F);
+            }
+        }
     }
 
     private void drawRow(List<Item> items,int y){
