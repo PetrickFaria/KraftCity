@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
-    "bottom": "minecraft:block/oak_planks",
-    "side": "minecraft:block/red_wool",
-    "top": "minecraft:block/crafting_table_top"
+    "front": "residenciasaldeoes:block/work_butcher_front",
+    "side": "minecraft:block/polished_deepslate",
+    "top": "minecraft:block/smooth_stone",
+    "bottom": "minecraft:block/deepslate_tiles"
   }
 }
