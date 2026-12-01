@@ -124,7 +124,7 @@ final class ButcherFence {
         if (gatePos != null) targets.add(gatePos);
         else {
             for (var opening : openings) {
-                if (canBuild(level, standFor(center, opening, r))
+                if ((canBuild(level,standFor(center,opening,r))||canBuild(level,outsideStand(center,opening,r)))
                         && level.getEntities(worker, placementVolume(opening)).isEmpty()) targets.add(opening);
             }
             targets.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
@@ -153,10 +153,16 @@ final class ButcherFence {
                 && enter(level, worker, center, r, gates) == 0) return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
-            var stand = standFor(center, target, r);
-            int travel = FarmerLogistics.approachWalkableCell(level, worker, stand);
-            if (travel == 0) return true;
-            if (travel > 0 && place(level, station, worker, stack, target, r, gate, productKey)) return true;
+            var inside=standFor(center,target,r);
+            var outside=outsideStand(center,target,r);
+            var first=inside.distToCenterSqr(worker.position())<=outside.distToCenterSqr(worker.position())?inside:outside;
+            var second=first.equals(inside)?outside:inside;
+            for(var stand:List.of(first,second)){
+                if(!canBuild(level,stand))continue;
+                int travel=FarmerLogistics.approachWalkableCell(level,worker,stand);
+                if(travel==0)return true;
+                if(travel>0&&place(level,station,worker,stack,target,r,gate,productKey))return true;
+            }
         }
         IndustrialWork.alert(level, station, "fence_access", "Há posições do cercado sem acesso seguro para construção.");
         return false;
@@ -236,10 +242,12 @@ final class ButcherFence {
             var inward=inward(center,gate,radius);
             var inside=gate.relative(inward);
             var outside=gate.relative(inward.getOpposite());
-            if(!canBuild(level,inside)||!canBuild(level,outside))continue;
+            if(!gateLandingClear(level,inside,inward)||!canBuild(level,outside))continue;
             if(worker.blockPosition().equals(gate)
                 ||worker.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(outside))<.7){
                 if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
+                if(level.getBlockState(inside).getBlock() instanceof FenceGateBlock
+                        &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,inside))continue;
                 int crossed=gateLanding(level,worker,inside);
                 if(crossed>=0)return crossed;
             }else{
@@ -316,6 +324,21 @@ final class ButcherFence {
                 Math.abs(dz) == radius ? Integer.signum(dz) : 0);
     }
 
+    private static BlockPos outsideStand(BlockPos center,BlockPos pos,int radius){
+        var inside=standFor(center,pos,radius);
+        return pos.offset(pos.getX()-inside.getX(),0,pos.getZ()-inside.getZ());
+    }
+
+    private static boolean gateLandingClear(ServerLevel level,BlockPos pos,Direction direction){
+        if(canBuild(level,pos))return true;
+        // Legacy rings are one cell inward. An aligned existing gate is a valid
+        // passage, even when the other cells in that inner ring are closed.
+        var state=level.getBlockState(pos);
+        return state.getBlock() instanceof FenceGateBlock
+            &&state.getValue(FenceGateBlock.FACING).getAxis()==direction.getAxis()
+            &&level.isEmptyBlock(pos.above())&&canBuild(level,pos.relative(direction));
+    }
+
     private static Direction inward(BlockPos center, BlockPos pos, int radius) {
         int dx = pos.getX() - center.getX();
         if (Math.abs(dx) == radius) return dx > 0 ? Direction.WEST : Direction.EAST;
@@ -330,7 +353,7 @@ final class ButcherFence {
                 for(int sign:new int[]{1,-1}){
                     var pos=middle.relative(sideways,distance*sign);
                     if(openings.contains(pos)&&canBuild(level,pos.relative(outward))
-                            &&canBuild(level,pos.relative(outward.getOpposite())))return pos;
+                            &&gateLandingClear(level,pos.relative(outward.getOpposite()),outward.getOpposite()))return pos;
                     if(distance==0)break;
                 }
             }
