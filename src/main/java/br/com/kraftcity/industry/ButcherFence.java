@@ -31,6 +31,7 @@ final class ButcherFence {
     private static final String STICKS = "butcher_sticks";
     private static final String FENCES = "butcher_fences";
     private static final String GATE = "butcher_gate";
+    private static final double GATE_LANDING_TOLERANCE = .55;
     private static final AbstractContainerMenu CRAFTING = new AbstractContainerMenu(null, -1) {
         @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return false; }
         @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int slot) { return ItemStack.EMPTY; }
@@ -272,7 +273,7 @@ final class ButcherFence {
                 if(gateLanding(level,worker,start)>=0)return 0;
                 continue;
             }
-            int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+.25)));
+            int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+GATE_LANDING_TOLERANCE)));
             var next=start.relative(direction,step);
             if(level.getBlockState(next).getBlock() instanceof FenceGateBlock
                     &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))continue;
@@ -286,7 +287,7 @@ final class ButcherFence {
         var start=worker.position();
         var end=Vec3.atBottomCenterOf(destination);
         double distance=start.distanceTo(end);
-        if (distance > .55 && distance <= 4 && Math.abs(start.y-end.y) < .1
+        if (distance > GATE_LANDING_TOLERANCE && distance <= 4 && Math.abs(start.y-end.y) < .1
                 && directLanding(level,worker,start,end,distance)){
             var navigation=worker.getNavigation();
             var active=navigation.getPath();
