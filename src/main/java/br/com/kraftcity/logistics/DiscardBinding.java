@@ -206,7 +206,8 @@ public final class DiscardBinding {
     }
 
     private static boolean allowsAutomaticDestination(EmploymentData.Station station) {
-        return !station.industry.getBoolean(MANUAL_ONLY) && station.profession != Profession.LUMBERJACK
+        return !br.com.kraftcity.industry.IndustrialWork.eveningOnly(station.profession)
+            && !station.industry.getBoolean(MANUAL_ONLY) && station.profession != Profession.LUMBERJACK
             && station.profession != Profession.COLLECTOR && station.sector != Profession.Sector.COMMERCIAL
             && station.profession != Profession.SOLDIER;
     }

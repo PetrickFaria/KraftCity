@@ -26,7 +26,7 @@ public final class IndustrialRules {
     }
     public static int minimumSize(Profession profession){return centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:husbandry(profession)?7:5;}
     public static int maximumSize(Profession profession,int level){
-        return centeredArea(profession)?lumberjackWidth(Math.min(5,Math.max(1,level))-1):maximumSize(level)+(minimumSize(profession)-5);
+        return profession==Profession.COLLECTOR?collectorWidth(Math.min(5,Math.max(1,level))-1):centeredArea(profession)?lumberjackWidth(Math.min(5,Math.max(1,level))-1):maximumSize(level)+(minimumSize(profession)-5);
     }
     public static final int BUTCHER_HEIGHT=5;
     public static net.minecraft.world.phys.AABB butcherBounds(net.minecraft.core.BlockPos post,int width){
@@ -44,6 +44,17 @@ public final class IndustrialRules {
     public static final int LUMBERJACK_ABOVE=25;
     public static final int LUMBERJACK_HEIGHT=LUMBERJACK_BELOW+LUMBERJACK_ABOVE+1;
     public static final int COLLECTOR_HEIGHT=15;
+    private static final int[] COLLECTOR_WIDTHS={25,55,75,100,125};
+    public static int collectorWidth(int option){return COLLECTOR_WIDTHS[option];}
+    private static boolean validCollectorWidth(int width,int max){
+        return width<=max&&java.util.Arrays.stream(COLLECTOR_WIDTHS).anyMatch(value->value==width);
+    }
+    public static int husbandryCapacity(int level,int width){
+        return Math.min(butcherCapacity(level),Math.max(2,(width-3)/2));
+    }
+    public static int husbandryCapacity(ServerLevel level,EmploymentData.Station station){
+        return husbandryCapacity(level(level,station),size(level,station));
+    }
     public static int lumberjackWidth(int option){return 15+10*option;}
     public static int lumberjackOption(int width){return (width-15)/10;}
     private static boolean validLumberjackWidth(int width,int max){return width>=15&&width<=max&&(width-15)%10==0;}
@@ -64,7 +75,11 @@ public final class IndustrialRules {
             int width=s.industry.getInt("lumberjack_width");
             return validLumberjackWidth(width,s.worker==null?lumberjackWidth(4):max)?width:lumberjackWidth(0);
         }
-        if(s.profession==Profession.COLLECTOR)return validLumberjackWidth(selected,s.worker==null?55:max)?selected:15;
+        if(s.profession==Profession.COLLECTOR){
+            int width=validCollectorWidth(selected,s.worker==null?125:max)?selected:selected>=55&&(s.worker==null||max>=55)?55:25;
+            if(width!=selected){s.industry.putInt("size",width);s.setChanged();}
+            return width;
+        }
         if(s.profession==Profession.BEEKEEPER){
             if(!s.industry.contains("apiary_width")){
                 int migrated=selected>=7&&validSize(selected,15)?selected+4:minimumSize(s.profession);
@@ -110,7 +125,7 @@ public final class IndustrialRules {
             if(!validLumberjackWidth(size,max))return false;
             setLumberjackWidth(s,size);return true;
         }
-        if(s.profession==Profession.COLLECTOR&&!validLumberjackWidth(size,max))return false;
+        if(s.profession==Profession.COLLECTOR&&!validCollectorWidth(size,max))return false;
         if(s.profession!=Profession.COLLECTOR&&(size<minimumSize(s.profession)||!validSize(size,max)||s.profession!=Profession.FARMER&&s.profession!=Profession.BEEKEEPER&&!husbandry(s.profession)&&level(l,s)<5&&size!=max))return false;
         if(husbandry(s.profession)&&size<size(l,s)&&!ButcherWork.canReduce(l,s,butcherBounds(s.pos,size))){
             s.industry.putInt("husbandry_pending_width",size);

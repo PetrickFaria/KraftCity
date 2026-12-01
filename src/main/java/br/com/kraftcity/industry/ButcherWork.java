@@ -98,7 +98,7 @@ public final class ButcherWork {
         if (worker.isNoAi()) return false;
         var adults = regularAnimals(level, station);
         if (FarmerLogistics.collect(level, station, worker) || FarmerLogistics.deliverCollected(level, station, worker)) return true;
-        int capacity = IndustrialRules.butcherCapacity(IndustrialRules.level(level, station));
+        int capacity = IndustrialRules.husbandryCapacity(level,station);
         if (milk(level, station, worker, adults)) return true;
         if (IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, 27) < 0
                 && SpecialtyWork.reclaimButcherBuckets(level, station, worker)) return true;
@@ -128,12 +128,20 @@ public final class ButcherWork {
             int previous=station.industry.getInt("husbandry_previous_radius");
             if((radius!=requested&&radius!=previous)||Math.abs(dx)==Math.abs(dz))continue;
             var records=station.industry.getList(HERD,Tag.TAG_COMPOUND);
-            if(records.size()<IndustrialRules.butcherCapacity(IndustrialRules.level(level,station))
-                    ||registered(station,animal))continue;
+            if(registered(station,animal))continue;
             boolean side=Math.abs(dx)==radius;
             int outward=Integer.signum(side?dx:dz);
             double offset=side?animal.getX()-(gate.getX()+.5):animal.getZ()-(gate.getZ()+.5);
-            if(offset*outward>=0)return true;
+            if(offset*outward<0)continue;
+            int capacity=IndustrialRules.husbandryCapacity(level,station);
+            if(records.size()>=capacity)return true;
+            // Count adults already through a gate while their admission observation is pending.
+            var center=station.pos.atY(gate.getY());
+            var inside=new net.minecraft.world.phys.AABB(center.offset(1-radius,0,1-radius),
+                center.offset(radius,5,radius));
+            if(level.getEntitiesOfClass(Animal.class,inside,other->other!=animal&&other.isAlive()
+                    &&!other.isBaby()&&!isCycleChild(station,other)&&livestock(station,other)
+                    &&inside.contains(other.position())).size()>=capacity)return true;
         }
         return false;
     }
@@ -212,7 +220,7 @@ public final class ButcherWork {
         var herd = records(station, HERD);
         var adults = new ArrayList<Animal>();
         long now = level.getGameTime();
-        int capacity = IndustrialRules.butcherCapacity(IndustrialRules.level(level, station));
+        int capacity = IndustrialRules.husbandryCapacity(level,station);
         boolean shrinking=station.industry.contains("husbandry_pending_width");
         for (int i = 0; i < herd.size();) {
             var record = herd.getCompound(i);
@@ -349,7 +357,7 @@ public final class ButcherWork {
         if (route != null && !worker.getNavigation().isDone()
                 && route.getTarget().distSqr(animal.blockPosition()) <= 1) return 0;
         route = worker.getNavigation().createPath(animal, 0);
-        return route != null && route.canReach() && worker.getNavigation().moveTo(route, Employment.WORK_SPEED) ? 0 : -1;
+        return route != null && route.canReach() && worker.getNavigation().moveTo(route, IndustrialWork.professionalSpeed((ServerLevel)worker.level,worker)) ? 0 : -1;
     }
 
     private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker,
@@ -449,20 +457,31 @@ public final class ButcherWork {
         if (event.isCanceled() || !(event.getParentA() instanceof Animal first)
                 || !(event.getParentB() instanceof Animal second) || !(event.getChild() instanceof Animal child)
                 || !(first.level instanceof ServerLevel level)) return;
-        var a = first.getPersistentData();
-        var b = second.getPersistentData();
-        if (!a.hasUUID(OWNER) || !a.hasUUID(PAIR) || !b.hasUUID(PAIR) || !a.getUUID(PAIR).equals(b.getUUID(PAIR))) return;
-        var station = EmploymentData.get(level).station(a.getUUID(OWNER));
-        if (station == null || !station.active || station.worker == null || !owns(station, first)
-                || !owns(station, second) || child.getType() != first.getType()) return;
-        var cycles = records(station, CYCLES);
-        for (int i = 0; i < cycles.size(); i++) {
-            var cycle = cycles.getCompound(i);
-            if (cycle.hasUUID("child") || !a.getUUID(PAIR).equals(cycle.getUUID("pair"))) continue;
-            claim(station, child);
-            child.getPersistentData().putUUID(PAIR, cycle.getUUID("pair"));
+        var firstCycle=feedingCycle(level,first);
+        var secondCycle=feedingCycle(level,second);
+        if(firstCycle==null&&secondCycle==null)return;
+        if(firstCycle==null||secondCycle==null
+                ||!firstCycle.getUUID("pair").equals(secondCycle.getUUID("pair"))
+                ||firstCycle.hasUUID("child")||child.getType()!=first.getType()){
+            event.setCanceled(true);
             return;
         }
+        var station=EmploymentData.get(level).station(first.getPersistentData().getUUID(OWNER));
+        claim(station,child);
+        child.getPersistentData().putUUID(PAIR,firstCycle.getUUID("pair"));
+    }
+
+    private static CompoundTag feedingCycle(ServerLevel level,Animal animal){
+        var data=animal.getPersistentData();
+        if(!data.hasUUID(OWNER)||!data.hasUUID(PAIR))return null;
+        var station=EmploymentData.get(level).station(data.getUUID(OWNER));
+        if(station==null||!station.active||station.worker==null||!owns(station,animal))return null;
+        var cycles=records(station,CYCLES);
+        for(int i=0;i<cycles.size();i++){
+            var cycle=cycles.getCompound(i);
+            if(animal.getAge()==0&&data.getUUID(PAIR).equals(cycle.getUUID("pair")))return cycle;
+        }
+        return null;
     }
 
     static void joined(ServerLevel level, Animal child) {
@@ -519,6 +538,12 @@ public final class ButcherWork {
     private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
                                   List<Animal> adults, Animal child, int capacity) {
         if (capacity < 2) return false;
+        boolean space=false;
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)if(station.getItem(slot).isEmpty()){
+            space=true;
+            break;
+        }
+        if(!space)return false;
         var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
         if (matches.size() < 2) return false;
         var oldest = matches.get(0);

@@ -26,7 +26,6 @@ import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.Tiers;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
@@ -94,20 +93,11 @@ public final class LumberjackWork {
     public static AABB collectorBounds(BlockPos origin,int width){
         int radius=width/2;
         int vertical=IndustrialRules.COLLECTOR_HEIGHT/2;
-        return new AABB(origin.offset(-radius,-vertical,-radius),origin.offset(radius+1,vertical+1,radius+1));
+        return new AABB(origin.offset(-radius,-vertical,-radius),origin.offset(width-radius,vertical+1,width-radius));
     }
 
     public static int cutTicks(ItemStack tool) {
-        if (!(tool.getItem() instanceof AxeItem axe)) return 0;
-        var tier = axe.getTier();
-        if (tier == Tiers.WOOD) return 300;
-        if (tier == Tiers.STONE) return 250;
-        if (tier == Tiers.IRON) return 200;
-        if (tier == Tiers.GOLD) return 150;
-        if (tier == IndustrialTools.EMERALD) return 100;
-        if (tier == Tiers.DIAMOND) return 50;
-        if (tier == Tiers.NETHERITE) return 40;
-        return 0;
+        return tool.getItem() instanceof AxeItem ? 40 : 0;
     }
 
     public static boolean sapling(ItemStack item) {

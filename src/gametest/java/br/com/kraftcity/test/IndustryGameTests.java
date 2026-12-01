@@ -309,6 +309,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
     public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=butcherPen(h);
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
         for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var gap=f.p.north(4).above();
@@ -376,6 +377,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
     public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
         var f=butcherPen(h);
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
                 f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
@@ -476,6 +478,51 @@ public final class IndustryGameTests {
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
+    public static void collector_area_choices_are_exact_and_persist(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR);
+        int[] widths={25,55,75,100,125};
+        for(int n=1;n<=5;n++){
+            level(f,n,(n-1)*25L);
+            if(n>1)check(IndustrialRules.size(f.l,f.s)==widths[n-2],"level automatically expanded the area");
+            int width=widths[n-1];
+            check(IndustrialRules.selectSize(f.l,f.s,width),"collector width not selectable");
+            var area=IndustrialWork.area(f.l,f.s);
+            check(area.getXsize()==width&&area.getZsize()==width&&area.getYsize()==15,"incorrect collector bounds");
+            check(area.minX==f.p.getX()-width/2&&area.maxX==f.p.getX()+width-width/2,"incorrect centering");
+            var copy=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            check(IndustrialRules.size(f.l,copy)==width,"collector selection failed to persist");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
+    public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        level(f,5,100);
+        check(IndustrialRules.husbandryCapacity(f.l,f.s)==2,"level expanded capacity");
+        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block area unavailable");
+        check(IndustrialRules.husbandryCapacity(f.l,f.s)==3,"capacity for width nine");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_stock")
+    public static void shepherd_preserves_hidden_items_when_stock_is_full(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD);
+        for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
+        f.s.setItem(29,new ItemStack(Items.DIAMOND,11));
+        f.s.setItem(30,new ItemStack(Items.BUCKET,2));
+        IndustrialWork.replenish(f.s);
+        check(f.s.getItem(29).getCount()==11&&f.s.getItem(30).getCount()==2,"full stock lost legacy items");
+        f.s.setItem(0,ItemStack.EMPTY);
+        f.s.setItem(1,ItemStack.EMPTY);
+        IndustrialWork.replenish(f.s);
+        IndustrialWork.replenish(f.s);
+        check(f.s.getItem(29).isEmpty()&&f.s.getItem(30).isEmpty()
+            &&count(f,Items.DIAMOND)==11&&count(f,Items.BUCKET)==2,"legacy items were not conserved");
+        h.succeed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
@@ -502,7 +549,7 @@ public final class IndustryGameTests {
         var a=animal(f,EntityType.SHEEP,false);var b=animal(f,EntityType.SHEEP,false);step(f,2);
         check(a.isSheared()&&b.isSheared()&&a.isAlive()&&b.isAlive(),"shepherd killed or failed to shear");step(f,1);
         check(f.s.getItem(28).getCount()==4,"bred at adult capacity");
-        level(f,2,25);step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
+        level(f,2,25);check(IndustrialRules.selectSize(f.l,f.s,9),"explicit expansion");step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void shepherd_progress_thresholds_and_broken_tool_stop(GameTestHelper h){
@@ -1458,24 +1505,20 @@ public final class IndustryGameTests {
         MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompound("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompound("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void farmer_hoe_yield_uses_each_integer_in_its_material_range(GameTestHelper h){
-        var hoes=List.of(Items.WOODEN_HOE,Items.STONE_HOE,Items.IRON_HOE,Items.GOLDEN_HOE,
-            IndustrialTools.HOE.get(),Items.DIAMOND_HOE,Items.NETHERITE_HOE);
-        for(int tier=0;tier<hoes.size();tier++){
-            var tool=new ItemStack(hoes.get(tier));
-            int maximum=tier+1;
-            int draws=maximum*4000;
-            int[] frequencies=new int[maximum+1];
-            var random=net.minecraft.util.RandomSource.create(91+tier);
-            for(int i=0;i<draws;i++){
-                int amount=IndustrialTools.farmerYield(tool,random);
-                check(amount>=1&&amount<=maximum,"out-of-range yield from "+tool);
-                frequencies[amount]++;
-            }
-            for(int amount=1;amount<=maximum;amount++){
-                check(Math.abs(frequencies[amount]-4000)<300,"skewed yield from "+tool+" for "+amount);
-            }
+    public static void farmer_hoe_material_preserves_harvest_and_wear(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,20));
+        var target=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+        for(var hoe:List.of(Items.WOODEN_HOE,Items.STONE_HOE,Items.IRON_HOE,Items.GOLDEN_HOE,
+                IndustrialTools.HOE.get(),Items.DIAMOND_HOE,Items.NETHERITE_HOE)){
+            var tool=new ItemStack(hoe);
+            f.s.setItem(27,tool);
+            f.l.setBlockAndUpdate(target,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+            int before=count(f,Items.WHEAT);
+            step(f,4);
+            check(count(f,Items.WHEAT)==before+1&&tool.getDamageValue()>0,"harvest or wear differs for "+hoe);
         }
+        check(Items.WOODEN_HOE.getMaxDamage()<Items.NETHERITE_HOE.getMaxDamage(),"tool life was equalized");
         h.succeed();
     }
 
@@ -3536,17 +3579,17 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=770,batch="lumberjack_timing")
-    public static void lumberjack_wood_300_ticks(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,300);}
+    public static void lumberjack_wood_40_ticks(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,40);}
     @GameTest(template="empty",timeoutTicks=660,batch="lumberjack_timing")
-    public static void lumberjack_stone_250_ticks(GameTestHelper h){lumberTime(h,Items.STONE_AXE,250);}
+    public static void lumberjack_stone_40_ticks(GameTestHelper h){lumberTime(h,Items.STONE_AXE,40);}
     @GameTest(template="empty",timeoutTicks=550,batch="lumberjack_timing")
-    public static void lumberjack_iron_200_ticks(GameTestHelper h){lumberTime(h,Items.IRON_AXE,200);}
+    public static void lumberjack_iron_40_ticks(GameTestHelper h){lumberTime(h,Items.IRON_AXE,40);}
     @GameTest(template="empty",timeoutTicks=450,batch="lumberjack_timing")
-    public static void lumberjack_gold_150_ticks(GameTestHelper h){lumberTime(h,Items.GOLDEN_AXE,150);}
+    public static void lumberjack_gold_40_ticks(GameTestHelper h){lumberTime(h,Items.GOLDEN_AXE,40);}
     @GameTest(template="empty",timeoutTicks=350,batch="lumberjack_timing")
-    public static void lumberjack_emerald_100_ticks(GameTestHelper h){lumberTime(h,IndustrialTools.AXE.get(),100);}
+    public static void lumberjack_emerald_40_ticks(GameTestHelper h){lumberTime(h,IndustrialTools.AXE.get(),40);}
     @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_timing")
-    public static void lumberjack_diamond_50_ticks(GameTestHelper h){lumberTime(h,Items.DIAMOND_AXE,50);}
+    public static void lumberjack_diamond_40_ticks(GameTestHelper h){lumberTime(h,Items.DIAMOND_AXE,40);}
 
     @GameTest(template="empty",timeoutTicks=720,batch="lumberjack_tall")
     public static void lumberjack_netherite_and_tall_tree_leave_outside_and_decorative_logs(GameTestHelper h){
@@ -4108,7 +4151,7 @@ public final class IndustryGameTests {
         employer.setPos(collector.position());
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer, station, collector.getUUID(), Profession.COLLECTOR).equals("ok"), "collector hiring");
-        check(IndustrialRules.size(f.l, station) == 15 && !IndustrialRules.selectSize(f.l, station, 25), "level one area");
+        check(IndustrialRules.size(f.l, station) == 25 && !IndustrialRules.selectSize(f.l, station, 55), "level one area");
         var overlap = f.p.east(2).above();
         var reserved = loose(f, overlap, Items.BEEHIVE);
         var free = loose(f, pos.east(3).above(), Items.BEEHIVE);
@@ -4124,7 +4167,7 @@ public final class IndustryGameTests {
             check(station.countItem(Items.BEEHIVE)==1, "collector duplicated or took the apiary hive");
             var progress=WorkforceData.get(f.l);
             progress.setProgress(collector.getUUID(),Profession.COLLECTOR.id(),3,50);
-            check(IndustrialRules.selectSize(f.l,station,35),"Enlarge the collector area around the entire apiary");
+            check(IndustrialRules.selectSize(f.l,station,75),"Enlarge the collector area around the entire apiary");
             var own=IndustrialWork.area(f.l,f.s);
             var other=IndustrialWork.area(f.l,station);
             check(other.minX<own.minX&&other.maxX>own.maxX&&other.minZ<own.minZ&&other.maxZ>own.maxZ,
@@ -4161,7 +4204,7 @@ public final class IndustryGameTests {
         employer.setPos(collector.position());
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer, station, collector.getUUID(), Profession.COLLECTOR).equals("ok"), "collector hiring");
-        check(IndustrialRules.size(f.l, station) == 15 && !IndustrialRules.selectSize(f.l, station, 25), "level one area");
+        check(IndustrialRules.size(f.l, station) == 25 && !IndustrialRules.selectSize(f.l, station, 55), "level one area");
         var overlap = f.p.east(2).above();
         var reserved = loose(f, overlap, Items.CARROT);
         var leather = loose(f, overlap.south(), Items.LEATHER);

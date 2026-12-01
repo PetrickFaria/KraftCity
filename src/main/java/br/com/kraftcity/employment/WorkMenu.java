@@ -24,7 +24,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int PASTRY_OUTPUT_X=260;
     public static int farmAuxX(int slot){return 61+slot*84;}
     public int auxX(int slot){
-        return br.com.kraftcity.industry.IndustrialRules.husbandry(profession)?35+slot*73:farmAuxX(slot);
+        return profession==Profession.SHEPHERD?100+slot*90:br.com.kraftcity.industry.IndustrialRules.husbandry(profession)?35+slot*73:farmAuxX(slot);
     }
     public final boolean farmer, fieldLayout, bakerLayout;
     public boolean settingsPage, recoveryPage;
@@ -84,7 +84,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 boolean husbandry=br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession);
                 int[] inputs=husbandry?new int[]{27,28,29,30}
                     :new int[]{EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
-                for(int i=0;i<(this.profession==Profession.COLLECTOR?0:this.profession==Profession.LUMBERJACK?2:inputs.length);i++){
+                for(int i=0;i<(this.profession==Profession.COLLECTOR?0:(this.profession==Profession.LUMBERJACK||this.profession==Profession.SHEPHERD)?2:inputs.length);i++){
                     int inputIndex=i;
                     addSlot(new Slot(inventory,inputs[i],auxX(i),FARM_AUX_Y){
                         @Override public boolean isActive(){return !settingsPage;}

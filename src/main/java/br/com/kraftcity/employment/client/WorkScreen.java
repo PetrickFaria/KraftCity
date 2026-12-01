@@ -152,7 +152,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             boolean centered=IndustrialRules.centeredArea(menu.profession);
             boolean apiary=menu.profession==Profession.BEEKEEPER;
             for(int i=0;i<5;i++){
-                int size=centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
+                int size=menu.profession==Profession.COLLECTOR?IndustrialRules.collectorWidth(i):centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
                 String dimensions=size+"×"+size+(centered?"×"+(menu.profession==Profession.COLLECTOR
                     ?IndustrialRules.COLLECTOR_HEIGHT:IndustrialRules.LUMBERJACK_HEIGHT)
                     :apiary?"×"+IndustrialRules.APIARY_HEIGHT:IndustrialRules.husbandry(menu.profession)?"×5":"");
@@ -266,11 +266,11 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             if(IndustrialRules.husbandry(menu.profession)){
                 inputs=switch(menu.profession){
                     case BUTCHER->new String[]{"Machado","Alimento 1","Alimento 2","Alimento 3"};
-                    case SHEPHERD->new String[]{"Tesoura","Trigo","Insumo","Equipamento"};
+                    case SHEPHERD->new String[]{"Tesoura","Trigo"};
                     default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
                 };
                 if(menu.snapshot!=null){
-                    String capacity="Capacidade: "+IndustrialRules.butcherCapacity(menu.snapshot.level());
+                    String capacity="Capacidade: "+IndustrialRules.husbandryCapacity(menu.snapshot.level(),menu.snapshot.size());
                     font.draw(pose,capacity,imageWidth-10-font.width(capacity),inventoryLabelY,0xFFF6E8CC);
                 }
             }

@@ -104,8 +104,10 @@ final class ButcherFence {
                 perimeter.add(pos);
             }
         }
+        Direction front=level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING);
         boolean hasGate = !gates.isEmpty();
         if (perimeter.isEmpty()) {
+            if(relocateGate(level,station,worker,center,r,gates,front))return true;
             boolean passage=gates.stream().anyMatch(pos->usableGate(level,center,pos,r));
             if(!passage){
                 IndustrialWork.alert(level,station,"fence_gate",hasGate
@@ -123,7 +125,7 @@ final class ButcherFence {
             IndustrialWork.alert(level, station, "fence_terrain", "Há posições do cercado bloqueadas ou sem apoio no nível do posto.");
         if (openings.isEmpty()) return false;
 
-        var gatePos = hasGate ? null : gateSite(level, center, r, openings);
+        var gatePos = hasGate ? null : gateSite(level, center, r, openings, front);
         if (!hasGate && gatePos == null) {
             IndustrialWork.alert(level, station, "fence_gate", "O perímetro externo tem obstáculos, desníveis ou falta de apoio junto à passagem.");
             return false;
@@ -293,7 +295,7 @@ final class ButcherFence {
             if (active!=null && !navigation.isDone() && destination.equals(active.getTarget())
                     && active.getNodeCount()==1) return 0;
             var node=new Node(destination.getX(),destination.getY(),destination.getZ());
-            if (navigation.moveTo(new Path(List.of(node),destination,true),Employment.WORK_SPEED)) return 0;
+            if (navigation.moveTo(new Path(List.of(node),destination,true),IndustrialWork.professionalSpeed(level,worker))) return 0;
         }
         return FarmerLogistics.approachWalkableCell(level,worker,destination);
     }
@@ -317,7 +319,7 @@ final class ButcherFence {
             var navigation=worker.getNavigation();
             if(landing.equals(navigation.getTargetPos())&&!navigation.isDone())return true;
             var node=new Node(landing.getX(),landing.getY(),landing.getZ());
-            if(navigation.moveTo(new Path(List.of(node),landing,true),Employment.WORK_SPEED))return true;
+            if(navigation.moveTo(new Path(List.of(node),landing,true),IndustrialWork.professionalSpeed(level,worker)))return true;
         }
         return false;
     }
@@ -419,20 +421,66 @@ final class ButcherFence {
         return pos.getZ() > center.getZ() ? Direction.NORTH : Direction.SOUTH;
     }
 
-    private static BlockPos gateSite(ServerLevel level, BlockPos center, int radius, List<BlockPos> openings) {
-        for (Direction outward : Direction.Plane.HORIZONTAL) {
-            var middle = center.relative(outward, radius);
-            var sideways=outward.getClockWise();
-            for(int distance=0;distance<radius;distance++){
-                for(int sign:new int[]{1,-1}){
-                    var pos=middle.relative(sideways,distance*sign);
-                    if(openings.contains(pos)&&passageEnd(level,pos.relative(outward),outward)!=null
-                            &&passageEnd(level,pos.relative(outward.getOpposite()),outward.getOpposite())!=null)return pos;
-                    if(distance==0)break;
-                }
-            }
+    private static BlockPos gateSite(ServerLevel level, BlockPos center, int radius, List<BlockPos> openings, Direction front) {
+        var middle=center.relative(front,radius);
+        var sides=front.getClockWise();
+        for(int distance=0;distance<radius;distance++){
+            var left=middle.relative(sides,distance);
+            if(openings.contains(left)&&safePassage(level,left,front))return left;
+            var right=middle.relative(sides,-distance);
+            if(distance>0&&openings.contains(right)&&safePassage(level,right,front))return right;
         }
         return null;
+    }
+
+    private static boolean safePassage(ServerLevel level,BlockPos gate,Direction front){
+        return passageEnd(level,gate.relative(front),front)!=null
+            &&passageEnd(level,gate.relative(front.getOpposite()),front.getOpposite())!=null;
+    }
+
+    private static boolean relocateGate(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                        BlockPos center,int radius,List<BlockPos> gates,Direction front){
+        var owned=station.industry.getCompound("husbandry_fence_placements");
+        if(gates.stream().anyMatch(pos->onSide(center,pos,front,radius)))return false;
+        var old=gates.stream().filter(pos->ownsBlock(level,owned,pos)).findFirst().orElse(null);
+        if(old==null)return false;
+        var options=new ArrayList<BlockPos>();
+        var middle=center.relative(front,radius);
+        for(int offset=1-radius;offset<radius;offset++){
+            var pos=middle.relative(front.getClockWise(),offset);
+            if(level.getBlockState(pos).is(BlockTags.WOODEN_FENCES)&&ownsBlock(level,owned,pos))options.add(pos);
+        }
+        var next=gateSite(level,center,radius,options,front);
+        if(next==null){
+            IndustrialWork.alert(level,station,"fence_front","Sem passagem frontal segura entre as peças automáticas. O portão atual foi preservado.");
+            return false;
+        }
+        if(!vacant(level,old)||!vacant(level,next))return false;
+        var rail=level.getBlockState(next);
+        var entry=level.getBlockState(old);
+        var moved=entry.getBlock().defaultBlockState().setValue(FenceGateBlock.FACING,front.getOpposite());
+        if(!IndustrialWork.breakAllowed(level,station,worker,next)||!IndustrialWork.breakAllowed(level,station,worker,old)
+                ||!IndustrialWork.placeAllowed(level,station,worker,next,moved,"build_fence")
+                ||!IndustrialWork.placeAllowed(level,station,worker,old,rail,"build_fence")
+                ||level.getBlockState(next)!=rail||level.getBlockState(old)!=entry
+                ||!vacant(level,old)||!vacant(level,next)||!safePassage(level,next,front))return false;
+        if(!level.setBlock(next,moved,Block.UPDATE_ALL))return false;
+        if(!level.setBlock(old,rail.getBlock().defaultBlockState(),Block.UPDATE_ALL)){
+            level.setBlock(next,rail,Block.UPDATE_ALL);
+            return false;
+        }
+        owned.putString(Long.toString(next.asLong()),net.minecraft.core.Registry.BLOCK.getKey(moved.getBlock()).toString());
+        owned.putString(Long.toString(old.asLong()),net.minecraft.core.Registry.BLOCK.getKey(rail.getBlock()).toString());
+        station.setChanged();
+        return true;
+    }
+
+    private static boolean onSide(BlockPos center,BlockPos pos,Direction front,int radius){
+        return (pos.getX()-center.getX())*front.getStepX()+(pos.getZ()-center.getZ())*front.getStepZ()==radius;
+    }
+
+    private static boolean ownsBlock(ServerLevel level,net.minecraft.nbt.CompoundTag owned,BlockPos pos){
+        return owned.getString(Long.toString(pos.asLong())).equals(net.minecraft.core.Registry.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
     }
 
     static ItemStack remainingPieces(ServerLevel level,EmploymentData.Station station){

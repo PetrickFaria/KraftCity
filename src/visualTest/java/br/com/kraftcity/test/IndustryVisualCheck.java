@@ -482,7 +482,7 @@ public final class IndustryVisualCheck {
         var collector = ((WorkBlockEntity) l.getBlockEntity(COLLECTOR_POST)).station();
         var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) l.getBlockEntity(COLLECTOR_BARREL);
         check(collector.profession == Profession.COLLECTOR && collector.worker != null
-                && IndustrialRules.size(l, collector) == 15
+                && IndustrialRules.size(l, collector) == 25
                 && br.com.kraftcity.logistics.DiscardBinding.linked(l, collector)
                 && barrel.countItem(Items.LEATHER) == 3, "Collector link, worker or delivery lost after restart");
         System.out.println("COLLECTOR_WORLD_RESTART_PASSED");

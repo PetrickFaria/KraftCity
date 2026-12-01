@@ -422,7 +422,7 @@ public final class BakerWork {
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }
 
-    static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
+    public static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
         var attribute = worker.getAttribute(Attributes.FOLLOW_RANGE);
         if (attribute == null || attribute.getValue() >= ROUTE_RANGE) return findRoute.getAsInt();
         double previous = attribute.getBaseValue();

@@ -141,7 +141,7 @@ public final class FarmerLogistics {
         boolean workRoute=!IndustrialWork.day(l)||station!=null
             &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
         boolean baker=station!=null&&station.profession==Profession.BAKER;
-        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)?Employment.WORK_SPEED:Employment.WALK_SPEED;
+        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)?IndustrialWork.professionalSpeed(l,v):Employment.WALK_SPEED;
         if(path!=null&&(path.canReach()||baker&&accuracy==0&&advancesTowards(v,path,pos))
                 &&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
             ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
@@ -413,7 +413,10 @@ public final class FarmerLogistics {
             ||l.getFluidState(item.blockPosition()).is(net.minecraft.tags.FluidTags.WATER));
         boolean avoidContainers=s.profession==Profession.COLLECTOR;
         if(!pickupReach(l,v,item,raised,fromBank)||!field&&!area.contains(v.position())){
-            int travel=approachPickup(l,v,item,area,farms,field,raised,avoidContainers);
+            var selected=item;
+            int travel=avoidContainers
+                ?br.com.kraftcity.commerce.BakerWork.withLongPathSearch(v,()->approachPickup(l,v,selected,area,farms,field,raised,true))
+                :approachPickup(l,v,item,area,farms,field,raised,false);
             if(travel==0){
                 if((s.profession!=Profession.LUMBERJACK&&!avoidContainers)||pickupProgress(v,item,now))return true;
                 stopRoute(v);
@@ -637,6 +640,7 @@ public final class FarmerLogistics {
         return result;
     }
     static boolean deliverCollected(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(IndustrialWork.eveningOnly(station.profession))return false;
         long now=level.getGameTime();
         if(now<NEXT_DISCARD.getOrDefault(worker,0L))return false;
         var items=offers(station);
@@ -850,6 +854,10 @@ public final class FarmerLogistics {
         var items=offers(station);
         if(!DiscardChests.hasOffers(items))return false;
         var destinations=new ArrayList<>(br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)));
+        if(IndustrialWork.eveningOnly(station.profession)){
+            var bound=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
+            destinations.removeIf(pos->!pos.equals(bound));
+        }
         if(station.industry.contains("farmer_discard_pos")){
             var previous=BlockPos.of(station.industry.getLong("farmer_discard_pos"));
             if(destinations.remove(previous))destinations.add(0,previous);
