@@ -1574,7 +1574,7 @@ public final class IndustryGameTests {
         var listener=new Object(){@net.minecraftforge.eventbus.api.SubscribeEvent public void deny(WorkActionEvent e){if(e.station.id.equals(f.s.id))e.setCanceled(true);}};
         MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompound("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompound("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(template="empty",timeoutTicks=40,batch="kc153_hoe_material")
     public static void farmer_hoe_material_preserves_harvest_and_wear(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,20));
