@@ -426,6 +426,7 @@ public final class ResidenceGameTests {
         var doorPos=start.east(2);
         var gatePos=start.east(5);
         var target=h.absolutePos(start.east(8));
+        var destination=net.minecraft.world.phys.Vec3.atBottomCenterOf(target);
         for(int x=2;x<=12;x++){
             h.setBlock(new BlockPos(x,131,6),Blocks.STONE);
             for(int z:new int[]{5,7})
@@ -443,11 +444,12 @@ public final class ResidenceGameTests {
         h.onEachTick(()->{
             opened[0]|=h.getBlockState(doorPos).getValue(DoorBlock.OPEN);
             opened[1]|=h.getBlockState(gatePos).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
-            if(resident.blockPosition().getX()<target.getX()&&resident.getNavigation().isDone())
+            if(resident.distanceToSqr(destination)>1&&resident.getNavigation().isDone())
                 resident.getNavigation().moveTo(target.getX()+.5,target.getY(),target.getZ()+.5,.6);
         });
         h.succeedWhen(()->{
-            check(opened[0]&&opened[1]&&resident.blockPosition().getX()>=target.getX(),
+            check(opened[0]&&opened[1]&&resident.distanceToSqr(destination)<=1
+                    &&resident.getX()>h.absolutePos(gatePos).getX()+1.5,
                 "resident did not walk past both passages: "+resident.position()+", door="+opened[0]+", gate="+opened[1]);
             check(!h.getBlockState(doorPos).getValue(DoorBlock.OPEN)
                 &&!h.getBlockState(gatePos).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
