@@ -803,36 +803,39 @@ public final class CommerceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=80,batch="baker_menu_production")
     public static void baker_limits_manual_input_and_recovers_full_legacy_storage(GameTestHelper h) {
-        var f=fixture(h,Profession.BAKER);
-        var inv=f.player.getInventory();
-        var menu=new WorkMenu(1,inv,f.s,false,null);
-        int input=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==EmploymentData.BAKER_INPUT)
-                .findFirst().orElseThrow().index;
-        int output=input+1;
-        int firstPlayer=menu.slots.size()-36;
-        inv.setItem(9,new ItemStack(Items.WHEAT,8));
-        menu.quickMoveStack(f.player,firstPlayer);
-        check(f.s.getItem(EmploymentData.BAKER_INPUT).getCount()==3&&count(f,Items.WHEAT)==8,"shift click duplicated or overfilled wheat");
-        check(!menu.slots.get(input).mayPlace(new ItemStack(Items.WHEAT_SEEDS))
-                &&!menu.slots.get(output).mayPlace(new ItemStack(Items.BREAD)),"invalid production slot insertion");
-        work(f,300);
-        check(!menu.slots.get(input).mayPickup(f.player)&&BakerWork.displayedProgress(f.s)==300,"input not reserved at 25 percent");
-        level(f,5,100);
-        work(f,899);
-        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty(),"level-up accelerated recipe");
-        work(f,1);
-        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).getCount()==1&&count(f,Items.WHEAT)==5
-                &&BakerWork.displayedProgress(f.s)==1200,"incorrect production slot result");
-        menu.quickMoveStack(f.player,output);
-        check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&inv.countItem(Items.BREAD)==1,"output shift click lost or duplicated bread");
-        for (int slot=0;slot<BakerWork.STORAGE;slot++) f.s.setItem(slot,new ItemStack(Items.STONE,64));
-        f.s.setItem(10,new ItemStack(Items.DIAMOND,12));
-        check(menu.clickMenuButton(f.player,42),"could not open recovery page");
-        var legacy=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==10).findFirst().orElseThrow();
-        check(legacy.isActive()&&!legacy.mayPlace(new ItemStack(Items.DIAMOND)),"overflow is not read-only");
-        menu.quickMoveStack(f.player,legacy.index);
-        check(inv.countItem(Items.DIAMOND)==12&&f.s.getItem(10).isEmpty(),"legacy overflow could not be recovered");
-        h.succeed();
+        // Let the newly loaded structure chunks enter the entity tracking state
+        // before creating the worker that the hiring path must look up.
+        h.startSequence().thenIdle(4).thenExecute(()->{
+            var f=fixture(h,Profession.BAKER);
+            var inv=f.player.getInventory();
+            var menu=new WorkMenu(1,inv,f.s,false,null);
+            int input=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==EmploymentData.BAKER_INPUT)
+                    .findFirst().orElseThrow().index;
+            int output=input+1;
+            int firstPlayer=menu.slots.size()-36;
+            inv.setItem(9,new ItemStack(Items.WHEAT,8));
+            menu.quickMoveStack(f.player,firstPlayer);
+            check(f.s.getItem(EmploymentData.BAKER_INPUT).getCount()==3&&count(f,Items.WHEAT)==8,"shift click duplicated or overfilled wheat");
+            check(!menu.slots.get(input).mayPlace(new ItemStack(Items.WHEAT_SEEDS))
+                    &&!menu.slots.get(output).mayPlace(new ItemStack(Items.BREAD)),"invalid production slot insertion");
+            work(f,300);
+            check(!menu.slots.get(input).mayPickup(f.player)&&BakerWork.displayedProgress(f.s)==300,"input not reserved at 25 percent");
+            level(f,5,100);
+            work(f,899);
+            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty(),"level-up accelerated recipe");
+            work(f,1);
+            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).getCount()==1&&count(f,Items.WHEAT)==5
+                    &&BakerWork.displayedProgress(f.s)==1200,"incorrect production slot result");
+            menu.quickMoveStack(f.player,output);
+            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&inv.countItem(Items.BREAD)==1,"output shift click lost or duplicated bread");
+            for (int slot=0;slot<BakerWork.STORAGE;slot++) f.s.setItem(slot,new ItemStack(Items.STONE,64));
+            f.s.setItem(10,new ItemStack(Items.DIAMOND,12));
+            check(menu.clickMenuButton(f.player,42),"could not open recovery page");
+            var legacy=menu.slots.stream().filter(slot->slot.container==f.s&&slot.getContainerSlot()==10).findFirst().orElseThrow();
+            check(legacy.isActive()&&!legacy.mayPlace(new ItemStack(Items.DIAMOND)),"overflow is not read-only");
+            menu.quickMoveStack(f.player,legacy.index);
+            check(inv.countItem(Items.DIAMOND)==12&&f.s.getItem(10).isEmpty(),"legacy overflow could not be recovered");
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=80,batch="baker_command_shift")
