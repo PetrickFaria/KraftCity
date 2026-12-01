@@ -381,7 +381,7 @@ final class ButcherFence {
             for(int distance=0;distance<radius;distance++){
                 for(int sign:new int[]{1,-1}){
                     var pos=middle.relative(sideways,distance*sign);
-                    if(openings.contains(pos)&&canBuild(level,pos.relative(outward))
+                    if(openings.contains(pos)&&passageEnd(level,pos.relative(outward),outward)!=null
                             &&passageEnd(level,pos.relative(outward.getOpposite()),outward.getOpposite())!=null)return pos;
                     if(distance==0)break;
                 }

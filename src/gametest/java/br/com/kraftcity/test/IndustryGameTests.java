@@ -371,7 +371,9 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1550,batch="butcher_nested_fence_resize")
+    // Forty pieces each need a preparation and a placement action at 20
+    // ticks per action. Allow the remaining ticks for walking and recovery.
+    @GameTest(template="empty",timeoutTicks=2350,batch="butcher_nested_fence_resize")
     public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
         var f=butcherPen(h);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
