@@ -110,9 +110,7 @@ public final class IndustrialWork {
                 yield true;
             }
             case BUTCHER->ButcherWork.tick(l,s,v);
-            case SHEPHERD,BREEDER->animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)
-                    ||s.profession==Profession.SHEPHERD&&find(s,stack->stack.is(Items.WHEAT),0,31)<0
-                    &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(l,s,v,Profession.FARMER,stack->stack.is(Items.WHEAT),2);
+            case SHEPHERD,BREEDER->animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
@@ -308,6 +306,23 @@ public final class IndustrialWork {
 
         @Override public BlockState getState(){return proposed==null?super.getState():proposed;}
         @Override public BlockState getPlacedBlock(){return proposed==null?super.getPlacedBlock():proposed;}
+    }
+
+    private static boolean supplyHusbandry(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(worker.isNoAi())return false;
+        var herd=station.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND);
+        if(herd.isEmpty())return false;
+        if(station.profession==Profession.SHEPHERD){
+            return herd.size()>=2&&find(station,stack->stack.is(Items.WHEAT),0,31)<0
+                &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(level,station,worker,Profession.FARMER,
+                    stack->stack.is(Items.WHEAT),2);
+        }
+        if(find(station,stack->stack.is(Items.BONE),0,31)<0
+                &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(level,station,worker,Profession.COLLECTOR,
+                    stack->stack.is(Items.BONE),1))return true;
+        var meat=(java.util.function.Predicate<ItemStack>) stack->stack.getFoodProperties(null)!=null&&stack.getFoodProperties(null).isMeat();
+        return herd.size()>=2&&find(station,meat,0,31)<0
+            &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(level,station,worker,Profession.BUTCHER,meat,2);
     }
 
     private static boolean animals(ServerLevel l,EmploymentData.Station s,Villager v,Profession profession){
