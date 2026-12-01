@@ -196,27 +196,20 @@ public final class EmploymentGameTests {
         check(station.getItem(31).getCount()==10&&f.station.getItem(31).getCount()==20,"Competition consumed payment");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
-    public static void block_break_and_replacement_preserve_one_inventory_and_reject_token_clones(GameTestHelper h){
+    public static void block_break_drops_stackable_generic_and_inventory_once(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.BUTCHER).equals("ok"),"Hire failed");
-        f.station.setItem(0,new ItemStack(Items.APPLE,13));f.station.setItem(27,new ItemStack(Items.IRON_AXE));
+        f.station.setItem(0,new ItemStack(Items.APPLE,13));
+        f.station.setItem(27,new ItemStack(Items.IRON_AXE));
         f.level.destroyBlock(f.pos,true);
-        check(!f.station.active&&f.station.worker==null,"Broken post remained active/employed");
-        var items=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation")&&e.getItem().getTag().getUUID("KraftCityStation").equals(f.station.id));
-        check(items.size()==1,"Break did not yield exactly one recovery token");ItemStack token=items.get(0).getItem().copy();items.get(0).discard();
-        check(!token.getTag().contains("Items")&&!token.getTag().contains("BlockEntityTag"),"Token copied item contents");
-        var stored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.station.id);
-        check(stored.getItem(0).getCount()==13&&stored.getItem(27).is(Items.IRON_AXE)&&stored.getItem(31).getCount()==20,"Portable inventory persistence failed");
-        f.player.setItemInHand(InteractionHand.MAIN_HAND,token.copy());
-        ItemStack duplicate=token.copy();
-        var hit=new BlockHitResult(Vec3.atCenterOf(f.pos.below()),Direction.UP,f.pos.below(),false);
-        var context=new BlockPlaceContext(f.player,InteractionHand.MAIN_HAND,token,hit);
-        check(((BlockItem)token.getItem()).place(context).consumesAction(),"Recovery token placement failed");
-        var placed=(WorkBlockEntity)f.level.getBlockEntity(f.pos);check(placed!=null&&placed.station()==f.station,"Placement copied or replaced inventory identity");
-        check(f.station.getItem(0).getCount()==13&&f.station.worker==null,"Replacement lost items or automatically rehired");
-        BlockPos clone=f.pos.offset(0,0,2);f.level.setBlock(clone.below(),Blocks.STONE.defaultBlockState(),3);
-        var secondContext=new BlockPlaceContext(f.player,InteractionHand.MAIN_HAND,duplicate,new BlockHitResult(Vec3.atCenterOf(clone.below()),Direction.UP,clone.below(),false));
-        check(!((BlockItem)duplicate.getItem()).place(secondContext).consumesAction(),"Cloned token duplicated a live inventory");h.succeed();
+        check(!f.station.active&&f.station.worker==null&&f.station.isEmpty(),"Broken post retained inventory");
+        var all=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2));
+        var generic=new ItemStack(WorkModule.INDUSTRIAL.get());
+        check(all.stream().filter(e->ItemStack.matches(e.getItem(),generic)).count()==1,"generic block missing or duplicated");
+        check(all.stream().filter(e->e.getItem().is(Items.APPLE)).mapToInt(e->e.getItem().getCount()).sum()==13,"lost apples");
+        check(all.stream().filter(e->e.getItem().is(Items.IRON_AXE)).count()==1,"lost axe");
+        check(EmploymentData.get(f.level).station(f.station.id)==null,"retained obsolete station");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
     public static void generic_industrial_survival_drop_stacks_and_creative_removes_without_drop(GameTestHelper h){

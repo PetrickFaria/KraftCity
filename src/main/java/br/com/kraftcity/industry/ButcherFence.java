@@ -177,6 +177,10 @@ final class ButcherFence {
         if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
         stack.shrink(1);
         store(station, productKey, stack);
+        var owned=station.industry.getCompound("husbandry_fence_placements");
+        owned.putString(Long.toString(target.asLong()),net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString());
+        station.industry.put("husbandry_fence_placements",owned);
+        station.setChanged();
         return true;
     }
 
@@ -274,10 +278,17 @@ final class ButcherFence {
     }
 
     private static BlockPos gateSite(ServerLevel level, BlockPos center, int radius, List<BlockPos> openings) {
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            var pos = center.relative(direction, radius);
-            if (openings.contains(pos) && canBuild(level, pos.relative(direction))
-                    && canBuild(level, pos.relative(direction.getOpposite()))) return pos;
+        for (Direction outward : Direction.Plane.HORIZONTAL) {
+            var middle = center.relative(outward, radius);
+            var sideways=outward.getClockWise();
+            for(int distance=0;distance<radius;distance++){
+                for(int sign:new int[]{1,-1}){
+                    var pos=middle.relative(sideways,distance*sign);
+                    if(openings.contains(pos)&&canBuild(level,pos.relative(outward))
+                            &&canBuild(level,pos.relative(outward.getOpposite())))return pos;
+                    if(distance==0)break;
+                }
+            }
         }
         return null;
     }

@@ -254,10 +254,17 @@ public final class CommerceGameTests {
         for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.commerce.remove("deposited_day");work(f,20);check(count(f,Items.BREAD)==3,"full discard lost items");f.l.setDayTime(1000);h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
-    public static void breaking_post_keeps_partial_operation_and_inventory_in_single_recovery_identity(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,500);f.l.destroyBlock(f.p,true);
-        check(!f.s.active&&f.s.worker==null&&f.s.commerce.getInt("elapsed")==500&&count(f,Items.WHEAT)==3,"break lost or completed operation");
-        var tokens=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(f.p).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation")&&e.getItem().getTag().getUUID("KraftCityStation").equals(f.s.id));check(tokens.size()==1,"duplicate recovery identity");h.succeed();
+    public static void breaking_commercial_post_drops_raw_inputs_and_one_generic_block(GameTestHelper h){
+        var f=fixture(h,Profession.BAKER);
+        f.s.setItem(0,new ItemStack(Items.WHEAT,3));
+        work(f,500);
+        f.l.destroyBlock(f.p,true);
+        check(!f.s.active&&f.s.worker==null&&f.s.isEmpty(),"broken workstation still owns ingredients");
+        var items=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(f.p).inflate(2));
+        check(items.stream().filter(e->e.getItem().is(Items.WHEAT)).mapToInt(e->e.getItem().getCount()).sum()==3,"unbaked wheat lost");
+        check(items.stream().noneMatch(e->e.getItem().is(Items.BREAD)),"unfinished bread dropped");
+        check(items.stream().filter(e->ItemStack.matches(e.getItem(),new ItemStack(WorkModule.COMMERCIAL.get()))).count()==1,"commercial block missing or duplicated");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void protection_veto_prevents_withdrawal_and_recipe_debit(GameTestHelper h){

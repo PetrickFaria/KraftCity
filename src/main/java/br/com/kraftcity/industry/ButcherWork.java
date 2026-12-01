@@ -113,6 +113,20 @@ public final class ButcherWork {
         return ButcherFence.tick(level, station, worker);
     }
 
+    static boolean canReduce(ServerLevel level, EmploymentData.Station station, net.minecraft.world.phys.AABB target) {
+        for(String key:List.of(HERD,CYCLES)){
+            var list=station.industry.getList(key,Tag.TAG_COMPOUND);
+            String identity=key.equals(HERD)?"id":"child";
+            for(int i=0;i<list.size();i++){
+                var record=list.getCompound(i);
+                if(!record.hasUUID(identity))continue;
+                var entity=level.getEntity(record.getUUID(identity));
+                if(entity==null||entity.isAlive()&&!target.contains(entity.position()))return false;
+            }
+        }
+        return true;
+    }
+
     static List<Animal> regularAnimals(ServerLevel level, EmploymentData.Station station) {
         if (!station.industry.hasUUID("butcher_worker")
                 || !station.worker.equals(station.industry.getUUID("butcher_worker"))

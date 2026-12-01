@@ -112,6 +112,13 @@ public final class IndustrialRules {
         }
         if(s.profession==Profession.COLLECTOR&&!validLumberjackWidth(size,max))return false;
         if(s.profession!=Profession.COLLECTOR&&(size<minimumSize(s.profession)||!validSize(size,max)||s.profession!=Profession.FARMER&&s.profession!=Profession.BEEKEEPER&&!husbandry(s.profession)&&level(l,s)<5&&size!=max))return false;
+        if(husbandry(s.profession)&&size<size(l,s)&&!ButcherWork.canReduce(l,s,butcherBounds(s.pos,size))){
+            s.industry.putInt("husbandry_pending_width",size);
+            s.setChanged();
+            if(s.worker!=null)IndustrialWork.alert(l,s,"husbandry_resize","Redução pendente. Conduza os animais registrados à nova área antes de fechar o cercado.");
+            return false;
+        }
+        if(husbandry(s.profession))s.industry.remove("husbandry_pending_width");
         if(s.profession==Profession.BEEKEEPER)setApiaryWidth(s,size);
         else s.industry.putInt(husbandry(s.profession)?"butcher_width":"size",size);
         s.industry.remove("cursor");s.setChanged();return true;
