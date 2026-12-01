@@ -196,7 +196,7 @@ public final class IndustryGameTests {
             check(cow.getPersistentData().hasUUID("KCHerdWorker")&&chicken.getPersistentData().hasUUID("KCHerdWorker"),
                     "mixed pair was not admitted");
             check(f.s.getItem(28).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
-            chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5)));
+            chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5).above()));
         });
         var replacement=new Cow[1];
         h.runAfterDelay(200,()->{
@@ -310,7 +310,7 @@ public final class IndustryGameTests {
     public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=butcherPen(h);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
-            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var gap=f.p.north(4).above();
         var corner=f.p.north(4).east(4).above();
         f.l.removeBlock(gap,false);
