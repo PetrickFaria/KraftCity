@@ -693,8 +693,7 @@ public final class FarmerLogistics {
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
         var tile=DiscardChests.capability(level,pos);
         if(station!=null&&IndustrialWork.eveningOnly(station.profession)){
-            return approachSupply(level,worker,pos,handler->DiscardChests.accepts(handler,station,offers),
-                side->DiscardChests.handler(tile,worker,side));
+            return approachBakeryDiscard(level,worker,station,pos,offers);
         }
         return approachInventory(level,worker,pos,handler->station==null||DiscardChests.accepts(handler,station,offers),
             side->DiscardChests.handler(tile,worker,side),path->safeDiscardPath(level,worker,path),false);

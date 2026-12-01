@@ -320,8 +320,15 @@ public final class IndustryVisualCheck {
         check(collectorFrames < 350, "Collector did not physically transfer the drop");
         if (!collectorDelivered || !(mc.screen instanceof WorkScreen) || !(mc.player.containerMenu instanceof WorkMenu menu)
                 || menu.snapshot == null) return false;
-        check(menu.profession == Profession.COLLECTOR && menu.slots.size() == 63 && menu.snapshot.size() == 15,
+        check(menu.profession == Profession.COLLECTOR && menu.slots.size() == 63 && menu.snapshot.size() == 25,
                 "Collector menu slots or area");
+        var choices=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+            .map(net.minecraft.client.gui.components.Button.class::cast)
+            .filter(button->button.getMessage().getString().contains("×")).toList();
+        check(choices.stream().map(button->button.getMessage().getString()).toList()
+            .equals(List.of("25×25","55×55","75×75","100×100","125×125"))
+            &&choices.get(0).active&&choices.stream().skip(1).noneMatch(button->button.active),
+            "Collector area buttons are incorrect");
         if (!captureReady("visual-collector.png")) return false;
         mc.player.closeContainer();
         System.out.println("COLLECTOR_GRAPHICAL_DELIVERY_PASSED");
