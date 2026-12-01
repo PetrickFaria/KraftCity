@@ -1531,9 +1531,9 @@ public final class IndustryGameTests {
             check(restored.getItem(26).getCount()==7&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
-                case BUTCHER,SHEPHERD,BREEDER->67;
+                case BUTCHER,BREEDER->67;
                 case FARMER,BEEKEEPER->66;
-                case LUMBERJACK->65;
+                case LUMBERJACK,SHEPHERD->65;
                 case COLLECTOR->63;
                 default->68;
             };
