@@ -38,8 +38,11 @@ public final class MilitaryGameTests {
         var home=h.absolutePos(new BlockPos(2,y,2));var p=h.absolutePos(new BlockPos(8,y,8));
         for(var at:BlockPos.betweenClosed(p.offset(-4,-1,-4),p.offset(4,-1,4)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
-        var v=h.spawn(EntityType.VILLAGER,new BlockPos(3,y,2));v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
-        l.setBlock(p,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"MilitaryTest"));player.setPos(v.position());s.setItem(31,new ItemStack(Items.EMERALD,30));check(Employment.hire(player,s,v.getUUID(),Profession.SOLDIER).equals("ok"),"Military hire");return new F(l,s,v,player,home,p);
+        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,y+1,8));v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
+        l.setBlock(p,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"MilitaryTest"));player.setPos(v.position());s.setItem(31,new ItemStack(Items.EMERALD,30));
+        String result=Employment.hire(player,s,v.getUUID(),Profession.SOLDIER);
+        check(result.equals("ok"),"Military hire "+result+" tracked="+(l.getEntity(v.getUUID())==v));
+        return new F(l,s,v,player,home,p);
     }
     private static <T extends Mob>T mob(F f,EntityType<T> type,int dx){var v=type.create(f.l);v.setNoAi(true);v.setPos(f.p.getX()+dx+.5,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(v);return v;}
     private static void clearTestHostiles(F f){
@@ -779,17 +782,18 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",batch="military_drop_origin")
     public static void soldier_uses_forge_mob_drop_provenance_even_for_an_unexpected_stack(GameTestHelper h) {
-        var f = fixture(h);
-        clearTestHostiles(f);
-        var point = f.v.blockPosition();
-        var unknown = cityLoot(f.l, point, Items.DIAMOND, 1);
-        var verified = cityLoot(f.l, point.east(), Items.DIAMOND, 2);
-        verified.getItem().getOrCreateTag().putString("fixture", "custom loot");
-        recordMobDrops(f.v, verified);
-        Military.tick(f.l, f.s, f.v);
-        check(unknown.isAlive() && !verified.isAlive() && f.s.countItem(Items.DIAMOND) == 2
-                && f.s.getItem(0).getTag().getString("fixture").equals("custom loot"), "provenance or metadata lost");
-        h.succeed();
+        h.startSequence().thenIdle(4).thenExecute(()->{
+            var f = fixture(h);
+            clearTestHostiles(f);
+            var point = f.v.blockPosition();
+            var unknown = cityLoot(f.l, point, Items.DIAMOND, 1);
+            var verified = cityLoot(f.l, point.east(), Items.DIAMOND, 2);
+            verified.getItem().getOrCreateTag().putString("fixture", "custom loot");
+            recordMobDrops(f.v, verified);
+            Military.tick(f.l, f.s, f.v);
+            check(unknown.isAlive() && !verified.isAlive() && f.s.countItem(Items.DIAMOND) == 2
+                    && f.s.getItem(0).getTag().getString("fixture").equals("custom loot"), "provenance or metadata lost");
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=180,batch="military_vanilla_mob_drop")
