@@ -270,7 +270,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
                 };
                 if(menu.snapshot!=null){
-                    String capacity="Capacidade: "+IndustrialRules.husbandryCapacity(menu.snapshot.level(),menu.snapshot.size());
+                    int limit=menu.profession==Profession.BUTCHER
+                        ?IndustrialRules.husbandryCapacity(menu.snapshot.level(),menu.snapshot.size())
+                        :IndustrialRules.butcherCapacity(menu.snapshot.level());
+                    String capacity="Capacidade: "+limit;
                     font.draw(pose,capacity,imageWidth-10-font.width(capacity),inventoryLabelY,0xFFF6E8CC);
                 }
             }

@@ -53,7 +53,9 @@ public final class IndustrialRules {
         return Math.min(butcherCapacity(level),Math.max(2,(width-3)/2));
     }
     public static int husbandryCapacity(ServerLevel level,EmploymentData.Station station){
-        return husbandryCapacity(level(level,station),size(level,station));
+        int workerLevel=level(level,station);
+        return station.profession==Profession.BUTCHER
+            ?husbandryCapacity(workerLevel,size(level,station)):butcherCapacity(workerLevel);
     }
     public static int lumberjackWidth(int option){return 15+10*option;}
     public static int lumberjackOption(int width){return (width-15)/10;}

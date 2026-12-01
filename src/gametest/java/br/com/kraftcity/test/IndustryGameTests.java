@@ -619,7 +619,7 @@ public final class IndustryGameTests {
         var a=animal(f,EntityType.SHEEP,false);var b=animal(f,EntityType.SHEEP,false);step(f,2);
         check(a.isSheared()&&b.isSheared()&&a.isAlive()&&b.isAlive(),"shepherd killed or failed to shear");step(f,1);
         check(f.s.getItem(28).getCount()==4,"bred at adult capacity");
-        level(f,2,25);check(IndustrialRules.selectSize(f.l,f.s,9),"explicit expansion");step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
+        level(f,2,25);step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void shepherd_progress_thresholds_and_broken_tool_stop(GameTestHelper h){
