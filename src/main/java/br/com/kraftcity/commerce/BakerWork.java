@@ -39,7 +39,7 @@ public final class BakerWork {
     private static final WeakHashMap<Villager, DetourAttempts> DETOUR_ATTEMPTS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
-    private static final int SUPPLY_RANGE = 100;
+    static final int SUPPLY_RANGE = 250;
     private static final double ROUTE_RANGE = SUPPLY_RANGE + 28;
     private static final WeakHashMap<Villager, Long> NEXT_SCAN = new WeakHashMap<>();
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();

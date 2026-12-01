@@ -141,7 +141,7 @@ public final class FarmerLogistics {
         boolean workRoute=!IndustrialWork.day(l)||station!=null
             &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
         boolean baker=station!=null&&station.profession==Profession.BAKER;
-        double speed=workRoute&&!baker?Employment.WORK_SPEED:Employment.WALK_SPEED;
+        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)?Employment.WORK_SPEED:Employment.WALK_SPEED;
         if(path!=null&&(path.canReach()||baker&&accuracy==0&&advancesTowards(v,path,pos))
                 &&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
             ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
@@ -595,6 +595,7 @@ public final class FarmerLogistics {
     private static ItemStack excess(EmploymentData.Station s,int slot,Map<Item,Integer> remaining){
         var stack=s.getItem(slot);
         if(!fieldWorker(s)){
+            if(IndustrialRules.husbandry(s.profession)&&stack.is(net.minecraft.tags.ItemTags.LOGS))return ItemStack.EMPTY;
             boolean reserved=switch(s.profession){
                 case LUMBERJACK->LumberjackWork.sapling(stack)||LumberjackWork.cutTicks(stack)>0;
                 case BUTCHER->stack.getItem() instanceof net.minecraft.world.item.AxeItem||IndustrialWork.butcherFood(stack)
@@ -610,7 +611,7 @@ public final class FarmerLogistics {
             return reserved?ItemStack.EMPTY:stack;
         }
         if(s.profession==Profession.BEEKEEPER){
-            if(ApiaryHiveStock.isHive(stack)||stack.is(net.minecraft.tags.ItemTags.PLANKS))return ItemStack.EMPTY;
+            if(ApiaryHiveStock.isHive(stack)||stack.is(net.minecraft.tags.ItemTags.PLANKS)||stack.is(net.minecraft.tags.ItemTags.LOGS))return ItemStack.EMPTY;
             for(int input=0;input<3;input++)if(ApiaryWork.validInput(input,stack))return ItemStack.EMPTY;
             if(!stack.is(net.minecraft.world.item.Items.HONEYCOMB))return stack;
             int left=remaining.getOrDefault(stack.getItem(),ApiaryHiveStock.COMB_RESERVE);

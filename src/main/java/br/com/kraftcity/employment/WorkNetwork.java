@@ -15,8 +15,10 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"24","24"::equals,"24"::equals);
-    public record Candidate(UUID id,String name,int cost,boolean rehire){}
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"25","25"::equals,"25"::equals);
+    public record Candidate(UUID id,String name,long professionHistory){
+        public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
+    }
     public record Hire(int menu,UUID station,UUID worker,int profession){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
         static Hire decode(FriendlyByteBuf b){return new Hire(b.readVarInt(),b.readUUID(),b.readUUID(),b.readInt());}
@@ -47,8 +49,8 @@ public final class WorkNetwork {
         }
     }
     public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked){
-        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeInt(c.cost);b.writeBoolean(c.rehire);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);}
-        static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readInt(),b.readBoolean()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean());}
+        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);}
+        static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readLong()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean());}
         void handle(Supplier<NetworkEvent.Context> ctx){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.get().setPacketHandled(true);}
     }
     public record Activity(int entity,UUID worker,Profession profession,boolean working,net.minecraft.world.item.ItemStack stowed){
@@ -103,8 +105,9 @@ public final class WorkNetwork {
         var s=menu.station();if(s==null)return;var home=br.com.residenciasaldeoes.data.ResidenceData.get(p.getLevel());
         var workforce=WorkforceData.get(p.getLevel());
         var candidates=menu.hiring?Employment.candidates(p.getLevel()).stream().map(v->new Candidate(v.getUUID(),
-                home.residentName(v.getUUID()),Employment.cost(p.getLevel(),s.sector,v.getUUID()),
-                workforce.hasEmploymentHistory(v.getUUID()))).toList():List.<Candidate>of();
+                home.residentName(v.getUUID()),java.util.Arrays.stream(Profession.values())
+                    .filter(job->job.sector==s.sector&&workforce.hasEmploymentHistory(v.getUUID(),job))
+                    .mapToLong(job->1L<<job.ordinal()).reduce(0,(a,b)->a|b))).toList():List.<Candidate>of();
         var progress=s.worker!=null&&s.profession!=null?br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(s.worker,s.profession.id()):new br.com.kraftcity.workforce.WorkforceData.Progress(0,0);
         String operationStatus=s.commerce.getString("status");
         boolean bakery=s.profession==Profession.BAKER;

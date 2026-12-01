@@ -40,6 +40,10 @@ public final class WorkforceData extends SavedData {
             || record!=null && validLevel(record.level()) && record.profession().filter(WorkforceData::knownProfession).isPresent();
     }
 
+    public boolean hasEmploymentHistory(UUID worker, br.com.kraftcity.employment.Profession profession){
+        return validLevel(progress(worker,profession.id()).level());
+    }
+
     private static boolean knownProfession(ResourceLocation id){
         return java.util.Arrays.stream(br.com.kraftcity.employment.Profession.values()).anyMatch(job -> job.id().equals(id));
     }

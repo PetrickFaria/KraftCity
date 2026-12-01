@@ -91,7 +91,7 @@ public final class WorkBlock extends BaseEntityBlock {
                 &&!(Employment.CONVERTING.get()&&next.getBlock() instanceof WorkBlock)
                 &&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
             var s=be.station();if(s!=null){
-                if(profession==Profession.FARMER)Employment.recoverFarmerStation(server,s);
+                if(sector==Profession.Sector.INDUSTRIAL||sector==Profession.Sector.COMMERCIAL)Employment.dropWorkstation(server,s);
                 else Employment.makePortable(server,s);
             }
         }

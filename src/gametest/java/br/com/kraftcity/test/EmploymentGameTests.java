@@ -131,7 +131,9 @@ public final class EmploymentGameTests {
         var other=f.pos.south(3);
         f.level.setBlock(other,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var second=((WorkBlockEntity)f.level.getBlockEntity(other)).station();
-        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("ok"),"re-employment without emeralds");
+        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("payment"),"a new profession was free");
+        second.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(second.sector)));
+        check(Employment.hire(f.player,second,id,Profession.BUTCHER).equals("ok"),"paid first hire in a new profession");
         check(second.getItem(31).isEmpty()&&history.progress(id,Profession.BUTCHER.id()).xp()==0,"re-employment transferred XP");
         history.setProgress(id,Profession.BUTCHER.id(),2,25);
         check(Employment.dismiss(f.player,second,Employment.epoch(second)),"butcher dismissal");

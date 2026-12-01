@@ -88,6 +88,7 @@ public final class SpecialtyWork {
             return;
         }
         var pastry = station.profession==Profession.CONFECTIONER;
+        if(pastry)stageAvailableCakeInputs(level,station);
         if (pastry && quota(level,worker,station.profession).getInt("cakes")>=dailyLimit(CommercialWork.level(level,station))) {
             if (!returnBuckets(level,station,worker)) {
                 BakerWork.atPost(level,station,worker);
@@ -110,18 +111,21 @@ public final class SpecialtyWork {
             if (!allowed(level, station, worker, station.pos, "commercial_produce")
                     || !BakerWork.atPost(level, station, worker)
                     || !ItemStack.matches(result,result(level,station))) return;
-            var meat = station.profession == Profession.GRILL_COOK ? meatPlan(level, station.getItem(INPUT)) : null;
-            if (meat != null && !CommercialWork.fuelAvailable(station, meat)) {
-                CommercialWork.state(station, "Aguardando combustível de forno.");
-                return;
-            }
             int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + delta);
             station.commerce.putInt("elapsed", elapsed);
             station.setChanged();
             CommercialWork.state(station, "Produzindo no posto.");
-            if (delta > 0 && elapsed % 40 < delta) worker.swing(InteractionHand.MAIN_HAND, true);
+            br.com.kraftcity.industry.IndustrialIdle.interrupt(worker);
+            if (delta > 0 && elapsed % 40 < delta) {
+                worker.swing(InteractionHand.MAIN_HAND, true);
+                if(station.profession==Profession.GRILL_COOK){
+                    var front=station.pos.relative(level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING));
+                    var point=Vec3.atCenterOf(station.pos).lerp(Vec3.atCenterOf(front),.55);
+                    level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE,point.x,point.y+.18,point.z,2,.05,.06,.05,.01);
+                }
+            }
             if (elapsed < BakerWork.RECIPE_TICKS || !station.getItem(OUTPUT).isEmpty()) return;
-            if (meat != null && !spendFuel(station, meat)) return;
+
             if (pastry && !emptyBucket(station)) return;
             for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,1);
             station.setItem(OUTPUT, result);
@@ -147,7 +151,8 @@ public final class SpecialtyWork {
         if (!worker.isNoAi() && worker.getPersistentData().contains("KraftCityPickupItems")
                 && net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(level,worker)
                 && FarmerLogistics.collect(level,station,worker)) return;
-        BakerWork.atPost(level, station, worker);
+        if(station.profession==Profession.GRILL_COOK)IndustrialIdle.tick(level,station,worker);
+        else BakerWork.atPost(level, station, worker);
         CommercialWork.state(station, "Aguardando insumos nos descartes dos fornecedores.");
     }
 
@@ -203,6 +208,15 @@ public final class SpecialtyWork {
                 .filter(plan -> item.is(plan.input())).findFirst().orElse(null);
     }
 
+    private static void stageAvailableCakeInputs(ServerLevel level,EmploymentData.Station station){
+        for(int i=0;i<CAKE_INPUTS.size();i++){
+            if(!station.getItem(INPUT+i).isEmpty())continue;
+            int ingredient=i;
+            int source=IndustrialWork.find(station,stack->acceptsInput(station.profession,ingredient,stack,level),0,EmploymentData.COMMON);
+            if(source>=0)station.setItem(INPUT+i,station.removeItem(source,1));
+        }
+    }
+
     private static boolean stageRecipe(ServerLevel level,EmploymentData.Station station) {
         var slots = inputSlots(level,station);
         if (slots.isEmpty()) return false;
@@ -212,22 +226,6 @@ public final class SpecialtyWork {
         }
         for (int i=0;i<slots.size();i++)
             if (slots.get(i)!=INPUT+i) station.setItem(INPUT+i,station.removeItem(slots.get(i),1));
-        return true;
-    }
-
-    private static boolean spendFuel(EmploymentData.Station station,CommercialRecipes.Plan plan) {
-        long heat=station.commerce.getLong("heat");
-        var copy=new SimpleContainer(EmploymentData.SLOTS);
-        for(int i=0;i<copy.getContainerSize();i++)copy.setItem(i,station.getItem(i).copy());
-        while(heat<plan.heat()) {
-            int slot=CommercialWork.fuelSlot(copy);
-            if(slot<0)return false;
-            var fuel=copy.removeItem(slot,1);
-            heat+=ForgeHooks.getBurnTime(fuel,RecipeType.SMELTING);
-            if(!fuel.getCraftingRemainingItem().isEmpty()&&!copy.addItem(fuel.getCraftingRemainingItem()).isEmpty())return false;
-        }
-        for(int i=0;i<copy.getContainerSize();i++)station.setItem(i,copy.getItem(i));
-        station.commerce.putLong("heat",heat-plan.heat());
         return true;
     }
 
@@ -266,7 +264,7 @@ public final class SpecialtyWork {
             if (post.profession!=Profession.BUTCHER&&(post.profession!=Profession.FARMER||station.profession!=Profession.CONFECTIONER))continue;
             if(!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
             var pos=DiscardBinding.boundPosition(level,post);
-            if(pos==null||pos.distSqr(station.pos)>10000||!validSource(level,new Source(post,pos)))continue;
+            if(pos==null||pos.distSqr(station.pos)>BakerWork.SUPPLY_RANGE * BakerWork.SUPPLY_RANGE||!validSource(level,new Source(post,pos)))continue;
             sources.add(new Source(post,pos));
         }
         sources.sort(Comparator.comparingDouble((Source source)->source.pos.distSqr(station.pos)).thenComparing(Source::pos));
@@ -418,14 +416,15 @@ public final class SpecialtyWork {
                 &&IndustrialWork.day(level)&&CommercialWork.ownsNavigation(worker);
     }
 
-    public static boolean supplyButcher(ServerLevel level, EmploymentData.Station station, Villager worker,
+    public static boolean supplyFromProfession(ServerLevel level, EmploymentData.Station station, Villager worker,
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
         var sources = new ArrayList<Source>();
         for (var post : EmploymentData.get(level).stations()) {
             if (post.profession != supplier || !post.at(level, post.pos) || !level.hasChunkAt(post.pos)
-                    || post.pos.distSqr(station.pos) > 4096) continue;
+) continue;
             var pos = DiscardBinding.boundPosition(level, post);
-            if (pos != null && !pos.equals(DiscardBinding.boundPosition(level, station))) sources.add(new Source(post, pos));
+            if (pos != null && pos.distSqr(station.pos) <= BakerWork.SUPPLY_RANGE * BakerWork.SUPPLY_RANGE
+                    && !pos.equals(DiscardBinding.boundPosition(level, station))) sources.add(new Source(post, pos));
         }
         sources.sort(Comparator.comparingDouble(source -> source.pos.distSqr(station.pos)));
         for (var source : sources) {
@@ -489,7 +488,7 @@ public final class SpecialtyWork {
         return !event.isCanceled()&&event.getUseBlock()!=Event.Result.DENY
                 &&level.hasChunkAt(pos)&&worker.distanceToSqr(Vec3.atCenterOf(pos))<=9
                 &&DiscardChests.canOpen(level,pos,actor)
-                && (station.profession==Profession.BUTCHER
+                && (station.sector==Profession.Sector.INDUSTRIAL
                     ? worker.getUUID().equals(station.worker)&&Employment.valid(level,worker.getUUID())
                         &&IndustrialWork.day(level)&&IndustrialWork.allowed(level,station,worker,pos,null,action)
                     : allowed(level,station,worker,pos,action));

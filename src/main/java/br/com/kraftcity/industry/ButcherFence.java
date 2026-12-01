@@ -48,7 +48,7 @@ final class ButcherFence {
         station.setChanged();
     }
 
-    private static ItemStack craft(ServerLevel level, ItemStack... input) {
+    static ItemStack craft(ServerLevel level, ItemStack... input) {
         var grid = new CraftingContainer(CRAFTING, 3, 3);
         for (int i = 0; i < input.length; i++) grid.setItem(i, input[i].copy());
         return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level)
@@ -85,7 +85,7 @@ final class ButcherFence {
     }
 
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        int r = IndustrialRules.size(level, station) / 2;
+        int r = IndustrialRules.size(level, station) / 2 + 1;
         int y = fenceHeight(level, station, r);
         var center = station.pos.atY(y);
         var perimeter = new ArrayList<BlockPos>();
@@ -114,7 +114,7 @@ final class ButcherFence {
 
         var gatePos = hasGate ? null : gateSite(level, center, r, openings);
         if (!hasGate && gatePos == null) {
-            IndustrialWork.alert(level, station, "fence_gate", "Falta uma posição segura para o portão no perímetro.");
+            IndustrialWork.alert(level, station, "fence_gate", "O perímetro externo tem obstáculos, desníveis ou falta de apoio junto à passagem.");
             return false;
         }
         var targets = new ArrayList<BlockPos>();
@@ -284,39 +284,28 @@ final class ButcherFence {
 
     private static boolean prepare(ServerLevel level, EmploymentData.Station station, Villager worker,
                                    boolean gate, String productKey) {
-        var planks = stock(station, PLANKS);
-        var sticks = stock(station, STICKS);
-        int plankCost = gate ? 2 : 4;
-        int stickCost = gate ? 4 : 2;
-        if (planks.getCount() >= plankCost && sticks.getCount() >= stickCost) {
-            var result = product(level, planks, gate);
-            if (result.isEmpty()) return false;
-            planks.shrink(plankCost);
-            sticks.shrink(stickCost);
-            store(station, PLANKS, planks);
-            store(station, STICKS, sticks);
-            store(station, productKey, result);
-            return true;
+        // Existing manufactured parts remain usable. Each new log creates a
+        // saved ten-piece allowance for a single wood species.
+        int credit=station.industry.getInt("fence_piece_credit");
+        if(credit==0){
+            int slot=IndustrialWork.find(station,stack->!usablePlanks(level,stack).isEmpty(),0,EmploymentData.COMMON);
+            if(slot<0)return SpecialtyWork.supplyFromProfession(level,station,worker,Profession.LUMBERJACK,
+                stack->!usablePlanks(level,stack).isEmpty(),1);
+            var boards=usablePlanks(level,station.getItem(slot));
+            store(station,"fence_credit_species",boards.split(1));
+            station.removeItem(slot,1);
+            credit=10;
         }
-        if (sticks.getCount() < stickCost && planks.getCount() >= 2) {
-            var made = craft(level, planks, ItemStack.EMPTY, ItemStack.EMPTY, planks);
-            if (!made.is(Items.STICK)) return false;
-            made.grow(sticks.getCount());
-            planks.shrink(2);
-            store(station, PLANKS, planks);
-            store(station, STICKS, made);
-            return true;
+        var part=product(level,stock(station,"fence_credit_species"),gate);
+        if(part.isEmpty()){
+            station.industry.putInt("fence_piece_credit",credit);
+            station.setChanged();
+            return false;
         }
-        java.util.function.Predicate<ItemStack> usable = log -> {
-            var boards = usablePlanks(level, log);
-            return !boards.isEmpty() && (planks.isEmpty() || ItemStack.isSameItemSameTags(planks, boards));
-        };
-        int slot = IndustrialWork.find(station, usable, 0, 27);
-        if (slot < 0) return SpecialtyWork.supplyButcher(level, station, worker, Profession.LUMBERJACK, usable, 1);
-        var made = usablePlanks(level, station.getItem(slot));
-        made.grow(planks.getCount());
-        station.removeItem(slot, 1);
-        store(station, PLANKS, made);
+        part.setCount(1);
+        store(station,productKey,part);
+        station.industry.putInt("fence_piece_credit",credit-1);
+        station.setChanged();
         return true;
     }
 }

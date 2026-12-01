@@ -119,7 +119,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if(current()==0)return atPost&&post.worker==null&&profession.sector==post.sector
                 &&(post.profession==null||post.profession==profession)&&EmploymentConfig.cost(post.sector)>=0
                 &&entity instanceof net.minecraft.world.entity.npc.Villager villager&&Employment.eligible(level,villager)
-                &&!WorkforceData.get(level).hasEmploymentHistory(worker);
+                &&!WorkforceData.get(level).hasEmploymentHistory(worker,profession);
         return worker.equals(post.worker)&&profession==post.profession&&Employment.valid(level,worker)
                 &&(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&level(post,p)==current()&&current()<5;
     }

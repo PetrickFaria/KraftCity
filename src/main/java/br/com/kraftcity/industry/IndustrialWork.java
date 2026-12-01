@@ -43,7 +43,7 @@ public final class IndustrialWork {
             &&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean day(ServerLevel l){long t=Math.floorMod(l.getDayTime(),24000);return t<12000||t>=23000;}
-    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(IndustrialRules.centeredArea(s.profession))return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(s.profession==Profession.BUTCHER)return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
+    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
         boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
@@ -88,10 +88,6 @@ public final class IndustrialWork {
             if(!canResumeInArea&&resumeAtPost(l,s,v))return;
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
-        long day=Math.floorDiv(l.getDayTime()+1000,24000);
-        if(s.profession==Profession.SHEPHERD&&s.industry.getLong("supplied_day")!=day+1){
-            dawnSupply(l,s,v);s.industry.putLong("supplied_day",day+1);s.setChanged();
-        }
         replenish(s);showTool(v,s);
         boolean mobGriefing=ForgeEventFactory.getMobGriefingEvent(l,v);
         if(!mobGriefing&&s.profession!=Profession.BEEKEEPER){
@@ -114,7 +110,9 @@ public final class IndustrialWork {
                 yield true;
             }
             case BUTCHER->ButcherWork.tick(l,s,v);
-            case SHEPHERD,BREEDER->animals(l,s,v,s.profession);
+            case SHEPHERD,BREEDER->animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)
+                    ||s.profession==Profession.SHEPHERD&&find(s,stack->stack.is(Items.WHEAT),0,31)<0
+                    &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(l,s,v,Profession.FARMER,stack->stack.is(Items.WHEAT),2);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
@@ -272,22 +270,6 @@ public final class IndustrialWork {
             else if(ItemStack.isSameItemSameTags(old,rest)){int n=Math.min(rest.getCount(),capacity-old.getCount());if(n>0){old.grow(n);rest.shrink(n);target.setChanged();}}
         }return rest;
     }
-    private static void dawnSupply(ServerLevel l,EmploymentData.Station s,Villager v){
-        int remaining=5;var sources=new ArrayList<br.com.kraftcity.logistics.DiscardChests.Access>();Set<BlockPos> seen=new HashSet<>();
-        for(var farmer:EmploymentData.get(l).stations()){
-            if(!farmer.active||farmer.profession!=Profession.FARMER||!farmer.dimension.equals(s.dimension)||!l.hasChunkAt(farmer.pos)||farmer.pos.distSqr(s.pos)>4096)continue;
-            if(!(l.getBlockEntity(farmer.pos) instanceof WorkBlockEntity be)||!farmer.id.equals(be.identity()))continue;
-            for(var access:br.com.kraftcity.logistics.DiscardChests.around(l,farmer,area(l,farmer)))if(seen.add(access.pos()))sources.add(access);
-        }
-        sources.sort(Comparator.<br.com.kraftcity.logistics.DiscardChests.Access>comparingDouble(a->a.pos().distSqr(s.pos)).thenComparingInt(a->a.pos().getX()).thenComparingInt(a->a.pos().getY()).thenComparingInt(a->a.pos().getZ()));
-        for(var access:sources){
-            if(remaining<=0)break;Container source=access.inventory();BlockPos p=access.pos();if(!allowed(l,s,v,p,null,"dawn_supply"))continue;
-            for(int i=0;i<source.getContainerSize()&&remaining>0;i++){
-                var item=source.getItem(i);if(s.profession==Profession.SHEPHERD?!item.is(Items.WHEAT):!food(item))continue;
-                int n=Math.min(remaining,item.getCount());while(n>0){ItemStack take=item.copy();take.setCount(n);if(insert(s,take,false)){insert(s,take,true);source.removeItem(i,n);source.setChanged();remaining-=n;break;}n--;}
-            }
-        }
-    }
     static boolean breakAllowed(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos p){
         if(!allowed(l,s,v,p,null,"harvest"))return false;
         var actor=actor(l,s,v);
@@ -329,9 +311,9 @@ public final class IndustrialWork {
     }
 
     private static boolean animals(ServerLevel l,EmploymentData.Station s,Villager v,Profession profession){
-        List<Animal> animals=l.getEntitiesOfClass(Animal.class,area(l,s),a->a.isAlive()&&(profession==Profession.SHEPHERD?a instanceof Sheep:a instanceof Wolf));
+        List<Animal> animals=ButcherWork.regularAnimals(l,s);
         for(var a:animals)if(!a.getPersistentData().contains("KCIndustryBorn"))a.getPersistentData().putLong("KCIndustryBorn",l.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
-        int capacity=IndustrialRules.capacity(IndustrialRules.level(l,s));
+        int capacity=IndustrialRules.butcherCapacity(IndustrialRules.level(l,s));
         if(animals.isEmpty())alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.BREEDER){
             int cared=(int)animals.stream().filter(a->a.getPersistentData().hasUUID("KraftCityCaretaker")&&s.worker.equals(a.getPersistentData().getUUID("KraftCityCaretaker"))).count();

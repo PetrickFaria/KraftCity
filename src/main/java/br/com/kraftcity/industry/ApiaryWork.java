@@ -100,6 +100,8 @@ public final class ApiaryWork {
         prepareColony(station);
         var work=IndustrialWork.area(level,station);
         if(!work.expandTowards(0,-1,0).contains(worker.position().add(0,.125,0))&&!worker.isNoAi()){
+            if(mobGriefing&&ApiaryHiveStock.fetchingWood(worker)
+                    &&ApiaryHiveStock.work(level,station,worker,work,registeredHives(level,station,work)))return true;
             FarmerLogistics.stayInField(level,station,worker);
             return true;
         }

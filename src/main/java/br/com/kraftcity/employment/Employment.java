@@ -177,22 +177,28 @@ public final class Employment {
         }
     }
 
-    static void recoverFarmerStation(ServerLevel level,EmploymentData.Station station){
+    static void dropWorkstation(ServerLevel level,EmploymentData.Station station){
         if(!station.active)return;
-        int area=br.com.kraftcity.industry.IndustrialRules.size(level,station);
+        // Unassign while the station still owns its inventory so carried ingredients are returned.
         if(station.worker!=null)release(level,station.worker);
         station.active=false;
         EmploymentData.get(level).remove(station.id);
-        var recovery=new SimpleContainer(EmploymentData.SLOTS);
-        for(int slot=0;slot<EmploymentData.SLOTS;slot++)recovery.setItem(slot,station.removeItemNoUpdate(slot));
-        Containers.dropContents(level,station.pos,recovery);
-        var block=new ItemStack(WorkModule.INDUSTRIAL.get());
-        if(area>5){
-            block.getOrCreateTag().putInt("KraftCityFarmerArea",area);
-            if(station.industry.hasUUID("farmer_area_owner"))
-                block.getOrCreateTag().putUUID("KraftCityFarmerAreaOwner",station.industry.getUUID("farmer_area_owner"));
+        var standard=new SimpleContainer(station.getContainerSize());
+        for(int slot=0;slot<standard.getContainerSize();slot++)standard.setItem(slot,station.removeItemNoUpdate(slot));
+        Containers.dropContents(level,station.pos,standard);
+        Containers.dropContents(level,station.pos,station.equipment);
+        station.equipment.clearContent();
+        int buckets=station.commerce.getList("empty_bucket_returns",net.minecraft.nbt.Tag.TAG_COMPOUND).size();
+        while(buckets>0){
+            int count=Math.min(buckets,Items.BUCKET.getMaxStackSize());
+            net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(Items.BUCKET,count));
+            buckets-=count;
         }
-        net.minecraft.world.level.block.Block.popResource(level,station.pos,block);
+        for(String key:java.util.List.of("butcher_planks","butcher_sticks","butcher_fences","butcher_gate")){
+            var stock=ItemStack.of(station.industry.getCompound(key));
+            if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
+        }
+        net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(WorkModule.generic(station.sector)));
     }
 
     static boolean pristineIndustrial(EmploymentData.Station station){
@@ -299,9 +305,9 @@ public final class Employment {
         return station.industry.getLong("employment_epoch");
     }
 
-    public static int cost(ServerLevel level,Profession.Sector sector,UUID worker){
-        int first=EmploymentConfig.cost(sector);
-        return first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker)?0:first;
+    public static int cost(ServerLevel level,Profession profession,UUID worker){
+        int first=EmploymentConfig.cost(profession.sector);
+        return first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker,profession)?0:first;
     }
 
     public static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch){
@@ -355,8 +361,8 @@ public final class Employment {
                 ||player.distanceToSqr(s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5)>64)return "invalid";
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
         if(EmploymentConfig.cost(s.sector)<0)return "pending";
-        boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker);
-        int price=paidLevel==0?cost(level,s.sector,worker):0;
+        boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker,profession);
+        int price=paidLevel==0?cost(level,profession,worker):0;
         var payment=s.getItem(EmploymentData.PAYMENT);
         if(price>0&&(!payment.is(Items.EMERALD)||payment.getCount()<price))return "payment";
         // Physical replacement first. A failed block operation never consumes payment.

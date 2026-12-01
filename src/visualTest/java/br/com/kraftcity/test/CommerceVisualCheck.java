@@ -437,7 +437,7 @@ public final class CommerceVisualCheck {
         check(baker.commerce.getInt("elapsed")==baker.commerce.getInt("visual_partial")&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getInt("visual_bread_before"),"Partial recipe changed during offline/night pause");
         if(l.getEntity(baker.worker) instanceof Villager worker)
             check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==15,"Baker quota reset after reopening");
-        check(station(l,2).commerce.getLong("heat")==1400,"Vanilla fuel credit not persistent");
+        check(station(l,2).getItem(30).is(Items.COAL),"Unused fuel not persistent");
         for(int i=1;i<3;i++){
             var output=(BarrelBlockEntity)l.getBlockEntity(post(i).west(2).south(2));
             check(output.countItem(i==1?Items.CAKE:Items.COOKED_BEEF)==1,"Commercial output lost on restart");
@@ -481,7 +481,7 @@ public final class CommerceVisualCheck {
                 "Dawn after restart did not advance the professional shift");
             System.out.println("BAKER_VISUAL_QUOTA_RESTART_PASSED");
             check(xp==beforeXp+1,"Reloaded recipe XP duplicated");
-            check(station(l,2).commerce.getLong("heat")==1400,"Unrelated fuel credit changed during baker recovery");
+            check(station(l,2).getItem(30).is(Items.COAL),"Unused fuel changed during baker recovery");
             if(!restoreComplete){
                 System.out.println("COMMERCE_PARTIAL_RECIPE_RESUMED_ONCE_PASSED");
                 restoreComplete=true;

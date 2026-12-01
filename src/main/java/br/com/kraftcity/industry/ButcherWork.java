@@ -35,7 +35,12 @@ public final class ButcherWork {
 
     private ButcherWork() {}
 
-    private static boolean livestock(Animal animal) {
+    private static boolean livestock(EmploymentData.Station station, Animal animal) {
+        if(station.profession==Profession.SHEPHERD)return animal instanceof Sheep;
+        if(station.profession==Profession.BREEDER)return animal instanceof Wolf wolf&&wolf.getOwnerUUID()==null
+                &&(!wolf.isTame()||wolf.getPersistentData().hasUUID("KraftCityCaretaker")
+                    &&station.worker.equals(wolf.getPersistentData().getUUID("KraftCityCaretaker")));
+
         return animal instanceof Cow || animal instanceof Pig || animal instanceof Sheep
                 || animal instanceof Chicken || animal instanceof Rabbit;
     }
@@ -87,16 +92,7 @@ public final class ButcherWork {
 
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
         if (worker.isNoAi()) return false;
-        if (!station.industry.hasUUID("butcher_worker")
-                || !station.worker.equals(station.industry.getUUID("butcher_worker"))
-                || station.industry.getLong("butcher_epoch") != Employment.epoch(station)) {
-            station.industry.remove(HERD);
-            station.industry.remove(CYCLES);
-            station.industry.putUUID("butcher_worker", station.worker);
-            station.industry.putLong("butcher_epoch", Employment.epoch(station));
-            station.setChanged();
-        }
-        var adults = reconcile(level, station);
+        var adults = regularAnimals(level, station);
         if (FarmerLogistics.collect(level, station, worker) || FarmerLogistics.deliverCollected(level, station, worker)) return true;
         int capacity = IndustrialRules.butcherCapacity(IndustrialRules.level(level, station));
         if (milk(level, station, worker, adults)) return true;
@@ -108,7 +104,7 @@ public final class ButcherWork {
                 if (first != second && first.getType() == second.getType() && first.getAge() == 0
                         && second.getAge() == 0 && foodCount(station, first, second) < 2
                         && !hasCycle(records(station, CYCLES), species(first))) {
-                    if (SpecialtyWork.supplyButcher(level, station, worker, Profession.FARMER,
+                    if (SpecialtyWork.supplyFromProfession(level, station, worker, Profession.FARMER,
                             stack -> !stack.isEmpty() && first.isFood(stack) && second.isFood(stack), 2 - foodCount(station, first, second))) return true;
                     break;
                 }
@@ -117,7 +113,16 @@ public final class ButcherWork {
         return ButcherFence.tick(level, station, worker);
     }
 
-    private static List<Animal> reconcile(ServerLevel level, EmploymentData.Station station) {
+    static List<Animal> regularAnimals(ServerLevel level, EmploymentData.Station station) {
+        if (!station.industry.hasUUID("butcher_worker")
+                || !station.worker.equals(station.industry.getUUID("butcher_worker"))
+                || station.industry.getLong("butcher_epoch") != Employment.epoch(station)) {
+            station.industry.remove(HERD);
+            station.industry.remove(CYCLES);
+            station.industry.putUUID("butcher_worker", station.worker);
+            station.industry.putLong("butcher_epoch", Employment.epoch(station));
+            station.setChanged();
+        }
         var area = IndustrialWork.area(level, station);
         var herd = records(station, HERD);
         var adults = new ArrayList<Animal>();
@@ -146,14 +151,14 @@ public final class ButcherWork {
         }
 
         var animals = level.getEntitiesOfClass(Animal.class, area,
-                a -> a.isAlive() && livestock(a) && !a.isBaby() && area.contains(a.position()));
+                a -> a.isAlive() && livestock(station, a) && !a.isBaby() && area.contains(a.position()));
         var candidates = new ArrayList<Animal>();
         for (var animal : animals) {
             if (adults.contains(animal) || isCycleChild(station, animal)) continue;
             var data = animal.getPersistentData();
             if (data.hasUUID(OWNER) && !owns(station, animal)) {
                 var previous = EmploymentData.get(level).station(data.getUUID(OWNER));
-                if (previous != null && previous.profession == Profession.BUTCHER
+                if (previous != null && IndustrialRules.husbandry(previous.profession)
                         && previous.at(level, previous.pos) && previous.worker != null && owns(previous, animal)
                         && (!data.hasUUID(WORKER) || registered(previous, animal))) continue;
                 data.remove(OWNER);
@@ -399,7 +404,7 @@ public final class ButcherWork {
         for (var id : List.copyOf(observations.getAllKeys())) {
             var observation = observations.getCompound(id);
             var station = observation.hasUUID("station") ? EmploymentData.get(level).station(observation.getUUID("station")) : null;
-            if (station == null || station.profession != Profession.BUTCHER || station.worker == null
+            if (station == null || !IndustrialRules.husbandry(station.profession) || station.worker == null
                     || !station.at(level, station.pos) || !IndustrialWork.area(level, station).contains(animal.position())) {
                 observations.remove(id);
             }
@@ -411,7 +416,7 @@ public final class ButcherWork {
         var data = animal.getPersistentData();
         if (!data.hasUUID(OWNER) || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
-        if (station == null || station.profession != Profession.BUTCHER || station.worker == null
+        if (station == null || !IndustrialRules.husbandry(station.profession) || station.worker == null
                 || !owns(station, animal)) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {

@@ -102,29 +102,36 @@ public final class CommerceGameTests {
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
-    public static void grill_preserves_species_quantities_and_one_coal_cooks_eight_recipes(GameTestHelper h){
+    public static void grill_preserves_species_quantities_without_consuming_fuel(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);f.s.setItem(30,new ItemStack(Items.COAL));f.s.setItem(0,new ItemStack(Items.BEEF,8));
         for(int i=0;i<8;i++) {
             work(f,1200);
             check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"coal did not produce unit "+i);
         }
-        check(count(f,Items.BEEF)==0&&f.s.getItem(30).isEmpty()&&f.s.commerce.getLong("heat")==0,"coal recipe credit");
+        check(count(f,Items.BEEF)==0&&f.s.getItem(30).is(Items.COAL)&&f.s.commerce.getLong("heat")==0,"fuel was debited");
         for(var pair:List.of(new Item[]{Items.PORKCHOP,Items.COOKED_PORKCHOP},new Item[]{Items.CHICKEN,Items.COOKED_CHICKEN},new Item[]{Items.MUTTON,Items.COOKED_MUTTON},new Item[]{Items.RABBIT,Items.COOKED_RABBIT})){
             f.s.setItem(0,new ItemStack(pair[0]));f.s.setItem(30,new ItemStack(Items.COAL));work(f,1200);check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(pair[1]),"wrong meat species "+pair[0]);
         }h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
-    public static void fuel_shortage_pauses_without_consuming_input_or_resetting_progress(GameTestHelper h){
-        var f=fixture(h,Profession.GRILL_COOK);f.s.setItem(0,new ItemStack(Items.BEEF));work(f,600);check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0&&f.s.commerce.getInt("elapsed")==0,"free cooking");
-        f.s.setItem(30,new ItemStack(Items.COAL));work(f,600);check(f.s.commerce.getInt("elapsed")==600,"half operation");f.s.setItem(30,ItemStack.EMPTY);work(f,600);
-        check(f.s.commerce.getInt("elapsed")==600&&count(f,Items.BEEF)==1,"missing fuel reset/debited");f.s.setItem(30,new ItemStack(Items.COAL));work(f,600);check(count(f,Items.COOKED_BEEF)==1,"fuel resume");h.succeed();
+    public static void grill_without_fuel_keeps_inputs_until_the_full_timer(GameTestHelper h){
+        var f=fixture(h,Profession.GRILL_COOK);
+        f.s.setItem(0,new ItemStack(Items.BEEF));
+        work(f,1199);
+        check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0&&f.s.commerce.getInt("elapsed")==1199,"early cooking");
+        work(f,1);
+        check(count(f,Items.BEEF)==0&&count(f,Items.COOKED_BEEF)==1,"missing completed meat");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
-    public static void small_fuels_are_combined_and_lava_bucket_container_is_preserved(GameTestHelper h){
-        var f=fixture(h,Profession.GRILL_COOK);f.s.setItem(0,new ItemStack(Items.BEEF,2));f.s.setItem(30,new ItemStack(Items.STICK,2));work(f,1200);
-        check(count(f,Items.COOKED_BEEF)==1&&f.s.getItem(30).isEmpty()&&f.s.commerce.getLong("heat")==0,"two sticks not combined");
-        f.s.removeItem(EmploymentData.BAKER_OUTPUT,1);
-        f.s.setItem(30,new ItemStack(Items.LAVA_BUCKET));work(f,1200);check(count(f,Items.COOKED_BEEF)==1&&count(f,Items.BUCKET)==1&&f.s.commerce.getLong("heat")==19800,"lava remaining bucket/heat");h.succeed();
+    public static void confectioner_stages_one_available_ingredient_without_starting(GameTestHelper h){
+        var f=fixture(h,Profession.CONFECTIONER);
+        f.s.setItem(0,new ItemStack(Items.EGG,2));
+        work(f,20);
+        check(f.s.getItem(EmploymentData.SPECIALTY_INPUT+3).is(Items.EGG)
+            &&f.s.getItem(EmploymentData.SPECIALTY_INPUT+3).getCount()==1
+            &&f.s.getItem(0).getCount()==1&&f.s.commerce.getInt("elapsed")==0,"partial ingredient staging");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void commercial_levels_derive_from_completed_recipes_at_25_50_75_100(GameTestHelper h){
@@ -149,7 +156,7 @@ public final class CommerceGameTests {
                 &&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.GRILL_COOK.id()).xp()==0,"blocked output debited inputs");
         f.s.removeItem(EmploymentData.BAKER_OUTPUT,1);
         work(f,1200);
-        check(count(f,Items.COOKED_BEEF)==1&&f.s.getItem(28).isEmpty()&&f.s.getItem(30).isEmpty(),"ready transaction did not resume");
+        check(count(f,Items.COOKED_BEEF)==1&&f.s.getItem(28).isEmpty()&&f.s.getItem(30).is(Items.COAL),"ready transaction did not resume");
         work(f,1200);
         check(count(f,Items.COOKED_BEEF)==1,"double completion");
         h.succeed();
@@ -343,7 +350,7 @@ public final class CommerceGameTests {
                 var state=grill.l.getBlockState(grill.p);
                 grill.v.setPos(Vec3.atBottomCenterOf(grill.p.relative(state.getValue(WorkBlock.FACING))));
                 work(grill,1200);
-                check(count(grill,Items.COOKED_BEEF)==1&&grill.s.commerce.getLong("heat")==1400,
+                check(count(grill,Items.COOKED_BEEF)==1&&grill.s.getItem(30).is(Items.COAL),
                         "real butcher-grill chain: "+grill.s.commerce);
             }).thenSucceed();
     }

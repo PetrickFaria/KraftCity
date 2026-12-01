@@ -58,7 +58,7 @@ public final class IndustrialIdle {
             FarmerLogistics.stayInField(level,station,worker,area);
             return;
         }
-        boolean industrial=IndustrialWork.industrial(station)||station.profession==Profession.BAKER;
+        boolean industrial=IndustrialWork.industrial(station)||station.profession==Profession.BAKER||station.profession==Profession.GRILL_COOK;
         long deadline=0;
         if(walk!=null&&walk.deadline()>0){
             if(now>=walk.deadline()){

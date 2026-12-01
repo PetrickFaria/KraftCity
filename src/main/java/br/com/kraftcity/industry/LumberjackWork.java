@@ -87,8 +87,14 @@ public final class LumberjackWork {
     public static AABB bounds(BlockPos origin, int width) {
         int min = -width / 2;
         int max = min + width;
-        int vertical=IndustrialRules.LUMBERJACK_HEIGHT/2;
-        return new AABB(origin.offset(min,-vertical,min), origin.offset(max,vertical+1,max));
+        return new AABB(origin.offset(min,-IndustrialRules.LUMBERJACK_BELOW,min),
+            origin.offset(max,IndustrialRules.LUMBERJACK_ABOVE+1,max));
+    }
+
+    public static AABB collectorBounds(BlockPos origin,int width){
+        int radius=width/2;
+        int vertical=IndustrialRules.COLLECTOR_HEIGHT/2;
+        return new AABB(origin.offset(-radius,-vertical,-radius),origin.offset(radius+1,vertical+1,radius+1));
     }
 
     public static int cutTicks(ItemStack tool) {

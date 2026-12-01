@@ -275,7 +275,7 @@ public final class IndustryGameTests {
             check(IndustrialRules.selectSize(f.l,f.s,width)&&!IndustrialRules.selectSize(f.l,f.s,width+2),"invalid size selection");
             var box=IndustrialWork.area(f.l,f.s);
             check(box.getXsize()==width&&box.getZsize()==width&&box.getYsize()==5
-                &&box.getCenter().equals(Vec3.atCenterOf(f.p)),"area dimensions or center at "+n);
+                &&box.getCenter().equals(Vec3.atCenterOf(f.p.above(3))),"area dimensions or center at "+n);
         }
         h.succeed();
     }
@@ -3235,16 +3235,16 @@ public final class IndustryGameTests {
             check(IndustrialRules.size(f.l,legacy)==width && IndustrialRules.size(f.l,legacy)==width,"legacy option migrated incorrectly");
             check(IndustrialRules.selectSize(f.l,f.s,width),"could not select "+width);
             var bounds=IndustrialWork.area(f.l,f.s);
-            check(bounds.getXsize()==width&&bounds.getYsize()==15&&bounds.getZsize()==width,"wrong dimensions "+bounds);
+            check(bounds.getXsize()==width&&bounds.getYsize()==41&&bounds.getZsize()==width,"wrong dimensions "+bounds);
             check(bounds.minX==f.p.getX()-width/2&&bounds.maxX==f.p.getX()+width/2+1
                     &&bounds.minZ==f.p.getZ()-width/2&&bounds.maxZ==f.p.getZ()+width/2+1
-                    &&bounds.minY==f.p.getY()-7&&bounds.maxY==f.p.getY()+8,"incorrect centering");
+                    &&bounds.minY==f.p.getY()-15&&bounds.maxY==f.p.getY()+26,"incorrect centering");
             for(int dx:new int[]{-width/2,0,width/2})for(int dz:new int[]{-width/2,0,width/2}){
-                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-7,dz))),"bottom boundary missing");
-                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,7,dz))),"top boundary missing");
+                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-15,dz))),"bottom boundary missing");
+                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,25,dz))),"top boundary missing");
             }
             check(!bounds.contains(Vec3.atBottomCenterOf(f.p.east(width/2+1))),"outside horizontal boundary");
-            check(!bounds.contains(Vec3.atBottomCenterOf(f.p.above(8))),"outside vertical boundary");
+            check(!bounds.contains(Vec3.atBottomCenterOf(f.p.above(26))),"outside vertical boundary");
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
         check(restored!=null&&restored.worker.equals(f.v.getUUID())&&restored.profession==Profession.LUMBERJACK

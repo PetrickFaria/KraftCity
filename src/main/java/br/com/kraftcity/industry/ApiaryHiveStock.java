@@ -34,6 +34,11 @@ final class ApiaryHiveStock {
     private static final int PLANK_COST=3;
     private static final Map<Villager,Long> NEXT_SCAN=new WeakHashMap<>();
 
+    private static final java.util.Set<Villager> WOOD_ROUTES =
+            java.util.Collections.newSetFromMap(new WeakHashMap<>());
+
+    static boolean fetchingWood(Villager worker){return WOOD_ROUTES.contains(worker);}
+
     private ApiaryHiveStock(){}
 
     static boolean isHive(ItemStack item){
@@ -76,9 +81,10 @@ final class ApiaryHiveStock {
 
     static boolean work(ServerLevel level,EmploymentData.Station station,Villager worker,AABB area,List<BlockPos> active){
         long now=level.getGameTime();
-        if(worker.isNoAi()||now<NEXT_SCAN.getOrDefault(worker,0L)
-                ||!area.expandTowards(0,-1,0).contains(worker.position()))return false;
+        if(worker.isNoAi()||!fetchingWood(worker)&&now<NEXT_SCAN.getOrDefault(worker,0L)
+)return false;
         NEXT_SCAN.put(worker,now+20);
+        WOOD_ROUTES.remove(worker);
         var min=new BlockPos(area.minX,area.minY,area.minZ);
         var max=new BlockPos(area.maxX-1,area.maxY-1,area.maxZ-1);
         int limit=ApiaryWork.hiveCapacity(level,station);
@@ -93,7 +99,28 @@ final class ApiaryHiveStock {
             }
         }else{
             int slot=IndustrialWork.find(station,ApiaryHiveStock::isHive,0,EmploymentData.COMMON);
-            if(slot<0)return craft(station);
+            if(slot<0){
+                long combs=0,planks=0;
+                for(int i=0;i<EmploymentData.COMMON;i++){
+                    var stack=station.getItem(i);
+                    if(stack.is(Items.HONEYCOMB))combs+=stack.getCount();
+                    if(stack.is(ItemTags.PLANKS))planks+=stack.getCount();
+                }
+                if(combs<COMB_RESERVE)return false;
+                if(planks>=PLANK_COST)return craft(station);
+                int log=IndustrialWork.find(station,stack->!boards(level,stack).isEmpty(),0,EmploymentData.COMMON);
+                if(log<0){
+                    boolean working=br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(
+                        level,station,worker,Profession.LUMBERJACK,stack->!boards(level,stack).isEmpty(),1);
+                    if(working)WOOD_ROUTES.add(worker);
+                    return working;
+                }
+                if(!area.expandTowards(0,-1,0).contains(worker.position())){
+                    FarmerLogistics.stayInField(level,station,worker,area);
+                    return true;
+                }
+                return IndustrialWork.exchange(station,log,1,List.of(boards(level,station.getItem(log))),true);
+            }
             var sites=new java.util.ArrayList<BlockPos>();
             for(var cell:BlockPos.betweenClosed(min,max)){
                 var pos=cell.immutable();
@@ -106,6 +133,12 @@ final class ApiaryHiveStock {
         }
         NEXT_SCAN.put(worker,now+80);
         return false;
+    }
+
+    private static ItemStack boards(ServerLevel level,ItemStack stack){
+        if(!stack.is(ItemTags.LOGS))return ItemStack.EMPTY;
+        var output=ButcherFence.craft(level,stack);
+        return output.is(ItemTags.PLANKS)&&output.getCount()==4?output:ItemStack.EMPTY;
     }
 
     private static boolean collect(ServerLevel level,EmploymentData.Station station,Villager worker,

@@ -184,7 +184,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public void selectMilitaryCandidate(ServerPlayer p,UUID worker){
         if(!hiring||sector!=Profession.Sector.MILITARY||!stillValid(p))return;
         boolean eligible=Employment.candidates(p.getLevel()).stream().anyMatch(v->v.getUUID().equals(worker));
-        int price=eligible?Employment.cost(p.getLevel(),sector,worker):0;
+        int price=eligible?Employment.cost(p.getLevel(),Profession.SOLDIER,worker):0;
         setMilitaryPaymentLimit(price);
         var station=station();
         var payment=station.getItem(EmploymentData.PAYMENT);
@@ -203,14 +203,16 @@ public final class WorkMenu extends AbstractContainerMenu {
     public void openPayment(ServerPlayer player,UUID worker,int selected){
         if(!hiring||!stillValid(player)||selected<0||selected>=Profession.values().length)return;
         var station=station();
-        if(Employment.cost(player.getLevel(),station.sector,worker)==0
-                &&br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker)){
+        var job=Profession.values()[selected];
+        if(job.sector!=station.sector)return;
+        if(Employment.cost(player.getLevel(),job,worker)==0
+                &&br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker,job)){
             if(!player.isAlive()||!player.mayBuild()||player.isSpectator()||!player.getLevel().mayInteract(player,pos))return;
             var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
                     net.minecraft.core.Direction.UP,pos,false);
             var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
             if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY||!stillValid(player))return;
-            if(br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker)){
+            if(br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker,job)){
                 var result=Employment.hire(player,station,worker,Profession.values()[selected]);
                 status=result.equals("ok")?"Recontratação gratuita concluída.":"Morador ou posto indisponível.";
                 if(result.equals("ok")){
@@ -228,7 +230,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         var job=Profession.values()[selected];
         var station=station();
         var payment=station.getItem(EmploymentData.PAYMENT);
-        int price=Employment.cost(p.getLevel(),station.sector,worker);
+        int price=Employment.cost(p.getLevel(),job,worker);
         if((job==Profession.FARMER||job==Profession.BEEKEEPER||job==Profession.LUMBERJACK||job==Profession.COLLECTOR||job==Profession.SOLDIER)&&price>=0&&payment.is(Items.EMERALD)&&payment.getCount()>price
             &&!roomFor(p.getInventory(),payment,payment.getCount()-price)){
             status="Libere espaço para receber o troco.";
