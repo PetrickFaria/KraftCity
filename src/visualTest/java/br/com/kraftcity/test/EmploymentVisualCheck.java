@@ -375,7 +375,9 @@ public final class EmploymentVisualCheck {
         check(ResidenceData.get(level).owner(dismissed).pos.equals(HOME)
             &&WorkforceData.get(level).worker(dismissed).orElseThrow().workstation().isEmpty()
             &&WorkforceData.get(level).progress(dismissed,Profession.BAKER.id()).equals(new WorkforceData.Progress(2,31))
-            &&Employment.cost(level,Profession.FARMER,dismissed)==0,"Dismissed resident history or fee changed after reload");
+            &&Employment.cost(level,Profession.BAKER,dismissed)==0
+            &&Employment.cost(level,Profession.FARMER,dismissed)==EmploymentConfig.cost(Profession.Sector.INDUSTRIAL),
+            "Dismissed resident history or profession-specific fee changed after reload");
         System.out.println("EMPLOYMENT_DISMISS_WORLD_RESTART_PASSED");
         System.out.println("EMPLOYMENT_WORLD_RESTART_PASSED");
     }

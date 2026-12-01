@@ -55,17 +55,17 @@ public final class BakerWork {
 
     public static void recoverStorage(EmploymentData.Station station) {
         var stock = new SimpleContainer(STORAGE);
-        for (int slot = 0; slot < STORAGE; slot++) stock.setItem(slot, station.getItem(slot).copy());
+        for (int slot = 0; slot < STORAGE; slot++) EmploymentData.restoreStack(stock,slot,station.getItem(slot).copy());
         boolean moved = false;
         for (int slot = STORAGE; slot < EmploymentData.PAYMENT; slot++) {
             var stack = station.getItem(slot);
             if (stack.isEmpty()) continue;
             var remainder = stock.addItem(stack.copy());
             if (remainder.getCount() == stack.getCount()) continue;
-            station.setItem(slot, remainder);
+            EmploymentData.restoreStack(station,slot,remainder);
             moved = true;
         }
-        if (moved) for (int slot = 0; slot < STORAGE; slot++) station.setItem(slot, stock.getItem(slot));
+        if (moved) for (int slot = 0; slot < STORAGE; slot++) EmploymentData.restoreStack(station,slot,stock.getItem(slot));
     }
 
     static void migrate(EmploymentData.Station station) {
