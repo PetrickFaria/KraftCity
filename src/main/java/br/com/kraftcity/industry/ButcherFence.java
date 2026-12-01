@@ -156,14 +156,16 @@ final class ButcherFence {
             }
         }
         var workerPos = worker.blockPosition();
-        if ((Math.abs(workerPos.getX()-center.getX()) >= r || Math.abs(workerPos.getZ()-center.getZ()) >= r)
-                && enter(level, worker, center, r, gates) == 0) return true;
+        boolean outside=Math.abs(workerPos.getX()-center.getX())>r||Math.abs(workerPos.getZ()-center.getZ())>r;
+        boolean requiresExterior=targets.stream().noneMatch(pos->canBuild(level,standFor(center,pos,r)));
+        if(!outside&&requiresExterior&&leave(level,worker,center,r,gates)==0)return true;
+        if(outside&&!requiresExterior&&enter(level,worker,center,r,gates)==0)return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
             var inside=standFor(center,target,r);
-            var outside=outsideStand(center,target,r);
-            var first=inside.distToCenterSqr(worker.position())<=outside.distToCenterSqr(worker.position())?inside:outside;
-            var second=first.equals(inside)?outside:inside;
+            var exterior=outsideStand(center,target,r);
+            var first=inside.distToCenterSqr(worker.position())<=exterior.distToCenterSqr(worker.position())?inside:exterior;
+            var second=first.equals(inside)?exterior:inside;
             for(var stand:List.of(first,second)){
                 if(!canBuild(level,stand))continue;
                 int travel=FarmerLogistics.approachWalkableCell(level,worker,stand);
@@ -261,6 +263,27 @@ final class ButcherFence {
                 int approach=gateLanding(level,worker,outside);
                 if(approach>=0)return 0;
             }
+        }
+        return -1;
+    }
+
+    private static int leave(ServerLevel level,Villager worker,BlockPos center,int radius,List<BlockPos> gates){
+        gates.sort(Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
+        for(var gate:gates){
+            if(!usableGate(level,center,gate,radius))continue;
+            var inward=inward(center,gate,radius);
+            var inner=gate.relative(inward);
+            var outer=gate.relative(inward.getOpposite());
+            boolean oldGate=level.getBlockState(inner).getBlock() instanceof FenceGateBlock;
+            var landing=oldGate?inner.relative(inward):inner;
+            if(worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25){
+                if(gateLanding(level,worker,landing)>=0)return 0;
+                continue;
+            }
+            if(oldGate&&worker.distanceToSqr(Vec3.atCenterOf(inner))<=6.25
+                    &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,inner))continue;
+            if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
+            if(gateLanding(level,worker,outer)>=0)return 0;
         }
         return -1;
     }
