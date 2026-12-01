@@ -72,8 +72,12 @@ public final class EmploymentGameTests {
         f.level.getChunkAt(f.pos).getSection(f.level.getSectionIndex(f.pos.getY())).setBlockState(f.pos.getX()&15,f.pos.getY()&15,f.pos.getZ()&15,Blocks.AIR.defaultBlockState(),false);
         Employment.reconcile(f.level,f.station);Employment.reconcile(f.level,f.station);
         check(!f.station.active&&f.station.worker==null,"Orphan assignment was retained");
-        var drops=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation")&&e.getItem().getTag().getUUID("KraftCityStation").equals(f.station.id));
-        check(drops.size()==1&&f.station.getItem(0).getCount()==11,"Reconciliation duplicated/lost recovery inventory");h.succeed();
+        var drops=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2));
+        var generic=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
+        int carrots=drops.stream().filter(e->e.getItem().is(Items.CARROT)).mapToInt(e->e.getItem().getCount()).sum();
+        check(generic.size()==1&&!generic.get(0).getItem().hasTag()&&carrots==11&&f.station.isEmpty()
+            &&EmploymentData.get(f.level).station(f.station.id)==null,"Reconciliation duplicated/lost recovery inventory");
+        h.succeed();
     }
     private static String attempt(Fixture f,Profession profession){
         String result=Employment.hire(f.player,f.station,f.resident.getUUID(),profession);

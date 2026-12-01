@@ -229,8 +229,10 @@ public final class Employment {
         var level=origin.getServer().getLevel(s.dimension);if(level==null||!level.hasChunkAt(s.pos))return;
         if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity existing&&existing.identity()==null
                 &&existing.getBlockState().getBlock() instanceof WorkBlock block&&block.sector==s.sector&&block.profession==s.profession)existing.bind(s.id);
-        if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity()))makePortable(level,s);
-        else if(s.worker!=null&&valid(level,s.worker)&&s.profession==Profession.COLLECTOR
+        if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity())){
+            if(s.sector==Profession.Sector.INDUSTRIAL||s.sector==Profession.Sector.COMMERCIAL)dropWorkstation(level,s);
+            else makePortable(level,s);
+        }else if(s.worker!=null&&valid(level,s.worker)&&s.profession==Profession.COLLECTOR
                 &&level.getEntity(s.worker) instanceof Villager worker)reconcileCollector(level,s,worker);
     }
     private static void reconcileCollector(ServerLevel level,EmploymentData.Station station,Villager worker){

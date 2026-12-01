@@ -272,14 +272,16 @@ public final class EmploymentVisualCheck {
             level.destroyBlock(POST,true);check(!s.active&&s.worker==null,"Broken workstation still employed worker");
             var drops=level.getEntitiesOfClass(ItemEntity.class,new AABB(POST).inflate(2));
             var recovery=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
-            check(recovery.size()==1&&EmploymentData.get(level).station(s.id)==null,"Missing generic recovery or stale identity");
+            check(recovery.size()==1&&EmploymentData.get(level).station(s.id)==null
+                &&ItemStack.isSameItemSameTags(recovery.get(0).getItem(),new ItemStack(WorkModule.INDUSTRIAL.get())),
+                "Missing stackable generic recovery or stale identity");
             var token=recovery.get(0).getItem().copy();
             recovery.get(0).discard();
             player.setItemInHand(InteractionHand.MAIN_HAND,token);
             var context=new BlockPlaceContext(player,InteractionHand.MAIN_HAND,token,new BlockHitResult(Vec3.atCenterOf(POST.below()),Direction.UP,POST.below(),false));
             check(((BlockItem)token.getItem()).place(context).consumesAction(),"Generic recovery placement failed");
             var replacement=station(level,POST);
-            check(replacement.industry.getInt("size")==11,"recovered post lost its manually selected area");
+            check(!replacement.industry.contains("size"),"A stackable generic block inherited a previous workstation's settings");
             int restored=0;
             for(var drop:drops){
                 var item=drop.getItem();
