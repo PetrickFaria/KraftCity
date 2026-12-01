@@ -105,9 +105,16 @@ final class ButcherFence {
         }
         boolean hasGate = !gates.isEmpty();
         if (perimeter.isEmpty()) {
-            if (!hasGate) {
-                IndustrialWork.alert(level, station, "fence_gate", "Cercado sem portão. Instale um portão para liberar a passagem.");
+            boolean passage=gates.stream().anyMatch(pos->usableGate(level,center,pos,r));
+            if(!passage){
+                IndustrialWork.alert(level,station,"fence_gate",hasGate
+                    ?"O portão do novo perímetro precisa de uma passagem livre e alinhada dos dois lados."
+                    :"Cercado sem portão. Instale um portão para liberar a passagem.");
                 return false;
+            }
+            if(station.industry.contains("husbandry_previous_radius")){
+                station.industry.remove("husbandry_previous_radius");
+                station.setChanged();
             }
             return recoverOldFence(level,station,worker,center,r);
         }
@@ -327,6 +334,16 @@ final class ButcherFence {
     private static BlockPos outsideStand(BlockPos center,BlockPos pos,int radius){
         var inside=standFor(center,pos,radius);
         return pos.offset(pos.getX()-inside.getX(),0,pos.getZ()-inside.getZ());
+    }
+
+    private static boolean usableGate(ServerLevel level,BlockPos center,BlockPos pos,int radius){
+        int dx=Math.abs(pos.getX()-center.getX());
+        int dz=Math.abs(pos.getZ()-center.getZ());
+        if(dx==dz)return false;
+        Direction inside=inward(center,pos,radius);
+        return level.getBlockState(pos).getValue(FenceGateBlock.FACING).getAxis()==inside.getAxis()
+            &&gateLandingClear(level,pos.relative(inside),inside)
+            &&gateLandingClear(level,pos.relative(inside.getOpposite()),inside.getOpposite());
     }
 
     private static boolean gateLandingClear(ServerLevel level,BlockPos pos,Direction direction){

@@ -123,9 +123,10 @@ public final class ButcherWork {
                     ||!station.at(level,station.pos)||gate.getY()!=(station.industry.contains("butcher_fence_y")
                         ?station.industry.getInt("butcher_fence_y"):station.pos.getY()+1))continue;
             int dx=gate.getX()-station.pos.getX(),dz=gate.getZ()-station.pos.getZ();
-            int radius=IndustrialRules.size(level,station)/2+1;
-            if(Math.max(Math.abs(dx),Math.abs(dz))!=radius
-                    ||Math.abs(dx)==Math.abs(dz))continue;
+            int radius=Math.max(Math.abs(dx),Math.abs(dz));
+            int requested=IndustrialRules.size(level,station)/2+1;
+            int previous=station.industry.getInt("husbandry_previous_radius");
+            if((radius!=requested&&radius!=previous)||Math.abs(dx)==Math.abs(dz))continue;
             var records=station.industry.getList(HERD,Tag.TAG_COMPOUND);
             if(records.size()<IndustrialRules.butcherCapacity(IndustrialRules.level(level,station))
                     ||registered(station,animal))continue;
@@ -212,6 +213,7 @@ public final class ButcherWork {
         var adults = new ArrayList<Animal>();
         long now = level.getGameTime();
         int capacity = IndustrialRules.butcherCapacity(IndustrialRules.level(level, station));
+        boolean shrinking=station.industry.contains("husbandry_pending_width");
         for (int i = 0; i < herd.size();) {
             var record = herd.getCompound(i);
             var entity = level.getEntity(record.getUUID("id"));
@@ -222,9 +224,9 @@ public final class ButcherWork {
                 record.putLong("pos", entity.blockPosition().asLong());
             }
             if (i >= capacity || entity != null && !entity.isAlive()
-                    || entity != null && !inside && now - record.getLong("seen") >= GRACE
+                    || !shrinking&&(entity != null && !inside && now - record.getLong("seen") >= GRACE
                     || entity == null && record.contains("pos") && level.isPositionEntityTicking(BlockPos.of(record.getLong("pos")))
-                        && now - record.getLong("seen") >= 2 * GRACE) {
+                        && now - record.getLong("seen") >= 2 * GRACE)) {
                 if (entity instanceof Animal animal) release(station, animal);
                 herd.remove(i);
                 station.setChanged();
@@ -364,13 +366,13 @@ public final class ButcherWork {
                         cycle.putLong("pos", child.blockPosition().asLong());
                         station.setChanged();
                         if (!child.isBaby() && finish(level, station, worker, adults, child, capacity)) return true;
-                    } else if (now - cycle.getLong("seen") >= GRACE) {
+                    } else if (!station.industry.contains("husbandry_pending_width")&&now - cycle.getLong("seen") >= GRACE) {
                         release(station, child);
                         list.remove(i);
                         station.setChanged();
                         continue;
                     }
-                } else if (cycle.getBoolean("dead") || cycle.contains("pos")
+                } else if (cycle.getBoolean("dead") || !station.industry.contains("husbandry_pending_width")&&cycle.contains("pos")
                         && level.isPositionEntityTicking(BlockPos.of(cycle.getLong("pos")))
                         && now - cycle.getLong("seen") >= 2 * GRACE) {
                     list.remove(i);

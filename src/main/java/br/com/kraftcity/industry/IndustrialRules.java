@@ -118,7 +118,12 @@ public final class IndustrialRules {
             if(s.worker!=null)IndustrialWork.alert(l,s,"husbandry_resize","Redução pendente. Conduza os animais registrados à nova área antes de fechar o cercado.");
             return false;
         }
-        if(husbandry(s.profession))s.industry.remove("husbandry_pending_width");
+        if(husbandry(s.profession)){
+            int previous=size(l,s);
+            if(previous!=size&&!s.industry.contains("husbandry_previous_radius"))
+                s.industry.putInt("husbandry_previous_radius",previous/2+1);
+            s.industry.remove("husbandry_pending_width");
+        }
         if(s.profession==Profession.BEEKEEPER)setApiaryWidth(s,size);
         else s.industry.putInt(husbandry(s.profession)?"butcher_width":"size",size);
         s.industry.remove("cursor");s.setChanged();return true;
