@@ -641,7 +641,7 @@ public final class IndustryGameTests {
                 FarmerLogistics.beforeHome(f.l,f.v);
                 check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
                 f.v.setNoAi(true);
-            }).thenSucceed();
+            }).thenIdle(4).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=50,batch="kc153_front")
