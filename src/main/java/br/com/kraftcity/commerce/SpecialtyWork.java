@@ -266,15 +266,8 @@ public final class SpecialtyWork {
         var previous=supplyRoute.remove(worker);
         if(previous!=null&&BakerWork.withinSupplyRange(station.pos,previous.pos)&&validSource(level,previous)&&visitSource(level,station,worker,previous))return true;
         if (level.getGameTime()<nextScan.getOrDefault(worker,0L))return false;
-        var sources=new ArrayList<Source>();
-        for (var post:EmploymentData.get(level).stations()) {
-            if (post.profession!=Profession.BUTCHER&&(post.profession!=Profession.FARMER||station.profession!=Profession.CONFECTIONER))continue;
-            if(!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
-            var pos=DiscardBinding.boundPosition(level,post);
-            if(pos==null||!BakerWork.withinSupplyRange(station.pos,pos)||!validSource(level,new Source(post,pos)))continue;
-            sources.add(new Source(post,pos));
-        }
-        sources.sort(Comparator.comparingDouble((Source source)->source.pos.distSqr(station.pos)).thenComparing(Source::pos));
+        var sources=sources(level,station,profession->profession==Profession.BUTCHER
+                ||profession==Profession.FARMER&&station.profession==Profession.CONFECTIONER);
         for (var source:sources)
             if (!source.equals(previous)&&visitSource(level,station,worker,source)) return true;
         nextScan.put(worker,level.getGameTime()+40);
@@ -291,6 +284,20 @@ public final class SpecialtyWork {
         if (travel>0) return take(level,station,worker,source,desired);
         supplyRoute.put(worker,source);
         return true;
+    }
+
+    private static List<Source> sources(ServerLevel level,EmploymentData.Station station,Predicate<Profession> eligible){
+        var results=new ArrayList<Source>();
+        var own=DiscardBinding.boundPosition(level,station);
+        for(var post:EmploymentData.get(level).stations()){
+            if(post==station||!eligible.test(post.profession)||!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
+            var pos=DiscardBinding.boundPosition(level,post);
+            if(pos==null||pos.equals(own)||!BakerWork.withinSupplyRange(station.pos,pos))continue;
+            var source=new Source(post,pos);
+            if(validSource(level,source))results.add(source);
+        }
+        results.sort(Comparator.comparingDouble((Source source)->source.pos.distSqr(station.pos)).thenComparing(Source::pos));
+        return results;
     }
 
     private static boolean validSource(ServerLevel level,Source source) {
@@ -425,15 +432,7 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfession(ServerLevel level, EmploymentData.Station station, Villager worker,
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
-        var sources = new ArrayList<Source>();
-        for (var post : EmploymentData.get(level).stations()) {
-            if (post.profession != supplier || !post.at(level, post.pos) || !level.hasChunkAt(post.pos)) continue;
-            var pos = DiscardBinding.boundPosition(level, post);
-            if (pos != null && BakerWork.withinSupplyRange(station.pos,pos)
-                    && !pos.equals(DiscardBinding.boundPosition(level, station))) sources.add(new Source(post, pos));
-        }
-        sources.sort(Comparator.comparingDouble(source -> source.pos.distSqr(station.pos)));
-        for (var source : sources) {
+        for (var source : sources(level,station,profession->profession==supplier)) {
             if (!validSource(level, source) || !hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
                     handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));

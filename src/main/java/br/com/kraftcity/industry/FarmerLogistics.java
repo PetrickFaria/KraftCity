@@ -658,13 +658,44 @@ public final class FarmerLogistics {
         result.shrink(keep);
         return result;
     }
+    private static final Map<Villager,Long> NEXT_PRESSURE_DISCARD=new WeakHashMap<>();
+
+    static boolean relieveStockPressure(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(worker.isNoAi()||(!fieldWorker(station)&&!IndustrialWork.eveningOnly(station.profession)))return false;
+        var items=offers(station);
+        for(int slot=0;slot<EmploymentData.COMMON;slot++){
+            var stack=station.getItem(slot);
+            if(stack.isEmpty())return false;
+            if(items[slot]>0&&ProfessionalLoot.matches(station.profession,stack)
+                    &&stack.getCount()<Math.min(station.getMaxStackSize(),stack.getMaxStackSize()))return false;
+        }
+
+        long now=level.getGameTime();
+        if(now<NEXT_PRESSURE_DISCARD.getOrDefault(worker,0L))return true;
+        var destination=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
+        if(destination!=null&&DiscardChests.accepts(level,station,worker,destination,items)){
+            int travel=approachBakeryDiscard(level,worker,station,destination,items);
+            if(travel==0)return true;
+            if(travel>0){
+                stopRoute(worker);
+                DiscardChests.deposit(level,station,worker,destination,items,"deposit");
+                rescan(worker);
+            }
+        }
+        NEXT_PRESSURE_DISCARD.put(worker,now+40);
+        return true;
+    }
+
     static boolean deliverCollected(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(IndustrialWork.eveningOnly(station.profession))return false;
         long now=level.getGameTime();
         if(now<NEXT_DISCARD.getOrDefault(worker,0L))return false;
         var items=offers(station);
         if(!DiscardChests.hasOffers(items))return false;
-        var destinations=br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station));
+        var binding=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
+        var destinations=station.profession==Profession.LUMBERJACK
+            ?binding==null?List.<BlockPos>of():List.of(binding)
+            :br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station));
         for(var destination:destinations){
             if(!DiscardChests.accepts(level,station,worker,destination,items))continue;
             int travel=approachDiscard(level,worker,destination,station,items);

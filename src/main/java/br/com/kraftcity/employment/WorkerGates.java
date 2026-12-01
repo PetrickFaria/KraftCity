@@ -1,7 +1,9 @@
 package br.com.kraftcity.employment;
 
 import br.com.kraftcity.industry.IndustrialWork;
-import br.com.residenciasaldeoes.VillagerResidenceEvents;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.authlib.GameProfile;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -29,10 +31,14 @@ public final class WorkerGates {
 
     private WorkerGates(){}
 
+    public static boolean manages(ServerLevel level,Villager villager){
+        return Employment.active(villager)||ResidenceData.get(level).owner(villager.getUUID())!=null;
+    }
+
     static void openAlongPath(ServerLevel level,Villager worker){
         if(worker.isNoAi()||worker.isSleeping())return;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
-        if(station==null||!station.active)return;
+        if(!manages(level,worker))return;
         var path=worker.getNavigation().getPath();
         if(path==null||path.isDone())return;
         long now=level.getGameTime();
@@ -42,7 +48,6 @@ public final class WorkerGates {
             if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>6.25)continue;
             var state=level.getBlockState(pos);
             boolean door=state.is(BlockTags.WOODEN_DOORS)&&state.getBlock() instanceof DoorBlock
-                &&(VillagerResidenceEvents.ownsWorkerRest(worker)||Employment.seekingShelter(worker))
                 &&!worker.getPersistentData().contains("residenciasaldeoes_night_door_task")
                 &&!worker.getPersistentData().contains("residenciasaldeoes_emerald_transfer");
             if(!door&&!(state.getBlock() instanceof FenceGateBlock))continue;
@@ -70,18 +75,25 @@ public final class WorkerGates {
                                 BlockPos pos,net.minecraft.world.level.block.state.BlockState state,boolean door){
         long now=level.getGameTime();
         NEXT_OPEN.put(worker,now+10);
-        var actor=IndustrialWork.actor(level,station,worker);
+        var actor=actor(level,station,worker);
         var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
-        if(!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")
-            ||!level.mayInteract(actor,pos))return false;
+        if((station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate"))
+            ||!level.getWorldBorder().isWithinBounds(pos)||!level.mayInteract(actor,pos))return false;
         var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
         if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return false;
-        if(door)((DoorBlock)state.getBlock()).setOpen(null,level,state,pos,true);
-        else state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+        state.use(level,actor,InteractionHand.MAIN_HAND,hit);
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
         OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15));
         return true;
+    }
+
+    private static net.minecraft.server.level.ServerPlayer actor(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(station!=null)return IndustrialWork.actor(level,station,worker);
+        var actor=FakePlayerFactory.get(level,new GameProfile(worker.getUUID(),"KCWorker"));
+        actor.setPos(worker.position());
+        actor.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
+        return actor;
     }
 
     static void closeVacant(ServerLevel level){
@@ -98,15 +110,14 @@ public final class WorkerGates {
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
-            if(station==null||!IndustrialWork.allowed(level,station,worker,pos,null,door?"close_door":"close_gate")
+            if(!manages(level,worker)||(station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"close_door":"close_gate"))
                 ||level.getBlockState(pos)!=state)return true;
-            var actor=IndustrialWork.actor(level,station,worker);
+            var actor=actor(level,station,worker);
             if(!level.mayInteract(actor,pos))return true;
             var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
             var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
             if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return true;
-            if(door)((DoorBlock)state.getBlock()).setOpen(null,level,state,pos,false);
-            else state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+            state.use(level,actor,InteractionHand.MAIN_HAND,hit);
             return true;
         });
     }

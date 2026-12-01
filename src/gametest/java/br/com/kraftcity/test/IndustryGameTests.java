@@ -2320,6 +2320,61 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=150,batch="kc154_pressure")
+    public static void shepherd_unloads_only_when_useful_stock_fills_in_daylight(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD,32,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var destination=f.p.east(4).above();
+        f.l.setBlockAndUpdate(destination,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(destination);
+        var identity=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.putLong("discard_binding_pos",destination.asLong());
+        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.WHITE_WOOL,64));
+        f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,63));
+        f.s.setItem(27,new ItemStack(Items.SHEARS));
+        f.s.setItem(28,new ItemStack(Items.WHEAT,4));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(10).thenExecute(()->{
+            check(barrel.isEmpty(),"partial output stack triggered a trip");
+            f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,64));
+        }).thenWaitUntil(()->check(barrel.countItem(Items.WHITE_WOOL)==27*64,"full stock did not reach the bound barrel"))
+            .thenExecute(()->{
+                check(count(f,Items.WHITE_WOOL)==0&&f.s.getItem(27).is(Items.SHEARS)
+                    &&f.s.getItem(28).getCount()==4,"closing removed professional tools or inputs");
+                check(f.v.distanceToSqr(Vec3.atCenterOf(destination))<=2.73,"discard transferred remotely");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=45,batch="kc154_modded_supply")
+    public static void bound_capability_supply_does_not_require_a_farmer(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        var pos=f.p.east().above();
+        var mod=new ModInventory();
+        MinecraftForge.EVENT_BUS.register(mod);
+        try{f.l.setBlock(pos,Blocks.BEACON.defaultBlockState(),3);}
+        finally{MinecraftForge.EVENT_BUS.unregister(mod);}
+        var tile=f.l.getBlockEntity(pos);
+        var identity=UUID.randomUUID();
+        tile.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.putLong("discard_binding_pos",pos.asLong());
+        for(var item:List.of(Items.BEEF,Items.MILK_BUCKET)){
+            mod.storage.setStackInSlot(0,new ItemStack(item));
+            var handler=br.com.kraftcity.logistics.DiscardChests.supplyHandler(f.l,tile,f.v,f.s,Direction.EAST);
+            check(handler!=null&&handler.extractItem(0,1,true).is(item),"butcher output unavailable on capability side");
+        }
+        check(br.com.kraftcity.logistics.DiscardChests.supplyHandler(f.l,tile,f.v,f.s,Direction.NORTH)==null,
+            "sided capability was bypassed");
+        f.s.industry.putUUID("discard_binding_id",UUID.randomUUID());
+        check(br.com.kraftcity.logistics.DiscardChests.supplyHandler(f.l,tile,f.v,f.s,Direction.EAST)==null,
+            "stale chest identity was accepted");
+        h.succeed();
+    }
+
     private static final class ModInventory implements net.minecraftforge.common.capabilities.ICapabilityProvider {
         final net.minecraftforge.items.ItemStackHandler storage=new net.minecraftforge.items.ItemStackHandler(1){
             @Override public boolean isItemValid(int slot,ItemStack stack){return stack.is(Items.CARROT);}

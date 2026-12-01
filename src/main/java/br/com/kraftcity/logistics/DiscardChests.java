@@ -175,12 +175,18 @@ public final class DiscardChests {
 
     public static IItemHandler supplyHandler(ServerLevel level, BlockEntity be, Villager worker,
                                             EmploymentData.Station source, Direction side) {
-        if (source.profession != br.com.kraftcity.employment.Profession.FARMER
-                || !DiscardBinding.targets(level, source, be.getBlockPos())) return null;
-        if (ArcaneDiscard.isEnder(be)) return ArcaneDiscard.supplyInventory(level, be, source);
-        if (be instanceof EnderChestBlockEntity chest && be.getBlockState().is(Blocks.ENDER_CHEST))
-            return DiscardBinding.permitsEnder(level, source, chest) ? EnderDiscard.inventory(chest) : null;
+        if (!DiscardBinding.targets(level, source, be.getBlockPos())) return null;
+        if (ArcaneDiscard.isEnder(be) || be instanceof EnderChestBlockEntity)
+            return source.profession == br.com.kraftcity.employment.Profession.FARMER
+                ? privateSupplyInventory(level, be, source) : null;
         return handler(be, worker, side);
+    }
+
+    private static IItemHandler privateSupplyInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station source) {
+        if (ArcaneDiscard.isEnder(tile)) return ArcaneDiscard.supplyInventory(level, tile, source);
+        if (tile instanceof EnderChestBlockEntity chest && tile.getBlockState().is(Blocks.ENDER_CHEST)
+                && DiscardBinding.permitsEnder(level, source, chest)) return EnderDiscard.inventory(chest);
+        return null;
     }
 
     public static Direction interactionSide(BlockPos pos,Villager worker){
