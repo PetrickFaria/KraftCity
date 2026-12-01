@@ -526,6 +526,29 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=650,batch="kc153_collector_travel")
+    public static void collector_walks_to_a_far_drop_at_maximum_area_with_many_candidates(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR,32,post->{});
+        level(f,5,100);
+        check(IndustrialRules.selectSize(f.l,f.s,125),"collector width");
+        for(var floor:BlockPos.betweenClosed(f.p.offset(0,0,-2),f.p.offset(62,0,2))){
+            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        }
+        var target=loose(f,f.p.east(48).above(),Items.COBBLESTONE);
+        target.setNoGravity(true);
+        for(int i=0;i<220;i++){
+            // Separate stacks and keep the nearest candidate reachable along the central lane.
+            var item=loose(f,f.p.offset(52+i%11,1,3+i/11),Items.DIRT);
+            item.setNoGravity(true);
+        }
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
+        f.v.setNoAi(false);
+        check(target.isAlive()&&count(f,Items.COBBLESTONE)==0,"drop started in stock");
+        h.startSequence().thenWaitUntil(()->check(!target.isAlive()&&count(f,Items.COBBLESTONE)==1
+            &&f.v.distanceToSqr(target.position())<4,"collector did not physically reach the distant drop: "+f.v.position()))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
     public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
