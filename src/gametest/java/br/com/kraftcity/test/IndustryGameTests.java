@@ -1430,6 +1430,41 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=600,batch="apiary_bound_wood_supply")
+    public static void apiary_walks_to_bound_lumberjack_and_crafts_from_one_log(GameTestHelper h){
+        var f=fixture(h,Profession.BEEKEEPER);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-3,0,-2),f.p.offset(3,0,13)))
+            if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var post=f.p.south(11);
+        f.l.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
+        var lumberjack=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        var barrelPos=post.north().above();
+        f.l.setBlockAndUpdate(barrelPos,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(barrelPos);
+        var id=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        lumberjack.industry.putUUID("discard_binding_id",id);
+        lumberjack.industry.putLong("discard_binding_pos",barrelPos.asLong());
+        barrel.setItem(0,new ItemStack(Items.SPRUCE_LOG,2));
+        barrel.setItem(1,new ItemStack(Items.COAL));
+        f.s.setItem(0,new ItemStack(Items.HONEYCOMB,6));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        step(f,1);
+        check(barrel.countItem(Items.SPRUCE_LOG)==2,"apiary extracted wood remotely");
+        h.startSequence().thenWaitUntil(()->{
+            check(barrel.countItem(Items.SPRUCE_LOG)==1,"apiary did not take one log");
+            check(f.v.distanceToSqr(Vec3.atCenterOf(barrelPos))<=9,"apiary too far from the supplier");
+        }).thenWaitUntil(()->{
+            check(count(f,Items.BEEHIVE)==1,"apiary did not complete its hive");
+            check(count(f,Items.SPRUCE_PLANKS)==1&&count(f,Items.HONEYCOMB)==0
+                &&barrel.countItem(Items.SPRUCE_LOG)==1&&barrel.countItem(Items.COAL)==1,
+                "incorrect ingredients, wood species or quantity");
+            check(IndustrialWork.area(f.l,f.s).expandTowards(0,-1,0).contains(f.v.position()),
+                "apiary completed its hive without returning");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=280,batch="shepherd_bound_supply")
     public static void shepherd_walks_to_bound_farmer_supply_without_remote_transfer(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);
