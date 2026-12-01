@@ -42,7 +42,7 @@ public final class EmploymentGameTests {
     public static void all_eight_industrial_choices_create_distinct_registered_professional_blocks(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);int index=0;
         for(Profession profession:Profession.values())if(profession.sector==Profession.Sector.INDUSTRIAL){
-            int price=index==0?10:0;BlockPos pos=f.pos.offset(0,0,index++*2);f.level.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
+            int price=EmploymentConfig.cost(Profession.Sector.INDUSTRIAL);BlockPos pos=f.pos.offset(0,0,index++*2);f.level.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
             var station=((WorkBlockEntity)f.level.getBlockEntity(pos)).station();station.setItem(31,new ItemStack(Items.EMERALD,10));
             f.player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
             check(Employment.hire(f.player,station,f.resident.getUUID(),profession).equals("ok"),"Choice failed: "+profession);

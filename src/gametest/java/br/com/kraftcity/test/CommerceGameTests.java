@@ -201,9 +201,17 @@ public final class CommerceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void schema_one_roundtrip_keeps_partial_recipe_heat_and_all_existing_inventory_slots(GameTestHelper h){
-        var f=fixture(h,Profession.GRILL_COOK);f.s.setItem(28,new ItemStack(Items.BEEF,2));f.s.setItem(30,new ItemStack(Items.COAL));work(f,1200);f.s.removeItem(EmploymentData.BAKER_OUTPUT,1);work(f,400);
+        var f=fixture(h,Profession.GRILL_COOK);
+        f.s.commerce.putLong("heat",1400);
+        f.s.setItem(28,new ItemStack(Items.BEEF,2));
+        f.s.setItem(30,new ItemStack(Items.COAL));
+        work(f,1200);
+        f.s.removeItem(EmploymentData.BAKER_OUTPUT,1);
+        work(f,400);
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(restored.commerce.getInt("elapsed")==400&&restored.commerce.getLong("heat")==1400&&restored.getItem(EmploymentData.SPECIALTY_INPUT).getCount()==1&&restored.worker.equals(f.v.getUUID()),"commercial state persistence");
+        check(restored.commerce.getInt("elapsed")==400&&restored.commerce.getLong("heat")==1400
+                &&restored.getItem(30).is(Items.COAL)&&restored.getItem(EmploymentData.SPECIALTY_INPUT).getCount()==1
+                &&restored.worker.equals(f.v.getUUID()),"commercial state persistence");
         var legacy=EmploymentData.get(f.l).save(new CompoundTag());for(Tag raw:legacy.getList("stations",Tag.TAG_COMPOUND))((CompoundTag)raw).remove("commerce");
         check(EmploymentData.load(legacy).station(f.s.id).getItem(EmploymentData.SPECIALTY_INPUT).getCount()==1,"legacy schema inventory");h.succeed();
     }
@@ -569,9 +577,9 @@ public final class CommerceGameTests {
 
     // At most one 40-tick source rescan per accepted visit, plus the final rejection window.
     @GameTest(template="empty",timeoutTicks=360,batch="baker_distance_selection")
-    public static void baker_includes_each_distance_up_to_but_not_past_one_hundred(GameTestHelper h) {
+    public static void baker_withdraws_at_each_distance_through_250_but_not_at_251(GameTestHelper h) {
         var f = fixture(h, Profession.BAKER);
-        int[] distances = {10, 30, 50, 75, 99, 100, 101};
+        int[] distances = {20, 80, 100, 150, 200, 249, 250, 251};
         var tickets = new HashSet<ChunkPos>();
         var stocks = new ArrayList<BarrelBlockEntity>();
         for (int distance : distances) {
@@ -600,14 +608,14 @@ public final class CommerceGameTests {
                 f.s.commerce.remove("baker_return");
                 f.v.setPos(Vec3.atBottomCenterOf(stock.getBlockPos().south()));
             });
-            if (distance <= 100) {
+            if (distance <= 250) {
                 sequence.thenWaitUntil(() -> {
                     work(f, 20);
                     check(stock.countItem(Items.WHEAT) == 0, "waiting for classified source at " + distance);
                 });
             } else {
                 sequence.thenIdle(45).thenExecute(() ->
-                        check(stock.countItem(Items.WHEAT) == 1, "withdrawal was allowed at 101 blocks"));
+                        check(stock.countItem(Items.WHEAT) == 1, "withdrawal was allowed at 251 blocks"));
             }
             sequence.thenExecute(() -> {
                 check(stock.countItem(Items.CARROT) == 1, "withdrew an unrelated item at " + distance);
@@ -615,7 +623,7 @@ public final class CommerceGameTests {
             });
         }
         sequence.thenExecute(() -> {
-            check(BakerWork.collected(f.l, f.v) == 6, "incorrect cumulative wheat tally across visits");
+            check(BakerWork.collected(f.l, f.v) == 7, "incorrect cumulative wheat tally across visits");
             for (var chunk : tickets) f.l.setChunkForced(chunk.x, chunk.z, false);
         }).thenSucceed();
     }

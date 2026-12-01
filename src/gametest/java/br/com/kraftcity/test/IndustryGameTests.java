@@ -3451,9 +3451,9 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_giant_threshold")
     public static void lumberjack_rejects_a_tree_with_less_than_half_inside(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
-        for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-6,17,-6),f.p.offset(6,17,6)))
             f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
-        var root=lumberTree(f,f.p.east(2),Blocks.SPRUCE_LOG,Blocks.SPRUCE_LEAVES,17);
+        var root=lumberTree(f,f.p.east(2).above(18),Blocks.SPRUCE_LOG,Blocks.SPRUCE_LEAVES,17);
         f.v.setPos(Vec3.atBottomCenterOf(root.south()));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.v.setNoAi(false);
