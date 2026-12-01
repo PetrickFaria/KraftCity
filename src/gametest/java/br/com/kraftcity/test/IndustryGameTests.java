@@ -523,6 +523,45 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_shifts")
+    public static void butcher_waits_for_the_evening_bound_chest(GameTestHelper h){
+        checksEveningDiscard(h,Profession.BUTCHER,Items.EGG);
+    }
+
+    @GameTest(template="empty",timeoutTicks=45,batch="kc153_shifts")
+    public static void shepherd_waits_for_the_evening_bound_chest(GameTestHelper h){
+        checksEveningDiscard(h,Profession.SHEPHERD,Items.WHITE_WOOL);
+    }
+
+    private static void checksEveningDiscard(GameTestHelper h,Profession profession,Item product){
+        var f=fixture(h,profession);
+        var at=f.p.east().above();
+        f.l.setBlockAndUpdate(at,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);
+        var token=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",token);
+        f.s.industry.putUUID("discard_binding_id",token);
+        f.s.industry.putLong("discard_binding_pos",at.asLong());
+        f.v.setPos(Vec3.atBottomCenterOf(at.south()));
+        f.v.setNoAi(false);
+        f.s.setItem(0,new ItemStack(product,5));
+        for(long time:new long[]{1000,11000}){
+            f.l.setDayTime(time);
+            IndustrialWork.deposit(f.l,f.s,f.v);
+            FarmerLogistics.beforeHome(f.l,f.v);
+            check(barrel.isEmpty()&&count(f,product)==5,"daytime discard");
+        }
+        f.l.setDayTime(13000);
+        FarmerLogistics.beforeHome(f.l,f.v);
+        check(barrel.countItem(product)==5&&count(f,product)==0,"evening discard missing");
+        f.s.setItem(0,new ItemStack(product,1));
+        FarmerLogistics.beforeHome(f.l,f.v);
+        check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
+        f.v.setNoAi(true);
+        f.l.setDayTime(1000);
+        h.succeed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))

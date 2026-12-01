@@ -843,6 +843,8 @@ public final class FarmerLogistics {
         var tried=new HashSet<Long>();
         for(long at:s.industry.getLongArray("farmer_discard_tried"))tried.add(at);
         if(seekDiscard(l,s,v,tried))return true;
+        if(IndustrialWork.eveningOnly(s.profession)&&DiscardChests.hasOffers(offers(s)))
+            IndustrialWork.alert(l,s,"discard_pending","Descarte pendente: os recursos serão mantidos até o próximo expediente encerrar.");
         finishClosing(s,v);
         return false;
     }
