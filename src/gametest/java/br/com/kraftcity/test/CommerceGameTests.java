@@ -684,18 +684,18 @@ public final class CommerceGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1600,batch="baker_distance_hundred")
-    public static void baker_walks_to_the_linked_barrel_at_one_hundred_blocks(GameTestHelper h) {
-        // Keep a 100-block supply corridor away from other batches' bound barrels.
+    @GameTest(template="empty",timeoutTicks=4000,batch="baker_distance_250")
+    public static void baker_walks_to_the_linked_barrel_at_250_blocks(GameTestHelper h) {
+        // The route grew from 200 to 500 blocks round trip at the same walking speed.
         var f = fixture(h, Profession.BAKER, 140);
-        var block = f.p.east(100);
-        var beyond = f.p.east(101);
+        var block = f.p.east(250);
+        var beyond = f.p.east(251);
         var source = source(f, Profession.FARMER, beyond.south(2));
         for (var floor : BlockPos.betweenClosed(f.p.offset(1, -1, -2), beyond.offset(1, -1, 2))) {
             f.l.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
         }
         var tickets = new HashSet<ChunkPos>();
-        for (int x = 0; x <= 112; x += 16) {
+        for (int x = 0; x <= 256; x += 16) {
             var chunk = new ChunkPos(f.p.east(x));
             if (f.l.setChunkForced(chunk.x, chunk.z, true)) tickets.add(chunk);
         }
@@ -705,7 +705,7 @@ public final class CommerceGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(beyond.south()));
         work(f, 20);
         check(rejected.countItem(Items.WHEAT) == 15 && count(f, Items.WHEAT) == 0,
-                "barrel at 101 blocks was accessed");
+                "barrel at 251 blocks was accessed");
         var approved = barrel(f, block);
         approved.setItem(0, new ItemStack(Items.WHEAT, 15));
         bind(source, approved);
@@ -719,7 +719,7 @@ public final class CommerceGameTests {
                 check(f.v.distanceToSqr(Vec3.atCenterOf(block)) < 16
                         && rejected.countItem(Items.WHEAT) == 15 && approved.isEmpty(),
                         "wrong source or remote withdrawal, worker=" + f.v.position()
-                        + " at 100=" + approved.countItem(Items.WHEAT) + " at 101=" + rejected.countItem(Items.WHEAT));
+                        + " at 250=" + approved.countItem(Items.WHEAT) + " at 251=" + rejected.countItem(Items.WHEAT));
             }).thenWaitUntil(() -> check(f.v.blockPosition().equals(f.p.above()), "waiting for return to bakery"))
             .thenExecute(() -> {
                 f.v.setNoAi(true);
