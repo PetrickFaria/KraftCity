@@ -417,6 +417,45 @@ public final class ResidenceGameTests {
         var upper=block.defaultBlockState().setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER).setValue(DoorBlock.OPEN,open);
         h.setBlock(pos,lower);h.setBlock(pos.above(),upper);
     }
+    @GameTest(template="empty",timeoutTicks=240,batch="kc154_resident_passage")
+    public static void unemployed_resident_crosses_and_recloses_door_and_gate(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var start=new BlockPos(3,132,6);
+        var doorPos=start.east(2);
+        var gatePos=start.east(5);
+        var target=h.absolutePos(start.east(8));
+        for(int x=2;x<=12;x++){
+            h.setBlock(new BlockPos(x,131,6),Blocks.STONE);
+            for(int z:new int[]{5,7})
+                for(int y=132;y<=133;y++)h.setBlock(new BlockPos(x,y,z),Blocks.STONE);
+        }
+        h.setBlock(start.west(),ResidenciasDosAldeoes.ANCHOR.get());
+        var resident=h.spawn(EntityType.VILLAGER,start);
+        check("ok".equals(ResidenceData.get(level).link(level,h.absolutePos(start.west()),resident)),"unemployed resident not linked");
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
+        h.setBlock(doorPos,door);
+        h.setBlock(doorPos.above(),door.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER));
+        h.setBlock(gatePos,Blocks.OAK_FENCE_GATE.defaultBlockState()
+            .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.EAST));
+        boolean[] opened=new boolean[2];
+        h.onEachTick(()->{
+            opened[0]|=h.getBlockState(doorPos).getValue(DoorBlock.OPEN);
+            opened[1]|=h.getBlockState(gatePos).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
+            if(resident.blockPosition().getX()<target.getX()&&resident.getNavigation().isDone())
+                resident.getNavigation().moveTo(target.getX()+.5,target.getY(),target.getZ()+.5,.6);
+        });
+        h.succeedWhen(()->{
+            check(opened[0]&&opened[1]&&resident.blockPosition().getX()>=target.getX(),
+                "resident did not walk past both passages: "+resident.position()+", door="+opened[0]+", gate="+opened[1]);
+            check(!h.getBlockState(doorPos).getValue(DoorBlock.OPEN)
+                &&!h.getBlockState(gatePos).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
+                "a passage remained open after the resident left it");
+            resident.setNoAi(true);
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1000,batch="courier-door")
     public static void courier_opens_only_a_residential_door_on_its_active_path(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(13_001L);level.setWeatherParameters(0,12_000,true,false);level.setRainLevel(1.0F);
