@@ -409,6 +409,36 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=365,batch="husbandry_safe_reduction")
+    public static void butcher_guides_an_admitted_cow_before_reducing_the_area(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        for(var at:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
+            if(!at.equals(f.p)&&!f.l.getBlockState(at).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+            if(Math.max(Math.abs(at.getX()-f.p.getX()),Math.abs(at.getZ()-f.p.getZ()))==5)
+                f.l.setBlockAndUpdate(at.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        var oldGate=f.p.south(5).above();
+        f.l.setBlockAndUpdate(oldGate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
+        var cow=penAnimal(f,EntityType.COW,f.p.east(4));
+        cow.setNoAi(true);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==1,"cow admission"))
+            .thenExecute(()->{
+                check(!IndustrialRules.selectSize(f.l,f.s,7)&&IndustrialRules.size(f.l,f.s)==9,
+                    "area shrank while a registered cow was outside");
+                cow.setNoAi(false);
+            }).thenWaitUntil(()->{
+                check(IndustrialRules.size(f.l,f.s)==7&&IndustrialWork.area(f.l,f.s).contains(cow.position())
+                    &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).getCompound(0).getUUID("id").equals(cow.getUUID()),
+                    "pending reduction did not preserve and guide its cow at "+cow.position());
+                check(f.l.getBlockState(oldGate).is(Blocks.OAK_FENCE_GATE)&&cow.isAlive(),"previous containment was lost");
+            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
