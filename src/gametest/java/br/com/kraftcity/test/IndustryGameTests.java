@@ -593,6 +593,54 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=950,batch="kc153_three_cows")
+    public static void three_cow_pen_blocks_a_fourth_and_has_one_professional_birth(GameTestHelper h){
+        var f=butcherPen(h);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
+            if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            int radius=Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()));
+            if(radius==4||radius==5)f.l.setBlockAndUpdate(pos.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        var gate=f.p.north(5).above();
+        f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true)
+            .setValue(FenceGateBlock.FACING,Direction.SOUTH));
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block area");
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var third=penAnimal(f,EntityType.COW,f.p.south(2).east());
+        var fourth=penAnimal(f,EntityType.COW,f.p.north(6));
+        fourth.setNoAi(true);
+        var child=new Cow[1];
+        h.startSequence().thenWaitUntil(()->{
+            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"waiting for three cows");
+            check(first.isAlive()&&second.isAlive()&&third.isAlive(),"initial herd changed");
+        }).thenExecute(()->{
+            fourth.move(net.minecraft.world.entity.MoverType.SELF,new Vec3(0,0,1.25));
+            check(fourth.getZ()<gate.getZ()+.5,"fourth adult moved through the open gate");
+            fourth.setPos(Vec3.atBottomCenterOf(f.p.east(3).above()));
+            f.s.setItem(28,new ItemStack(Items.WHEAT,8));
+        }).thenWaitUntil(()->{
+            child[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby)
+                .stream().findFirst().orElse(null);
+            check(child[0]!=null,"waiting for the calf");
+        }).thenIdle(125).thenExecute(()->{
+            check(fourth.isAlive()&&!fourth.getPersistentData().hasUUID("KCHerdWorker"),"forced adult admitted");
+            check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1
+                &&f.s.getItem(28).getCount()==6,"same species started a second cycle");
+            var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            var cycles=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
+            check(cycles.size()==1&&cycles.getCompound(0).getUUID("child").equals(child[0].getUUID()),"lost saved cycle");
+            child[0].setAge(-1);
+        }).thenWaitUntil(()->{
+            check(List.of(first,second,third).stream().filter(Cow::isAlive).count()==2
+                &&fourth.isAlive()&&child[0].isAlive()&&!child[0].isBaby()
+                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"expected one adult rotation");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static F butcherPen(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
