@@ -160,6 +160,7 @@ final class ButcherFence {
         boolean outside=Math.abs(workerPos.getX()-center.getX())>r||Math.abs(workerPos.getZ()-center.getZ())>r;
         boolean requiresExterior=targets.stream().flatMap(pos->workStands(level,pos).stream())
             .noneMatch(stand->Math.abs(stand.getX()-center.getX())<r&&Math.abs(stand.getZ()-center.getZ())<r);
+        if(leaveFenceTop(level,worker,center,r,requiresExterior))return true;
         if(outside!=requiresExterior&&crossGates(level,worker,center,r,gates,requiresExterior,null)==0)return true;
         for (var target : targets) {
             if (!vacant(level, target)) continue;
@@ -295,6 +296,41 @@ final class ButcherFence {
             if (navigation.moveTo(new Path(List.of(node),destination,true),Employment.WORK_SPEED)) return 0;
         }
         return FarmerLogistics.approachWalkableCell(level,worker,destination);
+    }
+
+    private static boolean leaveFenceTop(ServerLevel level,Villager worker,BlockPos center,int radius,boolean exterior){
+        var current=worker.blockPosition();
+        var support=level.getBlockState(current.below());
+        if(worker.isNoAi()||Math.abs(worker.getY()-center.getY()-1.5)>.1
+                ||!support.is(BlockTags.FENCES)&&!(support.getBlock() instanceof FenceGateBlock))return false;
+        var origin=worker.position();
+        var landings=new ArrayList<BlockPos>();
+        for(var at:BlockPos.betweenClosed(current.offset(-3,-1,-3),current.offset(3,-1,3))){
+            int distance=Math.max(Math.abs(at.getX()-center.getX()),Math.abs(at.getZ()-center.getZ()));
+            if(distance!=radius&&(distance>radius)==exterior&&canBuild(level,at))landings.add(at.immutable());
+        }
+        landings.sort(Comparator.comparingDouble(at->at.distToCenterSqr(origin)));
+        for(var landing:landings){
+            var end=Vec3.atBottomCenterOf(landing);
+            var edge=new Vec3(end.x,origin.y,end.z);
+            if(!collisionFreeSegment(level,worker,origin,edge)||!collisionFreeSegment(level,worker,edge,end))continue;
+            var navigation=worker.getNavigation();
+            if(landing.equals(navigation.getTargetPos())&&!navigation.isDone())return true;
+            var node=new Node(landing.getX(),landing.getY(),landing.getZ());
+            if(navigation.moveTo(new Path(List.of(node),landing,true),Employment.WORK_SPEED))return true;
+        }
+        return false;
+    }
+
+    private static boolean collisionFreeSegment(ServerLevel level,Villager worker,Vec3 start,Vec3 end){
+        int samples=(int)Math.ceil(start.distanceTo(end)*5);
+        for(int i=1;i<=samples;i++){
+            var point=start.lerp(end,i/(double)samples);
+            var feet=new BlockPos(point);
+            var box=worker.getBoundingBox().move(point.subtract(worker.position())).deflate(.01);
+            if(!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty()||!level.noCollision(worker,box))return false;
+        }
+        return true;
     }
 
     private static boolean directLanding(ServerLevel level,Villager worker,Vec3 start,Vec3 end,double distance){

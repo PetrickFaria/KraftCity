@@ -416,6 +416,36 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=365,batch="butcher_fence_top_landing")
+    public static void butcher_steps_down_from_existing_fences_to_complete_the_outer_ring(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
+        for(var at:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8))){
+            if(!at.equals(f.p)&&!f.l.getBlockState(at).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+            int radius=Math.max(Math.abs(at.getX()-f.p.getX()),Math.abs(at.getZ()-f.p.getZ()));
+            if(radius>=3&&radius<=5)f.l.setBlockAndUpdate(at.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        for(int radius:new int[]{3,4,5})
+            f.l.setBlockAndUpdate(f.p.south(radius).above(),Blocks.OAK_FENCE_GATE.defaultBlockState());
+        var missing=f.p.east(2).south(5).above();
+        f.l.setBlockAndUpdate(missing,Blocks.AIR.defaultBlockState());
+        var chest=missing.south();
+        f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
+        ((BarrelBlockEntity)f.l.getBlockEntity(chest)).setItem(0,new ItemStack(Items.DIAMOND,3));
+        f.s.industry.put("butcher_fences",new ItemStack(Items.OAK_FENCE).save(new CompoundTag()));
+        f.s.industry.putInt("butcher_fence_y",missing.getY());
+        f.v.setPos(f.p.getX()+4.78,f.p.getY()+2.5,f.p.getZ()+4.35);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getBlockState(missing).is(Blocks.OAK_FENCE),"worker did not reach the final exterior piece from "+f.v.position());
+            check(Math.abs(f.v.getY()-missing.getY())<.1,"worker completed the work without stepping down");
+            check(f.l.getBlockEntity(chest) instanceof BarrelBlockEntity stock&&stock.countItem(Items.DIAMOND)==3,
+                "the descent disturbed the player's container");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=365,batch="husbandry_safe_reduction")
     public static void butcher_guides_an_admitted_cow_before_reducing_the_area(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
