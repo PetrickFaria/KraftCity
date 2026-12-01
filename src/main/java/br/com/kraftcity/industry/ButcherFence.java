@@ -458,7 +458,11 @@ final class ButcherFence {
         if(!vacant(level,old)||!vacant(level,next))return false;
         var target=Vec3.atCenterOf(next);
         if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,next)){
-            for(var stand:workStands(level,next)){
+            var stands=workStands(level,next);
+            boolean outside=outsideRing(center,worker.blockPosition(),radius);
+            stands.sort(Comparator.comparingInt((BlockPos stand)->outsideRing(center,stand,radius)==outside?0:1)
+                .thenComparingDouble(stand->stand.distToCenterSqr(worker.position())));
+            for(var stand:stands){
                 int travel=FarmerLogistics.approachWalkableCell(level,worker,stand);
                 if(travel==0)return true;
                 if(travel>0&&FarmerLogistics.visible(level,worker,target,next))break;
@@ -482,6 +486,10 @@ final class ButcherFence {
         owned.putString(Long.toString(old.asLong()),net.minecraft.core.Registry.BLOCK.getKey(rail.getBlock()).toString());
         station.setChanged();
         return true;
+    }
+
+    private static boolean outsideRing(BlockPos center,BlockPos pos,int radius){
+        return Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))>radius;
     }
 
     private static boolean onSide(BlockPos center,BlockPos pos,Direction front,int radius){
