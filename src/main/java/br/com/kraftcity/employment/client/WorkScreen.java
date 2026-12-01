@@ -269,7 +269,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     case SHEPHERD->new String[]{"Tesoura","Trigo","Insumo","Equipamento"};
                     default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
                 };
-                if(menu.snapshot!=null)font.draw(pose,"Capacidade: "+IndustrialRules.butcherCapacity(menu.snapshot.level()),8,142,0xFFF6E8CC);
+                if(menu.snapshot!=null){
+                    String capacity="Capacidade: "+IndustrialRules.butcherCapacity(menu.snapshot.level());
+                    font.draw(pose,capacity,imageWidth-10-font.width(capacity),inventoryLabelY,0xFFF6E8CC);
+                }
             }
             for(int i=0;i<inputs.length;i++)
                 drawCenteredString(pose,font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
