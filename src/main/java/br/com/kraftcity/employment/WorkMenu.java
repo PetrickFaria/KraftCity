@@ -52,7 +52,18 @@ public final class WorkMenu extends AbstractContainerMenu {
     private WorkMenu(int id,Inventory inv,BlockPos pos,UUID identity,boolean hiring,Profession.Sector sector,int profession,UUID worker,Container container){
         super(WorkModule.MENU.get(),id);this.pos=pos;this.stationId=identity;this.hiring=hiring;this.sector=sector;
         this.profession=profession>=0&&profession<Profession.values().length?Profession.values()[profession]:null;
-        this.viaWorker=worker;this.player=inv.player;this.inventory=container==null?new SimpleContainer(sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS):container;
+        this.viaWorker=worker;
+        this.player=inv.player;
+        int size=sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS;
+        this.inventory=container==null?new SimpleContainer(size){
+            @Override public void setItem(int slot,ItemStack stack){
+                // A packet describes existing server stock, even if current rules
+                // would limit a new stack to fewer items.
+                int count=stack.getCount();
+                super.setItem(slot,stack);
+                if(getItem(slot).getCount()!=count)getItem(slot).setCount(count);
+            }
+        }:container;
         farmer=!hiring&&this.profession==Profession.FARMER;
         bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR||br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession));
