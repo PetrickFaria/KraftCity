@@ -840,9 +840,7 @@ public final class FarmerLogistics {
         long now=l.getGameTime();
         if(s.industry.getLong("farmer_discard_day")!=cycle){
             s.industry.putLong("farmer_discard_day",cycle);
-            // Husbandry uses walking speed and may need to go around its own pen.
-            long closingTicks=IndustrialWork.eveningOnly(s.profession)?600:220;
-            s.industry.putLong("farmer_discard_until",now+closingTicks);
+            s.industry.putLong("farmer_discard_until",now+220);
             s.industry.putLong("farmer_pickup_until",now+120);
             s.industry.remove("farmer_discard_pos");
             s.industry.remove("farmer_discard_tried");
