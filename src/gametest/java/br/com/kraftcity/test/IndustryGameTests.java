@@ -640,6 +640,9 @@ public final class IndustryGameTests {
                 f.s.setItem(0,new ItemStack(product,1));
                 FarmerLogistics.beforeHome(f.l,f.v);
                 check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
+                f.s.industry.putLong("farmer_discard_until",f.l.getGameTime());
+                check(!FarmerLogistics.beforeHome(f.l,f.v)&&count(f,product)==1
+                    &&f.s.industry.getCompound("alerts").contains("discard_pending"),"expired delivery lost stock or warning");
                 f.v.setNoAi(true);
             }).thenIdle(4).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }

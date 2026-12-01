@@ -852,7 +852,7 @@ public final class FarmerLogistics {
         }
         if(!s.industry.contains("farmer_discard_until"))return false;
         if(now>=s.industry.getLong("farmer_discard_until")){
-            finishClosing(s,v);
+            finishDiscard(l,s,v);
             return false;
         }
         if(leaveWater(l,v))return true;
@@ -867,10 +867,14 @@ public final class FarmerLogistics {
         var tried=new HashSet<Long>();
         for(long at:s.industry.getLongArray("farmer_discard_tried"))tried.add(at);
         if(seekDiscard(l,s,v,tried))return true;
-        if(IndustrialWork.eveningOnly(s.profession)&&DiscardChests.hasOffers(offers(s)))
-            IndustrialWork.alert(l,s,"discard_pending","Descarte pendente: os recursos serão mantidos até o próximo expediente encerrar.");
-        finishClosing(s,v);
+        finishDiscard(l,s,v);
         return false;
+    }
+
+    private static void finishDiscard(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(IndustrialWork.eveningOnly(station.profession)&&DiscardChests.hasOffers(offers(station)))
+            IndustrialWork.alert(level,station,"discard_pending","Descarte pendente: os recursos serão mantidos até o próximo expediente encerrar.");
+        finishClosing(station,worker);
     }
 
     /** A successful transfer releases the walking command before another task can take control. */
