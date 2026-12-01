@@ -595,7 +595,10 @@ public final class FarmerLogistics {
     private static ItemStack excess(EmploymentData.Station s,int slot,Map<Item,Integer> remaining){
         var stack=s.getItem(slot);
         if(!fieldWorker(s)){
-            if(IndustrialRules.husbandry(s.profession)&&stack.is(net.minecraft.tags.ItemTags.LOGS))return ItemStack.EMPTY;
+            if(IndustrialRules.husbandry(s.profession)&&(stack.is(net.minecraft.tags.ItemTags.LOGS)
+                    ||stack.getItem() instanceof net.minecraft.world.item.BlockItem part
+                        &&(part.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock
+                            ||part.getBlock().defaultBlockState().is(net.minecraft.tags.BlockTags.FENCES))))return ItemStack.EMPTY;
             boolean reserved=switch(s.profession){
                 case LUMBERJACK->LumberjackWork.sapling(stack)||LumberjackWork.cutTicks(stack)>0;
                 case BUTCHER->stack.getItem() instanceof net.minecraft.world.item.AxeItem||IndustrialWork.butcherFood(stack)

@@ -33,13 +33,19 @@ public final class IndustrialEvents {
         LumberjackTrees.placed(event);
         if(event.getLevel() instanceof ServerLevel level
             &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof net.minecraftforge.common.util.FakePlayer)
-            &&!event.isCanceled())LumberjackPlantings.placed(level,event.getPos(),event.getPlacedBlock());
+            &&!event.isCanceled()){
+            LumberjackPlantings.placed(level,event.getPos(),event.getPlacedBlock());
+            ButcherFence.forgetPlacement(level,event.getPos());
+        }
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void broke(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
         if(event.getLevel() instanceof ServerLevel level
             &&!(event.getPlayer() instanceof net.minecraftforge.common.util.FakePlayer)&&!event.isCanceled())
-            LumberjackPlantings.playerBroke(level,event.getPos());
+            {
+                LumberjackPlantings.playerBroke(level,event.getPos());
+                ButcherFence.forgetPlacement(level,event.getPos());
+            }
     }
     @SubscribeEvent public void trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l){

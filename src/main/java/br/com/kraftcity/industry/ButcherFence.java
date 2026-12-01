@@ -105,8 +105,11 @@ final class ButcherFence {
         }
         boolean hasGate = !gates.isEmpty();
         if (perimeter.isEmpty()) {
-            if (!hasGate) IndustrialWork.alert(level, station, "fence_gate", "Cercado sem portão. Instale um portão para liberar a passagem.");
-            return false;
+            if (!hasGate) {
+                IndustrialWork.alert(level, station, "fence_gate", "Cercado sem portão. Instale um portão para liberar a passagem.");
+                return false;
+            }
+            return recoverOldFence(level,station,worker,center,r);
         }
         if (openings.size() < perimeter.size())
             IndustrialWork.alert(level, station, "fence_terrain", "Há posições do cercado bloqueadas ou sem apoio no nível do posto.");
@@ -156,6 +159,48 @@ final class ButcherFence {
             if (travel > 0 && place(level, station, worker, stack, target, r, gate, productKey)) return true;
         }
         IndustrialWork.alert(level, station, "fence_access", "Há posições do cercado sem acesso seguro para construção.");
+        return false;
+    }
+
+    static void forgetPlacement(ServerLevel level, BlockPos position){
+        String key=Long.toString(position.asLong());
+        for(var station:EmploymentData.get(level).stations()){
+            if(!station.at(level,station.pos)||!IndustrialRules.husbandry(station.profession))continue;
+            var owned=station.industry.getCompound("husbandry_fence_placements");
+            if(!owned.contains(key))continue;
+            owned.remove(key);
+            station.setChanged();
+        }
+    }
+
+    private static boolean recoverOldFence(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                           BlockPos center,int radius){
+        var owned=station.industry.getCompound("husbandry_fence_placements");
+        for(String key:List.copyOf(owned.getAllKeys())){
+            var pos=BlockPos.of(Long.parseLong(key));
+            if(pos.getY()==center.getY()&&Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))==radius)continue;
+            if(!level.hasChunkAt(pos))continue;
+            var state=level.getBlockState(pos);
+            if(!owned.getString(key).equals(net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString())){
+                owned.remove(key);
+                station.setChanged();
+                continue;
+            }
+            if(!vacant(level,pos))continue;
+            var item=new ItemStack(state.getBlock());
+            if(!IndustrialWork.insert(station,item,false))return false;
+            var target=Vec3.atCenterOf(pos);
+            if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,pos)){
+                if(FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
+                continue;
+            }
+            if(!IndustrialWork.breakAllowed(level,station,worker,pos)||level.getBlockState(pos)!=state||!vacant(level,pos))continue;
+            if(!level.removeBlock(pos,false))continue;
+            owned.remove(key);
+            if(!IndustrialWork.insert(station,item,true))Block.popResource(level,pos,item);
+            station.setChanged();
+            return true;
+        }
         return false;
     }
 
@@ -297,6 +342,12 @@ final class ButcherFence {
                                    boolean gate, String productKey) {
         // Existing manufactured parts remain usable. Each new log creates a
         // saved ten-piece allowance for a single wood species.
+        int recovered=IndustrialWork.find(station,stack->stack.getItem() instanceof BlockItem part
+            &&(gate?part.getBlock() instanceof FenceGateBlock:part.getBlock().defaultBlockState().is(BlockTags.FENCES)),0,EmploymentData.COMMON);
+        if(recovered>=0){
+            store(station,productKey,station.removeItem(recovered,1));
+            return true;
+        }
         int credit=station.industry.getInt("fence_piece_credit");
         if(credit==0){
             int slot=IndustrialWork.find(station,stack->!usablePlanks(level,stack).isEmpty(),0,EmploymentData.COMMON);
