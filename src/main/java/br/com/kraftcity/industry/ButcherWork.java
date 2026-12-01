@@ -447,6 +447,7 @@ public final class ButcherWork {
             adult.getPersistentData().putUUID(PAIR, cycle.getUUID("pair"));
             adult.setInLove(null);
             cycle.putBoolean(parent + "_fed", true);
+            cycle.putLong("until",level.getGameTime()+600);
             station.setChanged();
             return true;
         }
@@ -479,7 +480,7 @@ public final class ButcherWork {
         var cycles=records(station,CYCLES);
         for(int i=0;i<cycles.size();i++){
             var cycle=cycles.getCompound(i);
-            if(animal.getAge()==0&&data.getUUID(PAIR).equals(cycle.getUUID("pair")))return cycle;
+            if(!cycle.hasUUID("child")&&data.getUUID(PAIR).equals(cycle.getUUID("pair")))return cycle;
         }
         return null;
     }

@@ -456,6 +456,15 @@ final class ButcherFence {
             return false;
         }
         if(!vacant(level,old)||!vacant(level,next))return false;
+        var target=Vec3.atCenterOf(next);
+        if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,next)){
+            for(var stand:workStands(level,next)){
+                int travel=FarmerLogistics.approachWalkableCell(level,worker,stand);
+                if(travel==0)return true;
+                if(travel>0&&FarmerLogistics.visible(level,worker,target,next))break;
+            }
+            if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,next))return false;
+        }
         var rail=level.getBlockState(next);
         var entry=level.getBlockState(old);
         var moved=entry.getBlock().defaultBlockState().setValue(FenceGateBlock.FACING,front.getOpposite());
