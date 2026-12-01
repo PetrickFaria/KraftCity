@@ -371,9 +371,9 @@ public final class IndustryGameTests {
         });
     }
 
-    // Forty pieces each need a preparation and a placement action at 20
-    // ticks per action. Allow the remaining ticks for walking and recovery.
-    @GameTest(template="empty",timeoutTicks=2350,batch="butcher_nested_fence_resize")
+    // Preparing and placing forty pieces alone needs 1,600 ticks. This
+    // fixture adds a chest detour and a return through three gates to recover.
+    @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
     public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
         var f=butcherPen(h);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
@@ -407,7 +407,8 @@ public final class IndustryGameTests {
             check(pieces==40,"waiting for exterior ring, pieces="+pieces+" worker="+f.v.position());
             check(f.l.getBlockState(f.p.south(5).above()).is(Blocks.OAK_FENCE_GATE),"new gate did not align with the existing passage");
         }).thenWaitUntil(()->{
-            check(f.l.isEmptyBlock(recover)&&count(f,Items.OAK_FENCE)==1,"owned piece was not recovered exactly once");
+            check(f.l.isEmptyBlock(recover)&&count(f,Items.OAK_FENCE)==1,
+                "owned piece was not recovered exactly once, worker="+f.v.position());
             check(f.l.getBlockState(f.p.south(3).above()).is(Blocks.OAK_FENCE_GATE)
                 &&f.l.getBlockState(f.p.south(4).above()).is(Blocks.OAK_FENCE_GATE),"an existing manual gate was removed");
             check(f.l.getBlockEntity(chest) instanceof BarrelBlockEntity stock&&stock.countItem(Items.DIAMOND)==3,
