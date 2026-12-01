@@ -76,7 +76,8 @@ public final class FarmerLogistics {
     }
 
     public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
-        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path,true));
+        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path,true)
+            &&(!eveningHusbandry(level,worker)||clearOfNearbyLivestock(level,worker,path)));
     }
 
     private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
@@ -92,6 +93,24 @@ public final class FarmerLogistics {
             var feet=path.getEntityPosAtNode(worker,index);
             var box=worker.getBoundingBox().move(feet.subtract(worker.position())).deflate(.02);
             if(level.getBlockCollisions(worker,box).iterator().hasNext())return false;
+        }
+        return true;
+    }
+
+    private static boolean eveningHusbandry(ServerLevel level,Villager worker){
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        return station!=null&&IndustrialWork.eveningOnly(station.profession)&&ending(worker);
+    }
+
+    private static boolean clearOfNearbyLivestock(ServerLevel level,Villager worker,Path path){
+        int first=path.getNextNodeIndex();
+        int end=Math.min(path.getNodeCount(),first+3);
+        for(int i=first;i<end;i++){
+            var feet=path.getEntityPosAtNode(worker,i);
+            if(worker.position().distanceToSqr(feet)<.36)continue;
+            var box=worker.getBoundingBox().move(feet.subtract(worker.position())).inflate(.08,0,.08);
+            if(!level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,box,animal->animal.isAlive()&&animal.isPushable()).isEmpty())
+                return false;
         }
         return true;
     }
@@ -687,7 +706,8 @@ public final class FarmerLogistics {
         var local=container==null?null:new net.minecraftforge.items.wrapper.InvWrapper(container);
         return approachInventory(level,worker,pos,handler->DiscardChests.accepts(handler,station,offers),
                 side->local!=null?local:DiscardChests.handler(tile,worker,side),
-                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true),true);
+                path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true)
+                    &&(!IndustrialWork.eveningOnly(station.profession)||clearOfNearbyLivestock(level,worker,path)),true);
     }
 
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
