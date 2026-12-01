@@ -53,11 +53,11 @@ public final class WorkNetwork {
         static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readLong()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean());}
         void handle(Supplier<NetworkEvent.Context> ctx){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.get().setPacketHandled(true);}
     }
-    public record Activity(int entity,UUID worker,Profession profession,boolean working,net.minecraft.world.item.ItemStack stowed){
-        void encode(FriendlyByteBuf b){b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);b.writeItem(stowed);}
-        static Activity decode(FriendlyByteBuf b){return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),b.readItem());}
+    public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,net.minecraft.world.item.ItemStack stowed){
+        void encode(FriendlyByteBuf b){b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);b.writeBoolean(producing);b.writeItem(stowed);}
+        static Activity decode(FriendlyByteBuf b){return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),b.readBoolean(),b.readItem());}
         void handle(Supplier<NetworkEvent.Context> c){
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkerPose.receive(entity,worker,profession,working,stowed));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkerPose.receive(entity,worker,profession,working,producing,stowed));
             c.get().setPacketHandled(true);
         }
     }

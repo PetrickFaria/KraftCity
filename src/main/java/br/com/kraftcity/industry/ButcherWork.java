@@ -23,6 +23,10 @@ import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 
 public final class ButcherWork {
+    public static ItemStack remainingFencePieces(ServerLevel level,EmploymentData.Station station){
+        return ButcherFence.remainingPieces(level,station);
+    }
+
     private static final String OWNER = "KCIndustryStation";
     private static final String WORKER = "KCHerdWorker";
     private static final String CANDIDATES = "KCHerdCandidates";

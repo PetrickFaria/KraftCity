@@ -19,6 +19,19 @@ import net.minecraftforge.common.ForgeHooks;
 public final class CommercialWork {
     private record Sample(long at,int workerAge,UUID worker,long epoch,BlockPos pos){}
     private static final Map<UUID,Sample> SAMPLES=new HashMap<>();
+    private record Production(UUID station, long epoch, long at) {}
+    private static final Map<Villager,Production> PRODUCTION=new WeakHashMap<>();
+
+    static void animateProduction(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        PRODUCTION.put(worker,new Production(station.id,station.commerce.getLong("epoch"),level.getGameTime()));
+    }
+
+    public static boolean animatingProduction(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        var animation=PRODUCTION.get(worker);
+        return animation!=null&&animation.station().equals(station.id)
+            &&animation.epoch()==station.commerce.getLong("epoch")
+            &&level.getGameTime()-animation.at()<=10&&ownsNavigation(worker);
+    }
     public static boolean commercial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.COMMERCIAL;}
     public static int level(ServerLevel l,EmploymentData.Station s){return Math.min(5,Math.max(1,WorkforceData.get(l).progress(s.worker,s.profession.id()).level()));}
     public static AABB area(BlockPos post, boolean smoker) {
@@ -87,6 +100,7 @@ public final class CommercialWork {
         if (!input.is(Items.WHEAT) || input.getCount() != BakerWork.WHEAT_PER_LOAF
                 || !station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) return;
         int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + ticks);
+        if(ticks>0)animateProduction(level,station,worker);
         station.commerce.putString("recipe", plan.id().toString());
         station.commerce.remove("baker_completed");
         station.commerce.putInt("elapsed", elapsed);
@@ -126,6 +140,6 @@ public final class CommercialWork {
         for(int i=0;i<27;i++)if(ForgeHooks.getBurnTime(s.getItem(i),RecipeType.SMELTING)>0)return i;return -1;
     }
     public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.remove("baker_completed");s.commerce.putInt("elapsed",0);s.setChanged();}
-    public static void clearSamples(){SAMPLES.clear();}
+    public static void clearSamples(){SAMPLES.clear();PRODUCTION.clear();}
     private CommercialWork(){}
 }

@@ -61,6 +61,17 @@ public final class CommerceGameTests {
         station.setChanged();
     }
     private static EmploymentData.Station source(F f,Profession prof,BlockPos p){f.l.setBlock(p,WorkModule.PROFESSIONAL.get(prof).get().defaultBlockState(),3);return ((WorkBlockEntity)f.l.getBlockEntity(p)).station();}
+    @GameTest(template="empty")
+    public static void professional_supply_stops_at_250_blocks_from_the_requesting_post(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(1,1,1));
+        for(int distance : new int[]{20,80,100,150,200,249,250})
+            check(BakerWork.withinSupplyRange(post,post.east(distance)),"Rejected supplier at "+distance);
+        check(!BakerWork.withinSupplyRange(post,post.east(251)),"Admitted a supplier at 251");
+        check(BakerWork.withinSupplyRange(post,post.offset(150,0,200)),"Rejected a diagonal at 250");
+        check(!BakerWork.withinSupplyRange(post,post.offset(150,1,200)),"Vertical distance ignored");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void approved_commercial_hiring_all_three_cost_ten_and_have_real_blocks(GameTestHelper h){
         check(EmploymentConfig.COMMERCIAL_ENABLED.get()&&EmploymentConfig.cost(Profession.Sector.COMMERCIAL)==10,"approved defaults absent");

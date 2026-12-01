@@ -111,13 +111,19 @@ public final class SpecialtyWork {
             if (!allowed(level, station, worker, station.pos, "commercial_produce")
                     || !BakerWork.atPost(level, station, worker)
                     || !ItemStack.matches(result,result(level,station))) return;
-            int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + delta);
-            if(delta>0&&station.profession==Profession.GRILL_COOK)br.com.kraftcity.employment.GrillWorkBlock.showProduction(level,station.pos);
+            int previousElapsed=station.commerce.getInt("elapsed");
+            int elapsed = Math.min(BakerWork.RECIPE_TICKS,previousElapsed + delta);
+            boolean advancing=elapsed>previousElapsed;
+            if(advancing){
+                CommercialWork.animateProduction(level,station,worker);
+                if(station.profession==Profession.GRILL_COOK)
+                    br.com.kraftcity.employment.GrillWorkBlock.showProduction(level,station.pos);
+            }
             station.commerce.putInt("elapsed", elapsed);
             station.setChanged();
             CommercialWork.state(station, "Produzindo no posto.");
             br.com.kraftcity.industry.IndustrialIdle.interrupt(worker);
-            if (delta > 0 && elapsed % 40 < delta) {
+            if (advancing && elapsed % 40 < delta) {
                 worker.swing(InteractionHand.MAIN_HAND, true);
                 if(station.profession==Profession.GRILL_COOK){
                     var front=station.pos.relative(level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING));
@@ -258,14 +264,14 @@ public final class SpecialtyWork {
 
     private static boolean findSupplies(ServerLevel level,EmploymentData.Station station,Villager worker) {
         var previous=supplyRoute.remove(worker);
-        if(previous!=null&&validSource(level,previous)&&visitSource(level,station,worker,previous))return true;
+        if(previous!=null&&BakerWork.withinSupplyRange(station.pos,previous.pos)&&validSource(level,previous)&&visitSource(level,station,worker,previous))return true;
         if (level.getGameTime()<nextScan.getOrDefault(worker,0L))return false;
         var sources=new ArrayList<Source>();
         for (var post:EmploymentData.get(level).stations()) {
             if (post.profession!=Profession.BUTCHER&&(post.profession!=Profession.FARMER||station.profession!=Profession.CONFECTIONER))continue;
             if(!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
             var pos=DiscardBinding.boundPosition(level,post);
-            if(pos==null||pos.distSqr(station.pos)>BakerWork.SUPPLY_RANGE * BakerWork.SUPPLY_RANGE||!validSource(level,new Source(post,pos)))continue;
+            if(pos==null||!BakerWork.withinSupplyRange(station.pos,pos)||!validSource(level,new Source(post,pos)))continue;
             sources.add(new Source(post,pos));
         }
         sources.sort(Comparator.comparingDouble((Source source)->source.pos.distSqr(station.pos)).thenComparing(Source::pos));
@@ -421,10 +427,9 @@ public final class SpecialtyWork {
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
         var sources = new ArrayList<Source>();
         for (var post : EmploymentData.get(level).stations()) {
-            if (post.profession != supplier || !post.at(level, post.pos) || !level.hasChunkAt(post.pos)
-) continue;
+            if (post.profession != supplier || !post.at(level, post.pos) || !level.hasChunkAt(post.pos)) continue;
             var pos = DiscardBinding.boundPosition(level, post);
-            if (pos != null && pos.distSqr(station.pos) <= BakerWork.SUPPLY_RANGE * BakerWork.SUPPLY_RANGE
+            if (pos != null && BakerWork.withinSupplyRange(station.pos,pos)
                     && !pos.equals(DiscardBinding.boundPosition(level, station))) sources.add(new Source(post, pos));
         }
         sources.sort(Comparator.comparingDouble(source -> source.pos.distSqr(station.pos)));

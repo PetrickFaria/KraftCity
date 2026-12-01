@@ -338,6 +338,16 @@ final class ButcherFence {
         return null;
     }
 
+    static ItemStack remainingPieces(ServerLevel level,EmploymentData.Station station){
+        int credit=station.industry.getInt("fence_piece_credit");
+        if(credit<=0)return ItemStack.EMPTY;
+        var species=stock(station,"fence_credit_species");
+        var pieces=product(level,species,false);
+        if(pieces.isEmpty())return species;
+        pieces.setCount(Math.min(10,credit));
+        return pieces;
+    }
+
     private static boolean prepare(ServerLevel level, EmploymentData.Station station, Villager worker,
                                    boolean gate, String productKey) {
         // Existing manufactured parts remain usable. Each new log creates a

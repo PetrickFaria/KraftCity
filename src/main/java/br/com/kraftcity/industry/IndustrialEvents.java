@@ -47,6 +47,16 @@ public final class IndustrialEvents {
                 ButcherFence.forgetPlacement(level,event.getPos());
             }
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void fenceExplosion(net.minecraftforge.event.level.ExplosionEvent.Detonate event){
+        if(event.getLevel() instanceof ServerLevel level)
+            for(var pos:event.getAffectedBlocks()){
+                var state=level.getBlockState(pos);
+                if(state.is(net.minecraft.tags.BlockTags.FENCES)
+                    ||state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock)
+                    ButcherFence.forgetPlacement(level,pos);
+            }
+    }
     @SubscribeEvent public void trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l){
             var station=EmploymentData.get(l).assigned(v.getUUID());

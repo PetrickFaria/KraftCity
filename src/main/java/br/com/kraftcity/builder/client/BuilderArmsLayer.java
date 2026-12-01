@@ -64,6 +64,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
         right.xRot=building?-.9F+cycle:WorkerPose.rightArmPitch(worker,age,cycle,action);
         left.xRot=building?-.9F-cycle:-cycle;
         right.yRot=left.yRot=0;
+        WorkerPose.produce(worker,right,left,age);
         WorkerPose.aim(worker,right,left);
     }
 

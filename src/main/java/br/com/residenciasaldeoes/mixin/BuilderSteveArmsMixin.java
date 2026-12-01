@@ -28,6 +28,7 @@ public abstract class BuilderSteveArmsMixin {
             model.rightArm.xRot=WorkerPose.rightArmPitch(worker,age,cycle,action);
             model.leftArm.xRot=-cycle;
         }else return;
+        WorkerPose.produce(worker,model.rightArm,model.leftArm,age);
         WorkerPose.aim(worker,model.rightArm,model.leftArm);
         model.rightSleeve.copyFrom(model.rightArm);
         model.leftSleeve.copyFrom(model.leftArm);

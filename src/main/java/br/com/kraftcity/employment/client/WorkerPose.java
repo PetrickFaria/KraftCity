@@ -15,7 +15,7 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.client.model.geom.ModelPart;
 
 public final class WorkerPose {
-    private record Activity(Profession profession,boolean working,ItemStack stowed,long expires) {}
+    private record Activity(Profession profession,boolean working,boolean producing,ItemStack stowed,long expires) {}
     private static final Map<Villager,Activity> ACTIVE=new WeakHashMap<>();
 
     public static void receive(int id,UUID identity,boolean farmer,boolean working,ItemStack stowed){
@@ -23,9 +23,13 @@ public final class WorkerPose {
     }
 
     public static void receive(int id,UUID identity,Profession profession,boolean working,ItemStack stowed){
+        receive(id,identity,profession,working,false,stowed);
+    }
+
+    public static void receive(int id,UUID identity,Profession profession,boolean working,boolean producing,ItemStack stowed){
         var level=Minecraft.getInstance().level;
         if(level!=null&&level.getEntity(id) instanceof Villager worker&&identity.equals(worker.getUUID()))
-            ACTIVE.put(worker,new Activity(profession,working,stowed,level.getGameTime()+18));
+            ACTIVE.put(worker,new Activity(profession,working,producing,stowed,level.getGameTime()+18));
     }
 
     public static boolean active(Entity entity){
@@ -48,6 +52,27 @@ public final class WorkerPose {
         var activity=ACTIVE.get(worker);
         if(activity!=null&&activity.profession==Profession.LUMBERJACK&&!chopping(worker))return 0;
         return activity==null||activity.profession!=Profession.FARMER&&activity.profession!=Profession.SOLDIER&&activity.profession!=Profession.BEEKEEPER&&activity.profession!=Profession.LUMBERJACK?0:Mth.sin(Mth.PI*Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
+    }
+
+    public static void produce(Villager worker,ModelPart right,ModelPart left,float age){
+        var activity=current(worker);
+        if(activity==null||!activity.producing)return;
+        float phase=Mth.sin(age*.32F);
+        switch(activity.profession){
+            case BAKER -> {
+                right.xRot=-1.02F+.24F*phase;
+                left.xRot=-1.02F-.24F*phase;
+            }
+            case CONFECTIONER -> {
+                right.xRot=-1.15F+.32F*phase;
+                right.yRot=.16F*Mth.cos(age*.32F);
+                left.xRot=-.78F-.16F*phase;
+            }
+            case GRILL_COOK -> {
+                right.xRot=-.94F+.32F*phase;
+                left.xRot=0;
+            }
+        }
     }
 
     public static float rightArmPitch(Villager worker,float age,float walking,float action){

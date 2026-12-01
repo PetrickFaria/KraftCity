@@ -39,7 +39,11 @@ public final class BakerWork {
     private static final WeakHashMap<Villager, DetourAttempts> DETOUR_ATTEMPTS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
-    static final int SUPPLY_RANGE = 250;
+    private static final int SUPPLY_RANGE = 250;
+
+    public static boolean withinSupplyRange(BlockPos requester,BlockPos chest) {
+        return requester.distSqr(chest)<=(double)SUPPLY_RANGE*SUPPLY_RANGE;
+    }
     private static final double ROUTE_RANGE = SUPPLY_RANGE + 28;
     private static final WeakHashMap<Villager, Long> NEXT_SCAN = new WeakHashMap<>();
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();
@@ -413,7 +417,7 @@ public final class BakerWork {
     private static boolean validSource(ServerLevel level, EmploymentData.Station baker, Source source) {
         var farmer = source.station;
         return farmer.active && farmer.profession == Profession.FARMER && farmer.dimension.equals(baker.dimension)
-                && source.pos != null && source.pos.distSqr(baker.pos) <= (double)SUPPLY_RANGE * SUPPLY_RANGE
+                && source.pos != null && withinSupplyRange(baker.pos,source.pos)
                 && level.hasChunkAt(source.pos) && level.hasChunkAt(farmer.pos)
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }
