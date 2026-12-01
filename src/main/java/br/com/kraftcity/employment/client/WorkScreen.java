@@ -153,8 +153,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             boolean apiary=menu.profession==Profession.BEEKEEPER;
             for(int i=0;i<5;i++){
                 int size=menu.profession==Profession.COLLECTOR?IndustrialRules.collectorWidth(i):centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
-                String dimensions=size+"×"+size+(centered?"×"+(menu.profession==Profession.COLLECTOR
-                    ?IndustrialRules.COLLECTOR_HEIGHT:IndustrialRules.LUMBERJACK_HEIGHT)
+                String dimensions=size+"×"+size+(menu.profession==Profession.LUMBERJACK?"×"+IndustrialRules.LUMBERJACK_HEIGHT
                     :apiary?"×"+IndustrialRules.APIARY_HEIGHT:IndustrialRules.husbandry(menu.profession)?"×5":"");
                 var button=addRenderableWidget(new Button(leftPos+areaButtonX(i),topPos+FARM_AREA_Y,
                     areaButtonWidth(),17,Component.literal(dimensions),b->option(size,0)));
