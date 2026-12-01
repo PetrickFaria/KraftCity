@@ -496,6 +496,36 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=100,batch="kc153_collector_edges")
+    public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR,32,post->{});
+        int[] widths={25,55,75,100,125};
+        var directions=List.of(Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST);
+        for(int n=1;n<=widths.length;n++){
+            level(f,n,(n-1)*25L);
+            int width=widths[n-1];
+            check(IndustrialRules.selectSize(f.l,f.s,width),"collector width");
+            int min=-width/2,max=width-width/2-1;
+            int[][] corners={{min,min},{max,max},{min,max},{max,min}};
+            for(int i=0;i<corners.length;i++){
+                var cell=f.p.offset(corners[i][0],1,corners[i][1]);
+                var outside=cell.relative(directions.get(i));
+                f.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(outside.below(),Blocks.STONE.defaultBlockState());
+                var permitted=loose(f,cell,Items.COBBLESTONE);
+                var excluded=loose(f,outside,Items.DIRT);
+                f.v.setPos(Vec3.atBottomCenterOf(cell));
+                int before=count(f,Items.COBBLESTONE);
+                check(br.com.kraftcity.industry.FarmerLogistics.collect(f.l,f.s,f.v)
+                    &&!permitted.isAlive()&&count(f,Items.COBBLESTONE)==before+1,
+                    "collector missed corner "+width+" at "+cell);
+                check(excluded.isAlive()&&count(f,Items.DIRT)==0,"collector collected beyond width "+width);
+                excluded.discard();
+            }
+        }
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
     public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
