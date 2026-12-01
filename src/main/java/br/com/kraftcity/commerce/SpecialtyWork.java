@@ -50,6 +50,7 @@ public final class SpecialtyWork {
     private static final Set<Villager> processing=new HashSet<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextScan = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, java.util.EnumMap<Profession,Long>> industrialRetry = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Source> supplyRoute = new WeakHashMap<>();
     private record Source(EmploymentData.Station station, BlockPos pos) {}
 
@@ -432,6 +433,9 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfession(ServerLevel level, EmploymentData.Station station, Villager worker,
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
+        var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.EnumMap<>(Profession.class));
+        long now=level.getGameTime();
+        if(now<retry.getOrDefault(supplier,0L))return false;
         for (var source : sources(level,station,profession->profession==supplier)) {
             if (!validSource(level, source) || !hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
@@ -445,6 +449,7 @@ public final class SpecialtyWork {
             if (!expected.isEmpty() && desired.test(expected)
                     && IndustrialWork.insert(station, expected, false) && acceptExtracted(worker, inv, slot, station, expected)) return true;
         }
+        retry.put(supplier,now+40);
         return false;
     }
 
