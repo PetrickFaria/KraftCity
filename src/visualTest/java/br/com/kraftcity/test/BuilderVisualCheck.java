@@ -26,7 +26,9 @@ public final class BuilderVisualCheck {
     private static final BlockPos SOURCE=new BlockPos(218,-57,120),BASE=new BlockPos(236,-57,108),DEST=new BlockPos(240,-57,120);
     private static volatile UUID resident,schema,job;
     private static volatile boolean reserveStocked;
-    private static volatile boolean captured,partial,setupReady;private static boolean setupStarted;
+    private static volatile boolean captured,partial,setupReady,setupInFlight;
+    private static volatile RuntimeException setupFailure;
+    private static boolean setupStarted;
     private static boolean finished,flightCaptured;private static int flightSeen=-1;private static int phase,age,total;private static int paperSlot, hireScreenWait;
     public static boolean done(){return finished;}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException("Builder visual: "+m);}
@@ -41,12 +43,42 @@ public final class BuilderVisualCheck {
         for(int x=205;x<=320;x++)for(int z=80;z<=145;z++){l.setBlock(new BlockPos(x,-58,z),Blocks.STONE.defaultBlockState(),3);for(int y=-57;y<=-52;y++)l.setBlock(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         for(int i=0;i<6;i++){var post=BASE.east(i*10);var home=post.offset(-2,0,-4);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);l.setBlock(home.south(),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
             var bed=post.offset(-2,0,-2);var bs=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);l.setBlock(bed,bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT),3);l.setBlock(bed.east(),bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD),3);
-            var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);check(Employment.hire(p,s,v.getUUID(),Profession.BUILDER).equals("ok"),"hire "+i);WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
+            var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
         for(var at:BlockPos.betweenClosed(SOURCE,SOURCE.offset(2,0,2)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);l.setBlock(SOURCE.above(),Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST),3);l.setBlock(SOURCE.offset(1,1,0),Blocks.OAK_PLANKS.defaultBlockState(),3);l.setBlock(SOURCE.offset(2,1,0),Blocks.GLASS.defaultBlockState(),3);l.setBlock(SOURCE.offset(1,1,1),Blocks.CHEST.defaultBlockState(),3);((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).setItem(0,new ItemStack(Items.DIAMOND,7));l.setBlock(SOURCE.offset(2,1,2),Blocks.GLASS.defaultBlockState(),3);
 
         var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
     }
-    public static void tick(Minecraft mc,int unused){total++;if(phase==0&&(!setupReady||!(mc.screen instanceof WorkScreen))&&!setupStarted){setupStarted=true;mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);mc.getToasts().clear();server(mc,BuilderVisualCheck::setup);}if(phase==0&&!setupReady){age=0;return;}age++;check(total<2400,"fixture timed out phase "+phase);if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
+    private static void prepare(Minecraft mc){
+        if(!setupStarted){
+            setupStarted=true;
+            mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
+            mc.getToasts().clear();
+            server(mc,p->p.teleportTo(p.getLevel(),BASE.getX()+25.5,BASE.getY(),BASE.getZ()+2.5,180,15));
+            return;
+        }
+        if(setupInFlight)return;
+        setupInFlight=true;
+        server(mc,p->{
+            try{
+                var level=p.getLevel();
+                for(int i=0;i<6;i++)
+                    if(!level.isPositionEntityTicking(BASE.east(i*10).south()))return;
+                setup(p);
+            }catch(RuntimeException error){
+                setupFailure=error;
+            }finally{
+                setupInFlight=false;
+            }
+        });
+    }
+
+    public static void tick(Minecraft mc,int unused){
+        total++;
+        if(setupFailure!=null)throw setupFailure;
+        check(total<2400,"fixture timed out phase "+phase);
+        if(phase==0&&!setupReady){prepare(mc);return;}
+        age++;
+        if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
                 ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
                 ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed")))){age--;return;}switch(phase){
         case 0->{if(age==20)server(mc,p->clearHostiles(p.getLevel()));if(age==30){check(mc.screen instanceof WorkScreen,"hiring screen");String id=resident.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Construtor");}if(age==35)capture(mc,"hiring");if(age==40){server(mc,p->p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10)));click(mc,"Contratar");}if(age==48)PaymentVisualCheck.fund(mc,9);if(age==54)PaymentVisualCheck.confirm(mc,10,1);if(age==65){
