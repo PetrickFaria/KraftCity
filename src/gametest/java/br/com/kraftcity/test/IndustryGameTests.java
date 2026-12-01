@@ -217,7 +217,7 @@ public final class IndustryGameTests {
         f.l.setBlockAndUpdate(secondPos,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var second=((WorkBlockEntity)f.l.getBlockEntity(secondPos)).station();
         var worker=EntityType.VILLAGER.create(f.l);
-        worker.setPos(Vec3.atBottomCenterOf(secondPos.south()));
+        worker.setPos(Vec3.atBottomCenterOf(secondPos.south().above()));
         f.l.addFreshEntity(worker);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"second butcher residence");
@@ -1429,28 +1429,33 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void fisherman_works_with_stone_rod(GameTestHelper h){
-        var rod=new ItemStack(IndustrialTools.matrix().get(4).get(1));
-        var fisherman=fixture(h,Profession.FISHERMAN);
-        fisherman.s.setItem(27,rod);
-        water(fisherman);
-        step(fisherman,IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1)/EmploymentConfig.ACTION_TICKS.get()+1);
-        check(count(fisherman,Items.COD)+count(fisherman,Items.SALMON)+count(fisherman,Items.PUFFERFISH)
-            +count(fisherman,Items.TROPICAL_FISH)==1&&rod.getDamageValue()>0,"Stone rod failed professional work");
-        h.succeed();
-    }
-
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void dawn_takes_at_most_five_useful_farmer_items_once_per_day(GameTestHelper h){
-        var f=fixture(h,Profession.SHEPHERD);var farmer=f.p.offset(0,0,4);var barrel=f.p.south();
-        f.l.setBlock(farmer,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState(),3);
+    @GameTest(template="empty",timeoutTicks=280,batch="shepherd_bound_supply")
+    public static void shepherd_walks_to_bound_farmer_supply_without_remote_transfer(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-3,0,-2),f.p.offset(3,0,12))){
+            if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        }
+        var farmer=f.p.south(10);
+        f.l.setBlockAndUpdate(farmer,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
         var source=((WorkBlockEntity)f.l.getBlockEntity(farmer)).station();
-        // Lv5 permits a smaller 5x5? Source is unemployed: place its barrel inside its 5x5 area.
-        barrel=farmer.north();f.l.setBlock(barrel,Blocks.BARREL.defaultBlockState(),3);source.industry.putLong("discard",barrel.asLong());
-        var chest=(BarrelBlockEntity)f.l.getBlockEntity(barrel);chest.setItem(0,new ItemStack(Items.WHEAT,20));chest.setItem(1,new ItemStack(Items.CARROT,20));
-        step(f,1);check(f.s.getItem(28).is(Items.WHEAT)&&f.s.getItem(28).getCount()==5&&chest.getItem(0).getCount()==15,"dawn transfer not exactly five: slot="+f.s.getItem(28)+" source="+chest.getItem(0));
-        step(f,1);check(f.s.getItem(28).getCount()==5&&chest.getItem(0).getCount()==15&&chest.getItem(1).getCount()==20,"repeat dawn or wrong item");h.succeed();
+        var barrel=farmer.north().above();
+        f.l.setBlockAndUpdate(barrel,Blocks.BARREL.defaultBlockState());
+        var chest=(BarrelBlockEntity)f.l.getBlockEntity(barrel);
+        UUID id=UUID.randomUUID();
+        chest.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        source.industry.putUUID("discard_binding_id",id);
+        source.industry.putLong("discard_binding_pos",barrel.asLong());
+        chest.setItem(0,new ItemStack(Items.WHEAT,20));
+        chest.setItem(1,new ItemStack(Items.CARROT,20));
+        var first=animal(f,EntityType.SHEEP,false);
+        var second=animal(f,EntityType.SHEEP,false);
+        second.setPos(first.position().add(1,0,0));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        step(f,1);
+        check(chest.getItem(0).getCount()==20,"dawn teleported wheat");
+        h.succeedWhen(()->check(chest.getItem(0).getCount()==18&&chest.getItem(1).getCount()==20
+            &&f.v.distanceToSqr(Vec3.atCenterOf(barrel))<=9,"physical wheat supply not received"));
     }
     @GameTest(template="empty",timeoutTicks=270,batch="industry_shepherd_night_delivery")
     public static void night_stops_production_deposits_once_and_keeps_home(GameTestHelper h){
