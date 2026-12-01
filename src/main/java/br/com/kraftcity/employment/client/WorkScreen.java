@@ -304,7 +304,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             font.draw(pose,"Inventário comum (3 × 9)",94,16,0xFFFFFF);
             String[] labels=switch(menu.profession){
                 case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
-                case SHEPHERD->new String[]{"Tes.","Trigo","Ins.2","Equip."};
+                case SHEPHERD->new String[]{"Tes.","Trigo"};
                 case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
                 case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
                 case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};

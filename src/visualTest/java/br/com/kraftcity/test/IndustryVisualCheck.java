@@ -348,7 +348,7 @@ public final class IndustryVisualCheck {
                 return;
             }
             if(phase==0)mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
-            if(phase==45){check(mc.screen instanceof WorkScreen,"Industry menu missing");check(mc.player.containerMenu instanceof WorkMenu m&&m.slots.size()==(i==0||i==5?66:IndustrialRules.husbandry(m.profession)?67:68)&&m.snapshot!=null,"Industry menu not synchronized");}
+            if(phase==45){check(mc.screen instanceof WorkScreen,"Industry menu missing");check(mc.player.containerMenu instanceof WorkMenu m&&m.slots.size()==(i==0||i==5?66:m.profession==Profession.SHEPHERD?65:IndustrialRules.husbandry(m.profession)?67:68)&&m.snapshot!=null,"Industry menu not synchronized");}
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.level()==2&&menu.snapshot.size()==5,"Lv2 changed the active area");
