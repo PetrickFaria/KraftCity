@@ -3290,8 +3290,8 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_upper_corner")
     public static void lumberjack_rejects_tree_with_only_its_root_at_upper_corner(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,12,post->{});
-        var edge=f.p.offset(7,7,7);
-        for(var floor:BlockPos.betweenClosed(f.p.offset(0,6,3),edge.below()))
+        var edge=f.p.offset(7,25,7);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(0,24,3),edge.below()))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var root=lumberTree(f,edge,Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
         f.v.setPos(Vec3.atBottomCenterOf(root.west(5).north(2)));
@@ -3306,7 +3306,7 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_lower_corner")
     public static void lumberjack_cuts_tree_starting_at_lower_corner(GameTestHelper h){
-        assertLumberjackCutsAtCorner(h,-7);
+        assertLumberjackCutsAtCorner(h,-15);
     }
 
     private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height){
