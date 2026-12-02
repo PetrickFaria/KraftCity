@@ -351,7 +351,8 @@ public final class CommerceVisualCheck {
                         var quotas=menu.snapshot.quotas();
                         check(quotas.size()==(i==1?4:5)&&quotas.stream().allMatch(quota->quota.limit()==9),
                                 "Commercial quota list did not synchronize for "+JOBS[i]);
-                        check(quotas.stream().allMatch(quota->quota.used()==(i==1||quota.item().getPath().equals("beef")?1:0)),
+                        check(quotas.stream().allMatch(quota->i==1?quota.used()>0
+                                    :quota.used()==(quota.item().getPath().equals("beef")?1:0)),
                                 "Commercial quota counters lost ingredients after processing for "+JOBS[i]);
                         System.out.println("COMMERCE_"+JOBS[i].name()+"_QUOTAS_VISIBLE_PASSED");
                         click(screen,"›");

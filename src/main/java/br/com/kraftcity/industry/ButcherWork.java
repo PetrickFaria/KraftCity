@@ -224,10 +224,7 @@ public final class ButcherWork {
         }
         for(var animal:eligible)if(survivors.size()<capacity)survivors.add(animal);
         var tool=station.getItem(EmploymentData.TOOL);
-        if(!(tool.getItem() instanceof AxeItem))return;
-        boolean room=false;
-        for(int slot=0;slot<EmploymentData.COMMON;slot++)if(station.getItem(slot).isEmpty()){room=true;break;}
-        if(!room)return;
+        if(!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station))return;
         for(int index=eligible.size()-1;index>=0;index--){
             var animal=eligible.get(index);
             if(survivors.contains(animal))continue;
@@ -399,11 +396,15 @@ public final class ButcherWork {
         if (station.industry.contains("milk") && now - station.industry.getLong("milk") < 1200) return false;
         int bucket = IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, 27);
         var result = List.of(new ItemStack(Items.MILK_BUCKET));
-        if (bucket < 0 || !IndustrialWork.exchange(station, bucket, 1, result, false)) return false;
+        if (bucket < 0) return false;
         for (var animal : adults) {
             if (!(animal instanceof Cow) || animal.isBaby()) continue;
             var data = animal.getPersistentData();
             if (data.contains("KCIndustryMilk") && now - data.getLong("KCIndustryMilk") < 1200) continue;
+            if(!IndustrialWork.exchange(station,bucket,1,result,false)){
+                FarmerLogistics.blockedOutput(station,bucket,1,result);
+                return false;
+            }
             int travel = approach(worker, animal);
             if (travel == 0) return true;
             if (travel < 0 || !IndustrialWork.allowed(level, station, worker, animal.blockPosition(), animal, "milk")) continue;
@@ -608,18 +609,12 @@ public final class ButcherWork {
     private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
                                   List<Animal> adults, Animal child, int capacity) {
         if (capacity < 2) return false;
-        boolean space=false;
-        for(int slot=0;slot<EmploymentData.COMMON;slot++)if(station.getItem(slot).isEmpty()){
-            space=true;
-            break;
-        }
-        if(!space)return false;
         var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
         if (matches.size() < 2) return false;
         var oldest = matches.stream().filter(animal->!protectedAnimal(animal)).findFirst().orElse(null);
         if(oldest==null)return false;
         var tool = station.getItem(27);
-        if (!(tool.getItem() instanceof AxeItem)) return false;
+        if (!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
         int travel = approach(worker, oldest);
         if (travel <= 0) return travel == 0;
         if(!slaughter(level,station,worker,oldest))return false;

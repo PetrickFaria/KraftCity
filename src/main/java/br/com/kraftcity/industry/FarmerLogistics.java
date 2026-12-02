@@ -674,6 +674,12 @@ public final class FarmerLogistics {
             .filter(stack->!stack.isEmpty()).map(ItemStack::copy).toList()));
     }
 
+    static boolean roomForUnpredictableLoot(EmploymentData.Station station){
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)if(station.getItem(slot).isEmpty())return true;
+        BLOCKED_OUTPUT.put(station,new StockRequirement(station.worker,ItemStack.EMPTY,0,List.of()));
+        return false;
+    }
+
     static boolean relieveStockPressure(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(worker.isNoAi()||station.profession==Profession.LUMBERJACK)return false;
         var need=BLOCKED_OUTPUT.get(station);
@@ -686,7 +692,9 @@ public final class FarmerLogistics {
             var ingredient=need.ingredient;
             int input=ingredient.isEmpty()?-1:IndustrialWork.find(station,
                 stack->ItemStack.isSameItemSameTags(ingredient,stack),0,EmploymentData.COMMON);
-            if(IndustrialWork.exchange(station,input,need.amount,need.outputs,false)){
+            boolean fits=need.outputs.isEmpty()?roomForUnpredictableLoot(station):
+                IndustrialWork.exchange(station,input,need.amount,need.outputs,false);
+            if(fits){
                 BLOCKED_OUTPUT.remove(station);
                 stopRoute(worker);
                 rescan(worker);
@@ -711,8 +719,15 @@ public final class FarmerLogistics {
             if(travel==0)return true;
             stopRoute(worker);
             if(travel>0){
+                int offered=Arrays.stream(items).sum();
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
                 rescan(worker);
+                int deposited=offered-Arrays.stream(items).sum();
+                if(deposited>0)com.mojang.logging.LogUtils.getLogger().debug(
+                    "Worker {} deposited {} items under stock pressure at {}",worker.getUUID(),deposited,destination);
+                else IndustrialWork.alert(level,station,"discard_pressure","O baú vinculado não aceitou o descarte.");
+            }else{
+                IndustrialWork.alert(level,station,"discard_pressure","O estoque está cheio. O baú vinculado está inacessível.");
             }
         }else{
             IndustrialWork.alert(level,station,"discard_pressure","O estoque está cheio. Aguarde espaço e acesso ao baú vinculado.");

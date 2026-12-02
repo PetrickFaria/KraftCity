@@ -496,6 +496,9 @@ public final class CommerceGameTests {
         var same=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
         check(same.stream().allMatch(entry->entry.limit()==5)
             &&same.stream().filter(entry->entry.used()==1).count()==2,"day command or level reset actual totals");
+        var restored=EntityType.VILLAGER.create(f.l);
+        restored.load(f.v.saveWithoutId(new CompoundTag()));
+        check(SpecialtyWork.visibleQuotas(f.l,f.s,restored).equals(same),"saved pastry counters changed on load");
         f.l.setDayTime(13000);
         br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
         f.l.setDayTime(1000);
