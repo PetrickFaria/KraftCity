@@ -388,7 +388,8 @@ public final class Military {
         }else if(navigation.isDone()&&v.tickCount%10==0){
             for(int attempt=0;attempt<6;attempt++){
                 var destination=v.blockPosition().offset(v.getRandom().nextInt(25)-12,v.getRandom().nextInt(5)-2,v.getRandom().nextInt(25)-12);
-                if(area.move(v,area.nearest(Vec3.atBottomCenterOf(destination)),MilitaryArea.WALK))break;
+                var point=area.nearest(Vec3.atBottomCenterOf(destination));
+                if(area.patrol(l,v,point))break;
             }
         }
     }

@@ -1,6 +1,8 @@
 package br.com.kraftcity.military;
 
 import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.ResidentialRoutes;
+import net.minecraft.server.level.ServerLevel;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -118,6 +120,17 @@ final class MilitaryArea {
         ensureGroundContact(soldier);
         var path=route(soldier,position);
         return path!=null&&path.canReach()&&permits(path)&&loaded(soldier,path);
+    }
+
+    boolean patrol(ServerLevel level,Villager soldier,Vec3 destination){
+        var pos=new BlockPos(destination);
+        if(!contains(destination)||!level.hasChunkAt(pos)||ResidentialRoutes.inside(level,pos))return false;
+        ensureGroundContact(soldier);
+        var path=route(soldier,pos);
+        return path!=null&&path.canReach()&&permits(path)&&loaded(soldier,path)
+            &&!ResidentialRoutes.inside(level,path.getTarget())
+            &&!ResidentialRoutes.entersResidence(level,soldier.blockPosition(),path)
+            &&soldier.getNavigation().moveTo(path,WALK);
     }
 
     boolean move(Villager soldier,Vec3 destination,double speed){

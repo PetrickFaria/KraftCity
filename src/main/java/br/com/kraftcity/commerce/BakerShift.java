@@ -5,7 +5,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
-/** Tracks the professional day even when the bakery and its worker are unloaded. */
+/** Tracks the professional day even when workplaces and workers are unloaded. */
 public final class BakerShift extends SavedData {
     private boolean observed;
     private boolean daytime;
@@ -19,7 +19,7 @@ public final class BakerShift extends SavedData {
         return clock;
     }
 
-    static long observe(ServerLevel level) {
+    public static long observe(ServerLevel level) {
         var clock = level.getDataStorage().computeIfAbsent(BakerShift::load, BakerShift::new, "kraftcity_baker_shift");
         boolean daytime = IndustrialWork.day(level);
         if (!clock.observed || clock.daytime != daytime) {

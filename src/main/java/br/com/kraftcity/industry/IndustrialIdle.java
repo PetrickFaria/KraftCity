@@ -3,6 +3,7 @@ package br.com.kraftcity.industry;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.ResidentialRoutes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -87,17 +88,21 @@ public final class IndustrialIdle {
         var recent=RECENT.computeIfAbsent(worker,key->new ArrayDeque<>());
         var start=worker.blockPosition();
         var candidates=new ArrayList<BlockPos>(18);
+        boolean preferExterior=ResidentialRoutes.prefersExterior(level,worker);
         for(int i=0;i<18;i++){
             int radius=i<9?5:i<15?9:3;
             var destination=start.offset(worker.getRandom().nextInt(2*radius+1)-radius,
                 worker.getRandom().nextInt(3)-1,worker.getRandom().nextInt(2*radius+1)-radius);
-            if(destination.distSqr(start)>=4&&valid(level,destination,area))candidates.add(destination);
+            if(destination.distSqr(start)>=4&&valid(level,destination,area)
+                    &&(!preferExterior||!ResidentialRoutes.inside(level,destination)))candidates.add(destination);
         }
         candidates.sort(Comparator.comparingDouble(pos->recent.stream()
             .mapToDouble(pos::distSqr).min().orElse(0)*-1));
         for(var destination:candidates){
             var path=navigation.createPath(destination,0);
-            if(path!=null&&path.canReach()&&validPath(level,path,area)&&navigation.moveTo(path,Employment.WALK_SPEED)){
+            if(path!=null&&path.canReach()&&validPath(level,path,area)
+                    &&(!preferExterior||!ResidentialRoutes.entersResidence(level,start,path))
+                    &&navigation.moveTo(path,Employment.WALK_SPEED)){
                 recent.addLast(destination);
                 if(recent.size()>6)recent.removeFirst();
                 WALKS.put(worker,new Walk(path,0,deadline));

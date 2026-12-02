@@ -58,6 +58,77 @@ public final class IndustryGameTests {
     private static BlockPos crop(F f,BlockState state){BlockPos p=f.p.east().above();f.l.setBlock(p.below(),Blocks.FARMLAND.defaultBlockState(),3);f.l.setBlock(p,state,3);f.v.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);return p;}
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
+    @GameTest(template="empty",timeoutTicks=60,batch="residential_route_preference")
+    public static void professional_path_prefers_exterior_and_keeps_required_residential_access(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR);
+        var home=f.p.west();
+        var start=home.west(6).above();
+        var destination=home.east(6).above();
+        for(var floor:BlockPos.betweenClosed(home.offset(-7,0,-4),home.offset(7,0,4)))
+            if(!floor.equals(home)&&!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(start));
+        f.v.setOnGround(true);
+        var navigation=f.v.getNavigation();
+        var vanilla=navigation.createPath(destination,0);
+        check(vanilla!=null&&vanilla.canReach()&&ResidentialRoutes.prefersExterior(f.l,f.v),"Straight route fixture");
+        // Register a residence across the original path, keeping the professional post in place.
+        var homes=ResidenceData.get(f.l);
+        f.l.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        var overlap=homes.home(f.l,home);
+        var detour=navigation.createPath(destination,0);
+        check(detour!=null&&detour.canReach()&&ResidentialRoutes.exposure(f.l,detour)==0
+            &&ResidentialRoutes.exposure(f.l,vanilla)>0,"Worker did not take the nearby exterior route, direct exposure="+ResidentialRoutes.exposure(f.l,vanilla)
+                +", chosen="+(detour==null?"missing":detour.canReach()+" / "+ResidentialRoutes.exposure(f.l,detour)
+                    +" via "+java.util.stream.IntStream.range(0,detour.getNodeCount())
+                        .mapToObj(i->detour.getNode(i).asBlockPos().toShortString()).toList()));
+        check(homes.setSize(overlap,5)&&ResidentialRoutes.inside(f.l,home.offset(2,1,2)),
+            "Residential index did not refresh after resizing");
+        for(var wall:List.of(home.north(),home.south()))
+            for(var floor:BlockPos.betweenClosed(wall.west(7),wall.east(7)))
+                for(int y=1;y<=3;y++)f.l.setBlockAndUpdate(floor.above(y),Blocks.STONE.defaultBlockState());
+        var gatePos=home.east().above();
+        f.l.setBlockAndUpdate(gatePos,Blocks.OAK_FENCE_GATE.defaultBlockState()
+            .setValue(FenceGateBlock.FACING,Direction.EAST));
+        var required=navigation.createPath(destination,0);
+        check(required!=null&&required.canReach()&&ResidentialRoutes.exposure(f.l,required)>0,
+            "The only available route through the residence and its closed gate was blocked");
+        var access=navigation.createPath(home.above(),0);
+        check(access!=null&&access.canReach()&&access.getTarget().equals(home.above()),
+            "A legitimate destination in the residence was blocked");
+        homes.unlinkAll(f.l.dimension(),home);
+        check(!ResidentialRoutes.inside(f.l,home.above()),"Removed residence stayed in the index");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=60,batch="residential_idle_preference")
+    public static void idle_workers_prefer_free_cells_and_keep_work_in_fully_overlapping_areas(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        for(var soil:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
+            if(!soil.equals(f.p))f.l.setBlockAndUpdate(soil,Blocks.STONE.defaultBlockState());
+        var residence=f.p.east(2);
+        f.l.setBlockAndUpdate(residence,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(residence);
+        var start=f.p.above();
+        f.v.setPos(Vec3.atBottomCenterOf(start));
+        f.v.setOnGround(true);
+        f.v.setNoAi(false);
+        f.v.getRandom().setSeed(2L);
+        IndustrialIdle.tick(f.l,f.s,f.v);
+        var path=f.v.getNavigation().getPath();
+        check(path!=null&&path.canReach()&&!ResidentialRoutes.inside(f.l,path.getTarget())
+                &&IndustrialWork.area(f.l,f.s).contains(Vec3.atBottomCenterOf(path.getTarget())),
+            "Idle farmer did not find exterior ground in the overlap");
+        IndustrialIdle.interrupt(f.v);
+        check(anchor.setSize(11),"Whole-area overlap fixture");
+        IndustrialIdle.tick(f.l,f.s,f.v);
+        check(f.v.getNavigation().isDone(),"Idle worker chose residential ground when all destinations overlap");
+        var work=f.p.west().above();
+        var workRoute=f.v.getNavigation().createPath(work,0);
+        check(workRoute!=null&&workRoute.canReach()&&ResidentialRoutes.inside(f.l,work),
+            "Fully overlapping work area became inaccessible");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void farmer_mature_only_replants_same_species_and_progresses_at_25_50_75_100(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.NETHERITE_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,64));
@@ -557,6 +628,13 @@ public final class IndustryGameTests {
                 check(f.l.addFreshEntity(newcomer),"unmanaged cow");
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"committed before reducing the herd");
             }).thenWaitUntil(()->{
+                // A full day's meat may take several rolls to clear. Finish the same reduction after dawn.
+                if(ButcherMeatQuota.today(f.l,f.v.getUUID())==ButcherMeatQuota.LIMIT){
+                    var commands=f.l.getServer().getCommands();
+                    var source=f.l.getServer().createCommandSourceStack().withSuppressedOutput();
+                    commands.performPrefixedCommand(source,"time set night");
+                    commands.performPrefixedCommand(source,"time set day");
+                }
                 check(IndustrialRules.size(f.l,f.s)==7&&managed.stream().filter(Animal::isAlive).count()==2
                     &&first.isAlive()&&second.isAlive()&&calf.isAlive()&&newcomer.isAlive(),
                     "reduction lost the pair or a protected animal, or kept surplus");

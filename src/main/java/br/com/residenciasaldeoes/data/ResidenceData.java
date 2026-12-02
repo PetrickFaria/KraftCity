@@ -7,6 +7,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,11 +29,45 @@ public class ResidenceData extends SavedData {
         public final List<PendingCollection> pendingCollections = new ArrayList<>();
         public long lastCollectionPeriod = Long.MIN_VALUE;
         public long lastQueuedCollectionPeriod = Long.MIN_VALUE;
-        Home(ResourceKey<Level> dim, BlockPos p) { dimension=dim; pos=p; }
+        Home(ResourceKey<Level> dim, BlockPos p) { dimension=dim; pos=p.immutable(); }
+
+        public boolean contains(BlockPos feet) {
+            int radius = size / 2;
+            return Math.abs(feet.getX() - pos.getX()) <= radius
+                && Math.abs(feet.getZ() - pos.getZ()) <= radius
+                && feet.getY() > pos.getY() && feet.getY() <= pos.getY() + size;
+        }
     }
     public record PendingProduction(long dueGameTime, long period) {}
     public record PendingCollection(long dueGameTime, long period) {}
     private final Map<String, Home> homes = new LinkedHashMap<>();
+    private final Map<ResourceKey<Level>, Map<Long, List<Home>>> homesByChunk = new HashMap<>();
+    private boolean homesByChunkReady;
+
+    /** A spatial lookup only. This does not load the anchor or any neighboring chunk. */
+    public boolean residentialAt(ResourceKey<Level> dimension, BlockPos feet) {
+        if (!homesByChunkReady) {
+            homesByChunk.clear();
+            for (Home home : homes.values()) {
+                int radius = home.size / 2;
+                var chunks = homesByChunk.computeIfAbsent(home.dimension, key -> new HashMap<>());
+                for (int x = SectionPos.blockToSectionCoord(home.pos.getX() - radius);
+                        x <= SectionPos.blockToSectionCoord(home.pos.getX() + radius); x++) {
+                    for (int z = SectionPos.blockToSectionCoord(home.pos.getZ() - radius);
+                            z <= SectionPos.blockToSectionCoord(home.pos.getZ() + radius); z++) {
+                        chunks.computeIfAbsent(ChunkPos.asLong(x, z), key -> new ArrayList<>()).add(home);
+                    }
+                }
+            }
+            homesByChunkReady = true;
+        }
+        var chunks = homesByChunk.get(dimension);
+        if (chunks == null) return false;
+        var candidates = chunks.get(ChunkPos.asLong(feet));
+        if (candidates == null) return false;
+        for (Home home : candidates) if (home.contains(feet)) return true;
+        return false;
+    }
     private final Map<UUID, String> owners = new HashMap<>();
     /** Stable identity copied in the villager's persistent NBT by capture/release mods. */
     private final Map<UUID, UUID> residentIdentityOwners = new HashMap<>();
@@ -87,7 +123,7 @@ public class ResidenceData extends SavedData {
     public static ResidenceData get(ServerLevel level) { return level.getServer().overworld().getDataStorage().computeIfAbsent(ResidenceData::load, ResidenceData::new, NAME); }
     public Home home(ResourceKey<Level> dim, BlockPos pos) {
         String k=key(dim,pos); Home h=homes.get(k);
-        if(h==null){h=new Home(dim,pos);homes.put(k,h);setDirty();}
+        if(h==null){h=new Home(dim,pos);homes.put(k,h);homesByChunkReady=false;setDirty();}
         return h;
     }
     public Home home(ServerLevel level, BlockPos pos) { return home(level.dimension(),pos); }
@@ -207,7 +243,13 @@ public class ResidenceData extends SavedData {
     private static String cleanName(String name){String clean=name==null?"":name.trim();if(clean.isEmpty())clean="Aldeão";return clean.length()>64?clean.substring(0,64):clean;}
     public boolean setSize(Home h, int size) {
         int i=index(size); if(i<0 || h.residents.size()>CAPACITIES[i]) return false;
-        if(h.size!=size)for(UUID id:new ArrayList<>(h.residents))releaseBed(id); h.size=size; setDirty(); return true;
+        if(h.size!=size){
+            for(UUID id:new ArrayList<>(h.residents))releaseBed(id);
+            h.size=size;
+            homesByChunkReady=false;
+            setDirty();
+        }
+        return true;
     }
     public int capacity(Home h) { int i=index(h.size); return i<0?1:CAPACITIES[i]; }
     private static int index(int size){for(int i=0;i<DIMENSIONS.length;i++)if(DIMENSIONS[i]==size)return i;return -1;}
@@ -329,7 +371,7 @@ public class ResidenceData extends SavedData {
         // records are changed; the anchor block entity and per-player preview stay intact.
         setDirty();
     }
-    public void unlinkAll(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.remove(key(dim,pos)); if(h!=null){for(UUID id:new ArrayList<>(h.residents)){net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));owners.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);releaseBed(id);residentNames.remove(id);residentNameStates.remove(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);residentLinkedAtGameTime.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;if(hadSkin||hadOpacity||hadModel)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);}setDirty();} }
+    public void unlinkAll(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.remove(key(dim,pos)); if(h!=null){homesByChunkReady=false;for(UUID id:new ArrayList<>(h.residents)){net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));owners.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);releaseBed(id);residentNames.remove(id);residentNameStates.remove(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);residentLinkedAtGameTime.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;if(hadSkin||hadOpacity||hadModel)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);}setDirty();} }
     public int count(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.get(key(dim,pos)); return h==null?0:h.residents.size(); }
     public Set<UUID> residents(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.get(key(dim,pos)); return h==null?Set.of():Collections.unmodifiableSet(h.residents); }
     public Collection<Home> homes(){return homes.values();}

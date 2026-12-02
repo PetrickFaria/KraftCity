@@ -1547,10 +1547,7 @@ public class VillagerResidenceEvents {
     }
 
     private static boolean insideResidence(BlockPos pos,ResidenceData.Home home){
-        int r=home.size/2;
-        return pos.getX()>=home.pos.getX()-r&&pos.getX()<home.pos.getX()+r+1
-                &&pos.getZ()>=home.pos.getZ()-r&&pos.getZ()<home.pos.getZ()+r+1
-                &&pos.getY()>=home.pos.getY()+1&&pos.getY()<home.pos.getY()+home.size+1;
+        return home.contains(pos);
     }
     private static boolean bedInsideHome(ServerLevel level,BlockPos head,ResidenceData.Home home){
         if(!insideResidence(head,home)||!level.hasChunkAt(head))return false;
