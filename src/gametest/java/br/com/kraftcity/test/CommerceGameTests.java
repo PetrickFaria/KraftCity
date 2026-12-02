@@ -453,13 +453,13 @@ public final class CommerceGameTests {
         var f=fixture(h,Profession.CONFECTIONER);
         var first=source(f,Profession.BUTCHER,f.p.east(4));
         var second=source(f,Profession.BUTCHER,f.p.south(4));
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(7,0,6)))
+            if(!cell.equals(f.p)&&!cell.equals(first.pos)&&!cell.equals(second.pos))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         var full=barrel(f,first.pos.east());
         var open=barrel(f,second.pos.south());
         bind(first,full);
         bind(second,open);
         for(int slot=0;slot<full.getContainerSize();slot++)full.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
-        for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(7,0,6)))
-            if(!cell.equals(f.p)&&!cell.equals(first.pos)&&!cell.equals(second.pos))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         var product=barrel(f,f.p.east(2).above());
         bind(f.s,product);
         f.s.setItem(EmploymentData.BAKER_OUTPUT,new ItemStack(Items.CAKE));
