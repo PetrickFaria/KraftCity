@@ -1125,6 +1125,8 @@ public final class MilitaryGameTests {
         var f=fixture(h,20,area.offset);
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
         var spider=mob(f,EntityType.SPIDER,5);
+        // Other batches can leave players far from this fixture, triggering vanilla despawn.
+        spider.setPersistenceRequired();
         spider.setPos(spider.getX(),f.v.getY()-3,spider.getZ());
         // Put the shooter on the edge of the raised platform with an open descending lane.
         for(var pos:BlockPos.betweenClosed(f.p.offset(1,-2,-2),f.p.offset(4,0,2)))
@@ -1144,6 +1146,7 @@ public final class MilitaryGameTests {
             .thenExecute(()->{
                 spider.invulnerableTime=0;
                 var cave=mob(f,EntityType.CAVE_SPIDER,5);
+                cave.setPersistenceRequired();
                 cave.setPos(spider.position().add(0,0,1));
                 spider.discard();
                 f.s.military.putUUID("aimFixture",cave.getUUID());
