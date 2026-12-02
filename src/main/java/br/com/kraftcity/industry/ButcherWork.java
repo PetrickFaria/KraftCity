@@ -97,9 +97,11 @@ public final class ButcherWork {
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
         if (worker.isNoAi()) return false;
         var adults = regularAnimals(level, station);
-        if (FarmerLogistics.collect(level, station, worker) || FarmerLogistics.deliverCollected(level, station, worker)) return true;
-        int capacity = IndustrialRules.husbandryCapacity(level,station);
+        // Milking can replace an empty bucket in a fully occupied inventory.
         if (milk(level, station, worker, adults)) return true;
+        if (FarmerLogistics.relieveStockPressure(level, station, worker)
+                || FarmerLogistics.collect(level, station, worker)) return true;
+        int capacity = IndustrialRules.husbandryCapacity(level,station);
         if (IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, 27) < 0
                 && SpecialtyWork.reclaimButcherBuckets(level, station, worker)) return true;
         if (cycles(level, station, worker, adults, capacity)) return true;

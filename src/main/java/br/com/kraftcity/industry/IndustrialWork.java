@@ -107,7 +107,7 @@ public final class IndustrialWork {
             return;
         }
         boolean busy;
-        if(FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
+        if(s.profession!=Profession.BUTCHER&&FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
         else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&mobGriefing
                 &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)))busy=true;
         else busy=switch(s.profession){
