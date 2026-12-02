@@ -423,19 +423,24 @@ public final class CommerceGameTests {
                     merchant.l.setDayTime(1000);
                     merchant.v.setPos(Vec3.atBottomCenterOf(milkPos.west()));
                 }).thenWaitUntil(()->{
-                    work(merchant,0);
                     check(count(merchant,Items.MILK_BUCKET)==1,"pastry did not withdraw the original milk");
                 }).thenExecute(()->{
                     merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
                     work(merchant,1200);
                     check(count(merchant,Items.CAKE)==1&&stock.countItem(Items.BUCKET)==0,"cake or bucket staged incorrectly");
                     merchant.v.setPos(Vec3.atBottomCenterOf(milkPos.west()));
-                    work(merchant,0);
+                }).thenWaitUntil(()->{
+                    work(merchant,1);
                     check(stock.countItem(Items.BUCKET)==1&&merchant.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.CAKE),
                         "bucket did not return before the cake delivery");
+                }).thenExecute(()->{
                     merchant.v.setPos(Vec3.atBottomCenterOf(cakePos.south()));
-                    work(merchant,0);
+                }).thenWaitUntil(()->{
+                    work(merchant,1);
                     check(cakes.countItem(Items.CAKE)==completed,"cake delivery");
+                }).thenExecute(()->{
+                    merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
+                    work(merchant,1);
                 }).thenWaitUntil(()->{
                     check(stock.countItem(Items.BUCKET)==0&&count(butcher,Items.BUCKET)==1,"butcher did not reuse the same bucket");
                 });
