@@ -437,13 +437,14 @@ public final class FarmerLogistics {
         boolean fromBank=field&&!v.isInWaterOrBubble()&&(item.isInWaterOrBubble()
             ||l.getFluidState(item.blockPosition()).is(net.minecraft.tags.FluidTags.WATER));
         boolean avoidContainers=s.profession==Profession.COLLECTOR;
+        boolean avoidLivestock=s.profession==Profession.BUTCHER&&s.industry.contains("husbandry_pending_width");
         if(!pickupReach(l,v,item,raised,fromBank)||!field&&!area.contains(v.position())){
             var selected=item;
             int travel=avoidContainers
-                ?br.com.kraftcity.commerce.BakerWork.withLongPathSearch(v,()->approachPickup(l,v,selected,area,farms,field,raised,true))
-                :approachPickup(l,v,item,area,farms,field,raised,false);
+                ?br.com.kraftcity.commerce.BakerWork.withLongPathSearch(v,()->approachPickup(l,v,selected,area,farms,field,raised,true,false))
+                :approachPickup(l,v,item,area,farms,field,raised,false,avoidLivestock);
             if(travel==0){
-                if((s.profession!=Profession.LUMBERJACK&&!avoidContainers)||pickupProgress(v,item,now))return true;
+                if((s.profession!=Profession.LUMBERJACK&&!avoidContainers&&!avoidLivestock)||pickupProgress(v,item,now))return true;
                 stopRoute(v);
             }
             if(!pickupReach(l,v,item,raised,fromBank)||!field&&!area.contains(v.position())){
@@ -504,7 +505,7 @@ public final class FarmerLogistics {
     }
 
     private static int approachPickup(ServerLevel level,Villager worker,ItemEntity item,AABB area,List<NeighborFarm> farms,
-                                      boolean field,boolean raised,boolean avoidContainers){
+                                      boolean field,boolean raised,boolean avoidContainers,boolean avoidLivestock){
         var origin=new BlockPos(item.position().add(0,.2,0));
         var current=ROUTES.get(worker);
         var cells=new ArrayList<BlockPos>();
@@ -522,6 +523,7 @@ public final class FarmerLogistics {
         for(var at:cells){
             int travel=approach(level,worker,at,.68,0,path->{
                 if(avoidContainers&&!collisionClear(level,worker,path,true))return false;
+                if(avoidLivestock&&!clearOfNearbyLivestock(level,worker,path))return false;
                 var start=worker.position();
                 boolean startsOutside=!field&&!area.contains(start)||exclusiveNeighbor(area,farms,start);
                 boolean enteredOwnRoute=!startsOutside;
