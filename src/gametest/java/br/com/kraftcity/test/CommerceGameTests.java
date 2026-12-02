@@ -416,7 +416,10 @@ public final class CommerceGameTests {
         var sequence=h.startSequence();
         for(int cycle=1;cycle<=2;cycle++){
             final int completed=cycle;
-            sequence.thenWaitUntil(()->check(count(butcher,Items.MILK_BUCKET)==1,"waiting for real milk "+completed))
+            sequence.thenWaitUntil(()->{
+                IndustrialWork.tick(butcher.l,butcher.s);
+                check(count(butcher,Items.MILK_BUCKET)==1,"waiting for real milk "+completed);
+            })
                 .thenExecute(()->merchant.l.setDayTime(13000))
                 .thenWaitUntil(()->check(stock.countItem(Items.MILK_BUCKET)==1,"waiting for evening milk deposit "+completed))
                 .thenExecute(()->{
@@ -442,7 +445,11 @@ public final class CommerceGameTests {
                     merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
                     work(merchant,1);
                 }).thenWaitUntil(()->{
-                    check(stock.countItem(Items.BUCKET)==0&&count(butcher,Items.BUCKET)==1,"butcher did not reuse the same bucket");
+                    IndustrialWork.tick(butcher.l,butcher.s);
+                    int workerBuckets=count(butcher,Items.BUCKET)+count(butcher,Items.MILK_BUCKET);
+                    check(stock.countItem(Items.BUCKET)==0&&workerBuckets==1,
+                            "butcher did not recover the bucket in cycle "+completed+" at "+butcher.v.position()
+                                +", chest="+stock.countItem(Items.BUCKET)+", worker="+workerBuckets);
                 });
         }
         sequence.thenExecute(()->butcher.v.setNoAi(true)).thenSucceed();

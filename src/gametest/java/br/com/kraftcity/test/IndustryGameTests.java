@@ -292,10 +292,17 @@ public final class IndustryGameTests {
         cow.setNoAi(true);
         var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
         var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        first.setNoAi(true);
+        second.setNoAi(true);
         first.eggTime=160;
         second.eggTime=10000;
         var baby=new Chicken[1];
         h.startSequence().thenWaitUntil(()->{
+            check(first.isInLove()&&second.isInLove(),"worker did not feed both managed chickens");
+        }).thenExecute(()->{
+            first.setNoAi(false);
+            second.setNoAi(false);
+        }).thenWaitUntil(()->{
             baby[0]=f.l.getEntitiesOfClass(Chicken.class,IndustrialWork.area(f.l,f.s),Chicken::isBaby).stream().findFirst().orElse(null);
             check(baby[0]!=null,"vanilla chick not born");
         }).thenIdle(85).thenExecute(()->{
