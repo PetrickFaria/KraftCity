@@ -81,7 +81,18 @@ public final class IndustryVisualCheck {
             }
             case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
             case FISHERMAN->{s.setItem(27,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));var water=pos.offset(0,-2,0);for(BlockPos at:BlockPos.betweenClosed(water.offset(-1,-1,-1),water.offset(1,1,1)))l.setBlock(at,Blocks.WATER.defaultBlockState(),3);s.industry.putLong("water",water.asLong());s.industry.putInt("fish_elapsed",IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1));}
-            case BREEDER->{WorkforceData.get(l).setProgress(v.getUUID(),profession.id(),2,25);s.setItem(28,new ItemStack(Items.BONE,8));s.setItem(29,new ItemStack(Items.BEEF,2));for(var w:List.of(animal(l,s,EntityType.WOLF),animal(l,s,EntityType.WOLF))){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",v.getUUID());}}
+            case BREEDER->{
+                WorkforceData.get(l).setProgress(v.getUUID(),profession.id(),2,25);
+                check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,
+                        "Level-up expanded the selected wolf area");
+                check(IndustrialRules.selectSize(l,s,9),"Nine-block wolf area unavailable");
+                s.setItem(28,new ItemStack(Items.BONE,8));
+                s.setItem(29,new ItemStack(Items.BEEF,2));
+                for(var wolf:List.of(animal(l,s,EntityType.WOLF),animal(l,s,EntityType.WOLF))){
+                    wolf.setTame(true);
+                    wolf.getPersistentData().putUUID("KraftCityCaretaker",v.getUUID());
+                }
+            }
             case BEEKEEPER->{
                 s.setItem(0,new ItemStack(Items.GLASS_BOTTLE,2));
                 s.setItem(1,new ItemStack(IndustrialTools.SHEARS.get(3).get()));
