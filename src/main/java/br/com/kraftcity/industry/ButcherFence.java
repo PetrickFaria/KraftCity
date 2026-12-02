@@ -276,25 +276,40 @@ final class ButcherFence {
             }
             int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+GATE_LANDING_TOLERANCE)));
             var next=start.relative(direction,step);
-            if(level.getBlockState(next).getBlock() instanceof FenceGateBlock
-                    &&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))continue;
-            int travel=gateLanding(level,worker,next);
+            boolean gateCell=level.getBlockState(next).getBlock() instanceof FenceGateBlock;
+            if(gateCell&&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))continue;
+            int travel=gateCell&&workTarget!=null?recoveryGateLanding(level,worker,next):gateLanding(level,worker,next);
             if(travel>=0)return next.equals(finish)?travel:0;
         }
         return -1;
+    }
+
+    private static int recoveryGateLanding(ServerLevel level,Villager worker,BlockPos gate){
+        var start=worker.position();
+        var end=Vec3.atBottomCenterOf(gate);
+        double distance=start.distanceTo(end);
+        if(distance<=4&&Math.abs(start.y-end.y)<.1&&directLanding(level,worker,start,end,distance)){
+            if(distance<=.18)return 1;
+            // A one-node route may finish while the worker's feet are still outside the gate cell.
+            worker.getNavigation().stop();
+            worker.getMoveControl().setWantedPosition(end.x,end.y,end.z,IndustrialWork.professionalSpeed(level,worker));
+            return 0;
+        }
+        return gateLanding(level,worker,gate);
     }
 
     private static int gateLanding(ServerLevel level,Villager worker,BlockPos destination){
         var start=worker.position();
         var end=Vec3.atBottomCenterOf(destination);
         double distance=start.distanceTo(end);
-        if (distance <= 4 && Math.abs(start.y-end.y) < .1
+        if (distance > GATE_LANDING_TOLERANCE && distance <= 4 && Math.abs(start.y-end.y) < .1
                 && directLanding(level,worker,start,end,distance)){
-            if (distance <= .18) return 1;
-            // The navigation waypoint tolerance can finish a one-node path before the worker crosses the gate.
-            worker.getNavigation().stop();
-            worker.getMoveControl().setWantedPosition(end.x,end.y,end.z,IndustrialWork.professionalSpeed(level,worker));
-            return 0;
+            var navigation=worker.getNavigation();
+            var active=navigation.getPath();
+            if (active!=null && !navigation.isDone() && destination.equals(active.getTarget())
+                    && active.getNodeCount()==1) return 0;
+            var node=new Node(destination.getX(),destination.getY(),destination.getZ());
+            if (navigation.moveTo(new Path(List.of(node),destination,true),IndustrialWork.professionalSpeed(level,worker))) return 0;
         }
         return FarmerLogistics.approachWalkableCell(level,worker,destination);
     }

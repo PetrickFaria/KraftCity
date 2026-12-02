@@ -36,19 +36,14 @@ public final class IndustryGameTests {
         return fixture(h,profession,0,beforeHire);
     }
     private static F fixture(GameTestHelper h, Profession profession, int elevation, java.util.function.Consumer<BlockPos> beforeHire){
-        return fixture(h,profession,elevation,beforeHire,BlockPos.ZERO);
-    }
-    private static F fixture(GameTestHelper h, Profession profession, int elevation,
-                             java.util.function.Consumer<BlockPos> beforeHire,BlockPos offset){
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
-        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset),
-            p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
+        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)),p=h.absolutePos(new BlockPos(8,2+elevation,8));
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.generic(profession.sector).defaultBlockState(),3);
         // Register workers where they will be hired. Crossing a chunk immediately
         // after spawning can otherwise leave the entity tracker between chunks.
-        var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,2+elevation,9),offset);v.setNoAi(true);v.setAge(0);
+        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,2+elevation,9));v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(p)).station();s.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(profession.sector)));
@@ -459,12 +454,7 @@ public final class IndustryGameTests {
     // fixture adds a chest detour and a return through three gates to recover.
     @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
     public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
-        var area=new IsolatedGameTestArea(h,new BlockPos(2048,0,2048));
-        area.whenReady(h,()->exerciseNestedGateRecovery(h,area));
-    }
-
-    private static void exerciseNestedGateRecovery(GameTestHelper h,IsolatedGameTestArea area){
-        var f=butcherPen(h,area.offset);
+        var f=butcherPen(h);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
@@ -503,7 +493,7 @@ public final class IndustryGameTests {
                 &&f.l.getBlockState(f.p.south(4).above()).is(Blocks.OAK_FENCE_GATE),"an existing manual gate was removed");
             check(f.l.getBlockEntity(chest) instanceof BarrelBlockEntity stock&&stock.countItem(Items.DIAMOND)==3,
                 "the worker changed the container blocking direct access");
-        }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="butcher_gate_waypoint")
@@ -963,11 +953,7 @@ public final class IndustryGameTests {
     }
 
     private static F butcherPen(GameTestHelper h){
-        return butcherPen(h,BlockPos.ZERO);
-    }
-
-    private static F butcherPen(GameTestHelper h,BlockPos offset){
-        var f=fixture(h,Profession.BUTCHER,0,post->{},offset);
+        var f=fixture(h,Profession.BUTCHER);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
             if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         for(var pos:BlockPos.betweenClosed(f.p.offset(-4,1,-4),f.p.offset(4,1,4)))
