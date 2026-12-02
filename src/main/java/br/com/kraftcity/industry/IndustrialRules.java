@@ -49,13 +49,12 @@ public final class IndustrialRules {
     private static boolean validCollectorWidth(int width,int max){
         return width<=max&&java.util.Arrays.stream(COLLECTOR_WIDTHS).anyMatch(value->value==width);
     }
-    public static int husbandryCapacity(int level,int width){
-        return Math.min(butcherCapacity(level),Math.max(2,(width-3)/2));
+    public static int husbandryCapacity(int width){
+        return Math.max(2,Math.min(6,(width-3)/2));
     }
     public static int husbandryCapacity(ServerLevel level,EmploymentData.Station station){
-        int workerLevel=level(level,station);
-        return station.profession==Profession.BUTCHER
-            ?husbandryCapacity(workerLevel,size(level,station)):butcherCapacity(workerLevel);
+        int pending=station.industry.getInt("husbandry_pending_width");
+        return husbandryCapacity(pending>=7?pending:size(level,station));
     }
     public static int lumberjackWidth(int option){return 15+10*option;}
     public static int lumberjackOption(int width){return (width-15)/10;}

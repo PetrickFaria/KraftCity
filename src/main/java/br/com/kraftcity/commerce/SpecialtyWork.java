@@ -48,6 +48,7 @@ public final class SpecialtyWork {
     private static final String RETURNS = "empty_bucket_returns";
     private static final int MAX_PENDING_RETURNS = 36;
     private static final Set<Villager> processing=new HashSet<>();
+    private static final WeakHashMap<Villager, Long> nextBucketReturn = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextScan = new WeakHashMap<>();
     private static final WeakHashMap<Villager, java.util.EnumMap<Profession,Long>> industrialRetry = new WeakHashMap<>();
@@ -78,6 +79,8 @@ public final class SpecialtyWork {
 
     private static void process(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if (!station.commerce.getBoolean("specialty_slots")) migrate(level,station);
+        boolean pastry=station.profession==Profession.CONFECTIONER;
+        if(pastry&&station.commerce.getInt("elapsed")==0&&returnBuckets(level,station,worker))return;
         if (!station.getItem(OUTPUT).isEmpty()) {
             deliver(level, station, worker);
             return;
@@ -88,18 +91,14 @@ public final class SpecialtyWork {
             station.setChanged();
             return;
         }
-        var pastry = station.profession==Profession.CONFECTIONER;
         if(pastry)stageAvailableCakeInputs(level,station);
         if (pastry && quota(level,worker,station.profession).getInt("cakes")>=dailyLimit(CommercialWork.level(level,station))) {
-            if (!returnBuckets(level,station,worker)) {
-                BakerWork.atPost(level,station,worker);
-                CommercialWork.state(station,"Limite diário de bolos atingido.");
-            }
+            BakerWork.atPost(level,station,worker);
+            CommercialWork.state(station,"Limite diário de bolos atingido.");
             return;
         }
         if (pastry &&station.commerce.getList(RETURNS,Tag.TAG_COMPOUND).size()>=MAX_PENDING_RETURNS) {
-            if (!returnBuckets(level,station,worker))
-                CommercialWork.state(station,"Aguardando espaço para devolver baldes ao fornecedor.");
+            CommercialWork.state(station,"Aguardando espaço para devolver baldes ao fornecedor.");
             return;
         }
         ItemStack result = result(level, station);
@@ -155,7 +154,7 @@ public final class SpecialtyWork {
             station.commerce.putInt("elapsed",0);
             station.setChanged();
         }
-        if (returnBuckets(level, station, worker) || findSupplies(level, station, worker)) return;
+        if (findSupplies(level, station, worker)) return;
         if (!worker.isNoAi() && worker.getPersistentData().contains("KraftCityPickupItems")
                 && net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(level,worker)
                 && FarmerLogistics.collect(level,station,worker)) return;
@@ -249,6 +248,26 @@ public final class SpecialtyWork {
         data.put(profession.path,quota);
         root.put("KraftCityCommercialQuota",data);
         return quota;
+    }
+
+    public record IngredientQuota(net.minecraft.resources.ResourceLocation item,int used,int limit){}
+
+    public static List<IngredientQuota> visibleQuotas(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(!supports(station.profession)||worker==null)return List.of();
+        var totals=quota(level,worker,station.profession);
+        int limit=dailyLimit(CommercialWork.level(level,station));
+        var active=new java.util.LinkedHashSet<net.minecraft.resources.ResourceLocation>();
+        var defaults=station.profession==Profession.CONFECTIONER?CAKE_INPUTS:
+            List.of(Items.BEEF,Items.PORKCHOP,Items.CHICKEN,Items.MUTTON,Items.RABBIT);
+        for(var item:defaults)active.add(ForgeRegistries.ITEMS.getKey(item));
+        if(station.profession==Profession.GRILL_COOK){
+            totals.getAllKeys().stream().sorted().map(net.minecraft.resources.ResourceLocation::tryParse)
+                .filter(java.util.Objects::nonNull).filter(id->{
+                    var item=ForgeRegistries.ITEMS.getValue(id);
+                    return item!=null&&meatPlan(level,new ItemStack(item))!=null;
+                }).forEach(active::add);
+        }
+        return active.stream().limit(256).map(id->new IngredientQuota(id,Math.max(0,totals.getInt(id.toString())),limit)).toList();
     }
 
     private static boolean available(ServerLevel level,EmploymentData.Station station,Villager worker,ItemStack stack,Profession supplier) {
@@ -371,6 +390,7 @@ public final class SpecialtyWork {
 
     private static boolean returnBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
         ListTag pending=station.commerce.getList(RETURNS,Tag.TAG_COMPOUND);
+        if(pending.isEmpty()||level.getGameTime()<nextBucketReturn.getOrDefault(worker,0L))return false;
         for (int i=0;i<pending.size();i++) {
             var item=pending.getCompound(i);
             if (!level.dimension().location().toString().equals(item.getString("dimension"))||!item.hasUUID("station")||!item.hasUUID("container"))continue;
@@ -384,16 +404,29 @@ public final class SpecialtyWork {
                     inv->net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,offers.copy(),true).isEmpty(),
                     side->inventory(level,worker,source,side)));
             if (travel<0)continue;
-            if (travel==0)return true;
+            if(travel==0){
+                CommercialWork.state(station,"Devolvendo baldes ao fornecedor.");
+                return true;
+            }
             if (!mayOpen(level,station,worker,pos,"commercial_bucket_return")||!validSource(level,source)
                     ||!item.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))continue;
             var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
             if(inventory==null||!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offers,true).isEmpty())continue;
-            if(!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offers,false).isEmpty())continue;
-            pending.remove(i);
+            int matching=0;
+            for(var receipt:pending)if(receipt.equals(item))matching++;
+            var group=new ItemStack(Items.BUCKET,Math.min(matching,Items.BUCKET.getMaxStackSize()));
+            int offered=group.getCount();
+            var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,group,false);
+            int deposited=offered-remainder.getCount();
+            if(deposited<=0)continue;
+            for(int index=pending.size()-1;index>=0&&deposited>0;index--){
+                if(pending.get(index).equals(item)){pending.remove(index);deposited--;}
+            }
+            CommercialWork.state(station,"Baldes devolvidos ao fornecedor.");
             station.setChanged();
             return true;
         }
+        nextBucketReturn.put(worker,level.getGameTime()+40);
         return false;
     }
 

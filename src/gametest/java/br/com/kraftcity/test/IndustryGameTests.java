@@ -478,6 +478,68 @@ public final class IndustryGameTests {
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=620,batch="kc155_farmer_pressure")
+    public static void farmer_unloads_blocked_wheat_despite_room_for_unrelated_crop(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER,36,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var harvest=f.p.east().above();
+        f.l.setBlockAndUpdate(harvest.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        var ripe=Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7);
+        f.l.setBlockAndUpdate(harvest,ripe);
+        var target=f.p.east(6).above();
+        f.l.setBlockAndUpdate(target,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(target);
+        var id=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        f.s.industry.putUUID("discard_binding_id",id);
+        f.s.industry.putLong("discard_binding_pos",target.asLong());
+        f.s.setItem(27,new ItemStack(Items.DIAMOND_HOE));
+        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
+        f.s.setItem(0,new ItemStack(Items.PUMPKIN));
+        f.s.setItem(1,new ItemStack(Items.WHEAT_SEEDS,64));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).north().above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(barrel.countItem(Items.WHEAT)==25*64,"wheat did not physically reach the bound barrel: "+f.v.position());
+            check(f.v.distanceToSqr(Vec3.atCenterOf(target))<=2.73,"remote deposit");
+            check(count(f,Items.WHEAT_SEEDS)>=10&&f.s.getItem(27).is(Items.DIAMOND_HOE),"reserve or tool lost");
+        }).thenWaitUntil(()->{
+            check(f.l.getBlockState(harvest).is(Blocks.WHEAT)&&f.l.getBlockState(harvest).getValue(CropBlock.AGE)==0
+                &&count(f,Items.WHEAT)>=1,"farmer did not resume harvesting and replant");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=600,batch="kc155_herd_reduction")
+    public static void butcher_reduces_six_recorded_adults_to_two_without_touching_other_animals(GameTestHelper h){
+        var f=butcherPen(h);
+        level(f,5,100);
+        check(IndustrialRules.selectSize(f.l,f.s,15),"15×15 area");
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+        var first=penAnimal(f,EntityType.COW,f.p.south().west(2));
+        var second=penAnimal(f,EntityType.COW,f.p.south(2).west(2));
+        var managed=List.<Animal>of(first,second,penAnimal(f,EntityType.PIG,f.p.south().east(2)),
+            penAnimal(f,EntityType.SHEEP,f.p.south(2).east(2)),penAnimal(f,EntityType.CHICKEN,f.p.north().west(2)),
+            penAnimal(f,EntityType.PIG,f.p.north().east(2)));
+        managed.forEach(animal->animal.setNoAi(true));
+        first.setCustomName(net.minecraft.network.chat.Component.literal("Protegida"));
+        var calf=penAnimal(f,EntityType.COW,f.p.north(2));
+        calf.setAge(-24000);
+        calf.setNoAi(true);
+        var newcomer=EntityType.COW.create(f.l);
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,"six adult admissions"))
+            .thenExecute(()->{
+                newcomer.setPos(Vec3.atBottomCenterOf(f.p.north(3).above()));
+                newcomer.setNoAi(true);
+                check(f.l.addFreshEntity(newcomer),"unmanaged cow");
+                check(!IndustrialRules.selectSize(f.l,f.s,7),"committed before reducing the herd");
+            }).thenWaitUntil(()->{
+                check(IndustrialRules.size(f.l,f.s)==7&&managed.stream().filter(Animal::isAlive).count()==2
+                    &&first.isAlive()&&second.isAlive()&&calf.isAlive()&&newcomer.isAlive(),
+                    "reduction lost the pair or a protected animal, or kept surplus");
+                check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"stale adult registry");
+            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
     public static void collector_area_choices_are_exact_and_persist(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR);
@@ -784,7 +846,10 @@ public final class IndustryGameTests {
         var a=animal(f,EntityType.SHEEP,false);var b=animal(f,EntityType.SHEEP,false);step(f,2);
         check(a.isSheared()&&b.isSheared()&&a.isAlive()&&b.isAlive(),"shepherd killed or failed to shear");step(f,1);
         check(f.s.getItem(28).getCount()==4,"bred at adult capacity");
-        level(f,2,25);step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
+        level(f,2,25);step(f,1);
+        check(f.s.getItem(28).getCount()==4,"level alone expanded the selected pasture");
+        check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the selected pasture");
+        step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void shepherd_progress_thresholds_and_broken_tool_stop(GameTestHelper h){

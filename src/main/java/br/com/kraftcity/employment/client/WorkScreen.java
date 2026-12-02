@@ -269,9 +269,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                     default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
                 };
                 if(menu.snapshot!=null){
-                    int limit=menu.profession==Profession.BUTCHER
-                        ?IndustrialRules.husbandryCapacity(menu.snapshot.level(),menu.snapshot.size())
-                        :IndustrialRules.butcherCapacity(menu.snapshot.level());
+                    int limit=IndustrialRules.husbandryCapacity(menu.snapshot.size());
                     String capacity="Capacidade: "+limit;
                     font.draw(pose,capacity,imageWidth-10-font.width(capacity),inventoryLabelY,0xFFF6E8CC);
                 }
@@ -321,7 +319,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 String capacity="";
                 if(IndustrialRules.husbandry(menu.profession)){
                     area+="×"+IndustrialRules.BUTCHER_HEIGHT;
-                    capacity="   Capacidade: "+IndustrialRules.butcherCapacity(s.level())+" adultos";
+                    capacity="   Capacidade: "+IndustrialRules.husbandryCapacity(s.size())+" adultos";
                 }
                 font.draw(pose,"Nível: "+s.level()+"   XP: "+s.xp()+"   Área: "+area+capacity,8,155,0xFFFFFF);
             }
@@ -334,6 +332,46 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }
         }
     }
+    private int quotaOffset;
+    private static final int QUOTA_Y=72, VISIBLE_QUOTAS=5;
+    private void drawIngredientQuotas(PoseStack pose,WorkNetwork.Snapshot state){
+        var quotas=state.quotas();
+        quotaOffset=Math.min(quotaOffset,Math.max(0,quotas.size()-VISIBLE_QUOTAS));
+        int visible=Math.min(VISIBLE_QUOTAS,quotas.size());
+        int column=(imageWidth-24)/Math.max(1,visible);
+        for(int i=0;i<visible;i++){
+            var quota=quotas.get(quotaOffset+i);
+            var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(quota.item());
+            var label=switch(quota.item().toString()){
+                case "minecraft:wheat"->"Trigo";
+                case "minecraft:sugar_cane"->"Cana";
+                case "minecraft:milk_bucket"->"Leite";
+                case "minecraft:egg"->"Ovo";
+                case "minecraft:beef"->"Bov.";
+                case "minecraft:porkchop"->"Suín.";
+                case "minecraft:chicken"->"Frango";
+                case "minecraft:mutton"->"Carn.";
+                case "minecraft:rabbit"->"Coelho";
+                default->item==null?quota.item().getPath():item.getDescription().getString();
+            };
+            String value=" "+quota.used()+"/"+quota.limit();
+            label=font.plainSubstrByWidth(label,Math.max(0,column-font.width(value)-4));
+            drawCenteredString(pose,font,label+value,12+i*column+column/2,QUOTA_Y,0xFFF6E8CC);
+        }
+        if(quotaOffset>0)font.draw(pose,"‹",5,QUOTA_Y,0xFFFFCC66);
+        if(quotaOffset+visible<quotas.size())font.draw(pose,"›",imageWidth-10,QUOTA_Y,0xFFFFCC66);
+    }
+
+    @Override public boolean mouseScrolled(double mx,double my,double delta){
+        if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&menu.snapshot!=null
+                &&menu.snapshot.quotas().size()>VISIBLE_QUOTAS&&mx>=leftPos&&mx<leftPos+imageWidth
+                &&my>=topPos+QUOTA_Y&&my<topPos+QUOTA_Y+10&&delta!=0){
+            quotaOffset=Math.max(0,Math.min(menu.snapshot.quotas().size()-VISIBLE_QUOTAS,quotaOffset+(delta>0?-1:1)));
+            return true;
+        }
+        return super.mouseScrolled(mx,my,delta);
+    }
+
     private void drawBakerLabels(PoseStack pose,WorkNetwork.Snapshot state){
         boolean pastry=menu.profession==Profession.CONFECTIONER;
         boolean smoker=menu.profession==Profession.GRILL_COOK;
@@ -352,7 +390,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
         fill(pose,72,61,234,68,0xFF30271F);
         fill(pose,73,62,73+160*percent/100,67,0xFFD6A950);
-        drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);
+        if((pastry||smoker)&&state!=null&&!state.quotas().isEmpty()){
+            font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
+            drawIngredientQuotas(pose,state);
+        }else drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);
         drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
         if(state!=null) font.draw(pose,font.plainSubstrByWidth(state.operationStatus(),290),8,115,0xFFFFCC66);
     }

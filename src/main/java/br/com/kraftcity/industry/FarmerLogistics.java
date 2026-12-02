@@ -405,6 +405,13 @@ public final class FarmerLogistics {
                 if(!closing&&candidates.stream().anyMatch(e->!hasRoom(s,e.getItem())))STOCK_BLOCKED.add(v);
                 else STOCK_BLOCKED.remove(v);
             }
+            if(!closing&&s.profession!=Profession.LUMBERJACK&&!candidates.isEmpty()
+                    &&candidates.stream().noneMatch(e->hasRoom(s,e.getItem())))
+            {
+                var one=candidates.get(0).getItem().copy();
+                one.setCount(1);
+                blockedOutput(s,-1,0,List.of(one));
+            }
             candidates.removeIf(e->!hasRoom(s,e.getItem()));
             var order=Comparator.<ItemEntity>comparingInt(e->area.expandTowards(0,-1,0).contains(e.position())?0:1);
             if(s.profession==Profession.LUMBERJACK){
@@ -657,29 +664,57 @@ public final class FarmerLogistics {
         result.shrink(keep);
         return result;
     }
+    private record StockRequirement(java.util.UUID worker,ItemStack ingredient,int amount,List<ItemStack> outputs){}
+    private static final Map<EmploymentData.Station,StockRequirement> BLOCKED_OUTPUT=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_PRESSURE_DISCARD=new WeakHashMap<>();
 
+    static void blockedOutput(EmploymentData.Station station,int consumed,int amount,List<ItemStack> outputs){
+        var ingredient=consumed>=0&&consumed<EmploymentData.COMMON?station.getItem(consumed).copy():ItemStack.EMPTY;
+        BLOCKED_OUTPUT.put(station,new StockRequirement(station.worker,ingredient,amount,outputs.stream()
+            .filter(stack->!stack.isEmpty()).map(ItemStack::copy).toList()));
+    }
+
     static boolean relieveStockPressure(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(worker.isNoAi()||(!fieldWorker(station)&&!IndustrialWork.eveningOnly(station.profession)))return false;
+        if(worker.isNoAi()||station.profession==Profession.LUMBERJACK)return false;
+        var need=BLOCKED_OUTPUT.get(station);
+        if(need!=null&&!worker.getUUID().equals(need.worker)){
+            BLOCKED_OUTPUT.remove(station);
+            need=null;
+        }
         var items=offers(station);
-        for(int slot=0;slot<EmploymentData.COMMON;slot++){
-            var stack=station.getItem(slot);
-            if(stack.isEmpty())return false;
-            if(items[slot]>0&&ProfessionalLoot.matches(station.profession,stack)
-                    &&stack.getCount()<Math.min(station.getMaxStackSize(),stack.getMaxStackSize()))return false;
+        if(need!=null){
+            var ingredient=need.ingredient;
+            int input=ingredient.isEmpty()?-1:IndustrialWork.find(station,
+                stack->ItemStack.isSameItemSameTags(ingredient,stack),0,EmploymentData.COMMON);
+            if(IndustrialWork.exchange(station,input,need.amount,need.outputs,false)){
+                BLOCKED_OUTPUT.remove(station);
+                stopRoute(worker);
+                rescan(worker);
+                return false;
+            }
+        }else{
+            for(int slot=0;slot<EmploymentData.COMMON;slot++){
+                var stack=station.getItem(slot);
+                if(stack.isEmpty())return false;
+                if(items[slot]>0&&ProfessionalLoot.matches(station.profession,stack)
+                        &&hasRoom(station,stack))return false;
+            }
         }
 
         long now=level.getGameTime();
         if(now<NEXT_PRESSURE_DISCARD.getOrDefault(worker,0L))return true;
         var destination=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
         if(destination!=null&&DiscardChests.accepts(level,station,worker,destination,items)){
-            int travel=approachBakeryDiscard(level,worker,station,destination,items);
+            int travel=br.com.kraftcity.commerce.BakerWork.approachTarget(level,worker,destination,
+                ()->approachBakeryDiscard(level,worker,station,destination,items));
             if(travel==0)return true;
             if(travel>0){
                 stopRoute(worker);
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
                 rescan(worker);
             }
+        }else{
+            IndustrialWork.alert(level,station,"discard_pressure","O estoque está cheio. Aguarde espaço e acesso ao baú vinculado.");
         }
         NEXT_PRESSURE_DISCARD.put(worker,now+40);
         return true;

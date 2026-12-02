@@ -355,7 +355,7 @@ public final class IndustrialWork {
                 if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
                 Item wool=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation(sheep.getColor().getName()+"_wool")).asItem();
                 var result=new ItemStack(wool,1+l.random.nextInt(3));
-                if(!insert(s,result,false)){alert(l,s,"space","Sem espaço para lã.");return false;}
+                if(!insert(s,result,false)){FarmerLogistics.blockedOutput(s,-1,0,List.of(result));alert(l,s,"space","Sem espaço para lã.");return false;}
                 sheep.setSheared(true);insert(s,result,true);IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
             }
         }
@@ -425,7 +425,7 @@ public final class IndustrialWork {
         // Real vanilla fish table, no treasure or pretend bobber/open-water loot.
         var ctx=new LootContext.Builder(l).withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(water)).withParameter(LootContextParams.TOOL,rod).withParameter(LootContextParams.THIS_ENTITY,v);
         var drops=l.getServer().getLootTables().get(new net.minecraft.resources.ResourceLocation("gameplay/fishing/fish")).getRandomItems(ctx.create(LootContextParamSets.FISHING));
-        if(!outputs(s,drops,false)){alert(l,s,"space","Sem espaço para pescado.");return false;}
+        if(!outputs(s,drops,false)){FarmerLogistics.blockedOutput(s,-1,0,drops);alert(l,s,"space","Sem espaço para pescado.");return false;}
         outputs(s,drops,true);IndustrialRules.wear(l,s,rod);IndustrialRules.progress(l,s);s.industry.putInt("fish_elapsed",0);s.setChanged();
         return true;
     }

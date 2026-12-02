@@ -147,6 +147,7 @@ public final class FarmerWork {
         if(produce!=Items.AIR)drops.add(new ItemStack(produce));
         boolean replant=fromDrop||input>=0;
         if(!IndustrialWork.exchange(s,input,1,drops,false)){
+            FarmerLogistics.blockedOutput(s,input,1,drops);
             IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return;
         }
         if(!l.setBlock(pos,replant?replanted:Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return;
@@ -185,6 +186,7 @@ public final class FarmerWork {
             ||!cane&&!stemForFruit(l,s,IndustrialRules.size(l,s),pos,state))return;
         var drops=cane?List.of(new ItemStack(Items.SUGAR_CANE,2)):Block.getDrops(state,l,pos,null,v,tool);
         if(!IndustrialWork.outputs(s,drops,false)){
+            FarmerLogistics.blockedOutput(s,-1,0,drops);
             IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return;
         }
         if(cane&&!l.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return;

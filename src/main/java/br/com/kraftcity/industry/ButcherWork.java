@@ -102,8 +102,7 @@ public final class ButcherWork {
         if (milk(level, station, worker, adults)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         int capacity = IndustrialRules.husbandryCapacity(level,station);
-        if (IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, 27) < 0
-                && SpecialtyWork.reclaimButcherBuckets(level, station, worker)) return true;
+        if(SpecialtyWork.reclaimButcherBuckets(level,station,worker))return true;
         if (cycles(level, station, worker, adults, capacity)) return true;
         for (var first : adults) {
             for (var second : adults) {
@@ -149,6 +148,8 @@ public final class ButcherWork {
     }
 
     static boolean canReduce(ServerLevel level, EmploymentData.Station station, net.minecraft.world.phys.AABB target) {
+        if(station.profession==Profession.BUTCHER
+                &&records(station,HERD).size()>IndustrialRules.husbandryCapacity((int)target.getXsize()))return false;
         for(String key:List.of(HERD,CYCLES)){
             var list=station.industry.getList(key,Tag.TAG_COMPOUND);
             String identity=key.equals(HERD)?"id":"child";
@@ -166,6 +167,13 @@ public final class ButcherWork {
         int pending=station.industry.getInt("husbandry_pending_width");
         if(pending==0||worker.isNoAi())return false;
         var target=IndustrialRules.butcherBounds(station.pos,pending);
+        regularAnimals(level,station);
+        if(station.profession==Profession.BUTCHER
+                &&records(station,HERD).size()>IndustrialRules.husbandryCapacity(pending)){
+            if(FarmerLogistics.collect(level,station,worker)||FarmerLogistics.relieveStockPressure(level,station,worker))return true;
+            cullReductionSurplus(level,station,worker,pending);
+            return true;
+        }
         if(canReduce(level,station,target)){
             IndustrialRules.selectSize(level,station,pending);
             return false;
@@ -184,6 +192,64 @@ public final class ButcherWork {
             }
         }
         return false;
+    }
+
+    private static void cullReductionSurplus(ServerLevel level,EmploymentData.Station station,Villager worker,int width){
+        int capacity=IndustrialRules.husbandryCapacity(width);
+        var range=IndustrialWork.area(level,station);
+        var eligible=new ArrayList<Animal>();
+        var admissions=new java.util.HashMap<java.util.UUID,Long>();
+        for(var entry:records(station,HERD)){
+            var record=(CompoundTag)entry;
+            if(!(level.getEntity(record.getUUID("id")) instanceof Animal animal)
+                    ||!animal.isAlive()||!owns(station,animal)||!range.contains(animal.position()))return;
+            if(animal.isBaby())return;
+            eligible.add(animal);
+            admissions.put(animal.getUUID(),record.contains("admitted")?record.getLong("admitted"):(long)eligible.size());
+        }
+        eligible.sort(Comparator.<Animal>comparingLong(animal->animal.getPersistentData().contains("KCIndustryBorn")
+                ?animal.getPersistentData().getLong("KCIndustryBorn"):admissions.get(animal.getUUID()))
+                .reversed().thenComparingInt(Animal::getId));
+        var survivors=new java.util.HashSet<Animal>();
+        for(var animal:eligible)if(protectedAnimal(animal))survivors.add(animal);
+        if(survivors.size()>capacity)return;
+        for(var first:eligible){
+            var second=eligible.stream().filter(animal->animal!=first&&animal.getType()==first.getType()).findFirst().orElse(null);
+            if(second==null)continue;
+            int extra=(survivors.contains(first)?0:1)+(survivors.contains(second)?0:1);
+            if(survivors.size()+extra>capacity)continue;
+            survivors.add(first);
+            survivors.add(second);
+            break;
+        }
+        for(var animal:eligible)if(survivors.size()<capacity)survivors.add(animal);
+        var tool=station.getItem(EmploymentData.TOOL);
+        if(!(tool.getItem() instanceof AxeItem))return;
+        boolean room=false;
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)if(station.getItem(slot).isEmpty()){room=true;break;}
+        if(!room)return;
+        for(int index=eligible.size()-1;index>=0;index--){
+            var animal=eligible.get(index);
+            if(survivors.contains(animal))continue;
+            int travel=approach(worker,animal);
+            if(travel==0)return;
+            if(travel<0||!slaughter(level,station,worker,animal))continue;
+            records(station,HERD).removeIf(entry->animal.getUUID().equals(((CompoundTag)entry).getUUID("id")));
+            IndustrialRules.wear(level,station,tool);
+            IndustrialRules.progress(level,station);
+            return;
+        }
+    }
+
+    private static boolean protectedAnimal(Animal animal){
+        return animal.hasCustomName()||animal instanceof net.minecraft.world.entity.TamableAnimal pet&&pet.isTame();
+    }
+
+    private static boolean slaughter(ServerLevel level,EmploymentData.Station station,Villager worker,Animal animal){
+        return IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
+                &&!MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal))
+                &&animal.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker),animal.getHealth()+animal.getAbsorptionAmount())
+                &&!animal.isAlive();
     }
 
     private static boolean guideInto(ServerLevel level,Animal animal,
@@ -233,7 +299,7 @@ public final class ButcherWork {
                 record.putLong("seen", now);
                 record.putLong("pos", entity.blockPosition().asLong());
             }
-            if (i >= capacity || entity != null && !entity.isAlive()
+            if (station.profession!=Profession.BUTCHER&&i>=capacity || entity != null && !entity.isAlive()
                     || !shrinking&&(entity != null && !inside && now - record.getLong("seen") >= GRACE
                     || entity == null && record.contains("pos") && level.isPositionEntityTicking(BlockPos.of(record.getLong("pos")))
                         && now - record.getLong("seen") >= 2 * GRACE)) {
@@ -299,6 +365,7 @@ public final class ButcherWork {
         var record = new CompoundTag();
         record.putUUID("id", animal.getUUID());
         record.putLong("seen", now);
+        record.putLong("admitted", now);
         record.putLong("pos", animal.blockPosition().asLong());
         records(station, HERD).add(record);
         station.setChanged();
@@ -549,15 +616,13 @@ public final class ButcherWork {
         if(!space)return false;
         var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
         if (matches.size() < 2) return false;
-        var oldest = matches.get(0);
+        var oldest = matches.stream().filter(animal->!protectedAnimal(animal)).findFirst().orElse(null);
+        if(oldest==null)return false;
         var tool = station.getItem(27);
         if (!(tool.getItem() instanceof AxeItem)) return false;
         int travel = approach(worker, oldest);
         if (travel <= 0) return travel == 0;
-        if (!IndustrialWork.allowed(level, station, worker, oldest.blockPosition(), oldest, "slaughter")
-                || MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level, station, worker), oldest))) return false;
-        if (!oldest.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker), oldest.getHealth() + oldest.getAbsorptionAmount())
-                || oldest.isAlive()) return false;
+        if(!slaughter(level,station,worker,oldest))return false;
         var herd = records(station, HERD);
         for (int i = 0; i < herd.size(); i++) {
             if (oldest.getUUID().equals(herd.getCompound(i).getUUID("id"))) {
