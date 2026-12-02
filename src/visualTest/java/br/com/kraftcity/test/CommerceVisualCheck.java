@@ -348,6 +348,12 @@ public final class CommerceVisualCheck {
                         check(menu.bakerLayout&&menu.snapshot.duration()==1200
                                 &&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==(i==1?50:47),
                                 "Production layout slots or duration for "+JOBS[i]);
+                        var quotas=menu.snapshot.quotas();
+                        check(quotas.size()==(i==1?4:5)&&quotas.stream().allMatch(quota->quota.limit()==9),
+                                "Commercial quota list did not synchronize for "+JOBS[i]);
+                        check(quotas.stream().allMatch(quota->quota.used()==(i==1||quota.item().getPath().equals("beef")?1:0)),
+                                "Commercial quota counters lost ingredients after processing for "+JOBS[i]);
+                        System.out.println("COMMERCE_"+JOBS[i].name()+"_QUOTAS_VISIBLE_PASSED");
                         click(screen,"›");
                         exactButton(screen,"Desvincular Baú");
                         click(screen,"‹");

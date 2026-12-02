@@ -674,10 +674,13 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
     public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
+        check(!IndustrialRules.selectSize(f.l,f.s,9),"level one unlocked nine-block area");
         level(f,5,100);
         check(IndustrialRules.husbandryCapacity(f.l,f.s)==2,"level expanded capacity");
-        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block area unavailable");
-        check(IndustrialRules.husbandryCapacity(f.l,f.s)==3,"capacity for width nine");
+        for(int width:new int[]{7,9,11,13,15}){
+            check(IndustrialRules.selectSize(f.l,f.s,width),"unavailable width "+width);
+            check(IndustrialRules.husbandryCapacity(f.l,f.s)==(width-3)/2,"capacity for width "+width);
+        }
         h.succeed();
     }
 

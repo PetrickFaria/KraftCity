@@ -448,6 +448,41 @@ public final class CommerceGameTests {
         sequence.thenExecute(()->butcher.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=130,batch="kc155_bucket_origins")
+    public static void full_supplier_keeps_its_receipts_until_a_grouped_return(GameTestHelper h){
+        var f=fixture(h,Profession.CONFECTIONER);
+        var first=source(f,Profession.BUTCHER,f.p.east(4));
+        var second=source(f,Profession.BUTCHER,f.p.south(4));
+        var full=barrel(f,first.pos.east());
+        var open=barrel(f,second.pos.south());
+        bind(first,full);
+        bind(second,open);
+        for(int slot=0;slot<full.getContainerSize();slot++)full.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        var pending=new ListTag();
+        for(var supplier:List.of(first,first,second)){
+            var receipt=new CompoundTag();
+            receipt.putUUID("station",supplier.id);
+            receipt.putUUID("container",supplier.industry.getUUID("discard_binding_id"));
+            receipt.putLong("pos",supplier.industry.getLong("discard_binding_pos"));
+            receipt.putString("dimension",f.l.dimension().location().toString());
+            pending.add(receipt);
+        }
+        f.s.commerce.put("empty_bucket_returns",pending);
+        f.v.setPos(Vec3.atBottomCenterOf(open.getBlockPos().west()));
+        h.startSequence().thenWaitUntil(()->{
+            work(f,1);
+            check(open.countItem(Items.BUCKET)==1&&full.countItem(Items.BUCKET)==0&&pending.size()==2,
+                    "blocked supplier's buckets were lost or returned to a different chest");
+        }).thenExecute(()->{
+            full.setItem(0,ItemStack.EMPTY);
+            f.v.setPos(Vec3.atBottomCenterOf(full.getBlockPos().south()));
+        }).thenWaitUntil(()->{
+            work(f,1);
+            check(full.countItem(Items.BUCKET)==2&&open.countItem(Items.BUCKET)==1&&pending.isEmpty(),
+                    "two receipts of the same supplier did not return together");
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=45,batch="kc155_quota_snapshot")
     public static void displayed_pastry_quotas_follow_persisted_counters_and_shift(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
