@@ -288,14 +288,13 @@ final class ButcherFence {
         var start=worker.position();
         var end=Vec3.atBottomCenterOf(destination);
         double distance=start.distanceTo(end);
-        if (distance > GATE_LANDING_TOLERANCE && distance <= 4 && Math.abs(start.y-end.y) < .1
+        if (distance <= 4 && Math.abs(start.y-end.y) < .1
                 && directLanding(level,worker,start,end,distance)){
-            var navigation=worker.getNavigation();
-            var active=navigation.getPath();
-            if (active!=null && !navigation.isDone() && destination.equals(active.getTarget())
-                    && active.getNodeCount()==1) return 0;
-            var node=new Node(destination.getX(),destination.getY(),destination.getZ());
-            if (navigation.moveTo(new Path(List.of(node),destination,true),IndustrialWork.professionalSpeed(level,worker))) return 0;
+            if (distance <= .18) return 1;
+            // The navigation waypoint tolerance can finish a one-node path before the worker crosses the gate.
+            worker.getNavigation().stop();
+            worker.getMoveControl().setWantedPosition(end.x,end.y,end.z,IndustrialWork.professionalSpeed(level,worker));
+            return 0;
         }
         return FarmerLogistics.approachWalkableCell(level,worker,destination);
     }

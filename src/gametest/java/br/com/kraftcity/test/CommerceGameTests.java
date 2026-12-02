@@ -35,10 +35,14 @@ public final class CommerceGameTests {
         return fixture(h,prof,0);
     }
     private static F fixture(GameTestHelper h,Profession prof,int elevation){
+        return fixture(h,prof,elevation,BlockPos.ZERO);
+    }
+    private static F fixture(GameTestHelper h,Profession prof,int elevation,BlockPos offset){
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
-        var home=h.absolutePos(new BlockPos(2,2+elevation,2));var p=h.absolutePos(new BlockPos(8,2+elevation,8));
+        var home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset);
+        var p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
-        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,2+elevation,9));v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home fixture");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
+        var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,2+elevation,9),offset);v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home fixture");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();
         var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"CommerceTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);s.setItem(31,new ItemStack(Items.EMERALD,30));
         String result=Employment.hire(player,s,v.getUUID(),prof);
@@ -1039,7 +1043,12 @@ public final class CommerceGameTests {
 
     @GameTest(template="empty",timeoutTicks=2200,batch="bakery_fenced_stair_roundtrip")
     public static void bakery_walks_fenced_stairs_down_for_wheat_up_to_bake_and_down_with_bread(GameTestHelper h) {
-        var f=fixture(h,Profession.BAKER,55);
+        var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,2048));
+        area.whenReady(h,()->exerciseBakeryStairs(h,area));
+    }
+
+    private static void exerciseBakeryStairs(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.BAKER,55,area.offset);
         // Layout from the world archive: a single oak stair lane, reversed upside-down stairs
         // supporting it, and staggered full-height fence segments on both sides.
         for(var pos:BlockPos.betweenClosed(f.p.offset(-3,-1,0),f.p.offset(10,-1,4)))
@@ -1079,6 +1088,7 @@ public final class CommerceGameTests {
             .thenWaitUntil(()->check(output.countItem(Items.BREAD)==1,"waiting for downstairs delivery at "+f.v.position()+" "+f.s.commerce))
             .thenExecute(()->check(stairs[0]&&stairs[1]&&stairs[2]&&BakerWork.collected(f.l,f.v)==3,
                     "worker bypassed the stairs or lost stock: "+java.util.Arrays.toString(stairs)))
+            .thenExecute(()->{f.v.setNoAi(true);area.release();})
             .thenSucceed();
     }
 

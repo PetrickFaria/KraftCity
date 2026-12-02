@@ -34,11 +34,15 @@ public final class MilitaryGameTests {
         return fixture(h,2);
     }
     private static F fixture(GameTestHelper h,int y){
+        return fixture(h,y,BlockPos.ZERO);
+    }
+    private static F fixture(GameTestHelper h,int y,BlockPos offset){
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);
-        var home=h.absolutePos(new BlockPos(2,y,2));var p=h.absolutePos(new BlockPos(8,y,8));
+        var home=h.absolutePos(new BlockPos(2,y,2)).offset(offset);
+        var p=h.absolutePos(new BlockPos(8,y,8)).offset(offset);
         for(var at:BlockPos.betweenClosed(p.offset(-4,-1,-4),p.offset(4,-1,4)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
-        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,y+1,8));v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
+        var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,y+1,8),offset);v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
         l.setBlock(p,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"MilitaryTest"));player.setPos(v.position());s.setItem(31,new ItemStack(Items.EMERALD,30));
         String result=Employment.hire(player,s,v.getUUID(),Profession.SOLDIER);
         check(result.equals("ok"),"Military hire "+result+" tracked="+(l.getEntity(v.getUUID())==v));
@@ -1113,7 +1117,12 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",timeoutTicks=85,batch="military_vertical_impact")
     public static void bow_and_crossbow_projectiles_hit_low_spiders(GameTestHelper h){
-        var f=fixture(h,20);
+        var area=new IsolatedGameTestArea(h,new BlockPos(6144,0,2048));
+        area.whenReady(h,()->exerciseDownhillProjectiles(h,area));
+    }
+
+    private static void exerciseDownhillProjectiles(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,20,area.offset);
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
         var spider=mob(f,EntityType.SPIDER,5);
         spider.setPos(spider.getX(),f.v.getY()-3,spider.getZ());
@@ -1149,7 +1158,7 @@ public final class MilitaryGameTests {
                 var cave=f.l.getEntity(f.s.military.getUUID("aimFixture"));
                 check(cave==null||cave instanceof LivingEntity living&&living.getHealth()<living.getMaxHealth(),
                     "Crossbow flew past the cave spider");
-            }).thenSucceed();
+            }).thenExecute(area::release).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=170,batch="military_sleep_weather")

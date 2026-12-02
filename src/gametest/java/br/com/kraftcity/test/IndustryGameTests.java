@@ -36,14 +36,19 @@ public final class IndustryGameTests {
         return fixture(h,profession,0,beforeHire);
     }
     private static F fixture(GameTestHelper h, Profession profession, int elevation, java.util.function.Consumer<BlockPos> beforeHire){
+        return fixture(h,profession,elevation,beforeHire,BlockPos.ZERO);
+    }
+    private static F fixture(GameTestHelper h, Profession profession, int elevation,
+                             java.util.function.Consumer<BlockPos> beforeHire,BlockPos offset){
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
-        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)),p=h.absolutePos(new BlockPos(8,2+elevation,8));
+        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset),
+            p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.generic(profession.sector).defaultBlockState(),3);
         // Register workers where they will be hired. Crossing a chunk immediately
         // after spawning can otherwise leave the entity tracker between chunks.
-        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,2+elevation,9));v.setNoAi(true);v.setAge(0);
+        var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,2+elevation,9),offset);v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(p)).station();s.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(profession.sector)));
@@ -454,7 +459,12 @@ public final class IndustryGameTests {
     // fixture adds a chest detour and a return through three gates to recover.
     @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
     public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
-        var f=butcherPen(h);
+        var area=new IsolatedGameTestArea(h,new BlockPos(2048,0,2048));
+        area.whenReady(h,()->exerciseNestedGateRecovery(h,area));
+    }
+
+    private static void exerciseNestedGateRecovery(GameTestHelper h,IsolatedGameTestArea area){
+        var f=butcherPen(h,area.offset);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
@@ -493,6 +503,33 @@ public final class IndustryGameTests {
                 &&f.l.getBlockState(f.p.south(4).above()).is(Blocks.OAK_FENCE_GATE),"an existing manual gate was removed");
             check(f.l.getBlockEntity(chest) instanceof BarrelBlockEntity stock&&stock.countItem(Items.DIAMOND)==3,
                 "the worker changed the container blocking direct access");
+        }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=200,batch="butcher_gate_waypoint")
+    public static void butcher_crosses_opening_from_before_waypoint_to_recover_legacy_piece(GameTestHelper h){
+        var f=butcherPen(h);
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            int radius=Math.max(Math.abs(floor.getX()-f.p.getX()),Math.abs(floor.getZ()-f.p.getZ()));
+            if(radius>=3&&radius<=5)f.l.setBlockAndUpdate(floor.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        for(int radius:new int[]{3,4,5})f.l.setBlockAndUpdate(f.p.south(radius).above(),
+            Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH));
+        var recover=f.p.south(4).east().above();
+        var owned=new CompoundTag();
+        owned.putString(Long.toString(recover.asLong()),"minecraft:oak_fence");
+        f.s.industry.put("husbandry_fence_placements",owned);
+        // Physically outside the gate and already within vanilla's waypoint completion tolerance.
+        f.v.setPos(f.p.getX()+.60,f.p.getY()+1,f.p.getZ()+6.10);
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.isEmptyBlock(recover)&&count(f,Items.OAK_FENCE)==1,"gate approach did not recover the owned piece");
+            for(int radius:new int[]{3,4,5})check(f.l.getBlockState(f.p.south(radius).above())
+                .is(Blocks.OAK_FENCE_GATE),"a gate was lost while recovering a fence");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
@@ -926,7 +963,11 @@ public final class IndustryGameTests {
     }
 
     private static F butcherPen(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);
+        return butcherPen(h,BlockPos.ZERO);
+    }
+
+    private static F butcherPen(GameTestHelper h,BlockPos offset){
+        var f=fixture(h,Profession.BUTCHER,0,post->{},offset);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
             if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         for(var pos:BlockPos.betweenClosed(f.p.offset(-4,1,-4),f.p.offset(4,1,4)))

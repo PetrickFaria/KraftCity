@@ -1,0 +1,54 @@
+package br.com.kraftcity.test;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
+
+/** Keeps fixtures which observe autonomous AI away from the active posts and entities of other batches. */
+final class IsolatedGameTestArea {
+    private final ServerLevel level;
+    private final List<ChunkPos> forced = new ArrayList<>();
+    final BlockPos offset;
+
+    IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
+        this.level = helper.getLevel();
+        this.offset = offset;
+        var center = new ChunkPos(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
+        for (int x = center.x - 1; x <= center.x + 1; x++) {
+            for (int z = center.z - 1; z <= center.z + 1; z++) {
+                if (level.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+            }
+        }
+    }
+
+    void whenReady(GameTestHelper helper, Runnable test) {
+        helper.startSequence().thenWaitUntil(() -> {
+            for (var chunk : forced) {
+                if (!level.isPositionEntityTicking(chunk.getWorldPosition()) || !level.areEntitiesLoaded(chunk.toLong()))
+                    throw new GameTestAssertException("Waiting for isolated chunks to load their entities");
+            }
+        }).thenExecute(test);
+    }
+
+    void release() {
+        for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
+    }
+
+    static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
+        if (offset.equals(BlockPos.ZERO)) return helper.spawn(EntityType.VILLAGER, local);
+        var level = helper.getLevel();
+        var worker = EntityType.VILLAGER.create(level);
+        if (worker == null) throw new GameTestAssertException("Could not create the isolated worker");
+        worker.setPersistenceRequired();
+        worker.setPos(Vec3.atBottomCenterOf(helper.absolutePos(local).offset(offset)));
+        if (!level.addFreshEntity(worker)) throw new GameTestAssertException("Could not register the isolated worker");
+        return worker;
+    }
+}
