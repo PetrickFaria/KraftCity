@@ -390,6 +390,80 @@ public final class CommerceGameTests {
                         "real butcher-grill chain: "+grill.s.commerce);
             }).thenSucceed();
     }
+    @GameTest(template="empty",timeoutTicks=1550,batch="kc155_bucket_cycle")
+    public static void one_bucket_supplies_two_cakes_and_returns_before_output_delivery(GameTestHelper h){
+        var merchant=fixture(h,Profession.CONFECTIONER,34);
+        var butcher=industrialSource(h,merchant,Profession.BUTCHER);
+        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-3),butcher.p.offset(4,0,4))){
+            if(!floor.equals(merchant.p)&&!floor.equals(butcher.p))merchant.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        }
+        var milkPos=butcher.p.south(2).above();
+        var stock=barrel(merchant,milkPos);
+        bind(butcher.s,stock);
+        var cakePos=merchant.p.west(2).above();
+        var cakes=barrel(merchant,cakePos);
+        bind(merchant.s,cakes);
+        for(var item:List.of(Items.WHEAT,Items.SUGAR_CANE,Items.EGG))
+            IndustrialWork.insert(merchant.s,new ItemStack(item,2),true);
+        butcher.s.setItem(0,new ItemStack(Items.BUCKET));
+        var cow=EntityType.COW.create(merchant.l);
+        cow.setPos(Vec3.atBottomCenterOf(butcher.p.east().south().above()));
+        cow.setNoAi(true);
+        cow.getPersistentData().putUUID("KCIndustryStation",butcher.s.id);
+        check(merchant.l.addFreshEntity(cow),"cow missing");
+        butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
+        butcher.v.setNoAi(false);
+        var sequence=h.startSequence();
+        for(int cycle=1;cycle<=2;cycle++){
+            final int completed=cycle;
+            sequence.thenWaitUntil(()->check(count(butcher,Items.MILK_BUCKET)==1,"waiting for real milk "+completed))
+                .thenExecute(()->merchant.l.setDayTime(13000))
+                .thenWaitUntil(()->check(stock.countItem(Items.MILK_BUCKET)==1,"waiting for evening milk deposit "+completed))
+                .thenExecute(()->{
+                    merchant.l.setDayTime(1000);
+                    merchant.v.setPos(Vec3.atBottomCenterOf(milkPos.west()));
+                }).thenWaitUntil(()->{
+                    work(merchant,0);
+                    check(count(merchant,Items.MILK_BUCKET)==1,"pastry did not withdraw the original milk");
+                }).thenExecute(()->{
+                    merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
+                    work(merchant,1200);
+                    check(count(merchant,Items.CAKE)==1&&stock.countItem(Items.BUCKET)==0,"cake or bucket staged incorrectly");
+                    merchant.v.setPos(Vec3.atBottomCenterOf(milkPos.west()));
+                    work(merchant,0);
+                    check(stock.countItem(Items.BUCKET)==1&&merchant.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.CAKE),
+                        "bucket did not return before the cake delivery");
+                    merchant.v.setPos(Vec3.atBottomCenterOf(cakePos.south()));
+                    work(merchant,0);
+                    check(cakes.countItem(Items.CAKE)==completed,"cake delivery");
+                }).thenWaitUntil(()->{
+                    check(stock.countItem(Items.BUCKET)==0&&count(butcher,Items.BUCKET)==1,"butcher did not reuse the same bucket");
+                });
+        }
+        sequence.thenExecute(()->butcher.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=45,batch="kc155_quota_snapshot")
+    public static void displayed_pastry_quotas_follow_persisted_counters_and_shift(GameTestHelper h){
+        var f=fixture(h,Profession.CONFECTIONER);
+        var before=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
+        check(before.size()==4&&before.stream().allMatch(entry->entry.used()==0&&entry.limit()==1),"initial quota");
+        var totals=f.v.getPersistentData().getCompound("KraftCityCommercialQuota").getCompound("confectioner");
+        totals.putInt("minecraft:wheat",1);
+        totals.putInt("minecraft:milk_bucket",1);
+        level(f,3,50);
+        f.l.setDayTime(4000);
+        var same=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
+        check(same.stream().allMatch(entry->entry.limit()==5)
+            &&same.stream().filter(entry->entry.used()==1).count()==2,"day command or level reset actual totals");
+        f.l.setDayTime(13000);
+        br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
+        f.l.setDayTime(1000);
+        check(br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v).stream().allMatch(entry->entry.used()==0),
+            "dawn did not reset the snapshot");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=180,batch="commercial_empty_bucket_reclaim")
     public static void butcher_reclaims_empty_bucket_and_leaves_other_discard_items(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
