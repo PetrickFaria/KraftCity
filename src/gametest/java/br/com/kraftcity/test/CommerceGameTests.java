@@ -458,6 +458,11 @@ public final class CommerceGameTests {
         bind(first,full);
         bind(second,open);
         for(int slot=0;slot<full.getContainerSize();slot++)full.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(7,0,6)))
+            if(!cell.equals(f.p)&&!cell.equals(first.pos)&&!cell.equals(second.pos))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var product=barrel(f,f.p.east(2).above());
+        bind(f.s,product);
+        f.s.setItem(EmploymentData.BAKER_OUTPUT,new ItemStack(Items.CAKE));
         var pending=new ListTag();
         for(var supplier:List.of(first,first,second)){
             var receipt=new CompoundTag();
@@ -467,9 +472,19 @@ public final class CommerceGameTests {
             receipt.putString("dimension",f.l.dimension().location().toString());
             pending.add(receipt);
         }
+        var otherReceipt=pending.remove(2);
         f.s.commerce.put("empty_bucket_returns",pending);
-        f.v.setPos(Vec3.atBottomCenterOf(open.getBlockPos().west()));
+        f.v.setPos(Vec3.atBottomCenterOf(product.getBlockPos().west()));
+        f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
+            check(f.v.isOnGround(),"confectioner not on the test floor");
+            work(f,1);
+            check(product.countItem(Items.CAKE)==1&&pending.size()==2,"full supplier blocked cake delivery");
+        }).thenExecute(()->{
+            f.v.setNoAi(true);
+            pending.add(otherReceipt);
+            f.v.setPos(Vec3.atBottomCenterOf(open.getBlockPos().west()));
+        }).thenWaitUntil(()->{
             work(f,1);
             check(open.countItem(Items.BUCKET)==1&&full.countItem(Items.BUCKET)==0&&pending.size()==2,
                     "blocked supplier's buckets were lost or returned to a different chest");
