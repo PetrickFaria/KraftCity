@@ -400,8 +400,12 @@ public final class SpecialtyWork {
                     ||!item.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))continue;
             var offers=new ItemStack(Items.BUCKET);
             var source=new Source(post,pos);
+            Predicate<IItemHandler> acceptsBucket=inv->inv!=null
+                    &&net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,offers.copy(),true).isEmpty();
+            if(java.util.Arrays.stream(Direction.values())
+                    .noneMatch(side->acceptsBucket.test(inventory(level,worker,source,side))))continue;
             int travel=visit(level,worker,pos,()->FarmerLogistics.approachSupply(level,worker,pos,
-                    inv->net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,offers.copy(),true).isEmpty(),
+                    acceptsBucket,
                     side->inventory(level,worker,source,side)));
             if (travel<0)continue;
             if(travel==0){
@@ -411,7 +415,7 @@ public final class SpecialtyWork {
             if (!mayOpen(level,station,worker,pos,"commercial_bucket_return")||!validSource(level,source)
                     ||!item.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))continue;
             var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
-            if(inventory==null||!net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offers,true).isEmpty())continue;
+            if(!acceptsBucket.test(inventory))continue;
             int matching=0;
             for(var receipt:pending)if(receipt.equals(item))matching++;
             var group=new ItemStack(Items.BUCKET,Math.min(matching,Items.BUCKET.getMaxStackSize()));
