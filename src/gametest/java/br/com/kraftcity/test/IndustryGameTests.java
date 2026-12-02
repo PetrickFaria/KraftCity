@@ -912,6 +912,9 @@ public final class IndustryGameTests {
     public static void breeder_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
         var f=fixture(h,Profession.BREEDER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
         var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
+        step(f,1);
+        check(f.s.getItem(29).getCount()==4,"level alone expanded the selected wolf area");
+        check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the selected wolf area");
         step(f,1);check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).size()==1,"no real wolf child");
         check(f.s.getItem(29).getCount()==2,"wolf food consumed incorrectly");h.succeed();
     }
