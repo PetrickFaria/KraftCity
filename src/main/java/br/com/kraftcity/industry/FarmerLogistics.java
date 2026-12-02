@@ -705,11 +705,12 @@ public final class FarmerLogistics {
         if(now<NEXT_PRESSURE_DISCARD.getOrDefault(worker,0L))return true;
         var destination=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
         if(destination!=null&&DiscardChests.accepts(level,station,worker,destination,items)){
+            br.com.kraftcity.employment.WorkplaceVisits.allowSupplyVisit(worker);
             int travel=br.com.kraftcity.commerce.BakerWork.approachTarget(level,worker,destination,
                 ()->approachBakeryDiscard(level,worker,station,destination,items));
             if(travel==0)return true;
+            stopRoute(worker);
             if(travel>0){
-                stopRoute(worker);
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
                 rescan(worker);
             }

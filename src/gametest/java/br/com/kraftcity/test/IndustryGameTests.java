@@ -481,12 +481,29 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=620,batch="kc155_farmer_pressure")
     public static void farmer_unloads_blocked_wheat_despite_room_for_unrelated_crop(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,36,post->{});
-        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        buildWalkableFloor(f,home);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(7,0,-6),f.p.offset(9,0,6)))
+            f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var collectorPost=f.p.west(6);
+        f.l.setBlockAndUpdate(collectorPost,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var collector=((WorkBlockEntity)f.l.getBlockEntity(collectorPost)).station();
+        var collectorWorker=EntityType.VILLAGER.create(f.l);
+        collectorWorker.setPos(Vec3.atBottomCenterOf(collectorPost.south().above()));
+        collectorWorker.setNoAi(true);
+        check(f.l.addFreshEntity(collectorWorker)&&ResidenceData.get(f.l).link(f.l,home,collectorWorker).equals("ok"),
+                "overlapping collector residency");
+        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OverlapEmployer"));
+        employer.setPos(collectorWorker.position());
+        collector.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
+        check(Employment.hire(employer,collector,collectorWorker.getUUID(),Profession.COLLECTOR).equals("ok"),
+                "overlapping collector employment");
         var harvest=f.p.east().above();
         f.l.setBlockAndUpdate(harvest.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
         var ripe=Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7);
         f.l.setBlockAndUpdate(harvest,ripe);
         var target=f.p.east(6).above();
+        check(IndustrialWork.area(f.l,collector).contains(Vec3.atCenterOf(target)),"discard is outside the overlapping site");
         f.l.setBlockAndUpdate(target,Blocks.BARREL.defaultBlockState());
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(target);
         var id=UUID.randomUUID();
