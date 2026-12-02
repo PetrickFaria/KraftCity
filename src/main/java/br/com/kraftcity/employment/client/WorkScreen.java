@@ -400,8 +400,22 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
 
     @Override public void render(PoseStack pose,int mx,int my,float partial){
         renderBackground(pose);super.render(pose,mx,my,partial);renderTooltip(pose,mx,my);
-        if(!menu.fieldLayout||menu.snapshot==null||!menu.snapshot.employed())return;
+        if(menu.snapshot==null||!menu.snapshot.employed())return;
         int x=mx-leftPos,y=my-topPos;
+        if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&y>=QUOTA_Y&&y<QUOTA_Y+10&&x>=12){
+            var quotas=menu.snapshot.quotas();
+            int visible=Math.min(VISIBLE_QUOTAS,quotas.size());
+            int index=(x-12)/((imageWidth-24)/Math.max(1,visible));
+            if(index<visible){
+                var quota=quotas.get(quotaOffset+index);
+                var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(quota.item());
+                var label=item==null?Component.literal(quota.item().toString()):item.getDescription().copy();
+                if(item!=null&&!quota.item().getNamespace().equals("minecraft"))label.append(" ("+quota.item()+")");
+                renderTooltip(pose,label.append(" "+quota.used()+"/"+quota.limit()),mx,my);
+                return;
+            }
+        }
+        if(!menu.fieldLayout)return;
         if(x>=66&&x<240&&y>=6&&y<19){
             renderTooltip(pose,Component.literal(farmerTitle(Integer.MAX_VALUE)),mx,my);
         }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=XP_Y&&y<XP_Y+5){
