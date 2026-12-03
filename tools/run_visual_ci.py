@@ -96,6 +96,10 @@ for job in ('BUTCHER','SHEPHERD','FISHERMAN','BREEDER','BEEKEEPER','LUMBERJACK',
     if f'DISCARD_BUTTON_GUI_PASSED {job}' not in text:fail('Discard button did not pass for '+job)
 if "BAKER_VISUAL_COMMAND_TRANSITION_PASSED" not in text:fail("Bakery quota did not follow the real day/night commands.")
 if "BAKER_VISUAL_NINE_PLUS_SIX_PASSED" not in text:fail("Bakery did not finish the two-wave scenario.")
+for job in ('LUMBERJACK','WOLF_TRAINER'):
+    path=Path('build/screenshots')/f'visual-area-{job.lower()}.png'
+    if not path.is_file() or path.stat().st_mtime<started or f'PROFESSIONAL_AREA_CLIENT_PASSED {job}' not in text:
+        fail('Professional area selection and preview missing for '+job)
 print('Real Minecraft client captured all required scenes; image inspection is still required.')
 if 'KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED' not in text:
     fail('Residence limit toggle/removal check did not complete.')
@@ -118,6 +122,9 @@ print('\n'.join(restored_text.splitlines()[-25:]))
 if 'PROFESSIONAL_DISCARD_RESTART_PASSED' not in restored_text or 'BAKER_DISCARD_UNLINK_RESTART_PASSED' not in restored_text:
     fail('Professional discard links or inventories did not survive restart.')
 if 'COLLECTOR_WORLD_RESTART_PASSED' not in restored_text:fail('Collector did not survive restart.')
+for job in ('LUMBERJACK','WOLF_TRAINER'):
+    if f'PROFESSIONAL_AREA_WORLD_RESTART_PASSED {job}' not in restored_text:
+        fail('Professional area selection did not survive restart for '+job)
 if 'TEN_SLOTS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Ten stored output stacks did not survive a complete Minecraft process restart.')
 if 'EMPLOYMENT_DISMISS_WORLD_RESTART_PASSED' not in restored_text:fail('Dismissed resident history or fee did not survive process restart.')

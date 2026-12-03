@@ -146,7 +146,7 @@ public final class IndustryVisualCheck {
         s.industry.putBoolean("preview",true);s.setChanged();IndustryNetwork.sendBounds(p);WorkBlock.open(p,s);
         System.out.println("INDUSTRY_"+profession.name()+"_FUNCTIONAL_PASSED");
     }
-    private static java.util.List<IndustryNetwork.Bound> bounds(){
+    static java.util.List<IndustryNetwork.Bound> bounds(){
         try{var f=br.com.kraftcity.industry.client.WorkPreview.class.getDeclaredField("entries");f.setAccessible(true);
             @SuppressWarnings("unchecked") var result=(java.util.List<IndustryNetwork.Bound>)f.get(null);return result;
         }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}

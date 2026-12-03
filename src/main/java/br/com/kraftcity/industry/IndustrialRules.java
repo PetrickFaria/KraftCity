@@ -31,7 +31,7 @@ public final class IndustrialRules {
     public static final int BUTCHER_HEIGHT=5;
     public static net.minecraft.world.phys.AABB butcherBounds(net.minecraft.core.BlockPos post,int width){
         int r=width/2;
-        return new net.minecraft.world.phys.AABB(post.offset(-r,1,-r),post.offset(r+1,6,r+1));
+        return new net.minecraft.world.phys.AABB(post.offset(-r,1,-r),post.offset(r+1,1+BUTCHER_HEIGHT,r+1));
     }
     public static int butcherCapacity(int level){return 1+Math.max(1,Math.min(5,level));}
     public static final int APIARY_HEIGHT=7;
@@ -40,7 +40,7 @@ public final class IndustrialRules {
         return new net.minecraft.world.phys.AABB(post.offset(-radius,1,-radius),
             post.offset(radius+1,APIARY_HEIGHT+1,radius+1));
     }
-    public static final int LUMBERJACK_BELOW=10;
+    public static final int LUMBERJACK_BELOW=5;
     public static final int LUMBERJACK_ABOVE=15;
     public static final int LUMBERJACK_HEIGHT=LUMBERJACK_BELOW+LUMBERJACK_ABOVE+1;
     public static final int COLLECTOR_HEIGHT=15;
@@ -91,7 +91,8 @@ public final class IndustrialRules {
         }
         if(husbandry(s.profession)){
             if(!s.industry.contains("butcher_width")){
-                s.industry.putInt("butcher_width",validSize(selected,13)?Math.max(7,selected):7);
+                int legacyMax=s.profession==Profession.WOLF_TRAINER?15:13;
+                s.industry.putInt("butcher_width",validSize(selected,legacyMax)?Math.max(7,selected):7);
                 s.setChanged();
             }
             int saved=s.industry.getInt("butcher_width");

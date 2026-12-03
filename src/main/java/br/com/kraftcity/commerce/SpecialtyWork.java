@@ -10,6 +10,7 @@ import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.employment.WorkplaceVisits;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
+import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -48,6 +49,7 @@ public final class SpecialtyWork {
     private static final String RETURNS = "empty_bucket_returns";
     private static final String LAST_MILK_SOURCE = "last_milk_source";
     private static final int MAX_PENDING_RETURNS = 36;
+    private static final int LEGACY_BUCKET_RETURN_DISTANCE = 250;
     private static final Set<Villager> processing=new HashSet<>();
     private static final WeakHashMap<Villager, Long> nextBucketReturn = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
@@ -286,8 +288,9 @@ public final class SpecialtyWork {
         if (stack.isEmpty()) return false;
         var item=stack.getItem();
         if (station.profession==Profession.CONFECTIONER) {
-            if (!CAKE_INPUTS.contains(item)||supplier!=(stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE)
-                    ?Profession.FARMER:Profession.BREEDER)) return false;
+            if (!CAKE_INPUTS.contains(item)) return false;
+            boolean crop=stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE);
+            if(crop?supplier!=Profession.FARMER:!dairyAndEggSupplier(supplier))return false;
         } else {
             return supplier==Profession.BUTCHER&&meatPlan(level,stack)!=null
                 &&grillMeatToday(level,worker)<grillMeatLimit(CommercialWork.level(level,station))
@@ -299,12 +302,20 @@ public final class SpecialtyWork {
                 &&CommercialWork.count(station,item)<limit&&IndustrialWork.insert(station,new ItemStack(item),false);
     }
 
+    private static boolean dairyAndEggSupplier(Profession profession) {
+        return profession==Profession.BREEDER||profession==Profession.BUTCHER;
+    }
+
     private static boolean findSupplies(ServerLevel level,EmploymentData.Station station,Villager worker) {
         var previous=supplyRoute.remove(worker);
-        if(previous!=null&&BakerWork.withinSupplyRange(station.pos,previous.pos)&&validSource(level,previous)&&visitSource(level,station,worker,previous))return true;
+        if(previous!=null){
+            if(ProfessionalSupply.withinRange(station.pos,previous.pos)&&validSource(level,previous)
+                    &&visitSource(level,station,worker,previous))return true;
+            worker.getNavigation().stop();
+        }
         if (level.getGameTime()<nextScan.getOrDefault(worker,0L))return false;
         var sources=sources(level,station,profession->station.profession==Profession.CONFECTIONER
-            ?profession==Profession.FARMER||profession==Profession.BREEDER:profession==Profession.BUTCHER);
+            ?profession==Profession.FARMER||dairyAndEggSupplier(profession):profession==Profession.BUTCHER);
         for (var source:sources)
             if (!source.equals(previous)&&visitSource(level,station,worker,source)) return true;
         nextScan.put(worker,level.getGameTime()+40);
@@ -329,7 +340,7 @@ public final class SpecialtyWork {
         for(var post:EmploymentData.get(level).stations()){
             if(post==station||!eligible.test(post.profession)||!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
             var pos=DiscardBinding.boundPosition(level,post);
-            if(pos==null||pos.equals(own)||!BakerWork.withinSupplyRange(station.pos,pos))continue;
+            if(pos==null||pos.equals(own)||!ProfessionalSupply.withinRange(station.pos,pos))continue;
             var source=new Source(post,pos);
             if(validSource(level,source))results.add(source);
         }
@@ -364,7 +375,8 @@ public final class SpecialtyWork {
     }
 
     private static boolean take(ServerLevel level,EmploymentData.Station station,Villager worker,Source source,Predicate<ItemStack> desired) {
-        if(!mayOpen(level,station,worker,source.pos,"commercial_supply")||!validSource(level,source))return false;
+        if(!mayOpen(level,station,worker,source.pos,"commercial_supply")||!validSource(level,source)
+                ||!ProfessionalSupply.withinRange(station.pos,source.pos))return false;
         var inventory=inventory(level,worker,source,DiscardChests.interactionSide(source.pos,worker));
         if(station.profession==Profession.GRILL_COOK)return takeGrillMeat(level,station,worker,source,inventory);
         int slot=first(inventory,desired);
@@ -382,7 +394,7 @@ public final class SpecialtyWork {
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getInt(key)+1);
-        if(actual.is(Items.MILK_BUCKET)&&source.station.profession==Profession.BREEDER){
+        if(actual.is(Items.MILK_BUCKET)){
             station.commerce.put(LAST_MILK_SOURCE,tagged.getTag().getCompound(RECEIPT).copy());
             station.setChanged();
         }
@@ -468,10 +480,10 @@ public final class SpecialtyWork {
                 ||!receipt.hasUUID("station")||!receipt.hasUUID("container"))return null;
         var post=EmploymentData.get(level).station(receipt.getUUID("station"));
         var pos=BlockPos.of(receipt.getLong("pos"));
-        if(post==null||!BakerWork.withinSupplyRange(station.pos,pos)
+        // A recorded return can still reach its original container from before the supply cap changed.
+        if(post==null||!dairyAndEggSupplier(post.profession)
+                ||station.pos.distSqr(pos)>(double)LEGACY_BUCKET_RETURN_DISTANCE*LEGACY_BUCKET_RETURN_DISTANCE
                 ||!receipt.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))return null;
-        // Old receipts can return once to the original bound container.
-        if(post.profession!=Profession.BREEDER&&(post.profession!=Profession.BUTCHER||receipt.contains("supplier")))return null;
         if(receipt.contains("supplier")&&!receipt.getString("supplier").equals(post.profession.id().toString()))return null;
         var source=new Source(post,pos);
         return validSource(level,source)?source:null;
@@ -571,22 +583,22 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfession(ServerLevel level, EmploymentData.Station station, Villager worker,
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
-        return supplyFromProfessions(level,station,worker,Set.of(supplier),desired,requested,250,"butcher_supply");
+        return supplyFromProfessions(level,station,worker,Set.of(supplier),desired,requested,"butcher_supply");
     }
 
     public static boolean supplyFromProfessions(ServerLevel level, EmploymentData.Station station, Villager worker,
-            Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, int range, String action) {
+            Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, String action) {
         var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.EnumMap<>(Profession.class));
         long now=level.getGameTime();
         var ready=suppliers.stream().filter(supplier->now>=retry.getOrDefault(supplier,0L)).toList();
         if(ready.isEmpty())return false;
         for (var source : sources(level,station,ready::contains)) {
-            if(source.pos.distSqr(station.pos)>(double)range*range)continue;
-            if (!validSource(level, source) || !hasContents(level, worker, source, desired)) continue;
+            if (!hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
                     handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));
             if (travel == 0) return true;
-            if (travel < 0 || !mayOpen(level, station, worker, source.pos, action) || !validSource(level, source)) continue;
+            if (travel < 0 || !mayOpen(level, station, worker, source.pos, action) || !validSource(level, source)
+                    || !ProfessionalSupply.withinRange(station.pos,source.pos)) continue;
             var inv = inventory(level, worker, source, DiscardChests.interactionSide(source.pos, worker));
             int slot = first(inv, desired);
             if (slot < 0) continue;

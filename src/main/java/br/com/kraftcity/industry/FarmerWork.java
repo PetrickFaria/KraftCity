@@ -85,7 +85,7 @@ public final class FarmerWork {
         }
         return !worker.isNoAi() && br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level, station, worker,
             Set.of(Profession.LUMBERJACK, Profession.COLLECTOR), stack -> planksForHoe(level, stack),
-            1, 100, "farmer_hoe_supply");
+            1, "farmer_hoe_supply");
     }
 
     private static boolean planksForHoe(ServerLevel level, ItemStack stack) {

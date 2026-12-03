@@ -8,11 +8,13 @@ import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkMenu;
 import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.employment.client.WorkScreen;
+import br.com.kraftcity.industry.IndustrialRules;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.military.SoldierMenu;
 import br.com.kraftcity.military.client.SoldierScreen;
+import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -40,6 +42,7 @@ final class DiscardBindingVisualCheck {
     private static int job;
     private static int phase;
     private static int waited;
+    private static int areaStep;
     private static boolean triedCancellation, soldierRebinding, setupPreloaded;
     private static volatile boolean serverReady, trackingWorkerChunk;
     private static volatile RuntimeException failure;
@@ -83,6 +86,7 @@ final class DiscardBindingVisualCheck {
         String result=Employment.hire(player,station,worker.getUUID(),profession);
         check(result.equals("ok"),"Discard test hiring "+profession+" result="+result
                 +" tracked="+(level.getEntity(worker.getUUID())==worker));
+        if(checkArea(profession))WorkforceData.get(level).setProgress(worker.getUUID(),profession.id(),5,0);
         station.setItem(0,new ItemStack(Items.BRICKS,7));
         level.setBlock(pos.north().east(),Blocks.BARREL.defaultBlockState(),3);
         var target=box(index);
@@ -119,6 +123,45 @@ final class DiscardBindingVisualCheck {
                 ||mc.player.containerMenu instanceof WorkMenu menu&&menu.fieldLayout&&!menu.settingsPage;
         if(settingsNeeded&&navigation!=null)navigation.onPress();
         return button(mc,label);
+    }
+
+    private static boolean checkArea(Profession profession) {
+        return profession==Profession.LUMBERJACK||profession==Profession.WOLF_TRAINER;
+    }
+
+    private static int selectedWidth(Profession profession) {
+        return profession==Profession.LUMBERJACK?35:11;
+    }
+
+    private static boolean verifyAreaControls(Minecraft mc,Profession profession) {
+        if(!(mc.screen instanceof WorkScreen work))return false;
+        var menu=work.getMenu();
+        if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.snapshot==null)return false;
+        boolean lumberjack=profession==Profession.LUMBERJACK;
+        int width=selectedWidth(profession);
+        if(areaStep==0){
+            check(menu.snapshot.level()==5&&menu.snapshot.size()==(lumberjack?15:7),
+                    "Level progression automatically changed the area for "+profession);
+            var sizes=lumberjack?List.of("15×15×21","25×25×21","35×35×21","45×45×21","55×55×21")
+                    :List.of("7×7×5","9×9×5","11×11×5","13×13×5","15×15×5");
+            for(var size:sizes){
+                var option=button(mc,size);
+                check(option!=null&&option.active,"Missing area option "+size+" for "+profession);
+            }
+            button(mc,sizes.get(2)).onPress();
+        }else if(areaStep==1){
+            if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
+            check(!menu.snapshot.preview(),"Unexpected initial area preview for "+profession);
+            button(mc,"›").onPress();
+            button(mc,"Exibir Limites").onPress();
+        }else{
+            if(IndustryVisualCheck.bounds().stream().noneMatch(bound->bound.pos().equals(menu.pos)&&bound.size()==width
+                    &&(lumberjack?bound.lumberjack():bound.butcher())))return false;
+            System.out.println("PROFESSIONAL_AREA_CLIENT_PASSED "+profession);
+            return true;
+        }
+        areaStep++;
+        return false;
     }
 
     private static void onServer(Minecraft mc,java.util.function.Consumer<ServerPlayer> operation) {
@@ -172,6 +215,7 @@ final class DiscardBindingVisualCheck {
             }
             case 1 -> {
                 if(!serverReady)return false;
+                if(checkArea(JOBS.get(index))&&!verifyAreaControls(mc,JOBS.get(index)))return false;
                 var bind=discardButton(mc,bindLabel);
                 if(bind==null)return false;
                 if(collector)check(button(mc,"Baú de Coleta")!=null,"Independent collector source button missing");
@@ -246,6 +290,7 @@ final class DiscardBindingVisualCheck {
                 }
                 System.out.println("DISCARD_BUTTON_GUI_PASSED "+JOBS.get(index));
                 job++;
+                areaStep=0;
                 setupPreloaded=false;
                 trackingWorkerChunk=false;
                 phase=0;
@@ -268,6 +313,17 @@ final class DiscardBindingVisualCheck {
             if(!keep)check(DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)).isEmpty(),
                     "Automatic destinations returned after restart "+JOBS.get(i));
             expectContents(level,i);
+            var profession=JOBS.get(i);
+            if(checkArea(profession)){
+                boolean lumberjack=profession==Profession.LUMBERJACK;
+                var area=IndustrialWork.area(level,station);
+                int width=selectedWidth(profession);
+                check(IndustrialRules.size(level,station)==width&&station.industry.getBoolean("preview")
+                        &&area.getXsize()==width&&area.getZsize()==width
+                        &&area.minY==station.pos.getY()+(lumberjack?-5:1)
+                        &&area.maxY==station.pos.getY()+(lumberjack?16:6),"Area selection or bounds lost for "+profession);
+                System.out.println("PROFESSIONAL_AREA_WORLD_RESTART_PASSED "+profession);
+            }
         }
         System.out.println("PROFESSIONAL_DISCARD_RESTART_PASSED");
     }

@@ -2191,6 +2191,49 @@ public final class IndustryGameTests {
         h.succeedWhen(()->check(chest.getItem(0).getCount()==18&&chest.getItem(1).getCount()==20
             &&f.v.distanceToSqr(Vec3.atCenterOf(barrel))<=9,"physical wheat supply not received"));
     }
+    @GameTest(template="empty",timeoutTicks=1050,batch="industry_supply_limit_walk")
+    public static void shepherd_walks_to_supply_at_100_and_leaves_a_chest_at_101_intact(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(12288,0,-12288));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.SHEPHERD,66,area.offset,post->{});
+            var tickets=new HashSet<ChunkPos>();
+            for(int x=8;x<=120;x+=16)keepCollectorTestChunk(f,f.p.east(x),tickets);
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(104,-1,2)))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            for(var platform:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(3,0,2)))
+                if(!platform.equals(f.p))f.l.setBlockAndUpdate(platform,Blocks.STONE.defaultBlockState());
+            var accepted=f.p.east(100);
+            var rejected=f.p.east(101);
+            var nearby=accepted.south(2);
+            var distant=rejected.north(2);
+            for(var post:List.of(nearby,distant))
+                f.l.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+            var origin=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(nearby)).station(),accepted);
+            var outside=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(distant)).station(),rejected);
+            origin.setItem(0,new ItemStack(Items.WHEAT,2));
+            origin.setItem(1,new ItemStack(Items.CARROT));
+            outside.setItem(0,new ItemStack(Items.WHEAT,8));
+            var first=animal(f,EntityType.SHEEP,false);
+            var second=animal(f,EntityType.SHEEP,false);
+            second.setPos(first.position().add(1,0,0));
+            var start=Vec3.atBottomCenterOf(f.p.east(2).above());
+            f.v.setPos(start);
+            f.v.setNoAi(false);
+            h.startSequence().thenIdle(15).thenExecute(()->check(origin.countItem(Items.WHEAT)==2,"Remote delivery"))
+                .thenWaitUntil(()->{
+                    check(origin.countItem(Items.WHEAT)==0,"Waiting for the shepherd at "+f.v.position()+" targeting "+f.v.getNavigation().getTargetPos());
+                    check(f.v.distanceToSqr(Vec3.atCenterOf(accepted))<=9&&f.v.distanceToSqr(start)>75*75,
+                        "The shepherd did not walk to the supplier");
+                    check(outside.countItem(Items.WHEAT)==8&&origin.countItem(Items.CARROT)==1
+                        &&count(f,Items.WHEAT)==2,"Wrong source or contents changed");
+                }).thenExecute(()->{
+                    f.v.setNoAi(true);
+                    for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+                    area.release();
+                }).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=270,batch="industry_shepherd_night_delivery")
     public static void night_stops_production_deposits_once_and_keeps_home(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD,32,post->{});
@@ -2272,6 +2315,32 @@ public final class IndustryGameTests {
                 check(first.isAlive()&&second.isAlive()&&count(f,Items.CHICKEN)==0,"The breeder slaughtered a chicken");
                 f.v.setNoAi(true);
             }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="trainer_bounds")
+    public static void trainer_uses_all_five_manual_centred_areas_and_restores_selection(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        for(int current=1;current<=5;current++){
+            level(f,current,(current-1)*25);
+            int width=5+current*2;
+            int previous=Math.max(7,width-2);
+            check(IndustrialRules.size(f.l,f.s)==previous,"Level expanded the trainer area");
+            check(!IndustrialRules.selectSize(f.l,f.s,width+2),"Accepted an unavailable size");
+            check(IndustrialRules.selectSize(f.l,f.s,width),"Trainer could not select "+width);
+            var area=IndustrialWork.area(f.l,f.s);
+            int radius=width/2;
+            check(area.equals(new AABB(f.p.offset(-radius,1,-radius),f.p.offset(radius+1,6,radius+1))),
+                "Incorrect trainer volume at level "+current+" "+area);
+            check(IndustrialRules.husbandryCapacity(f.l,f.s)==current+1,"Incorrect capacity for selected area");
+        }
+        var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        check(IndustrialRules.size(f.l,restored)==15&&restored.worker.equals(f.v.getUUID()),"Trainer area or employment lost");
+        restored.industry.remove("butcher_width");
+        restored.industry.putInt("size",15);
+        check(IndustrialRules.size(f.l,restored)==15,"Valid legacy manual choice was lost");
+        restored.industry.putInt("butcher_width",20);
+        check(IndustrialRules.size(f.l,restored)==7,"Invalid legacy width did not return to the default");
+        h.succeed();
     }
 
     @GameTest(template="empty",batch="trainer_legacy_migration")
@@ -4132,17 +4201,17 @@ public final class IndustryGameTests {
             check(IndustrialRules.size(f.l,legacy)==width && IndustrialRules.size(f.l,legacy)==width,"legacy option migrated incorrectly");
             check(IndustrialRules.selectSize(f.l,f.s,width),"could not select "+width);
             var bounds=IndustrialWork.area(f.l,f.s);
-            check(bounds.getXsize()==width&&bounds.getYsize()==26&&bounds.getZsize()==width,"wrong dimensions "+bounds);
+            check(bounds.getXsize()==width&&bounds.getYsize()==21&&bounds.getZsize()==width,"wrong dimensions "+bounds);
             check(bounds.minX==f.p.getX()-width/2&&bounds.maxX==f.p.getX()+width/2+1
                     &&bounds.minZ==f.p.getZ()-width/2&&bounds.maxZ==f.p.getZ()+width/2+1
-                    &&bounds.minY==f.p.getY()-10&&bounds.maxY==f.p.getY()+16,"incorrect centering");
+                    &&bounds.minY==f.p.getY()-5&&bounds.maxY==f.p.getY()+16,"incorrect centering");
             for(int dx:new int[]{-width/2,0,width/2})for(int dz:new int[]{-width/2,0,width/2}){
-                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-10,dz))),"bottom boundary missing");
+                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-5,dz))),"bottom boundary missing");
                 check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,15,dz))),"top boundary missing");
             }
             check(!bounds.contains(Vec3.atBottomCenterOf(f.p.east(width/2+1))),"outside horizontal boundary");
             check(!bounds.contains(Vec3.atBottomCenterOf(f.p.above(16)))
-                    &&!bounds.contains(Vec3.atBottomCenterOf(f.p.below(11))),"outside vertical boundary");
+                    &&!bounds.contains(Vec3.atBottomCenterOf(f.p.below(6))),"outside vertical boundary");
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
         check(restored!=null&&restored.worker.equals(f.v.getUUID())&&restored.profession==Profession.LUMBERJACK
@@ -4170,12 +4239,16 @@ public final class IndustryGameTests {
         for(var floor:BlockPos.betweenClosed(f.p.offset(0,14,3),edge.below()))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var root=lumberTree(f,edge,Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
+        var above=lumberTree(f,f.p.offset(-5,16,7),Blocks.SPRUCE_LOG,Blocks.SPRUCE_LEAVES,4);
+        var below=lumberTree(f,f.p.offset(1,-9,7),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
         f.v.setPos(Vec3.atBottomCenterOf(root.west(5).north(2)));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.v.setNoAi(false);
         h.startSequence().thenIdle(200).thenExecute(()->{
             for(int y=0;y<4;y++)check(f.l.getBlockState(root.above(y)).is(Blocks.OAK_LOG),"25% tree at the upper corner was cut");
-            check(!f.s.industry.contains("lumberjack_tree"),"25% tree at the upper corner was assigned");
+            check(f.l.getBlockState(above).is(Blocks.SPRUCE_LOG),"Cut a tree entirely above the volume");
+            check(f.l.getBlockState(below.above(3)).is(Blocks.BIRCH_LOG),"Cut a tree entirely below the volume");
+            check(!f.s.industry.contains("lumberjack_tree"),"Outside tree was assigned");
             f.v.setNoAi(true);
             area.release();
         }).thenSucceed();
@@ -4183,7 +4256,7 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_lower_corner")
     public static void lumberjack_cuts_tree_starting_at_lower_corner(GameTestHelper h){
-        assertLumberjackCutsAtCorner(h,-10,null);
+        assertLumberjackCutsAtCorner(h,-5,null);
     }
 
     private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height,IsolatedGameTestArea area){

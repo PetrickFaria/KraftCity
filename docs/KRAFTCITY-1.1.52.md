@@ -12,7 +12,7 @@ Minecraft Java 1.19.2, Forge 43.5.0 e Java 17. O identificador do mod continua s
 
 ## Abastecimento e processamento
 
-- O alcance entre profissões é de 250 blocos, medido pela distância euclidiana em três dimensões entre o posto solicitante e o contêiner vinculado do fornecedor. As rotas usam postos cadastrados e chunks disponíveis. A retirada exige chegada ao contêiner e respeita suas proteções.
+- Na versão 1.1.52, o alcance entre profissões era de 250 blocos, medido pela distância euclidiana em três dimensões entre o posto solicitante e o contêiner vinculado do fornecedor. As rotas usam postos cadastrados e chunks disponíveis. A retirada exige chegada ao contêiner e respeita suas proteções.
 - O Apicultor pode buscar um tronco do Lenhador e obter quatro tábuas. A receita da colmeia continua usando três tábuas e seis favos.
 - Os profissionais Comerciais caminham nas rotas de trabalho. O Confeiteiro transfere cada ingrediente assim que fica disponível. O Churrasqueiro circula enquanto ocioso e prepara carne sem combustível. O bloco acende durante o preparo, com fumaça discreta.
 - Padeiro e Confeiteiro movem os dois braços durante a fabricação. O Churrasqueiro move o direito. Os modos Villager e Steve mantêm seus próprios modelos e skins.

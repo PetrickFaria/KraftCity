@@ -10,6 +10,7 @@ import br.com.kraftcity.industry.IndustrialIdle;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
+import br.com.kraftcity.logistics.ProfessionalSupply;
 import java.util.Comparator;
 import java.util.WeakHashMap;
 import java.util.function.IntSupplier;
@@ -39,12 +40,8 @@ public final class BakerWork {
     private static final WeakHashMap<Villager, DetourAttempts> DETOUR_ATTEMPTS = new WeakHashMap<>();
     private static final String RETURN = "baker_return";
     private static final int RETRY_TICKS = 40;
-    private static final int SUPPLY_RANGE = 250;
-
-    public static boolean withinSupplyRange(BlockPos requester,BlockPos chest) {
-        return requester.distSqr(chest)<=(double)SUPPLY_RANGE*SUPPLY_RANGE;
-    }
-    private static final double ROUTE_RANGE = SUPPLY_RANGE + 28;
+    // Return and delivery routes can include detours beyond the source discovery radius.
+    private static final double ROUTE_RANGE = 278;
     private static final WeakHashMap<Villager, Long> NEXT_SCAN = new WeakHashMap<>();
     private static final java.util.Set<Villager> TAKING = new java.util.HashSet<>();
 
@@ -417,7 +414,7 @@ public final class BakerWork {
     private static boolean validSource(ServerLevel level, EmploymentData.Station baker, Source source) {
         var farmer = source.station;
         return farmer.active && farmer.profession == Profession.FARMER && farmer.dimension.equals(baker.dimension)
-                && source.pos != null && withinSupplyRange(baker.pos,source.pos)
+                && source.pos != null && ProfessionalSupply.withinRange(baker.pos,source.pos)
                 && level.hasChunkAt(source.pos) && level.hasChunkAt(farmer.pos)
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }

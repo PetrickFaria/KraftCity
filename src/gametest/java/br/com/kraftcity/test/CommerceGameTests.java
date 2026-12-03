@@ -3,6 +3,7 @@ package br.com.kraftcity.test;
 import br.com.kraftcity.commerce.*;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
+import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -66,13 +67,14 @@ public final class CommerceGameTests {
     }
     private static EmploymentData.Station source(F f,Profession prof,BlockPos p){f.l.setBlock(p,WorkModule.PROFESSIONAL.get(prof).get().defaultBlockState(),3);return ((WorkBlockEntity)f.l.getBlockEntity(p)).station();}
     @GameTest(template="empty")
-    public static void professional_supply_stops_at_250_blocks_from_the_requesting_post(GameTestHelper h) {
+    public static void professional_supply_measures_three_dimensions_from_the_requesting_post(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(1,1,1));
-        for(int distance : new int[]{20,80,100,150,200,249,250})
-            check(BakerWork.withinSupplyRange(post,post.east(distance)),"Rejected supplier at "+distance);
-        check(!BakerWork.withinSupplyRange(post,post.east(251)),"Admitted a supplier at 251");
-        check(BakerWork.withinSupplyRange(post,post.offset(150,0,200)),"Rejected a diagonal at 250");
-        check(!BakerWork.withinSupplyRange(post,post.offset(150,1,200)),"Vertical distance ignored");
+        for(int distance : new int[]{20,50,80,99,100})
+            check(ProfessionalSupply.withinRange(post,post.east(distance)),"Rejected supplier at "+distance);
+        for(int distance : new int[]{101,150,250})
+            check(!ProfessionalSupply.withinRange(post,post.east(distance)),"Admitted a supplier at "+distance);
+        check(ProfessionalSupply.withinRange(post,post.offset(60,0,80)),"Rejected a diagonal at 100");
+        check(!ProfessionalSupply.withinRange(post,post.offset(60,1,80)),"Vertical distance ignored");
         h.succeed();
     }
 
@@ -897,56 +899,96 @@ public final class CommerceGameTests {
             &&farm.l.getBlockState(root).is(Blocks.SUGAR_CANE)&&farm.l.getBlockState(root.above()).isAir(),"mature cane harvest");h.succeed();
     }
 
-    // At most one 40-tick source rescan per accepted visit, plus the final rejection window.
     @GameTest(template="empty",timeoutTicks=360,batch="baker_distance_selection")
-    public static void baker_withdraws_at_each_distance_through_250_but_not_at_251(GameTestHelper h) {
-        var f = fixture(h, Profession.BAKER);
-        int[] distances = {20, 80, 100, 150, 200, 249, 250, 251};
-        var tickets = new HashSet<ChunkPos>();
-        var stocks = new ArrayList<BarrelBlockEntity>();
-        for (int distance : distances) {
-            var pos = f.p.east(distance);
-            var farmerPos = pos.south(3);
-            for (var cell : List.of(pos, pos.south(), farmerPos)) {
-                var chunk = new ChunkPos(cell);
-                if (f.l.setChunkForced(chunk.x, chunk.z, true)) tickets.add(chunk);
-                f.l.getChunk(chunk.x, chunk.z);
+    public static void baker_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
+        checkSupplyDistances(h,Profession.BAKER);
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="pastry_distance_selection")
+    public static void confectioner_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
+        checkSupplyDistances(h,Profession.CONFECTIONER);
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="grill_distance_selection")
+    public static void grill_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
+        checkSupplyDistances(h,Profession.GRILL_COOK);
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="shepherd_distance_selection")
+    public static void industry_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
+        checkSupplyDistances(h,Profession.SHEPHERD);
+    }
+
+    private static void checkSupplyDistances(GameTestHelper h,Profession job) {
+        boolean industrial=job==Profession.SHEPHERD;
+        var f=industrial?industrialSource(h,fixture(h,Profession.BAKER,80),job):fixture(h,job,80);
+        level(f,5,100);
+        int[] distances={20,50,80,99,100,101,150,250};
+        var tickets=new HashSet<ChunkPos>();
+        var stocks=new ArrayList<BarrelBlockEntity>();
+        var items=new ArrayList<Item>();
+        for(int index=0;index<distances.length;index++){
+            var pos=f.p.east(distances[index]);
+            var supplierPos=pos.south(3);
+            for(var cell:List.of(pos,pos.south(),supplierPos)){
+                var chunk=new ChunkPos(cell);
+                if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
+                f.l.getChunk(chunk.x,chunk.z);
             }
-            f.l.setBlock(pos.south().below(), Blocks.STONE.defaultBlockState(), 3);
-            f.l.setBlock(pos.south(), Blocks.AIR.defaultBlockState(), 3);
-            f.l.setBlock(pos.south().above(), Blocks.AIR.defaultBlockState(), 3);
-            var farmer = source(f, Profession.FARMER, farmerPos);
-            var stock = barrel(f, pos);
-            stock.setItem(1, new ItemStack(Items.CARROT));
-            bind(farmer, stock);
+            f.l.setBlock(pos.south().below(),Blocks.STONE.defaultBlockState(),3);
+            f.l.setBlock(pos.south(),Blocks.AIR.defaultBlockState(),3);
+            f.l.setBlock(pos.south().above(),Blocks.AIR.defaultBlockState(),3);
+            var item=switch(job){
+                case GRILL_COOK->Items.BEEF;
+                case CONFECTIONER->switch(index%4){
+                    case 1->Items.SUGAR_CANE;
+                    case 2->Items.EGG;
+                    case 3->Items.MILK_BUCKET;
+                    default->Items.WHEAT;
+                };
+                default->Items.WHEAT;
+            };
+            var supplier=job==Profession.GRILL_COOK||item==Items.EGG||item==Items.MILK_BUCKET
+                ?Profession.BUTCHER:Profession.FARMER;
+            var stock=barrel(f,pos);
+            stock.setItem(1,new ItemStack(Items.CARROT));
+            bind(source(f,supplier,supplierPos),stock);
             stocks.add(stock);
+            items.add(item);
         }
-        var sequence = h.startSequence().thenIdle(12);
-        for (int i = 0; i < distances.length; i++) {
-            int distance = distances[i];
-            var stock = stocks.get(i);
-            sequence.thenExecute(() -> {
-                stock.setItem(0, new ItemStack(Items.WHEAT));
+        var sequence=h.startSequence().thenIdle(12);
+        for(int index=0;index<distances.length;index++){
+            int distance=distances[index];
+            var stock=stocks.get(index);
+            var item=items.get(index);
+            Runnable attempt=()->{
+                if(industrial)SpecialtyWork.supplyFromProfession(f.l,f.s,f.v,Profession.FARMER,stack->stack.is(item),1);
+                else work(f,1);
+            };
+            sequence.thenExecute(()->{
+                stock.setItem(0,new ItemStack(item));
                 f.s.commerce.remove("baker_return");
+                // Start next to the chest to exercise eligibility measured from the requester post.
                 f.v.setPos(Vec3.atBottomCenterOf(stock.getBlockPos().south()));
             });
-            if (distance <= 250) {
-                sequence.thenWaitUntil(() -> {
-                    work(f, 20);
-                    check(stock.countItem(Items.WHEAT) == 0, "waiting for classified source at " + distance);
+            if(distance<=100){
+                sequence.thenWaitUntil(()->{
+                    attempt.run();
+                    check(stock.countItem(item)==0&&count(f,item)==1,"Waiting for "+job+" at "+distance);
                 });
-            } else {
-                sequence.thenIdle(45).thenExecute(() ->
-                        check(stock.countItem(Items.WHEAT) == 1, "withdrawal was allowed at 251 blocks"));
+            }else{
+                sequence.thenExecuteFor(45,attempt).thenExecute(()->
+                    check(stock.countItem(item)==1&&count(f,item)==0,job+" accepted a source at "+distance));
             }
-            sequence.thenExecute(() -> {
-                check(stock.countItem(Items.CARROT) == 1, "withdrew an unrelated item at " + distance);
-                for (int slot = 0; slot < EmploymentData.COMMON; slot++) f.s.setItem(slot, ItemStack.EMPTY);
+            sequence.thenExecute(()->{
+                check(stock.countItem(Items.CARROT)==1,"An unrelated item was taken at "+distance);
+                stock.setItem(0,ItemStack.EMPTY);
+                for(int slot=0;slot<EmploymentData.PAYMENT;slot++)f.s.setItem(slot,ItemStack.EMPTY);
             });
         }
-        sequence.thenExecute(() -> {
-            check(BakerWork.collected(f.l, f.v) == 7, "incorrect cumulative wheat tally across visits");
-            for (var chunk : tickets) f.l.setChunkForced(chunk.x, chunk.z, false);
+        sequence.thenExecute(()->{
+            if(job==Profession.BAKER)check(BakerWork.collected(f.l,f.v)==5,"Incorrect cumulative wheat tally");
+            for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
         }).thenSucceed();
     }
 
@@ -1006,18 +1048,17 @@ public final class CommerceGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=4000,batch="baker_distance_250")
-    public static void baker_walks_to_the_linked_barrel_at_250_blocks(GameTestHelper h) {
-        // The route grew from 200 to 500 blocks round trip at the same walking speed.
+    @GameTest(template="empty",timeoutTicks=1900,batch="baker_distance_100")
+    public static void baker_walks_to_the_linked_barrel_at_100_blocks(GameTestHelper h) {
         var f = fixture(h, Profession.BAKER, 140);
-        var block = f.p.east(250);
-        var beyond = f.p.east(251);
+        var block = f.p.east(100);
+        var beyond = f.p.east(101);
         var source = source(f, Profession.FARMER, beyond.south(2));
         for (var floor : BlockPos.betweenClosed(f.p.offset(1, -1, -2), beyond.offset(1, -1, 2))) {
             f.l.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
         }
         var tickets = new HashSet<ChunkPos>();
-        for (int x = 0; x <= 256; x += 16) {
+        for (int x = 0; x <= 112; x += 16) {
             var chunk = new ChunkPos(f.p.east(x));
             if (f.l.setChunkForced(chunk.x, chunk.z, true)) tickets.add(chunk);
         }
@@ -1027,7 +1068,7 @@ public final class CommerceGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(beyond.south()));
         work(f, 20);
         check(rejected.countItem(Items.WHEAT) == 15 && count(f, Items.WHEAT) == 0,
-                "barrel at 251 blocks was accessed");
+                "barrel at 101 blocks was accessed");
         var approved = barrel(f, block);
         approved.setItem(0, new ItemStack(Items.WHEAT, 15));
         bind(source, approved);
@@ -1041,7 +1082,7 @@ public final class CommerceGameTests {
                 check(f.v.distanceToSqr(Vec3.atCenterOf(block)) < 16
                         && rejected.countItem(Items.WHEAT) == 15 && approved.isEmpty(),
                         "wrong source or remote withdrawal, worker=" + f.v.position()
-                        + " at 250=" + approved.countItem(Items.WHEAT) + " at 251=" + rejected.countItem(Items.WHEAT));
+                        + " at 100=" + approved.countItem(Items.WHEAT) + " at 101=" + rejected.countItem(Items.WHEAT));
             }).thenWaitUntil(() -> check(f.v.blockPosition().equals(f.p.above()), "waiting for return to bakery"))
             .thenExecute(() -> {
                 f.v.setNoAi(true);
