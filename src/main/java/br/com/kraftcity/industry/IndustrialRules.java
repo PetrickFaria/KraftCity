@@ -40,8 +40,8 @@ public final class IndustrialRules {
         return new net.minecraft.world.phys.AABB(post.offset(-radius,1,-radius),
             post.offset(radius+1,APIARY_HEIGHT+1,radius+1));
     }
-    public static final int LUMBERJACK_BELOW=15;
-    public static final int LUMBERJACK_ABOVE=25;
+    public static final int LUMBERJACK_BELOW=10;
+    public static final int LUMBERJACK_ABOVE=15;
     public static final int LUMBERJACK_HEIGHT=LUMBERJACK_BELOW+LUMBERJACK_ABOVE+1;
     public static final int COLLECTOR_HEIGHT=15;
     private static final int[] COLLECTOR_WIDTHS={25,55,75,100,125};

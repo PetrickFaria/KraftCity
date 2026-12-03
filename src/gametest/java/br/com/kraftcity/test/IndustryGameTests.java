@@ -66,6 +66,44 @@ public final class IndustryGameTests {
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
 
+    @GameTest(template="empty",batch="farmer_wooden_hoe")
+    public static void farmer_crafts_a_wooden_hoe_from_one_owned_log_and_keeps_two_sticks(GameTestHelper h) {
+        var f=fixture(h,Profession.FARMER);
+        step(f,1);
+        check(f.s.getItem(EmploymentData.TOOL).isEmpty(),"No wood produced a tool");
+        f.s.setItem(0,new ItemStack(Items.OAK_LOG,3));
+        step(f,1);
+        check(f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_HOE)
+            &&count(f,Items.OAK_LOG)==2&&count(f,Items.STICK)==2,"The hoe did not cost exactly one log");
+        step(f,1);
+        check(count(f,Items.OAK_LOG)==2&&count(f,Items.STICK)==2,"An equipped hoe caused extra consumption");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="farmer_hoe_supplier")
+    public static void farmer_walks_to_a_linked_collector_for_one_log(GameTestHelper h) {
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(8192,0,-8192));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,34,isolated.offset,post->{});
+            var supply=f.p.east(11);
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-3,0,-3),supply.offset(3,0,4)))
+                if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(supply,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+            var source=((WorkBlockEntity)f.l.getBlockEntity(supply)).station();
+            var chest=bindOverlapBarrel(f.l,source,supply.south().above());
+            chest.setItem(0,new ItemStack(Items.SPRUCE_LOG,4));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            check(f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))>9,"Farmer started at the chest");
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(chest.countItem(Items.SPRUCE_LOG)==3,"The bound collector did not supply a log");
+                check(f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<=9,"The farmer withdrew remotely");
+            }).thenWaitUntil(()->check(f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_HOE)
+                &&count(f,Items.SPRUCE_LOG)==0&&count(f,Items.STICK)==2,"The farmer did not craft from the delivered log"))
+                .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=200,batch="butcher_unrestricted_pickup")
     public static void butcher_collects_more_than_five_meats_on_the_same_day(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
@@ -3970,16 +4008,17 @@ public final class IndustryGameTests {
             check(IndustrialRules.size(f.l,legacy)==width && IndustrialRules.size(f.l,legacy)==width,"legacy option migrated incorrectly");
             check(IndustrialRules.selectSize(f.l,f.s,width),"could not select "+width);
             var bounds=IndustrialWork.area(f.l,f.s);
-            check(bounds.getXsize()==width&&bounds.getYsize()==41&&bounds.getZsize()==width,"wrong dimensions "+bounds);
+            check(bounds.getXsize()==width&&bounds.getYsize()==26&&bounds.getZsize()==width,"wrong dimensions "+bounds);
             check(bounds.minX==f.p.getX()-width/2&&bounds.maxX==f.p.getX()+width/2+1
                     &&bounds.minZ==f.p.getZ()-width/2&&bounds.maxZ==f.p.getZ()+width/2+1
-                    &&bounds.minY==f.p.getY()-15&&bounds.maxY==f.p.getY()+26,"incorrect centering");
+                    &&bounds.minY==f.p.getY()-10&&bounds.maxY==f.p.getY()+16,"incorrect centering");
             for(int dx:new int[]{-width/2,0,width/2})for(int dz:new int[]{-width/2,0,width/2}){
-                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-15,dz))),"bottom boundary missing");
-                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,25,dz))),"top boundary missing");
+                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,-10,dz))),"bottom boundary missing");
+                check(bounds.contains(Vec3.atBottomCenterOf(f.p.offset(dx,15,dz))),"top boundary missing");
             }
             check(!bounds.contains(Vec3.atBottomCenterOf(f.p.east(width/2+1))),"outside horizontal boundary");
-            check(!bounds.contains(Vec3.atBottomCenterOf(f.p.above(26))),"outside vertical boundary");
+            check(!bounds.contains(Vec3.atBottomCenterOf(f.p.above(16)))
+                    &&!bounds.contains(Vec3.atBottomCenterOf(f.p.below(11))),"outside vertical boundary");
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
         check(restored!=null&&restored.worker.equals(f.v.getUUID())&&restored.profession==Profession.LUMBERJACK
@@ -3989,15 +4028,22 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_upper_corner")
     public static void lumberjack_cuts_eligible_tree_through_upper_corner(GameTestHelper h){
-        // Two of the four logs are within the top of the volume, including Y+7.
-        assertLumberjackCutsAtCorner(h,6);
+        // Exactly two of the four logs are inside the working volume.
+        var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
+        area.whenReady(h,()->assertLumberjackCutsAtCorner(h,14,area));
     }
 
     @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_upper_corner")
     public static void lumberjack_rejects_tree_with_only_its_root_at_upper_corner(GameTestHelper h) {
-        var f=fixture(h,Profession.LUMBERJACK,12,post->{});
-        var edge=f.p.offset(7,25,7);
-        for(var floor:BlockPos.betweenClosed(f.p.offset(0,24,3),edge.below()))
+        var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,8192));
+        area.whenReady(h,()->assertLumberjackRejectsUpperCorner(h,area));
+    }
+
+    private static void assertLumberjackRejectsUpperCorner(GameTestHelper h,IsolatedGameTestArea area) {
+        var f=fixture(h,Profession.LUMBERJACK,12,area.offset,post->{});
+        var edge=f.p.offset(7,15,7);
+        clearTreeTerrace(f,edge);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(0,14,3),edge.below()))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var root=lumberTree(f,edge,Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
         f.v.setPos(Vec3.atBottomCenterOf(root.west(5).north(2)));
@@ -4007,19 +4053,21 @@ public final class IndustryGameTests {
             for(int y=0;y<4;y++)check(f.l.getBlockState(root.above(y)).is(Blocks.OAK_LOG),"25% tree at the upper corner was cut");
             check(!f.s.industry.contains("lumberjack_tree"),"25% tree at the upper corner was assigned");
             f.v.setNoAi(true);
+            area.release();
         }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_lower_corner")
     public static void lumberjack_cuts_tree_starting_at_lower_corner(GameTestHelper h){
-        assertLumberjackCutsAtCorner(h,-15);
+        assertLumberjackCutsAtCorner(h,-10,null);
     }
 
-    private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height){
+    private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height,IsolatedGameTestArea area){
         // Keep the whole lower terrace above the superflat base layers.
-        var f=fixture(h,Profession.LUMBERJACK,24,post->{});
+        var f=fixture(h,Profession.LUMBERJACK,24,area==null?BlockPos.ZERO:area.offset,post->{});
         var edge=f.p.offset(7,height,7);
         var outside=f.p.offset(-8,height,7);
+        if(area!=null)clearTreeTerrace(f,edge);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-8,height-1,3),edge.below()))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var root=lumberTree(f,edge,Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
@@ -4034,7 +4082,13 @@ public final class IndustryGameTests {
             check(f.l.isEmptyBlock(root)&&f.l.isEmptyBlock(root.above(3)),"boundary tree left logs");
             check(f.l.getBlockState(outside).is(Blocks.OAK_LOG),"cut an independent tree outside the area");
             f.v.setNoAi(true);
+            if(area!=null)area.release();
         });
+    }
+
+    private static void clearTreeTerrace(F f,BlockPos edge){
+        for(var position:BlockPos.betweenClosed(edge.offset(-16,0,-6),edge.offset(2,6,2)))
+            f.l.removeBlock(position,false);
     }
 
     @GameTest(template="empty",timeoutTicks=1050,batch="lumberjack_opposite_corners")

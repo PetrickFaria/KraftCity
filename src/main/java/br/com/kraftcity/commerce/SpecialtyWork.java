@@ -566,15 +566,22 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfession(ServerLevel level, EmploymentData.Station station, Villager worker,
                                         Profession supplier, Predicate<ItemStack> desired, int requested) {
+        return supplyFromProfessions(level,station,worker,Set.of(supplier),desired,requested,250,"butcher_supply");
+    }
+
+    public static boolean supplyFromProfessions(ServerLevel level, EmploymentData.Station station, Villager worker,
+            Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, int range, String action) {
         var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.EnumMap<>(Profession.class));
         long now=level.getGameTime();
-        if(now<retry.getOrDefault(supplier,0L))return false;
-        for (var source : sources(level,station,profession->profession==supplier)) {
+        var ready=suppliers.stream().filter(supplier->now>=retry.getOrDefault(supplier,0L)).toList();
+        if(ready.isEmpty())return false;
+        for (var source : sources(level,station,ready::contains)) {
+            if(source.pos.distSqr(station.pos)>(double)range*range)continue;
             if (!validSource(level, source) || !hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
                     handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));
             if (travel == 0) return true;
-            if (travel < 0 || !mayOpen(level, station, worker, source.pos, "butcher_supply") || !validSource(level, source)) continue;
+            if (travel < 0 || !mayOpen(level, station, worker, source.pos, action) || !validSource(level, source)) continue;
             var inv = inventory(level, worker, source, DiscardChests.interactionSide(source.pos, worker));
             int slot = first(inv, desired);
             if (slot < 0) continue;
@@ -582,7 +589,7 @@ public final class SpecialtyWork {
             if (!expected.isEmpty() && desired.test(expected)
                     && IndustrialWork.insert(station, expected, false) && acceptExtracted(worker, inv, slot, station, expected)) return true;
         }
-        retry.put(supplier,now+40);
+        for(var supplier:ready)retry.put(supplier,now+40);
         return false;
     }
 

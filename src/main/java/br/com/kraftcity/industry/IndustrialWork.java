@@ -113,6 +113,7 @@ public final class IndustrialWork {
         else busy=switch(s.profession){
             case FARMER->{
                 if(FarmerLogistics.isJumping(v)||FarmerLogistics.leaveWater(l,v)||FarmerLogistics.collect(l,s,v))yield true;
+                if(!FarmerWork.usableHoe(s.getItem(EmploymentData.TOOL))&&FarmerWork.obtainHoe(l,s,v))yield true;
                 if(v.distanceToSqr(area(l,s).getCenter())<=400)yield FarmerWork.tick(l,s,v);
                 FarmerLogistics.stayInField(l,s,v);
                 yield true;
@@ -221,7 +222,7 @@ public final class IndustrialWork {
 
     public static void replenish(EmploymentData.Station s){
         switch(s.profession){
-            case FARMER->{restoreFarmerInput(s);move(s,27,x->x.getItem() instanceof HoeItem);move(s,28,x->x.is(Items.BONE_MEAL));move(s,30,x->x.is(Items.WATER_BUCKET));}
+            case FARMER->{restoreFarmerInput(s);move(s,27,FarmerWork::usableHoe);move(s,28,x->x.is(Items.BONE_MEAL));move(s,30,x->x.is(Items.WATER_BUCKET));}
             case BUTCHER->{move(s,27,x->x.getItem() instanceof AxeItem);for(int i=28;i<=30;i++)move(s,i,IndustrialWork::butcherFood);}
             case SHEPHERD->{for(int i=29;i<=30;i++){var legacy=s.getItem(i); if(!legacy.isEmpty()&&insert(s,legacy.copy(),true))s.setItem(i,ItemStack.EMPTY);}move(s,27,x->x.getItem() instanceof ShearsItem);move(s,28,x->x.is(Items.WHEAT));}
             case LUMBERJACK->{move(s,27,x->LumberjackWork.cutTicks(x)>0);move(s,28,LumberjackWork::sapling);}
