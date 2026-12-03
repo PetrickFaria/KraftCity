@@ -26,7 +26,7 @@ import java.util.List;
 public class AnchorMenu extends AbstractContainerMenu {
  private final java.util.UUID workStation, workResident;
  public java.util.UUID workResident(){return workResident;}
- private final BlockPos pos;private final Player ownerPlayer;private int syncedResidents,syncedSize=3;private List<ModNetwork.ResidentEntry> lastResidents=List.of();private long lastResidentSync=Long.MIN_VALUE;
+ private final BlockPos pos;private final Player ownerPlayer;private int syncedResidents,syncedSize=3;private boolean chestLinked;private List<ModNetwork.ResidentEntry> lastResidents=List.of();private long lastResidentSync=Long.MIN_VALUE;
  public AnchorMenu(int id,Inventory i,FriendlyByteBuf b){this(id,i,b.readBlockPos(),b.readableBytes()>0?b.readUUID():null,b.readableBytes()>0?b.readUUID():null);}
  public AnchorMenu(int id,Inventory i,BlockPos p){this(id,i,p,null,null);}
  private AnchorMenu(int id,Inventory i,BlockPos p,java.util.UUID station,java.util.UUID worker){super(ResidenciasDosAldeoes.ANCHOR_MENU.get(),id);pos=p;ownerPlayer=i.player;workStation=station;workResident=worker;
@@ -38,6 +38,12 @@ public class AnchorMenu extends AbstractContainerMenu {
  
   addDataSlot(new DataSlot(){public int get(){BlockEntity b=i.player.level.getBlockEntity(p);return b instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity a?a.getResidentCount():0;}public void set(int v){syncedResidents=v;}});
   addDataSlot(new DataSlot(){public int get(){BlockEntity b=i.player.level.getBlockEntity(p);return b instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity a?a.getSize():3;}public void set(int v){syncedSize=v;}});
+  addDataSlot(new DataSlot(){
+   public int get(){return i.player.level instanceof ServerLevel level
+       &&level.getBlockEntity(p) instanceof ResidentialAnchorBlockEntity a
+       &&br.com.residenciasaldeoes.block.ResidenceChestBinding.target(level,a)!=null?1:0;}
+   public void set(int value){chestLinked=value!=0;}
+  });
  }
  @Override public ItemStack quickMoveStack(Player player,int index){
   if(workResident!=null||index<0||index>=ResidentialAnchorBlockEntity.OUTPUT_SLOTS)return ItemStack.EMPTY;
@@ -46,6 +52,7 @@ public class AnchorMenu extends AbstractContainerMenu {
   player.getInventory().add(offered);int moved=count-offered.getCount();if(moved<=0)return ItemStack.EMPTY;
   ItemStack taken=slot.remove(moved);slot.onTake(player,taken);return taken;
  }
+ public boolean chestLinked(){return chestLinked;}
  public BlockPos getPos(){return pos;}public int getSize(Player p){return syncedSize;}public int getCount(Player p){return syncedResidents;}
  @Override public void broadcastChanges(){super.broadcastChanges();if(!(ownerPlayer instanceof ServerPlayer p)||!(p.level instanceof ServerLevel l))return;long now=l.getGameTime();boolean first=lastResidentSync==Long.MIN_VALUE;if(!first&&now-lastResidentSync<10)return;lastResidentSync=now;sendResidentSnapshot(p,l,now,first);}
  /** Sends the persistent resident records and their current resource indicators to this menu's player. */

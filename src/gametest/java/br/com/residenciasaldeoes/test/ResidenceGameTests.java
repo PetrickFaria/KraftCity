@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes.test;
 
+import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import br.com.residenciasaldeoes.block.*;
@@ -191,6 +192,7 @@ public final class ResidenceGameTests {
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(cp);
+        ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
         Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));v.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());check(data.link(h.getLevel(),h.absolutePos(hp),v).equals("ok"),"Floor home link failed");
         check(anchor.getSize()==3,"Use the default small residence");
@@ -216,6 +218,52 @@ public final class ResidenceGameTests {
             check(v.getX()>h.absolutePos(hp).getX()+2,"Courier did not physically approach the chest");
         });
     }
+    @GameTest(template="empty",timeoutTicks=450,batch="manual_residence_deposit")
+    public static void residences_restore_legacy_cargo_and_only_deliver_to_the_manual_chest(GameTestHelper h){
+        floor(h);
+        var level=h.getLevel();
+        level.setDayTime(6000);
+        var hp=new BlockPos(6,1,6);
+        var cp=new BlockPos(12,2,6);
+        h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());
+        h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
+        var start=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
+        var old=(EmeraldChestBlockEntity)h.getBlockEntity(cp);
+        var courier=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));
+        courier.setAge(0);
+        var data=ResidenceData.get(level);
+        check(data.link(level,h.absolutePos(hp),courier).equals("ok"),"Could not link courier");
+        var home=data.home(level,h.absolutePos(hp));
+        var id=data.nextProductionDawnEventId();
+        start.recordDailyProduction(id,11);
+        data.queueCollection(home,id,level.getGameTime());
+        var job=new net.minecraft.nbt.CompoundTag();
+        job.putLong("anchor",h.absolutePos(hp).asLong());
+        job.putLong("chest",h.absolutePos(cp).asLong());
+        job.putInt("stage",1);
+        var cargo=new net.minecraft.nbt.ListTag();
+        for(var stack:start.takeAvailableFragments(7))cargo.add(stack.save(new net.minecraft.nbt.CompoundTag()));
+        job.put("cargo",cargo);
+        courier.getPersistentData().put(JOB,job);
+        var selected=new BlockPos(10,2,6);
+        h.setBlock(selected,Blocks.CHEST);
+        var destination=(net.minecraft.world.level.block.entity.ChestBlockEntity)h.getBlockEntity(selected);
+        h.startSequence().thenIdle(55).thenExecute(()->{
+            check(start.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())==11
+                &&old.isEmpty()&&destination.isEmpty()&&!courier.getPersistentData().contains(JOB)
+                &&!home.pendingCollections.isEmpty(),"Legacy cargo was lost or an unbound chest was selected");
+            ResidenceChestBinding.bind(start,destination);
+            var restored=new ResidentialAnchorBlockEntity(h.absolutePos(hp),start.getBlockState());
+            restored.load(start.saveWithFullMetadata());
+            check(ResidenceChestBinding.target(level,restored).pos().equals(h.absolutePos(selected)),"Link failed NBT reload");
+        }).thenWaitUntil(()->{
+            check(destination.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())==11&&old.isEmpty()
+                &&start.isEmpty(),"Approved vanilla destination did not receive the exact restored quantity");
+            check(courier.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(selected)))<=9,
+                "The courier deposited remotely");
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=900,batch="missing")
     public static void missing_chest_and_temporary_obstruction(GameTestHelper h){
         // The fixture has 19 fragments, requiring at least two physical trips.
@@ -242,6 +290,7 @@ public final class ResidenceGameTests {
         h.runAtTickTime(150,()->{
             check(anchor.getItem(0).getCount()==19&&!v.getPersistentData().contains(JOB),"Blocked path consumed fragments or assigned an unreachable courier");
             check(!home.pendingCollections.isEmpty(),"Unavailable route deleted queued work");
+            ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
             for(int y=0;y<3;y++)h.setBlock(cp.west().above(y),Blocks.AIR);
         });
         h.succeedWhen(()->{
@@ -255,6 +304,7 @@ public final class ResidenceGameTests {
         floor(h);BlockPos hp=new BlockPos(6,2,6),cp=new BlockPos(10,2,6);
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
+        ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
         anchor.setSize(11);
         // Keep the unavailable resident away from the courier's one-block path.
         Villager unavailable=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,3));unavailable.setAge(0);unavailable.setNoAi(true);
@@ -476,6 +526,9 @@ public final class ResidenceGameTests {
         BlockPos door=h.absolutePos(doorLocal),destination=h.absolutePos(new BlockPos(9,2,6));
         BlockPos chest=h.absolutePos(new BlockPos(10,2,6));h.setBlock(new BlockPos(10,2,6),ResidenciasDosAldeoes.EMERALD_CHEST.get());
         var job=new net.minecraft.nbt.CompoundTag();job.putLong("anchor",home.asLong());job.putLong("chest",chest.asLong());
+        var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homeLocal);
+        ResidenceChestBinding.bind(anchor,level.getBlockEntity(chest));
+        job.putUUID("destination_id",ResidenceChestBinding.target(level,anchor).id());
         job.putInt("stage",1);job.putLong("chest_approach",destination.asLong());job.putLong("home_approach",h.absolutePos(new BlockPos(6,2,6)).asLong());job.putLong("started",level.getGameTime());
         courier.getPersistentData().put(JOB,job);
         check(VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,courier,door),"Night-rain closure protection was not active before the scoped courier exception");
@@ -897,6 +950,7 @@ public final class ResidenceGameTests {
         h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(chestPos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);anchor.setSize(11);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(chestPos);
+        ResidenceChestBinding.bind(anchor,chest);
         Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,6));first.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());
         check(data.link(h.getLevel(),h.absolutePos(homePos),first).equals("ok"),"Link failed");

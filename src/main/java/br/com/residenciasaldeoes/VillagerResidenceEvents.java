@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes;
 
+import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.menu.AnchorMenu;
@@ -762,32 +763,42 @@ public class VillagerResidenceEvents {
             var attempts=COLLECTION_SEARCH_AFTER.computeIfAbsent(level,l->new java.util.HashMap<>());
             if(currentGameTime<attempts.getOrDefault(home.pos,Long.MIN_VALUE))continue;
             attempts.put(home.pos,currentGameTime+40L);
+            var destination=ResidenceChestBinding.target(level,anchor);
+            if(destination==null||!level.hasChunkAt(destination.pos()))continue;
             for(UUID id:home.residents){
                 if(!(level.getEntity(id) instanceof Villager villager)||!villager.isAlive()||villager.isBaby()
-                        ||villager.isNoAi()||br.com.kraftcity.military.Military.isSoldier(villager)||villager.isSleeping()||villager.isTrading()
-                        ||br.com.kraftcity.industry.FarmerLogistics.nightFarmer(level,villager)
+                        ||villager.isNoAi()||villager.isSleeping()||villager.isTrading()
+                        ||!eligibleCourier(level,villager)
                         ||currentGameTime<villager.getPersistentData().getLong("residenciasaldeoes_courier_retry_after"))continue;
+                if(!ResidenceChestBinding.hasSpace(level,destination,villager))continue;
                 BlockPos homeApproach=findApproach(level,home.pos,villager);
                 if(homeApproach==null)continue;
-                BlockPos chest=findEmeraldChest(level,home,villager);
-                if(chest==null)continue;
-                BlockPos chestApproach=findApproach(level,chest,villager);
+                BlockPos chestApproach=findApproach(level,destination.pos(),villager);
                 if(chestApproach==null)continue;
-                CompoundTag job=new CompoundTag();job.putLong("anchor",home.pos.asLong());job.putLong("chest",chest.asLong());job.putLong("period",pending.period());job.putLong("started",currentGameTime);job.put("previous_hand",villager.getItemBySlot(EquipmentSlot.MAINHAND).save(new CompoundTag()));job.putLong("home_approach",homeApproach.asLong());job.putLong("chest_approach",chestApproach.asLong());job.putInt("stage",0);job.putLong("last_progress",currentGameTime);job.putLong("last_progress_pos",villager.blockPosition().asLong());
+                CompoundTag job=new CompoundTag();
+                job.putLong("anchor",home.pos.asLong());
+                job.putLong("chest",destination.pos().asLong());
+                job.putUUID("destination_id",destination.id());
+                job.putLong("period",pending.period());
+                job.putLong("started",currentGameTime);
+                job.put("previous_hand",villager.getItemBySlot(EquipmentSlot.MAINHAND).save(new CompoundTag()));
+                job.putLong("home_approach",homeApproach.asLong());
+                job.putLong("chest_approach",chestApproach.asLong());
+                job.putInt("stage",0);
+                job.putLong("last_progress",currentGameTime);
+                job.putLong("last_progress_pos",villager.blockPosition().asLong());
                 villager.getPersistentData().put(EMERALD_TRANSFER,job);
                 break;
             }
+        }
+    }
 
-        }
+    private static boolean eligibleCourier(ServerLevel level,Villager resident){
+        return br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID())==null
+            &&!br.com.kraftcity.military.Military.isSoldier(resident)
+            &&resident.getVillagerData().getProfession()==net.minecraft.world.entity.npc.VillagerProfession.NONE;
     }
-    private static BlockPos findEmeraldChest(ServerLevel level,ResidenceData.Home home,Villager villager){
-        // Query only indexed, loaded chests; the origin remains the resident's home block.
-        for(BlockPos candidate:br.com.residenciasaldeoes.data.EmeraldChestIndex.nearby(level,home.pos)){
-            if(level.getBlockEntity(candidate) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity chest
-                    &&chest.hasFragmentSpace()&&findApproach(level,candidate,villager)!=null)return candidate;
-        }
-        return null;
-    }
+
     private static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager){
         List<BlockPos> approaches=new ArrayList<>();
         // A floor-embedded anchor is approached one block ABOVE its own Y.
@@ -810,6 +821,23 @@ public class VillagerResidenceEvents {
 
         if(!villager.getPersistentData().contains(EMERALD_TRANSFER))return false;
         CompoundTag job=villager.getPersistentData().getCompound(EMERALD_TRANSFER);
+        ResidenceData.Home owner=ResidenceData.get(level).owner(villager.getUUID());
+        BlockPos anchorPos=BlockPos.of(job.getLong("anchor")),chestPos=BlockPos.of(job.getLong("chest"));
+        if(owner==null||!owner.dimension.equals(level.dimension())||!anchorPos.equals(owner.pos)){
+            finishEmeraldTransfer(level,villager,job,true);
+            return true;
+        }
+        if(!level.hasChunkAt(anchorPos)){
+            villager.getNavigation().stop();
+            return true;
+        }
+        var anchor=level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity placed?placed:null;
+        var destination=anchor==null?null:ResidenceChestBinding.target(level,anchor);
+        if(destination==null||!job.hasUUID("destination_id")||!destination.id().equals(job.getUUID("destination_id"))
+                ||!chestPos.equals(destination.pos())||!eligibleCourier(level,villager)){
+            finishEmeraldTransfer(level,villager,job,true);
+            return true;
+        }
         long now=level.getServer().overworld().getGameTime();
         long position=villager.blockPosition().asLong();
         if(!job.contains("last_progress")||position!=job.getLong("last_progress_pos")){
@@ -823,17 +851,11 @@ public class VillagerResidenceEvents {
         villager.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
         villager.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
         if(level.getGameTime()-job.getLong("started")>12_000L){finishEmeraldTransfer(level,villager,job,true);return true;}
-        ResidenceData.Home owner=ResidenceData.get(level).owner(villager.getUUID());
-        if(owner==null||!owner.dimension.equals(level.dimension())||job.getLong("anchor")!=owner.pos.asLong()){
-            finishEmeraldTransfer(level,villager,job,true);return true;
-        }
-        BlockPos anchorPos=BlockPos.of(job.getLong("anchor")),chestPos=BlockPos.of(job.getLong("chest"));
         int stage=job.getInt("stage");
         BlockPos target=BlockPos.of(stage==1?job.getLong("chest_approach"):job.getLong("home_approach"));
         if(!level.hasChunkAt(target)){finishEmeraldTransfer(level,villager,job,true);return true;}
         if(villager.blockPosition().distSqr(target)<2.25D){
             if(job.getInt("stage")==0){
-                if(!(level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity anchor)){finishEmeraldTransfer(level,villager,job,true);return true;}
                 List<ItemStack> cargo=anchor.takeAvailableFragments(ResidenceConfig.MAX_FRAGMENTS_PER_TRIP.get());
                 if(cargo.isEmpty()){
                     ResidenceData data=ResidenceData.get(level);
@@ -846,25 +868,48 @@ public class VillagerResidenceEvents {
                 job.putInt("stage",1);villager.getPersistentData().put(EMERALD_TRANSFER,job);
 
             }else if(stage==1){
-                if(!(level.getBlockEntity(chestPos) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity chest)){finishEmeraldTransfer(level,villager,job,true);return true;}
-                if(!job.contains("deposit_started")||!chest.isCourierDepositing(villager.getUUID())){
-                    chest.beginCourierDeposit(villager.getUUID());job.putLong("deposit_started",now);
-                    villager.getNavigation().stop();return true;
+                var tile=level.getBlockEntity(chestPos);
+                var chest=tile instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity emerald?emerald:null;
+                var inventory=chest==null?ResidenceChestBinding.inventory(level,chestPos,villager,
+                    br.com.kraftcity.logistics.DiscardChests.interactionSide(chestPos,villager)):null;
+                if(chest==null&&inventory==null){
+                    finishEmeraldTransfer(level,villager,job,true);
+                    return true;
                 }
-                chest.refreshCourierDeposit(villager.getUUID());
-                if(now-job.getLong("deposit_started")<10L)return true;
-                List<ItemStack> cargo=readTransferCargo(job);List<ItemStack> remainder=new ArrayList<>();int delivered=0;
-                for(ItemStack stack:cargo){int before=stack.getCount();chest.insertFragments(stack);delivered+=before-stack.getCount();if(!stack.isEmpty())remainder.add(stack);}
+                if(chest!=null&&job.contains("deposit_started")&&now-job.getLong("deposit_started")<10L)return true;
+                if(!ResidenceChestBinding.canDeposit(level,destination,villager)
+                        ||!destination.equals(ResidenceChestBinding.target(level,anchor))){
+                    finishEmeraldTransfer(level,villager,job,true);
+                    return true;
+                }
+                if(chest!=null&&!chest.isCourierDepositing(villager.getUUID())){
+                    chest.beginCourierDeposit(villager.getUUID());
+                    job.putLong("deposit_started",now);
+                    villager.getNavigation().stop();
+                    return true;
+                }
+                if(chest!=null)chest.refreshCourierDeposit(villager.getUUID());
+                else br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile);
+                List<ItemStack> remainder=new ArrayList<>();
+                int delivered=0;
+                for(ItemStack stack:readTransferCargo(job)){
+                    int before=stack.getCount();
+                    if(chest!=null)chest.insertFragments(stack);
+                    else stack=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,stack,false);
+                    delivered+=before-stack.getCount();
+                    if(!stack.isEmpty())remainder.add(stack);
+                }
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.deliverResidentFragments(readTransferSources(job),delivered));
-                chest.finishCourierDeposit(villager.getUUID());job.remove("deposit_started");
+                if(chest!=null)chest.finishCourierDeposit(villager.getUUID());
+                job.remove("deposit_started");
                 if(remainder.isEmpty()){job.remove("cargo");job.putInt("stage",0);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
                 else{ListTag items=new ListTag();for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));job.put("cargo",items);job.putInt("stage",2);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
             }else{
                 List<ItemStack> remainder=readTransferCargo(job);
                 ResidenceData data=ResidenceData.get(level);
-                if(level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity anchor){anchor.restoreFragments(remainder);data.releaseResidentFragments(readTransferSources(job));}
-                else{for(ItemStack stack:remainder)if(!stack.isEmpty())villager.spawnAtLocation(stack);data.deliverResidentFragments(readTransferSources(job),countFragments(remainder));}
+                anchor.restoreFragments(remainder);
+                data.releaseResidentFragments(readTransferSources(job));
                 job.remove("resident_fragment_sources");
                 finishEmeraldTransfer(level,villager,job,false);
             }

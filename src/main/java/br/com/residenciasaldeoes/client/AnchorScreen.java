@@ -107,6 +107,14 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(renameButton!=null)renameButton.active=selected!=null&&!renameOpen;
         if(unlinkResidentButton!=null)unlinkResidentButton.active=selected!=null&&!renameOpen;
     }
+    private Button chestButton;
+
+    @Override protected void containerTick(){
+        super.containerTick();
+        if(chestButton!=null)chestButton.setMessage(chestLabel());
+    }
+
+    private Component chestLabel(){return Component.literal(menu.chestLinked()?"Desvincular Baú":"Vincular Baú");}
     private Component previewLabel(){return Component.literal(previewOn?"Mostrar Limites (Ligado)":"Mostrar Limites (Desligado)");}
     private String residentName(UUID id){return residents.stream().filter(v->v.id().equals(id)).map(ModNetwork.ResidentEntry::name).findFirst().orElse("");}
 
@@ -128,8 +136,10 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         unlinkResidentButton=addStyledButton(leftPos+actionRowLeft,topPos+UNLINK_BUTTON_Y,112,20,Component.literal("Desvincular Residente"),b->{if(selected!=null)ModNetwork.unlinkResident(menu.getPos(),selected);},0xFF0D4B25,0xFF70C982);unlinkResidentButton.active=selected!=null;
         unlinkAllButton=addStyledButton(leftPos+actionRowLeft+118,topPos+UNLINK_BUTTON_Y,112,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());},0xFF0D4B25,0xFF70C982);
         previewButton=addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+actionRowLeft,
-                topPos+PREVIEW_BUTTON_Y,230,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
+                topPos+PREVIEW_BUTTON_Y,132,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
                     ModNetwork.setPreview(menu.getPos(),previewOn);},()->previewOn,br.com.kraftcity.employment.client.LimitsButton.Palette.RESIDENTIAL));
+        chestButton=addStyledButton(leftPos+actionRowLeft+138,topPos+PREVIEW_BUTTON_Y,92,20,chestLabel(),
+            b->ModNetwork.action(menu.getPos(),menu.chestLinked()?14:13,0),0xFF0D4B25,0xFF70C982);
         // Pull an authoritative snapshot when a screen opens; the client cache is
         // only a fast initial display and may belong to an earlier menu session.
         ModNetwork.requestResidents(menu.getPos());
@@ -142,7 +152,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void openCustomization(){
         if(menu.workResident()!=null||selected==null||personalizationOpen||renameOpen||skinOpen)return;
         personalizationOpen=true;dialogLeft=leftPos+(imageWidth-180)/2;dialogTop=topPos+(imageHeight-112)/2;
-        registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;
+        registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;chestButton.active=false;
         Component[] labels={Component.translatable("gui.residenciasaldeoes.rename"),Component.translatable("gui.residenciasaldeoes.change_skin"),Component.translatable("gui.residenciasaldeoes.back")};
         for(int i=0;i<labels.length;i++){
             final int option=i;
@@ -164,6 +174,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(unlinkResidentButton!=null)unlinkResidentButton.active=active&&selected!=null;
         if(unlinkAllButton!=null)unlinkAllButton.active=active;
         if(previewButton!=null)previewButton.active=active;
+        if(chestButton!=null)chestButton.active=active;
     }
     private void openSkinDialog(){
         if(selected==null||!personalizationOpen)return;
@@ -293,7 +304,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         renameField=new EditBox(font,dialogLeft+14,dialogTop+25,168,18,Component.translatable("gui.residenciasaldeoes.rename_hint"));renameField.setMaxLength(64);renameField.setValue(residentName(selected));addRenderableWidget(renameField);
         renameConfirm=addStyledButton(dialogLeft+14,dialogTop+53,80,20,Component.literal("Confirmar"),b->confirmRename(),0xFF0D4B25,0xFF70C982);
         renameCancel=addStyledButton(dialogLeft+102,dialogTop+53,80,20,Component.literal("Cancelar"),b->closeRename(false),0xFF0D4B25,0xFF70C982);
-        registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;
+        registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;chestButton.active=false;
         setFocused(renameField);renameField.setFocus(true);
     }
     private void confirmRename(){

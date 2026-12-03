@@ -63,6 +63,9 @@ public final class VisualClientCheck {
                     var blockEntity=level.getBlockEntity(pos);
                     if(!(blockEntity instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity anchor))
                         throw new IllegalStateException("Saved anchor missing after process restart");
+                    var binding=br.com.residenciasaldeoes.block.ResidenceChestBinding.target(level,anchor);
+                    if(binding==null||!binding.pos().equals(new BlockPos(4,-58,8)))
+                        throw new IllegalStateException("Residential destination missing after process restart");
                     if(anchor.getContainerSize()!=10)throw new IllegalStateException("Saved inventory size changed");
                     for(int i=0;i<10;i++)if(!anchor.getItem(i).is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())||anchor.getItem(i).getCount()!=i+1)
                         throw new IllegalStateException("Saved output slot lost or duplicated: "+i);
@@ -147,10 +150,18 @@ public final class VisualClientCheck {
         if(ticks==10)br.com.kraftcity.test.ToolVisualCheck.verify(mc);
         br.com.kraftcity.test.ToolVisualCheck.captureRenderedPhase(mc);
         if(!courierStarted&&ticks>=60&&mc.screen==null){
-            courierStarted=true;var server=mc.getSingleplayerServer();
+            courierStarted=true;var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->{
                 var level=server.overworld();BlockPos home=new BlockPos(1,-58,8);
                 var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home);anchor.setSize(11);
+                var player=server.getPlayerList().getPlayer(uuid);
+                var destination=new BlockPos(4,-58,8);
+                br.com.residenciasaldeoes.block.ResidenceChestBinding.begin(player,anchor);
+                net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,destination,
+                    new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(destination),Direction.UP,destination,false));
+                var bound=br.com.residenciasaldeoes.block.ResidenceChestBinding.target(level,anchor);
+                if(bound==null||!bound.pos().equals(destination))throw new IllegalStateException("Client courier destination was not manually bound");
+                System.out.println("RESIDENCE_BOUND_CHEST_CLIENT_PASSED");
                 var courier=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
                 courier.moveTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);data.link(level,home,courier);

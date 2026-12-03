@@ -26,7 +26,7 @@ import javax.imageio.ImageIO;
 import java.util.function.Supplier;
 
 public final class ModNetwork {
- private static final String VERSION="11";
+ private static final String VERSION="12";
  public static final int MAX_SKIN_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
  public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ResidenciasDosAldeoes.MODID,"main"),()->VERSION,VERSION::equals,VERSION::equals);
  private static int id; private ModNetwork(){}
@@ -95,6 +95,8 @@ public final class ModNetwork {
     case 7->{String key=previewKey(sl.dimension().location(),pos);p.getPersistentData().putBoolean(key,value!=0);br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(p);}
     case 8->m.sendResidentSnapshot(p);
     case 12->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)&&d.reorderResident(sl.dimension(),pos,resident,value))m.sendResidentSnapshot(p);}}
+    case 13->br.com.residenciasaldeoes.block.ResidenceChestBinding.begin(p,be);
+    case 14->br.com.residenciasaldeoes.block.ResidenceChestBinding.unlink(p,be);
    }
   });c.get().setPacketHandled(true);}
  }

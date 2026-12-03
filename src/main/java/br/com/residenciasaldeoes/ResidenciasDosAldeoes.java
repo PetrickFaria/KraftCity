@@ -50,5 +50,6 @@ public class ResidenciasDosAldeoes {
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ResidenceConfig.SPEC, "residenciasaldeoes-common.toml");
         ModNetwork.register();
         MinecraftForge.EVENT_BUS.register(new VillagerResidenceEvents());
+        MinecraftForge.EVENT_BUS.register(br.com.residenciasaldeoes.block.ResidenceChestBinding.class);
     }
 }
