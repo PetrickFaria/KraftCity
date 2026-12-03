@@ -1094,6 +1094,8 @@ public final class MilitaryGameTests {
         var resident=mob(f,EntityType.VILLAGER,8);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,resident)),"Search fixture resident");
         var target=mob(f,EntityType.ZOMBIE,7);
+        // Players from other test batches must not despawn the target during the sighting check.
+        target.setPersistenceRequired();
         target.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,400));
         f.v.tickCount=10;
         Military.tick(f.l,f.s,f.v);
