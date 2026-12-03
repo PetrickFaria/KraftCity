@@ -13,6 +13,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.*;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.ChunkPos;
@@ -58,6 +59,53 @@ public final class IndustryGameTests {
     private static BlockPos crop(F f,BlockState state){BlockPos p=f.p.east().above();f.l.setBlock(p.below(),Blocks.FARMLAND.defaultBlockState(),3);f.l.setBlock(p,state,3);f.v.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);return p;}
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
+
+    @GameTest(template="empty",timeoutTicks=200,batch="butcher_real_pickup_quota")
+    public static void level_one_butcher_collects_three_beef_and_two_mutton_from_loose_stacks(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        for(var at:BlockPos.betweenClosed(f.p.offset(-3,0,-3),f.p.offset(3,0,3)))
+            if(!at.equals(f.p))f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        check(IndustrialRules.level(f.l,f.s)==1&&ButcherMeatQuota.today(f.l,f.v.getUUID())==0,"Expected new Lv1 quota");
+        var beef=looseMeat(f,f.p.south(2).above(),Items.BEEF,3);
+        var mutton=looseMeat(f,f.p.north(2).above(),Items.MUTTON,2);
+        var surplus=looseMeat(f,f.p.north(3).above(),Items.PORKCHOP,3);
+        h.startSequence().thenWaitUntil(()->{
+            check(count(f,Items.BEEF)==3&&count(f,Items.MUTTON)==2,"Butcher did not collect three beef and two mutton");
+            check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5,"Physical pickup did not prompt a 5/5 total");
+            check(!beef.isAlive()&&!mutton.isAlive(),"Both complete stacks should have been collected");
+        }).thenIdle(25).thenExecute(()->{
+            check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5&&surplus.getItem().getCount()==3,"Collection exceeded quota");
+            f.v.setNoAi(true);
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=170,batch="butcher_partial_pickup_quota")
+    public static void butcher_leaves_the_remainder_of_a_stack_on_the_ground(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        f.l.setBlockAndUpdate(f.p.south(),Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(f.p.south(2),Blocks.STONE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        looseMeat(f,f.p.south().above(),Items.BEEF,3);
+        var remainder=looseMeat(f,f.p.south(2).above(),Items.MUTTON,5);
+        h.startSequence().thenWaitUntil(()->check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5,"Quota did not fill"))
+            .thenExecute(()->{
+                check(count(f,Items.BEEF)==3&&count(f,Items.MUTTON)==2
+                    &&remainder.isAlive()&&remainder.getItem().getCount()==3,"Partial pickup did not conserve the original stack");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
+    private static ItemEntity looseMeat(F f,BlockPos pos,Item item,int units){
+        var at=Vec3.atBottomCenterOf(pos);
+        var drop=new ItemEntity(f.l,at.x,at.y,at.z,new ItemStack(item,units));
+        drop.setDeltaMovement(Vec3.ZERO);
+        check(f.l.addFreshEntity(drop),"Could not place the loose meat");
+        return drop;
+    }
+
     @GameTest(template="empty",timeoutTicks=60,batch="residential_route_preference")
     public static void professional_path_prefers_exterior_and_keeps_required_residential_access(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR);

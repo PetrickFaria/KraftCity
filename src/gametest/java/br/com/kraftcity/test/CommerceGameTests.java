@@ -554,6 +554,58 @@ public final class CommerceGameTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=460,batch="commercial_legacy_bucket_return")
+    public static void loaded_confectioner_walks_to_return_two_existing_buckets_for_milking(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,4096));
+        area.whenReady(h,()->legacyBucketReturn(h,area));
+    }
+
+    private static void legacyBucketReturn(GameTestHelper h,IsolatedGameTestArea area){
+        var merchant=fixture(h,Profession.CONFECTIONER,34,area.offset);
+        var butcher=industrialSource(h,merchant,Profession.BUTCHER);
+        var l=merchant.l;
+        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-4),butcher.p.offset(4,0,4)))
+            if(!floor.equals(merchant.p)&&!floor.equals(butcher.p))l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var door=merchant.p.east(3).above();
+        for(var pos:BlockPos.betweenClosed(door.south(5),door.north(5).above(3)))
+            l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        var closed=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
+        l.setBlockAndUpdate(door,closed);
+        l.setBlockAndUpdate(door.above(),closed.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER));
+        var chest=barrel(merchant,butcher.p.east(2).above());
+        bind(butcher.s,chest);
+        merchant.s.setItem(0,new ItemStack(Items.BUCKET,2));
+        merchant.s.commerce.putBoolean("specialty_slots",true);
+        for(int slot=0;slot<SpecialtyWork.CAKE_INPUTS.size();slot++)
+            merchant.s.setItem(EmploymentData.SPECIALTY_INPUT+slot,new ItemStack(SpecialtyWork.CAKE_INPUTS.get(slot)));
+        merchant.s.commerce.putInt("elapsed",50);
+        merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
+        merchant.v.setNoAi(false);
+        var crossedDoor=new boolean[1];
+        h.onEachTick(()->crossedDoor[0]|=l.getBlockState(door).getValue(DoorBlock.OPEN));
+        h.startSequence().thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==2,"Two existing buckets did not reach the butcher"))
+            .thenExecute(()->{
+                check(crossedDoor[0]&&merchant.v.getX()>door.getX()&&merchant.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<=9,
+                    "Legacy return bypassed the closed door or did not arrive physically");
+                check(count(merchant,Items.BUCKET)==0&&count(merchant,Items.CAKE)==0&&merchant.s.commerce.getInt("elapsed")==50,
+                    "Returned buckets were duplicated or production took priority");
+                merchant.v.setNoAi(true);
+                var cow=EntityType.COW.create(l);
+                cow.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
+                cow.setNoAi(true);
+                cow.setPersistenceRequired();
+                cow.getPersistentData().putUUID("KCIndustryStation",butcher.s.id);
+                check(l.addFreshEntity(cow),"Cow missing");
+                butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.east().above()));
+                butcher.v.setNoAi(false);
+            }).thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==0&&count(butcher,Items.BUCKET)==1
+                &&count(butcher,Items.MILK_BUCKET)==1,"Butcher did not reclaim both buckets and reuse one for milking"))
+            .thenExecute(()->{
+                butcher.v.setNoAi(true);
+                area.release();
+            }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void smoker_requires_the_exact_safe_front_and_processes_leftmost_raw_meat(GameTestHelper h) {
         var f=fixture(h,Profession.GRILL_COOK);

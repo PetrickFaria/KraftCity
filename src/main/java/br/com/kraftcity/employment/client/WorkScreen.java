@@ -278,7 +278,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 drawCenteredString(pose,font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
             if(menu.profession==Profession.BUTCHER&&menu.snapshot!=null){
                 font.draw(pose,"Inventário compartilhado",WorkMenu.FARM_GRID_X,59,0xFFF6E8CC);
-                String meat="Carnes hoje: "+menu.snapshot.butcherMeatToday()+"/"+br.com.kraftcity.industry.ButcherMeatQuota.LIMIT;
+                String meat="Carnes: "+menu.snapshot.butcherMeatToday()+"/"+br.com.kraftcity.industry.ButcherMeatQuota.LIMIT;
                 font.draw(pose,meat,imageWidth-10-font.width(meat),59,0xFFF6E8CC);
             }else drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);

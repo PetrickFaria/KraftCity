@@ -46,6 +46,7 @@ public final class SpecialtyWork {
     private static final int OUTPUT = EmploymentData.BAKER_OUTPUT;
     private static final String RECEIPT = "KraftCityMilkReceipt";
     private static final String RETURNS = "empty_bucket_returns";
+    private static final String LAST_MILK_SOURCE = "last_milk_source";
     private static final int MAX_PENDING_RETURNS = 36;
     private static final Set<Villager> processing=new HashSet<>();
     private static final WeakHashMap<Villager, Long> nextBucketReturn = new WeakHashMap<>();
@@ -80,7 +81,7 @@ public final class SpecialtyWork {
     private static void process(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if (!station.commerce.getBoolean("specialty_slots")) migrate(level,station);
         boolean pastry=station.profession==Profession.CONFECTIONER;
-        if(pastry&&station.commerce.getInt("elapsed")==0&&returnBuckets(level,station,worker))return;
+        if(pastry&&returnBuckets(level,station,worker))return;
         if (!station.getItem(OUTPUT).isEmpty()) {
             deliver(level, station, worker);
             return;
@@ -364,6 +365,10 @@ public final class SpecialtyWork {
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getInt(key)+1);
+        if(actual.is(Items.MILK_BUCKET)&&source.station.profession==Profession.BUTCHER){
+            station.commerce.put(LAST_MILK_SOURCE,tagged.getTag().getCompound(RECEIPT).copy());
+            station.setChanged();
+        }
         return true;
     }
 
@@ -389,49 +394,99 @@ public final class SpecialtyWork {
     }
 
     private static boolean returnBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
-        ListTag pending=station.commerce.getList(RETURNS,Tag.TAG_COMPOUND);
-        if(pending.isEmpty()||level.getGameTime()<nextBucketReturn.getOrDefault(worker,0L))return false;
+        if(level.getGameTime()<nextBucketReturn.getOrDefault(worker,0L))return false;
+        var pending=station.commerce.getList(RETURNS,Tag.TAG_COMPOUND);
+        int firstBucket=IndustrialWork.find(station,stack->stack.is(Items.BUCKET),0,station.getContainerSize());
+        if(pending.isEmpty()&&firstBucket<0)return false;
+        var tried=new HashSet<CompoundTag>();
         for (int i=0;i<pending.size();i++) {
             var item=pending.getCompound(i);
-            if (!level.dimension().location().toString().equals(item.getString("dimension"))||!item.hasUUID("station")||!item.hasUUID("container"))continue;
-            var post=EmploymentData.get(level).station(item.getUUID("station"));
-            var pos=BlockPos.of(item.getLong("pos"));
-            if (post==null||post.profession!=Profession.BUTCHER||!validSource(level,new Source(post,pos))
-                    ||!item.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))continue;
-            var offers=new ItemStack(Items.BUCKET);
-            var source=new Source(post,pos);
-            Predicate<IItemHandler> acceptsBucket=inv->inv!=null
-                    &&net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,offers.copy(),true).isEmpty();
-            if(java.util.Arrays.stream(Direction.values())
-                    .noneMatch(side->acceptsBucket.test(inventory(level,worker,source,side))))continue;
-            int travel=visit(level,worker,pos,()->FarmerLogistics.approachSupply(level,worker,pos,
-                    acceptsBucket,
-                    side->inventory(level,worker,source,side)));
-            if (travel<0)continue;
-            if(travel==0){
-                CommercialWork.state(station,"Devolvendo baldes ao fornecedor.");
-                return true;
-            }
-            if (!mayOpen(level,station,worker,pos,"commercial_bucket_return")||!validSource(level,source)
-                    ||!item.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))continue;
-            var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
-            if(!acceptsBucket.test(inventory))continue;
+            if(!tried.add(item))continue;
+            var source=bucketSource(level,station,item);
+            if(source==null)continue;
             int matching=0;
             for(var receipt:pending)if(receipt.equals(item))matching++;
             var group=new ItemStack(Items.BUCKET,Math.min(matching,Items.BUCKET.getMaxStackSize()));
-            int offered=group.getCount();
-            var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,group,false);
-            int deposited=offered-remainder.getCount();
-            if(deposited<=0)continue;
+            int deposited=sendBuckets(level,station,worker,source,group);
+            if(deposited<0)continue;
             for(int index=pending.size()-1;index>=0&&deposited>0;index--){
                 if(pending.get(index).equals(item)){pending.remove(index);deposited--;}
             }
-            CommercialWork.state(station,"Baldes devolvidos ao fornecedor.");
             station.setChanged();
             return true;
         }
+        if(firstBucket>=0&&returnInventoryBuckets(level,station,worker,firstBucket))return true;
         nextBucketReturn.put(worker,level.getGameTime()+40);
         return false;
+    }
+
+    private static Source bucketSource(ServerLevel level,EmploymentData.Station station,CompoundTag receipt) {
+        if(!level.dimension().location().toString().equals(receipt.getString("dimension"))
+                ||!receipt.hasUUID("station")||!receipt.hasUUID("container"))return null;
+        var post=EmploymentData.get(level).station(receipt.getUUID("station"));
+        var pos=BlockPos.of(receipt.getLong("pos"));
+        if(post==null||post.profession!=Profession.BUTCHER||!BakerWork.withinSupplyRange(station.pos,pos)
+                ||!receipt.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))return null;
+        var source=new Source(post,pos);
+        return validSource(level,source)?source:null;
+    }
+
+    private static boolean returnInventoryBuckets(ServerLevel level,EmploymentData.Station station,Villager worker,int first) {
+        List<Source> legacySources=null;
+        for(int slot=first;slot<station.getContainerSize();slot++){
+            var stored=station.getItem(slot);
+            if(!stored.is(Items.BUCKET))continue;
+            var offered=stored.copy();
+            var tag=offered.getTag();
+            int deposited=-1;
+            if(tag!=null&&tag.contains(RECEIPT,Tag.TAG_COMPOUND)){
+                var source=bucketSource(level,station,tag.getCompound(RECEIPT));
+                if(source==null)continue;
+                tag.remove(RECEIPT);
+                if(tag.isEmpty())offered.setTag(null);
+                deposited=sendBuckets(level,station,worker,source,offered);
+            }else{
+                if(legacySources==null){
+                    legacySources=sources(level,station,profession->profession==Profession.BUTCHER);
+                    var known=bucketSource(level,station,station.commerce.getCompound(LAST_MILK_SOURCE));
+                    if(known!=null){legacySources.remove(known);legacySources.add(0,known);}
+                }
+                for(var source:legacySources){
+                    deposited=sendBuckets(level,station,worker,source,offered);
+                    if(deposited>=0)break;
+                }
+            }
+            if(deposited<0)continue;
+            if(deposited>0)station.removeItem(slot,deposited);
+            return true;
+        }
+        return false;
+    }
+
+    private static int sendBuckets(ServerLevel level,EmploymentData.Station station,Villager worker,Source source,ItemStack offered) {
+        var pos=source.pos;
+        var identity=DiscardBinding.bindingIdentity(source.station);
+        var single=offered.copy();
+        single.setCount(1);
+        Predicate<IItemHandler> accepts=inv->inv!=null
+                &&net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,single.copy(),true).isEmpty();
+        if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))return -1;
+        int travel=visit(level,worker,pos,()->FarmerLogistics.approachSupply(level,worker,pos,accepts,
+                side->inventory(level,worker,source,side)));
+        if(travel==0){
+            CommercialWork.state(station,"Devolvendo baldes ao fornecedor.");
+            return 0;
+        }
+        if(travel<0||!mayOpen(level,station,worker,pos,"commercial_bucket_return")||!validSource(level,source)
+                ||!identity.equals(DiscardBinding.bindingIdentity(source.station)))return -1;
+        var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
+        if(!accepts.test(inventory))return -1;
+        int count=offered.getCount();
+        var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offered,false);
+        int deposited=count-remainder.getCount();
+        if(deposited<=0)return -1;
+        CommercialWork.state(station,"Baldes devolvidos ao fornecedor.");
+        return deposited;
     }
 
     private static void deliver(ServerLevel level,EmploymentData.Station station,Villager worker) {

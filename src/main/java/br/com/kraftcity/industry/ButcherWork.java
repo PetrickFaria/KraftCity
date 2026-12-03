@@ -196,7 +196,7 @@ public final class ButcherWork {
     }
 
     private static void cullReductionSurplus(ServerLevel level,EmploymentData.Station station,Villager worker,int width){
-        if(!ButcherMeatQuota.canSlaughter(level,worker))return;
+        if(!ButcherMeatQuota.canSlaughter(level,station,worker))return;
         int capacity=IndustrialRules.husbandryCapacity(width);
         var range=IndustrialWork.area(level,station);
         var eligible=new ArrayList<Animal>();
@@ -245,7 +245,7 @@ public final class ButcherWork {
     }
 
     private static boolean slaughter(ServerLevel level,EmploymentData.Station station,Villager worker,Animal animal){
-        return !animal.isBaby()&&ButcherMeatQuota.canSlaughter(level,worker)
+        return !animal.isBaby()&&ButcherMeatQuota.canSlaughter(level,station,worker)
                 &&IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
                 &&!MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal))
                 &&ButcherMeatQuota.slaughter(level,station,worker,animal);
@@ -610,7 +610,7 @@ public final class ButcherWork {
 
     private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
                                   List<Animal> adults, Animal child, int capacity) {
-        if (capacity < 2 || !ButcherMeatQuota.canSlaughter(level, worker)) return false;
+        if (capacity < 2 || !ButcherMeatQuota.canSlaughter(level, station, worker)) return false;
         var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
         if (matches.size() < 2) return false;
         var oldest = matches.stream().filter(animal->!protectedAnimal(animal)).findFirst().orElse(null);
