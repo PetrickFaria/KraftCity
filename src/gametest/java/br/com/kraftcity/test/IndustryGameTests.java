@@ -922,15 +922,11 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_stock")
+    @GameTest(template="empty",timeoutTicks=180,batch="kc153_stock")
     public static void shepherd_preserves_hidden_items_when_stock_is_full(GameTestHelper h){
-        h.startSequence().thenWaitUntil(()->{
-            var pos=h.absolutePos(new BlockPos(8,2,9));
-            var level=h.getLevel();
-            check(level.areEntitiesLoaded(new ChunkPos(pos).toLong())&&level.isPositionEntityTicking(pos),
-                "Waiting for the shepherd fixture to load entities");
-        }).thenExecute(()->{
-            var f=fixture(h,Profession.SHEPHERD);
+        var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.SHEPHERD,0,area.offset,post->{});
             for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
             f.s.setItem(29,new ItemStack(Items.DIAMOND,11));
             f.s.setItem(30,new ItemStack(Items.BUCKET,2));
@@ -942,6 +938,7 @@ public final class IndustryGameTests {
             IndustrialWork.replenish(f.s);
             check(f.s.getItem(29).isEmpty()&&f.s.getItem(30).isEmpty()
                 &&count(f,Items.DIAMOND)==11&&count(f,Items.BUCKET)==2,"legacy items were not conserved");
+            area.release();
             h.succeed();
         });
     }

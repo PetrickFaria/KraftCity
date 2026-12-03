@@ -526,6 +526,12 @@ public final class CommerceGameTests {
         var sequence=h.startSequence();
         for(int cycle=1;cycle<=2;cycle++){
             final int completed=cycle;
+            if(cycle==2)sequence.thenExecute(()->{
+                merchant.l.setDayTime(13000);
+                work(merchant,1);
+                merchant.l.setDayTime(1000);
+                work(merchant,1);
+            });
             sequence.thenWaitUntil(()->{
                 IndustrialWork.tick(breeder.l,breeder.s);
                 check(count(breeder,Items.MILK_BUCKET)+stock.countItem(Items.MILK_BUCKET)==1,
