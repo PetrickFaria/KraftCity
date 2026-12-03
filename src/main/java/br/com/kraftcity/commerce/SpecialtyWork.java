@@ -286,7 +286,8 @@ public final class SpecialtyWork {
         if (stack.isEmpty()) return false;
         var item=stack.getItem();
         if (station.profession==Profession.CONFECTIONER) {
-            if (!CAKE_INPUTS.contains(item)||(supplier==Profession.FARMER)!= (stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE))) return false;
+            if (!CAKE_INPUTS.contains(item)||supplier!=(stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE)
+                    ?Profession.FARMER:Profession.BREEDER)) return false;
         } else {
             return supplier==Profession.BUTCHER&&meatPlan(level,stack)!=null
                 &&grillMeatToday(level,worker)<grillMeatLimit(CommercialWork.level(level,station))
@@ -302,8 +303,8 @@ public final class SpecialtyWork {
         var previous=supplyRoute.remove(worker);
         if(previous!=null&&BakerWork.withinSupplyRange(station.pos,previous.pos)&&validSource(level,previous)&&visitSource(level,station,worker,previous))return true;
         if (level.getGameTime()<nextScan.getOrDefault(worker,0L))return false;
-        var sources=sources(level,station,profession->profession==Profession.BUTCHER
-                ||profession==Profession.FARMER&&station.profession==Profession.CONFECTIONER);
+        var sources=sources(level,station,profession->station.profession==Profession.CONFECTIONER
+            ?profession==Profession.FARMER||profession==Profession.BREEDER:profession==Profession.BUTCHER);
         for (var source:sources)
             if (!source.equals(previous)&&visitSource(level,station,worker,source)) return true;
         nextScan.put(worker,level.getGameTime()+40);
@@ -381,7 +382,7 @@ public final class SpecialtyWork {
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getInt(key)+1);
-        if(actual.is(Items.MILK_BUCKET)&&source.station.profession==Profession.BUTCHER){
+        if(actual.is(Items.MILK_BUCKET)&&source.station.profession==Profession.BREEDER){
             station.commerce.put(LAST_MILK_SOURCE,tagged.getTag().getCompound(RECEIPT).copy());
             station.setChanged();
         }
@@ -415,6 +416,7 @@ public final class SpecialtyWork {
 
     private static CompoundTag receipt(ServerLevel level, Source source) {
         var tag=new CompoundTag();
+        tag.putString("supplier",source.station.profession.id().toString());
         tag.putUUID("station",source.station.id);
         tag.putString("dimension",level.dimension().location().toString());
         tag.putLong("pos",source.pos.asLong());
@@ -466,8 +468,11 @@ public final class SpecialtyWork {
                 ||!receipt.hasUUID("station")||!receipt.hasUUID("container"))return null;
         var post=EmploymentData.get(level).station(receipt.getUUID("station"));
         var pos=BlockPos.of(receipt.getLong("pos"));
-        if(post==null||post.profession!=Profession.BUTCHER||!BakerWork.withinSupplyRange(station.pos,pos)
+        if(post==null||!BakerWork.withinSupplyRange(station.pos,pos)
                 ||!receipt.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))return null;
+        // Old receipts can return once to the original bound container.
+        if(post.profession!=Profession.BREEDER&&(post.profession!=Profession.BUTCHER||receipt.contains("supplier")))return null;
+        if(receipt.contains("supplier")&&!receipt.getString("supplier").equals(post.profession.id().toString()))return null;
         var source=new Source(post,pos);
         return validSource(level,source)?source:null;
     }
@@ -488,7 +493,7 @@ public final class SpecialtyWork {
                 deposited=sendBuckets(level,station,worker,source,offered);
             }else{
                 if(legacySources==null){
-                    legacySources=sources(level,station,profession->profession==Profession.BUTCHER);
+                    legacySources=sources(level,station,profession->profession==Profession.BREEDER);
                     var known=bucketSource(level,station,station.commerce.getCompound(LAST_MILK_SOURCE));
                     if(known!=null){legacySources.remove(known);legacySources.add(0,known);}
                 }
@@ -593,7 +598,7 @@ public final class SpecialtyWork {
         return false;
     }
 
-    public static boolean reclaimButcherBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
+    public static boolean reclaimBreederBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
         if(worker.isNoAi()||level.getGameTime()<nextBuckets.getOrDefault(worker,0L))return false;
         var pos=DiscardBinding.boundPosition(level,station);
         if(pos==null||!IndustrialWork.insert(station,new ItemStack(Items.BUCKET),false))return false;
@@ -607,7 +612,7 @@ public final class SpecialtyWork {
                 inv->first(inv,buckets)>=0,side->inventory(level,worker,source,side)));
         if(travel==0)return true;
         nextBuckets.put(worker,level.getGameTime()+40);
-        if(travel<0||!mayOpen(level,station,worker,pos,"butcher_bucket_collect")||!validSource(level,source))return false;
+        if(travel<0||!mayOpen(level,station,worker,pos,"breeder_bucket_collect")||!validSource(level,source))return false;
         var inv=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         int slot=first(inv,buckets);
         if(slot<0||!IndustrialWork.insert(station,new ItemStack(Items.BUCKET),false))return false;

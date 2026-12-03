@@ -82,16 +82,13 @@ public final class IndustryVisualCheck {
             case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
             case FISHERMAN->{s.setItem(27,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));var water=pos.offset(0,-2,0);for(BlockPos at:BlockPos.betweenClosed(water.offset(-1,-1,-1),water.offset(1,1,1)))l.setBlock(at,Blocks.WATER.defaultBlockState(),3);s.industry.putLong("water",water.asLong());s.industry.putInt("fish_elapsed",IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1));}
             case BREEDER->{
-                WorkforceData.get(l).setProgress(v.getUUID(),profession.id(),2,25);
                 check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,
-                        "Level-up expanded the selected wolf area");
-                check(IndustrialRules.selectSize(l,s,9),"Nine-block wolf area unavailable");
-                s.setItem(28,new ItemStack(Items.BONE,8));
-                s.setItem(29,new ItemStack(Items.BEEF,2));
-                for(var wolf:List.of(animal(l,s,EntityType.WOLF),animal(l,s,EntityType.WOLF))){
-                    wolf.setTame(true);
-                    wolf.getPersistentData().putUUID("KraftCityCaretaker",v.getUUID());
-                }
+                        "Incorrect breeder pen capacity");
+                s.setItem(0,new ItemStack(Items.BUCKET));
+                var cow=animal(l,s,EntityType.COW);
+                v.setPos(v.position().add(0,1,0));
+                cow.setPos(v.position().add(.8,0,0));
+                v.setNoAi(false);
             }
             case BEEKEEPER->{
                 s.setItem(0,new ItemStack(Items.GLASS_BOTTLE,2));
@@ -122,10 +119,11 @@ public final class IndustryVisualCheck {
         }
         boolean worked=switch(profession){
             case FARMER->count(s,Items.WHEAT)>0;
-            case BUTCHER->count(s,Items.MILK_BUCKET)==1;
+            case BUTCHER->count(s,Items.BUCKET)==1&&count(s,Items.MILK_BUCKET)==0
+                &&s.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND).size()==1;
             case SHEPHERD->count(s,Items.WHITE_WOOL)>0;
             case FISHERMAN->count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0;
-            case BREEDER->l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(l,s),Wolf::isBaby).size()==1;
+            case BREEDER->count(s,Items.MILK_BUCKET)==1;
             case BEEKEEPER->count(s,Items.HONEY_BOTTLE)==1;
             default->false;
         };
@@ -144,7 +142,7 @@ public final class IndustryVisualCheck {
                     &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
             System.out.println("APIARY_STORED_WILD_HARVEST_BLOCKED");
         }
-        if(profession==Profession.BUTCHER)v.setNoAi(true);
+        if(profession==Profession.BUTCHER||profession==Profession.BREEDER)v.setNoAi(true);
         s.industry.putBoolean("preview",true);s.setChanged();IndustryNetwork.sendBounds(p);WorkBlock.open(p,s);
         System.out.println("INDUSTRY_"+profession.name()+"_FUNCTIONAL_PASSED");
     }
@@ -458,12 +456,13 @@ public final class IndustryVisualCheck {
         DiscardBindingVisualCheck.verifyRestore(l);
         for(int i=0;i<6;i++){
             var s=station(l,i);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.values()[i]&&s.industry.getString("visual_test").equals("six_jobs_passed"),"Industry post state lost #"+i);
-            var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());check(progress.xp()>=1,"Industry progression lost #"+i);
+            var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());
+            check(i==1?progress.xp()==0:progress.xp()>=1,"Industry progression lost #"+i);
             if(i==0)check(count(s,Items.WHEAT)>0&&s.getItem(30).is(Items.WATER_BUCKET)
                 &&IndustrialRules.size(l,s)==7,"Farmer production, water or selected area lost");
             if(i==1){
-                check(count(s,Items.MILK_BUCKET)==1&&IndustrialRules.size(l,s)==7
-                    &&IndustrialWork.area(l,s).getYsize()==5,"Butcher milk or area lost");
+                check(count(s,Items.BUCKET)==1&&count(s,Items.MILK_BUCKET)==0&&IndustrialRules.size(l,s)==7
+                    &&IndustrialWork.area(l,s).getYsize()==5,"Butcher legacy bucket or area lost");
                 var herd=s.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND);
                 check(herd.size()==1&&herd.getCompound(0).getUUID("id").equals(s.industry.getUUID("visual_herd_cow")),
                     "Butcher herd registration lost");
@@ -473,6 +472,7 @@ public final class IndustryVisualCheck {
                 &&s.getItem(27).getDamageValue()>0,"Shepherd output or worn stone shears lost");
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");
+            if(i==4)check(count(s,Items.MILK_BUCKET)==1,"Breeder milk was lost");
             if(i==5){
                 check(count(s,Items.HONEY_BOTTLE)>0,"Honey output lost");
                 check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");

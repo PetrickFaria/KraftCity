@@ -33,9 +33,11 @@ final class ProfessionalLoot {
             case SHEPHERD -> stack.is(ItemTags.WOOL) || stack.is(Items.WHEAT) || stack.is(Items.SHEARS);
             case BUTCHER -> stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.CHICKEN)
                     || stack.is(Items.MUTTON) || stack.is(Items.RABBIT) || stack.is(Items.LEATHER)
-                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER) || stack.is(Items.EGG)
+                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER)
                     || tagged(stack, "forge:raw_meats");
-            case BREEDER -> IndustrialWork.food(stack) || stack.is(Items.BONE)
+            case BREEDER -> stack.is(Items.EGG) || stack.is(Items.BUCKET) || stack.is(Items.MILK_BUCKET)
+                    || IndustrialWork.breederFood(stack);
+            case WOLF_TRAINER -> stack.is(Items.BONE)
                     || stack.getFoodProperties(null) != null && stack.getFoodProperties(null).isMeat();
             default -> false;
         };
@@ -84,12 +86,13 @@ final class ProfessionalLoot {
 
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {
         if (MilitaryDropOrigin.reserved(level, item)) return false;
+        if (station.profession == Profession.BUTCHER && item.getItem().is(Items.EGG)) return false;
         var source = FarmerLogistics.harvestStation(item);
         if (station.profession != Profession.COLLECTOR) {
             if (item.getItem().is(Items.EGG) && source != null && !station.id.equals(source)) {
-                var butcher = EmploymentData.get(level).station(source);
-                if (active(level, butcher) && butcher.profession == Profession.BUTCHER
-                        && pickupFootprint(level, butcher).contains(item.position())) return false;
+                var breeder = EmploymentData.get(level).station(source);
+                if (active(level, breeder) && breeder.profession == Profession.BREEDER
+                        && pickupFootprint(level, breeder).contains(item.position())) return false;
             }
             return station.id.equals(source) || matches(level, station, item.getItem());
         }

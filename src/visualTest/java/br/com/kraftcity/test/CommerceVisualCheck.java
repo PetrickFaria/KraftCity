@@ -103,7 +103,7 @@ public final class CommerceVisualCheck {
             var box=(BarrelBlockEntity)l.getBlockEntity(chestPos);
             box.setItem(1,new ItemStack(Items.WHEAT));
             var butcherPos=p.west(7);
-            l.setBlock(butcherPos,WorkModule.PROFESSIONAL.get(Profession.BUTCHER).get().defaultBlockState(),3);
+            l.setBlock(butcherPos,WorkModule.PROFESSIONAL.get(Profession.BREEDER).get().defaultBlockState(),3);
             var butcher=((WorkBlockEntity)l.getBlockEntity(butcherPos)).station();
             var returns=butcherPos.south(2);
             l.setBlock(returns,Blocks.BARREL.defaultBlockState(),3);

@@ -228,6 +228,21 @@ public final class Employment {
     public static void reconcile(ServerLevel origin,EmploymentData.Station s){
         if(!s.active)return;
         var level=origin.getServer().getLevel(s.dimension);if(level==null||!level.hasChunkAt(s.pos))return;
+        if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity oldPost&&s.id.equals(oldPost.identity())
+                &&oldPost.getBlockState().is(WorkModule.PROFESSIONAL.get(Profession.BREEDER).get())
+                &&s.profession==Profession.WOLF_TRAINER&&s.industry.getBoolean("legacy_wolf_post")){
+            var facing=oldPost.getBlockState().getValue(WorkBlock.FACING);
+            CONVERTING.set(true);
+            try{
+                if(!level.setBlock(s.pos,WorkModule.PROFESSIONAL.get(Profession.WOLF_TRAINER).get()
+                        .defaultBlockState().setValue(WorkBlock.FACING,facing),3))return;
+                if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity converted){
+                    converted.bind(s.id);
+                    s.industry.remove("legacy_wolf_post");
+                    s.setChanged();
+                }
+            }finally{CONVERTING.remove();}
+        }
         if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity existing&&existing.identity()==null
                 &&existing.getBlockState().getBlock() instanceof WorkBlock block&&block.sector==s.sector&&block.profession==s.profession)existing.bind(s.id);
         if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity())){

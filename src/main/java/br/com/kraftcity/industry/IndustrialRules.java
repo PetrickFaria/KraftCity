@@ -22,7 +22,7 @@ public final class IndustrialRules {
     public static int maximumSize(int level){return 3+2*Math.min(5,Math.max(1,level));}
     public static boolean centeredArea(Profession profession){return profession==Profession.LUMBERJACK||profession==Profession.COLLECTOR;}
     public static boolean husbandry(Profession profession){
-        return profession==Profession.BUTCHER||profession==Profession.SHEPHERD||profession==Profession.BREEDER;
+        return profession==Profession.BUTCHER||profession==Profession.SHEPHERD||profession==Profession.BREEDER||profession==Profession.WOLF_TRAINER;
     }
     public static int minimumSize(Profession profession){return centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:husbandry(profession)?7:5;}
     public static int maximumSize(Profession profession,int level){

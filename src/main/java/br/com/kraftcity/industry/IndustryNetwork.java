@@ -38,6 +38,32 @@ public final class IndustryNetwork {
             }c.get().setPacketHandled(true);
         }
     }
+    public record TrainerPolicy(int menu,UUID station,int command,String mob){
+        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(command);b.writeUtf(mob,128);}
+        static TrainerPolicy decode(FriendlyByteBuf b){return new TrainerPolicy(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readUtf(128));}
+        void handle(Supplier<NetworkEvent.Context> context){
+            var player=context.get().getSender();
+            if(player!=null&&player.containerMenu instanceof WorkMenu opened&&opened.containerId==menu
+                    &&opened.stationId.equals(station)&&opened.stillValid(player)&&!opened.hiring
+                    &&player.mayBuild()&&!player.isSpectator()&&player.getLevel().mayInteract(player,opened.pos)){
+                var post=opened.station();
+                if(post!=null&&post.profession==Profession.WOLF_TRAINER){
+                    if(command==0){
+                        var type=ResourceLocation.tryParse(mob);
+                        boolean changed=type!=null&&WolfTrainerWork.toggleEnemy(post,type);
+                        player.sendSystemMessage(Component.literal(changed?"Blacklist atualizada.":"Tipo de criatura inválido ou lista cheia."));
+                    }else if(command==1||command==2){
+                        var color=WolfTrainerWork.changeCollar(post,command==1?-1:1);
+                        player.sendSystemMessage(Component.literal("Coleira: ").append(Component.translatable("color.minecraft."+color.getName())));
+                    }else if(command==3){
+                        var enemies=WolfTrainerWork.enemies(post);
+                        player.sendSystemMessage(Component.literal(enemies.isEmpty()?"Blacklist vazia.":enemies));
+                    }
+                }
+            }
+            context.get().setPacketHandled(true);
+        }
+    }
     public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill,boolean butcher,boolean collector){}
     public record Bounds(List<Bound> entries){
         public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);b.writeBoolean(e.butcher);b.writeBoolean(e.collector);}}
@@ -47,6 +73,8 @@ public final class IndustryNetwork {
     public static void register(){
         WorkNetwork.CHANNEL.messageBuilder(Options.class,2,NetworkDirection.PLAY_TO_SERVER).encoder(Options::encode).decoder(Options::decode).consumerMainThread(Options::handle).add();
         WorkNetwork.CHANNEL.messageBuilder(Bounds.class,3,NetworkDirection.PLAY_TO_CLIENT).encoder(Bounds::encode).decoder(Bounds::decode).consumerMainThread(Bounds::handle).add();
+        WorkNetwork.CHANNEL.messageBuilder(TrainerPolicy.class,8,NetworkDirection.PLAY_TO_SERVER)
+            .encoder(TrainerPolicy::encode).decoder(TrainerPolicy::decode).consumerMainThread(TrainerPolicy::handle).add();
     }
     public static void sendBounds(ServerPlayer p){
         var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&s.industry.getBoolean("preview")&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)

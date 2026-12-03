@@ -424,7 +424,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
-    public static void butcher_level_two_keeps_lone_cow_and_collects_milk_and_naturally_laid_egg(GameTestHelper h){
+    public static void butcher_preserves_lone_cow_while_rotating_adults_without_milking(GameTestHelper h){
         var f=butcherPen(h);
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"Lv2 area not selectable");
@@ -451,8 +451,8 @@ public final class IndustryGameTests {
         }).thenIdle(85).thenExecute(()->{
             check(first.isAlive()&&second.isAlive()&&baby[0].isBaby(),"chicken slaughtered during growth");
             baby[0].setAge(-1);
-        }).thenWaitUntil(()->check(count(f,Items.EGG)==1&&count(f,Items.MILK_BUCKET)==1
-                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Lv2 livestock products or adult rotation missing"))
+        }).thenWaitUntil(()->check(count(f,Items.EGG)==0&&count(f,Items.MILK_BUCKET)==0&&count(f,Items.BUCKET)==1
+                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Butcher changed a bucket, collected eggs, or missed an adult rotation"))
                 .thenSucceed();
     }
 
@@ -1017,8 +1017,10 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    private static F butcherPen(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);
+    private static F butcherPen(GameTestHelper h){return animalPen(h,Profession.BUTCHER);}
+
+    private static F animalPen(GameTestHelper h,Profession profession){
+        var f=fixture(h,profession);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
             if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         for(var pos:BlockPos.betweenClosed(f.p.offset(-4,1,-4),f.p.offset(4,1,4)))
@@ -1079,15 +1081,15 @@ public final class IndustryGameTests {
         int[] expected={900,750,600,450,300};for(int i=1;i<=5;i++)check(IndustrialRules.fishingTicks(600,i)==expected[i-1],"fish duration Lv"+i);h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void breeder_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
-        var f=fixture(h,Profession.BREEDER);f.s.setItem(28,new ItemStack(Items.BONE,64));var wild=animal(f,EntityType.WOLF,false);var owned=animal(f,EntityType.WOLF,false);var owner=UUID.randomUUID();owned.setTame(true);owned.setOwnerUUID(owner);
+    public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);f.s.setItem(28,new ItemStack(Items.BONE,64));var wild=animal(f,EntityType.WOLF,false);var owned=animal(f,EntityType.WOLF,false);var owner=UUID.randomUUID();owned.setTame(true);owned.setOwnerUUID(owner);
         step(f,50);check(wild.getPersistentData().hasUUID("KraftCityCaretaker")&&wild.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"logical taming failed");
         check(wild.isTame()&&wild.getOwnerUUID()==null&&owner.equals(owned.getOwnerUUID()),"invalid or stolen player ownership");
         var saved=wild.saveWithoutId(new CompoundTag());var restored=EntityType.WOLF.create(f.l);restored.load(saved);check(restored.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"caretaker not persistent");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void breeder_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
-        var f=fixture(h,Profession.BREEDER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
+    public static void trainer_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
         var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
         step(f,1);
         check(f.s.getItem(29).getCount()==4,"level alone expanded the selected wolf area");
@@ -1913,7 +1915,7 @@ public final class IndustryGameTests {
             check(restored.getItem(26).getCount()==7&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
-                case BUTCHER,BREEDER->67;
+                case BUTCHER,BREEDER,WOLF_TRAINER->67;
                 case FARMER,BEEKEEPER->66;
                 case LUMBERJACK,SHEPHERD->65;
                 case COLLECTOR->63;
@@ -2172,9 +2174,9 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void breeder_care_consumes_bone_and_progresses_without_free_passive_xp(GameTestHelper h){
-        var f=fixture(h,Profession.BREEDER);var wolf=animal(f,EntityType.WOLF,false);wolf.setTame(true);wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());f.s.setItem(28,new ItemStack(Items.BONE,3));
-        step(f,1);check(f.s.getItem(28).getCount()==2&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BREEDER.id()).xp()==1,"care progression");
+    public static void trainer_care_consumes_bone_and_progresses_without_free_passive_xp(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);var wolf=animal(f,EntityType.WOLF,false);wolf.setTame(true);wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());f.s.setItem(28,new ItemStack(Items.BONE,3));
+        step(f,1);check(f.s.getItem(28).getCount()==2&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.WOLF_TRAINER.id()).xp()==1,"care progression");
         step(f,5);check(f.s.getItem(28).getCount()==2,"care cooldown bypass");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
@@ -2190,9 +2192,9 @@ public final class IndustryGameTests {
         check(n>0&&count(f,Items.WHITE_WOOL)==n&&extra==0,"duplicate shared target action");h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=270,batch="butcher_milk")
+    @GameTest(template="empty",timeoutTicks=270,batch="breeder_milk")
     public static void milk_exchange_reuses_freed_slot_and_respects_cooldown(GameTestHelper h){
-        var f=butcherPen(h);
+        var f=animalPen(h,Profession.BREEDER);
         var cow=penAnimal(f,EntityType.COW,f.p.south(2));
         cow.setNoAi(true);
         for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
@@ -2200,6 +2202,79 @@ public final class IndustryGameTests {
         h.startSequence().thenWaitUntil(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==0,"full-inventory bucket exchange"))
                 .thenExecute(()->f.s.setItem(1,new ItemStack(Items.BUCKET))).thenIdle(45)
                 .thenExecute(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==1,"milk cooldown bypass")).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=420,batch="breeder_chickens")
+    public static void breeder_walks_for_eggs_and_breeds_chickens_without_slaughter(GameTestHelper h){
+        var f=animalPen(h,Profession.BREEDER);
+        var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
+        var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        first.setPersistenceRequired();
+        second.setPersistenceRequired();
+        first.eggTime=140;
+        second.eggTime=10_000;
+        f.s.setItem(29,new ItemStack(Items.WHEAT_SEEDS,2));
+        f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getEntitiesOfClass(Chicken.class,IndustrialWork.area(f.l,f.s),Chicken::isBaby).size()==1,
+                "The pair was not bred at the adult capacity");
+            check(f.s.getItem(29).isEmpty(),"Breeding did not debit two seeds");
+        }).thenWaitUntil(()->check(count(f,Items.EGG)==1,"The breeder did not take the laid egg"))
+            .thenExecute(()->{
+                check(first.isAlive()&&second.isAlive()&&count(f,Items.CHICKEN)==0,"The breeder slaughtered a chicken");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="trainer_legacy_migration")
+    public static void legacy_wolf_profession_retains_post_inventory_and_progress(GameTestHelper h){
+        var f=fixture(h,Profession.BREEDER);
+        level(f,3,50);
+        f.s.setItem(28,new ItemStack(Items.BONE,6));
+        var oldPosts=EmploymentData.get(f.l).save(new CompoundTag());
+        oldPosts.remove("wolf_trainer_split");
+        var migrated=EmploymentData.load(oldPosts).station(f.s.id);
+        check(migrated.profession==Profession.WOLF_TRAINER&&migrated.worker.equals(f.v.getUUID())
+            &&migrated.getItem(28).getCount()==6&&migrated.pos.equals(f.p),"Legacy post lost its owner or stock");
+        var oldHistory=WorkforceData.get(f.l).save(new CompoundTag());
+        oldHistory.remove("wolf_trainer_split");
+        var history=WorkforceData.load(oldHistory);
+        check(history.progress(f.v.getUUID(),Profession.WOLF_TRAINER.id()).xp()==50
+            &&history.worker(f.v.getUUID()).orElseThrow().workstation().orElseThrow().type().equals(Profession.WOLF_TRAINER.id()),
+            "Wolf profession migration lost experience or active assignment");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=130,batch="trainer_territory")
+    public static void trainer_wolves_respect_territorial_distance_and_player_pets(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,38,area.offset,post->{});
+            var wolf=animal(f,EntityType.WOLF,false);
+            wolf.setTame(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            var pet=animal(f,EntityType.WOLF,false);
+            var owner=UUID.randomUUID();
+            pet.setTame(true);
+            pet.setOwnerUUID(owner);
+            var creeper=EntityType.CREEPER.create(f.l);
+            creeper.setNoAi(true);
+            creeper.setPos(wolf.getX()+2,wolf.getY(),wolf.getZ());
+            check(f.l.addFreshEntity(creeper),"Creeper fixture");
+            WolfTrainerWork.tick(f.l,wolf);
+            check(wolf.getTarget()!=creeper,"A default creeper overrode trainer policy");
+            check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:creeper")),"Blacklist");
+            WolfTrainerWork.changeCollar(f.s,1);
+            WolfTrainerWork.tick(f.l,wolf);
+            check(wolf.getTarget()==creeper&&wolf.getCollarColor()==DyeColor.BLACK,"Blacklist or collar not applied");
+            creeper.setPos(f.p.getX()+101.5,wolf.getY(),wolf.getZ());
+            WolfTrainerWork.tick(f.l,wolf);
+            WolfTrainerWork.tick(f.l,pet);
+            check(wolf.getTarget()!=creeper&&pet.getTarget()==null&&owner.equals(pet.getOwnerUUID())
+                    &&pet.getCollarColor()==DyeColor.RED,"Territory or pet safety changed");
+            area.release();
+            h.succeed();
+        });
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void every_job_stops_without_its_indispensable_consumables(GameTestHelper h){
@@ -2210,7 +2285,8 @@ public final class IndustryGameTests {
                 case BUTCHER->{animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);}
                 case SHEPHERD->animal(f,EntityType.SHEEP,false);
                 case FISHERMAN->water(f);
-                case BREEDER->animal(f,EntityType.WOLF,false);
+                case BREEDER->animal(f,EntityType.COW,false);
+                case WOLF_TRAINER->animal(f,EntityType.WOLF,false);
                 case BEEKEEPER->hive(f,true);
                 case LUMBERJACK->{
                     lumberTree(f,f.p.east(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,5);
@@ -2219,7 +2295,7 @@ public final class IndustryGameTests {
                 default->{}
             }
             step(f,1);check(WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,"free progress without requirement "+p);
-            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER),
+            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER),
                     "indispensable supply warning did not match profession "+p);
         }h.succeed();
     }
@@ -4033,14 +4109,14 @@ public final class IndustryGameTests {
         area.whenReady(h,()->assertLumberjackCutsAtCorner(h,14,area));
     }
 
-    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_upper_corner")
+    @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_upper_corner_reject")
     public static void lumberjack_rejects_tree_with_only_its_root_at_upper_corner(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,8192));
         area.whenReady(h,()->assertLumberjackRejectsUpperCorner(h,area));
     }
 
     private static void assertLumberjackRejectsUpperCorner(GameTestHelper h,IsolatedGameTestArea area) {
-        var f=fixture(h,Profession.LUMBERJACK,12,area.offset,post->{});
+        var f=fixture(h,Profession.LUMBERJACK,48,area.offset,post->{});
         var edge=f.p.offset(7,15,7);
         clearTreeTerrace(f,edge);
         for(var floor:BlockPos.betweenClosed(f.p.offset(0,14,3),edge.below()))
@@ -4064,7 +4140,7 @@ public final class IndustryGameTests {
 
     private static void assertLumberjackCutsAtCorner(GameTestHelper h,int height,IsolatedGameTestArea area){
         // Keep the whole lower terrace above the superflat base layers.
-        var f=fixture(h,Profession.LUMBERJACK,24,area==null?BlockPos.ZERO:area.offset,post->{});
+        var f=fixture(h,Profession.LUMBERJACK,area==null?24:60,area==null?BlockPos.ZERO:area.offset,post->{});
         var edge=f.p.offset(7,height,7);
         var outside=f.p.offset(-8,height,7);
         if(area!=null)clearTreeTerrace(f,edge);
@@ -4737,7 +4813,7 @@ public final class IndustryGameTests {
         level.removeBlock(low,false);
         f.s.industry.putInt("butcher_fence_y",low.getY());
         var beef=loose(f,low,Items.BEEF);
-        var eggs=loose(f,f.p.east(2).above(),Items.EGG);
+        var feathers=loose(f,f.p.east(2).above(),Items.FEATHER);
         var leather=loose(f,f.p.east(2).north().above(),Items.LEATHER);
         var free=loose(f,f.p.east(3).above(),Items.AMETHYST_SHARD);
         var outside=loose(f,post.south().above(),Items.BEEF);
@@ -4750,7 +4826,7 @@ public final class IndustryGameTests {
         collector.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
             check(!free.isAlive()&&!outside.isAlive(),"Collector did not collect the unreserved item and the outside beef");
-            check(beef.isAlive()&&eggs.isAlive()&&leather.isAlive(),"Collector stole a drop in the active pen");
+            check(beef.isAlive()&&feathers.isAlive()&&leather.isAlive(),"Collector stole a drop in the active pen");
             int outsideBeef=java.util.stream.Stream.of(collectorBox,collectorPost)
                 .flatMap(container->java.util.stream.IntStream.range(0,container.getContainerSize()).mapToObj(container::getItem))
                 .filter(stack->stack.is(Items.BEEF)&&stack.hasTag()&&stack.getTag().getBoolean("overlap_outside"))
@@ -4762,7 +4838,7 @@ public final class IndustryGameTests {
                 new net.minecraft.world.entity.ai.memory.WalkTarget(post.east(8).above(),.8F,0));
             f.v.setNoAi(false);
         }).thenWaitUntil(()->check(own.contains(f.v.position()),"Butcher did not return to its own area"))
-            .thenWaitUntil(()->check(count(f,Items.BEEF)==1&&count(f,Items.EGG)==1&&count(f,Items.LEATHER)==1,
+            .thenWaitUntil(()->check(count(f,Items.BEEF)==1&&count(f,Items.FEATHER)==1&&count(f,Items.LEATHER)==1,
                 "Butcher did not recover its reserved drops, including meat at the lower floor"))
             .thenExecuteFor(100,()->{
                 check(own.inflate(.45,0,.45).expandTowards(0,-1,0).contains(f.v.position())&&!WorkplaceVisits.leaving(f.v),

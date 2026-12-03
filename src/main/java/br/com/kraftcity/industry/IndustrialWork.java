@@ -107,8 +107,9 @@ public final class IndustrialWork {
             return;
         }
         boolean busy;
-        if(s.profession!=Profession.BUTCHER&&FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
-        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&mobGriefing
+        boolean livestockProducts=s.profession==Profession.BREEDER;
+        if(s.profession!=Profession.BUTCHER&&!livestockProducts&&FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
+        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&!livestockProducts&&mobGriefing
                 &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)))busy=true;
         else busy=switch(s.profession){
             case FARMER->{
@@ -119,7 +120,8 @@ public final class IndustrialWork {
                 yield true;
             }
             case BUTCHER->ButcherDeferredDrops.release(l,s,v)||ButcherWork.resizeHerd(l,s,v)||ButcherWork.tick(l,s,v);
-            case SHEPHERD,BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
+            case BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v);
+            case SHEPHERD,WOLF_TRAINER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
             case FISHERMAN->fish(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
@@ -227,7 +229,8 @@ public final class IndustrialWork {
             case SHEPHERD->{for(int i=29;i<=30;i++){var legacy=s.getItem(i); if(!legacy.isEmpty()&&insert(s,legacy.copy(),true))s.setItem(i,ItemStack.EMPTY);}move(s,27,x->x.getItem() instanceof ShearsItem);move(s,28,x->x.is(Items.WHEAT));}
             case LUMBERJACK->{move(s,27,x->LumberjackWork.cutTicks(x)>0);move(s,28,LumberjackWork::sapling);}
             case FISHERMAN->move(s,27,x->x.getItem() instanceof FishingRodItem);
-            case BREEDER->{move(s,28,x->x.is(Items.BONE));move(s,29,x->x.getItem().isEdible()&&x.getItem().getFoodProperties()!=null&&x.getItem().getFoodProperties().isMeat());}
+            case BREEDER->{move(s,28,x->x.is(Items.WHEAT));move(s,29,x->breederFood(x)&&!x.is(Items.WHEAT));}
+            case WOLF_TRAINER->{move(s,28,x->x.is(Items.BONE));move(s,29,IndustrialWork::wolfFood);}
             case BEEKEEPER->{
                 ApiaryWork.migrateInputs(s);
                 for(int i=0;i<3;i++){
@@ -242,6 +245,14 @@ public final class IndustrialWork {
     public static boolean food(ItemStack s){return s.is(Items.WHEAT)||s.is(Items.CARROT)||s.is(Items.POTATO)||s.is(Items.BEETROOT)||s.is(Items.WHEAT_SEEDS)||s.is(Items.BEETROOT_SEEDS)||s.is(Items.MELON_SEEDS)||s.is(Items.PUMPKIN_SEEDS);}
     static boolean butcherFood(ItemStack stack){
         return food(stack)||stack.is(Items.DANDELION)||stack.is(Items.GOLDEN_CARROT);
+    }
+    static boolean breederFood(ItemStack stack) {
+        return stack.is(Items.WHEAT)||stack.is(Items.WHEAT_SEEDS)||stack.is(Items.BEETROOT_SEEDS)
+            ||stack.is(Items.MELON_SEEDS)||stack.is(Items.PUMPKIN_SEEDS);
+    }
+    static boolean wolfFood(ItemStack stack) {
+        var properties=stack.getFoodProperties(null);
+        return properties!=null&&properties.isMeat();
     }
     /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
@@ -336,10 +347,16 @@ public final class IndustrialWork {
 
     private static boolean animals(ServerLevel l,EmploymentData.Station s,Villager v,Profession profession){
         List<Animal> animals=ButcherWork.regularAnimals(l,s);
+        if(profession==Profession.BREEDER&&!v.isNoAi()){
+            if(FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)
+                    ||FarmerLogistics.relieveStockPressure(l,s,v)
+                    ||br.com.kraftcity.commerce.SpecialtyWork.reclaimBreederBuckets(l,s,v)
+                    ||FarmerLogistics.deliverCollected(l,s,v))return true;
+        }
         for(var a:animals)if(!a.getPersistentData().contains("KCIndustryBorn"))a.getPersistentData().putLong("KCIndustryBorn",l.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
         int capacity=IndustrialRules.husbandryCapacity(l,s);
         if(animals.isEmpty())alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
-        if(profession==Profession.BREEDER){
+        if(profession==Profession.WOLF_TRAINER){
             int cared=(int)animals.stream().filter(a->a.getPersistentData().hasUUID("KraftCityCaretaker")&&s.worker.equals(a.getPersistentData().getUUID("KraftCityCaretaker"))).count();
             for(var a:animals)if(cared<capacity&&a instanceof Wolf wolf&&!wolf.isTame()&&!wolf.isAngry()&&!wolf.getPersistentData().hasUUID("KraftCityCaretaker")){
                 if(!s.getItem(28).is(Items.BONE)){alert(l,s,"bones","Faltam ossos para cuidar dos lobos sem dono.");break;}
@@ -360,13 +377,19 @@ public final class IndustrialWork {
                 sheep.setSheared(true);insert(s,result,true);IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
             }
         }
-        if(animals.size()<capacity&&breed(l,s,v,animals,profession))return true;
-        if(profession==Profession.BREEDER){
+        boolean breedingRoom=profession==Profession.BREEDER
+            ?!ButcherWork.hasUnadmittedOffspring(l,s):animals.size()<capacity;
+        if(breedingRoom&&breed(l,s,v,animals,profession))return true;
+        if(profession==Profession.WOLF_TRAINER){
             for(var a:animals)if(a instanceof Wolf w&&w.getOwnerUUID()==null&&w.getPersistentData().hasUUID("KraftCityCaretaker")&&s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))
                     &&(!w.getPersistentData().contains("KCCareAt")||l.getGameTime()-w.getPersistentData().getLong("KCCareAt")>=EmploymentConfig.CARE_TICKS.get())){
-                if(!s.getItem(28).is(Items.BONE)){alert(l,s,"bones","Faltam ossos para o cuidado dos lobos.");return false;}
+                int input=w.getHealth()<w.getMaxHealth()?find(s,IndustrialWork::wolfFood,0,EmploymentData.PAYMENT):-1;
+                if(input<0&&s.getItem(28).is(Items.BONE))input=28;
+                if(input<0){alert(l,s,"bones","Faltam alimentos ou ossos para o cuidado dos lobos.");return false;}
                 if(!reach(v,w.blockPosition()))return true;if(!allowed(l,s,v,w.blockPosition(),w,"care"))return true;
-                s.removeItem(28,1);w.getPersistentData().putLong("KCCareAt",l.getGameTime());IndustrialRules.progress(l,s);return true;
+                var food=s.removeItem(input,1).getFoodProperties(w);
+                if(food!=null)w.heal(food.getNutrition());
+                w.getPersistentData().putLong("KCCareAt",l.getGameTime());IndustrialRules.progress(l,s);return true;
             }
         }
         return false;
@@ -388,12 +411,17 @@ public final class IndustrialWork {
                 if(MinecraftForge.EVENT_BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
                 baby.setBaby(true);baby.moveTo(a.getX(),a.getY(),a.getZ(),0,0);
                 baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().putUUID("KCIndustryStation",s.id);
-                if(profession==Profession.BREEDER)baby.getPersistentData().putUUID("KraftCityCaretaker",s.worker);
+                if(profession==Profession.WOLF_TRAINER&&baby instanceof Wolf pup){
+                    pup.getPersistentData().putUUID("KraftCityCaretaker",s.worker);
+                    pup.setTame(true);
+                    pup.setPersistenceRequired();
+                }
                 if(!l.addFreshEntity(baby))return true;
                 a.setAge(6000);b.setAge(6000);a.resetLove();b.resetLove();
                 int needed=2;for(int pass=0;pass<2&&needed>0;pass++)for(int slot=pass==0?28:0;slot<(pass==0?31:27)&&needed>0;slot++)if(a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot))){int n=Math.min(needed,s.getItem(slot).getCount());s.removeItem(slot,n);needed-=n;}
                 s.industry.putLong("bred",l.getGameTime());s.setChanged();
-                if(profession==Profession.BREEDER)IndustrialRules.progress(l,s);return true;
+                if(profession==Profession.BREEDER||profession==Profession.WOLF_TRAINER)IndustrialRules.progress(l,s);
+                return true;
             }
         }
         return false;

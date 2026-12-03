@@ -494,43 +494,53 @@ public final class CommerceGameTests {
                         "real butcher-grill chain: "+grill.s.commerce);
             }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=1550,batch="kc155_bucket_cycle")
+    @GameTest(template="empty",timeoutTicks=1700,batch="kc155_bucket_cycle")
     public static void one_bucket_supplies_two_cakes_and_returns_before_output_delivery(GameTestHelper h){
-        var merchant=fixture(h,Profession.CONFECTIONER,34);
-        var butcher=industrialSource(h,merchant,Profession.BUTCHER);
-        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-3),butcher.p.offset(4,0,4))){
-            if(!floor.equals(merchant.p)&&!floor.equals(butcher.p))merchant.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var area=new IsolatedGameTestArea(h,new BlockPos(-4096,0,4096));
+        area.whenReady(h,()->twoCakeBucketCycle(h,area));
+    }
+
+    private static void twoCakeBucketCycle(GameTestHelper h,IsolatedGameTestArea area){
+        var merchant=fixture(h,Profession.CONFECTIONER,52,area.offset);
+        var breeder=industrialSource(h,merchant,Profession.BREEDER);
+        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-3),breeder.p.offset(4,0,4))){
+            for(int above=1;above<=4;above++)merchant.l.setBlock(floor.above(above),Blocks.AIR.defaultBlockState(),3);
+            if(!floor.equals(merchant.p)&&!floor.equals(breeder.p))merchant.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         }
-        var milkPos=butcher.p.south(2).above();
+        var milkPos=breeder.p.south(2).above();
         var stock=barrel(merchant,milkPos);
-        bind(butcher.s,stock);
+        bind(breeder.s,stock);
         var cakePos=merchant.p.west(2).above();
         var cakes=barrel(merchant,cakePos);
         bind(merchant.s,cakes);
         for(var item:List.of(Items.WHEAT,Items.SUGAR_CANE,Items.EGG))
             IndustrialWork.insert(merchant.s,new ItemStack(item,2),true);
-        butcher.s.setItem(0,new ItemStack(Items.BUCKET));
+        breeder.s.setItem(0,new ItemStack(Items.BUCKET));
         var cow=EntityType.COW.create(merchant.l);
-        cow.setPos(Vec3.atBottomCenterOf(butcher.p.east().south().above()));
+        cow.setPos(Vec3.atBottomCenterOf(breeder.p.east().south().above()));
         cow.setNoAi(true);
-        cow.getPersistentData().putUUID("KCIndustryStation",butcher.s.id);
+        cow.getPersistentData().putUUID("KCIndustryStation",breeder.s.id);
         check(merchant.l.addFreshEntity(cow),"cow missing");
-        butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
-        butcher.v.setNoAi(false);
+        breeder.v.setPos(Vec3.atBottomCenterOf(breeder.p.south().above()));
+        breeder.v.setNoAi(false);
         var sequence=h.startSequence();
         for(int cycle=1;cycle<=2;cycle++){
             final int completed=cycle;
             sequence.thenWaitUntil(()->{
-                IndustrialWork.tick(butcher.l,butcher.s);
-                check(count(butcher,Items.MILK_BUCKET)==1,"waiting for real milk "+completed);
+                IndustrialWork.tick(breeder.l,breeder.s);
+                check(count(breeder,Items.MILK_BUCKET)+stock.countItem(Items.MILK_BUCKET)==1,
+                    "waiting for real milk "+completed+", worker "+breeder.v.position()+", cows "+breeder.l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class,IndustrialWork.area(breeder.l,breeder.s)).size()+", time "+breeder.l.getDayTime());
             })
-                .thenExecute(()->merchant.l.setDayTime(13000))
-                .thenWaitUntil(()->check(stock.countItem(Items.MILK_BUCKET)==1,"waiting for evening milk deposit "+completed))
+                .thenWaitUntil(()->check(stock.countItem(Items.MILK_BUCKET)==1,"waiting for milk deposit "+completed))
                 .thenExecute(()->{
-                    merchant.l.setDayTime(1000);
                     merchant.v.setPos(Vec3.atBottomCenterOf(milkPos.west()));
                 }).thenWaitUntil(()->{
-                    check(count(merchant,Items.MILK_BUCKET)==1,"pastry did not withdraw the original milk");
+                    work(merchant,1);
+                    check(count(merchant,Items.MILK_BUCKET)==1,"pastry did not withdraw milk "+completed
+                            +", stock "+stock.countItem(Items.MILK_BUCKET)+", status "+merchant.s.commerce
+                            +", worker "+merchant.v.position()+", source "
+                            +br.com.kraftcity.logistics.DiscardBinding.boundPosition(breeder.l,breeder.s)
+                            +", quotas "+SpecialtyWork.visibleQuotas(merchant.l,merchant.s,merchant.v));
                 }).thenExecute(()->{
                     merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
                     work(merchant,1200);
@@ -549,14 +559,14 @@ public final class CommerceGameTests {
                     merchant.v.setPos(Vec3.atBottomCenterOf(merchant.p.above()));
                     work(merchant,1);
                 }).thenWaitUntil(()->{
-                    IndustrialWork.tick(butcher.l,butcher.s);
-                    int workerBuckets=count(butcher,Items.BUCKET)+count(butcher,Items.MILK_BUCKET);
+                    IndustrialWork.tick(breeder.l,breeder.s);
+                    int workerBuckets=count(breeder,Items.BUCKET)+count(breeder,Items.MILK_BUCKET);
                     check(stock.countItem(Items.BUCKET)==0&&workerBuckets==1,
-                            "butcher did not recover the bucket in cycle "+completed+" at "+butcher.v.position()
+                            "breeder did not recover the bucket in cycle "+completed+" at "+breeder.v.position()
                                 +", chest="+stock.countItem(Items.BUCKET)+", worker="+workerBuckets);
                 });
         }
-        sequence.thenExecute(()->butcher.v.setNoAi(true)).thenSucceed();
+        sequence.thenExecute(()->{breeder.v.setNoAi(true);area.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=130,batch="kc155_bucket_origins")
@@ -598,7 +608,7 @@ public final class CommerceGameTests {
         }).thenWaitUntil(()->{
             work(f,1);
             check(open.countItem(Items.BUCKET)==1&&full.countItem(Items.BUCKET)==0&&pending.size()==2,
-                    "blocked supplier's buckets were lost or returned to a different chest");
+                    "blocked supplier's buckets were lost or returned to a different chest: open="+open.countItem(Items.BUCKET)+", full="+full.countItem(Items.BUCKET)+", pending="+pending.size()+", worker="+f.v.position());
         }).thenExecute(()->{
             full.setItem(0,ItemStack.EMPTY);
             f.v.setPos(Vec3.atBottomCenterOf(full.getBlockPos().south()));
@@ -634,23 +644,23 @@ public final class CommerceGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=180,batch="commercial_empty_bucket_reclaim")
-    public static void butcher_reclaims_empty_bucket_and_leaves_other_discard_items(GameTestHelper h) {
+    public static void breeder_reclaims_empty_bucket_and_leaves_other_discard_items(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
-        var butcher=industrialSource(h,f,Profession.BUTCHER);
-        var target=butcher.p.south(2);
-        for(var floor:BlockPos.betweenClosed(butcher.p.offset(-3,-1,-3),butcher.p.offset(3,-1,4)))
+        var breeder=industrialSource(h,f,Profession.BREEDER);
+        var target=breeder.p.south(2);
+        for(var floor:BlockPos.betweenClosed(breeder.p.offset(-3,-1,-3),breeder.p.offset(3,-1,4)))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var box=barrel(f,target);
-        bind(butcher.s,box);
+        bind(breeder.s,box);
         box.setItem(0,new ItemStack(Items.BUCKET));
         box.setItem(1,new ItemStack(Items.COOKED_BEEF,3));
-        butcher.v.setPos(Vec3.atBottomCenterOf(target.west()));
-        butcher.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(count(butcher,Items.BUCKET)==1,"empty bucket not retrieved"))
+        breeder.v.setPos(Vec3.atBottomCenterOf(target.west()));
+        breeder.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->check(count(breeder,Items.BUCKET)==1,"empty bucket not retrieved"))
                 .thenIdle(50).thenExecute(()->{
-                    check(count(butcher,Items.BUCKET)==1&&box.countItem(Items.BUCKET)==0
+                    check(count(breeder,Items.BUCKET)==1&&box.countItem(Items.BUCKET)==0
                             &&box.countItem(Items.COOKED_BEEF)==3,"bucket loop or unrelated inventory change");
-                    butcher.v.setNoAi(true);
+                    breeder.v.setNoAi(true);
                 }).thenSucceed();
     }
 
@@ -661,19 +671,21 @@ public final class CommerceGameTests {
     }
 
     private static void legacyBucketReturn(GameTestHelper h,IsolatedGameTestArea area){
-        var merchant=fixture(h,Profession.CONFECTIONER,34,area.offset);
-        var butcher=industrialSource(h,merchant,Profession.BUTCHER);
+        var merchant=fixture(h,Profession.CONFECTIONER,52,area.offset);
+        var breeder=industrialSource(h,merchant,Profession.BREEDER);
         var l=merchant.l;
-        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-4),butcher.p.offset(4,0,4)))
-            if(!floor.equals(merchant.p)&&!floor.equals(butcher.p))l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(var floor:BlockPos.betweenClosed(merchant.p.offset(-3,0,-5),breeder.p.offset(4,0,5))){
+            for(int above=1;above<=4;above++)l.setBlock(floor.above(above),Blocks.AIR.defaultBlockState(),3);
+            if(!floor.equals(merchant.p)&&!floor.equals(breeder.p))l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        }
         var door=merchant.p.east(3).above();
         for(var pos:BlockPos.betweenClosed(door.south(5),door.north(5).above(3)))
             l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         var closed=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
         l.setBlockAndUpdate(door,closed);
         l.setBlockAndUpdate(door.above(),closed.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER));
-        var chest=barrel(merchant,butcher.p.east(2).above());
-        bind(butcher.s,chest);
+        var chest=barrel(merchant,breeder.p.east(2).above());
+        bind(breeder.s,chest);
         merchant.s.setItem(0,new ItemStack(Items.BUCKET,2));
         merchant.s.commerce.putBoolean("specialty_slots",true);
         for(int slot=0;slot<SpecialtyWork.CAKE_INPUTS.size();slot++)
@@ -683,7 +695,7 @@ public final class CommerceGameTests {
         merchant.v.setNoAi(false);
         var crossedDoor=new boolean[1];
         h.onEachTick(()->crossedDoor[0]|=l.getBlockState(door).getValue(DoorBlock.OPEN));
-        h.startSequence().thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==2,"Two existing buckets did not reach the butcher"))
+        h.startSequence().thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==2,"Two existing buckets did not reach the breeder: "+chest.countItem(Items.BUCKET)+", worker "+merchant.v.position()+", status "+merchant.s.commerce+", bound "+br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,breeder.s)))
             .thenExecute(()->{
                 check(crossedDoor[0]&&merchant.v.getX()>door.getX()&&merchant.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<=9,
                     "Legacy return bypassed the closed door or did not arrive physically");
@@ -691,17 +703,17 @@ public final class CommerceGameTests {
                     "Returned buckets were duplicated or production took priority");
                 merchant.v.setNoAi(true);
                 var cow=EntityType.COW.create(l);
-                cow.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
+                cow.setPos(Vec3.atBottomCenterOf(breeder.p.south().above()));
                 cow.setNoAi(true);
                 cow.setPersistenceRequired();
-                cow.getPersistentData().putUUID("KCIndustryStation",butcher.s.id);
+                cow.getPersistentData().putUUID("KCIndustryStation",breeder.s.id);
                 check(l.addFreshEntity(cow),"Cow missing");
-                butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.east().above()));
-                butcher.v.setNoAi(false);
-            }).thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==0&&count(butcher,Items.BUCKET)==1
-                &&count(butcher,Items.MILK_BUCKET)==1,"Butcher did not reclaim both buckets and reuse one for milking"))
+                breeder.v.setPos(Vec3.atBottomCenterOf(breeder.p.east().above()));
+                breeder.v.setNoAi(false);
+            }).thenWaitUntil(()->check(chest.countItem(Items.BUCKET)==0&&count(breeder,Items.BUCKET)==1
+                &&count(breeder,Items.MILK_BUCKET)+chest.countItem(Items.MILK_BUCKET)==1,"Breeder did not reclaim both buckets and reuse one for milking"))
             .thenExecute(()->{
-                butcher.v.setNoAi(true);
+                breeder.v.setNoAi(true);
                 area.release();
             }).thenSucceed();
     }

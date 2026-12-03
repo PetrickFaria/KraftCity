@@ -15,7 +15,10 @@ public final class WorkBlockItem extends BlockItem {
         ItemStack stack=context.getItemInHand();
         if(context.getLevel() instanceof ServerLevel level&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityStation")){
             var s=EmploymentData.get(level).station(stack.getTag().getUUID("KraftCityStation"));var b=(WorkBlock)getBlock();
-            if(s==null||s.active||s.sector!=b.sector||s.profession!=b.profession)return InteractionResult.FAIL;
+            if(s==null||s.active||s.sector!=b.sector)return InteractionResult.FAIL;
+            boolean legacyTrainer=s.profession==Profession.WOLF_TRAINER&&b.profession==Profession.BREEDER
+                &&s.industry.getBoolean("legacy_wolf_post");
+            if(s.profession!=b.profession&&!legacyTrainer)return InteractionResult.FAIL;
         }
         return super.place(context);
     }

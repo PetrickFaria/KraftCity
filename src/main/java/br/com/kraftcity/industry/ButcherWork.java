@@ -41,7 +41,8 @@ public final class ButcherWork {
 
     private static boolean livestock(EmploymentData.Station station, Animal animal) {
         if(station.profession==Profession.SHEPHERD)return animal instanceof Sheep;
-        if(station.profession==Profession.BREEDER)return animal instanceof Wolf wolf&&wolf.getOwnerUUID()==null
+        if(station.profession==Profession.BREEDER)return animal instanceof Cow || animal instanceof Chicken;
+        if(station.profession==Profession.WOLF_TRAINER)return animal instanceof Wolf wolf&&wolf.getOwnerUUID()==null
                 &&(!wolf.isTame()||wolf.getPersistentData().hasUUID("KraftCityCaretaker")
                     &&station.worker.equals(wolf.getPersistentData().getUUID("KraftCityCaretaker")));
 
@@ -81,14 +82,18 @@ public final class ButcherWork {
 
     public static void markEgg(Chicken chicken, net.minecraft.world.entity.item.ItemEntity item) {
         if (item == null || !(chicken.level instanceof ServerLevel level)) return;
-        markDrop(level, chicken, item);
+        markDrop(level, chicken, item, Profession.BREEDER);
     }
 
     static void markDrop(ServerLevel level, Animal animal, net.minecraft.world.entity.item.ItemEntity item) {
+        markDrop(level, animal, item, Profession.BUTCHER);
+    }
+
+    private static void markDrop(ServerLevel level, Animal animal, net.minecraft.world.entity.item.ItemEntity item, Profession profession) {
         var data = animal.getPersistentData();
         if (!data.hasUUID(OWNER) || !data.hasUUID(WORKER)) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
-        if (ProfessionalLoot.active(level, station) && station.profession == Profession.BUTCHER
+        if (ProfessionalLoot.active(level, station) && station.profession == profession
                 && owns(station, animal) && ProfessionalLoot.pickupFootprint(level, station).contains(animal.position())) {
             item.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION, station.id);
         }
@@ -98,11 +103,8 @@ public final class ButcherWork {
         if (worker.isNoAi()) return false;
         var adults = regularAnimals(level, station);
         if (FarmerLogistics.collect(level, station, worker)) return true;
-        // Milking can replace an empty bucket in a fully occupied inventory.
-        if (milk(level, station, worker, adults)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         int capacity = IndustrialRules.husbandryCapacity(level,station);
-        if(SpecialtyWork.reclaimButcherBuckets(level,station,worker))return true;
         if (cycles(level, station, worker, adults, capacity)) return true;
         for (var first : adults) {
             for (var second : adults) {
@@ -148,7 +150,7 @@ public final class ButcherWork {
     }
 
     static boolean canReduce(ServerLevel level, EmploymentData.Station station, net.minecraft.world.phys.AABB target) {
-        if(station.profession==Profession.BUTCHER
+        if((station.profession==Profession.BUTCHER||station.profession==Profession.BREEDER)
                 &&records(station,HERD).size()>IndustrialRules.husbandryCapacity((int)target.getXsize()))return false;
         for(String key:List.of(HERD,CYCLES)){
             var list=station.industry.getList(key,Tag.TAG_COMPOUND);
@@ -358,6 +360,11 @@ public final class ButcherWork {
         return adults;
     }
 
+    static boolean hasUnadmittedOffspring(ServerLevel level, EmploymentData.Station station) {
+        return !level.getEntitiesOfClass(Animal.class,IndustrialWork.area(level,station),
+            animal->animal.isAlive()&&livestock(station,animal)&&owns(station,animal)&&!registered(station,animal)).isEmpty();
+    }
+
     private static void admit(EmploymentData.Station station, Animal animal, long now) {
         claim(station, animal);
         var record = new CompoundTag();
@@ -391,7 +398,7 @@ public final class ButcherWork {
         return false;
     }
 
-    private static boolean milk(ServerLevel level, EmploymentData.Station station, Villager worker,
+    static boolean milk(ServerLevel level, EmploymentData.Station station, Villager worker,
                                 List<Animal> adults) {
         long now = level.getGameTime();
         if (station.industry.contains("milk") && now - station.industry.getLong("milk") < 1200) return false;
@@ -409,7 +416,7 @@ public final class ButcherWork {
             int travel = approach(worker, animal);
             if (travel == 0) return true;
             if (travel < 0 || !IndustrialWork.allowed(level, station, worker, animal.blockPosition(), animal, "milk")) continue;
-            if (!IndustrialWork.exchange(station, bucket, 1, result, true)) return false;
+            if (!station.getItem(bucket).is(Items.BUCKET)||!IndustrialWork.exchange(station, bucket, 1, result, true)) return false;
             data.putLong("KCIndustryMilk", now);
             station.industry.putLong("milk", now);
             IndustrialRules.progress(level, station);

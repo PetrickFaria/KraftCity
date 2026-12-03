@@ -80,7 +80,7 @@ public final class EmploymentData extends SavedData {
     }
 
     @Override public CompoundTag save(CompoundTag root){
-        root.putInt("schema",1);ListTag entries=new ListTag();
+        root.putInt("schema",1);root.putBoolean("wolf_trainer_split",true);ListTag entries=new ListTag();
         for(Station s:stations.values()){
             CompoundTag t=new CompoundTag();t.putUUID("id",s.id);t.putString("sector",s.sector.name());
             if(s.profession!=null)t.putString("profession",s.profession.id().toString());
@@ -104,15 +104,20 @@ public final class EmploymentData extends SavedData {
         var infections=root.getCompound("infections");
         for(var key:infections.getAllKeys())if(infections.hasUUID(key))
             data.infections.put(UUID.fromString(key),infections.getUUID(key));
+        boolean oldWolfProfession=!root.getBoolean("wolf_trainer_split");
         for(Tag raw:root.getList("stations",Tag.TAG_COMPOUND)){
             CompoundTag t=(CompoundTag)raw;Station s=new Station(data,t.getUUID("id"),Profession.Sector.valueOf(t.getString("sector")));
             s.military=t.getCompound("military").copy();for(Tag rawGear:t.getList("military_equipment",Tag.TAG_COMPOUND)){var e=(CompoundTag)rawGear;int slot=e.getInt("slot");if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStack.of(e));}
             s.industry=t.getCompound("industry").copy();s.commerce=t.getCompound("commerce").copy();
             s.profession=Profession.byId(t.getString("profession"));s.worker=t.hasUUID("worker")?t.getUUID("worker"):null;
+            if(oldWolfProfession&&s.profession==Profession.BREEDER){
+                s.profession=Profession.WOLF_TRAINER;
+                s.industry.putBoolean("legacy_wolf_post",true);
+            }
             s.active=t.getBoolean("active");s.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));s.pos=BlockPos.of(t.getLong("position"));
             for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");restoreStack(s,slot,ItemStack.of(e));}
             if(data.stations.putIfAbsent(s.id,s)!=null)throw new IllegalArgumentException("Duplicate station identity");
         }
-        data.setDirty(false);return data;
+        data.setDirty(oldWolfProfession);return data;
     }
 }

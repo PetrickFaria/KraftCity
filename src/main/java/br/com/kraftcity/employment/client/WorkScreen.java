@@ -167,6 +167,9 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             Component.literal("Exibir Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
         if(state==null)return;
         addDiscardButton(77,80,152,state.discardLinked());
+        if(menu.profession==Profession.WOLF_TRAINER)
+            addRenderableWidget(new Button(leftPos+235,topPos+80,62,18,Component.literal("Lobos"),
+                b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
         if(state.employed()){
             addUpgrade(77,52,state.level());
             addAppearance(235,52,62);
@@ -266,6 +269,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 inputs=switch(menu.profession){
                     case BUTCHER->new String[]{"Machado","Alimento 1","Alimento 2","Alimento 3"};
                     case SHEPHERD->new String[]{"Tesoura","Trigo"};
+                    case BREEDER->new String[]{"Reserva","Trigo","Sementes","Reserva"};
                     default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
                 };
                 if(menu.snapshot!=null){
@@ -306,7 +310,8 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
                 case SHEPHERD->new String[]{"Tes.","Trigo"};
                 case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
-                case BREEDER->new String[]{"Ferr.","Osso","Carne","Equip."};
+                case BREEDER->new String[]{"Reserva","Trigo","Sementes","Reserva"};
+                case WOLF_TRAINER->new String[]{"Ferr.","Osso","Carne","Equip."};
                 case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
                 case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};
                 case GRILL_COOK->new String[]{"Ferr.","Carne","Ins.2","Comb."};

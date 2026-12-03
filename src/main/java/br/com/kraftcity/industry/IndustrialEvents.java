@@ -79,11 +79,8 @@ public final class IndustrialEvents {
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
-        if(!(e.getEntity() instanceof Wolf w)||!(w.level instanceof ServerLevel l)||w.tickCount%20!=0||!w.getPersistentData().hasUUID("KraftCityCaretaker")||w.getOwnerUUID()!=null)return;
-        if(l.getEntity(w.getPersistentData().getUUID("KraftCityCaretaker")) instanceof Villager v&&v.isAlive()){
-            // No player UUID is assigned. Vanilla tame flag disables wild prey goals; KC owns follow logic.
-            if(w.distanceToSqr(v)>16&&!w.isOrderedToSit()&&!w.isAngry())w.getNavigation().moveTo(v,1);
-        }
+        if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level&&wolf.tickCount%10==0)
+            WolfTrainerWork.tick(level,wolf);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){

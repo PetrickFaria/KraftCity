@@ -17,7 +17,8 @@ public enum Profession {
     SOLDIER("soldier", "Soldado", Sector.MILITARY),
     BUILDER("builder", "Construtor", Sector.BUILDER),
     LUMBERJACK("lumberjack", "Lenhador", Sector.INDUSTRIAL),
-    COLLECTOR("collector", "Coletor", Sector.INDUSTRIAL);
+    COLLECTOR("collector", "Coletor", Sector.INDUSTRIAL),
+    WOLF_TRAINER("wolf_trainer", "Adestrador", Sector.INDUSTRIAL);
 
     public enum Sector { INDUSTRIAL, COMMERCIAL, MILITARY, BUILDER }
     public final String path, label;

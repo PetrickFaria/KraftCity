@@ -635,7 +635,8 @@ public final class FarmerLogistics {
                     ||stack.is(net.minecraft.world.item.Items.BUCKET)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS);
                 case SHEPHERD->stack.is(net.minecraft.world.item.Items.SHEARS)||stack.is(net.minecraft.world.item.Items.WHEAT);
-                case BREEDER->stack.is(net.minecraft.world.item.Items.BONE)
+                case BREEDER->IndustrialWork.breederFood(stack)||stack.is(net.minecraft.world.item.Items.BUCKET);
+                case WOLF_TRAINER->stack.is(net.minecraft.world.item.Items.BONE)
                     ||stack.getItem().isEdible()&&stack.getItem().getFoodProperties().isMeat();
                 case FISHERMAN->stack.is(net.minecraft.world.item.Items.FISHING_ROD);
                 case COLLECTOR->false;

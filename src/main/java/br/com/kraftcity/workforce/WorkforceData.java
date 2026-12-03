@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import br.com.kraftcity.employment.Profession;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
@@ -92,6 +93,7 @@ public final class WorkforceData extends SavedData {
 
     @Override public CompoundTag save(CompoundTag tag) {
         tag.putInt("schema", SCHEMA);
+        tag.putBoolean("wolf_trainer_split",true);
         ListTag entries = new ListTag();
         for (WorkerRecord worker : workers.values()) {
             CompoundTag entry = new CompoundTag();
@@ -135,14 +137,15 @@ public final class WorkforceData extends SavedData {
             throw new IllegalArgumentException("Unsupported KraftCity workforce schema: " + tag.getInt("schema"));
         }
         WorkforceData data = new WorkforceData();
+        boolean oldWolfProfession=!tag.getBoolean("wolf_trainer_split");
         for (Tag raw : tag.getList("workers", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) raw;
             Optional<ResourceLocation> profession = entry.contains("profession", Tag.TAG_STRING)
-                    ? Optional.of(new ResourceLocation(entry.getString("profession"))) : Optional.empty();
+                    ? Optional.of(savedProfession(entry.getString("profession"),oldWolfProfession)) : Optional.empty();
             Optional<Workstation> post = Optional.empty();
             if (entry.contains("workstation", Tag.TAG_COMPOUND)) {
                 CompoundTag p = entry.getCompound("workstation");
-                post = Optional.of(new Workstation(new ResourceLocation(p.getString("type")),
+                post = Optional.of(new Workstation(savedProfession(p.getString("type"),oldWolfProfession),
                         dimension(p), BlockPos.of(p.getLong("position"))));
             }
             Optional<WorkArea> area = Optional.empty();
@@ -159,13 +162,19 @@ public final class WorkforceData extends SavedData {
         }
         for(Tag raw:tag.getList("profession_history",Tag.TAG_COMPOUND)){
             CompoundTag e=(CompoundTag)raw;
-            data.history.computeIfAbsent(e.getUUID("id"),k->new LinkedHashMap<>()).put(new ResourceLocation(e.getString("profession")),new Progress(e.getInt("level"),e.getLong("xp")));
+            data.history.computeIfAbsent(e.getUUID("id"),k->new LinkedHashMap<>())
+                .put(savedProfession(e.getString("profession"),oldWolfProfession),new Progress(e.getInt("level"),e.getLong("xp")));
         }
         var kills=tag.getCompound("soldier_kills");
         for(var key:kills.getAllKeys())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLong(key)));
+        data.setDirty(oldWolfProfession);
         return data;
     }
 
+    private static ResourceLocation savedProfession(String name,boolean oldWolfProfession){
+        var id=new ResourceLocation(name);
+        return oldWolfProfession&&id.equals(Profession.BREEDER.id())?Profession.WOLF_TRAINER.id():id;
+    }
     private static ResourceKey<Level> dimension(CompoundTag tag) {
         return ResourceKey.create(Registry.DIMENSION_REGISTRY, new ResourceLocation(tag.getString("dimension")));
     }
