@@ -41,7 +41,6 @@
     "ProfessionalFoodMixin",
     "HarvestItemMergeMixin",
     "ButcherEggMixin",
-    "ButcherDeathLootMixin",
     "WorkerGatePathMixin",
     "ResidentialPathFinderMixin",
     "WorkerLandStrollMixin",

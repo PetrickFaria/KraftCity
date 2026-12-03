@@ -382,7 +382,7 @@ public final class FarmerLogistics {
     private static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v,boolean closing){
         var state=PICKUPS.get(v);
         long now=l.getGameTime();
-        var work=IndustrialWork.area(l,s);
+        var work=ProfessionalLoot.pickupFootprint(l,s);
         boolean apiary=s.profession==Profession.BEEKEEPER;
         boolean field=fieldWorker(s)&&!apiary;
         var area=apiary?work.expandTowards(0,-1,0):s.profession==Profession.LUMBERJACK
@@ -396,11 +396,11 @@ public final class FarmerLogistics {
         var rejected=UNREACHABLE_ITEMS.computeIfAbsent(v,k->new HashMap<>());
         rejected.values().removeIf(until->until<=now);
         ItemEntity item=state!=null&&state.item!=null&&l.getEntity(state.item) instanceof ItemEntity e?e:null;
-        if(!eligible(l,s,v,area,search,farms,reservations,item,false)){
+        if(!eligible(l,s,area,search,farms,reservations,item,false)){
             if(item!=null)stopRoute(v);
             if(state!=null&&state.nextScan>now)return closing;
             var candidates=l.getEntitiesOfClass(ItemEntity.class,search,
-                e->!rejected.containsKey(e.getUUID())&&eligible(l,s,v,area,search,farms,reservations,e,false,false));
+                e->!rejected.containsKey(e.getUUID())&&eligible(l,s,area,search,farms,reservations,e,false,false));
             if(s.profession==Profession.LUMBERJACK){
                 if(!closing&&candidates.stream().anyMatch(e->!hasRoom(s,e.getItem())))STOCK_BLOCKED.add(v);
                 else STOCK_BLOCKED.remove(v);
@@ -428,7 +428,7 @@ public final class FarmerLogistics {
             if(!closing)return false;
             // Tile drops may still have their vanilla pickup delay at a time jump.
             boolean pending=!l.getEntitiesOfClass(ItemEntity.class,search,e->e.hasPickUpDelay()
-                &&eligible(l,s,v,area,search,farms,reservations,e,true)&&!rejected.containsKey(e.getUUID())).isEmpty();
+                &&eligible(l,s,area,search,farms,reservations,e,true)&&!rejected.containsKey(e.getUUID())).isEmpty();
             if(pending)PICKUPS.put(v,new Pickup(null,now+5));
             return pending;
         }
@@ -454,17 +454,15 @@ public final class FarmerLogistics {
             }
         }
         if(IndustrialWork.allowed(l,s,v,item.blockPosition(),item,switch(s.profession){case BEEKEEPER->"apiary_collect";case FARMER->"farmer_collect";case LUMBERJACK->"lumberjack_collect";default->"worker_collect";})
-            &&eligible(l,s,v,area,search,farms,s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):reservations,item,false)&&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
+            &&eligible(l,s,area,search,farms,s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):reservations,item,false)&&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
             &&Employment.valid(l,v.getUUID())&&v.getUUID().equals(s.worker)){
             var take=item.getItem().copy();
-            if(s.profession==Profession.BUTCHER)take.setCount(ButcherMeatQuota.pickupCount(l,s,v,item));
             while(!take.isEmpty()&&!IndustrialWork.insert(s,take,false))take.shrink(1);
             if(!take.isEmpty()&&IndustrialWork.insert(s,take,true)){
                 var remaining=item.getItem().copy();
                 remaining.shrink(take.getCount());
                 v.take(item,take.getCount());
                 if(s.profession==Profession.COLLECTOR)IndustrialRules.progress(l,s);
-                if(s.profession==Profession.BUTCHER)ButcherMeatQuota.recordPickup(l,s,v,item,take.getCount());
                 if(s.profession==Profession.LUMBERJACK&&s.id.equals(harvestStation(item)))LAST_FOREST_PICKUP.put(v,now);
                 if(remaining.isEmpty())item.discard();else item.setItem(remaining);
                 PURSUITS.remove(v);
@@ -580,17 +578,16 @@ public final class FarmerLogistics {
             &&farms.stream().anyMatch(farm->farm.area.expandTowards(0,-1,0).contains(point));
     }
 
-    private static boolean eligible(ServerLevel l,EmploymentData.Station s,Villager worker,net.minecraft.world.phys.AABB area,
+    private static boolean eligible(ServerLevel l,EmploymentData.Station s,net.minecraft.world.phys.AABB area,
                                     net.minecraft.world.phys.AABB search,List<NeighborFarm> farms,List<ProfessionalLoot.Reservation> reservations,ItemEntity e,boolean allowDelay){
-        return eligible(l,s,worker,area,search,farms,reservations,e,allowDelay,true);
+        return eligible(l,s,area,search,farms,reservations,e,allowDelay,true);
     }
 
-    private static boolean eligible(ServerLevel l,EmploymentData.Station s,Villager worker,net.minecraft.world.phys.AABB area,
+    private static boolean eligible(ServerLevel l,EmploymentData.Station s,net.minecraft.world.phys.AABB area,
                                     net.minecraft.world.phys.AABB search,List<NeighborFarm> farms,List<ProfessionalLoot.Reservation> reservations,
                                     ItemEntity e,boolean allowDelay,boolean requireRoom){
         if(e==null||e.getOwner()!=null||!e.isAlive()||!allowDelay&&e.hasPickUpDelay()||!search.contains(e.position())||!l.hasChunkAt(e.blockPosition()))return false;
         if(!ProfessionalLoot.eligible(l,s,e,reservations))return false;
-        if(s.profession==Profession.BUTCHER&&ButcherMeatQuota.pickupCount(l,s,worker,e)==0)return false;
         var point=e.position();
         if(exclusiveNeighbor(area,farms,point))return false;
         UUID source=harvestStation(e);

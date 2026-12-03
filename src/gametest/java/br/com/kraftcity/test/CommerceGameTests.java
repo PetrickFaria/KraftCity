@@ -310,6 +310,106 @@ public final class CommerceGameTests {
         merchant.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(chest.south()));work(merchant,20);
         merchant.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(merchant.s.profession==Profession.GRILL_COOK?merchant.p.relative(merchant.l.getBlockState(merchant.p).getValue(WorkBlock.FACING)):merchant.p.above()));work(merchant,1200);
     }
+
+    @GameTest(template="empty",timeoutTicks=300,batch="grill_mixed_daily_quota")
+    public static void level_one_grill_walks_to_withdraw_three_beef_and_two_mutton(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,-4096));
+        area.whenReady(h,()->{
+            var grill=fixture(h,Profession.GRILL_COOK,34,area.offset);
+            var butcher=industrialSource(h,grill,Profession.BUTCHER);
+            for(var floor:BlockPos.betweenClosed(grill.p.offset(-3,-1,-3),butcher.p.offset(3,-1,3)))
+                grill.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var chest=barrel(grill,butcher.p.south());
+            bind(butcher.s,chest);
+            chest.setItem(0,new ItemStack(Items.BEEF,3));
+            chest.setItem(1,new ItemStack(Items.MUTTON,2));
+            chest.setItem(2,new ItemStack(Items.CHICKEN,6));
+            check(SpecialtyWork.grillMeatToday(grill.l,grill.v)==0,"Initial count");
+            grill.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(count(grill,Items.BEEF)==3&&count(grill,Items.MUTTON)==2&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==5,
+                    "The mixed supply did not count against one 5-unit limit");
+                check(grill.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<=9&&chest.countItem(Items.CHICKEN)==6,
+                    "The worker withdrew remotely or exceeded its quota");
+            }).thenExecute(()->{
+                grill.v.setNoAi(true);
+                var front=grill.p.relative(grill.l.getBlockState(grill.p).getValue(WorkBlock.FACING));
+                grill.v.setPos(Vec3.atBottomCenterOf(front));
+                work(grill,1199);
+                check(count(grill,Items.COOKED_BEEF)==0,"The timer ran faster than 1200 ticks");
+                work(grill,1);
+                check(count(grill,Items.COOKED_BEEF)==1&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==5,
+                    "The first collected meat did not cook or changed the withdrawal quota");
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="grill_quota_progression")
+    public static void grill_caps_each_level_and_leaves_units_in_the_supplier_stack(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,-8192));
+        area.whenReady(h,()->exerciseGrillQuotaProgression(h,area));
+    }
+
+    private static void exerciseGrillQuotaProgression(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.GRILL_COOK,36,area.offset);
+        var supplier=industrialSource(h,f,Profession.BUTCHER);
+        var chest=barrel(f,supplier.p.south());
+        bind(supplier.s,chest);
+        for(var at:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),supplier.p.offset(2,-1,3)))
+            f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(chest.getBlockPos().south()));
+        f.v.setOnGround(true);
+        var commands=f.l.getServer().getCommands();
+        var sender=f.l.getServer().createCommandSourceStack().withSuppressedOutput();
+        var days=List.of(Items.BEEF,Items.CHICKEN,Items.MUTTON,Items.PORKCHOP,Items.RABBIT,Items.BEEF);
+        var sequence=h.startSequence();
+        for(int day=0;day<days.size();day++){
+            int rank=Math.max(1,day),limit=rank*5;
+            var item=days.get(day);
+            sequence.thenExecute(()->{
+                level(f,rank,(rank-1)*25);
+                f.s.clearContent();
+                commands.performPrefixedCommand(sender,"time set night");
+                commands.performPrefixedCommand(sender,"time set day");
+                check(SpecialtyWork.grillMeatToday(f.l,f.v)==0,"Dawn did not clear the common count");
+                chest.setItem(0,new ItemStack(item,limit+7));
+            }).thenWaitUntil(()->{
+                work(f,1);
+                check(chest.countItem(item)==7&&count(f,item)==limit&&SpecialtyWork.grillMeatToday(f.l,f.v)==limit,
+                    "Wrong withdrawal at rank "+rank+" source="+chest.countItem(item)+" worker="+count(f,item)
+                        +" quota="+SpecialtyWork.grillMeatToday(f.l,f.v)+" state="+f.s.commerce);
+            }).thenExecute(()->{
+                f.s.clearContent();
+                commands.performPrefixedCommand(sender,"time set day");
+                work(f,1);
+                check(chest.countItem(item)==7&&SpecialtyWork.grillMeatToday(f.l,f.v)==limit,"The same day allowed a second withdrawal");
+            });
+        }
+        sequence.thenExecute(()->{
+            var copy=EntityType.VILLAGER.create(f.l);
+            copy.load(f.v.saveWithoutId(new CompoundTag()));
+            check(SpecialtyWork.grillMeatToday(f.l,copy)==25,"The saved count changed on load");
+            f.l.setDayTime(22999);
+            BakerShift.observe(f.l);
+        }).thenWaitUntil(()->check(SpecialtyWork.grillMeatToday(f.l,f.v)==0,"Natural dawn did not renew the common quota"))
+            .thenExecute(area::release).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="grill_legacy_quota")
+    public static void grill_migrates_same_day_counters_into_one_total(GameTestHelper h){
+        var f=fixture(h,Profession.GRILL_COOK);
+        var root=new CompoundTag();
+        var old=new CompoundTag();
+        old.putLong("shift",BakerShift.observe(f.l));
+        old.putInt("minecraft:beef",1);
+        old.putInt("minecraft:mutton",1);
+        root.put(Profession.GRILL_COOK.path,old);
+        f.v.getPersistentData().put("KraftCityCommercialQuota",root);
+        check(SpecialtyWork.grillMeatToday(f.l,f.v)==2&&old.getAllKeys().equals(Set.of("shift","meat")),
+            "Legacy daily removals were lost or left as per-species counters");
+        h.succeed();
+    }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void complete_farmer_to_baker_chain_uses_real_mature_crop_and_discard(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var farm=industrialSource(h,f,Profession.FARMER);var chestPos=farm.p.west();var chest=barrel(f,chestPos);chest.clearContent();bind(farm.s,chest);

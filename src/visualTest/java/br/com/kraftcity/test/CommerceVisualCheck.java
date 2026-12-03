@@ -349,11 +349,14 @@ public final class CommerceVisualCheck {
                                 &&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==(i==1?50:47),
                                 "Production layout slots or duration for "+JOBS[i]);
                         var quotas=menu.snapshot.quotas();
-                        check(quotas.size()==(i==1?4:5)&&quotas.stream().allMatch(quota->quota.limit()==9),
-                                "Commercial quota list did not synchronize for "+JOBS[i]);
-                        check(quotas.stream().allMatch(quota->i==1?quota.used()>0
-                                    :quota.used()==(quota.item().getPath().equals("beef")?1:0)),
-                                "Commercial quota counters lost ingredients after processing for "+JOBS[i]);
+                        if(i==1){
+                            check(quotas.size()==4&&quotas.stream().allMatch(quota->quota.limit()==9&&quota.used()>0),
+                                "Pastry ingredient counters did not synchronize");
+                        }else{
+                            check(quotas.isEmpty()&&menu.snapshot.grillMeatToday()==1
+                                    &&SpecialtyWork.grillMeatLimit(menu.snapshot.level())==25,
+                                "Shared grill meat quota did not synchronize after processing");
+                        }
                         System.out.println("COMMERCE_"+JOBS[i].name()+"_QUOTAS_VISIBLE_PASSED");
                         click(screen,"›");
                         exactButton(screen,"Desvincular Baú");

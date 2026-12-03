@@ -5,7 +5,6 @@ import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.commerce.CommercialWork;
 
 import br.com.kraftcity.workforce.WorkforceData;
-import br.com.kraftcity.industry.ButcherMeatQuota;
 import java.util.*;
 import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
@@ -17,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"27","27"::equals,"27"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"28","28"::equals,"28"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
@@ -50,14 +49,14 @@ public final class WorkNetwork {
             ctx.get().setPacketHandled(true);
         }
     }
-    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,List<SpecialtyWork.IngredientQuota> quotas,int butcherMeatToday){
+    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);
             b.writeCollection(quotas,(buffer,quota)->{
                 buffer.writeResourceLocation(quota.item());
                 buffer.writeVarInt(quota.used());
                 buffer.writeVarInt(quota.limit());
             });
-            b.writeVarInt(butcherMeatToday);
+            b.writeVarInt(grillMeatToday);
         }
         static Snapshot decode(FriendlyByteBuf b){int menu=b.readVarInt();UUID id=b.readUUID();int count=b.readVarInt();if(count<0||count>65536)throw new IllegalArgumentException("Candidate snapshot too large");var list=new ArrayList<Candidate>();for(int i=0;i<count;i++)list.add(new Candidate(b.readUUID(),b.readUtf(128),b.readLong()));return new Snapshot(menu,id,List.copyOf(list),b.readInt(),b.readUtf(128),b.readBoolean(),b.readLong(),b.readInt(),b.readLong(),b.readInt(),b.readBoolean(),b.readBoolean(),b.readInt(),b.readInt(),b.readLong(),b.readUtf(256),b.readUtf(256),b.readBoolean(),readQuotas(b),b.readVarInt());}
         private static List<SpecialtyWork.IngredientQuota> readQuotas(FriendlyByteBuf b){
@@ -136,9 +135,9 @@ public final class WorkNetwork {
             int collected=BakerWork.collected(p.getLevel(),baker);
             operationStatus="Trigo hoje: "+collected+"/"+limit+" (restam "+Math.max(0,limit-collected)+") · "+operationStatus;
         }
-        var quotas=s.worker!=null&&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager villager
-            ?SpecialtyWork.visibleQuotas(p.getLevel(),s,villager):List.<SpecialtyWork.IngredientQuota>of();
-        int meatToday=s.profession==Profession.BUTCHER?ButcherMeatQuota.today(p.getLevel(),s.worker):0;
+        var worker=s.worker!=null&&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager v?v:null;
+        var quotas=SpecialtyWork.visibleQuotas(p.getLevel(),s,worker);
+        int meatToday=s.profession==Profession.GRILL_COOK?SpecialtyWork.grillMeatToday(p.getLevel(),worker):0;
         CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s),quotas,meatToday));
     }
     private static String workerName(ServerPlayer player,EmploymentData.Station station,br.com.residenciasaldeoes.data.ResidenceData home){

@@ -33,7 +33,8 @@ final class ProfessionalLoot {
             case SHEPHERD -> stack.is(ItemTags.WOOL) || stack.is(Items.WHEAT) || stack.is(Items.SHEARS);
             case BUTCHER -> stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.CHICKEN)
                     || stack.is(Items.MUTTON) || stack.is(Items.RABBIT) || stack.is(Items.LEATHER)
-                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER) || tagged(stack, "forge:raw_meats");
+                    || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER) || stack.is(Items.EGG)
+                    || tagged(stack, "forge:raw_meats");
             case BREEDER -> IndustrialWork.food(stack) || stack.is(Items.BONE)
                     || stack.getFoodProperties(null) != null && stack.getFoodProperties(null).isMeat();
             default -> false;
@@ -60,12 +61,22 @@ final class ProfessionalLoot {
 
     record Reservation(EmploymentData.Station station, AABB area) {}
 
+    static AABB pickupFootprint(ServerLevel level, EmploymentData.Station station) {
+        var area = IndustrialWork.area(level, station);
+        if (!IndustrialRules.husbandry(station.profession)) return area;
+        // A pen can stand on ground below the station's preview. Protect that same floor for pickup.
+        int postY = station.pos.getY();
+        int floor = station.industry.contains("butcher_fence_y") ? station.industry.getInt("butcher_fence_y") : postY;
+        if (Math.abs(floor - postY) > 2) floor = postY;
+        return area.expandTowards(0, Math.min(postY, floor) - area.minY, 0);
+    }
+
     static List<Reservation> reservations(ServerLevel level, AABB search) {
         return EmploymentData.get(level).stations().stream()
                 .filter(station -> station.profession != null && (station.sector == Profession.Sector.INDUSTRIAL || station.sector == Profession.Sector.COMMERCIAL)
                         && station.profession != Profession.COLLECTOR && active(level, station))
                 .map(station -> {
-                    var area = IndustrialWork.area(level, station);
+                    var area = pickupFootprint(level, station);
                     return new Reservation(station, FarmerLogistics.fieldWorker(station) ? area.expandTowards(0, -1, 0) : area);
                 })
                 .filter(reservation -> reservation.area.intersects(search)).toList();
@@ -74,13 +85,14 @@ final class ProfessionalLoot {
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {
         if (MilitaryDropOrigin.reserved(level, item)) return false;
         var source = FarmerLogistics.harvestStation(item);
-        if (station.id.equals(source)) return true;
-        if (item.getItem().is(Items.EGG) && source != null) {
-            var butcher = EmploymentData.get(level).station(source);
-            if (active(level, butcher) && butcher.profession == Profession.BUTCHER
-                    && IndustrialWork.area(level, butcher).contains(item.position())) return false;
+        if (station.profession != Profession.COLLECTOR) {
+            if (item.getItem().is(Items.EGG) && source != null && !station.id.equals(source)) {
+                var butcher = EmploymentData.get(level).station(source);
+                if (active(level, butcher) && butcher.profession == Profession.BUTCHER
+                        && pickupFootprint(level, butcher).contains(item.position())) return false;
+            }
+            return station.id.equals(source) || matches(level, station, item.getItem());
         }
-        if (station.profession != Profession.COLLECTOR) return matches(level, station, item.getItem());
         for (var reservation : reservations) {
             var other = reservation.station;
             if (reservation.area.contains(item.position())

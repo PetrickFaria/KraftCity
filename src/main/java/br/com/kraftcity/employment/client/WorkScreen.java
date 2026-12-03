@@ -276,11 +276,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
             }
             for(int i=0;i<inputs.length;i++)
                 drawCenteredString(pose,font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
-            if(menu.profession==Profession.BUTCHER&&menu.snapshot!=null){
-                font.draw(pose,"Inventário compartilhado",WorkMenu.FARM_GRID_X,59,0xFFF6E8CC);
-                String meat="Carnes: "+menu.snapshot.butcherMeatToday()+"/"+br.com.kraftcity.industry.ButcherMeatQuota.LIMIT;
-                font.draw(pose,meat,imageWidth-10-font.width(meat),59,0xFFF6E8CC);
-            }else drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
+            drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
             font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             return;
         }
@@ -351,11 +347,6 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 case "minecraft:sugar_cane"->"Cana";
                 case "minecraft:milk_bucket"->"Leite";
                 case "minecraft:egg"->"Ovo";
-                case "minecraft:beef"->"Bov.";
-                case "minecraft:porkchop"->"Suín.";
-                case "minecraft:chicken"->"Frango";
-                case "minecraft:mutton"->"Carn.";
-                case "minecraft:rabbit"->"Coelho";
                 default->item==null?quota.item().getPath():item.getDescription().getString();
             };
             String value=" "+quota.used()+"/"+quota.limit();
@@ -394,7 +385,11 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
         fill(pose,72,61,234,68,0xFF30271F);
         fill(pose,73,62,73+160*percent/100,67,0xFFD6A950);
-        if((pastry||smoker)&&state!=null&&!state.quotas().isEmpty()){
+        if(smoker&&state!=null){
+            font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
+            drawCenteredString(pose,font,"Carnes: "+state.grillMeatToday()+"/"
+                +br.com.kraftcity.commerce.SpecialtyWork.grillMeatLimit(state.level()),imageWidth/2,QUOTA_Y,0xFFF6E8CC);
+        }else if(pastry&&state!=null&&!state.quotas().isEmpty()){
             font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
             drawIngredientQuotas(pose,state);
         }else drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);

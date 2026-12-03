@@ -69,6 +69,8 @@ public final class SpecialtyWork {
 
     public static int dailyLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) - 1; }
 
+    public static int grillMeatLimit(int level) { return 5 * Math.max(1, Math.min(5, level)); }
+
     static void tick(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if(!processing.add(worker))return;
         try {
@@ -254,21 +256,30 @@ public final class SpecialtyWork {
     public record IngredientQuota(net.minecraft.resources.ResourceLocation item,int used,int limit){}
 
     public static List<IngredientQuota> visibleQuotas(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(!supports(station.profession)||worker==null)return List.of();
+        if(station.profession!=Profession.CONFECTIONER||worker==null)return List.of();
         var totals=quota(level,worker,station.profession);
         int limit=dailyLimit(CommercialWork.level(level,station));
-        var active=new java.util.LinkedHashSet<net.minecraft.resources.ResourceLocation>();
-        var defaults=station.profession==Profession.CONFECTIONER?CAKE_INPUTS:
-            List.of(Items.BEEF,Items.PORKCHOP,Items.CHICKEN,Items.MUTTON,Items.RABBIT);
-        for(var item:defaults)active.add(ForgeRegistries.ITEMS.getKey(item));
-        if(station.profession==Profession.GRILL_COOK){
-            totals.getAllKeys().stream().sorted().map(net.minecraft.resources.ResourceLocation::tryParse)
-                .filter(java.util.Objects::nonNull).filter(id->{
-                    var item=ForgeRegistries.ITEMS.getValue(id);
-                    return item!=null&&meatPlan(level,new ItemStack(item))!=null;
-                }).forEach(active::add);
+        return CAKE_INPUTS.stream().map(ForgeRegistries.ITEMS::getKey)
+            .map(id->new IngredientQuota(id,Math.max(0,totals.getInt(id.toString())),limit)).toList();
+    }
+
+    public static int grillMeatToday(ServerLevel level,Villager worker) {
+        return worker==null?0:grillMeatQuota(level,worker).getInt("meat");
+    }
+
+    private static CompoundTag grillMeatQuota(ServerLevel level,Villager worker) {
+        var totals=quota(level,worker,Profession.GRILL_COOK);
+        if(!totals.contains("meat",Tag.TAG_INT)){
+            // Existing worlds store one legacy counter per item ID for the current shift.
+            long used=0;
+            for(var key:List.copyOf(totals.getAllKeys())){
+                if(!key.contains(":"))continue;
+                used+=Math.max(0,totals.getInt(key));
+                totals.remove(key);
+            }
+            totals.putInt("meat",(int)Math.min(Integer.MAX_VALUE,used));
         }
-        return active.stream().limit(256).map(id->new IngredientQuota(id,Math.max(0,totals.getInt(id.toString())),limit)).toList();
+        return totals;
     }
 
     private static boolean available(ServerLevel level,EmploymentData.Station station,Villager worker,ItemStack stack,Profession supplier) {
@@ -276,7 +287,11 @@ public final class SpecialtyWork {
         var item=stack.getItem();
         if (station.profession==Profession.CONFECTIONER) {
             if (!CAKE_INPUTS.contains(item)||(supplier==Profession.FARMER)!= (stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE))) return false;
-        } else if (supplier!=Profession.BUTCHER||meatPlan(level,stack)==null) return false;
+        } else {
+            return supplier==Profession.BUTCHER&&meatPlan(level,stack)!=null
+                &&grillMeatToday(level,worker)<grillMeatLimit(CommercialWork.level(level,station))
+                &&IndustrialWork.insert(station,stack,false);
+        }
         String id=ForgeRegistries.ITEMS.getKey(item).toString();
         int limit=dailyLimit(CommercialWork.level(level,station));
         return quota(level,worker,station.profession).getInt(id)<limit
@@ -350,6 +365,7 @@ public final class SpecialtyWork {
     private static boolean take(ServerLevel level,EmploymentData.Station station,Villager worker,Source source,Predicate<ItemStack> desired) {
         if(!mayOpen(level,station,worker,source.pos,"commercial_supply")||!validSource(level,source))return false;
         var inventory=inventory(level,worker,source,DiscardChests.interactionSide(source.pos,worker));
+        if(station.profession==Profession.GRILL_COOK)return takeGrillMeat(level,station,worker,source,inventory);
         int slot=first(inventory,desired);
         if(slot<0)return false;
         var preview=inventory.extractItem(slot,1,true);
@@ -370,6 +386,31 @@ public final class SpecialtyWork {
             station.setChanged();
         }
         return true;
+    }
+
+    private static boolean takeGrillMeat(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                         Source source,IItemHandler inventory) {
+        if(inventory==null)return false;
+        var quota=grillMeatQuota(level,worker);
+        int limit=grillMeatLimit(CommercialWork.level(level,station));
+        boolean tookMeat=false;
+        for(int slot=0;slot<inventory.getSlots()&&quota.getInt("meat")<limit;slot++){
+            int remaining=limit-quota.getInt("meat");
+            var wanted=inventory.extractItem(slot,remaining,true).copy();
+            if(wanted.isEmpty()||meatPlan(level,wanted)==null)continue;
+            wanted.setCount(Math.min(remaining,wanted.getCount()));
+            while(!wanted.isEmpty()&&!IndustrialWork.insert(station,wanted,false))wanted.shrink(1);
+            if(wanted.isEmpty())continue;
+            var actual=inventory.extractItem(slot,wanted.getCount(),false);
+            if(!ItemStack.matches(actual,wanted)||!CommercialWork.stillWorker(level,station,worker)
+                    ||!validSource(level,source)||!IndustrialWork.insert(station,actual,true)){
+                restoreExtracted(worker,inventory,slot,actual);
+                break;
+            }
+            quota.putInt("meat",quota.getInt("meat")+actual.getCount());
+            tookMeat=true;
+        }
+        return tookMeat;
     }
 
     private static CompoundTag receipt(ServerLevel level, Source source) {

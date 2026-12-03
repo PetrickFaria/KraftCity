@@ -89,7 +89,7 @@ public final class ButcherWork {
         if (!data.hasUUID(OWNER) || !data.hasUUID(WORKER)) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
         if (ProfessionalLoot.active(level, station) && station.profession == Profession.BUTCHER
-                && owns(station, animal) && IndustrialWork.area(level, station).contains(animal.position())) {
+                && owns(station, animal) && ProfessionalLoot.pickupFootprint(level, station).contains(animal.position())) {
             item.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION, station.id);
         }
     }
@@ -171,7 +171,6 @@ public final class ButcherWork {
         if(station.profession==Profession.BUTCHER
                 &&records(station,HERD).size()>IndustrialRules.husbandryCapacity(pending)){
             if(FarmerLogistics.collect(level,station,worker)||FarmerLogistics.relieveStockPressure(level,station,worker))return true;
-            // Keep the previous enclosure active until later shifts can finish a quota-limited reduction.
             cullReductionSurplus(level,station,worker,pending);
             return true;
         }
@@ -196,7 +195,6 @@ public final class ButcherWork {
     }
 
     private static void cullReductionSurplus(ServerLevel level,EmploymentData.Station station,Villager worker,int width){
-        if(!ButcherMeatQuota.canSlaughter(level,station,worker))return;
         int capacity=IndustrialRules.husbandryCapacity(width);
         var range=IndustrialWork.area(level,station);
         var eligible=new ArrayList<Animal>();
@@ -245,10 +243,11 @@ public final class ButcherWork {
     }
 
     private static boolean slaughter(ServerLevel level,EmploymentData.Station station,Villager worker,Animal animal){
-        return !animal.isBaby()&&ButcherMeatQuota.canSlaughter(level,station,worker)
+        return !animal.isBaby()
                 &&IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
                 &&!MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal))
-                &&ButcherMeatQuota.slaughter(level,station,worker,animal);
+                &&animal.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker),animal.getHealth()+animal.getAbsorptionAmount())
+                &&!animal.isAlive();
     }
 
     private static boolean guideInto(ServerLevel level,Animal animal,
@@ -610,7 +609,7 @@ public final class ButcherWork {
 
     private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
                                   List<Animal> adults, Animal child, int capacity) {
-        if (capacity < 2 || !ButcherMeatQuota.canSlaughter(level, station, worker)) return false;
+        if (capacity < 2) return false;
         var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
         if (matches.size() < 2) return false;
         var oldest = matches.stream().filter(animal->!protectedAnimal(animal)).findFirst().orElse(null);

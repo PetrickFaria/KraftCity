@@ -37,14 +37,20 @@ public final class IndustryGameTests {
         return fixture(h,profession,0,beforeHire);
     }
     private static F fixture(GameTestHelper h, Profession profession, int elevation, java.util.function.Consumer<BlockPos> beforeHire){
+        return fixture(h,profession,elevation,BlockPos.ZERO,beforeHire);
+    }
+    private static F fixture(GameTestHelper h, Profession profession, int elevation, BlockPos offset,
+                             java.util.function.Consumer<BlockPos> beforeHire){
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
-        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)),p=h.absolutePos(new BlockPos(8,2+elevation,8));
+        BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset),p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.generic(profession.sector).defaultBlockState(),3);
         // Register workers where they will be hired. Crossing a chunk immediately
         // after spawning can otherwise leave the entity tracker between chunks.
-        var v=h.spawn(EntityType.VILLAGER,new BlockPos(8,2+elevation,9));v.setNoAi(true);v.setAge(0);
+        var relative=new BlockPos(8,2+elevation,9);
+        var v=offset.equals(BlockPos.ZERO)?h.spawn(EntityType.VILLAGER,relative):IsolatedGameTestArea.spawnVillager(h,relative,offset);
+        v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(p)).station();s.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(profession.sector)));
@@ -60,42 +66,22 @@ public final class IndustryGameTests {
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
 
-    @GameTest(template="empty",timeoutTicks=200,batch="butcher_real_pickup_quota")
-    public static void level_one_butcher_collects_three_beef_and_two_mutton_from_loose_stacks(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=200,batch="butcher_unrestricted_pickup")
+    public static void butcher_collects_more_than_five_meats_on_the_same_day(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var at:BlockPos.betweenClosed(f.p.offset(-3,0,-3),f.p.offset(3,0,3)))
             if(!at.equals(f.p))f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
         f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
         f.v.setNoAi(false);
-        check(IndustrialRules.level(f.l,f.s)==1&&ButcherMeatQuota.today(f.l,f.v.getUUID())==0,"Expected new Lv1 quota");
         var beef=looseMeat(f,f.p.south(2).above(),Items.BEEF,3);
-        var mutton=looseMeat(f,f.p.north(2).above(),Items.MUTTON,2);
-        var surplus=looseMeat(f,f.p.north(3).above(),Items.PORKCHOP,3);
+        var mutton=looseMeat(f,f.p.south().east().above(),Items.MUTTON,2);
+        var pork=looseMeat(f,f.p.south().west().above(),Items.PORKCHOP,3);
         h.startSequence().thenWaitUntil(()->{
-            check(count(f,Items.BEEF)==3&&count(f,Items.MUTTON)==2,"Butcher did not collect three beef and two mutton");
-            check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5,"Physical pickup did not prompt a 5/5 total");
-            check(!beef.isAlive()&&!mutton.isAlive(),"Both complete stacks should have been collected");
-        }).thenIdle(25).thenExecute(()->{
-            check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5&&surplus.getItem().getCount()==3,"Collection exceeded quota");
-            f.v.setNoAi(true);
-        }).thenSucceed();
-    }
-
-    @GameTest(template="empty",timeoutTicks=170,batch="butcher_partial_pickup_quota")
-    public static void butcher_leaves_the_remainder_of_a_stack_on_the_ground(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);
-        f.l.setBlockAndUpdate(f.p.south(),Blocks.STONE.defaultBlockState());
-        f.l.setBlockAndUpdate(f.p.south(2),Blocks.STONE.defaultBlockState());
-        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
-        f.v.setNoAi(false);
-        looseMeat(f,f.p.south().above(),Items.BEEF,3);
-        var remainder=looseMeat(f,f.p.south(2).above(),Items.MUTTON,5);
-        h.startSequence().thenWaitUntil(()->check(ButcherMeatQuota.today(f.l,f.v.getUUID())==5,"Quota did not fill"))
-            .thenExecute(()->{
-                check(count(f,Items.BEEF)==3&&count(f,Items.MUTTON)==2
-                    &&remainder.isAlive()&&remainder.getItem().getCount()==3,"Partial pickup did not conserve the original stack");
-                f.v.setNoAi(true);
-            }).thenSucceed();
+            check(count(f,Items.BEEF)==3&&count(f,Items.MUTTON)==2&&count(f,Items.PORKCHOP)==3,
+                "Butcher did not collect all eight meats on the same day at "+f.v.position()+" stock="
+                    +count(f,Items.BEEF)+"/"+count(f,Items.MUTTON)+"/"+count(f,Items.PORKCHOP));
+            check(!beef.isAlive()&&!mutton.isAlive()&&!pork.isAlive(),"The world still has counted drops");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
     private static ItemEntity looseMeat(F f,BlockPos pos,Item item,int units){
@@ -703,13 +689,6 @@ public final class IndustryGameTests {
                 check(f.l.addFreshEntity(newcomer),"unmanaged cow");
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"committed before reducing the herd");
             }).thenWaitUntil(()->{
-                // A full day's meat may take several rolls to clear. Finish the same reduction after dawn.
-                if(ButcherMeatQuota.today(f.l,f.v.getUUID())==ButcherMeatQuota.LIMIT){
-                    var commands=f.l.getServer().getCommands();
-                    var source=f.l.getServer().createCommandSourceStack().withSuppressedOutput();
-                    commands.performPrefixedCommand(source,"time set night");
-                    commands.performPrefixedCommand(source,"time set day");
-                }
                 check(IndustrialRules.size(f.l,f.s)==7&&managed.stream().filter(Animal::isAlive).count()==2
                     &&first.isAlive()&&second.isAlive()&&calf.isAlive()&&newcomer.isAlive(),
                     "reduction lost the pair or a protected animal, or kept surplus");
@@ -4668,6 +4647,88 @@ public final class IndustryGameTests {
             check(!item.isAlive()&&f.v.distanceToSqr(target)<2.25,"worker did not approach the relevant item");
             f.v.setNoAi(true);
         });
+    }
+
+    @GameTest(template="empty",timeoutTicks=480,batch="collector_butcher_overlap")
+    public static void nested_butcher_and_collector_use_own_areas_and_respect_the_lower_pen_floor(GameTestHelper h) {
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(-4096,0,-8192));
+        isolated.whenReady(h,()->exerciseButcherCollectorOverlap(h,isolated));
+    }
+
+    private static void exerciseButcherCollectorOverlap(GameTestHelper h,IsolatedGameTestArea isolated) {
+        var f=fixture(h,Profession.BUTCHER,34,isolated.offset,post->{});
+        var level=f.l;
+        var post=f.p.east(6);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-5,0,-5),post.offset(5,0,5)))
+            if(!floor.equals(f.p))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var collectorPost=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var collector=EntityType.VILLAGER.create(level);
+        collector.setAge(0);
+        collector.setNoAi(true);
+        collector.setPos(Vec3.atBottomCenterOf(post.west().above()));
+        check(level.addFreshEntity(collector),"Collector spawn");
+        var home=ResidenceData.get(level).owner(f.v.getUUID());
+        check("ok".equals(ResidenceData.get(level).link(level,home.pos,collector)),"Collector home");
+        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
+        employer.setPos(collector.position());
+        collectorPost.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
+        check("ok".equals(Employment.hire(employer,collectorPost,collector.getUUID(),Profession.COLLECTOR)),"Collector hire");
+        var own=IndustrialWork.area(level,f.s);
+        var large=IndustrialWork.area(level,collectorPost);
+        check(large.contains(own.getCenter())&&large.minX<own.minX&&large.maxX>own.maxX
+            &&large.minZ<own.minZ&&large.maxZ>own.maxZ,"Butcher must be nested in collector area");
+        var low=f.p.east(2).south();
+        level.setBlockAndUpdate(low.below(),Blocks.STONE.defaultBlockState());
+        level.removeBlock(low,false);
+        f.s.industry.putInt("butcher_fence_y",low.getY());
+        var beef=loose(f,low,Items.BEEF);
+        var eggs=loose(f,f.p.east(2).above(),Items.EGG);
+        var leather=loose(f,f.p.east(2).north().above(),Items.LEATHER);
+        var free=loose(f,f.p.east(3).above(),Items.AMETHYST_SHARD);
+        var outside=loose(f,post.south().above(),Items.BEEF);
+        outside.getItem().getOrCreateTag().putBoolean("overlap_outside",true);
+        var owned=animal(f,EntityType.COW,false);
+        owned.setNoAi(true);
+        owned.setPersistenceRequired();
+        var collectorBox=bindOverlapBarrel(level,collectorPost,post.south(2).above());
+        bindOverlapBarrel(level,f.s,f.p.west(2).south(2).above());
+        collector.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(!free.isAlive()&&!outside.isAlive(),"Collector did not collect the unreserved item and the outside beef");
+            check(beef.isAlive()&&eggs.isAlive()&&leather.isAlive(),"Collector stole a drop in the active pen");
+            int outsideBeef=java.util.stream.Stream.of(collectorBox,collectorPost)
+                .flatMap(container->java.util.stream.IntStream.range(0,container.getContainerSize()).mapToObj(container::getItem))
+                .filter(stack->stack.is(Items.BEEF)&&stack.hasTag()&&stack.getTag().getBoolean("overlap_outside"))
+                .mapToInt(ItemStack::getCount).sum();
+            check(outsideBeef==1,"Collector outside beef count: "+outsideBeef);
+        }).thenExecute(()->{
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(4).above()));
+            f.v.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET,
+                new net.minecraft.world.entity.ai.memory.WalkTarget(post.east(8).above(),.8F,0));
+            f.v.setNoAi(false);
+        }).thenWaitUntil(()->check(own.contains(f.v.position()),"Butcher did not return to its own area"))
+            .thenWaitUntil(()->check(count(f,Items.BEEF)==1&&count(f,Items.EGG)==1&&count(f,Items.LEATHER)==1,
+                "Butcher did not recover its reserved drops, including meat at the lower floor"))
+            .thenExecuteFor(100,()->{
+                check(own.inflate(.45,0,.45).expandTowards(0,-1,0).contains(f.v.position())&&!WorkplaceVisits.leaving(f.v),
+                    "Foreign perimeter became the butcher's idle target at "+f.v.position()+" toward "+f.v.getNavigation().getTargetPos());
+                check(owned.isAlive(),"Overlap changed animal management");
+            }).thenExecute(()->{
+                f.v.setNoAi(true);
+                collector.setNoAi(true);
+                isolated.release();
+            }).thenSucceed();
+    }
+
+    private static BarrelBlockEntity bindOverlapBarrel(ServerLevel level,EmploymentData.Station station,BlockPos pos){
+        level.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)level.getBlockEntity(pos);
+        UUID identity=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        station.industry.putLong("discard_binding_pos",pos.asLong());
+        station.industry.putUUID("discard_binding_id",identity);
+        return barrel;
     }
 
     @GameTest(template="empty",timeoutTicks=540,batch="collector_apiary_overlap")

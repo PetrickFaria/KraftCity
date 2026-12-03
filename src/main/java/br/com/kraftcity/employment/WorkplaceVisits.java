@@ -43,6 +43,12 @@ public final class WorkplaceVisits {
             EXITS.remove(villager);
             return;
         }
+        // Industrial tasks own the route while on duty, including routes through other workplaces.
+        if(IndustrialWork.ownsNavigation(villager)){
+            if(leaving(villager))villager.getNavigation().stop();
+            EXITS.remove(villager);
+            return;
+        }
         if(leaving(villager))return;
         EXITS.remove(villager);
         long now=level.getGameTime();
@@ -50,7 +56,6 @@ public final class WorkplaceVisits {
         var employment=EmploymentData.get(level);
         var own=employment.assigned(villager.getUUID());
         if(own!=null&&(own.profession==Profession.BUILDER||own.profession==Profession.SOLDIER
-                ||own.profession==Profession.BEEKEEPER&&IndustrialWork.ownsNavigation(villager)
                 ||!villager.getNavigation().isDone()||AUTHORIZED_UNTIL.getOrDefault(villager,0L)>now))return;
         var position=villager.position().add(0,.125,0);
         var walk=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null);
