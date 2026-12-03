@@ -110,7 +110,8 @@ public final class IndustrialWork {
         boolean livestockProducts=s.profession==Profession.BREEDER;
         if(s.profession!=Profession.BUTCHER&&!livestockProducts&&FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
         else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&!livestockProducts&&mobGriefing
-                &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)))busy=true;
+                &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)
+                    ||s.profession==Profession.COLLECTOR&&CollectorFreight.tick(l,s,v)))busy=true;
         else busy=switch(s.profession){
             case FARMER->{
                 if(FarmerLogistics.isJumping(v)||FarmerLogistics.leaveWater(l,v)||FarmerLogistics.collect(l,s,v))yield true;

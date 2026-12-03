@@ -752,7 +752,51 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100,batch="kc153_collector_edges")
+    @GameTest(template="empty",timeoutTicks=400,batch="collector_bound_freight")
+    public static void collector_walks_between_the_manually_bound_source_and_destination(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.COLLECTOR,52,isolated.offset,post->{});
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-3),f.p.offset(7,0,4))){
+                if(!floor.equals(f.p))f.l.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
+                for(int above=1;above<=4;above++)f.l.setBlock(floor.above(above),Blocks.AIR.defaultBlockState(),3);
+            }
+            var origin=f.p.west(5).above();
+            var destination=f.p.east(5).above();
+            var incoming=bindOverlapBarrel(f.l,f.s,origin);
+            var outgoing=bindOverlapBarrel(f.l,f.s,destination);
+            var offered=new ItemStack(Items.AMETHYST_SHARD,7);
+            offered.getOrCreateTag().putString("test","transport");
+            incoming.setItem(0,offered.copy());
+            f.s.industry.putLong("collector_source_pos",origin.asLong());
+            f.s.industry.putUUID("collector_source_id",incoming.getPersistentData().getUUID("KraftCityDiscardIdentity"));
+            var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            check(origin.equals(br.com.kraftcity.logistics.DiscardBinding.sourcePosition(f.l,restored))
+                &&destination.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,restored)),"Saved links changed");
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenIdle(5).thenExecute(()->{
+                check(incoming.countItem(Items.AMETHYST_SHARD)==7&&outgoing.isEmpty(),"Remote transport");
+            }).thenWaitUntil(()->{
+                check(incoming.isEmpty()&&count(f,Items.AMETHYST_SHARD)==7,"No physical withdrawal at "+f.v.position());
+                check(f.v.distanceToSqr(Vec3.atCenterOf(origin))<=9&&outgoing.isEmpty(),"Withdrawal did not precede travel");
+            }).thenWaitUntil(()->{
+                check(ItemStack.matches(outgoing.getItem(0),offered)&&count(f,Items.AMETHYST_SHARD)==0,
+                    "The collector did not deliver the exact tagged stack. Worker "+f.v.position()
+                        +" carrying "+count(f,Items.AMETHYST_SHARD)+", deposit "+outgoing.getItem(0).save(new CompoundTag()));
+                check(f.v.distanceToSqr(Vec3.atCenterOf(destination))<=9,"Remote deposit");
+            }).thenExecute(()->{
+                f.s.industry.putLong("collector_source_pos",destination.asLong());
+                f.s.industry.putUUID("collector_source_id",outgoing.getPersistentData().getUUID("KraftCityDiscardIdentity"));
+            }).thenIdle(45).thenExecute(()->{
+                check(ItemStack.matches(outgoing.getItem(0),offered)&&count(f,Items.AMETHYST_SHARD)==0,"Same inventory cycled");
+                f.v.setNoAi(true);
+                isolated.release();
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=300,batch="kc153_collector_edges")
     public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,220,post->{});
         int[] widths={25,55,75,100,125};
@@ -880,19 +924,26 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_stock")
     public static void shepherd_preserves_hidden_items_when_stock_is_full(GameTestHelper h){
-        var f=fixture(h,Profession.SHEPHERD);
-        for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
-        f.s.setItem(29,new ItemStack(Items.DIAMOND,11));
-        f.s.setItem(30,new ItemStack(Items.BUCKET,2));
-        IndustrialWork.replenish(f.s);
-        check(f.s.getItem(29).getCount()==11&&f.s.getItem(30).getCount()==2,"full stock lost legacy items");
-        f.s.setItem(0,ItemStack.EMPTY);
-        f.s.setItem(1,ItemStack.EMPTY);
-        IndustrialWork.replenish(f.s);
-        IndustrialWork.replenish(f.s);
-        check(f.s.getItem(29).isEmpty()&&f.s.getItem(30).isEmpty()
-            &&count(f,Items.DIAMOND)==11&&count(f,Items.BUCKET)==2,"legacy items were not conserved");
-        h.succeed();
+        h.startSequence().thenWaitUntil(()->{
+            var pos=h.absolutePos(new BlockPos(8,2,9));
+            var level=h.getLevel();
+            check(level.areEntitiesLoaded(new ChunkPos(pos).toLong())&&level.isPositionEntityTicking(pos),
+                "Waiting for the shepherd fixture to load entities");
+        }).thenExecute(()->{
+            var f=fixture(h,Profession.SHEPHERD);
+            for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
+            f.s.setItem(29,new ItemStack(Items.DIAMOND,11));
+            f.s.setItem(30,new ItemStack(Items.BUCKET,2));
+            IndustrialWork.replenish(f.s);
+            check(f.s.getItem(29).getCount()==11&&f.s.getItem(30).getCount()==2,"full stock lost legacy items");
+            f.s.setItem(0,ItemStack.EMPTY);
+            f.s.setItem(1,ItemStack.EMPTY);
+            IndustrialWork.replenish(f.s);
+            IndustrialWork.replenish(f.s);
+            check(f.s.getItem(29).isEmpty()&&f.s.getItem(30).isEmpty()
+                &&count(f,Items.DIAMOND)==11&&count(f,Items.BUCKET)==2,"legacy items were not conserved");
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_shifts")

@@ -619,7 +619,7 @@ public final class SpecialtyWork {
         return acceptExtracted(worker,inv,slot,station,inv.extractItem(slot,1,true));
     }
 
-    private static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,
+    public static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,
                                             EmploymentData.Station station,ItemStack expected) {
         var pulled=inventory.extractItem(slot,expected.getCount(),false);
         if(ItemStack.matches(pulled,expected)&&IndustrialWork.insert(station,pulled,true))return true;
@@ -634,7 +634,7 @@ public final class SpecialtyWork {
         }
     }
 
-    private static boolean mayOpen(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,String action) {
+    public static boolean mayOpen(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,String action) {
         if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos)||!DiscardChests.canOpen(level,pos,actor))return false;

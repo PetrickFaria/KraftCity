@@ -133,6 +133,10 @@ public final class DiscardChests {
         return Math.hypot(Math.max(0,dx),Math.max(0,dz));
     }
 
+    public static boolean privateInventory(BlockEntity tile){
+        return tile instanceof EnderChestBlockEntity||ArcaneDiscard.isEnder(tile);
+    }
+
     public static BlockEntity capability(ServerLevel level,BlockPos pos){
         if(!level.hasChunkAt(pos))return null;
         var be=level.getBlockEntity(pos);
@@ -180,6 +184,26 @@ public final class DiscardChests {
             return source.profession == br.com.kraftcity.employment.Profession.FARMER
                 ? privateSupplyInventory(level, be, source) : null;
         return handler(be, worker, side);
+    }
+
+    public static IItemHandler collectionHandler(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                                 BlockPos pos,Direction side){
+        if(!level.hasChunkAt(pos)||!pos.equals(DiscardBinding.sourcePosition(level,station)))return null;
+        var container=at(level,pos);
+        if(container!=null)return new net.minecraftforge.items.wrapper.InvWrapper(container);
+        var tile=capability(level,pos);
+        if(ArcaneDiscard.isEnder(tile))return ArcaneDiscard.collectInventory(level,tile,station);
+        if(tile instanceof EnderChestBlockEntity chest)return EnderDiscard.inventory(chest,true);
+        return tile==null?null:handler(tile,worker,side);
+    }
+
+    public static boolean sameFreightInventory(ServerLevel level,EmploymentData.Station station,BlockPos from,BlockPos to){
+        if(identity(level,from)==identity(level,to))return true;
+        var source=level.getBlockEntity(from);
+        var destination=level.getBlockEntity(to);
+        if(source instanceof EnderChestBlockEntity a&&destination instanceof EnderChestBlockEntity b)
+            return EnderDiscard.sameOwner(a,b);
+        return ArcaneDiscard.isEnder(source)&&ArcaneDiscard.isEnder(destination)&&ArcaneDiscard.sameChannel(station);
     }
 
     private static IItemHandler privateSupplyInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station source) {

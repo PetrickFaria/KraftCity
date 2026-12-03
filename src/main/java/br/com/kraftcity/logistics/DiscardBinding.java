@@ -29,22 +29,33 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 public final class DiscardBinding {
     private static final String TARGET = "discard_binding_pos";
     private static final String ID = "discard_binding_id";
+    private static final String SOURCE_TARGET = "collector_source_pos";
+    private static final String SOURCE_ID = "collector_source_id";
     private static final String MANUAL_ONLY = "discard_manual_only";
     private static final String TILE_ID = "KraftCityDiscardIdentity";
-    private record Selection(ServerLevel level, UUID station, long expires, long epoch) {}
+    private record Selection(ServerLevel level, UUID station, long expires, long epoch, boolean source) {}
     private static final Map<ServerPlayer, Selection> SELECTIONS = new WeakHashMap<>();
 
     public static void begin(ServerPlayer player, EmploymentData.Station station) {
+        begin(player, station, false);
+    }
+
+    public static void beginSource(ServerPlayer player, EmploymentData.Station station) {
+        begin(player, station, true);
+    }
+
+    private static void begin(ServerPlayer player, EmploymentData.Station station, boolean source) {
         var level = player.getLevel();
-        if (!valid(level, station) || !level.mayInteract(player, station.pos) || !realPlayer(player)) {
+        if (!valid(level, station) || source && station.profession != Profession.COLLECTOR
+                || !level.mayInteract(player, station.pos) || !realPlayer(player)) {
             message(player, "Você não tem acesso para vincular um recipiente a este trabalhador.");
             return;
         }
-        if (linked(level, station)) {
+        if (linked(level, station, source)) {
             message(player, "Desvincule o recipiente atual antes de escolher outro.");
             return;
         }
-        SELECTIONS.put(player, new Selection(level, station.id, level.getGameTime()+600, Employment.epoch(station)));
+        SELECTIONS.put(player, new Selection(level, station.id, level.getGameTime()+600, Employment.epoch(station), source));
         player.closeContainer();
         message(player, "Clique com o botão direito no recipiente em até 30 segundos. Agache e clique no posto para cancelar.");
     }
@@ -56,9 +67,10 @@ public final class DiscardBinding {
         if (selection==null) return;
         var level = player.getLevel();
         var station = EmploymentData.get(level).station(selection.station);
+        boolean source = selection.source;
         if (!realPlayer(player) || selection.level!=level || selection.expires<level.getGameTime() || !valid(level, station)
             || !level.mayInteract(player, station.pos) || Employment.epoch(station)!=selection.epoch
-            || linked(level,station)) {
+            || source && station.profession != Profession.COLLECTOR || linked(level,station,source)) {
             SELECTIONS.remove(player);
             message(player, "Seleção encerrada. Abra o posto para tentar novamente.");
             return;
@@ -75,8 +87,9 @@ public final class DiscardBinding {
             message(player, "Seleção cancelada.");
             return;
         }
-        if (!inRange(level,station,pos)) {
-            message(player, "O recipiente deve estar a até cinco blocos da área de trabalho.");
+        if (!inRange(level,station,pos,source)) {
+            message(player, source ? "O baú de coleta deve estar dentro da área do Coletor."
+                : "O recipiente deve estar a até cinco blocos da área de trabalho.");
             return;
         }
         if (!level.mayInteract(player, pos) || !DiscardChests.canOpen(level, pos, player)) {
@@ -94,7 +107,7 @@ public final class DiscardBinding {
                 return;
             }
         } else if (ArcaneDiscard.isEnder(tile)) {
-            if (!ArcaneDiscard.authorize(tile, player, station)) {
+            if (!ArcaneDiscard.authorize(tile, player, station, source)) {
                 message(player, "Baú Arcano (Fim) bloqueado ou versão/canal incompatível.");
                 return;
             }
@@ -107,11 +120,12 @@ public final class DiscardBinding {
             data.putUUID(TILE_ID, UUID.randomUUID());
             tile.setChanged();
         }
-        station.industry.putLong(TARGET, pos.asLong());
-        station.industry.putUUID(ID, data.getUUID(TILE_ID));
+        station.industry.putLong(source ? SOURCE_TARGET : TARGET, pos.asLong());
+        station.industry.putUUID(source ? SOURCE_ID : ID, data.getUUID(TILE_ID));
         station.setChanged();
         SELECTIONS.remove(player);
-        message(player, "Baú de Descarte vinculado.");
+        message(player, source ? "Baú de Coleta vinculado." : station.profession==Profession.COLLECTOR
+            ? "Baú de Depósito vinculado." : "Baú de Descarte vinculado.");
     }
 
     private static boolean supports(ServerLevel level, EmploymentData.Station station, BlockPos pos) {
@@ -150,19 +164,37 @@ public final class DiscardBinding {
         return linked(level,station)?BlockPos.of(station.industry.getLong(TARGET)):null;
     }
 
+    private static boolean inRange(ServerLevel level, EmploymentData.Station station, BlockPos pos, boolean source) {
+        return source ? IndustrialWork.area(level,station).contains(net.minecraft.world.phys.Vec3.atCenterOf(pos))
+            : inRange(level,station,pos);
+    }
+
+    public static BlockPos sourcePosition(ServerLevel level, EmploymentData.Station station) {
+        return sourceLinked(level,station) ? BlockPos.of(station.industry.getLong(SOURCE_TARGET)) : null;
+    }
+
+    public static boolean sourceLinked(ServerLevel level, EmploymentData.Station station) {
+        return station.profession==Profession.COLLECTOR && linked(level,station,true);
+    }
+
     public static boolean linked(ServerLevel level, EmploymentData.Station station) {
-        if (!station.industry.hasUUID(ID)) return false;
-        var pos = BlockPos.of(station.industry.getLong(TARGET));
-        if (!inRange(level,station,pos)) {
-            clear(station);
+        return linked(level,station,false);
+    }
+
+    private static boolean linked(ServerLevel level, EmploymentData.Station station, boolean source) {
+        String identifier=source?SOURCE_ID:ID;
+        if (!station.industry.hasUUID(identifier)) return false;
+        var pos = BlockPos.of(station.industry.getLong(source?SOURCE_TARGET:TARGET));
+        if (!inRange(level,station,pos,source)) {
+            clear(station,source);
             return false;
         }
         if (level.hasChunkAt(pos)) {
             var tile = level.getBlockEntity(pos);
             if (tile==null || !tile.getPersistentData().hasUUID(TILE_ID)
-                || !station.industry.getUUID(ID).equals(tile.getPersistentData().getUUID(TILE_ID))
-                || ArcaneDiscard.isEnder(tile) && !ArcaneDiscard.channelMatches(tile, station)) {
-                clear(station);
+                || !station.industry.getUUID(identifier).equals(tile.getPersistentData().getUUID(TILE_ID))
+                || ArcaneDiscard.isEnder(tile) && !ArcaneDiscard.channelMatches(tile, station,source)) {
+                clear(station,source);
                 return false;
             }
         }
@@ -183,17 +215,27 @@ public final class DiscardBinding {
     }
 
     public static void unlink(ServerPlayer player, EmploymentData.Station station) {
-        if (!valid(player.getLevel(), station) || !realPlayer(player)
-            || !player.getLevel().mayInteract(player, station.pos) || !linked(player.getLevel(), station)) return;
-        clear(station);
-        message(player, "Baú de Descarte desvinculado.");
+        unlink(player,station,false);
     }
 
-    private static void clear(EmploymentData.Station station) {
-        station.industry.putBoolean(MANUAL_ONLY, true);
-        station.industry.remove(TARGET);
-        station.industry.remove(ID);
-        ArcaneDiscard.clear(station);
+    public static void unlinkSource(ServerPlayer player, EmploymentData.Station station) {
+        unlink(player,station,true);
+    }
+
+    private static void unlink(ServerPlayer player, EmploymentData.Station station, boolean source) {
+        if (!valid(player.getLevel(), station) || !realPlayer(player)
+            || source && station.profession!=Profession.COLLECTOR
+            || !player.getLevel().mayInteract(player, station.pos) || !linked(player.getLevel(), station,source)) return;
+        clear(station,source);
+        message(player,source?"Baú de Coleta desvinculado.":station.profession==Profession.COLLECTOR
+            ?"Baú de Depósito desvinculado.":"Baú de Descarte desvinculado.");
+    }
+
+    private static void clear(EmploymentData.Station station, boolean source) {
+        if(!source)station.industry.putBoolean(MANUAL_ONLY, true);
+        station.industry.remove(source?SOURCE_TARGET:TARGET);
+        station.industry.remove(source?SOURCE_ID:ID);
+        ArcaneDiscard.clear(station,source);
         station.setChanged();
     }
 

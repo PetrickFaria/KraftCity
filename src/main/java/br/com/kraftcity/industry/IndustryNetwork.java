@@ -33,6 +33,12 @@ public final class IndustryNetwork {
                         if(p.containerMenu!=m){c.get().setPacketHandled(true);return;}
                     }
                     else if(command==6&&br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession))br.com.kraftcity.logistics.DiscardBinding.unlink(p,s);
+                    else if(command==7&&s.profession==Profession.COLLECTOR){
+                        br.com.kraftcity.logistics.DiscardBinding.beginSource(p,s);
+                        if(p.containerMenu!=m){c.get().setPacketHandled(true);return;}
+                    }
+                    else if(command==8&&s.profession==Profession.COLLECTOR)
+                        br.com.kraftcity.logistics.DiscardBinding.unlinkSource(p,s);
                     m.sync(p);
                 }
             }c.get().setPacketHandled(true);

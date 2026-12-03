@@ -20,6 +20,15 @@ public final class EnderDiscard {
     }
 
     static IItemHandler inventory(EnderChestBlockEntity chest) {
+        return inventory(chest,false);
+    }
+
+    static boolean sameOwner(EnderChestBlockEntity a,EnderChestBlockEntity b){
+        return a.getPersistentData().hasUUID(OWNER)&&b.getPersistentData().hasUUID(OWNER)
+            &&a.getPersistentData().getUUID(OWNER).equals(b.getPersistentData().getUUID(OWNER));
+    }
+
+    static IItemHandler inventory(EnderChestBlockEntity chest,boolean extract) {
         if (!(chest.getLevel() instanceof net.minecraft.server.level.ServerLevel level) || chest.isRemoved()) return null;
         var data=chest.getPersistentData();
         if (!data.hasUUID(OWNER)) return null;
@@ -27,7 +36,7 @@ public final class EnderDiscard {
         if (player==null || player instanceof FakePlayer || !level.mayInteract(player,chest.getBlockPos())) return null;
         return new InvWrapper(player.getEnderChestInventory()) {
             @Override public net.minecraft.world.item.ItemStack extractItem(int slot,int amount,boolean simulate) {
-                return net.minecraft.world.item.ItemStack.EMPTY;
+                return extract?super.extractItem(slot,amount,simulate):net.minecraft.world.item.ItemStack.EMPTY;
             }
         };
     }

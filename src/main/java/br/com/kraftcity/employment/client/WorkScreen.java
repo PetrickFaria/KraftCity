@@ -166,7 +166,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
         addRenderableWidget(new LimitsButton(leftPos+77,topPos+106,152,18,
             Component.literal("Exibir Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
         if(state==null)return;
-        addDiscardButton(77,80,152,state.discardLinked());
+        if(menu.profession==Profession.COLLECTOR){
+            addCollectorChest(8,"Baú de Coleta",state.collectorSourceLinked(),7,8);
+            addCollectorChest(156,"Baú de Depósito",state.discardLinked(),5,6);
+        }else addDiscardButton(77,80,152,state.discardLinked());
         if(menu.profession==Profession.WOLF_TRAINER)
             addRenderableWidget(new Button(leftPos+235,topPos+80,62,18,Component.literal("Lobos"),
                 b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
@@ -188,6 +191,20 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 (button,pose,mouseX,mouseY)->renderTooltip(pose,Component.literal("Receber esmeraldas do pagamento anterior"),mouseX,mouseY)));
         }
     }
+    private void addCollectorChest(int x,String label,boolean linked,int bind,int unlink) {
+        var button=new Button(leftPos+x,topPos+80,142,18,Component.literal(label+(linked?" ✓":"")),
+            pressed->{
+                if(!linked){option(0,bind);return;}
+                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(confirmed->{
+                    minecraft.setScreen(this);
+                    if(confirmed)option(0,unlink);
+                },Component.literal("Desvincular "+label+"?"),Component.empty(),
+                    Component.literal("Desvincular"),Component.literal("Cancelar")));
+            },(pressed,pose,mouseX,mouseY)->renderTooltip(pose,
+                Component.literal(linked?"Clique para desvincular":"Clique para vincular"),mouseX,mouseY));
+        addRenderableWidget(button);
+    }
+
     private void addDiscardButton(int x,int y,int width,boolean linked) {
         addRenderableWidget(DiscardBindingButton.create(leftPos+x,topPos+y,width,this,linked,
                 ()->option(0,5),()->option(0,6)));

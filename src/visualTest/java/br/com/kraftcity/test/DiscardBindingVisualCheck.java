@@ -36,7 +36,7 @@ import net.minecraft.world.phys.Vec3;
 final class DiscardBindingVisualCheck {
     private static final List<Profession> JOBS = List.of(Profession.BUTCHER, Profession.SHEPHERD,
             Profession.FISHERMAN, Profession.BREEDER, Profession.BEEKEEPER, Profession.LUMBERJACK,
-            Profession.COLLECTOR, Profession.SOLDIER);
+            Profession.COLLECTOR, Profession.WOLF_TRAINER, Profession.SOLDIER);
     private static int job;
     private static int phase;
     private static int waited;
@@ -149,6 +149,9 @@ final class DiscardBindingVisualCheck {
         if(job==JOBS.size())return true;
         int index=job;
         check(++waited<180,"Discard screen/packet timeout "+JOBS.get(index)+" phase "+phase);
+        boolean collector=JOBS.get(index)==Profession.COLLECTOR;
+        String bindLabel=collector?"Baú de Depósito":"Vincular Baú";
+        String unlinkLabel=collector?"Baú de Depósito ✓":"Desvincular Baú";
         switch(phase) {
             case 0 -> {
                 if(!setupPreloaded){
@@ -169,8 +172,10 @@ final class DiscardBindingVisualCheck {
             }
             case 1 -> {
                 if(!serverReady)return false;
-                var bind=discardButton(mc,"Vincular Baú");
+                var bind=discardButton(mc,bindLabel);
                 if(bind==null)return false;
+                if(collector)check(button(mc,"Baú de Coleta")!=null,"Independent collector source button missing");
+                if(JOBS.get(index)==Profession.WOLF_TRAINER)check(button(mc,"Lobos")!=null,"Trainer policy button missing");
                 bind.onPress();
             }
             case 2 -> {
@@ -210,7 +215,7 @@ final class DiscardBindingVisualCheck {
             }
             case 4 -> {
                 if(!serverReady)return false;
-                var unlink=discardButton(mc,"Desvincular Baú");
+                var unlink=discardButton(mc,unlinkLabel);
                 if(unlink==null)return false;
                 if(!soldierRebinding) {
                     unlink.onPress();
@@ -221,7 +226,7 @@ final class DiscardBindingVisualCheck {
             }
             case 5 -> {
                 boolean keep=soldierRebinding;
-                if(!keep&&discardButton(mc,"Vincular Baú")==null)return false;
+                if(!keep&&discardButton(mc,bindLabel)==null)return false;
                 onServer(mc,p->{
                     var level=p.getLevel();
                     var station=station(level,index);

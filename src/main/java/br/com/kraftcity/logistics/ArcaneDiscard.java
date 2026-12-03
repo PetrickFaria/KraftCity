@@ -60,22 +60,31 @@ final class ArcaneDiscard {
         }
     }
 
-    static boolean authorize(BlockEntity tile, ServerPlayer player, EmploymentData.Station station) {
+    private static String bindingKey(String key,boolean source){return source?"source_"+key:key;}
+
+    static boolean authorize(BlockEntity tile, ServerPlayer player, EmploymentData.Station station,boolean source) {
         int channel = channel(tile);
         if (channel==0 || !unobstructed(player.getLevel(), tile)) return false;
-        station.industry.putUUID(OWNER, player.getUUID());
-        station.industry.putInt(CHANNEL, channel);
+        station.industry.putUUID(bindingKey(OWNER,source), player.getUUID());
+        station.industry.putInt(bindingKey(CHANNEL,source), channel);
         return true;
     }
 
-    static boolean channelMatches(BlockEntity tile, EmploymentData.Station station) {
+    static boolean channelMatches(BlockEntity tile, EmploymentData.Station station,boolean source) {
         int channel = channel(tile);
-        return channel!=0 && station.industry.hasUUID(OWNER) && station.industry.getInt(CHANNEL)==channel;
+        return channel!=0 && station.industry.hasUUID(bindingKey(OWNER,source)) && station.industry.getInt(bindingKey(CHANNEL,source))==channel;
     }
 
-    static void clear(EmploymentData.Station station) {
-        station.industry.remove(OWNER);
-        station.industry.remove(CHANNEL);
+    static void clear(EmploymentData.Station station,boolean source) {
+        station.industry.remove(bindingKey(OWNER,source));
+        station.industry.remove(bindingKey(CHANNEL,source));
+    }
+
+    static boolean sameChannel(EmploymentData.Station station){
+        var data=station.industry;
+        return data.hasUUID(OWNER)&&data.hasUUID(bindingKey(OWNER,true))
+            &&data.getUUID(OWNER).equals(data.getUUID(bindingKey(OWNER,true)))
+            &&data.getInt(CHANNEL)==data.getInt(bindingKey(CHANNEL,true));
     }
 
     private static boolean unobstructed(ServerLevel level, BlockEntity tile) {
@@ -84,26 +93,32 @@ final class ArcaneDiscard {
     }
 
     static IItemHandler inventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station) {
-        return inventory(level, tile, station, false);
+        return inventory(level, tile, station, false,false);
     }
 
     static IItemHandler supplyInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station) {
-        return inventory(level, tile, station, true);
+        return inventory(level, tile, station, true,false);
+    }
+
+    static IItemHandler collectInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station){
+        return inventory(level,tile,station,false,true);
     }
 
     private static IItemHandler inventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station,
-                                          boolean wheatSupply) {
-        if (!DiscardBinding.targets(level, station, tile.getBlockPos()) || !channelMatches(tile, station)
+                                          boolean wheatSupply,boolean source) {
+        boolean linked=source?tile.getBlockPos().equals(DiscardBinding.sourcePosition(level,station))
+            :DiscardBinding.targets(level,station,tile.getBlockPos());
+        if (!linked || !channelMatches(tile, station,source)
             || !unobstructed(level, tile)) return null;
-        var owner = level.getServer().getPlayerList().getPlayer(station.industry.getUUID(OWNER));
+        var owner = level.getServer().getPlayerList().getPlayer(station.industry.getUUID(bindingKey(OWNER,source)));
         if (owner==null || !level.mayInteract(owner, tile.getBlockPos())) return null;
         var api = Integration.API;
         try {
             Object storage = api.get.invoke(null, level.getServer());
-            var inventory = (SimpleContainer)api.inventory.invoke(storage, owner.getUUID(), station.industry.getInt(CHANNEL));
+            var inventory = (SimpleContainer)api.inventory.invoke(storage, owner.getUUID(), station.industry.getInt(bindingKey(CHANNEL,source)));
             return new InvWrapper(inventory) {
                 @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                    return wheatSupply && getStackInSlot(slot).is(net.minecraft.world.item.Items.WHEAT)
+                    return source || wheatSupply && getStackInSlot(slot).is(net.minecraft.world.item.Items.WHEAT)
                             ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
                 }
             };
