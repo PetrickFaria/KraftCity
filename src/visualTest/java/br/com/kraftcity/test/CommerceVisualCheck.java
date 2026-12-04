@@ -35,6 +35,7 @@ public final class CommerceVisualCheck {
     private static boolean preloaded;
     private static volatile boolean setupInFlight, setupComplete;
     private static int ticks,readyTicks,paymentWait,setupWait;private static boolean builderReturned, bakerNightStarted, bakerDawnStarted, bakerPartialStarted;
+    private static int discardSyncWait;
     private static boolean bakerProgressCaptured, bakerPreviewBefore;
     private static long bakerVisualXp;
     private static final long[] began=new long[3];
@@ -46,6 +47,16 @@ public final class CommerceVisualCheck {
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
     private static int count(EmploymentData.Station s,Item item){return CommercialWork.count(s,item);}
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
+    private static boolean discardViewReady(Minecraft mc,boolean linked,String failure){
+        if(mc.screen instanceof WorkScreen screen&&screen.getMenu().snapshot!=null
+                &&screen.getMenu().snapshot.discardLinked()==linked){
+            discardSyncWait=0;
+            return true;
+        }
+        check(++discardSyncWait<120,failure);
+        readyTicks--;
+        return false;
+    }
     private static void bind(EmploymentData.Station station, BarrelBlockEntity barrel){
         var id=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
@@ -400,8 +411,8 @@ public final class CommerceVisualCheck {
                     exactButton(mc.screen,"Desvincular").onPress();
                 }
                 if(i==0&&readyTicks==66){
+                    if(!discardViewReady(mc,false,"Unlink did not synchronize in the open menu"))return;
                     var screen=(WorkScreen)mc.screen;
-                    check(!screen.getMenu().snapshot.discardLinked(),"Unlink did not synchronize in the open menu");
                     exactButton(screen,"Vincular Baú").onPress();
                 }
                 if(i==0&&readyTicks==79)mc.getSingleplayerServer().execute(()->{
@@ -423,17 +434,18 @@ public final class CommerceVisualCheck {
                     WorkBlock.open(player,s);
                 });
                 if(i==0&&readyTicks==92){
+                    if(!discardViewReady(mc,true,"Rebind did not synchronize in the open menu"))return;
                     var screen=(WorkScreen)mc.screen;
                     if(!screen.getMenu().settingsPage)click(screen,"›");
                     exactButton(screen,"Desvincular Baú");
                     mc.getSingleplayerServer().execute(()->{
                         var l=mc.getSingleplayerServer().overworld();
-                        l.removeBlock(post(0).west(3).south(2),false);
+                        check(l.removeBlock(post(0).west(3).south(2),false),"Replacement barrel was not removed");
                     });
                 }
                 if(i==0&&readyTicks==106){
+                    if(!discardViewReady(mc,false,"Destroyed barrel left a stale snapshot"))return;
                     var screen=(WorkScreen)mc.screen;
-                    check(!screen.getMenu().snapshot.discardLinked(),"Destroyed barrel left a stale snapshot");
                     exactButton(screen,"Vincular Baú");
                     System.out.println("BAKER_DYNAMIC_DISCARD_GUI_PASSED");
                 }
