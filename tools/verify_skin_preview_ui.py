@@ -13,7 +13,9 @@ assert "skinOpacitySlider=new OpacitySlider(skinDialogLeft+25,skinDialogTop+134)
 assert "super(x,y,170,20,Component.empty(),pendingOpacity/100.0D)" in screen
 assert "skinDialogLeft+16,skinDialogTop+164,86,20" in screen
 assert "skinDialogLeft+118,skinDialogTop+164,86,20" in screen
-assert "skinDialogLeft+153,skinDialogTop+112,60,14" in screen
+assert "PREVIEW_CENTER_X=(SKIN_PREVIEW_LEFT+SKIN_PREVIEW_RIGHT-PREVIEW_CENTER_WIDTH)/2" in screen
+assert "skinDialogLeft+PREVIEW_CENTER_X,skinDialogTop+112,PREVIEW_CENTER_WIDTH,14" in screen
+assert screen.count("addPreviewCenterButton();") == 2
 
 click=screen[screen.index("@Override public boolean mouseClicked(double x,double y,int button)"):screen.index("private boolean dispatchSkinDialogClick")]
 drag=screen[screen.index("@Override public boolean mouseDragged"):screen.index("@Override public boolean mouseScrolled")]

@@ -21,7 +21,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private Profession profession;
     private int page;
     private static final int LUMBER_AREA_X=18, LUMBER_AREA_STEP=54, LUMBER_BUTTON_WIDTH=52;
-    private static final int FARM_AREA_WIDTH=39, FARM_AREA_STEP=42;
+    private static final int FARM_AREA_WIDTH=40, FARM_AREA_STEP=42;
     private static final int FARM_AREA_X=(WorkMenu.FARM_WIDTH-(4*FARM_AREA_STEP+FARM_AREA_WIDTH))/2;
     private static final int FARM_AREA_Y=123, XP_WIDTH=182, XP_Y=22;
     private static final String[] FARM_INPUTS={"Enxada","Farinha de Osso","Balde de Água"};

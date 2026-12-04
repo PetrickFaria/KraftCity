@@ -81,6 +81,8 @@ public final class GuiRefinementCheck {
 
     private static String capture;
 
+    public static boolean waitingForFrame(){return capture!=null;}
+
     private static void capture(String part) {
         check(capture==null,"previous screenshot was still waiting for a frame");
         capture=part;
@@ -121,6 +123,7 @@ public final class GuiRefinementCheck {
                     int effective=option==0?3:option;
                     check(window.getGuiScale()==effective&&screen.width==960/effective&&screen.height==720/effective,
                         "Minecraft GUI scale was not applied "+option);
+                    mc.getToasts().clear();
                     capture("builder-scale-"+option);
                 }
                 case 2 -> {
@@ -185,7 +188,7 @@ public final class GuiRefinementCheck {
         }
         if(tick==518)capture("skin");
         if(tick==520)click(screen,button(screen,"Confirmar"));
-        if(tick==522)click(screen,button(screen,"Personagem base (Steve)"));
+        if(tick==522)click(screen,button(screen,"Modelo Steve"));
         if(tick==526)capture("model");
         if(tick==529){
             click(screen,button(screen,"Cancelar"));

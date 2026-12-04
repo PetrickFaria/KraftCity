@@ -39,6 +39,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private static final int ROW_TOP=77,ROW_HEIGHT=12,VISIBLE_ROWS=5,LIST_HEIGHT=VISIBLE_ROWS*ROW_HEIGHT;
     // Skin dialog preview viewport, local to the dialog rather than to the screen.
     private static final int SKIN_PREVIEW_LEFT=154,SKIN_PREVIEW_RIGHT=213,SKIN_PREVIEW_TOP=22,SKIN_PREVIEW_BOTTOM=111;
+    private static final int PREVIEW_CENTER_WIDTH=70;
+    private static final int PREVIEW_CENTER_X=(SKIN_PREVIEW_LEFT+SKIN_PREVIEW_RIGHT-PREVIEW_CENTER_WIDTH)/2;
     private static final int SKIN_HINT_LEFT=8,SKIN_HINT_RIGHT=149,SKIN_HINT_TOP=112,SKIN_HINT_BOTTOM=129;
     // The preview camera is flipped 180 degrees on Z; positive model yaw reverses the previous three-quarter direction.
     private static final float SKIN_PREVIEW_DEFAULT_YAW=25.0F;
@@ -207,7 +209,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(skinPreviewVillager!=null)ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);
         skinConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmSkin());
         skinCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeSkinDialog());
-        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView());
+        addPreviewCenterButton();
     }
     private Component skinModeLabel(){return Component.literal(pendingSkinMode==SkinApplicationMode.COMPLETE?"Completa":"Parcial");}
     private void removeSkinModeButton(){if(skinModeButton!=null)removeWidget(skinModeButton);skinModeButton=null;}
@@ -266,10 +268,14 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         modelButtons.add(addStyledButton(skinDialogLeft+8,skinDialogTop+55,138,20,Component.literal(modelLabel(ResidentModelType.STEVE)),b->{pendingModel=ResidentModelType.STEVE;updateModelPreview();refreshModelButtons();}));
         modelConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmModel());
         modelCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeModelDialog());
-        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView());
+        addPreviewCenterButton();
         refreshModelButtons();setMainButtonsActive(false);
     }
-    private String modelLabel(ResidentModelType type){return (pendingModel==type?"› ":"  ")+(type==ResidentModelType.VILLAGER?"Aldeão tradicional":"Personagem base (Steve)");}
+    private String modelLabel(ResidentModelType type){return (pendingModel==type?"› ":"  ")+(type==ResidentModelType.VILLAGER?"Aldeão tradicional":"Modelo Steve");}
+    private void addPreviewCenterButton(){
+        skinPreviewCenter=addStyledButton(skinDialogLeft+PREVIEW_CENTER_X,skinDialogTop+112,PREVIEW_CENTER_WIDTH,14,
+            Component.literal("Centralizar"),b->resetSkinPreviewView());
+    }
     private void refreshModelButtons(){for(int i=0;i<modelButtons.size();i++)modelButtons.get(i).setMessage(Component.literal(modelLabel(i==0?ResidentModelType.VILLAGER:ResidentModelType.STEVE)));}
     private void updateModelPreview(){if(skinPreviewVillager!=null)ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);}
     private void confirmModel(){
