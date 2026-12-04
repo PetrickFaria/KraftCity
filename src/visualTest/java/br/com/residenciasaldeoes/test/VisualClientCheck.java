@@ -22,11 +22,26 @@ public final class VisualClientCheck {
     private static final int[] OPACITY_PERCENTAGES={0,10,25,50,75,90,100};
     private static boolean requested,scene,depositCaptured,overlapVerified,closedCaptured,courierStarted,opacityScenePrepared,opacitySceneCaptured,multiOpacityCaptured;
     private static volatile boolean graphicalDeliveryVerified;
+    private static volatile String courierState="";
     private static int lastCourierIntegrityCheckTick;
     private static volatile int opacityVillagerEntityId=-1;
     private static volatile int[] multiOpacityVillagerIds=new int[0];
     private static final int[] MULTI_OPACITY_PERCENTAGES={0,25,75,100};
     private static int ticks,clientTicks,courierWaitTicks,builderRestoreTicks;
+
+    private static void courierApproaches(net.minecraft.server.level.ServerLevel level,boolean constrained){
+        // Keep one open approach per container. Both trips use the same walkable
+        // lane, regardless of which way the villager happened to look on spawn.
+        for(var container:java.util.List.of(new BlockPos(1,-58,8),new BlockPos(4,-58,8))){
+            for(var side:Direction.Plane.HORIZONTAL){
+                if(side==Direction.SOUTH)continue;
+                var at=container.relative(side);
+                var block=constrained?Blocks.GLASS:Blocks.AIR;
+                level.setBlockAndUpdate(at,block.defaultBlockState());
+                level.setBlockAndUpdate(at.above(),block.defaultBlockState());
+            }
+        }
+    }
     private static void restoreOperations(Minecraft mc){
         if(!br.com.kraftcity.test.CommerceVisualCheck.restoreComplete()){
             br.com.kraftcity.test.CommerceVisualCheck.restoredTick(mc,ticks);
@@ -162,6 +177,7 @@ public final class VisualClientCheck {
                 var bound=br.com.residenciasaldeoes.block.ResidenceChestBinding.target(level,anchor);
                 if(bound==null||!bound.pos().equals(destination))throw new IllegalStateException("Client courier destination was not manually bound");
                 System.out.println("RESIDENCE_BOUND_CHEST_CLIENT_PASSED");
+                courierApproaches(level,true);
                 var courier=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
                 courier.moveTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);data.link(level,home,courier);
@@ -194,8 +210,16 @@ public final class VisualClientCheck {
                     int deposited=0;for(int i=0;i<27;i++)deposited+=chest.getItem(i).getCount();
                     var home=br.com.residenciasaldeoes.data.ResidenceData.get(level).home(level,anchorPos);
                     boolean courierInFlight=false;
-                    for(var id:home.residents)if(level.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager resident
-                            &&resident.getPersistentData().contains("residenciasaldeoes_emerald_transfer"))courierInFlight=true;
+                    String route="";
+                    for(var id:home.residents)if(level.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager resident){
+                        var data=resident.getPersistentData();
+                        courierInFlight|=data.contains("residenciasaldeoes_emerald_transfer");
+                        var job=data.getCompound("residenciasaldeoes_emerald_transfer");
+                        route+=" resident="+resident.position()+" stage="+(job.isEmpty()?"idle":job.getInt("stage"))
+                            +" destination="+resident.getNavigation().getTargetPos();
+                    }
+                    courierState="chest="+deposited+" anchor="+anchor.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())
+                        +" pending="+anchor.getPendingFragments()+" openers="+chest.getCombinedOpeners()+route;
                     if(!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
                         long loose=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                                 new net.minecraft.world.phys.AABB(anchorPos).inflate(48.0D),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))
@@ -215,13 +239,15 @@ public final class VisualClientCheck {
             if(overlapVerified&&!closedCaptured&&delivery.getCombinedOpeners()==0&&delivery.getOpenNess(0)<.05F){
                 closedCaptured=true;System.out.println("COURIER_CLIENT_OPEN_CLOSE_PASSED");
                 Screenshot.grab(new File("../build"),"visual-courier-closed.png",mc.getMainRenderTarget(),message->{});
+                var server=mc.getSingleplayerServer();
+                server.execute(()->courierApproaches(server.overworld(),false));
             }
         }
         // Complete both physical trips and the overlapping player opener before
         // the later camera teleport can close the chest through its normal range check.
         // Keep a separate monotonic clock so integrity polling continues while waiting.
         if(ticks==250&&!closedCaptured){
-            ticks--;if(++courierWaitTicks>1200)throw new IllegalStateException("Courier scene timed out: deposit="+depositCaptured+" conserved="+graphicalDeliveryVerified+" overlap="+overlapVerified+" closed="+closedCaptured);
+            ticks--;if(++courierWaitTicks>1200)throw new IllegalStateException("Courier scene timed out: deposit="+depositCaptured+" conserved="+graphicalDeliveryVerified+" overlap="+overlapVerified+" closed="+closedCaptured+" "+courierState);
             return;
         }
         if(ticks==250)Screenshot.grab(new File("../build"),"visual-chests.png",mc.getMainRenderTarget(),message->{});

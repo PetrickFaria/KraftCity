@@ -2302,15 +2302,33 @@ public final class IndustryGameTests {
         var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
         first.setPersistenceRequired();
         second.setPersistenceRequired();
-        first.eggTime=140;
+        first.eggTime=10_000;
         second.eggTime=10_000;
         f.s.setItem(29,new ItemStack(Items.WHEAT_SEEDS,2));
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+        var eggCell=f.p.west(2).south(2).above();
+        var start=Vec3.atBottomCenterOf(f.p.east(2).above());
+        var laid=new ItemEntity[1];
         h.startSequence().thenWaitUntil(()->{
             check(f.l.getEntitiesOfClass(Chicken.class,IndustrialWork.area(f.l,f.s),Chicken::isBaby).size()==1,
                 "The pair was not bred at the adult capacity");
             check(f.s.getItem(29).isEmpty(),"Breeding did not debit two seeds");
-        }).thenWaitUntil(()->check(count(f,Items.EGG)==1,"The breeder did not take the laid egg"))
+        }).thenExecute(()->{
+            // Separate the real egg-laying event from random mating movement and fence corners.
+            first.setNoAi(true);
+            first.setPos(Vec3.atBottomCenterOf(eggCell));
+            first.setDeltaMovement(Vec3.ZERO);
+            f.v.getNavigation().stop();
+            f.v.setPos(start);
+            f.v.setDeltaMovement(Vec3.ZERO);
+            first.eggTime=6;
+        }).thenWaitUntil(()->{
+            laid[0]=f.l.getEntitiesOfClass(ItemEntity.class,new AABB(eggCell).inflate(1),
+                item->item.getItem().is(Items.EGG)&&item.getPersistentData().hasUUID(FarmerLogistics.HARVEST_STATION)
+                    &&item.getPersistentData().getUUID(FarmerLogistics.HARVEST_STATION).equals(f.s.id)).stream().findFirst().orElse(null);
+            check(laid[0]!=null,"The managed chicken did not lay a tagged egg in the pen");
+        }).thenWaitUntil(()->check(count(f,Items.EGG)==1&&!laid[0].isAlive()&&f.v.distanceToSqr(start)>4,
+            "The breeder did not physically take the laid egg from "+eggCell+" at "+f.v.position()))
             .thenExecute(()->{
                 check(first.isAlive()&&second.isAlive()&&count(f,Items.CHICKEN)==0,"The breeder slaughtered a chicken");
                 f.v.setNoAi(true);
