@@ -340,7 +340,8 @@ public final class SpecialtyWork {
         var results=new ArrayList<Source>();
         var own=DiscardBinding.boundPosition(level,station);
         for(var post:EmploymentData.get(level).stations()){
-            if(post==station||!eligible.test(post.profession)||!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
+            if(post==station||post.profession==null||!eligible.test(post.profession)
+                    ||!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
             var pos=DiscardBinding.boundPosition(level,post);
             if(pos==null||pos.equals(own)||!ProfessionalSupply.withinRange(station.pos,pos))continue;
             var source=new Source(post,pos);

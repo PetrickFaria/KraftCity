@@ -2589,6 +2589,10 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.BREEDER);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,15)))
             if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var unassigned=f.p.west(3);
+        f.l.setBlockAndUpdate(unassigned,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var emptyPost=((WorkBlockEntity)f.l.getBlockEntity(unassigned)).station();
+        check(emptyPost.profession==null,"The spare generic post must remain unassigned during supply search");
         var supplier=f.p.south(12);
         f.l.setBlockAndUpdate(supplier,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
         var destination=supplier.north(2).above();
