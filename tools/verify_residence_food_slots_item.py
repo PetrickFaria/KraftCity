@@ -18,7 +18,9 @@ assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,output
 assert "setOutputItem(int slot,ItemStack stack)" in be
 assert "RETURN_TIMEOUT_TICKS=300L" in events and "THREAT_RETURN_TIMEOUT_TICKS=150L" in events
 assert "MemoryModuleType.NEAREST_HOSTILE" in events and "villager.hasLineOfSight(entity)" in events
-assert "if(night||forced||weather)" in events, "Night and rain must use the same home-return path"
+assert "if(night||dusk||forced||weather)" in events, "Sunset, night and rain must use the same home-return path"
+assert "boolean dusk=employed&&!military&&time>=SUNSET&&time<NIGHT_START;" in events
+assert "if(!night&&!dusk&&!weather&&!forced)" in events, "Sunset must reach the shared return rather than clearing it"
 assert "LivingConversionEvent.Post" in events and "unlinkConverted(level,villager,event.getOutcome())" in events
 register_start=events.index("@SubscribeEvent public void onRegister(PlayerInteractEvent.EntityInteract event)")
 register_end=events.index("@SubscribeEvent public void onVillagerConversion",register_start)
