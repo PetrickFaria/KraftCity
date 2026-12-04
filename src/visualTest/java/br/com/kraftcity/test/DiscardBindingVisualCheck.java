@@ -243,8 +243,9 @@ final class DiscardBindingVisualCheck {
             check(mc.screen instanceof CreatureBlacklistScreen,"Profession did not open the shared Blacklist");
         }else if(blacklistStep==1){
             if(trainer)button(mc,"Pacíficos").onPress();
-            for(var element:mc.screen.children())
-                if(element instanceof net.minecraft.client.gui.components.EditBox search)search.setValue(id);
+            var search=mc.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+                .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
+            search.setValue(id);
         }else if(blacklistStep==2){
             var item=creature(mc,id,false);
             if(item==null)return false;
