@@ -6,6 +6,9 @@ import sys
 import struct
 import time
 import os
+
+# Exercise the client audio path on runners without a hardware sound card.
+os.environ.setdefault("ALSOFT_DRIVERS", "null")
 import signal
 
 def annotate_error(message):

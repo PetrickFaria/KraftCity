@@ -364,7 +364,18 @@ public final class IndustryVisualCheck {
                 return;
             }
             if(phase==0)mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
-            if(phase==45){check(mc.screen instanceof WorkScreen,"Industry menu missing");check(mc.player.containerMenu instanceof WorkMenu m&&m.slots.size()==(i==0||i==5?66:m.profession==Profession.SHEPHERD?65:IndustrialRules.husbandry(m.profession)?67:68)&&m.snapshot!=null,"Industry menu not synchronized");}
+            if(phase==45){
+                check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu,"Industry menu missing");
+                var menu=(WorkMenu)mc.player.containerMenu;
+                int slots=switch(menu.profession){
+                    case FARMER,BEEKEEPER->66;
+                    case BUTCHER->67;
+                    case SHEPHERD,BREEDER->65;
+                    case WOLF_TRAINER->64;
+                    default->68;
+                };
+                check(menu.slots.size()==slots&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
+            }
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.level()==2&&menu.snapshot.size()==5,"Lv2 changed the active area");

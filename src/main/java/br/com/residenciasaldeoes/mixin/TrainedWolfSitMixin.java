@@ -1,0 +1,24 @@
+package br.com.residenciasaldeoes.mixin;
+
+import br.com.kraftcity.industry.WolfTrainerWork;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.goal.SitWhenOrderedToGoal;
+import net.minecraft.world.entity.animal.Wolf;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(SitWhenOrderedToGoal.class)
+abstract class TrainedWolfSitMixin {
+    @Shadow @Final private TamableAnimal mob;
+
+    @Inject(method="canUse",at=@At("HEAD"),cancellable=true)
+    private void kraftcity$respectActualSitOrder(CallbackInfoReturnable<Boolean> callback){
+        if(mob instanceof Wolf wolf&&wolf.level instanceof ServerLevel level&&!wolf.isOrderedToSit()
+                &&WolfTrainerWork.managed(level,wolf))callback.setReturnValue(false);
+    }
+}

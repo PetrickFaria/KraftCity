@@ -24,7 +24,9 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int PASTRY_OUTPUT_X=260;
     public static int farmAuxX(int slot){return 61+slot*84;}
     public int auxX(int slot){
-        return profession==Profession.SHEPHERD?100+slot*90:br.com.kraftcity.industry.IndustrialRules.husbandry(profession)?35+slot*73:farmAuxX(slot);
+        if(profession==Profession.WOLF_TRAINER)return FARM_WIDTH/2-8;
+        if(profession==Profession.SHEPHERD||profession==Profession.BREEDER)return 100+slot*90;
+        return profession==Profession.BUTCHER?35+slot*73:farmAuxX(slot);
     }
     public final boolean farmer, fieldLayout, bakerLayout;
     public boolean settingsPage, recoveryPage;
@@ -67,7 +69,10 @@ public final class WorkMenu extends AbstractContainerMenu {
         farmer=!hiring&&this.profession==Profession.FARMER;
         bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR||br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession));
-        if (bakerLayout && container instanceof EmploymentData.Station station) BakerWork.recoverStorage(station);
+        if(container instanceof EmploymentData.Station station){
+            if(bakerLayout)BakerWork.recoverStorage(station);
+            else br.com.kraftcity.industry.IndustrialWork.normalizeHusbandryInputs(station);
+        }
         if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
             int stockY=fieldLayout?FARM_STOCK_Y:bakerLayout?BAKER_STOCK_Y:26;
@@ -82,7 +87,7 @@ public final class WorkMenu extends AbstractContainerMenu {
             }
             if(fieldLayout){
                 boolean husbandry=br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession);
-                int[] inputs=husbandry?new int[]{27,28,29,30}
+                int[] inputs=husbandry?br.com.kraftcity.industry.IndustrialWork.husbandrySlots(this.profession)
                     :new int[]{EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:(this.profession==Profession.LUMBERJACK||this.profession==Profession.SHEPHERD)?2:inputs.length);i++){
                     int inputIndex=i;
@@ -90,7 +95,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                         @Override public boolean isActive(){return !settingsPage;}
                         @Override public boolean mayPlace(ItemStack stack){
                             if(WorkMenu.this.profession==Profession.LUMBERJACK)return inputIndex==0?br.com.kraftcity.industry.LumberjackWork.cutTicks(stack)>0:br.com.kraftcity.industry.LumberjackWork.sapling(stack);
-                            if(husbandry)return true;
+                            if(husbandry)return br.com.kraftcity.industry.IndustrialWork.husbandryInput(WorkMenu.this.profession,inputs[inputIndex],stack);
                             if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(index,stack);
                             return switch(index){
                                 case 0->stack.getItem() instanceof HoeItem;
@@ -310,7 +315,13 @@ public final class WorkMenu extends AbstractContainerMenu {
             slots.get(own-1).safeInsert(item);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }
-        else if(!hiring){if(!moveItemStackTo(item,0,fieldLayout?own:31,false))return ItemStack.EMPTY;}
+        else if(!hiring){
+            if(fieldLayout&&br.com.kraftcity.industry.IndustrialRules.husbandry(profession)){
+                boolean moved=moveItemStackTo(item,EmploymentData.COMMON,own,false);
+                if(!item.isEmpty())moved=moveItemStackTo(item,0,EmploymentData.COMMON,false)||moved;
+                if(!moved)return ItemStack.EMPTY;
+            }else if(!moveItemStackTo(item,0,fieldLayout?own:31,false))return ItemStack.EMPTY;
+        }
         else return ItemStack.EMPTY;
         if(item.isEmpty())slot.set(ItemStack.EMPTY);else slot.setChanged();slot.onTake(p,item);return before;
     }

@@ -16,31 +16,35 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
-    public boolean blacklist;
     private boolean settings;
-    private boolean panelOnly(){return settings||blacklist;}
-    private int category=2,origin,page;
-    private String query="";
-    private EditBox search;
+    private CreatureBlacklistScreen blacklist;
+    private boolean panelOnly(){return settings;}
     public SoldierScreen(SoldierMenu m,Inventory inv,Component title){super(m,inv,title);imageWidth=246;imageHeight=225;inventoryLabelX=42;inventoryLabelY=135;}
     @SubscribeEvent public static void setup(FMLClientSetupEvent e){e.enqueueWork(()->net.minecraft.client.gui.screens.MenuScreens.register(MilitaryModule.MENU.get(),SoldierScreen::new));}
     @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers e){e.registerEntityRenderer(MilitaryModule.ZOMBIE.get(),net.minecraft.client.renderer.entity.ZombieVillagerRenderer::new);}
-    public static void receive(MilitaryNetwork.State s){var mc=Minecraft.getInstance();if(mc.player!=null&&mc.player.containerMenu instanceof SoldierMenu m&&m.containerId==s.menu()&&m.stationId.equals(s.station())){m.state=s;if(!s.entries().isEmpty())m.catalog=s.entries();if(mc.screen instanceof SoldierScreen screen&&(!screen.blacklist||!s.entries().isEmpty()))screen.buttons();}}
+    public static void receive(MilitaryNetwork.State state){
+        var mc=Minecraft.getInstance();
+        if(mc.player==null||!(mc.player.containerMenu instanceof SoldierMenu menu)
+                ||menu.containerId!=state.menu()||!menu.stationId.equals(state.station()))return;
+        menu.state=state;
+        if(!state.entries().isEmpty())menu.catalog=state.entries();
+        if(mc.screen instanceof SoldierScreen screen)screen.buttons();
+        else if(mc.screen instanceof CreatureBlacklistScreen panel&&!state.entries().isEmpty())panel.receive(state.entries());
+    }
     @Override protected void init(){super.init();buttons();send(3,"");}
     private void send(int command,String value){MilitaryNetwork.CHANNEL.sendToServer(new MilitaryNetwork.Command(menu.containerId,menu.stationId,command,value));}
     private Button button(int x,int y,int w,String label,Runnable r){return addRenderableWidget(new Button(leftPos+x,topPos+y,w,18,Component.literal(label),b->r.run()));}
-    private String name(MilitaryNetwork.Entry e){String key="entity."+e.id().replace(':','.');String translated=Component.translatable(key).getString();return translated.equals(key)?e.name():translated;}
-    private List<MilitaryNetwork.Entry> filtered(){String q=query.toLowerCase(Locale.ROOT);return menu.catalog.stream().filter(e->e.category()==category&&(origin==0||origin==1&&e.id().startsWith("minecraft:")||origin==2&&!e.id().startsWith("minecraft:"))&&(e.id().toLowerCase(Locale.ROOT).contains(q)||name(e).toLowerCase(Locale.ROOT).contains(q))).toList();}
-    private void buttons(){clearWidgets();if(blacklist){
-        String[] cats={"Pacíficos","Neutros","Hostis"};for(int i=0;i<3;i++){final int c=i;button(8+78*i,24,74,(category==i?"> ":"")+cats[i],()->{category=c;page=0;buttons();});}
-        button(8,46,98,"Origem: "+new String[]{"Todas","Minecraft","Mods"}[origin],()->{origin=(origin+1)%3;page=0;buttons();});
-        search=addRenderableWidget(new EditBox(font,leftPos+112,topPos+46,126,18,Component.literal("Buscar criatura")));search.setValue(query);search.setResponder(v->{query=v;page=0;buttonsForRows();});
-        buttonsForRows();return;
+    private void openBlacklist(){
+        blacklist=new CreatureBlacklistScreen(this,"Voltar ao soldado",()->send(3,""),id->send(2,id));
+        minecraft.setScreen(blacklist);
+        blacklist.receive(menu.catalog);
     }
+    private void buttons(){
+        clearWidgets();
         var state=menu.state;
         if(settings){
             button(8,5,24,"‹",()->{settings=false;buttons();});
-            button(36,44,174,"Blacklist",()->{blacklist=true;page=0;buttons();send(3,"");});
+            button(36,44,174,"Blacklist",this::openBlacklist);
             addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+36,topPos+68,174,18,
                     Component.literal("Limites"),b->MilitaryPreview.toggle(menu.pos),()->MilitaryPreview.enabled(menu.pos),br.com.kraftcity.employment.client.LimitsButton.Palette.RED));
             if(state!=null&&state.employed()){
@@ -72,11 +76,6 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
         button((imageWidth-107)/2+55,87,52,state!=null&&!state.night()?"> Diurno":"Diurno",()->send(1,"DAY"));
 
     }
-    private final List<Button> rows=new ArrayList<>();
-    private void buttonsForRows(){for(var r:rows)removeWidget(r);rows.clear();var list=filtered();page=Math.max(0,Math.min(page,Math.max(0,(list.size()-1)/6)));
-        for(int i=0;i<6&&page*6+i<list.size();i++){var e=list.get(page*6+i);String label=(e.selected()?"[✓] ":"[ ] ")+font.plainSubstrByWidth(name(e)+" — "+e.id(),198);rows.add(button(8,68+21*i,230,label,()->send(2,e.id())));}
-        rows.add(button(8,198,36,"<",()->{page--;buttonsForRows();}));rows.add(button(48,198,36,">",()->{page++;buttonsForRows();}));rows.add(button(108,198,130,"Voltar ao soldado",()->{blacklist=false;buttons();}));
-    }
     @Override protected void renderBg(PoseStack pose,float partial,int x,int y){
         fill(pose,leftPos,topPos,leftPos+imageWidth,topPos+imageHeight,0xFF252F29);
         fill(pose,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF435847);
@@ -94,8 +93,7 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
     @Override protected void renderLabels(PoseStack pose,int x,int y){
         var state=menu.state;
         String title="Soldado";
-        if(blacklist)title="Blacklist — inimigos autorizados";
-        else if(settings)title="Configurações";
+        if(settings)title="Configurações";
         else if(state!=null&&state.employed()){
             String suffix=" (Soldado) - Lv"+state.level();
             var name=state.workerName();
@@ -104,7 +102,6 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
             title=name+suffix;
         }
         drawCenteredString(pose,font,title,imageWidth/2,8,0xFFF6E8CC);
-        if(blacklist)return;
         if(settings){
             if(state!=null&&state.discard()!=null)drawCenteredString(pose,font,"Baú: "+state.discard().toShortString(),imageWidth/2,190,0xFFFFFF);
             return;
@@ -126,7 +123,11 @@ public final class SoldierScreen extends AbstractContainerScreen<SoldierMenu> {
     @Override public boolean mouseClicked(double x,double y,int b){if(!panelOnly())return super.mouseClicked(x,y,b);for(var child:children())if(child.mouseClicked(x,y,b)){setFocused(child);return true;}return false;}
     @Override public boolean mouseReleased(double x,double y,int b){return panelOnly()?false:super.mouseReleased(x,y,b);}
     @Override public boolean mouseDragged(double x,double y,int b,double dx,double dy){return panelOnly()?false:super.mouseDragged(x,y,b,dx,dy);}
-    @Override public boolean mouseScrolled(double x,double y,double delta){if(blacklist){page+=delta<0?1:-1;buttonsForRows();return true;}if(settings)return false;return super.mouseScrolled(x,y,delta);}
-    @Override public boolean keyPressed(int key,int scan,int modifiers){if(blacklist){if(key==256){blacklist=false;buttons();return true;}return search!=null&&search.isFocused()&&search.keyPressed(key,scan,modifiers);}if(settings){if(key==256){settings=false;buttons();return true;}return false;}return super.keyPressed(key,scan,modifiers);}
-    @Override public boolean charTyped(char c,int modifiers){return blacklist&&search!=null&&search.isFocused()?search.charTyped(c,modifiers):super.charTyped(c,modifiers);}
+    @Override public boolean mouseScrolled(double x,double y,double delta){
+        return !settings&&super.mouseScrolled(x,y,delta);
+    }
+    @Override public boolean keyPressed(int key,int scan,int modifiers){
+        if(settings){if(key==256){settings=false;buttons();return true;}return false;}
+        return super.keyPressed(key,scan,modifiers);
+    }
 }

@@ -308,6 +308,10 @@ public final class Military {
             return;
         }
         if(!onDuty(l,s)){
+            if(!s.military.getBoolean("offDuty")){
+                s.military.putBoolean("offDuty",true);
+                s.setChanged();
+            }
             if(!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v)){
                 if(discardBeforeRest(l,v))return;
                 sleep(l,s,v);
@@ -317,7 +321,14 @@ public final class Military {
         }
         s.military.remove("resting");
         s.military.remove("discard_rest_until");
-        if(v.isSleeping()){v.stopSleeping();v.getNavigation().stop();}
+        if(s.military.getBoolean("offDuty")||v.isSleeping()){
+            s.military.remove("offDuty");
+            if(v.isSleeping())v.stopSleeping();
+            clearTask(v,s);
+            br.com.residenciasaldeoes.VillagerResidenceEvents.finishMilitaryRest(v);
+            if(mode(s)==Mode.GUARD)s.military.putBoolean("guard_order",true);
+            s.setChanged();
+        }
         heal(l,v);
         var navigation=v.getNavigation();
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
@@ -353,6 +364,15 @@ public final class Military {
         }
         if(s.military.hasUUID("target"))clearTask(v,s);
         if(rangedWeapon(s.equipment.getItem(0))&&retreat(l,s,v,area))return;
+        if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
+            var post=Vec3.atBottomCenterOf(s.pos.above());
+            if(v.distanceToSqr(post)>.25){
+                area.approach(v,post,MilitaryArea.CHASE);
+                return;
+            }
+            s.military.remove("guard_order");
+            s.setChanged();
+        }
         if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
         MilitaryLoot.finish(v);
         if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;

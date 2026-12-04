@@ -129,6 +129,13 @@ public final class IndustrialRules {
         }
         if(s.profession==Profession.COLLECTOR&&!validCollectorWidth(size,max))return false;
         if(s.profession!=Profession.COLLECTOR&&(size<minimumSize(s.profession)||!validSize(size,max)||s.profession!=Profession.FARMER&&s.profession!=Profession.BEEKEEPER&&!husbandry(s.profession)&&level(l,s)<5&&size!=max))return false;
+        if(s.profession==Profession.WOLF_TRAINER){
+            s.industry.remove("husbandry_pending_width");
+            s.industry.remove("husbandry_previous_radius");
+            s.industry.putInt("butcher_width",size);
+            s.setChanged();
+            return true;
+        }
         if(husbandry(s.profession)&&size<size(l,s)&&!ButcherWork.canReduce(l,s,butcherBounds(s.pos,size))){
             s.industry.putInt("husbandry_pending_width",size);
             s.setChanged();

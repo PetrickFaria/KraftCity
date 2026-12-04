@@ -74,14 +74,23 @@ public final class IndustrialEvents {
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
-        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level)
+        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level){
             ButcherWork.observeMovement(level,animal);
+            WolfTrainerWork.endFlight(animal,false);
+        }
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
-        if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level&&wolf.tickCount%10==0)
+        if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level )
             WolfTrainerWork.tick(level,wolf);
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void wolfDefense(net.minecraftforge.event.entity.living.LivingDamageEvent event){
+        if(event.getAmount()>0&&event.getEntity().level instanceof ServerLevel level
+                &&event.getSource().getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker)
+            WolfTrainerWork.defend(level,event.getEntity(),attacker);
+    }
+
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level)ButcherWork.joined(level,animal);
@@ -101,7 +110,10 @@ public final class IndustrialEvents {
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel)LumberjackWork.pause(v);
     }
     @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
-        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level)ButcherWork.removed(level,animal);
+        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
+            ButcherWork.removed(level,animal);
+            WolfTrainerWork.endFlight(animal,true);
+        }
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel)LumberjackWork.unloaded(v);
     }
     @SubscribeEvent public void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}

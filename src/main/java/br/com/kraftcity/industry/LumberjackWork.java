@@ -130,6 +130,33 @@ public final class LumberjackWork {
         else FarmerLogistics.release(worker);
     }
 
+    private static boolean prepareAxe(ServerLevel level,EmploymentData.Station station,Villager worker,Session session){
+        var fromChest="lumberjack_return_with_log";
+        if(station.industry.getBoolean(fromChest)){
+            if(IndustrialWork.resumeAtPost(level,station,worker))return true;
+            station.industry.remove(fromChest);
+            station.setChanged();
+        }
+        int slot=IndustrialWork.find(station,stack->stack.is(ItemTags.LOGS),0,EmploymentData.COMMON);
+        if(slot>=0){
+            station.removeItem(slot,1);
+            station.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_AXE));
+            return false;
+        }
+        if(br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level,station,worker,
+                java.util.EnumSet.allOf(Profession.class),stack->stack.is(ItemTags.LOGS),1,"lumberjack_axe_supply")){
+            session.suspendCut(worker);
+            session.path=null;
+            IndustrialWork.displayTool(worker,ItemStack.EMPTY);
+            if(IndustrialWork.find(station,stack->stack.is(ItemTags.LOGS),0,EmploymentData.COMMON)>=0){
+                station.industry.putBoolean(fromChest,true);
+                station.setChanged();
+            }
+            return true;
+        }
+        return false;
+    }
+
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
         if (worker.isNoAi() || worker.isTrading() || worker.isPassenger() || worker.isInWater()) {
             trace(worker, "blocked: no AI, trading, riding or in water");
@@ -150,9 +177,9 @@ public final class LumberjackWork {
             session.resetCut(worker);
         }
         var axe = station.getItem(EmploymentData.TOOL);
-        if(level.getGameTime()>=session.scanAfter&&cutTicks(axe)==0
-                &&(station.industry.contains(JOB)||IndustrialWork.find(station,LumberjackWork::sapling,0,EmploymentData.INPUT_A+1)<0)){
-            IndustrialWork.alert(level,station,"lumberjack_axe","Falta um machado válido para cortar árvores.");
+        if(cutTicks(axe)==0&&station.industry.getBoolean("lumberjack_return_with_log")){
+            if(prepareAxe(level,station,worker,session))return true;
+            axe=station.getItem(EmploymentData.TOOL);
         }
         var job = station.industry.getCompound(JOB);
         if(job.hasUUID("worker")&&!worker.getUUID().equals(job.getUUID("worker"))){
@@ -236,7 +263,18 @@ public final class LumberjackWork {
                 return true;
             }
         }
-        if (!job.isEmpty() && cutTicks(axe) > 0) return !activeCut && chop(level, station, worker, session, area, job, axe);
+        if(!job.isEmpty()){
+            if(cutTicks(axe)==0){
+                if(prepareAxe(level,station,worker,session))return true;
+                axe=station.getItem(EmploymentData.TOOL);
+                if(cutTicks(axe)==0){
+                    IndustrialWork.alert(level,station,"lumberjack_axe","Falta machado ou tronco para fabricar a ferramenta.");
+                    session.resetCut(worker);
+                    return false;
+                }
+            }
+            return !activeCut&&chop(level,station,worker,session,area,job,axe);
+        }
         session.resetCut(worker);
         if(!finishing.isEmpty()){
             if(!finishing.getBoolean("collected")){
@@ -258,13 +296,18 @@ public final class LumberjackWork {
             session.scanAfter=now+SEARCH_INTERVAL;
             selectPlanting(level,station,worker,session,area,null);
             if(session.planting!=null&&plant(level,station,worker,session,area))return true;
-            if(cutTicks(axe)>0&&now>=station.industry.getLong("lumberjack_next_tree")){
+            if(now>=station.industry.getLong("lumberjack_next_tree")){
                 var tree=selectTree(level,station,worker,session,area);
                 if(tree!=null){
                     job=write(level,tree,worker);
                     job.putBoolean("started",false);
                     station.industry.put(JOB,job);
                     station.setChanged();
+                    if(cutTicks(axe)==0){
+                        if(prepareAxe(level,station,worker,session))return true;
+                        axe=station.getItem(EmploymentData.TOOL);
+                        if(cutTicks(axe)==0)return false;
+                    }
                     return chop(level,station,worker,session,area,job,axe);
                 }
             }

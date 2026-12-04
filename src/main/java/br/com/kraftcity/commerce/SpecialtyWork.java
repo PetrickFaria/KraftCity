@@ -10,6 +10,7 @@ import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.employment.WorkplaceVisits;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
+import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.ArrayList;
@@ -17,6 +18,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -54,7 +56,7 @@ public final class SpecialtyWork {
     private static final WeakHashMap<Villager, Long> nextBucketReturn = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextBuckets = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> nextScan = new WeakHashMap<>();
-    private static final WeakHashMap<Villager, java.util.EnumMap<Profession,Long>> industrialRetry = new WeakHashMap<>();
+    private static final WeakHashMap<Villager,Map<String,Long>> industrialRetry = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Source> supplyRoute = new WeakHashMap<>();
     private record Source(EmploymentData.Station station, BlockPos pos) {}
 
@@ -87,7 +89,7 @@ public final class SpecialtyWork {
         boolean pastry=station.profession==Profession.CONFECTIONER;
         if(pastry&&returnBuckets(level,station,worker))return;
         if (!station.getItem(OUTPUT).isEmpty()) {
-            deliver(level, station, worker);
+            deliver(level,station,worker,true);
             return;
         }
         if (station.commerce.getBoolean("specialty_return")) {
@@ -385,6 +387,7 @@ public final class SpecialtyWork {
         var tagged=preview.copy();
         if(tagged.is(Items.MILK_BUCKET))tagged.getOrCreateTag().put(RECEIPT,receipt(level,source));
         if(!IndustrialWork.insert(station,tagged,false))return false;
+        DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         var actual=inventory.extractItem(slot,1,false);
         if(!ItemStack.matches(actual,preview)||!CommercialWork.stillWorker(level,station,worker)
                 ||!validSource(level,source)||!IndustrialWork.insert(station,tagged,true)) {
@@ -414,6 +417,7 @@ public final class SpecialtyWork {
             wanted.setCount(Math.min(remaining,wanted.getCount()));
             while(!wanted.isEmpty()&&!IndustrialWork.insert(station,wanted,false))wanted.shrink(1);
             if(wanted.isEmpty())continue;
+            DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
             var actual=inventory.extractItem(slot,wanted.getCount(),false);
             if(!ItemStack.matches(actual,wanted)||!CommercialWork.stillWorker(level,station,worker)
                     ||!validSource(level,source)||!IndustrialWork.insert(station,actual,true)){
@@ -539,6 +543,7 @@ public final class SpecialtyWork {
                 ||!identity.equals(DiscardBinding.bindingIdentity(source.station)))return -1;
         var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         if(!accepts.test(inventory))return -1;
+        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
         int count=offered.getCount();
         var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offered,false);
         int deposited=count-remainder.getCount();
@@ -547,27 +552,28 @@ public final class SpecialtyWork {
         return deposited;
     }
 
-    private static void deliver(ServerLevel level,EmploymentData.Station station,Villager worker) {
+    static boolean deliver(ServerLevel level,EmploymentData.Station station,Villager worker,boolean returnToPost) {
         var pos=DiscardBinding.boundPosition(level,station);
         if(pos==null) {
-            BakerWork.atPost(level,station,worker);
+            if(returnToPost)BakerWork.atPost(level,station,worker);
             CommercialWork.state(station,"Vincule o baú de descarte.");
-            return;
+            return false;
         }
         var offered=new int[EmploymentData.COMMERCIAL_SLOTS];
         offered[OUTPUT]=1;
         int travel=visit(level,worker,pos,()->FarmerLogistics.approachBakeryDiscard(level,worker,station,pos,offered));
         if(travel<0) {
-            BakerWork.atPost(level,station,worker);
+            if(returnToPost)BakerWork.atPost(level,station,worker);
             CommercialWork.state(station,"Aguardando acesso ou espaço no baú de descarte.");
-            return;
+            return false;
         }
-        if(travel==0)return;
+        if(travel==0)return true;
         DiscardChests.deposit(level,station,worker,pos,offered,"commercial_deposit");
         if(station.getItem(OUTPUT).isEmpty()) {
             station.commerce.putBoolean("specialty_return",true);
             station.setChanged();
         }
+        return false;
     }
 
     private static int visit(ServerLevel level,Villager worker,BlockPos pos,java.util.function.IntSupplier route) {
@@ -588,11 +594,10 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfessions(ServerLevel level, EmploymentData.Station station, Villager worker,
             Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, String action) {
-        var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.EnumMap<>(Profession.class));
+        var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.HashMap<>());
         long now=level.getGameTime();
-        var ready=suppliers.stream().filter(supplier->now>=retry.getOrDefault(supplier,0L)).toList();
-        if(ready.isEmpty())return false;
-        for (var source : sources(level,station,ready::contains)) {
+        if(requested<=0||now<retry.getOrDefault(action,0L))return false;
+        for (var source : sources(level,station,suppliers::contains)) {
             if (!hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
                     handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));
@@ -600,13 +605,22 @@ public final class SpecialtyWork {
             if (travel < 0 || !mayOpen(level, station, worker, source.pos, action) || !validSource(level, source)
                     || !ProfessionalSupply.withinRange(station.pos,source.pos)) continue;
             var inv = inventory(level, worker, source, DiscardChests.interactionSide(source.pos, worker));
-            int slot = first(inv, desired);
-            if (slot < 0) continue;
-            var expected = inv.extractItem(slot, requested, true);
-            if (!expected.isEmpty() && desired.test(expected)
-                    && IndustrialWork.insert(station, expected, false) && acceptExtracted(worker, inv, slot, station, expected)) return true;
+            if(inv==null)continue;
+            int remaining=requested;
+            for(int slot=0;slot<inv.getSlots()&&remaining>0;slot++){
+                var expected=inv.extractItem(slot,remaining,true).copy();
+                if(expected.isEmpty()||!desired.test(expected))continue;
+                while(!expected.isEmpty()&&!IndustrialWork.insert(station,expected,false))expected.shrink(1);
+                if(expected.isEmpty())continue;
+                DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
+                if(acceptExtracted(worker,inv,slot,station,expected))remaining-=expected.getCount();
+            }
+            if(remaining!=requested){
+                FarmerLogistics.stopRoute(worker);
+                return true;
+            }
         }
-        for(var supplier:ready)retry.put(supplier,now+40);
+        retry.put(action,now+40);
         return false;
     }
 
@@ -628,6 +642,7 @@ public final class SpecialtyWork {
         var inv=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         int slot=first(inv,buckets);
         if(slot<0||!IndustrialWork.insert(station,new ItemStack(Items.BUCKET),false))return false;
+        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
         return acceptExtracted(worker,inv,slot,station,inv.extractItem(slot,1,true));
     }
 
@@ -647,13 +662,13 @@ public final class SpecialtyWork {
     }
 
     public static boolean mayOpen(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,String action) {
-        if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
+        if(!DiscardLids.accessible(level,worker,pos))return false;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos)||!DiscardChests.canOpen(level,pos,actor))return false;
         var event=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,
                 new BlockHitResult(Vec3.atCenterOf(pos),DiscardChests.interactionSide(pos,worker),pos,false));
         return !event.isCanceled()&&event.getUseBlock()!=Event.Result.DENY
-                &&level.hasChunkAt(pos)&&worker.distanceToSqr(Vec3.atCenterOf(pos))<=9
+                &&DiscardLids.accessible(level,worker,pos)
                 &&DiscardChests.canOpen(level,pos,actor)
                 && (station.sector==Profession.Sector.INDUSTRIAL
                     ? worker.getUUID().equals(station.worker)&&Employment.valid(level,worker.getUUID())

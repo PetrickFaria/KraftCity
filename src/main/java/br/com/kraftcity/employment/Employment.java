@@ -199,6 +199,8 @@ public final class Employment {
             var stock=ItemStack.of(station.industry.getCompound(key));
             if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
         }
+        for(var part:br.com.kraftcity.industry.ButcherWork.reservedFencePieces(station))
+            net.minecraft.world.level.block.Block.popResource(level,station.pos,part);
         var remainingFence=br.com.kraftcity.industry.ButcherWork.remainingFencePieces(level,station);
         if(!remainingFence.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,remainingFence);
         net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(WorkModule.generic(station.sector)));

@@ -898,7 +898,7 @@ public final class FarmerLogistics {
             &&s.industry.getLong("farmer_discard_until")>l.getGameTime();
     }
 
-    static void stopRoute(Villager v){
+    public static void stopRoute(Villager v){
         ROUTES.remove(v);
         AIRBORNE_SINCE.remove(v);
         v.getNavigation().stop();

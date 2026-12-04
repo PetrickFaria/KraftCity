@@ -437,7 +437,7 @@ public final class IndustryGameTests {
         var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
         first.setNoAi(true);
         second.setNoAi(true);
-        first.eggTime=160;
+        first.eggTime=10000;
         second.eggTime=10000;
         var baby=new Chicken[1];
         h.startSequence().thenWaitUntil(()->{
@@ -452,7 +452,7 @@ public final class IndustryGameTests {
             check(first.isAlive()&&second.isAlive()&&baby[0].isBaby(),"chicken slaughtered during growth");
             baby[0].setAge(-1);
         }).thenWaitUntil(()->check(count(f,Items.EGG)==0&&count(f,Items.MILK_BUCKET)==0&&count(f,Items.BUCKET)==1
-                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Butcher changed a bucket, collected eggs, or missed an adult rotation"))
+                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Butcher changed a bucket, or missed an adult rotation"))
                 .thenSucceed();
     }
 
@@ -1128,22 +1128,34 @@ public final class IndustryGameTests {
     public static void fisher_relative_durations_are_mathematically_explicit(GameTestHelper h){
         int[] expected={900,750,600,450,300};for(int i=1;i<=5;i++)check(IndustrialRules.fishingTicks(600,i)==expected[i-1],"fish duration Lv"+i);h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(template="empty",timeoutTicks=650,batch="trainer_taming")
     public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
-        var f=fixture(h,Profession.WOLF_TRAINER);f.s.setItem(28,new ItemStack(Items.BONE,64));var wild=animal(f,EntityType.WOLF,false);var owned=animal(f,EntityType.WOLF,false);var owner=UUID.randomUUID();owned.setTame(true);owned.setOwnerUUID(owner);
-        step(f,50);check(wild.getPersistentData().hasUUID("KraftCityCaretaker")&&wild.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"logical taming failed");
-        check(wild.isTame()&&wild.getOwnerUUID()==null&&owner.equals(owned.getOwnerUUID()),"invalid or stolen player ownership");
-        var saved=wild.saveWithoutId(new CompoundTag());var restored=EntityType.WOLF.create(f.l);restored.load(saved);check(restored.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"caretaker not persistent");h.succeed();
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        f.s.setItem(28,new ItemStack(Items.BONE,64));
+        var wild=animal(f,EntityType.WOLF,false);
+        var owned=animal(f,EntityType.WOLF,false);
+        var owner=UUID.randomUUID();
+        owned.setTame(true);
+        owned.setOwnerUUID(owner);
+        for(int at=1;at<625;at+=6)h.runAfterDelay(at,()->step(f,1));
+        h.succeedWhen(()->{
+            check(wild.getPersistentData().hasUUID("KraftCityCaretaker")&&wild.getPersistentData().getUUID("KraftCityCaretaker")
+                .equals(f.v.getUUID()),"logical taming failed");
+            check(wild.isTame()&&wild.getOwnerUUID()==null&&owner.equals(owned.getOwnerUUID()),"invalid or stolen player ownership");
+            var restored=EntityType.WOLF.create(f.l);
+            restored.load(wild.saveWithoutId(new CompoundTag()));
+            check(restored.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"caretaker not persistent");
+        });
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void trainer_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
         var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
         step(f,1);
-        check(f.s.getItem(29).getCount()==4,"level alone expanded the selected wolf area");
+        check(count(f,Items.BEEF)==4&&f.s.getItem(29).isEmpty(),"wolf meat migration changed capacity or lost meat");
         check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the selected wolf area");
         step(f,1);check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).size()==1,"no real wolf child");
-        check(f.s.getItem(29).getCount()==2,"wolf food consumed incorrectly");h.succeed();
+        check(count(f,Items.BEEF)==2,"wolf food consumed incorrectly");h.succeed();
     }
     private static BlockPos hive(F f,boolean safe){
         var p=f.p.east().above();
@@ -2264,11 +2276,34 @@ public final class IndustryGameTests {
             f.l.setDayTime(1000);
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void trainer_care_consumes_bone_and_progresses_without_free_passive_xp(GameTestHelper h){
-        var f=fixture(h,Profession.WOLF_TRAINER);var wolf=animal(f,EntityType.WOLF,false);wolf.setTame(true);wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());f.s.setItem(28,new ItemStack(Items.BONE,3));
-        step(f,1);check(f.s.getItem(28).getCount()==2&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.WOLF_TRAINER.id()).xp()==1,"care progression");
-        step(f,5);check(f.s.getItem(28).getCount()==2,"care cooldown bypass");h.succeed();
+    @GameTest(template="empty",timeoutTicks=90,batch="trainer_care")
+    public static void trainer_care_keeps_bones_at_or_above_half_and_heals_below(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        var wolf=animal(f,EntityType.WOLF,false);
+        var second=animal(f,EntityType.WOLF,false);
+        for(var cared:List.of(wolf,second)){
+            cared.setTame(true);
+            cared.setOrderedToSit(true);
+            cared.setHealth(cared.getMaxHealth());
+            cared.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        }
+        f.s.setItem(28,new ItemStack(Items.BONE,3));
+        for(int delay=1;delay<=45;delay+=4)h.runAfterDelay(delay,()->step(f,1));
+        h.startSequence().thenIdle(48).thenExecute(()->{
+            check(f.s.getItem(28).getCount()==3,"two healthy sitting wolves depleted the bones");
+            for(float ratio:new float[]{.8F,.5F}){
+                wolf.setHealth(wolf.getMaxHealth()*ratio);
+                step(f,1);
+                check(f.s.getItem(28).getCount()==3,"a wolf at or above half health used a bone");
+            }
+            float before=wolf.getMaxHealth()*.49F;
+            wolf.setHealth(before);
+            step(f,1);
+            check(wolf.getHealth()>before&&wolf.isOrderedToSit()&&f.s.getItem(28).getCount()==2,"legitimate seated healing");
+            check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.WOLF_TRAINER.id()).xp()==1,"care progression");
+            step(f,5);
+            check(f.s.getItem(28).getCount()==2,"care cooldown bypass");
+        }).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void two_posts_cannot_shear_or_harvest_same_target_twice(GameTestHelper h){
@@ -2380,6 +2415,219 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=120,batch="professional_routines")
+    public static void worker_chest_openers_share_a_lid_and_barrel_closes(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        var second=EntityType.VILLAGER.create(f.l);
+        var pos=f.p.south(2).above();
+        f.l.setBlockAndUpdate(pos,Blocks.CHEST.defaultBlockState());
+        f.l.setBlockAndUpdate(pos.east(),Blocks.BARREL.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
+        second.setNoAi(true);
+        second.setPos(Vec3.atBottomCenterOf(pos.west()));
+        f.l.addFreshEntity(second);
+        br.com.kraftcity.logistics.DiscardLids.afterApproval(f.l,f.l.getBlockEntity(pos),f.v);
+        check(ChestBlockEntity.getOpenCount(f.l,pos)>0,"villager did not open the vanilla chest");
+        h.startSequence().thenIdle(10).thenExecute(()->{
+            br.com.kraftcity.logistics.DiscardLids.afterApproval(f.l,f.l.getBlockEntity(pos),second);
+            f.v.setPos(Vec3.atBottomCenterOf(pos.south(2).east()));
+            br.com.kraftcity.logistics.DiscardLids.afterApproval(f.l,f.l.getBlockEntity(pos.east()),f.v);
+            check(f.l.getBlockState(pos.east()).getValue(BarrelBlock.OPEN),"barrel has no vanilla open state");
+        }).thenIdle(8).thenExecute(()->check(ChestBlockEntity.getOpenCount(f.l,pos)>0,"first villager closed the chest on second"))
+            .thenIdle(14).thenExecute(()->{
+                check(ChestBlockEntity.getOpenCount(f.l,pos)==0,"chest retained an opener");
+                check(!f.l.getBlockState(pos.east()).getValue(BarrelBlock.OPEN),"barrel remained open");
+            }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=340,batch="trainer_supplier")
+    public static void trainer_walks_to_a_soldiers_bound_barrel_for_bones(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,15)))
+            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var supplier=f.p.south(12);
+        f.l.setBlockAndUpdate(supplier,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState());
+        var destination=supplier.north(2).above();
+        var chest=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(supplier)).station(),destination);
+        chest.setItem(0,new ItemStack(Items.BONE,20));
+        chest.setItem(1,new ItemStack(Items.CARROT,3));
+        var wolf=animal(f,EntityType.WOLF,false);
+        wolf.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+        var start=Vec3.atBottomCenterOf(f.p.south().above());
+        f.v.setPos(start);
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(8).thenExecute(()->check(chest.countItem(Items.BONE)==20,"remote bone transfer"))
+            .thenWaitUntil(()->{
+                check(chest.countItem(Items.BONE)<20&&f.v.distanceToSqr(start)>25,"trainer did not acquire bones on site");
+                check(chest.countItem(Items.CARROT)==3,"trainer extracted an unrelated item");
+            }).thenWaitUntil(()->{
+                check(wolf.getPersistentData().contains("KCNextTame"),"waiting for a real taming attempt after supply. Wolf="
+                    +wolf.position()+" worker="+f.v.position()+" remaining bones="+chest.countItem(Items.BONE)
+                    +" return="+f.s.industry.getBoolean("trainer_return_with_bones"));
+                check(f.v.distanceToSqr(wolf)<9&&chest.countItem(Items.BONE)==19,"taming was remote or consumed the wrong stock");
+            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=450,batch="wolf_intimidation")
+    public static void trained_wolves_share_the_bite_interval_and_retaliate_at_full_damage(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        var first=animal(f,EntityType.WOLF,false);
+        var second=animal(f,EntityType.WOLF,false);
+        for(var wolf:List.of(first,second)){
+            wolf.setTame(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        }
+        var target=animal(f,EntityType.COW,false);
+        target.setPos(first.position().add(1,0,0));
+        check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
+        float max=target.getHealth();
+        check(first.doHurtTarget(target)&&target.getHealth()==max-1,"first territorial bite was not half a heart");
+        check(!second.doHurtTarget(target),"a second wolf bypassed the shared wait");
+        h.startSequence().thenIdle(185).thenExecute(()->check(!second.doHurtTarget(target)&&target.getHealth()==max-1,
+                "a bite occurred before ten seconds")).thenIdle(20).thenExecute(()->{
+            check(second.doHurtTarget(target)&&target.getHealth()==max-3,"second bite did not cause one heart");
+            check(second.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(target),1),"retaliation failed");
+            var retaliation=WolfTrainerWork.territorialBite(second,target);
+            check(retaliation==null&&second.getTarget()==target,"real incoming damage did not cancel intimidation");
+            target.invulnerableTime=0;
+            float defense=(float)second.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+            check(second.doHurtTarget(target)&&target.getHealth()==max-3-defense,"defensive strike did not use normal damage");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="butcher_egg_pickup")
+    public static void butcher_walks_to_an_egg_inside_the_pen_and_stores_it_once(GameTestHelper h){
+        var f=butcherPen(h);
+        var pos=f.p.east(2).south(2).above();
+        var egg=new ItemEntity(f.l,pos.getX()+.5,pos.getY(),pos.getZ()+.5,new ItemStack(Items.EGG));
+        egg.setDeltaMovement(Vec3.ZERO);
+        f.l.addFreshEntity(egg);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.west(2).north().above()));
+        var start=f.v.position();
+        h.succeedWhen(()->check(!egg.isAlive()&&count(f,Items.EGG)==1&&f.v.distanceToSqr(start)>4,
+            "a valid egg inside the butcher's pen was not collected physically"));
+    }
+
+    @GameTest(template="empty",batch="professional_routines")
+    public static void husbandry_professional_slots_preserve_legacy_items(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        f.s.setItem(28,new ItemStack(Items.CARROT,3));
+        f.s.setItem(29,new ItemStack(Items.WHEAT_SEEDS,4));
+        f.s.setItem(30,new ItemStack(Items.WHEAT,5));
+        f.s.setItem(27,new ItemStack(Items.DIAMOND_AXE));
+        IndustrialWork.normalizeHusbandryInputs(f.s);
+        check(f.s.getItem(27).is(Items.DIAMOND_AXE)&&f.s.getItem(28).is(Items.WHEAT_SEEDS)
+            &&f.s.getItem(29).is(Items.WHEAT)&&f.s.getItem(30).is(Items.CARROT),"butcher input types or ordering");
+        check(f.s.getItem(28).getCount()==4&&f.s.getItem(29).getCount()==5&&f.s.getItem(30).getCount()==3,
+            "migration discarded items");
+        check(Arrays.equals(IndustrialWork.husbandrySlots(Profession.WOLF_TRAINER),new int[]{EmploymentData.INPUT_A})
+            &&Arrays.equals(IndustrialWork.husbandrySlots(Profession.BREEDER),new int[]{EmploymentData.INPUT_B,EmploymentData.INPUT_A}),
+            "unexpected visible special slots");
+        check(!IndustrialWork.husbandryInput(Profession.WOLF_TRAINER,EmploymentData.INPUT_A,new ItemStack(Items.BEEF)),
+            "the bone slot accepts meat");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=200,batch="husbandry_fence_bulk")
+    public static void butcher_starts_only_after_reserving_material_for_all_thirty_two_pieces(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER,33,post->{});
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,6)))
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
+        f.s.setItem(0,new ItemStack(Items.OAK_LOG,3));
+        h.startSequence().thenWaitUntil(()->{
+            var placed=f.s.industry.getCompound("husbandry_fence_placements");
+            check(placed.isEmpty(),"construction began before enough stock was available: "+placed);
+            check(f.s.industry.getInt("husbandry_logs_needed")==1,
+                "the exact material shortage was not recorded: "+f.s.industry);
+        }).thenIdle(20).thenExecute(()->{
+            check(f.s.industry.getCompound("husbandry_fence_placements").isEmpty(),
+                "the worker began construction with only three logs");
+            check(ButcherWork.reservedFencePieces(f.s).stream().mapToInt(ItemStack::getCount).sum()==30,
+                "materials were lost while the worker awaited the missing log");
+            f.s.setItem(0,new ItemStack(Items.OAK_LOG));
+        }).thenWaitUntil(()->{
+            var placed=f.s.industry.getCompound("husbandry_fence_placements");
+            check(!placed.isEmpty(),"worker did not start the planned perimeter");
+            var pieces=ButcherWork.reservedFencePieces(f.s).stream().mapToInt(ItemStack::getCount).sum();
+            for(String key:List.of("butcher_fences","butcher_gate"))pieces+=ItemStack.of(f.s.industry.getCompound(key)).getCount();
+            check(pieces+placed.size()==32&&ButcherWork.remainingFencePieces(f.l,f.s).getCount()==8&&count(f,Items.OAK_LOG)==0,
+                "four logs must cover 31 fences, one gate and eight spare pieces");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=180,batch="wolf_day_patrol")
+    public static void linked_wolf_patrols_and_physically_intimidates_a_selected_mob(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,10)))
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var wolf=animal(f,EntityType.WOLF,false);
+        wolf.setTame(true);
+        wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        wolf.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
+        wolf.setNoAi(false);
+        var start=wolf.position();
+        var cow=animal(f,EntityType.COW,false);
+        cow.setPos(Vec3.atBottomCenterOf(f.p.east(6).above()));
+        var health=cow.getHealth();
+        h.startSequence().thenWaitUntil(()->check(wolf.distanceToSqr(start)>1,"linked wolf did not patrol. pos="
+            +wolf.position()+" ordered="+wolf.isOrderedToSit()+" pose="+wolf.isInSittingPose()+" managed="
+            +WolfTrainerWork.managed(f.l,wolf)+" age="+wolf.tickCount+" day="+f.l.getDayTime()+" goal="
+            +((br.com.residenciasaldeoes.mixin.MobGoalsAccessor)wolf).kraftcity$goals().getRunningGoals().map(goal->
+                goal.getGoal().getClass().getName()).toList()+" path="+wolf.getNavigation().getPath()))
+            .thenExecute(()->{
+                check(cow.getHealth()==health,"wolf hit an unselected passive animal");
+                cow.setPos(wolf.position().add(0,0,5));
+                check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow blacklist");
+            }).thenWaitUntil(()->check(cow.getHealth()==health-1&&wolf.distanceToSqr(cow)<5,
+                "wolf did not walk to a listed animal and deal the initial damage")).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=340,batch="breeder_wheat_supply")
+    public static void breeder_brings_wheat_from_farmer_and_uses_it_to_make_a_calf(GameTestHelper h){
+        var f=fixture(h,Profession.BREEDER);
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,15)))
+            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var supplier=f.p.south(12);
+        f.l.setBlockAndUpdate(supplier,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+        var destination=supplier.north(2).above();
+        var chest=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(supplier)).station(),destination);
+        chest.setItem(0,new ItemStack(Items.WHEAT,10));
+        chest.setItem(1,new ItemStack(Items.CARROT,4));
+        var first=animal(f,EntityType.COW,false);
+        var second=animal(f,EntityType.COW,false);
+        second.setPos(first.position().add(0,0,1));
+        var start=Vec3.atBottomCenterOf(f.p.south().above());
+        f.v.setPos(start);
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(8).thenExecute(()->check(chest.countItem(Items.WHEAT)==10,"remote wheat transfer"))
+            .thenWaitUntil(()->check(chest.countItem(Items.WHEAT)==8&&f.v.distanceToSqr(start)>24,"wheat was not collected physically"))
+            .thenWaitUntil(()->{
+                check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1,
+                    "the worker did not return and use the wheat");
+                check(chest.countItem(Items.CARROT)==4&&count(f,Items.WHEAT)==0
+                    &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"ingredients were duplicated or the wrong goods were collected");
+            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=100,batch="worker_sunset")
+    public static void working_villager_starts_toward_home_at_sunset_before_bedtime(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,24,post->{});
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+        for(var floor:BlockPos.betweenClosed(home.pos.offset(-4,0,-4),f.p.offset(10,0,5)))
+            if(!floor.equals(f.p)&&!floor.equals(home.pos))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var start=Vec3.atBottomCenterOf(f.p.east(8).above());
+        f.v.setPos(start);
+        f.v.setNoAi(false);
+        f.l.setDayTime(12000);
+        h.succeedWhen(()->{
+            check(f.l.getDayTime()<13000,"residential movement waited for the night");
+            check(f.v.distanceToSqr(start)>4&&f.v.distanceToSqr(Vec3.atCenterOf(home.pos))
+                <start.distanceToSqr(Vec3.atCenterOf(home.pos))-15,"lumberjack did not start moving toward home at sunset");
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=130,batch="trainer_territory")
     public static void trainer_wolves_respect_territorial_distance_and_player_pets(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
@@ -2402,7 +2650,7 @@ public final class IndustryGameTests {
             WolfTrainerWork.changeCollar(f.s,1);
             WolfTrainerWork.tick(f.l,wolf);
             check(wolf.getTarget()==creeper&&wolf.getCollarColor()==DyeColor.BLACK,"Blacklist or collar not applied");
-            creeper.setPos(f.p.getX()+101.5,wolf.getY(),wolf.getZ());
+            creeper.setPos(f.p.getX()+51.5,wolf.getY(),wolf.getZ());
             WolfTrainerWork.tick(f.l,wolf);
             WolfTrainerWork.tick(f.l,pet);
             check(wolf.getTarget()!=creeper&&pet.getTarget()==null&&owner.equals(pet.getOwnerUUID())
@@ -4736,13 +4984,13 @@ public final class IndustryGameTests {
         h.startSequence().thenWaitUntil(()->{
             check(f.l.isEmptyBlock(good)&&f.s.getItem(27).isEmpty(),"first cut did not break axe");
             check(count(f,Items.BIRCH_LOG)==1,"waiting for first physical pickup");
-        }).thenIdle(65).thenExecute(()->{
-            check(f.l.getBlockState(good.above()).is(Blocks.BIRCH_LOG),"cut continued without axe");
+        }).thenWaitUntil(()->{
+            check(f.s.getItem(27).is(Items.WOODEN_AXE),"waiting for the salvaged log to become an axe");
+            check(count(f,Items.BIRCH_LOG)==0,"the wooden axe did not cost exactly the salvaged log");
             check(f.l.getBlockState(placed).is(Blocks.OAK_LOG),"constructed trunk changed");
-            f.s.setItem(4,new ItemStack(Items.NETHERITE_AXE));
         }).thenWaitUntil(()->{
             check(f.l.isEmptyBlock(good.above(4)),"waiting for resumed tree");
-            check(count(f,Items.BIRCH_LOG)==5&&f.s.getItem(27).getDamageValue()==4,"resumed tree duplicated output or wear");
+            check(count(f,Items.BIRCH_LOG)==4&&f.s.getItem(27).getDamageValue()==4,"resumed tree duplicated output or wear");
             check(f.l.getBlockState(placed).is(Blocks.OAK_LOG),"constructed trunk changed");
             f.v.setNoAi(true);
         }).thenSucceed();

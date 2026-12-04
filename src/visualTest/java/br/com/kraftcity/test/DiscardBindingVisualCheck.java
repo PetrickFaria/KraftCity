@@ -14,6 +14,9 @@ import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.military.SoldierMenu;
 import br.com.kraftcity.military.client.SoldierScreen;
+import br.com.kraftcity.military.client.CreatureBlacklistScreen;
+import br.com.kraftcity.industry.WolfTrainerWork;
+import br.com.kraftcity.military.Military;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
@@ -42,7 +45,8 @@ final class DiscardBindingVisualCheck {
     private static int job;
     private static int phase;
     private static int waited;
-    private static int areaStep;
+    private static int areaStep, blacklistStep, lidStep, openingSounds, closingSounds;
+    private static boolean observedOpen;
     private static boolean triedCancellation, soldierRebinding, setupPreloaded;
     private static volatile boolean serverReady, trackingWorkerChunk;
     private static volatile RuntimeException failure;
@@ -164,6 +168,107 @@ final class DiscardBindingVisualCheck {
         return false;
     }
 
+    private static boolean verifyDoubleChest(Minecraft mc,int index){
+        var pos=box(index);
+        if(lidStep==0){
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(DiscardBindingVisualCheck::recordChestSound);
+            onServer(mc,player->{
+                var level=player.getLevel();
+                var station=station(level,index);
+                var worker=(net.minecraft.world.entity.npc.Villager)level.getEntity(station.worker);
+                check(worker!=null,"Chest interaction worker missing");
+                worker.setPos(Vec3.atBottomCenterOf(pos.north()));
+                player.closeContainer();
+                player.teleportTo(level,pos.getX()+.7,pos.getY()+.15,pos.getZ()+2.3,180F,28F);
+                station.setItem(1,new ItemStack(Items.OAK_LOG));
+                var offers=new int[EmploymentData.COMMON];
+                offers[1]=1;
+                DiscardChests.deposit(level,station,worker,pos,offers,"deposit");
+                check(station.getItem(1).isEmpty()&&DiscardChests.at(level,pos).countItem(Items.OAK_LOG)==1,
+                    "A valid chest interaction did not transfer the log");
+            });
+            lidStep=1;
+            return false;
+        }
+        if(lidStep==1){
+            if(!serverReady||mc.screen!=null)return false;
+            if(!(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity a)
+                    ||!(mc.level.getBlockEntity(pos.east()) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity b))return false;
+            if(a.getOpenNess(1)>.05F&&b.getOpenNess(1)>.05F){
+                observedOpen=true;
+                IndustryVisualCheck.captureReady("visual-worker-double-chest-open.png");
+            }
+            if(!observedOpen||a.getOpenNess(1)>.01F||b.getOpenNess(1)>.01F)return false;
+            check(openingSounds==1&&closingSounds==1,"Unexpected double chest sounds: "+openingSounds+"/"+closingSounds);
+            if(!IndustryVisualCheck.captureReady("visual-worker-double-chest-closed.png"))return false;
+            System.out.println("WORKER_DOUBLE_CHEST_LIDS_AND_SOUNDS_PASSED");
+            onServer(mc,player->WorkBlock.open(player,station(player.getLevel(),index)));
+            lidStep=2;
+            return false;
+        }
+        return serverReady&&mc.screen instanceof WorkScreen;
+    }
+
+    private static void recordChestSound(net.minecraftforge.client.event.sound.PlaySoundEvent event){
+        if(job>=JOBS.size()||JOBS.get(job)!=Profession.LUMBERJACK||lidStep!=1)return;
+        var sound=event.getOriginalSound();
+        var target=Vec3.atCenterOf(box(job));
+        if(target.distanceToSqr(sound.getX(),sound.getY(),sound.getZ())>4)return;
+        switch(sound.getLocation().getPath()){
+            case "block.chest.open"->openingSounds++;
+            case "block.chest.close"->closingSounds++;
+            default->{}
+        }
+    }
+
+    private static Button creature(Minecraft mc,String id,boolean selected){
+        for(var element:mc.screen.children())
+            if(element instanceof Button row&&row.getMessage().getString().startsWith(selected?"[✓] ":"[ ] ")
+                    &&row.getMessage().getString().contains(id))return row;
+        return null;
+    }
+
+    private static boolean verifyBlacklist(Minecraft mc,Profession profession){
+        boolean trainer=profession==Profession.WOLF_TRAINER;
+        String id=trainer?"minecraft:cow":"minecraft:creeper";
+        if(blacklistStep==0){
+            if(trainer){
+                var wolves=button(mc,"Lobos");
+                if(wolves==null)return false;
+                wolves.onPress();
+            }
+            var open=button(mc,"Blacklist");
+            if(open==null)return false;
+            open.onPress();
+            check(mc.screen instanceof CreatureBlacklistScreen,"Profession did not open the shared Blacklist");
+        }else if(blacklistStep==1){
+            if(trainer)button(mc,"Pacíficos").onPress();
+            for(var element:mc.screen.children())
+                if(element instanceof net.minecraft.client.gui.components.EditBox search)search.setValue(id);
+        }else if(blacklistStep==2){
+            var item=creature(mc,id,false);
+            if(item==null)return false;
+            item.onPress();
+        }else if(blacklistStep==3){
+            var item=creature(mc,id,true);
+            if(item==null)return false;
+            if(!IndustryVisualCheck.captureReady("visual-blacklist-"+profession.path+".png"))return false;
+            item.onPress();
+        }else if(blacklistStep==4){
+            var item=creature(mc,id,false);
+            if(item==null)return false;
+            item.onPress();
+        }else{
+            if(creature(mc,id,true)==null)return false;
+            mc.screen.onClose();
+            if(trainer)mc.screen.onClose();
+            System.out.println("PROFESSIONAL_BLACKLIST_CLIENT_PASSED "+profession);
+            return true;
+        }
+        blacklistStep++;
+        return false;
+    }
+
     private static void onServer(Minecraft mc,java.util.function.Consumer<ServerPlayer> operation) {
         serverReady=false;
         var id=mc.player.getUUID();
@@ -259,6 +364,7 @@ final class DiscardBindingVisualCheck {
             }
             case 4 -> {
                 if(!serverReady)return false;
+                if(JOBS.get(index)==Profession.LUMBERJACK&&!verifyDoubleChest(mc,index))return false;
                 var unlink=discardButton(mc,unlinkLabel);
                 if(unlink==null)return false;
                 if(!soldierRebinding) {
@@ -288,9 +394,13 @@ final class DiscardBindingVisualCheck {
                     waited=0;
                     return false;
                 }
-                System.out.println("DISCARD_BUTTON_GUI_PASSED "+JOBS.get(index));
+                var profession=JOBS.get(index);
+                if((profession==Profession.WOLF_TRAINER||profession==Profession.SOLDIER)
+                        &&!verifyBlacklist(mc,profession))return false;
+                System.out.println("DISCARD_BUTTON_GUI_PASSED "+profession);
                 job++;
                 areaStep=0;
+                blacklistStep=0;
                 setupPreloaded=false;
                 trackingWorkerChunk=false;
                 phase=0;
@@ -313,6 +423,12 @@ final class DiscardBindingVisualCheck {
             if(!keep)check(DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)).isEmpty(),
                     "Automatic destinations returned after restart "+JOBS.get(i));
             expectContents(level,i);
+            if(JOBS.get(i)==Profession.WOLF_TRAINER){
+                check(WolfTrainerWork.selected(station,EntityType.COW)&&!WolfTrainerWork.selected(station,EntityType.CREEPER),
+                    "trainer Blacklist lost or inherited Soldier choices on restart");
+            }
+            if(JOBS.get(i)==Profession.SOLDIER)
+                check(Military.selected(station,EntityType.CREEPER),"Soldier Blacklist was not restored");
             var profession=JOBS.get(i);
             if(checkArea(profession)){
                 boolean lumberjack=profession==Profession.LUMBERJACK;

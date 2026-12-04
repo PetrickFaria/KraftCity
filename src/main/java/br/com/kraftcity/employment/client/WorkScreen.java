@@ -284,10 +284,10 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 ?new String[]{"Machado","Mudas"}:new String[]{"Tesoura","Frasco de Vidro","Flor"};
             if(IndustrialRules.husbandry(menu.profession)){
                 inputs=switch(menu.profession){
-                    case BUTCHER->new String[]{"Machado","Alimento 1","Alimento 2","Alimento 3"};
+                    case BUTCHER->new String[]{"Machado","Semente","Trigo","Cenoura"};
                     case SHEPHERD->new String[]{"Tesoura","Trigo"};
-                    case BREEDER->new String[]{"Reserva","Trigo","Sementes","Reserva"};
-                    default->new String[]{"Ferramenta","Osso","Carne","Equipamento"};
+                    case BREEDER->new String[]{"Sementes","Trigo"};
+                    default->new String[]{"Osso"};
                 };
                 if(menu.snapshot!=null){
                     int limit=IndustrialRules.husbandryCapacity(menu.snapshot.size());
@@ -327,7 +327,7 @@ public final class WorkScreen extends AbstractContainerScreen<WorkMenu> {
                 case BUTCHER->new String[]{"Mach.","Alim.1","Alim.2","Alim.3"};
                 case SHEPHERD->new String[]{"Tes.","Trigo"};
                 case FISHERMAN->new String[]{"Vara","Ins.1","Ins.2","Equip."};
-                case BREEDER->new String[]{"Reserva","Trigo","Sementes","Reserva"};
+                case BREEDER->new String[]{"Sementes","Trigo"};
                 case WOLF_TRAINER->new String[]{"Ferr.","Osso","Carne","Equip."};
                 case BEEKEEPER->new String[]{"Coleta","Flores","Ins.2","Equip."};
                 case CONFECTIONER->new String[]{"Ferr.","Cana","Ins.2","Equip."};

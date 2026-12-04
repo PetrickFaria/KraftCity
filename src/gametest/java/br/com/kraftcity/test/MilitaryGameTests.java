@@ -965,6 +965,30 @@ public final class MilitaryGameTests {
             .thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=210,batch="military_guard_dawn")
+    public static void guard_leaves_the_bed_at_dawn_and_runs_back_to_the_same_post(GameTestHelper h){
+        var f=fixture(h,22);
+        clearTestHostiles(f);
+        for(var cell:BlockPos.betweenClosed(f.home.offset(-3,0,-3),f.p.offset(3,0,3)))
+            if(!cell.equals(f.home)&&!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var bed=f.home.east(2).above();
+        var head=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        f.l.setBlockAndUpdate(bed.west(),head);
+        f.l.setBlockAndUpdate(bed,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        mode(f,Military.Mode.GUARD);
+        f.l.setDayTime(14000);
+        f.v.startSleeping(bed);
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(5).thenExecute(()->{
+            check(f.v.isSleeping(),"guard was not in bed before dawn");
+            f.l.setDayTime(23000);
+        }).thenWaitUntil(()->{
+            check(!f.v.isSleeping()&&f.s.military.getBoolean("guard_order")&&f.v.getMoveControl().getSpeedModifier()>=.75,
+                "guard did not start a running route after getting up");
+        }).thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
+            "daylight guard did not reach its saved post")).thenExecute(f.v::discard).thenSucceed();
+    }
+
     @GameTest(template="empty",batch="military_combat_look")
     public static void head_tracks_elevated_and_lower_targets_with_each_weapon(GameTestHelper h){
         var f=fixture(h,20);

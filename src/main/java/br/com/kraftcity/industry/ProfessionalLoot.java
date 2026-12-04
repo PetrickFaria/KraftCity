@@ -29,7 +29,7 @@ final class ProfessionalLoot {
                     || stack.is(Items.SHEARS) || stack.is(Items.GLASS_BOTTLE);
             case FISHERMAN -> stack.is(ItemTags.FISHES) || stack.is(Items.INK_SAC) || stack.is(Items.FISHING_ROD);
             case SHEPHERD -> stack.is(ItemTags.WOOL) || stack.is(Items.WHEAT) || stack.is(Items.SHEARS);
-            case BUTCHER -> stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.CHICKEN)
+            case BUTCHER -> stack.is(Items.EGG) || stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.CHICKEN)
                     || stack.is(Items.MUTTON) || stack.is(Items.RABBIT) || stack.is(Items.LEATHER)
                     || stack.is(Items.RABBIT_HIDE) || stack.is(Items.FEATHER)
                     || tagged(stack, "forge:raw_meats");
@@ -91,13 +91,12 @@ final class ProfessionalLoot {
 
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {
         if (MilitaryDropOrigin.reserved(level, item)) return false;
-        if (station.profession == Profession.BUTCHER && item.getItem().is(Items.EGG)) return false;
         var source = FarmerLogistics.harvestStation(item);
         if (station.profession != Profession.COLLECTOR) {
             if (item.getItem().is(Items.EGG) && source != null && !station.id.equals(source)) {
-                var breeder = EmploymentData.get(level).station(source);
-                if (active(level, breeder) && breeder.profession == Profession.BREEDER
-                        && pickupFootprint(level, breeder).contains(item.position())) return false;
+                var owner=EmploymentData.get(level).station(source);
+                if(active(level,owner)&&(owner.profession==Profession.BREEDER||owner.profession==Profession.BUTCHER)
+                        &&pickupFootprint(level,owner).contains(item.position()))return false;
             }
             return station.id.equals(source) || matches(level, station, item.getItem());
         }

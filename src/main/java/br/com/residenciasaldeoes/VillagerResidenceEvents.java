@@ -89,6 +89,25 @@ public class VillagerResidenceEvents {
     /** Doors found inside loaded residential bounds while closure is required. */
     private static final Map<ServerLevel,Map<String,Set<Long>>> RESIDENTIAL_DOOR_WATCHES=new WeakHashMap<>();
     private static final long NIGHT_START=13_000L, NIGHT_END=23_000L;
+    public static final long SUNSET=12_000L;
+
+    public static boolean civilianWorkHours(long dayTime){
+        long phase=Math.floorMod(dayTime,DAY_LENGTH);
+        return phase<SUNSET||phase>=NIGHT_END;
+    }
+
+    public static void finishMilitaryRest(Villager villager){
+        var state=villager.getPersistentData();
+        clearHomeReturn(state);
+        RETURN_PROGRESS.remove(villager);
+        clearNightWander(villager,true);
+        state.remove(NIGHT_DOOR_TASK);
+        state.remove(NIGHT_DOOR_RESUME);
+        state.remove(NIGHT_DOOR_BED_RETURN);
+        villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        villager.getBrain().eraseMemory(MemoryModuleType.PATH);
+        villager.getNavigation().stop();
+    }
     private static final double NIGHT_DOOR_WALK_SPEED=.48D;
     private static final double NIGHT_WANDER_SPEED=.32D;
     private static final int BED_ANCHOR_INTERVAL=100;
@@ -896,7 +915,7 @@ public class VillagerResidenceEvents {
                     return true;
                 }
                 if(chest!=null)chest.refreshCourierDeposit(villager.getUUID());
-                else br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile);
+                else br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
                 List<ItemStack> remainder=new ArrayList<>();
                 int delivered=0;
                 for(ItemStack stack:readTransferCargo(job)){
@@ -1155,7 +1174,7 @@ public class VillagerResidenceEvents {
         if(station==null)return false;
         if(br.com.kraftcity.military.Military.military(station)){
             if(br.com.kraftcity.military.Military.onDuty(level,station))return false;
-        }else if((phase<NIGHT_START||phase>=NIGHT_END)&&!level.isThundering())return false;
+        }else if(civilianWorkHours(phase)&&!level.isThundering())return false;
         var home=ResidenceData.get(level).owner(villager.getUUID());
         return home!=null&&home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)
             &&level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity;
@@ -1230,6 +1249,7 @@ public class VillagerResidenceEvents {
         if(villager.getPersistentData().contains(EMERALD_TRANSFER)){tickEmeraldTransfer(level,villager);return;}
         if(villager.getPersistentData().contains(NIGHT_DOOR_TASK)){tickNightDoorClosure(level,villager);return;}
         if(!farmerNight&&br.com.kraftcity.industry.FarmerLogistics.beforeHome(level,villager))return;
+        if(workerRest&&br.com.kraftcity.commerce.CommercialWork.beforeHome(level,villager))return;
         if(workerRest&&br.com.kraftcity.industry.FarmerLogistics.leaveWater(level,villager))return;
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         boolean employed=station!=null;
@@ -1240,6 +1260,7 @@ public class VillagerResidenceEvents {
             villager.stopSleeping();
             stabilizeSleepingResident(villager);
         }
+        boolean dusk=!military&&time>=SUNSET&&time<NIGHT_START;
         boolean weather=!military&&(employed?level.isThundering():level.isRaining());var entityData=villager.getPersistentData();
         boolean doorResume=entityData.getBoolean(NIGHT_DOOR_RESUME);if(doorResume)entityData.remove(NIGHT_DOOR_RESUME);
         boolean forced=entityData.getBoolean(RETURN_FORCED);
@@ -1288,14 +1309,14 @@ public class VillagerResidenceEvents {
             villager.getBrain().eraseMemory(MemoryModuleType.PATH);
         }
 
-        if(!night&&!weather&&forced&&entityData.getBoolean("KCIndustrialReturnToPost")
+        if(!night&&!dusk&&!weather&&forced&&entityData.getBoolean("KCIndustrialReturnToPost")
                 &&!br.com.kraftcity.employment.Employment.fleeing(villager)){
             villager.getNavigation().stop();
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             villager.getBrain().eraseMemory(MemoryModuleType.PATH);
             forced=false;
         }
-        if(!night&&!weather&&!forced){
+        if(!night&&!dusk&&!weather&&!forced){
             clearHomeReturn(entityData);
             RETURN_PROGRESS.remove(villager);
             clearNightWander(villager,true);
@@ -1303,15 +1324,6 @@ public class VillagerResidenceEvents {
             if(!employed&&villager.tickCount%10==0)data.releaseBed(villager.getUUID());
             return;
         }
-        if(!military&&!forced&&!weather&&time>=12000L&&time<13000L){
-            if(!villager.isSleeping()&&villager.tickCount%40==0){
-                BlockPos approach=findSafeSpot(level,villager,home.pos,home.size);
-                if(approach!=null)villager.getNavigation().moveTo(approach.getX()+0.5,approach.getY(),approach.getZ()+0.5,
-                        returningFromNightDoor?NIGHT_DOOR_WALK_SPEED:0.85D);
-            }
-            return;
-        }
-
         if(inside){
             RETURN_PROGRESS.remove(villager);
             if(workerRest&&entityData.getBoolean(RETURN_ACTIVE)){
@@ -1408,7 +1420,7 @@ public class VillagerResidenceEvents {
             return;
         }
 
-        if(night||forced||weather){
+        if(night||dusk||forced||weather){
             clearNightWander(villager,true);
             returnResidentToHome(level,data,villager,home,weather,returningFromNightDoor);
             return;

@@ -305,7 +305,7 @@ public final class DiscardChests {
                 count=Math.min(count,accepted);
                 stack.setCount(count);
             }
-            if(!activated){DiscardLids.afterApproval(level,level.getBlockEntity(pos));activated=true;}
+            if(!activated){DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);activated=true;}
             var rest=container==null?ItemHandlerHelper.insertItemStacked(handler,stack,false):IndustrialWork.transfer(container,stack);
             int moved=count-Math.min(count,rest.getCount());
             if(moved>0){station.removeItem(i,moved);offers[i]-=moved;}

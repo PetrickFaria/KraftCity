@@ -482,7 +482,7 @@ public final class BakerWork {
                 increment(level, worker, "wheat", removed.getCount());
             }
             if (moved == 0) return false;
-            br.com.kraftcity.logistics.DiscardLids.afterApproval(level, level.getBlockEntity(pos));
+            br.com.kraftcity.logistics.DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
             return true;
         } finally {
             TAKING.remove(worker);

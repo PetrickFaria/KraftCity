@@ -23,6 +23,8 @@ abstract class ResidentPathNavigationMixin {
     private void kraftcity$checkResidentRoute(Path proposed, double speed, CallbackInfoReturnable<Boolean> callback) {
         if (proposed != null && mob instanceof Villager resident && resident.level instanceof ServerLevel level
                 && !ResidentWorkplaceRoutes.canFollow(level, resident, proposed, false)) callback.setReturnValue(false);
+        if(proposed!=null&&mob instanceof net.minecraft.world.entity.animal.Wolf wolf&&wolf.level instanceof ServerLevel level
+                &&!br.com.kraftcity.industry.WolfTrainerWork.permitsPath(level,wolf,proposed))callback.setReturnValue(false);
     }
 
     @Inject(method = "shouldTargetNextNodeInDirection", at = @At("HEAD"), cancellable = true)

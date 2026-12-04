@@ -9,6 +9,9 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -31,6 +34,7 @@ final class ButcherFence {
     private static final String STICKS = "butcher_sticks";
     private static final String FENCES = "butcher_fences";
     private static final String GATE = "butcher_gate";
+    private static final String SUPPLY = "husbandry_fence_parts";
     private static final double GATE_LANDING_TOLERANCE = .55;
     private static final AbstractContainerMenu CRAFTING = new AbstractContainerMenu(null, -1) {
         @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return false; }
@@ -86,6 +90,7 @@ final class ButcherFence {
     }
 
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        if(station.profession==Profession.WOLF_TRAINER)return false;
         int r = IndustrialRules.size(level, station) / 2 + 1;
         int y = fenceHeight(level, station, r);
         var center = station.pos.atY(y);
@@ -130,20 +135,27 @@ final class ButcherFence {
             IndustrialWork.alert(level, station, "fence_gate", "O perímetro externo tem obstáculos, desníveis ou falta de apoio junto à passagem.");
             return false;
         }
+        boolean gate = gatePos != null;
+        String productKey = gate ? GATE : FENCES;
+        int fencesNeeded=openings.size()-(gate?1:0);
+        int readiness=prepare(level,station,worker,fencesNeeded,gate);
+        if(readiness<=0)return readiness==0;
+        var stack=stock(station,productKey);
+        if(stack.isEmpty()){
+            stack=takeReserved(station,gate);
+            if(stack.isEmpty())return true;
+        }
         var targets = new ArrayList<BlockPos>();
-        if (gatePos != null) targets.add(gatePos);
+        if (gate) targets.add(gatePos);
         else {
+            openings.sort(Comparator.comparingInt((BlockPos pos)->pos.getZ()).thenComparingInt(pos->
+                ((pos.getZ()-center.getZ()+r)&1)==0?pos.getX():-pos.getX()));
             for (var opening : openings) {
                 if (!workStands(level,opening).isEmpty()
                         && level.getEntities(worker, placementVolume(opening)).isEmpty()) targets.add(opening);
             }
-            targets.sort(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position())));
         }
         if (targets.isEmpty()) return false;
-        boolean gate = gatePos != null;
-        String productKey = gate ? GATE : FENCES;
-        var stack = stock(station, productKey);
-        if (stack.isEmpty()) return prepare(level, station, worker, gate, productKey);
 
         for (var target : targets) {
             if (worker.getBoundingBox().intersects(placementVolume(target))) {
@@ -194,7 +206,7 @@ final class ButcherFence {
         var owned=station.industry.getCompound("husbandry_fence_placements");
         for(String key:List.copyOf(owned.getAllKeys())){
             var pos=BlockPos.of(Long.parseLong(key));
-            if(pos.getY()==center.getY()&&Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))==radius)continue;
+            if(pos.getY()!=center.getY()||Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))>=radius)continue;
             if(!level.hasChunkAt(pos))continue;
             var state=level.getBlockState(pos);
             if(!owned.getString(key).equals(net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString())){
@@ -212,6 +224,15 @@ final class ButcherFence {
                 if(crossGates(level,worker,center,radius,gates,distance<=oldRadius,pos)>=0
                         ||FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
                 continue;
+            }
+            if(!station.industry.getList("butcher_herd",Tag.TAG_COMPOUND).isEmpty()){
+                var open=gates.stream().filter(gate->level.getBlockState(gate).getBlock() instanceof FenceGateBlock
+                    &&level.getBlockState(gate).getValue(FenceGateBlock.OPEN)).findFirst().orElse(null);
+                if(open!=null){
+                    if(worker.distanceToSqr(Vec3.atCenterOf(open))<9)
+                        FarmerLogistics.approachWalkableCell(level,worker,open.relative(inward(center,open,radius),2));
+                    return true;
+                }
             }
             if(!IndustrialWork.breakAllowed(level,station,worker,pos)||level.getBlockState(pos)!=state||!vacant(level,pos))continue;
             if(!level.removeBlock(pos,false))continue;
@@ -524,36 +545,99 @@ final class ButcherFence {
         return pieces;
     }
 
-    private static boolean prepare(ServerLevel level, EmploymentData.Station station, Villager worker,
-                                   boolean gate, String productKey) {
-        // Existing manufactured parts remain usable. Each new log creates a
-        // saved ten-piece allowance for a single wood species.
-        int recovered=IndustrialWork.find(station,stack->stack.getItem() instanceof BlockItem part
-            &&(gate?part.getBlock() instanceof FenceGateBlock:part.getBlock().defaultBlockState().is(BlockTags.FENCES)),0,EmploymentData.COMMON);
-        if(recovered>=0){
-            store(station,productKey,station.removeItem(recovered,1));
-            return true;
+    private static boolean gate(ItemStack stack){
+        return stack.getItem() instanceof BlockItem part&&part.getBlock() instanceof FenceGateBlock;
+    }
+
+    private static boolean rail(ItemStack stack){
+        return stack.getItem() instanceof BlockItem part&&part.getBlock().defaultBlockState().is(BlockTags.FENCES);
+    }
+
+    private static ListTag reserved(EmploymentData.Station station){
+        if(!station.industry.contains(SUPPLY,Tag.TAG_LIST))station.industry.put(SUPPLY,new ListTag());
+        return (ListTag)station.industry.get(SUPPLY);
+    }
+
+    static List<ItemStack> reservedPieces(EmploymentData.Station station){
+        var items=station.industry.getList(SUPPLY,Tag.TAG_COMPOUND);
+        var pieces=new ArrayList<ItemStack>();
+        for(int i=0;i<items.size();i++){
+            var stack=ItemStack.of(items.getCompound(i));
+            if(!stack.isEmpty())pieces.add(stack);
         }
+        return pieces;
+    }
+
+    private static ItemStack takeReserved(EmploymentData.Station station,boolean gate){
+        var items=reserved(station);
+        for(int i=0;i<items.size();i++){
+            var stack=ItemStack.of(items.getCompound(i));
+            if(!(gate?gate(stack):rail(stack)))continue;
+            items.remove(i);
+            store(station,gate?GATE:FENCES,stack);
+            return stack;
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private static int reservedCount(EmploymentData.Station station,boolean gate){
+        int total=stock(station,gate?GATE:FENCES).getCount();
+        var items=reserved(station);
+        for(int i=0;i<items.size();i++){
+            var stack=ItemStack.of(items.getCompound(i));
+            if(gate?gate(stack):rail(stack))total+=stack.getCount();
+        }
+        return total;
+    }
+
+    private static int reserveExisting(EmploymentData.Station station,boolean gate,int missing){
+        for(int slot=0;slot<EmploymentData.COMMON&&missing>0;slot++){
+            var stack=station.getItem(slot);
+            if(!(gate?gate(stack):rail(stack)))continue;
+            var taken=station.removeItem(slot,Math.min(stack.getCount(),missing));
+            reserved(station).add(taken.save(new CompoundTag()));
+            missing-=taken.getCount();
+        }
+        return Math.max(0,missing);
+    }
+
+    private static int prepare(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                   int fencesNeeded,boolean gateNeeded){
+        int fences=reserveExisting(station,false,fencesNeeded-reservedCount(station,false));
+        int gates=gateNeeded?reserveExisting(station,true,1-reservedCount(station,true)):0;
         int credit=station.industry.getInt("fence_piece_credit");
-        if(credit==0){
-            int slot=IndustrialWork.find(station,stack->!usablePlanks(level,stack).isEmpty(),0,EmploymentData.COMMON);
-            if(slot<0)return SpecialtyWork.supplyFromProfession(level,station,worker,Profession.LUMBERJACK,
-                stack->!usablePlanks(level,stack).isEmpty(),1);
-            var boards=usablePlanks(level,station.getItem(slot));
-            store(station,"fence_credit_species",boards.split(1));
-            station.removeItem(slot,1);
-            credit=10;
-        }
-        var part=product(level,stock(station,"fence_credit_species"),gate);
-        if(part.isEmpty()){
+        var species=stock(station,"fence_credit_species");
+        while(fences+gates>0){
+            if(credit<=0){
+                int slot=IndustrialWork.find(station,stack->!usablePlanks(level,stack).isEmpty(),0,EmploymentData.COMMON);
+                if(slot<0){
+                    int logs=(fences+gates+9)/10;
+                    station.industry.putInt("husbandry_logs_needed",logs);
+                    station.setChanged();
+                    return SpecialtyWork.supplyFromProfessions(level,station,worker,java.util.Set.of(Profession.LUMBERJACK),
+                        stack->!usablePlanks(level,stack).isEmpty(),logs,"husbandry_fence_supply")?0:-1;
+                }
+                species=usablePlanks(level,station.getItem(slot));
+                species.setCount(1);
+                store(station,"fence_credit_species",species);
+                station.removeItem(slot,1);
+                credit=10;
+            }
+            boolean makeGate=gates>0;
+            var part=product(level,species,makeGate);
+            if(part.isEmpty())return -1;
+            int count=Math.min(credit,makeGate?gates:fences);
+            part.setCount(count);
+            reserved(station).add(part.save(new CompoundTag()));
+            credit-=count;
             station.industry.putInt("fence_piece_credit",credit);
             station.setChanged();
-            return false;
+            if(makeGate)gates-=count;else fences-=count;
         }
-        part.setCount(1);
-        store(station,productKey,part);
-        station.industry.putInt("fence_piece_credit",credit-1);
-        station.setChanged();
-        return true;
+        if(station.industry.contains("husbandry_logs_needed")){
+            station.industry.remove("husbandry_logs_needed");
+            station.setChanged();
+        }
+        return 1;
     }
 }

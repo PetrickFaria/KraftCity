@@ -32,7 +32,7 @@ public final class CommercialWork {
             &&animation.epoch()==station.commerce.getLong("epoch")
             &&level.getGameTime()-animation.at()<=10&&ownsNavigation(worker);
     }
-    public static boolean commercial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.COMMERCIAL;}
+    public static boolean commercial(EmploymentData.Station s){return s!=null&&s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.COMMERCIAL;}
     public static int level(ServerLevel l,EmploymentData.Station s){return Math.min(5,Math.max(1,WorkforceData.get(l).progress(s.worker,s.profession.id()).level()));}
     public static AABB area(BlockPos post, boolean smoker) {
         return BakerWork.area(post).move(0, smoker ? -1 : 0, 0);
@@ -41,11 +41,29 @@ public final class CommercialWork {
     public static int duration(int level){return BakerWork.RECIPE_TICKS;}
     public static boolean ownsNavigation(Villager v){
         if(!(v.level instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
-        long phase=Math.floorMod(l.getDayTime(),24000);
-        return s!=null&&commercial(s)&&l.hasChunkAt(s.pos)&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)&&(phase<13000||phase>=23000)
+        return s!=null&&commercial(s)&&l.hasChunkAt(s.pos)&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)&&IndustrialWork.day(l)
             &&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
             &&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
+    public static boolean beforeHome(ServerLevel level,Villager worker){
+        long phase=Math.floorMod(level.getDayTime(),24000);
+        if(phase<br.com.residenciasaldeoes.VillagerResidenceEvents.SUNSET||phase>=13000
+                ||worker.isSleeping()||worker.isNoAi()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker))return false;
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID())
+                ||station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&station.getItem(EmploymentData.BAKER_CARGO).isEmpty())return false;
+        long day=Math.floorDiv(level.getDayTime(),24000);
+        long now=level.getGameTime();
+        if(!station.commerce.contains("sunset_delivery_day")||station.commerce.getLong("sunset_delivery_day")!=day){
+            station.commerce.putLong("sunset_delivery_day",day);
+            station.commerce.putLong("sunset_delivery_until",now+220);
+            station.setChanged();
+        }
+        if(now>=station.commerce.getLong("sunset_delivery_until"))return false;
+        return station.profession==Profession.BAKER?BakerWork.deposit(level,station,worker)
+            :SpecialtyWork.deliver(level,station,worker,false);
+    }
+
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!(l.getEntity(s.worker) instanceof Villager v)){SAMPLES.remove(s.id);return;}
         long now=l.getGameTime(),epoch=s.commerce.getLong("epoch");var old=SAMPLES.put(s.id,new Sample(now,v.tickCount,s.worker,epoch,s.pos));
@@ -62,13 +80,7 @@ public final class CommercialWork {
         if(s.profession==Profession.BAKER){
             BakerWork.migrate(s);
         }
-        if(!IndustrialWork.day(l)){
-            if(Math.floorMod(l.getDayTime(),24000)<13000&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()){
-                if(s.profession==Profession.BAKER) BakerWork.deposit(l,s,v);
-
-            }
-            pause(s);return;
-        }
+        if(!IndustrialWork.day(l)){pause(s);return;}
         if(WorkplaceVisits.leaving(v))return;
         if(!ownsNavigation(v)){state(s,v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")?"Pausa para transporte residencial; progresso preservado.":"Pausa por clima/rotina residencial; progresso preservado.");return;}
         if (SpecialtyWork.supports(s.profession)) {

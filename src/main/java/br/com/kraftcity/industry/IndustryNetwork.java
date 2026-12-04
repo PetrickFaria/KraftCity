@@ -1,6 +1,7 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.*;
+import br.com.kraftcity.military.MilitaryNetwork;
 import java.util.*;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -45,8 +46,8 @@ public final class IndustryNetwork {
         }
     }
     public record TrainerPolicy(int menu,UUID station,int command,String mob){
-        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(command);b.writeUtf(mob,128);}
-        static TrainerPolicy decode(FriendlyByteBuf b){return new TrainerPolicy(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readUtf(128));}
+        void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(command);b.writeUtf(mob,160);}
+        static TrainerPolicy decode(FriendlyByteBuf b){return new TrainerPolicy(b.readVarInt(),b.readUUID(),b.readVarInt(),b.readUtf(160));}
         void handle(Supplier<NetworkEvent.Context> context){
             var player=context.get().getSender();
             if(player!=null&&player.containerMenu instanceof WorkMenu opened&&opened.containerId==menu
@@ -56,20 +57,52 @@ public final class IndustryNetwork {
                 if(post!=null&&post.profession==Profession.WOLF_TRAINER){
                     if(command==0){
                         var type=ResourceLocation.tryParse(mob);
-                        boolean changed=type!=null&&WolfTrainerWork.toggleEnemy(post,type);
-                        player.sendSystemMessage(Component.literal(changed?"Blacklist atualizada.":"Tipo de criatura inválido ou lista cheia."));
+                        var entity=type==null?null:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(type);
+                        boolean changed=false;
+                        if(entity!=null)try{
+                            if(entity.create(player.getLevel()) instanceof net.minecraft.world.entity.Mob mobEntity
+                                &&WolfTrainerWork.catalogTarget(mobEntity))changed=WolfTrainerWork.toggleEnemy(post,type);
+                        }catch(RuntimeException ignored){}
+                        if(!changed)player.sendSystemMessage(Component.literal("Tipo de criatura inválido ou lista cheia."));
+                        sendTrainerCatalog(player,opened,post);
                     }else if(command==1||command==2){
                         var color=WolfTrainerWork.changeCollar(post,command==1?-1:1);
                         player.sendSystemMessage(Component.literal("Coleira: ").append(Component.translatable("color.minecraft."+color.getName())));
                     }else if(command==3){
-                        var enemies=WolfTrainerWork.enemies(post);
-                        player.sendSystemMessage(Component.literal(enemies.isEmpty()?"Blacklist vazia.":enemies));
+                        sendTrainerCatalog(player,opened,post);
                     }
                 }
             }
             context.get().setPacketHandled(true);
         }
     }
+    private static void sendTrainerCatalog(ServerPlayer player,WorkMenu menu,EmploymentData.Station post){
+        var entries=MilitaryNetwork.catalog(player,WolfTrainerWork::catalogTarget,type->WolfTrainerWork.selected(post,type));
+        WorkNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new TrainerCatalog(menu.containerId,post.id,entries));
+    }
+
+    public record TrainerCatalog(int menu,UUID station,List<MilitaryNetwork.Entry> entries){
+        void encode(FriendlyByteBuf buffer){
+            buffer.writeVarInt(menu);
+            buffer.writeUUID(station);
+            buffer.writeVarInt(entries.size());
+            entries.forEach(entry->entry.encode(buffer));
+        }
+        static TrainerCatalog decode(FriendlyByteBuf buffer){
+            int menu=buffer.readVarInt();
+            var station=buffer.readUUID();
+            int count=buffer.readVarInt();
+            if(count<0||count>32768)throw new IllegalArgumentException("Trainer catalog too large");
+            var entries=new ArrayList<MilitaryNetwork.Entry>(count);
+            for(int i=0;i<count;i++)entries.add(MilitaryNetwork.Entry.decode(buffer));
+            return new TrainerCatalog(menu,station,List.copyOf(entries));
+        }
+        void handle(Supplier<NetworkEvent.Context> context){
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WolfTrainerScreen.receive(this));
+            context.get().setPacketHandled(true);
+        }
+    }
+
     public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill,boolean butcher,boolean collector){}
     public record Bounds(List<Bound> entries){
         public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);b.writeBoolean(e.butcher);b.writeBoolean(e.collector);}}
@@ -81,6 +114,8 @@ public final class IndustryNetwork {
         WorkNetwork.CHANNEL.messageBuilder(Bounds.class,3,NetworkDirection.PLAY_TO_CLIENT).encoder(Bounds::encode).decoder(Bounds::decode).consumerMainThread(Bounds::handle).add();
         WorkNetwork.CHANNEL.messageBuilder(TrainerPolicy.class,8,NetworkDirection.PLAY_TO_SERVER)
             .encoder(TrainerPolicy::encode).decoder(TrainerPolicy::decode).consumerMainThread(TrainerPolicy::handle).add();
+        WorkNetwork.CHANNEL.messageBuilder(TrainerCatalog.class,9,NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(TrainerCatalog::encode).decoder(TrainerCatalog::decode).consumerMainThread(TrainerCatalog::handle).add();
     }
     public static void sendBounds(ServerPlayer p){
         var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&s.industry.getBoolean("preview")&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)

@@ -43,6 +43,7 @@ final class CollectorFreight {
         var stack=input.extractItem(slot,64,true);
         if(!transportable.test(stack))stack=input.extractItem(slot,1,true);
         FarmerLogistics.stopRoute(worker);
+        br.com.kraftcity.logistics.DiscardLids.afterApproval(level,level.getBlockEntity(from),worker);
         return SpecialtyWork.acceptExtracted(worker,input,slot,station,stack);
     }
 

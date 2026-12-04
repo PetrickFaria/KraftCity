@@ -1,18 +1,19 @@
 package br.com.kraftcity.employment.client;
 
+import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkMenu;
 import br.com.kraftcity.employment.WorkNetwork;
 import br.com.kraftcity.industry.IndustryNetwork;
+import br.com.kraftcity.military.client.CreatureBlacklistScreen;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-final class WolfTrainerScreen extends Screen {
+public final class WolfTrainerScreen extends Screen {
     private final WorkScreen previous;
     private final WorkMenu menu;
-    private EditBox type;
 
     WolfTrainerScreen(WorkScreen previous,WorkMenu menu){
         super(Component.literal("Lobos do Adestrador"));
@@ -22,16 +23,19 @@ final class WolfTrainerScreen extends Screen {
 
     @Override protected void init(){
         int x=width/2-112,y=height/2-62;
-        type=new EditBox(font,x,y+24,224,20,Component.literal("Identificador da criatura"));
-        type.setMaxLength(128);
-        type.setSuggestion("minecraft:creeper");
-        type.setResponder(value->type.setSuggestion(value.isEmpty()?"minecraft:creeper":""));
-        addRenderableWidget(type);
-        addRenderableWidget(new Button(x,y+48,112,20,Component.literal("Alternar na Blacklist"),b->send(0,type.getValue().trim())));
-        addRenderableWidget(new Button(x+116,y+48,108,20,Component.literal("Ver Blacklist"),b->send(3,"")));
-        addRenderableWidget(new Button(x,y+72,112,20,Component.literal("Coleira anterior"),b->send(1,"")));
-        addRenderableWidget(new Button(x+116,y+72,108,20,Component.literal("Próxima coleira"),b->send(2,"")));
-        addRenderableWidget(new Button(x+54,y+96,116,20,Component.literal("Voltar"),b->onClose()));
+        addRenderableWidget(new Button(x,y+24,224,20,Component.literal("Blacklist"),b->minecraft.setScreen(
+            new CreatureBlacklistScreen(this,"Voltar ao adestrador",()->send(3,""),id->send(0,id)))));
+        addRenderableWidget(new Button(x,y+48,112,20,Component.literal("Coleira anterior"),b->send(1,"")));
+        addRenderableWidget(new Button(x+116,y+48,108,20,Component.literal("Próxima coleira"),b->send(2,"")));
+        addRenderableWidget(new Button(x+54,y+72,116,20,Component.literal("Voltar"),b->onClose()));
+    }
+
+    public static void receive(IndustryNetwork.TrainerCatalog catalog){
+        var client=Minecraft.getInstance();
+        if(client.player!=null&&client.player.containerMenu instanceof WorkMenu menu
+                &&menu.profession==Profession.WOLF_TRAINER&&menu.containerId==catalog.menu()
+                &&menu.stationId.equals(catalog.station())&&client.screen instanceof CreatureBlacklistScreen blacklist)
+            blacklist.receive(catalog.entries());
     }
 
     private void send(int command,String mob){
@@ -44,6 +48,5 @@ final class WolfTrainerScreen extends Screen {
         super.render(pose,mouseX,mouseY,tick);
     }
 
-    @Override public void tick(){type.tick();}
     @Override public void onClose(){minecraft.setScreen(previous);}
 }

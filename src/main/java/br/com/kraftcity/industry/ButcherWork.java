@@ -27,6 +27,10 @@ public final class ButcherWork {
         return ButcherFence.remainingPieces(level,station);
     }
 
+    public static List<ItemStack> reservedFencePieces(EmploymentData.Station station){
+        return ButcherFence.reservedPieces(station);
+    }
+
     private static final String OWNER = "KCIndustryStation";
     private static final String WORKER = "KCHerdWorker";
     private static final String CANDIDATES = "KCHerdCandidates";
@@ -57,6 +61,32 @@ public final class ButcherWork {
                         && data.getLong("KCHerdEpoch") == Employment.epoch(station));
     }
 
+    static boolean protectedAnimal(ServerLevel level,Animal animal){
+        var data=animal.getPersistentData();
+        if(!data.hasUUID(OWNER))return false;
+        var station=EmploymentData.get(level).station(data.getUUID(OWNER));
+        return station!=null&&station.worker!=null&&station.at(level,station.pos)
+            &&livestock(station,animal)&&owns(station,animal)&&registered(station,animal);
+    }
+
+    private static boolean linkedWolf(EmploymentData.Station station,Animal animal){
+        return station.profession==Profession.WOLF_TRAINER&&animal instanceof Wolf wolf&&wolf.isTame()
+            &&wolf.getOwnerUUID()==null&&wolf.getPersistentData().hasUUID("KraftCityCaretaker")
+            &&station.worker.equals(wolf.getPersistentData().getUUID("KraftCityCaretaker"));
+    }
+
+    static long linkedWolfCount(ServerLevel level,EmploymentData.Station station){
+        var ids=new java.util.HashSet<UUID>();
+        for(var tag:records(station,HERD)){
+            var record=(CompoundTag)tag;
+            if(record.getBoolean("linked_wolf"))ids.add(record.getUUID("id"));
+        }
+        for(var wolf:level.getEntitiesOfClass(Wolf.class,new net.minecraft.world.phys.AABB(station.pos)
+                .inflate(WolfTrainerWork.RADIUS),candidate->candidate.isAlive()&&linkedWolf(station,candidate)))
+            ids.add(wolf.getUUID());
+        return ids.size();
+    }
+
     private static boolean legacy(EmploymentData.Station station, Animal animal) {
         return owns(station, animal) && !animal.getPersistentData().hasUUID(WORKER);
     }
@@ -82,7 +112,8 @@ public final class ButcherWork {
 
     public static void markEgg(Chicken chicken, net.minecraft.world.entity.item.ItemEntity item) {
         if (item == null || !(chicken.level instanceof ServerLevel level)) return;
-        markDrop(level, chicken, item, Profession.BREEDER);
+        markDrop(level,chicken,item,Profession.BREEDER);
+        markDrop(level,chicken,item,Profession.BUTCHER);
     }
 
     static void markDrop(ServerLevel level, Animal animal, net.minecraft.world.entity.item.ItemEntity item) {
@@ -295,12 +326,17 @@ public final class ButcherWork {
             var entity = level.getEntity(record.getUUID("id"));
             boolean inside = entity instanceof Animal animal && animal.isAlive() && owns(station, animal)
                     && area.contains(animal.position());
-            if (inside) {
+            boolean linked=entity instanceof Animal animal&&animal.isAlive()&&owns(station,animal)&&linkedWolf(station,animal);
+            if(linked&&!record.getBoolean("linked_wolf")){
+                record.putBoolean("linked_wolf",true);
+                station.setChanged();
+            }
+            if (inside||linked) {
                 record.putLong("seen", now);
                 record.putLong("pos", entity.blockPosition().asLong());
             }
-            if (station.profession!=Profession.BUTCHER&&i>=capacity || entity != null && !entity.isAlive()
-                    || !shrinking&&(entity != null && !inside && now - record.getLong("seen") >= GRACE
+            if (station.profession!=Profession.BUTCHER&&i>=capacity&&!record.getBoolean("linked_wolf") || entity != null && !entity.isAlive()
+                    || !shrinking&&(entity != null && !inside && !linked && now - record.getLong("seen") >= GRACE
                     || entity == null && record.contains("pos") && level.isPositionEntityTicking(BlockPos.of(record.getLong("pos")))
                         && now - record.getLong("seen") >= 2 * GRACE)) {
                 if (entity instanceof Animal animal) release(station, animal);
@@ -372,6 +408,7 @@ public final class ButcherWork {
         record.putLong("seen", now);
         record.putLong("admitted", now);
         record.putLong("pos", animal.blockPosition().asLong());
+        if(linkedWolf(station,animal))record.putBoolean("linked_wolf",true);
         records(station, HERD).add(record);
         station.setChanged();
     }
