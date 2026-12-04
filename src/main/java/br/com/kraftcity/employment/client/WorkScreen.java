@@ -395,6 +395,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private void drawBakerLabels(PoseStack pose,WorkNetwork.Snapshot state){
         boolean pastry=menu.profession==Profession.CONFECTIONER;
         boolean smoker=menu.profession==Profession.GRILL_COOK;
+        String status=state==null?"":state.operationStatus();
         if(pastry) {
             var labels=new String[]{"Trigo","Cana","Leite","Ovo"};
             for(int i=0;i<labels.length;i++)
@@ -409,16 +410,20 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         fill(pose,arrow+7,47,arrow+9,50,0xFFEDD49A);
         int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
         KraftGui.progress(pose,72,61,162,7,menu.bakerProgress(),br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS,0xFFD6A950);
+        font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
         if(smoker&&state!=null){
-            font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
             drawCenteredString(pose,font,"Carnes: "+state.grillMeatToday()+"/"
                 +br.com.kraftcity.commerce.SpecialtyWork.grillMeatLimit(state.level()),imageWidth/2,QUOTA_Y,0xFFF6E8CC);
         }else if(pastry&&state!=null&&!state.quotas().isEmpty()){
-            font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
             drawIngredientQuotas(pose,state);
-        }else drawCenteredString(pose,font,percent+"%",imageWidth/2,71,0xFFF6E8CC);
+        }else if(menu.profession==Profession.BAKER&&status.startsWith("Trigo hoje:")){
+            int separator=status.indexOf(" · ");
+            String quota=separator<0?status:status.substring(0,separator);
+            drawCenteredString(pose,font,quota,imageWidth/2,QUOTA_Y,0xFFF6E8CC);
+            status=separator<0?"":status.substring(separator+3);
+        }
         drawCenteredString(pose,font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
-        if(state!=null) font.draw(pose,KraftGui.fit(font,state.operationStatus(),290),8,115,0xFFFFCC66);
+        font.draw(pose,KraftGui.fit(font,status,290),8,115,0xFFFFCC66);
     }
 
     @Override protected void renderPanel(PoseStack pose,int mx,int my,float partial){
@@ -441,6 +446,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(menu.hiring)return;
         if(x>=32&&x<imageWidth-32&&y>=6&&y<16){
             renderTooltip(pose,Component.literal(farmerTitle(Integer.MAX_VALUE)),mx,my);
+        }else if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&y>=114&&y<124
+                &&x>=8&&x<imageWidth-8&&!menu.snapshot.operationStatus().isEmpty()){
+            renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
         }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=(menu.fieldLayout||menu.bakerLayout?XP_Y:17)&&y<(menu.fieldLayout||menu.bakerLayout?XP_Y:17)+5){
             var state=menu.snapshot;
             String text=state.level()>=IndustrialRules.MAX_LEVEL?"Nível máximo · "+state.xp()+" XP"
