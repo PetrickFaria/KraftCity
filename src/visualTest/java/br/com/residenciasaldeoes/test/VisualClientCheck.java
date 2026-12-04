@@ -32,6 +32,11 @@ public final class VisualClientCheck {
     private static void courierApproaches(net.minecraft.server.level.ServerLevel level,boolean constrained){
         // Keep one open approach per container. Both trips use the same walkable
         // lane, regardless of which way the villager happened to look on spawn.
+        var boundary=constrained?Blocks.GLASS:Blocks.AIR;
+        for(var pos:BlockPos.betweenClosed(new BlockPos(-1,-58,6),new BlockPos(7,-57,13))){
+            if(pos.getX()==-1||pos.getX()==7||pos.getZ()==6||pos.getZ()==13)
+                level.setBlockAndUpdate(pos,boundary.defaultBlockState());
+        }
         for(var container:java.util.List.of(new BlockPos(1,-58,8),new BlockPos(4,-58,8))){
             for(var side:Direction.Plane.HORIZONTAL){
                 if(side==Direction.SOUTH)continue;

@@ -892,6 +892,7 @@ public class VillagerResidenceEvents {
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.reserveResidentFragments(level.dimension(),anchorPos,countFragments(cargo)));
                 job.putInt("stage",1);villager.getPersistentData().put(EMERALD_TRANSFER,job);
+                villager.getNavigation().stop();
 
             }else if(stage==1){
                 var tile=level.getBlockEntity(chestPos);
@@ -931,6 +932,7 @@ public class VillagerResidenceEvents {
                 job.remove("deposit_started");
                 if(remainder.isEmpty()){job.remove("cargo");job.putInt("stage",0);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
                 else{ListTag items=new ListTag();for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));job.put("cargo",items);job.putInt("stage",2);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
+                villager.getNavigation().stop();
             }else{
                 List<ItemStack> remainder=readTransferCargo(job);
                 ResidenceData data=ResidenceData.get(level);
@@ -939,8 +941,13 @@ public class VillagerResidenceEvents {
                 job.remove("resident_fragment_sources");
                 finishEmeraldTransfer(level,villager,job,false);
             }
-        }else if(villager.getNavigation().isDone()||villager.tickCount%10==0){
-            villager.getNavigation().moveTo(target.getX()+.5D,target.getY(),target.getZ()+.5D,COURIER_WALK_SPEED);
+        }else{
+            var navigation=villager.getNavigation();
+            if(navigation.isDone()||!target.equals(navigation.getTargetPos())){
+                var route=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,target);
+                if(route!=null)navigation.moveTo(route,COURIER_WALK_SPEED);
+                else navigation.stop();
+            }
         }
         openTransferDoors(level,villager);
         return true;
@@ -1260,7 +1267,7 @@ public class VillagerResidenceEvents {
             villager.stopSleeping();
             stabilizeSleepingResident(villager);
         }
-        boolean dusk=!military&&time>=SUNSET&&time<NIGHT_START;
+        boolean dusk=employed&&!military&&time>=SUNSET&&time<NIGHT_START;
         boolean weather=!military&&(employed?level.isThundering():level.isRaining());var entityData=villager.getPersistentData();
         boolean doorResume=entityData.getBoolean(NIGHT_DOOR_RESUME);if(doorResume)entityData.remove(NIGHT_DOOR_RESUME);
         boolean forced=entityData.getBoolean(RETURN_FORCED);

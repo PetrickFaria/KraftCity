@@ -120,6 +120,10 @@ with restore_log.open('w') as out:
         except subprocess.TimeoutExpired:
             os.killpg(restored.pid,signal.SIGTERM)
             fail('Minecraft did not complete graphical persistence within four minutes.')
+for marker in ('WORKER_DOUBLE_CHEST_LIDS_AND_SOUNDS_PASSED',
+               'PROFESSIONAL_BLACKLIST_CLIENT_PASSED WOLF_TRAINER',
+               'PROFESSIONAL_BLACKLIST_CLIENT_PASSED SOLDIER'):
+    if marker not in text:fail(f'Client evidence missing: {marker}')
 restored_text=restore_log.read_text(errors='replace')
 print('\n'.join(restored_text.splitlines()[-25:]))
 if 'PROFESSIONAL_DISCARD_RESTART_PASSED' not in restored_text or 'BAKER_DISCARD_UNLINK_RESTART_PASSED' not in restored_text:

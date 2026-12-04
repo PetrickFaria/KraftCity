@@ -48,6 +48,7 @@ public final class WolfTrainerWork {
 
     private static final class Control {
         UUID defense;
+        boolean assigned;
         long defendedAt;
         long nextPatrol;
     }
@@ -68,16 +69,26 @@ public final class WolfTrainerWork {
     public static void tick(ServerLevel level,Wolf wolf){
         if(wolf.getOwnerUUID()!=null||!wolf.isTame()||!wolf.getPersistentData().hasUUID(CARETAKER))return;
         var station=station(level,wolf);
-        if(station==null||wolf.isOrderedToSit()){
+        var control=CONTROLS.get(wolf);
+        if(station==null){
+            if(control!=null&&control.assigned){
+                control.assigned=false;
+                control.defense=null;
+                wolf.setTarget(null);
+                wolf.getNavigation().stop();
+            }
+            return;
+        }
+        if(wolf.isOrderedToSit()){
             if(wolf.getTarget()!=null)wolf.setTarget(null);
             return;
         }
-        var control=CONTROLS.get(wolf);
         if(control==null){
             control=new Control();
             CONTROLS.put(wolf,control);
             installPatrol(wolf,control);
         }
+        control.assigned=true;
         if(station.industry.contains(COLLAR))wolf.setCollarColor(DyeColor.byId(station.industry.getInt(COLLAR)));
         var center=Vec3.atCenterOf(station.pos);
         if(!within(center,wolf.position())){
@@ -154,7 +165,8 @@ public final class WolfTrainerWork {
         if(!(wolf.level instanceof ServerLevel level)||wolf.getOwnerUUID()!=null||!wolf.isTame()
             ||!wolf.getPersistentData().hasUUID(CARETAKER))return null;
         var station=station(level,wolf);
-        if(station==null||wolf.isOrderedToSit()||!(target instanceof LivingEntity victim))return false;
+        if(station==null)return null;
+        if(wolf.isOrderedToSit()||!(target instanceof LivingEntity victim))return false;
         var center=Vec3.atCenterOf(station.pos);
         if(!within(center,wolf.position())||!validTarget(center,victim))return false;
         if(defensiveTarget(level,CONTROLS.get(wolf),center,victim))
