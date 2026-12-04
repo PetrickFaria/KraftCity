@@ -80,10 +80,11 @@ public final class BuilderVisualCheck {
         age++;
         if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
                 ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
-                ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed")))){age--;return;}switch(phase){
+                ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed"))
+                ||age==66&&!GuiRefinementCheck.builderWindow(mc))){age--;return;}switch(phase){
         case 0->{if(age==20)server(mc,p->clearHostiles(p.getLevel()));if(age==30){check(mc.screen instanceof WorkScreen,"hiring screen");String id=resident.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Construtor");}if(age==35)capture(mc,"hiring");if(age==40){server(mc,p->p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10)));click(mc,"Contratar");}if(age==48)PaymentVisualCheck.fund(mc,9);if(age==54)PaymentVisualCheck.confirm(mc,10,1);if(age==65){
             if(!(mc.screen instanceof BuilderScreen)&&hireScreenWait++<100){age=64;return;}
-            check(mc.screen instanceof BuilderScreen,"professional screen");check(mc.screen.children().stream().anyMatch(widget->widget instanceof Button button&&button.getMessage().getString().equals("Demitir")),"Builder dismissal button missing");server(mc,p->{var l=p.getLevel();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==500&&d.stock.getItem(27).getCount()==5&&d.stock.getItem(28).getCount()==10,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==75){
+            check(mc.screen instanceof BuilderScreen,"professional screen");GuiRefinementCheck.builder(mc,(BuilderScreen)mc.screen);server(mc,p->{var l=p.getLevel();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==500&&d.stock.getItem(27).getCount()==5&&d.stock.getItem(28).getCount()==10,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==75){
             mc.player.closeContainer();
             server(mc,p->p.teleportTo(p.getLevel(),BASE.getX()+50.5,-57,BASE.getZ()+2.5,180,15));
         }if(age==85){

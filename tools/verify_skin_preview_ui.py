@@ -41,8 +41,8 @@ assert "skinDialogLeft+SKIN_PREVIEW_LEFT" in click
 assert "int scale=baseScale; // Fixed for the full drag" in screen
 assert "RenderSystem.enableScissor(sx,minecraft.getWindow().getHeight()-ey,ex-sx,ey-sy);" in screen
 assert "fitPreviewScale" not in screen
-image_w,image_h,dialog_w,dialog_h=246,226,220,190
-assert (image_w-dialog_w)//2==13 and (image_h-dialog_h)//2==18
+image_w,image_h,dialog_w,dialog_h=272,232,220,190
+assert (image_w-dialog_w)//2==26 and (image_h-dialog_h)//2==21
 assert (image_w-dialog_w)//2+dialog_w/2==image_w/2
 assert (image_h-dialog_h)//2+dialog_h/2==image_h/2
 

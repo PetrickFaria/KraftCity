@@ -38,7 +38,7 @@ public final class EmploymentVisualCheck {
     private static Button button(WorkScreen screen,String text){return screen.children().stream().filter(c->c instanceof Button).map(c->(Button)c).filter(b->b.getMessage().getString().contains(text)).findFirst().orElse(null);}
     private static void click(WorkScreen screen,String text){Button b=button(screen,text);check(b!=null&&b.active,"Missing/inactive button: "+text);b.onPress();}
     private static void selectWorker(Minecraft mc){
-        WorkScreen screen=screen(mc);String suffix=worker.toString().substring(0,6);
+        WorkScreen screen=screen(mc);GuiRefinementCheck.hiring(screen);String suffix=worker.toString().substring(0,6);
         for(int page=0;page<20&&button(screen,suffix)==null;page++){
             Button next=screen.children().stream().filter(c->c instanceof Button).map(c->(Button)c).filter(b->b.getMessage().getString().equals(">")).findFirst().orElse(null);
             check(next!=null&&next.active,"Eligible resident is missing from the UI");next.onPress();

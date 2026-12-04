@@ -77,6 +77,28 @@ for marker in ['STEVE_TOOL_LAYER_MODEL_SWAP_PASSED','VILLAGER_SHARED_RENDERER_ST
     if marker not in text:fail('Minecraft client check missing '+marker)
 for marker in ['PROFESSIONAL_GALLERY_TARGET_PASSED','EMPLOYMENT_GRAPHICAL_CONTRACT_PASSED','EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED','EMPLOYMENT_INVENTORY_SHARED_PASSED','EMPLOYMENT_DISMISS_GRAPHICAL_PASSED','EMPLOYMENT_FARMER_RECOVERY_DROPS_PASSED','COMMERCIAL_PENDING_NO_CHARGE_PASSED','EMPLOYMENT_REHIRE_PROGRESS_PASSED','EMPLOYMENT_RESIDENTIAL_INDICATOR_PASSED']:
     if marker not in text:fail('Employment client check missing '+marker)
+for marker in ('GUI_REFINEMENT_HIRING_NO_OVERLAP', 'GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED',
+               'GUI_REFINEMENT_BUILDER_REAL_SCALES_PASSED', 'GUI_REFINEMENT_GALLERY_MODELS_AND_SLIDER_PASSED'):
+    if marker not in text:fail('GUI refinement check missing '+marker)
+for view in ('personalization','rename','skin','model'):
+    path=Path('build/screenshots')/f'visual-gui-refinement-{view}.png'
+    if not path.is_file() or path.stat().st_mtime<started:
+        fail('GUI refinement capture missing '+view)
+    data=path.read_bytes()
+    if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(1600,900):
+        fail('Invalid GUI refinement capture '+view)
+scale_frames=[]
+for scale in (1,2,3,0):
+    path=Path('build/screenshots')/f'visual-gui-refinement-builder-scale-{scale}.png'
+    if not path.is_file() or path.stat().st_mtime<started:
+        fail('Builder GUI scale capture missing '+str(scale))
+    data=path.read_bytes()
+    if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(960,720):
+        fail('Invalid Builder GUI scale capture '+str(scale))
+    if scale!=0:
+        scale_frames.append(data)
+if len(set(scale_frames))!=len(scale_frames):
+    fail('Different GUI scale settings must capture distinct rendered frames.')
 if 'COLLECTOR_GRAPHICAL_DELIVERY_PASSED' not in text:fail('Collector graphical delivery was not validated.')
 if 'FARMER_DISCARD_BINDING_GUI_PASSED' not in text:fail('Discard binding UI was not validated.')
 if 'APIARY_TWO_PAGES_PASSED' not in text:fail('Apiary pages did not pass.')

@@ -1,17 +1,19 @@
 package br.com.kraftcity.employment.client;
 
 import br.com.kraftcity.employment.LevelPaymentMenu;
+import br.com.kraftcity.client.gui.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
-public final class LevelPaymentScreen extends AbstractContainerScreen<LevelPaymentMenu> {
+public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentMenu> {
     private Button confirm;
+    private final KraftGui.Theme theme;
 
     public LevelPaymentScreen(LevelPaymentMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);
+        theme=KraftGui.Theme.valueOf(menu.profession.sector.name());
         imageWidth=176;
         imageHeight=198;
         inventoryLabelY=104;
@@ -19,9 +21,9 @@ public final class LevelPaymentScreen extends AbstractContainerScreen<LevelPayme
 
     @Override protected void init(){
         super.init();
-        confirm=addRenderableWidget(new Button(leftPos+8,topPos+83,78,18,
+        confirm=addRenderableWidget(new KraftButton(theme,leftPos+8,topPos+83,78,18,
                 Component.literal(menu.current()==0?"Contratar":"Confirmar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,0)));
-        addRenderableWidget(new Button(leftPos+90,topPos+83,78,18,
+        addRenderableWidget(new KraftButton(theme,leftPos+90,topPos+83,78,18,
                 Component.literal("Cancelar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,1)));
     }
 
@@ -30,9 +32,9 @@ public final class LevelPaymentScreen extends AbstractContainerScreen<LevelPayme
     }
 
     @Override protected void renderLabels(PoseStack pose,int x,int y){
-        font.draw(pose,title,titleLabelX,titleLabelY,0xFFF1D9A9);
+        drawCenteredString(pose,font,KraftGui.fit(font,title.getString(),160),imageWidth/2,8,KraftGui.TEXT);
         font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF1D9A9);
-        font.draw(pose,font.plainSubstrByWidth(menu.resident+" · "+menu.profession.label,158),8,22,0xFFF1D9A9);
+        drawCenteredString(pose,font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
         int size=menu.current()==0?5:1;
         for(int i=0;i<size;i++)drawCenteredString(pose,font,"Lv"+(menu.current()+i+1),
                 menu.current()==0?28+i*30:88,36,0xFFFFFF);
@@ -43,14 +45,14 @@ public final class LevelPaymentScreen extends AbstractContainerScreen<LevelPayme
     }
 
     @Override protected void renderBg(PoseStack pose,float partial,int x,int y){
-        fill(pose,leftPos,topPos,leftPos+imageWidth,topPos+imageHeight,0xFF2D2419);
-        fill(pose,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF594630);
-        for(var slot:menu.slots)fill(pose,leftPos+slot.x-1,topPos+slot.y-1,leftPos+slot.x+17,topPos+slot.y+17,0xFF282016);
+        KraftGui.panel(pose,theme,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(pose,theme,leftPos,topPos,imageWidth,20);
+        KraftGui.well(pose,theme,leftPos+8,topPos+34,imageWidth-16,47);
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,theme,leftPos+slot.x,topPos+slot.y);
     }
 
-    @Override public void render(PoseStack pose,int x,int y,float partial){
-        renderBackground(pose);
-        super.render(pose,x,y,partial);
+    @Override protected void renderPanel(PoseStack pose,int x,int y,float partial){
+        super.renderPanel(pose,x,y,partial);
         renderTooltip(pose,x,y);
     }
 }

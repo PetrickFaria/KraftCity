@@ -300,11 +300,13 @@ public final class VisualClientCheck {
                     new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));
             });
         }
-        if(ticks==520){
+        if(ticks==493){
             if(!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen)||mc.player.containerMenu.slots.size()!=10)
                 throw new IllegalStateException("Anchor screen with ten slots did not open");
             Screenshot.grab(new File("../build"),"visual-anchor-slots.png",mc.getMainRenderTarget(),message->{});
         }
+        if(ticks>=500&&ticks<=529)
+            br.com.kraftcity.test.GuiRefinementCheck.appearance(mc,ticks);
         if(ticks==530){
             mc.player.closeContainer();
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();

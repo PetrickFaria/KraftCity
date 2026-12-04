@@ -1,6 +1,8 @@
 package br.com.kraftcity.military.client;
 
 import br.com.kraftcity.military.MilitaryNetwork;
+import br.com.kraftcity.client.gui.KraftButton;
+import br.com.kraftcity.client.gui.KraftGui;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +16,7 @@ import net.minecraft.network.chat.Component;
 public final class CreatureBlacklistScreen extends Screen {
     private static final int WIDTH=246, HEIGHT=225, PER_PAGE=6;
     private final Screen previous;
+    private final KraftGui.Theme theme;
     private final String back;
     private final Runnable requestCatalog;
     private final Consumer<String> toggle;
@@ -23,9 +26,10 @@ public final class CreatureBlacklistScreen extends Screen {
     private String query="";
     private EditBox search;
 
-    public CreatureBlacklistScreen(Screen previous,String back,Runnable requestCatalog,Consumer<String> toggle){
+    public CreatureBlacklistScreen(Screen previous,KraftGui.Theme theme,String back,Runnable requestCatalog,Consumer<String> toggle){
         super(Component.literal("Blacklist — inimigos autorizados"));
         this.previous=previous;
+        this.theme=theme;
         this.back=back;
         this.requestCatalog=requestCatalog;
         this.toggle=toggle;
@@ -68,7 +72,7 @@ public final class CreatureBlacklistScreen extends Screen {
     }
 
     private Button button(int x,int y,int width,String text,Runnable action){
-        return addRenderableWidget(new Button(left+x,top+y,width,18,Component.literal(text),ignored->action.run()));
+        return addRenderableWidget(new KraftButton(theme,left+x,top+y,width,18,Component.literal(text),ignored->action.run()));
     }
 
     private String name(MilitaryNetwork.Entry entry){
@@ -87,11 +91,13 @@ public final class CreatureBlacklistScreen extends Screen {
         page=Math.max(0,Math.min(page,Math.max(0,(filtered.size()-1)/PER_PAGE)));
         for(int i=0;i<PER_PAGE&&page*PER_PAGE+i<filtered.size();i++){
             var entry=filtered.get(page*PER_PAGE+i);
-            var label=(entry.selected()?"[✓] ":"[ ] ")+font.plainSubstrByWidth(name(entry)+" — "+entry.id(),198);
+            var label=(entry.selected()?"[✓] ":"[ ] ")+KraftGui.fit(font,name(entry)+" — "+entry.id(),198);
             rows.add(button(8,68+21*i,230,label,()->toggle.accept(entry.id())));
         }
         rows.add(button(8,198,36,"<",()->{page--;showRows();}));
+        rows.get(rows.size()-1).active=page>0;
         rows.add(button(48,198,36,">",()->{page++;showRows();}));
+        rows.get(rows.size()-1).active=(page+1)*PER_PAGE<filtered.size();
         rows.add(button(108,198,130,back,this::onClose));
     }
 
@@ -105,8 +111,9 @@ public final class CreatureBlacklistScreen extends Screen {
 
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float partial){
         renderBackground(pose);
-        fill(pose,left,top,left+WIDTH,top+HEIGHT,0xFF252F29);
-        fill(pose,left+3,top+3,left+WIDTH-3,top+HEIGHT-3,0xFF435847);
+        KraftGui.panel(pose,theme,left,top,WIDTH,HEIGHT);
+        KraftGui.header(pose,theme,left,top,WIDTH,21);
+        KraftGui.well(pose,theme,left+6,top+66,WIDTH-12,126);
         drawCenteredString(pose,font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
         super.render(pose,mouseX,mouseY,partial);
     }

@@ -32,6 +32,10 @@ public final class ButcherWork {
     }
 
     private static final String OWNER = "KCIndustryStation";
+    public static int recordedAnimalCount(EmploymentData.Station station) {
+        return station.industry.getList(HERD,Tag.TAG_COMPOUND).size();
+    }
+
     private static final String WORKER = "KCHerdWorker";
     private static final String CANDIDATES = "KCHerdCandidates";
     private static final String SINCE = "KCHerdSince";

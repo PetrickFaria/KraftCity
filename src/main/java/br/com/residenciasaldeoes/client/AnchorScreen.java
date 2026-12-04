@@ -1,5 +1,7 @@
 package br.com.residenciasaldeoes.client;
 
+import br.com.kraftcity.client.gui.KraftGui;
+import br.com.kraftcity.client.gui.KraftButton;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.data.SkinApplicationMode;
 import br.com.residenciasaldeoes.data.ResidentModelType;
@@ -33,6 +35,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 
 public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
+    private static final KraftGui.Theme THEME=KraftGui.Theme.RESIDENTIAL;
     private static final int ROW_TOP=77,ROW_HEIGHT=12,VISIBLE_ROWS=5,LIST_HEIGHT=VISIBLE_ROWS*ROW_HEIGHT;
     // Skin dialog preview viewport, local to the dialog rather than to the screen.
     private static final int SKIN_PREVIEW_LEFT=154,SKIN_PREVIEW_RIGHT=213,SKIN_PREVIEW_TOP=22,SKIN_PREVIEW_BOTTOM=111;
@@ -115,7 +118,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
 
     private Component chestLabel(){return Component.literal(menu.chestLinked()?"Desvincular Baú":"Vincular Baú");}
-    private Component previewLabel(){return Component.literal(previewOn?"Mostrar Limites (Ligado)":"Mostrar Limites (Desligado)");}
+    private Component previewLabel(){return Component.literal(previewOn?"Limites (Ligado)":"Mostrar Limites");}
     private String residentName(UUID id){return residents.stream().filter(v->v.id().equals(id)).map(ModNetwork.ResidentEntry::name).findFirst().orElse("");}
 
     @Override protected void init(){
@@ -129,23 +132,24 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         }
         if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().location(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
         int sizeRowLeft=(imageWidth-(5*43+4*3))/2;
-        for(int i=0;i<5;i++){final int size=ResidenceData.DIMENSIONS[i];addStyledButton(leftPos+sizeRowLeft+i*46,topPos+33,43,17,Component.literal(size+"x"+size),b->ModNetwork.action(menu.getPos(),0,size),0xFF0D4B25,0xFF70C982);}
-        int actionRowLeft=(imageWidth-230)/2;
-        registerButton=addStyledButton(leftPos+actionRowLeft,topPos+REGISTER_BUTTON_Y,112,20,Component.translatable("gui.residenciasaldeoes.register"),b->ModNetwork.action(menu.getPos(),1,0),0xFF0D4B25,0xFF70C982);
-        renameButton=addStyledButton(leftPos+actionRowLeft+118,topPos+REGISTER_BUTTON_Y,112,20,Component.translatable("gui.residenciasaldeoes.customization"),b->openCustomization(),0xFF0D4B25,0xFF70C982);renameButton.active=selected!=null;
-        unlinkResidentButton=addStyledButton(leftPos+actionRowLeft,topPos+UNLINK_BUTTON_Y,112,20,Component.literal("Desvincular Residente"),b->{if(selected!=null)ModNetwork.unlinkResident(menu.getPos(),selected);},0xFF0D4B25,0xFF70C982);unlinkResidentButton.active=selected!=null;
-        unlinkAllButton=addStyledButton(leftPos+actionRowLeft+118,topPos+UNLINK_BUTTON_Y,112,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());},0xFF0D4B25,0xFF70C982);
+        for(int i=0;i<5;i++){final int size=ResidenceData.DIMENSIONS[i];addStyledButton(leftPos+sizeRowLeft+i*46,topPos+33,43,17,Component.literal(size+"x"+size),b->ModNetwork.action(menu.getPos(),0,size));}
+        int actionRowLeft=(imageWidth-250)/2;
+        int rightColumn=leftPos+actionRowLeft+128;
+        registerButton=addStyledButton(leftPos+actionRowLeft,topPos+REGISTER_BUTTON_Y,122,20,Component.translatable("gui.residenciasaldeoes.register"),b->ModNetwork.action(menu.getPos(),1,0));
+        renameButton=addStyledButton(rightColumn,topPos+REGISTER_BUTTON_Y,122,20,Component.translatable("gui.residenciasaldeoes.customization"),b->openCustomization());renameButton.active=selected!=null;
+        unlinkResidentButton=addStyledButton(leftPos+actionRowLeft,topPos+UNLINK_BUTTON_Y,122,20,Component.literal("Desvincular Residente"),b->{if(selected!=null)ModNetwork.unlinkResident(menu.getPos(),selected);});unlinkResidentButton.active=selected!=null;
+        unlinkAllButton=addStyledButton(rightColumn,topPos+UNLINK_BUTTON_Y,122,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());});
         previewButton=addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+actionRowLeft,
-                topPos+PREVIEW_BUTTON_Y,132,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
+                topPos+PREVIEW_BUTTON_Y,122,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
                     ModNetwork.setPreview(menu.getPos(),previewOn);},()->previewOn,br.com.kraftcity.employment.client.LimitsButton.Palette.RESIDENTIAL));
-        chestButton=addStyledButton(leftPos+actionRowLeft+138,topPos+PREVIEW_BUTTON_Y,92,20,chestLabel(),
-            b->ModNetwork.action(menu.getPos(),menu.chestLinked()?14:13,0),0xFF0D4B25,0xFF70C982);
+        chestButton=addStyledButton(rightColumn,topPos+PREVIEW_BUTTON_Y,122,20,chestLabel(),
+            b->ModNetwork.action(menu.getPos(),menu.chestLinked()?14:13,0));
         // Pull an authoritative snapshot when a screen opens; the client cache is
         // only a fast initial display and may belong to an earlier menu session.
         ModNetwork.requestResidents(menu.getPos());
     }
-    private Button addStyledButton(int x,int y,int width,int height,Component message,Button.OnPress action,int faceColor,int edgeColor){
-        Button button=new StyledButton(x,y,width,height,message,action,faceColor,edgeColor);addRenderableWidget(button);return button;
+    private Button addStyledButton(int x,int y,int width,int height,Component message,Button.OnPress action){
+        Button button=new KraftButton(THEME,x,y,width,height,message,action);addRenderableWidget(button);return button;
     }
     private Component unlinkAllLabel(){return Component.literal(confirmAll?"Confirmar Todos?":"Desvincular Todos");}
 
@@ -160,7 +164,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 if(option==0){closeCustomization();openRename();}
                 else if(option==1)openSkinDialog();
                 else closeCustomization();
-            },0xFF0D4B25,0xFF70C982));
+            }));
         }
     }
     private void closeCustomization(){
@@ -198,12 +202,12 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             pendingSkinMode=pendingSkinMode==SkinApplicationMode.COMPLETE?SkinApplicationMode.PARTIAL:SkinApplicationMode.COMPLETE;
             button.setMessage(skinModeLabel());
             updateSkinPreview();
-        },0xFF0D4B25,0xFF70C982);
+        });
         skinOpacitySlider=new OpacitySlider(skinDialogLeft+25,skinDialogTop+134);
         if(skinPreviewVillager!=null)ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);
-        skinConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmSkin(),0xFF0D4B25,0xFF70C982);
-        skinCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeSkinDialog(),0xFF0D4B25,0xFF70C982);
-        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView(),0xFF0D4B25,0xFF70C982);
+        skinConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmSkin());
+        skinCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeSkinDialog());
+        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView());
     }
     private Component skinModeLabel(){return Component.literal(pendingSkinMode==SkinApplicationMode.COMPLETE?"Completa":"Parcial");}
     private void removeSkinModeButton(){if(skinModeButton!=null)removeWidget(skinModeButton);skinModeButton=null;}
@@ -214,7 +218,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         for(int row=0;row<visible;row++){
             SkinChoice option=skinChoices.get(skinScroll+row);
             String marker=option.id().equals(pendingSkin)?"› ":"  ";
-            Button b=addStyledButton(skinDialogLeft+10,skinDialogTop+25+row*17,136,16,Component.literal(marker+font.plainSubstrByWidth(option.label(),116)),w->{pendingSkin=option.id();updateSkinPreview();rebuildSkinButtons();},0xFF0D4B25,0xFF70C982);
+            Button b=addStyledButton(skinDialogLeft+10,skinDialogTop+25+row*17,136,16,Component.literal(marker+font.plainSubstrByWidth(option.label(),116)),w->{pendingSkin=option.id();updateSkinPreview();rebuildSkinButtons();});
             skinButtons.add(b);
         }
     }
@@ -258,11 +262,11 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         pendingModel=entry==null?ResidentModelType.VILLAGER:entry.modelType();
         modelOpen=true;draggingSkinPreview=false;
         if(skinPreviewVillager!=null)ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);
-        modelButtons.add(addStyledButton(skinDialogLeft+8,skinDialogTop+31,138,20,Component.literal(modelLabel(ResidentModelType.VILLAGER)),b->{pendingModel=ResidentModelType.VILLAGER;updateModelPreview();refreshModelButtons();},0xFF0D4B25,0xFF70C982));
-        modelButtons.add(addStyledButton(skinDialogLeft+8,skinDialogTop+55,138,20,Component.literal(modelLabel(ResidentModelType.STEVE)),b->{pendingModel=ResidentModelType.STEVE;updateModelPreview();refreshModelButtons();},0xFF0D4B25,0xFF70C982));
-        modelConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmModel(),0xFF0D4B25,0xFF70C982);
-        modelCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeModelDialog(),0xFF0D4B25,0xFF70C982);
-        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView(),0xFF0D4B25,0xFF70C982);
+        modelButtons.add(addStyledButton(skinDialogLeft+8,skinDialogTop+31,138,20,Component.literal(modelLabel(ResidentModelType.VILLAGER)),b->{pendingModel=ResidentModelType.VILLAGER;updateModelPreview();refreshModelButtons();}));
+        modelButtons.add(addStyledButton(skinDialogLeft+8,skinDialogTop+55,138,20,Component.literal(modelLabel(ResidentModelType.STEVE)),b->{pendingModel=ResidentModelType.STEVE;updateModelPreview();refreshModelButtons();}));
+        modelConfirm=addStyledButton(skinDialogLeft+16,skinDialogTop+164,86,20,Component.literal("Confirmar"),b->confirmModel());
+        modelCancel=addStyledButton(skinDialogLeft+118,skinDialogTop+164,86,20,Component.literal("Cancelar"),b->closeModelDialog());
+        skinPreviewCenter=addStyledButton(skinDialogLeft+153,skinDialogTop+112,60,14,Component.literal("Centralizar"),b->resetSkinPreviewView());
         refreshModelButtons();setMainButtonsActive(false);
     }
     private String modelLabel(ResidentModelType type){return (pendingModel==type?"› ":"  ")+(type==ResidentModelType.VILLAGER?"Aldeão tradicional":"Personagem base (Steve)");}
@@ -302,8 +306,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(selected==null||renameOpen)return;
         renameOpen=true;dialogLeft=leftPos+(imageWidth-196)/2;dialogTop=topPos+(imageHeight-82)/2;
         renameField=new EditBox(font,dialogLeft+14,dialogTop+25,168,18,Component.translatable("gui.residenciasaldeoes.rename_hint"));renameField.setMaxLength(64);renameField.setValue(residentName(selected));addRenderableWidget(renameField);
-        renameConfirm=addStyledButton(dialogLeft+14,dialogTop+53,80,20,Component.literal("Confirmar"),b->confirmRename(),0xFF0D4B25,0xFF70C982);
-        renameCancel=addStyledButton(dialogLeft+102,dialogTop+53,80,20,Component.literal("Cancelar"),b->closeRename(false),0xFF0D4B25,0xFF70C982);
+        renameConfirm=addStyledButton(dialogLeft+14,dialogTop+53,80,20,Component.literal("Confirmar"),b->confirmRename());
+        renameCancel=addStyledButton(dialogLeft+102,dialogTop+53,80,20,Component.literal("Cancelar"),b->closeRename(false));
         registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;chestButton.active=false;
         setFocused(renameField);renameField.setFocus(true);
     }
@@ -325,18 +329,17 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
 
     @Override protected void renderLabels(PoseStack p,int mouseX,int mouseY){
-        if(!skinOpen)font.draw(p,title,titleLabelX,titleLabelY,0xFFE9D5B2);
+        if(!skinOpen)drawCenteredString(p,font,title,imageWidth/2,titleLabelY,KraftGui.TEXT);
     }
 
     @Override protected void renderBg(PoseStack p,float q,int x,int y){
-        fill(p,leftPos,topPos,leftPos+imageWidth,topPos+imageHeight,0xFF30251C);fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF59442E);
-        fill(p,leftPos+6,topPos+30,leftPos+imageWidth-6,topPos+31,0xFF876A45);fill(p,leftPos+7,topPos+74,leftPos+imageWidth-7,topPos+ROW_TOP+LIST_HEIGHT+2,0xFF393125);
-        fill(p,leftPos+8,topPos+75,leftPos+imageWidth-8,topPos+76,0xFF6B5438);
+        KraftGui.panel(p,THEME,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(p,THEME,leftPos,topPos,imageWidth,18);
+        KraftGui.well(p,THEME,leftPos+7,topPos+74,imageWidth-14,LIST_HEIGHT+5);
         int slotLeft=(imageWidth-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;
         for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++){
             int sx=leftPos+slotLeft+slot*21,sy=topPos+210;
-            fill(p,sx,sy,sx+18,sy+18,0xFF342419);
-            fill(p,sx+1,sy+1,sx+17,sy+17,0xFFB18A5E);
+            KraftGui.slot(p,THEME,sx+1,sy+1);
         }
     }
     @Override public void render(PoseStack p,int x,int y,float q){
@@ -365,8 +368,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 if(e.id().equals(selected)){fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF9A8058);fill(p,leftPos+8,yy-1,listClipRight()-1,yy+9,0xFF4A3B2C);}
                 if(draggingResident&&e.id().equals(residentPressCandidate))fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF68533A);
                 if(draggingResident&&i==residentDropIndex)fill(p,leftPos+7,yy-2,listClipRight(),yy-1,0xFF70C982);
-                font.draw(p,font.plainSubstrByWidth(e.name(),54),leftPos+10,yy,e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
-                int sx=leftPos+68;sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Trabalho",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);drawStatus(p,"Comida",e.food(),sx,yy);
+                font.draw(p,KraftGui.fit(font,e.name(),79),leftPos+10,yy,e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
+                int sx=leftPos+94;sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Trabalho",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);drawStatus(p,"Comida",e.food(),sx,yy);
             }
             if(draggingResident&&residentDropIndex==Math.min(residents.size()-1,scroll+VISIBLE_ROWS-1)&&residentDropIndex>=scroll){
                 int yy=topPos+ROW_TOP+LIST_HEIGHT-1;fill(p,leftPos+7,yy,listClipRight(),yy+1,0xFF70C982);
@@ -409,21 +412,24 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void setScrollFromPointer(double y){int trackTop=topPos+ROW_TOP,travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel<=0||max<=0){scroll=0;return;}double thumbOffset=Math.max(0,Math.min(travel,y-trackTop-scrollbarThumbHeight()/2.0));scroll=(int)Math.round(thumbOffset*max/travel);}
     private void renderRenameDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        fill(p,dialogLeft,dialogTop,dialogLeft+196,dialogTop+82,0xFF30251C);fill(p,dialogLeft+2,dialogTop+2,dialogLeft+194,dialogTop+80,0xFF644A30);
+        KraftGui.panel(p,THEME,dialogLeft,dialogTop,196,82);
+        KraftGui.header(p,THEME,dialogLeft,dialogTop,196,23);
         font.draw(p,Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
         if(renameField!=null)renameField.render(p,x,y,q);if(renameConfirm!=null)renameConfirm.render(p,x,y,q);if(renameCancel!=null)renameCancel.render(p,x,y,q);
     }
     private void renderCustomizationDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        fill(p,dialogLeft,dialogTop,dialogLeft+180,dialogTop+112,0xFF30251C);fill(p,dialogLeft+2,dialogTop+2,dialogLeft+178,dialogTop+110,0xFF644A30);
+        KraftGui.panel(p,THEME,dialogLeft,dialogTop,180,112);
+        KraftGui.header(p,THEME,dialogLeft,dialogTop,180,23);
         Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");font.draw(p,heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
         for(Button b:personalizationButtons)b.render(p,x,y,q);
     }
     private void renderSkinDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        fill(p,skinDialogLeft,skinDialogTop,skinDialogLeft+220,skinDialogTop+190,0xFF30251C);fill(p,skinDialogLeft+2,skinDialogTop+2,skinDialogLeft+218,skinDialogTop+188,0xFF644A30);
+        KraftGui.panel(p,THEME,skinDialogLeft,skinDialogTop,220,190);
+        KraftGui.header(p,THEME,skinDialogLeft,skinDialogTop,220,21);
         Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");font.draw(p,heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
-        fill(p,skinDialogLeft+7,skinDialogTop+22,skinDialogLeft+213,skinDialogTop+111,0xFF393125);
+        KraftGui.well(p,THEME,skinDialogLeft+7,skinDialogTop+22,145,89);
         for(Button b:skinButtons)b.render(p,x,y,q);
         if(skinModeButton!=null)skinModeButton.render(p,x,y,q);
         if(skinChoices.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
@@ -436,7 +442,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
     private void renderModelDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        fill(p,skinDialogLeft,skinDialogTop,skinDialogLeft+220,skinDialogTop+190,0xFF30251C);fill(p,skinDialogLeft+2,skinDialogTop+2,skinDialogLeft+218,skinDialogTop+188,0xFF644A30);
+        KraftGui.panel(p,THEME,skinDialogLeft,skinDialogTop,220,190);
+        KraftGui.header(p,THEME,skinDialogLeft,skinDialogTop,220,21);
         Component heading=Component.literal("Modelo do aldeão");font.draw(p,heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
         for(Button b:modelButtons)b.render(p,x,y,q);
         String warning=pendingModel==ResidentModelType.STEVE
@@ -451,13 +458,14 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void renderSkinPreview(PoseStack poses){
         int x1=skinDialogLeft+SKIN_PREVIEW_LEFT,x2=skinDialogLeft+SKIN_PREVIEW_RIGHT;
         int y1=skinDialogTop+SKIN_PREVIEW_TOP,y2=skinDialogTop+SKIN_PREVIEW_BOTTOM;
+        KraftGui.well(poses,THEME,x1,y1,x2-x1,y2-y1);
         double guiScale=minecraft.getWindow().getGuiScale();
         int sx=(int)Math.floor(x1*guiScale),ex=(int)Math.ceil(x2*guiScale);
         int sy=(int)Math.floor(y1*guiScale),ey=(int)Math.ceil(y2*guiScale);
         int viewportWidth=x2-x1,viewportHeight=y2-y1;
         float modelHeight=Math.max(1.0F,skinPreviewVillager.getBbHeight());
         float modelWidth=Math.max(0.8F,skinPreviewVillager.getBbWidth()*1.35F);
-        int baseScale=Math.max(1,(int)Math.floor(Math.min(36.0F,Math.min((viewportWidth-8.0F)/modelWidth,(viewportHeight-12.0F)/modelHeight))));
+        int baseScale=Math.max(1,(int)Math.floor(Math.min(35.0F,Math.min((viewportWidth-8.0F)/modelWidth,(viewportHeight-12.0F)/modelHeight))));
         int scale=baseScale; // Fixed for the full drag; the scissor clips extreme views without resizing the model.
         int centerX=x1+viewportWidth/2;
         int centerY=y1+viewportHeight/2;
@@ -615,21 +623,4 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         }
     }
 
-    /** Visual-only widget skin. Coordinates, size, message and callback remain unchanged. */
-    private class StyledButton extends Button {
-        private final int faceColor,edgeColor;
-        StyledButton(int x,int y,int width,int height,Component message,OnPress action,int faceColor,int edgeColor){super(x,y,width,height,message,action);this.faceColor=faceColor;this.edgeColor=edgeColor;}
-        @Override public void renderButton(PoseStack p,int mouseX,int mouseY,float partialTicks){
-            boolean hover=isHoveredOrFocused();int face=active?faceColor:darken(faceColor,9);int edge=hover?lighten(edgeColor,15):edgeColor;
-            if(hover)face=lighten(face,10);
-            fill(p,x,y,x+width,y+height,edge);
-            fill(p,x+1,y+1,x+width-1,y+height-1,face);
-            fill(p,x+2,y+2,x+width-2,y+3,lighten(face,11));
-            fill(p,x+2,y+height-3,x+width-2,y+height-2,darken(face,13));
-            Component message=getMessage();int color=active?0xFFB8F2C3:0xFF77A982;Minecraft mc=Minecraft.getInstance();
-            mc.font.drawShadow(p,message,x+(width-mc.font.width(message))/2.0f,y+(height-8)/2.0f,color);
-        }
-    }
-    private int lighten(int color,int amount){int r=Math.min(255,((color>>16)&255)+amount),g=Math.min(255,((color>>8)&255)+amount),b=Math.min(255,(color&255)+amount);return (color&0xFF000000)|(r<<16)|(g<<8)|b;}
-    private int darken(int color,int amount){int r=Math.max(0,((color>>16)&255)-amount),g=Math.max(0,((color>>8)&255)-amount),b=Math.max(0,(color&255)-amount);return (color&0xFF000000)|(r<<16)|(g<<8)|b;}
 }

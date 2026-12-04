@@ -451,6 +451,10 @@ public final class ApiaryWork {
         return Math.min(IndustrialRules.level(level,station),1+(IndustrialRules.size(level,station)-IndustrialRules.minimumSize(Profession.BEEKEEPER))/2);
     }
 
+    public static String populationLabel(ServerLevel level, EmploymentData.Station station) {
+        return "Abelhas "+beeCount(station)+"/"+capacity(level,station);
+    }
+
     private static int capacity(ServerLevel level,EmploymentData.Station station){return 3*hiveCapacity(level,station);}
 
     private static int breedingCapacity(ServerLevel level,EmploymentData.Station station,List<BlockPos> hives){

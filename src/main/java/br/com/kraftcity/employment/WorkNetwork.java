@@ -130,6 +130,15 @@ public final class WorkNetwork {
         int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getInt("elapsed");
         int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level();
         int duration=s.sector==Profession.Sector.COMMERCIAL?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
+        if(s.profession==Profession.FISHERMAN){
+            elapsed=s.industry.getInt("fish_elapsed");
+            duration=br.com.kraftcity.industry.IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),level);
+        }else if(s.profession==Profession.BEEKEEPER){
+            operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
+        }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
+            int capacity=br.com.kraftcity.industry.IndustrialRules.husbandryCapacity(br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s));
+            operationStatus="Animais "+br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(s)+"/"+capacity;
+        }
         if(bakery && s.worker!=null && p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager baker){
             int limit=BakerWork.wheatLimit(level);
             int collected=BakerWork.collected(p.getLevel(),baker);
