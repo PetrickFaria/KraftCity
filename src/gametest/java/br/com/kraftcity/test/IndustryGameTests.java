@@ -3996,29 +3996,36 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=240,batch="farmer_collect_in_current")
+    @GameTest(template="empty",timeoutTicks=340,batch="farmer_collect_in_current")
     public static void farmer_reaches_item_carried_by_a_current_from_the_bank(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
-        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var source=f.p.east(2).north(2);
-        for(int i=0;i<4;i++){
-            var water=source.south(i);
-            f.l.setBlock(water,Blocks.AIR.defaultBlockState(),3);
-            f.l.setBlock(water.below(),Blocks.STONE.defaultBlockState(),3);
-        }
-        f.l.setBlock(source,Blocks.WATER.defaultBlockState(),3);
-        var start=Vec3.atBottomCenterOf(f.p.west(2).above());
-        f.v.setPos(start.x,start.y,start.z);
-        var drop=new net.minecraft.world.entity.item.ItemEntity(f.l,source.getX()+.5,source.getY()+.65,source.getZ()+1.3,
-            new ItemStack(Items.WHEAT));
-        drop.setDeltaMovement(0,0,0);
-        h.startSequence().thenWaitUntil(()->check(f.l.getFluidState(source.south(2)).is(net.minecraft.tags.FluidTags.WATER),"no flowing water"))
-            .thenExecute(()->f.l.addFreshEntity(drop)).thenWaitUntil(()->{
-                check(drop.getZ()>source.getZ()+1.38,"item has not moved along the current: "+drop.position());
-            }).thenExecute(()->f.v.setNoAi(false)).thenWaitUntil(()->{
-                check(!drop.isAlive()&&count(f,Items.WHEAT)==1,"worker at "+f.v.position()+" did not reach drifting item at "+drop.position());
-                check(f.v.distanceToSqr(start)>2,"distant water pickup bypassed walking");
-            }).thenSucceed();
+        // Water and the active villager can reach beyond the template box.
+        // Use a freshly loaded platform away from the posts left by earlier batches.
+        var area=new IsolatedGameTestArea(h,new BlockPos(12288,0,8192));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,34,area.offset,post->{});
+            buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+            var source=f.p.east(2).north(2);
+            for(int i=0;i<4;i++){
+                var water=source.south(i);
+                f.l.setBlock(water,Blocks.AIR.defaultBlockState(),3);
+                f.l.setBlock(water.below(),Blocks.STONE.defaultBlockState(),3);
+            }
+            f.l.setBlock(source,Blocks.WATER.defaultBlockState(),3);
+            var start=Vec3.atBottomCenterOf(f.p.west(2).above());
+            f.v.setPos(start.x,start.y,start.z);
+            var drop=new ItemEntity(f.l,source.getX()+.5,source.getY()+.65,source.getZ()+1.3,new ItemStack(Items.WHEAT));
+            drop.setDeltaMovement(0,0,0);
+            // Keep the original scenario deadline once the isolated chunks are ready.
+            h.runAfterDelay(240,()->h.fail("Current pickup timed out: farmer="+f.v.position()
+                +" item="+drop.position()+" alive="+drop.isAlive()+" stored wheat="+count(f,Items.WHEAT)));
+            h.startSequence().thenWaitUntil(()->check(f.l.getFluidState(source.south(2)).is(net.minecraft.tags.FluidTags.WATER),"no flowing water"))
+                .thenExecute(()->check(f.l.addFreshEntity(drop),"could not spawn the drifting wheat")).thenWaitUntil(()->{
+                    check(drop.getZ()>source.getZ()+1.38,"item has not moved along the current: "+drop.position());
+                }).thenExecute(()->f.v.setNoAi(false)).thenWaitUntil(()->{
+                    check(!drop.isAlive()&&count(f,Items.WHEAT)==1,"worker at "+f.v.position()+" did not reach drifting item at "+drop.position());
+                    check(f.v.distanceToSqr(start)>2,"distant water pickup bypassed walking");
+                }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        });
     }
 
     /** Models a Forge subscriber that expands a player hoe break to adjoining crops. */
