@@ -154,6 +154,7 @@ public final class LumberjackWork {
             }
             return true;
         }
+        IndustrialWork.alert(level,station,"lumberjack_axe","Falta machado ou tronco para fabricar a ferramenta.");
         return false;
     }
 
@@ -268,7 +269,6 @@ public final class LumberjackWork {
                 if(prepareAxe(level,station,worker,session))return true;
                 axe=station.getItem(EmploymentData.TOOL);
                 if(cutTicks(axe)==0){
-                    IndustrialWork.alert(level,station,"lumberjack_axe","Falta machado ou tronco para fabricar a ferramenta.");
                     session.resetCut(worker);
                     return false;
                 }
@@ -311,6 +311,9 @@ public final class LumberjackWork {
                     return chop(level,station,worker,session,area,job,axe);
                 }
             }
+            if(cutTicks(axe)==0&&IndustrialWork.find(station,LumberjackWork::sapling,0,EmploymentData.INPUT_A+1)<0
+                    &&IndustrialWork.find(station,stack->stack.is(ItemTags.LOGS),0,EmploymentData.COMMON)<0)
+                IndustrialWork.alert(level,station,"lumberjack_axe","Falta machado ou tronco para fabricar a ferramenta.");
         }
         stop(worker, session);
         IndustrialWork.displayTool(worker, ItemStack.EMPTY);

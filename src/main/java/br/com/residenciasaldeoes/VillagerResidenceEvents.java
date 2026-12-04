@@ -945,8 +945,8 @@ public class VillagerResidenceEvents {
             var navigation=villager.getNavigation();
             if(navigation.isDone()||!target.equals(navigation.getTargetPos())){
                 var route=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,target);
-                if(route!=null)navigation.moveTo(route,COURIER_WALK_SPEED);
-                else navigation.stop();
+                if(route!=null&&route.canReach())navigation.moveTo(route,COURIER_WALK_SPEED);
+                else navigation.moveTo(target.getX()+.5D,target.getY(),target.getZ()+.5D,COURIER_WALK_SPEED);
             }
         }
         openTransferDoors(level,villager);

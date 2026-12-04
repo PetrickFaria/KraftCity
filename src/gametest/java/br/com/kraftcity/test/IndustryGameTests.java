@@ -338,7 +338,8 @@ public final class IndustryGameTests {
         h.runAfterDelay(150,()->{
             check(cow.getPersistentData().hasUUID("KCHerdWorker")&&chicken.getPersistentData().hasUUID("KCHerdWorker"),
                     "mixed pair was not admitted");
-            check(f.s.getItem(28).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
+            check(f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
+                &&f.s.getItem(EmploymentData.INPUT_B).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
             chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5).above()));
         });
         var replacement=new Cow[1];
@@ -1053,7 +1054,8 @@ public final class IndustryGameTests {
         }).thenIdle(125).thenExecute(()->{
             check(fourth.isAlive()&&!fourth.getPersistentData().hasUUID("KCHerdWorker"),"forced adult admitted");
             check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1
-                &&f.s.getItem(28).getCount()==6,"same species started a second cycle");
+                &&f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
+                &&f.s.getItem(EmploymentData.INPUT_B).getCount()==6,"same species started a second cycle");
             var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
             var cycles=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
             check(cycles.size()==1&&cycles.getCompound(0).getUUID("child").equals(child[0].getUUID()),"lost saved cycle");
@@ -1975,9 +1977,10 @@ public final class IndustryGameTests {
             check(restored.getItem(26).getCount()==7&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
-                case BUTCHER,BREEDER,WOLF_TRAINER->67;
+                case BUTCHER->67;
+                case WOLF_TRAINER->64;
                 case FARMER,BEEKEEPER->66;
-                case LUMBERJACK,SHEPHERD->65;
+                case LUMBERJACK,SHEPHERD,BREEDER->65;
                 case COLLECTOR->63;
                 default->68;
             };

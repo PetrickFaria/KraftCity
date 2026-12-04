@@ -541,8 +541,11 @@ public final class ResidenceGameTests {
         check((Boolean)invoke("transferJobListsDoor",new Class[]{net.minecraft.nbt.CompoundTag.class,BlockPos.class},
                 courier.getPersistentData().getCompound(JOB),door),"Opened residential door was not tracked for post-passage closure");
         check(VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,courier,door),"Scoped passage exception leaked beyond the setOpen call");
+        var crossed=new boolean[1];
         h.succeedWhen(()->{
-            check(courier.blockPosition().getX()>=door.getX()+1,"Courier did not physically cross the residential doorway");
+            var position=courier.blockPosition();
+            crossed[0]|=position.getX()>=door.getX()+1&&position.getZ()==door.getZ();
+            check(crossed[0],"Courier did not physically cross the residential doorway: "+courier.position());
             check(!courier.getPersistentData().contains(JOB),"Courier did not finish the bounded test route");
             check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Residential door did not close after the courier passed through");
             check(!level.getBlockState(h.absolutePos(unrelatedLocal)).getValue(DoorBlock.OPEN),"Door outside the route changed during passage");
