@@ -24,9 +24,7 @@ final class ProfessionalLoot {
                     || stack.is(Items.MELON) || stack.is(Items.MELON_SLICE) || stack.is(Items.PUMPKIN)
                     || tagged(stack, "forge:crops") || tagged(stack, "forge:seeds")
                     || stack.is(Items.BONE_MEAL) || stack.getItem() instanceof net.minecraft.world.item.HoeItem;
-            case LUMBERJACK -> stack.is(ItemTags.LOGS) || stack.is(ItemTags.LEAVES)
-                    || stack.is(ItemTags.SAPLINGS) || stack.is(ItemTags.PLANKS)
-                    || stack.is(Items.STICK) || stack.is(Items.APPLE) || LumberjackWork.cutTicks(stack) > 0;
+            case LUMBERJACK -> forestResource(stack) || stack.is(ItemTags.PLANKS) || LumberjackWork.cutTicks(stack) > 0;
             case BEEKEEPER -> ApiaryHiveStock.isHive(stack) || stack.is(ItemTags.FLOWERS) || stack.is(Items.HONEYCOMB) || stack.is(Items.HONEY_BOTTLE)
                     || stack.is(Items.SHEARS) || stack.is(Items.GLASS_BOTTLE);
             case FISHERMAN -> stack.is(ItemTags.FISHES) || stack.is(Items.INK_SAC) || stack.is(Items.FISHING_ROD);
@@ -49,6 +47,11 @@ final class ProfessionalLoot {
                     && br.com.kraftcity.employment.WorkerPickup.allows(worker,stack);
     }
 
+    static boolean forestResource(ItemStack stack) {
+        return stack.is(ItemTags.LOGS) || stack.is(ItemTags.LEAVES) || stack.is(ItemTags.SAPLINGS)
+            || stack.is(Items.STICK) || stack.is(Items.APPLE) || tagged(stack, "kraftcity:pickup/lumberjack");
+    }
+
     private static boolean tagged(ItemStack stack, String name) {
         return stack.is(TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation(name)));
     }
@@ -61,7 +64,7 @@ final class ProfessionalLoot {
         return worker == null || worker instanceof Villager villager && villager.isAlive();
     }
 
-    record Reservation(EmploymentData.Station station, AABB area) {}
+    record Reservation(EmploymentData.Station station, AABB area, AABB search) {}
 
     static AABB pickupFootprint(ServerLevel level, EmploymentData.Station station) {
         var area = IndustrialWork.area(level, station);
@@ -79,9 +82,11 @@ final class ProfessionalLoot {
                         && station.profession != Profession.COLLECTOR && active(level, station))
                 .map(station -> {
                     var area = pickupFootprint(level, station);
-                    return new Reservation(station, FarmerLogistics.fieldWorker(station) ? area.expandTowards(0, -1, 0) : area);
+                    if (FarmerLogistics.fieldWorker(station)) area = area.expandTowards(0, -1, 0);
+                    var range = station.profession == Profession.LUMBERJACK ? LumberjackWork.forestPickupArea(area) : area;
+                    return new Reservation(station, area, range);
                 })
-                .filter(reservation -> reservation.area.intersects(search)).toList();
+                .filter(reservation -> reservation.search.intersects(search)).toList();
     }
 
     static boolean eligible(ServerLevel level, EmploymentData.Station station, ItemEntity item, List<Reservation> reservations) {
@@ -96,11 +101,20 @@ final class ProfessionalLoot {
             }
             return station.id.equals(source) || matches(level, station, item.getItem());
         }
+        return !reservedForOther(level, station, item, reservations, true);
+    }
+
+    static boolean reservedForOther(ServerLevel level, EmploymentData.Station station, ItemEntity item,
+                                    List<Reservation> reservations, boolean includeForestMargin) {
+        var source = FarmerLogistics.harvestStation(item);
         for (var reservation : reservations) {
             var other = reservation.station;
+            if (other == station) continue;
             if (reservation.area.contains(item.position())
-                    && (other.id.equals(source) || matches(level, other, item.getItem()))) return false;
+                    && (other.id.equals(source) || matches(level, other, item.getItem()))) return true;
+            if (includeForestMargin && other.profession == Profession.LUMBERJACK && reservation.search.contains(item.position())
+                    && (other.id.equals(source) || forestResource(item.getItem()))) return true;
         }
-        return true;
+        return false;
     }
 }

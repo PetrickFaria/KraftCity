@@ -18,6 +18,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.sounds.SoundEvents;
@@ -811,10 +812,16 @@ public class VillagerResidenceEvents {
             if(level.noCollision(villager,villager.getBoundingBox().move(offset)))approaches.add(candidate);
         }
         approaches.sort(Comparator.<BlockPos>comparingDouble(p->villager.blockPosition().distSqr(p)).thenComparing(Comparator.naturalOrder()));
-        for(BlockPos candidate:approaches){net.minecraft.world.level.pathfinder.Path path=villager.getNavigation().createPath(candidate,0);if(path!=null&&path.canReach())return candidate;}
+        for(BlockPos candidate:approaches){
+            Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
+            if(path!=null&&path.canReach())return candidate;
+        }
         // Partial routes allow physical approach toward a door or a destination outside the initial search range.
         // Collection/deposit still require arrival; a stalled route is bounded and preserves cargo.
-        for(BlockPos candidate:approaches){net.minecraft.world.level.pathfinder.Path path=villager.getNavigation().createPath(candidate,0);if(path!=null&&path.getNodeCount()>1)return candidate;}
+        for(BlockPos candidate:approaches){
+            Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
+            if(path!=null&&path.getNodeCount()>1)return candidate;
+        }
         return null;
     }
     private boolean tickEmeraldTransfer(ServerLevel level,Villager villager){
@@ -1117,6 +1124,27 @@ public class VillagerResidenceEvents {
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++)
             if(threat.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(path.getNode(i).asBlockPos()))<4)return false;
         return true;
+    }
+
+    public static boolean needsResidentialRoute(ServerLevel level,Villager resident){
+        var state=resident.getPersistentData();
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
+        return state.getBoolean(RETURN_ACTIVE)||state.getBoolean(RETURN_FORCED)||state.contains(NIGHT_DOOR_TASK)
+            ||state.contains(EMERALD_TRANSFER)||level.isRaining()||phase>=NIGHT_START&&phase<NIGHT_END;
+    }
+
+    public static boolean isResidentialTaskDestination(Villager resident,BlockPos target){
+        var state=resident.getPersistentData();
+        if(state.contains(EMERALD_TRANSFER)){
+            var job=state.getCompound(EMERALD_TRANSFER);
+            var key=job.getInt("stage")==1?"chest_approach":"home_approach";
+            if(job.contains(key)&&job.getLong(key)==target.asLong())return true;
+        }
+        if(!state.contains(NIGHT_DOOR_TASK))return false;
+        var task=state.getCompound(NIGHT_DOOR_TASK);
+        var doors=task.getList("doors",Tag.TAG_LONG);
+        int index=task.getInt("index");
+        return index>=0&&index<doors.size()&&target.distSqr(BlockPos.of(((LongTag)doors.get(index)).getAsLong()))<=2;
     }
 
     public static boolean ownsWorkerRest(Villager villager){

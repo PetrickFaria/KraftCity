@@ -3,6 +3,7 @@ package br.com.residenciasaldeoes.mixin;
 import br.com.kraftcity.builder.BuilderWork;
 import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
 import br.com.kraftcity.employment.WorkplaceVisits;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.military.Military;
@@ -19,6 +20,7 @@ public abstract class IndustrialNavigationMixin {
     private void kraftcity$workNavigation(CallbackInfo ci){
         var worker=(Villager)(Object)this;
         if(Employment.fleeing(worker)||VillagerResidenceEvents.ownsWorkerRest(worker)||WorkplaceVisits.leaving(worker)
+            ||ResidentWorkplaceRoutes.ownsNavigation(worker)
             ||BuilderWork.ownsNavigation(worker)||Military.isSoldier(worker)||IndustrialWork.ownsNavigation(worker)
             ||CommercialWork.ownsNavigation(worker))ci.cancel();
     }

@@ -361,6 +361,14 @@ public final class LumberjackWork {
     }
 
     static AABB pickupBounds(EmploymentData.Station station,AABB area) {
+        return forestPickupArea(area).minmax(certifiedPickupBounds(station,area));
+    }
+
+    static AABB forestPickupArea(AABB area) {
+        return area.inflate(3);
+    }
+
+    static AABB certifiedPickupBounds(EmploymentData.Station station,AABB area) {
         var work=station.industry.getCompound(JOB);
         if(work.isEmpty())work=station.industry.getCompound(FINISHING);
         if(!work.contains("drop_min")||!work.contains("drop_max"))return area;

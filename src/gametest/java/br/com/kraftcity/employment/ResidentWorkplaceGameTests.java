@@ -1,0 +1,237 @@
+package br.com.kraftcity.employment;
+
+import br.com.kraftcity.industry.IndustrialWork;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.authlib.GameProfile;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.common.util.FakePlayerFactory;
+
+@GameTestHolder("residenciasaldeoes")
+@net.minecraftforge.gametest.PrefixGameTestTemplate(false)
+public final class ResidentWorkplaceGameTests {
+    private static void check(boolean condition, String explanation) {
+        if (!condition) throw new GameTestAssertException(explanation);
+    }
+
+    private static BlockPos center(GameTestHelper helper) {
+        var level = helper.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000, 0, false, false);
+        return helper.absolutePos(new BlockPos(8, 24, 8));
+    }
+
+    private static void floor(ServerLevel level, BlockPos min, BlockPos max) {
+        for (var pos : BlockPos.betweenClosed(min, max)) level.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+    }
+
+    private static Villager villager(ServerLevel level, BlockPos feet) {
+        var resident = EntityType.VILLAGER.create(level);
+        check(resident != null, "Villager fixture unavailable");
+        resident.setAge(0);
+        resident.setPos(Vec3.atBottomCenterOf(feet));
+        resident.setNoAi(true);
+        level.addFreshEntity(resident);
+        resident.setOnGround(true);
+        return resident;
+    }
+
+    private static Villager resident(ServerLevel level, BlockPos feet, BlockPos home) {
+        level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setSize(11);
+        var resident = villager(level, feet);
+        var result = ResidenceData.get(level).link(level, home, resident);
+        check(result.equals("ok"), "Resident could not link to the fixture home: "+result);
+        return resident;
+    }
+
+    private static EmploymentData.Station workplace(ServerLevel level, BlockPos post, Profession profession) {
+        level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
+        var work = ((WorkBlockEntity) level.getBlockEntity(post)).station();
+        var employee = resident(level,post.east().above(),post.east(3).north(3));
+        var employer = FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ResidentRoutesTest"));
+        employer.setPos(Vec3.atBottomCenterOf(post.west().above()));
+        work.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
+        check(Employment.hire(employer,work,employee.getUUID(),profession).equals("ok"),"Could not hire "+profession);
+        work.industry.putInt("size", 5);
+        work.setChanged();
+        return work;
+    }
+
+    @GameTest(template="empty", timeoutTicks=100, batch="resident_workplace_professions")
+    public static void resident_pathfinder_rejects_restricted_professions_and_admits_forestry(GameTestHelper h) {
+        var level = h.getLevel();
+        var post = center(h);
+        floor(level, post.offset(-13,0,-13), post.offset(13,0,13));
+        var start = post.west(9).above();
+        var walker = resident(level, start, post.west(12));
+        var target = post.east(2).above();
+        var jobs = List.of(Profession.FARMER, Profession.BUTCHER, Profession.BEEKEEPER, Profession.SHEPHERD,
+            Profession.WOLF_TRAINER, Profession.CONFECTIONER, Profession.GRILL_COOK, Profession.BAKER,
+            Profession.BREEDER, Profession.FISHERMAN, Profession.LUMBERJACK, Profession.COLLECTOR);
+        var sequence = h.startSequence();
+        for (var job : jobs) {
+            sequence.thenExecute(() -> {
+                level.removeBlock(post.east(3).north(3),false);
+                workplace(level, post, job);
+            }).thenIdle(2).thenExecute(() -> {
+                walker.setOnGround(true);
+                Path path = walker.getNavigation().createPath(target, 0);
+                boolean free = job == Profession.LUMBERJACK || job == Profession.COLLECTOR;
+                check(free ? path != null && path.canReach() : path == null, "Wrong access rule for "+job);
+            });
+        }
+        sequence.thenSucceed();
+    }
+
+    @GameTest(template="empty", timeoutTicks=300, batch="resident_workplace_overlap_detour")
+    public static void resident_walks_around_a_restriction_inside_an_open_workplace(GameTestHelper h) {
+        var level = h.getLevel();
+        var post = center(h);
+        floor(level, post.offset(-12,0,-11), post.offset(12,0,11));
+        var farmer = workplace(level, post, Profession.FARMER);
+        workplace(level, post.south(2), Profession.LUMBERJACK);
+        var butcher = workplace(level, post.south(6), Profession.BUTCHER);
+        workplace(level, post.south(8), Profession.COLLECTOR);
+        var start = post.west(6).above();
+        var walker = resident(level, start, post.west(10));
+        var destination = post.east(6).above();
+        var farm = IndustrialWork.area(level, farmer);
+        var pen = IndustrialWork.area(level, butcher);
+        h.startSequence().thenIdle(3).thenExecute(() -> {
+            walker.setOnGround(true);
+            check(walker.getNavigation().createPath(post.south().above(), 0) == null, "Lumberjack overlap allowed entrance to farmer");
+            check(walker.getNavigation().createPath(post.south(5).above(), 0) == null, "Collector overlap allowed entrance to butcher");
+            var path = walker.getNavigation().createPath(destination, 0);
+            check(path != null && path.canReach(), "The exterior route was lost");
+            for (int i=0; i<path.getNodeCount(); i++) {
+                var feet = path.getEntityPosAtNode(walker, i);
+                check(!farm.contains(feet) && !pen.contains(feet), "The path entered an occupied volume");
+            }
+            walker.setNoAi(false);
+            walker.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(destination, .85F, 0));
+            check(walker.getNavigation().moveTo(path, .85), "Could not follow the detour");
+        }).thenWaitUntil(() -> {
+            check(!farm.contains(walker.position()) && !pen.contains(walker.position()), "The walking resident entered the overlap");
+            check(walker.getX() >= destination.getX() - .75, "Waiting for a physical detour, position "+walker.position());
+        }).thenExecute(() -> walker.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty", timeoutTicks=155, batch="resident_cancel_restricted_target")
+    public static void changing_workplace_permissions_clears_the_route_without_repeated_entrance(GameTestHelper h) {
+        var level = h.getLevel();
+        var post = center(h);
+        floor(level, post.offset(-10,0,-7), post.offset(10,0,7));
+        var job = workplace(level, post, Profession.FARMER);
+        job.active = false;
+        var start = post.west(5).above();
+        var walker = resident(level, start, post.west(8));
+        var forbidden = post.east().above();
+        var bounds = IndustrialWork.area(level, job);
+        h.startSequence().thenIdle(3).thenExecute(() -> {
+            walker.setNoAi(false);
+            walker.setOnGround(true);
+            var original = walker.getNavigation().createPath(forbidden, 0);
+            check(original != null && original.canReach() && walker.getNavigation().moveTo(original, .8),
+                "Before activation, the path should be accepted");
+            walker.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(forbidden,.8F,0));
+            job.active = true;
+        }).thenIdle(6).thenExecute(() -> check(walker.getBrain().getMemory(MemoryModuleType.WALK_TARGET)
+            .filter(walk -> walk.getTarget().currentBlockPosition().equals(forbidden)).isEmpty(), "Resident kept the invalid destination"))
+            .thenExecuteFor(75, () -> {
+                check(!bounds.contains(walker.position()), "Resident attempted to enter after activation");
+                check(walker.getNavigation().createPath(forbidden, 0) == null, "An invalid destination was accepted again");
+            }).thenExecute(() -> walker.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty", timeoutTicks=110, batch="resident_necessary_transit")
+    public static void resident_can_cross_the_only_route_home_and_use_a_route_to_escape_fire(GameTestHelper h) {
+        var level = h.getLevel();
+        var post = center(h);
+        floor(level, post.west(8), post.east(9));
+        for (int y=1; y<=3; y++) {
+            floor(level, post.west(8).north().above(y), post.east(9).north().above(y));
+            floor(level, post.west(8).south().above(y), post.east(9).south().above(y));
+        }
+        var home = post.east(7);
+        var walker = resident(level, post.west(6).above(), home);
+        workplace(level, post, Profession.FARMER);
+        h.startSequence().thenIdle(3).thenExecute(() -> {
+            walker.setOnGround(true);
+            var bedSide = home.above();
+            check(walker.getNavigation().createPath(bedSide, 0) == null, "Idle resident crossed the restricted shortcut");
+            walker.getPersistentData().putBoolean("residenciasaldeoes_home_return_active", true);
+            var homePath = walker.getNavigation().createPath(bedSide, 0);
+            check(homePath != null && homePath.canReach() && walker.getNavigation().moveTo(homePath,.8),
+                "Necessary physical route home was rejected");
+            walker.getNavigation().stop();
+            walker.getPersistentData().remove("residenciasaldeoes_home_return_active");
+            walker.setSecondsOnFire(3);
+            var escape = walker.getNavigation().createPath(post.east(4).above(),0);
+            check(escape != null && escape.canReach(), "A fire escape was rejected");
+            walker.clearFire();
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_one")
+    public static void resident_observes_from_one_block_outside(GameTestHelper h) { observation(h,1,false); }
+
+    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_two")
+    public static void resident_observes_from_two_blocks_outside(GameTestHelper h) { observation(h,2,false); }
+
+    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_three")
+    public static void resident_observes_from_three_blocks_outside(GameTestHelper h) { observation(h,3,false); }
+
+    @GameTest(template="empty", timeoutTicks=100, batch="resident_observation_gate")
+    public static void resident_skips_observation_when_only_a_gate_approach_is_available(GameTestHelper h) { observation(h,1,true); }
+
+    private static void observation(GameTestHelper h, int distance, boolean gate) {
+        var level = h.getLevel();
+        var post = center(h);
+        floor(level,post.offset(-2,0,-2),post.offset(2,0,2));
+        var job = workplace(level,post,Profession.FARMER);
+        var lane = post.west(2+distance);
+        floor(level,lane.south(gate?2:0),lane.south(5));
+        var start = lane.south(4).above();
+        var walker = resident(level,start,lane.south(6));
+        if (gate) level.setBlockAndUpdate(lane.south().above(),Blocks.OAK_FENCE_GATE.defaultBlockState());
+        var bounds = IndustrialWork.area(level,job);
+        var sequence = h.startSequence().thenIdle(2).thenExecute(() -> {
+            walker.setNoAi(false);
+            walker.setOnGround(true);
+            walker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            walker.tickCount = 20;
+            ResidentWorkplaceRoutes.tick(level,walker);
+            check(ResidentWorkplaceRoutes.ownsNavigation(walker) != gate,
+                gate?"Gate approach was selected":"The safe observation point was missed");
+            if (!gate) {
+                var destination = walker.getNavigation().getTargetPos();
+                check(destination != null && destination.getX() == lane.getX()
+                    && (int) bounds.minX-destination.getX() == distance, "Incorrect distance from the boundary");
+            }
+        });
+        if (!gate) sequence.thenWaitUntil(() -> {
+            check(!bounds.contains(walker.position()), "Observer entered the area");
+            check(walker.getZ() <= lane.getZ()+3.3 && walker.getNavigation().isDone()
+                && ResidentWorkplaceRoutes.ownsNavigation(walker), "Waiting for the observer to arrive and stop");
+        });
+        sequence.thenExecute(() -> walker.setNoAi(true)).thenSucceed();
+    }
+}

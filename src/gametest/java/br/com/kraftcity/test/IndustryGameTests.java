@@ -4459,6 +4459,141 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=430,batch="lumberjack_extra_forest_drops")
+    public static void lumberjack_physically_collects_only_forest_drops_up_to_three_blocks_beyond_the_edge(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-3,-1,-7),f.p.offset(13,-1,10)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var area=IndustrialWork.area(f.l,f.s);
+        var inner=looseMeat(f,f.p.east(5),Items.OAK_SAPLING,1);
+        var one=looseMeat(f,f.p.east(8).south(),Items.SPRUCE_SAPLING,2);
+        var two=looseMeat(f,f.p.east(9).south(),Items.BIRCH_SAPLING,3);
+        var three=looseMeat(f,f.p.east(10).south(),Items.JUNGLE_SAPLING,4);
+        var four=looseMeat(f,f.p.east(11).south(3),Items.ACACIA_SAPLING,5);
+        var log=looseMeat(f,f.p.east(9).south(2),Items.DARK_OAK_LOG,2);
+        var stick=looseMeat(f,f.p.east(8),Items.STICK,3);
+        var apple=looseMeat(f,f.p.east(10).south(4),Items.APPLE,4);
+        var unrelated=looseMeat(f,f.p.east(9).south(3),Items.DIAMOND,1);
+
+        var neighbor=f.p.east(9).south(8).below();
+        f.l.setBlockAndUpdate(neighbor,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+        var other=((WorkBlockEntity) f.l.getBlockEntity(neighbor)).station();
+        var farmer=EntityType.VILLAGER.create(f.l);
+        farmer.setPos(Vec3.atBottomCenterOf(neighbor.south().above()));
+        farmer.setNoAi(true);
+        f.l.addFreshEntity(farmer);
+        check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,farmer).equals("ok"),
+            "Could not link the neighboring worker");
+        other.active=true;
+        other.worker=farmer.getUUID();
+        other.industry.putInt("size",5);
+        other.setChanged();
+        var reserved=looseMeat(f,f.p.east(9).south(6),Items.BIRCH_SAPLING,8);
+        reserved.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,other.id);
+
+        var trap=f.p.east(9).north(5);
+        for(var direction:Direction.Plane.HORIZONTAL)
+            for(int height=0;height<3;height++)
+                f.l.setBlockAndUpdate(trap.relative(direction).above(height),Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(trap.above(3),Blocks.STONE.defaultBlockState());
+        var blocked=looseMeat(f,trap,Items.DARK_OAK_SAPLING,6);
+
+        for(var floor:BlockPos.betweenClosed(f.p.offset(7,-1,-13),f.p.offset(18,-1,-4)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var neighboringPost=f.p.offset(15,0,-11);
+        f.l.setBlockAndUpdate(neighboringPost,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
+        var forester=((WorkBlockEntity) f.l.getBlockEntity(neighboringPost)).station();
+        var second=EntityType.VILLAGER.create(f.l);
+        second.setPos(Vec3.atBottomCenterOf(neighboringPost.south()));
+        f.l.addFreshEntity(second);
+        check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,second).equals("ok"),
+            "Could not link the second lumberjack");
+        forester.worker=second.getUUID();
+        forester.setChanged();
+        var overlapping=looseMeat(f,f.p.east(10).north(4),Items.ACACIA_SAPLING,7);
+
+        var start=Vec3.atBottomCenterOf(f.p.east(3));
+        f.v.setPos(start);
+        f.v.setNoAi(false);
+        var outside=new boolean[1];
+        h.startSequence().thenWaitUntil(()->{
+            outside[0]|=!area.contains(f.v.position());
+            check(List.of(inner,one,two,three,log,stick,apple,overlapping).stream().noneMatch(ItemEntity::isAlive),
+                "Worker did not finish legitimate pickups from "+f.v.position()+" at "+f.v.getNavigation().getTargetPos());
+        }).thenWaitUntil(()->check(outside[0]&&area.contains(f.v.position()),"Worker did not leave and return physically"))
+            .thenExecuteFor(50,()->{
+                check(List.of(four,reserved,blocked,unrelated).stream().allMatch(ItemEntity::isAlive),
+                    "Ineligible stock removed, fourth="+four.isAlive()+" reserved="+reserved.isAlive()
+                        +" blocked="+blocked.isAlive()+" unrelated="+unrelated.isAlive());
+                check(f.s.countItem(Items.OAK_SAPLING)==1&&f.s.countItem(Items.SPRUCE_SAPLING)==2&&f.s.countItem(Items.BIRCH_SAPLING)==3
+                    &&f.s.countItem(Items.JUNGLE_SAPLING)==4&&count(f,Items.DARK_OAK_LOG)==2
+                    &&count(f,Items.APPLE)==4&&count(f,Items.STICK)==3,"Wrong collected counts or duplicated drops");
+                check(forester.countItem(Items.ACACIA_SAPLING)==7&&f.s.countItem(Items.ACACIA_SAPLING)==0,
+                    "The second lumberjack lost its drop or the two workers duplicated it");
+                check(IndustrialWork.area(f.l,f.s).equals(area),"Collection expanded the chopping volume");
+            }).thenExecute(()->{f.v.setNoAi(true);second.setNoAi(true);}).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=290,batch="lumberjack_vertical_forest_drops")
+    public static void lumberjack_collects_at_both_vertical_margins_and_rejects_the_fourth_layer(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        int[] margins={18,-8};
+        var sequence=h.startSequence();
+        for(int edge:margins){
+            var takeAt=f.p.offset(5,edge,0);
+            var leaveAt=f.p.offset(5,edge+(edge>0?1:-1),3);
+            var start=takeAt.west(5);
+            ItemStack stack=new ItemStack(edge>0?Items.SPRUCE_SAPLING:Items.BIRCH_SAPLING);
+            var drops=new ItemEntity[2];
+            sequence.thenExecute(()->{
+                for(var p:BlockPos.betweenClosed(start.offset(-1,-1,-1),takeAt.offset(1,-1,1)))
+                    f.l.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(leaveAt.below(),Blocks.STONE.defaultBlockState());
+                drops[0]=looseMeat(f,takeAt,stack.getItem(),1);
+                drops[1]=looseMeat(f,leaveAt,Items.ACACIA_SAPLING,1);
+                f.v.getNavigation().stop();
+                f.v.setPos(Vec3.atBottomCenterOf(start));
+                f.v.setDeltaMovement(Vec3.ZERO);
+                f.v.setNoAi(false);
+            }).thenWaitUntil(()->check(!drops[0].isAlive()&&count(f,stack.getItem())==1,
+                "No physical forest pickup at Y"+edge+" from "+f.v.position()))
+                .thenExecute(()->check(drops[1].isAlive(),"Fourth vertical layer was collected"));
+        }
+        sequence.thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=700,batch="lumberjack_replant_from_extra_margin")
+    public static void lumberjack_replants_from_a_sapling_recovered_outside_the_workplace(GameTestHelper h){
+        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(12,-1,7)))
+            f.l.setBlockAndUpdate(floor,Blocks.DIRT.defaultBlockState());
+        var root=f.p.east(6);
+        var sapling=(SaplingBlock) Blocks.BIRCH_SAPLING;
+        recordSaplingPlacement(f,root,sapling);
+        var random=net.minecraft.util.RandomSource.create(9);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+        check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"Tree fixture did not grow");
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+        reserveStorageForLogs(f,Items.BIRCH_LOG);
+        f.v.setPos(Vec3.atBottomCenterOf(root.west(2)));
+        f.v.setNoAi(false);
+        var external=new ItemEntity[1];
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
+            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full natural cut"))
+            .thenExecute(()->{
+                for(var drop:f.l.getEntitiesOfClass(ItemEntity.class,IndustrialWork.area(f.l,f.s).inflate(5),
+                        item->item.getItem().is(Items.BIRCH_SAPLING)))drop.discard();
+                f.s.setItem(1,ItemStack.EMPTY);
+                external[0]=looseMeat(f,f.p.east(10).south(2),Items.BIRCH_SAPLING,1);
+            }).thenWaitUntil(()->{
+                check(!external[0].isAlive()&&f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING),
+                    "Waiting for the original position to be replanted from the external sapling");
+                check(count(f,Items.BIRCH_SAPLING)==0&&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),
+                    "Replanting duplicated or failed to consume the recovered sapling");
+            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static void recordSaplingPlacement(F f,BlockPos root,SaplingBlock sapling){
         var player=new net.minecraft.server.level.ServerPlayer(f.l.getServer(),f.l,
             new GameProfile(UUID.randomUUID(),"ForestryTest"),null);

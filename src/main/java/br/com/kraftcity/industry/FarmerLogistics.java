@@ -42,7 +42,11 @@ public final class FarmerLogistics {
         var station=jobs.assigned(worker.getUUID());
         if(station!=null&&IndustrialWork.industrial(station))return true;
         var source=jobs.station(harvestStation(item));
-        return source!=null&&source.active&&source.worker!=null;
+        if(source!=null&&source.active&&source.worker!=null)return true;
+        return station==null&&br.com.residenciasaldeoes.data.ResidenceData.get(level).owner(worker.getUUID())!=null
+            &&(br.com.kraftcity.military.MilitaryDropOrigin.reserved(level,item)
+                ||ProfessionalLoot.reservedForOther(level,null,item,
+                    ProfessionalLoot.reservations(level,item.getBoundingBox()),true));
     }
 
     private static final Map<Villager,Route> ROUTES=new WeakHashMap<>();
@@ -388,7 +392,8 @@ public final class FarmerLogistics {
         var area=apiary?work.expandTowards(0,-1,0):s.profession==Profession.LUMBERJACK
                 ?LumberjackWork.pickupBounds(s,work):work;
         var search=field?pickupArea(area):area;
-        var reservations=s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):List.<ProfessionalLoot.Reservation>of();
+        boolean checkReservations=s.profession==Profession.COLLECTOR||s.profession==Profession.LUMBERJACK;
+        var reservations=checkReservations?ProfessionalLoot.reservations(l,search):List.<ProfessionalLoot.Reservation>of();
         var farms=EmploymentData.get(l).stations().stream().filter(other->other!=s&&ProfessionalLoot.active(l,other)
             &&fieldWorker(other)&&other.dimension.equals(l.dimension()))
             .map(other->new NeighborFarm(other,IndustrialWork.area(l,other)))
@@ -418,6 +423,8 @@ public final class FarmerLogistics {
                 // Collect this tree's timber near the current footing before descending for its outer drops.
                 order=order.thenComparingInt(e->s.id.equals(harvestStation(e))
                     &&e.getItem().is(net.minecraft.tags.ItemTags.LOGS)?0:1)
+                    .thenComparingInt(e->e.getItem().is(net.minecraft.tags.ItemTags.SAPLINGS)?0:1)
+                    .thenComparingInt(e->s.id.equals(harvestStation(e))?0:1)
                     .thenComparingInt(e->e.getY()>=v.getY()-1.01?0:1);
             }
             item=candidates.stream().min(order.thenComparingDouble(v::distanceToSqr)).orElse(null);
@@ -454,7 +461,8 @@ public final class FarmerLogistics {
             }
         }
         if(IndustrialWork.allowed(l,s,v,item.blockPosition(),item,switch(s.profession){case BEEKEEPER->"apiary_collect";case FARMER->"farmer_collect";case LUMBERJACK->"lumberjack_collect";default->"worker_collect";})
-            &&eligible(l,s,area,search,farms,s.profession==Profession.COLLECTOR?ProfessionalLoot.reservations(l,search):reservations,item,false)&&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
+            &&eligible(l,s,area,search,farms,checkReservations?ProfessionalLoot.reservations(l,search):reservations,item,false)
+            &&(field||area.contains(v.position()))&&pickupReach(l,v,item,raised,fromBank)
             &&Employment.valid(l,v.getUUID())&&v.getUUID().equals(s.worker)){
             var take=item.getItem().copy();
             while(!take.isEmpty()&&!IndustrialWork.insert(s,take,false))take.shrink(1);
@@ -591,8 +599,18 @@ public final class FarmerLogistics {
         var point=e.position();
         if(exclusiveNeighbor(area,farms,point))return false;
         UUID source=harvestStation(e);
-        if(s.profession==Profession.LUMBERJACK&&!s.id.equals(source)
-                &&!IndustrialWork.area(l,s).contains(point))return false;
+        if(s.profession==Profession.LUMBERJACK){
+            var workplace=IndustrialWork.area(l,s);
+            if(!workplace.contains(point)){
+                if(s.id.equals(source)){
+                    // Keep the certified drops from the active tree available, including split trunks.
+                    if(!LumberjackWork.forestPickupArea(workplace).contains(point)
+                            &&!LumberjackWork.certifiedPickupBounds(s,workplace).contains(point))return false;
+                }else if(!LumberjackWork.forestPickupArea(workplace).contains(point)
+                        ||!ProfessionalLoot.forestResource(e.getItem())
+                        ||ProfessionalLoot.reservedForOther(l,s,e,reservations,false))return false;
+            }
+        }
         if(source!=null&&!source.equals(s.id)){
             var owner=EmploymentData.get(l).station(source);
             if(s.profession!=Profession.COLLECTOR&&ProfessionalLoot.active(l,owner))return false;
