@@ -596,15 +596,11 @@ public final class ButcherWork {
 
     private static int approach(Villager worker, Animal animal) {
         if (worker.distanceToSqr(animal) <= 6.25 && worker.hasLineOfSight(animal)) {
-            worker.getNavigation().stop();
+            FarmerLogistics.stopRoute(worker);
             worker.getLookControl().setLookAt(animal);
             return 1;
         }
-        var route = worker.getNavigation().getPath();
-        if (route != null && !worker.getNavigation().isDone()
-                && route.getTarget().distSqr(animal.blockPosition()) <= 1) return 0;
-        route = worker.getNavigation().createPath(animal, 0);
-        return route != null && route.canReach() && worker.getNavigation().moveTo(route, IndustrialWork.professionalSpeed((ServerLevel)worker.level,worker)) ? 0 : -1;
+        return FarmerLogistics.approachLivestock((ServerLevel)worker.level,worker,animal)==0?0:-1;
     }
 
     private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker,

@@ -84,6 +84,12 @@ public final class FarmerLogistics {
             &&(!eveningHusbandry(level,worker)||clearOfNearbyLivestock(level,worker,path)));
     }
 
+    static int approachLivestock(ServerLevel level,Villager worker,net.minecraft.world.entity.animal.Animal animal){
+        var target=animal.blockPosition();
+        return approach(level,worker,target,1.38,1,path->!path.getTarget().equals(target)
+            &&collisionClear(level,worker,path,true)&&clearOfNearbyLivestock(level,worker,path));
+    }
+
     private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
         return collisionClear(level,worker,path,false);
     }

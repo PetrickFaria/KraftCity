@@ -29,3 +29,5 @@ O registro dos lobos inclui os animais descarregados e os que patrulham fora do 
 A coleta residencial percorre a lista persistida e dá preferência aos desempregados elegíveis. Se necessário, ela usa o primeiro trabalhador elegível, preservando a profissão, o posto e o estoque. A entrega e o retorno usam os caminhos físicos existentes.
 
 O retorno à guarnição procura uma saída real da residência, aproxima-se pelo lado de dentro, atravessa a passagem e então retoma a corrida para o posto. Nos testes da cerca com a saída do lado oposto ao posto, o primeiro cálculo de rota após acordar podia falhar. A tentativa é refeita com o Soldado acordado e apoiado no chão, sem deslocamento instantâneo.
+
+Na aproximação de um animal, Açougueiro e Cuidador procuram um ponto lateral acessível. A rota considera animais que bloqueiam os próximos passos, como uma vaca já vinculada parada no corredor.

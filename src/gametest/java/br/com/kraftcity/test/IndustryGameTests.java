@@ -779,8 +779,15 @@ public final class IndustryGameTests {
         first.setNoAi(true);
         second.setNoAi(true);
         extras.forEach(animal->animal.setNoAi(true));
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
-            "Waiting for six animal registrations")).thenExecute(()->{
+        h.startSequence().thenWaitUntil(()->check(first.getPersistentData().hasUUID("KCHerdWorker")
+            &&second.getPersistentData().hasUUID("KCHerdWorker"),"Waiting for the first two cow registrations"))
+            .thenExecute(()->{
+                // Reproduce the approach blocked in the narrow aisle by the cow already in the herd.
+                f.v.getNavigation().stop();
+                f.v.setPos(second.getX(),second.getY(),second.getZ()-.92);
+                f.v.setDeltaMovement(Vec3.ZERO);
+            }).thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
+                "Waiting for six animal registrations from "+f.v.position())).thenExecute(()->{
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"Shrank before regularizing the herd");
                 check(HerdQuotas.total(f.s)==2&&HerdQuotas.configured(f.s,HerdQuotas.Species.COW)==2,
                     "Area change did not clamp species limits deterministically");
