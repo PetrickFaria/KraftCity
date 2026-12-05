@@ -248,9 +248,11 @@ public final class ApiaryWork {
             ||!worker.getUUID().equals(station.worker)||level.getBlockEntity(pos)!=hive||!safeToHarvest(level,station,hive))return false;
         var state=hive.getBlockState();
         if(state.getValue(BeehiveBlock.HONEY_LEVEL)!=5)return false;
-        var products=List.of(new ItemStack(bottling?Items.HONEY_BOTTLE:Items.HONEYCOMB,bottling?1:3));
-        if(!IndustrialWork.exchange(station,bottleSlot,1,products,false)){
-            FarmerLogistics.blockedOutput(station,bottleSlot,1,products);
+        var product = new ItemStack(bottling ? Items.HONEY_BOTTLE : Items.HONEYCOMB, bottling ? 1 : 3);
+        var capacity = product.copy();
+        capacity.setCount(product.getCount() * ProfessionalToolOutput.capacityMultiplier(resource));
+        if(!IndustrialWork.exchange(station,bottleSlot,1,List.of(capacity),false)){
+            FarmerLogistics.blockedOutput(station,bottleSlot,1,List.of(capacity));
             IndustrialWork.alert(level,station,"apiary_space","Sem espaço para a produção da colmeia.");
             return false;
         }
@@ -260,7 +262,8 @@ public final class ApiaryWork {
             station.industry.putLong("apiary_protected_until",previousProtection);
             return false;
         }
-        IndustrialWork.exchange(station,bottleSlot,1,products,true);
+        product.setCount(product.getCount() * ProfessionalToolOutput.goldMultiplier(resource, level.random));
+        IndustrialWork.exchange(station,bottleSlot,1,List.of(product),true);
         if(bottling&&bottleSlot>=27)station.removeItem(bottleSlot,1);
         if(!bottling)IndustrialRules.wear(level,station,resource);
         for(var bee:level.getEntitiesOfClass(Bee.class,new AABB(pos).inflate(12),

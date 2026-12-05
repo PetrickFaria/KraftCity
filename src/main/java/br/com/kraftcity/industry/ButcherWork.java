@@ -271,12 +271,21 @@ public final class ButcherWork {
         return animal.hasCustomName()||animal instanceof net.minecraft.world.entity.TamableAnimal pet&&pet.isTame();
     }
 
-    private static boolean slaughter(ServerLevel level,EmploymentData.Station station,Villager worker,Animal animal){
-        return !animal.isBaby()
-                &&IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
-                &&!MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal))
-                &&animal.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker),animal.getHealth()+animal.getAbsorptionAmount())
-                &&!animal.isAlive();
+    static final String GOLD_SLAUGHTER = "KraftCityGoldSlaughter";
+
+    private static boolean slaughter(ServerLevel level, EmploymentData.Station station, Villager worker,
+                                     Animal animal, ItemStack axe) {
+        if (animal.isBaby() || !IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
+                || MinecraftForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal)))
+            return false;
+        var data = animal.getPersistentData();
+        if (ProfessionalToolOutput.capacityMultiplier(axe) == 2) data.putBoolean(GOLD_SLAUGHTER, true);
+        try {
+            return animal.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker),
+                animal.getHealth() + animal.getAbsorptionAmount()) && !animal.isAlive();
+        } finally {
+            data.remove(GOLD_SLAUGHTER);
+        }
     }
 
     private static boolean guideInto(ServerLevel level,Animal animal,
@@ -873,7 +882,7 @@ public final class ButcherWork {
         if (!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
         int travel = approach(worker, child);
         if (travel <= 0) return travel == 0;
-        if (!slaughter(level, station, worker, child)) return false;
+        if (!slaughter(level, station, worker, child, tool)) return false;
         IndustrialRules.wear(level, station, tool);
         IndustrialRules.progress(level, station);
         return true;

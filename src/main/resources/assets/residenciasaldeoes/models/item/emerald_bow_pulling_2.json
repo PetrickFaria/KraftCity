@@ -1,0 +1,6 @@
+{
+  "parent": "residenciasaldeoes:item/emerald_bow",
+  "textures": {
+    "layer0": "residenciasaldeoes:item/emerald_bow_pulling_2"
+  }
+}

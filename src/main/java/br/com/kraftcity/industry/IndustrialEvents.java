@@ -123,8 +123,24 @@ public final class IndustrialEvents {
         if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level
             && event.getSource().getEntity() instanceof Villager worker
             && worker.getUUID().equals(animal.getPersistentData().hasUUID("KCHerdWorker")
-                ? animal.getPersistentData().getUUID("KCHerdWorker") : null))
-            event.getDrops().forEach(drop -> ButcherWork.markDrop(level,animal,drop));
+                ? animal.getPersistentData().getUUID("KCHerdWorker") : null)) {
+            var drops = event.getDrops();
+            drops.forEach(drop -> ButcherWork.markDrop(level, animal, drop));
+            var data = animal.getPersistentData();
+            if (!data.getBoolean(ButcherWork.GOLD_SLAUGHTER)) return;
+            data.remove(ButcherWork.GOLD_SLAUGHTER);
+            var goods = drops.stream().filter(drop -> drop.getPersistentData().hasUUID(FarmerLogistics.HARVEST_STATION)
+                && ProfessionalLoot.matches(Profession.BUTCHER, drop.getItem())).toList();
+            if (goods.isEmpty() || !ProfessionalToolOutput.rollGoldBonus(level.random)) return;
+            for (var original : goods) {
+                var extra = new net.minecraft.world.entity.item.ItemEntity(level, original.getX(), original.getY(),
+                    original.getZ(), original.getItem().copy());
+                extra.setDeltaMovement(original.getDeltaMovement());
+                extra.setDefaultPickUpDelay();
+                ButcherWork.markDrop(level, animal, extra);
+                drops.add(extra);
+            }
+        }
     }
 
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGH)

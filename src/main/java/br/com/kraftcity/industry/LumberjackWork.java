@@ -50,12 +50,14 @@ public final class LumberjackWork {
     private static final int SEARCH_INTERVAL = 60;
     private static final int PICKUP_TIMEOUT_WITHOUT_TRANSFER = 200;
     private static final double WORK_REACH = 3;
+    // Divisible by each tool's duration. Each log keeps the same fraction of work when the axe changes.
+    private static final int WORK_PER_LOG = 42000;
     private static final Map<Villager, Session> SESSIONS = new WeakHashMap<>();
 
     private static final class Session {
         long scanAfter;
         long lastTick = Long.MIN_VALUE;
-        int elapsed;
+        int swingTicks;
         BlockPos chopping;
         ItemStack axe = ItemStack.EMPTY;
         Path path;
@@ -78,7 +80,7 @@ public final class LumberjackWork {
         void resetCut(Villager worker) {
             suspendCut(worker);
             chopping = null;
-            elapsed = 0;
+            swingTicks = 0;
             axe = ItemStack.EMPTY;
         }
     }
@@ -97,7 +99,16 @@ public final class LumberjackWork {
     }
 
     public static int cutTicks(ItemStack tool) {
-        return tool.getItem() instanceof AxeItem ? 40 : 0;
+        if (!(tool.getItem() instanceof AxeItem)) return 0;
+        return switch (IndustrialTools.tier(tool)) {
+            case IndustrialTools.STONE -> 600;
+            case 1 -> 500;
+            case 2 -> 400;
+            case 3 -> 300;
+            case 4 -> 200;
+            case 5 -> 100;
+            default -> 700;
+        };
     }
 
     public static boolean sapling(ItemStack item) {
@@ -504,7 +515,10 @@ public final class LumberjackWork {
         double dx=aim.x-worker.getX(),dz=aim.z-worker.getZ();
         if(dx*dx+dz*dz>.01)
             worker.setYBodyRot((float)(net.minecraft.util.Mth.atan2(dz,dx)*180/Math.PI)-90);
-        if (!target.equals(session.chopping) || !ItemStack.matches(axe,session.axe)) {
+        int duration = cutTicks(axe);
+        boolean sameLog = target.equals(session.chopping);
+        boolean changedAxe = sameLog && !ItemStack.matches(axe, session.axe);
+        if (!sameLog || changedAxe) {
             if (!job.getBoolean("started")) {
                 job.putBoolean("started", true);
                 station.setChanged();
@@ -512,23 +526,24 @@ public final class LumberjackWork {
             session.resetCut(worker);
             session.chopping = target;
             session.axe = axe.copy();
-            session.elapsed = 0;
-            if (TRACE) trace(worker, "cutting log " + target + " for " + cutTicks(axe) + " ticks");
-            worker.swing(InteractionHand.MAIN_HAND,true);
-            crack(level,worker,session,0);
-            return true;
+            if (TRACE) trace(worker, "cutting log " + target + " for " + duration + " ticks");
         }
-        int duration=cutTicks(axe);
-        if(session.crackStage<0)worker.swing(InteractionHand.MAIN_HAND,true);
-        session.elapsed=Math.min(duration,session.elapsed+1);
-        crack(level,worker,session,Math.min(9,session.elapsed*10/duration));
-        if (session.elapsed < duration) {
-            if (session.elapsed % 16 == 0) worker.swing(InteractionHand.MAIN_HAND,true);
-            return true;
+        if (session.crackStage < 0 || session.swingTicks % 16 == 0) worker.swing(InteractionHand.MAIN_HAND, true);
+        session.swingTicks++;
+        int work = first.getInt("cut_work");
+        if (!changedAxe && work < WORK_PER_LOG) {
+            work = Math.min(WORK_PER_LOG, work + WORK_PER_LOG / duration);
+            first.putInt("cut_work", work);
+            EmploymentData.get(level).setDirty();
         }
+        crack(level, worker, session, Math.min(9, work * 10 / WORK_PER_LOG));
+        if (changedAxe || work < WORK_PER_LOG) return true;
+
         var old = level.getBlockState(target);
         var drops = Block.getDrops(old, level, target, null, worker, axe);
-        if (!IndustrialWork.outputs(station,drops,false)) {
+        var capacity = ProfessionalToolOutput.multiplied(drops, LumberjackWork::logDrop,
+            ProfessionalToolOutput.capacityMultiplier(axe));
+        if (!IndustrialWork.outputs(station, capacity, false)) {
             session.stockAfter=level.getGameTime()+20;
             session.suspendCut(worker);
             IndustrialWork.displayTool(worker,ItemStack.EMPTY);
@@ -541,7 +556,10 @@ public final class LumberjackWork {
             clear(station,worker,session);
             return false;
         }
-        if(level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS))for(var stack:drops){
+        int multiplier = drops.stream().anyMatch(LumberjackWork::logDrop)
+            ? ProfessionalToolOutput.goldMultiplier(axe, level.random) : 1;
+        if(level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS))
+            for(var stack : ProfessionalToolOutput.multiplied(drops, LumberjackWork::logDrop, multiplier)){
             if(stack.isEmpty())continue;
             var drop=new ItemEntity(level,target.getX()+.5,target.getY()+.5,target.getZ()+.5,stack);
             drop.setDeltaMovement(Vec3.ZERO);
@@ -551,7 +569,7 @@ public final class LumberjackWork {
         }
         FarmerLogistics.rescan(worker);
         axe.hurtAndBreak(1,worker,v -> v.broadcastBreakEvent(InteractionHand.MAIN_HAND));
-        if (TRACE) LOGGER.info("Lumberjack worker={} broke log {} after {} ticks",worker.getUUID(),target,session.elapsed);
+        if (TRACE) LOGGER.info("Lumberjack worker={} broke log {} using a {}-tick axe",worker.getUUID(),target,duration);
         station.industry.putLong("lumberjack_cut_count",station.industry.getLong("lumberjack_cut_count")+1);
         IndustrialRules.progress(level,station);
         logs.remove(0);
@@ -561,6 +579,10 @@ public final class LumberjackWork {
         }
         station.setChanged();
         return true;
+    }
+
+    private static boolean logDrop(ItemStack stack) {
+        return !stack.isEmpty() && stack.is(ItemTags.LOGS);
     }
 
     private static void finishTree(ServerLevel level,EmploymentData.Station station,Villager worker,Session session,CompoundTag job){
@@ -581,7 +603,7 @@ public final class LumberjackWork {
     }
 
     private static void crack(ServerLevel level,Villager worker,Session session,int stage){
-        if(stage==session.crackStage&&session.elapsed%20!=0)return;
+        if(stage==session.crackStage&&session.swingTicks%20!=0)return;
         level.destroyBlockProgress(worker.getId(),session.chopping,stage);
         session.crackStage=stage;
     }

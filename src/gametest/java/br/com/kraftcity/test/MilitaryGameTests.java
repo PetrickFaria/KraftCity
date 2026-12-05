@@ -1,6 +1,7 @@
 package br.com.kraftcity.test;
 
 import br.com.kraftcity.military.*;
+import br.com.kraftcity.equipment.MaterialEquipment;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -89,6 +90,75 @@ public final class MilitaryGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void follow_damage_event_creates_order_only_after_actual_player_hit(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,EntityType.COW,2);check(!Military.authorized(f.l,f.s,f.v,z),"Pre-hit follow");z.hurt(DamageSource.playerAttack(f.player),1);check(!Military.authorized(f.l,f.s,f.v,z),"Unselected mob became eligible");Military.select(f.s,EntityType.COW,true);check(Military.authorized(f.l,f.s,f.v,z),"Selected target was not eligible");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void melee_weapon_break_then_punch_and_new_sword(GameTestHelper h){var f=fixture(h);var cow=mob(f,EntityType.COW,1);Military.select(f.s,EntityType.COW,true);var sword=new ItemStack(Items.WOODEN_SWORD);sword.setDamageValue(sword.getMaxDamage()-1);f.s.equipment.setItem(0,sword);Military.bind(f.s,f.v);f.s.military.putLong("attackAt",0);Military.combat(f.l,f.s,f.v,cow);check(sword.isEmpty(),"Sword did not break");check(cow.getHealth()<cow.getMaxHealth(),"Sword hit failed");f.s.military.putLong("attackAt",0);f.s.military.putLong("retreatUntil",0);cow.invulnerableTime=0;Military.bind(f.s,f.v);Military.combat(f.l,f.s,f.v,cow);check(f.v.getMainHandItem().isEmpty(),"No punch fallback");f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));Military.bind(f.s,f.v);check(f.v.getMainHandItem().is(Items.IRON_SWORD),"Replacement weapon");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void bow_ammo_durability_and_no_free_shot(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var bow=new ItemStack(Items.BOW);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-21);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==1,"Bow ammo/wear");check(!f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).isEmpty(),"No projectile");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void soldier_uses_all_material_bows_and_keeps_normal_munition_and_wear(GameTestHelper h){
+        var f=fixture(h);
+        var target=mob(f,EntityType.ZOMBIE,5);
+        var bows=MaterialEquipment.bows();
+        double[] expectedBonus={0,.05,.12,.17,.23,.29,.36};
+        double normal=2 + f.l.getDifficulty().getId()*.11;
+        for(int tier=0;tier<bows.size();tier++){
+            var item=bows.get(tier);
+            var bow=new ItemStack(item);
+            check(SoldierMenu.validGear(0,bow),"Soldier slot rejected "+item);
+            f.s.equipment.setItem(0,bow);
+            var arrows=new ItemStack(Items.ARROW,2);
+            f.s.setItem(0,arrows);
+            f.s.military.remove("bowReadyAt");
+            f.v.getPersistentData().remove("KraftCityBowReadyAt");
+            Military.bind(f.s,f.v);
+            f.s.military.putLong("drawAt",f.l.getGameTime()-21);
+            Military.combat(f.l,f.s,f.v,target);
+            var shots=f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3),
+                arrow->arrow.getOwner()==f.v);
+            check(shots.size()==1&&arrows.getCount()==1&&bow.getDamageValue()==1,
+                "No legal shot, wear or ammunition for "+item);
+            var shot=shots.get(0);
+            check(Math.abs(shot.getBaseDamage()-normal-expectedBonus[tier])<=.57425,
+                "Material shot fell outside the inherited difficulty spread");
+            if(item instanceof br.com.kraftcity.equipment.MaterialBow materialBow){
+                double damage=shot.getBaseDamage();
+                check(Math.abs(materialBow.customArrow(shot).getBaseDamage()-damage-expectedBonus[tier])<1.0E-8,
+                    "Material bow did not add its declared projectile bonus");
+            }
+            shots.get(0).discard();
+            f.s.setItem(0,ItemStack.EMPTY);
+            Military.combat(f.l,f.s,f.v,target);
+            check(bow.getDamageValue()==1,"Shot without ammunition changed wear");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void soldier_wears_wood_and_stone_in_the_right_slots_and_preserves_equipment(GameTestHelper h){
+        var f=fixture(h);
+        for(var materials : List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR)){
+            var hostile=mob(f,EntityType.ZOMBIE,2);
+            for(int i=0;i<4;i++){
+                var armor=new ItemStack(materials.get(i).get());
+                check(SoldierMenu.validGear(i+2,armor),"Armor slot rejected "+armor);
+                armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,1);
+                f.s.equipment.setItem(i+2,armor);
+            }
+            Military.bind(f.s,f.v);
+            f.v.invulnerableTime=0;
+            check(f.v.hurt(DamageSource.mobAttack(hostile),4),"Armored soldier did not take a hit");
+            var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            for(int i=0;i<4;i++){
+                var armor=restored.equipment.getItem(i+2);
+                check(f.v.getItemBySlot(Military.GEAR[i+2]).is(materials.get(i).get())
+                    &&armor.is(materials.get(i).get())&&armor.getDamageValue()==1
+                    &&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==1,
+                    "Equipped armor failed to wear or serialize: "+armor);
+            }
+            check(materials.get(0).get().isValidRepairItem(restored.equipment.getItem(2),
+                new ItemStack(materials==MaterialEquipment.WOOD_ARMOR?Items.OAK_PLANKS:Items.COBBLESTONE)),
+                "Armor repair ingredient missing");
+            hostile.discard();
+        }
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void crossbow_quick_charge_multishot_consumes_one_arrow(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var bow=new ItemStack(Items.CROSSBOW);bow.enchant(Enchantments.MULTISHOT,1);bow.enchant(Enchantments.QUICK_CHARGE,3);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-11);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==3,"Crossbow ammo/wear");check(f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).size()==3,"Multishot projectiles");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void armor_loses_vanilla_durability_and_enchantments_remain(GameTestHelper h){var f=fixture(h);var armor=new ItemStack(Items.IRON_CHESTPLATE);armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,2);f.s.equipment.setItem(3,armor);Military.bind(f.s,f.v);f.v.hurt(DamageSource.mobAttack(mob(f,EntityType.ZOMBIE,2)),4);check(armor.getDamageValue()==1&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==2,"Armor wear/enchantment damage="+armor.getDamageValue());h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void cumulative_five_levels_health_and_fractional_xp(GameTestHelper h){var f=fixture(h);f.v.setHealth(10);for(int i=0;i<5;i++){long xp=i*75000L;WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),Military.level(xp),xp);Military.stats(f.l,f.v);check(Military.level(xp)==i+1&&f.v.getMaxHealth()==14+4*i&&f.v.getHealth()==10,"Level health "+i);}check(Military.level(74999)==1&&Military.level(299999)==4&&Military.level(300000)==5,"Cumulative thresholds");h.succeed();}

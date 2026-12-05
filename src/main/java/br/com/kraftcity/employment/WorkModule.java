@@ -34,6 +34,7 @@ public final class WorkModule {
     public static void initialize(IEventBus bus){
         br.com.kraftcity.api.ResidentialWorkIndicator.register(Employment::indicator);
         br.com.kraftcity.industry.IndustrialTools.register(bus);
+        br.com.kraftcity.equipment.MaterialEquipment.register(bus);
         br.com.kraftcity.military.MilitaryModule.initialize(bus);
         br.com.kraftcity.builder.BuilderModule.initialize(bus);
         BLOCKS.register(bus);ITEMS.register(bus);ENTITIES.register(bus);MENUS.register(bus);

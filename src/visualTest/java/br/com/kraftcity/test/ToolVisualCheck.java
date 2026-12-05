@@ -1,6 +1,7 @@
 package br.com.kraftcity.test;
 
 import br.com.kraftcity.KraftCity;
+import br.com.kraftcity.equipment.MaterialEquipment;
 import br.com.kraftcity.builder.client.BuilderArmsLayer;
 import br.com.kraftcity.employment.Profession;
 import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
@@ -38,7 +39,8 @@ import net.minecraft.world.item.Items;
 
 public final class ToolVisualCheck extends Screen {
     private static final String[] CAPTURES={"materials","first-person","third-person","worker-hand","worker-animation",
-        "worker-back","worker-back-side","worker-back-running","worker-back-front","commerce-pose-a","commerce-pose-b"};
+        "worker-back","worker-back-side","worker-back-running","worker-back-front","commerce-pose-a","commerce-pose-b",
+        "bow-draw-stages","armor-wood-stone"};
     private static final Item[] IRON={Items.IRON_SWORD,Items.IRON_AXE,Items.IRON_HOE};
     private static final Profession[] COMMERCIAL={Profession.BAKER,Profession.CONFECTIONER,Profession.GRILL_COOK};
     private static Item[] emerald(){
@@ -79,8 +81,12 @@ public final class ToolVisualCheck extends Screen {
         }
         var creative=net.minecraft.core.NonNullList.<ItemStack>create();
         IndustrialTools.TAB.fillItemList(creative);
-        check(creative.stream().map(ItemStack::getItem).toList().equals(IndustrialTools.matrix().stream().flatMap(List::stream).toList()),
-            "Professional creative tab matrix order");
+        var expected=new ArrayList<>(IndustrialTools.matrix().stream().flatMap(List::stream).toList());
+        expected.addAll(MaterialEquipment.bows());
+        MaterialEquipment.WOOD_ARMOR.forEach(item -> expected.add(item.get()));
+        MaterialEquipment.STONE_ARMOR.forEach(item -> expected.add(item.get()));
+        check(creative.stream().map(ItemStack::getItem).toList().equals(expected),"Professional creative tab matrix order");
+        verifyMaterialBowModels(mc);
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
         var screen=new ToolVisualCheck();
         for(int i=0;i<screen.workers.length;i++){
@@ -312,7 +318,9 @@ public final class ToolVisualCheck extends Screen {
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float tick){
         renderBackground(pose);
         if(phase>=9){
-            renderCommercialPoses(pose);
+            if(phase==11)renderMaterialBows(pose);
+            else if(phase==12)renderMaterialArmor(pose);
+            else renderCommercialPoses(pose);
             renderedPhase=phase;
             return;
         }
@@ -332,6 +340,89 @@ public final class ToolVisualCheck extends Screen {
         drawRow(IndustrialTools.matrix().get(3),height/2+52);
         drawRow(IndustrialTools.matrix().get(4),height/2+76);
         renderedPhase=phase;
+    }
+
+    private static final int[] DRAW_TICKS={0,3,14,20};
+    private static final String[] BOW_LABELS={"Madeira","Pedra","Ferro","Ouro","Esmeralda","Diamante","Netherita"};
+    private static final List<EquipmentSlot> ARMOR_SLOTS=
+        List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET);
+
+    // A real client-side LivingEntity supplies each draw state without waiting for a network packet.
+    private static final class DrawingVillager extends Villager {
+        private ItemStack bow=ItemStack.EMPTY;
+        private int ticks;
+        DrawingVillager(Minecraft mc){super(EntityType.VILLAGER,mc.level);}
+        @Override public ItemStack getUseItem(){return ticks==0?ItemStack.EMPTY:bow;}
+        @Override public boolean isUsingItem(){return ticks!=0;}
+        @Override public int getUseItemRemainingTicks(){return bow.getUseDuration()-ticks;}
+    }
+
+    private static void verifyMaterialBowModels(Minecraft mc){
+        var holder=new DrawingVillager(mc);
+        for(var item:MaterialEquipment.bows()){
+            var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item);
+            var bow=new ItemStack(item);
+            holder.bow=bow;
+            for(int i=0;i<DRAW_TICKS.length;i++){
+                holder.ticks=DRAW_TICKS[i];
+                var model=mc.getItemRenderer().getModel(bow,mc.level,holder,0);
+                var sprite=model.getParticleIcon();
+                String frame=i==0?"":"_pulling_"+(i-1);
+                check(sprite.getName().equals(new ResourceLocation(id.getNamespace(),"item/"+id.getPath()+frame)),
+                    "Wrong sprite for "+id+" at pull tick "+holder.ticks+": "+sprite.getName());
+                check(sprite.getWidth()==16&&sprite.getHeight()==16,"Wrong bow texture dimensions");
+            }
+            holder.ticks=0;
+            check(mc.getItemRenderer().getModel(bow,mc.level,holder,0).getParticleIcon().getName().getPath()
+                .equals("item/"+id.getPath()),"Released bow kept its draw state");
+        }
+        System.out.println("SEVEN_BOWS_CLIENT_DRAW_AND_RELEASE_PASSED");
+    }
+
+    private void renderMaterialBows(PoseStack pose){
+        var holder=new DrawingVillager(minecraft);
+        var bows=MaterialEquipment.bows();
+        var buffers=minecraft.renderBuffers().bufferSource();
+        drawCenteredString(pose,font,Component.literal("Arcos por material"),width/2,height/2-108,0xFFFFFF);
+        for(int i=0;i<bows.size();i++){
+            int x=width/2-174+i*57;
+            var bow=new ItemStack(bows.get(i));
+            holder.bow=bow;
+            drawCenteredString(pose,font,Component.literal(BOW_LABELS[i]),x,height/2-87,0xFFFFFF);
+            for(int stage=0;stage<DRAW_TICKS.length;stage++){
+                holder.ticks=DRAW_TICKS[stage];
+                pose.pushPose();
+                pose.translate(x,height/2-60+stage*43,100);
+                pose.scale(32,-32,32);
+                itemRenderer.renderStatic(holder,bow,ItemTransforms.TransformType.GUI,false,pose,buffers,minecraft.level,
+                    LightTexture.FULL_BRIGHT,0,0);
+                buffers.endBatch();
+                pose.popPose();
+            }
+        }
+    }
+
+    private void renderMaterialArmor(PoseStack pose){
+        var sets=List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR);
+        drawCenteredString(pose,font,Component.literal("Armaduras de madeira e pedra"),width/2,height/2-100,0xFFFFFF);
+        for(int material=0;material<sets.size();material++){
+            for(int model=0;model<2;model++){
+                int column=material*2+model;
+                var worker=workers[column];
+                ResidentAppearanceModels.set(worker.getUUID(),model==0?ResidentModelType.VILLAGER:ResidentModelType.STEVE);
+                WorkerPose.receive(worker.getId(),worker.getUUID(),Profession.SOLDIER,true,false,ItemStack.EMPTY);
+                for(int slot=0;slot<ARMOR_SLOTS.size();slot++)
+                    worker.setItemSlot(ARMOR_SLOTS.get(slot),new ItemStack(sets.get(material).get(slot).get()));
+                worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
+                worker.setItemSlot(EquipmentSlot.OFFHAND,ItemStack.EMPTY);
+                int x=width/2-135+column*90;
+                String label=(material==0?"Madeira":"Pedra")+" · "+(model==0?"Villager":"Steve");
+                drawCenteredString(pose,font,Component.literal(label),x,height/2-78,0xFFFFFF);
+                renderMountedWorker(worker,x,height/2+37,205F);
+                for(int slot=0;slot<ARMOR_SLOTS.size();slot++)
+                    itemRenderer.renderGuiItem(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
+            }
+        }
     }
 
     private void renderCommercialPoses(PoseStack pose){
@@ -459,6 +550,7 @@ public final class ToolVisualCheck extends Screen {
         if(!(mc.screen instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
         String name=CAPTURES[screen.phase];
         Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.getMainRenderTarget(),message->{});
+        if(screen.phase==12)System.out.println("SOLDIER_WOOD_STONE_ARMOR_BOTH_MODELS_CAPTURED");
         if(++screen.phase==CAPTURES.length){
             for(var worker:screen.workers){
                 ResidentAppearanceModels.set(worker.getUUID(),ResidentModelType.VILLAGER);

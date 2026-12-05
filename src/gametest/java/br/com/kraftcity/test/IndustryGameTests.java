@@ -2461,21 +2461,60 @@ public final class IndustryGameTests {
         var listener=new Object(){@net.minecraftforge.eventbus.api.SubscribeEvent public void deny(WorkActionEvent e){if(e.station.id.equals(f.s.id))e.setCanceled(true);}};
         MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompound("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompound("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="kc153_hoe_material")
-    public static void farmer_hoe_material_preserves_harvest_and_wear(GameTestHelper h){
+    private static List<Item> hoeMaterials() {
+        return List.of(Items.WOODEN_HOE, Items.STONE_HOE, Items.IRON_HOE, Items.GOLDEN_HOE,
+            IndustrialTools.HOE.get(), Items.DIAMOND_HOE, Items.NETHERITE_HOE);
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void farmer_registered_hoes_harvest_and_preserve_wear(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,20));
         var target=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
-        for(var hoe:List.of(Items.WOODEN_HOE,Items.STONE_HOE,Items.IRON_HOE,Items.GOLDEN_HOE,
-                IndustrialTools.HOE.get(),Items.DIAMOND_HOE,Items.NETHERITE_HOE)){
-            var tool=new ItemStack(hoe);
-            f.s.setItem(27,tool);
-            f.l.setBlockAndUpdate(target,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
-            int before=count(f,Items.WHEAT);
-            step(f,4);
-            check(count(f,Items.WHEAT)==before+1&&tool.getDamageValue()>0,"harvest or wear differs for "+hoe);
+        int[] maximum={1,1,2,3,4,5,7};
+        var materials=hoeMaterials();
+        for(int workerLevel : List.of(1,5)){
+            level(f,workerLevel,0);
+            for(int i=0;i<materials.size();i++){
+                var tool=new ItemStack(materials.get(i));
+                f.s.setItem(27,tool);
+                f.l.setBlockAndUpdate(target,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+                int before=count(f,Items.WHEAT);
+                step(f,4);
+                int harvested=count(f,Items.WHEAT)-before;
+                check(harvested>=1 && (i==3 ? harvested<=3 || harvested==4 || harvested==6 : harvested<=maximum[i]),
+                    "Unexpected harvest for "+tool+" at level "+workerLevel+": "+harvested);
+                check(f.l.getBlockState(target).getValue(CropBlock.AGE)==0,"Wheat was not replanted");
+                check(tool.getDamageValue()>0 || tool.getTag().getInt("KraftCityWearQuarters")>0,
+                    "Tool did not incur wear: "+tool);
+            }
         }
-        check(Items.WOODEN_HOE.getMaxDamage()<Items.NETHERITE_HOE.getMaxDamage(),"tool life was equalized");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void material_yields_are_uniform_and_gold_is_a_single_ten_percent_roll(GameTestHelper h) {
+        int[] maxima={1,1,2,3,4,5,7};
+        var random=net.minecraft.util.RandomSource.create(6192);
+        var materials=hoeMaterials();
+        int trials=20000;
+        for(int i=0;i<materials.size();i++){
+            var tool=new ItemStack(materials.get(i));
+            int[] counts=new int[maxima[i]+1];
+            int doubles=0;
+            for(int attempt=0;attempt<trials;attempt++){
+                int unit=ProfessionalToolOutput.cropYield(tool,random);
+                check(unit>=1&&unit<=maxima[i],"Yield outside range: "+tool);
+                counts[unit]++;
+                int multiplier=ProfessionalToolOutput.goldMultiplier(tool,random);
+                check(multiplier==1||multiplier==2,"More than one bonus on the operation");
+                if(multiplier==2)doubles++;
+            }
+            int expected=trials/maxima[i];
+            for(int n=1;n<counts.length;n++)
+                check(Math.abs(counts[n]-expected)<trials/50,"Yield is not uniform: "+tool+" "+Arrays.toString(counts));
+            check(i==3 ? doubles>=1800&&doubles<=2200 : doubles==0,"Gold bonus distribution: "+tool+" "+doubles);
+        }
         h.succeed();
     }
 
@@ -4712,19 +4751,19 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="lumberjack_vanilla_growth")
+    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
     public static void lumberjack_finishes_an_oak_grown_after_hiring_beside_its_post(GameTestHelper h){
         assertLumberjackFellsVanillaTree(h, false);
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="lumberjack_vanilla_growth")
+    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
     public static void lumberjack_finishes_bonemealed_birch_at_area_edge(GameTestHelper h){
         assertLumberjackFellsVanillaTree(h, true);
     }
 
     // The 21-log fixture includes 180 setup ticks and physical pickup between
-    // cuts. Budget each log for a 40-tick cut and up to 45 ticks of handling.
-    @GameTest(template="empty",timeoutTicks=2050,batch="lumberjack_vanilla_branched")
+    // cuts. Budget each log for a 100-tick Netherite cut and up to 45 ticks of handling.
+    @GameTest(template="empty",timeoutTicks=3250,batch="lumberjack_vanilla_branched")
     public static void lumberjack_waits_for_shift_and_axe_then_cuts_preexisting_branched_oak(GameTestHelper h){
         var level = h.getLevel();
         var logs = new ArrayList<BlockPos>();
@@ -4766,7 +4805,7 @@ public final class IndustryGameTests {
         }).thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="lumberjack_vanilla_short_oak")
+    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_short_oak")
     public static void lumberjack_reaches_down_from_its_own_post_when_oak_grows_beside_it(GameTestHelper h){
         var f = fixture(h, Profession.LUMBERJACK);
         var root = f.p.east();
@@ -4900,7 +4939,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_upper_corner")
+    @GameTest(template="empty",timeoutTicks=750,batch="lumberjack_upper_corner")
     public static void lumberjack_cuts_eligible_tree_through_upper_corner(GameTestHelper h){
         // Exactly two of the four logs are inside the working volume.
         var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
@@ -4935,7 +4974,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_lower_corner")
+    @GameTest(template="empty",timeoutTicks=750,batch="lumberjack_lower_corner")
     public static void lumberjack_cuts_tree_starting_at_lower_corner(GameTestHelper h){
         assertLumberjackCutsAtCorner(h,-5,null);
     }
@@ -4969,7 +5008,7 @@ public final class IndustryGameTests {
             f.l.removeBlock(position,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=1050,batch="lumberjack_opposite_corners")
+    @GameTest(template="empty",timeoutTicks=1350,batch="lumberjack_opposite_corners")
     public static void lumberjack_crosses_selected_fifty_five_block_square_to_cut_and_replant(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,106,post->{});
         level(f,5,100);
@@ -5001,46 +5040,101 @@ public final class IndustryGameTests {
         });
     }
 
-    private static void lumberTime(GameTestHelper h,Item axe,int ticks){
+    private static int cutWork(F f) {
+        return f.s.industry.getCompound("lumberjack_tree").getList("logs",Tag.TAG_COMPOUND)
+            .getCompound(0).getInt("cut_work");
+    }
+
+    private static F timberFixture(GameTestHelper h,Item axe,int workerLevel){
         var f=fixture(h,Profession.LUMBERJACK);
-        for(var p:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))) f.l.setBlockAndUpdate(p,Blocks.DIRT.defaultBlockState());
-        var root=lumberTree(f,f.p.east(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,6);
+        level(f,workerLevel,0);
+        for(var p:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2)))
+            f.l.setBlockAndUpdate(p,Blocks.DIRT.defaultBlockState());
+        lumberTree(f,f.p.east(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,6);
         f.v.setPos(f.p.getX()+1.5,f.p.getY(),f.p.getZ()+1.5);
         f.s.setItem(EmploymentData.TOOL,new ItemStack(axe));
         f.v.setNoAi(false);
-        long[] first={-1}, second={-1};
+        return f;
+    }
+
+    private static void lumberTime(GameTestHelper h,Item axe,int ticks,int workerLevel){
+        var f=timberFixture(h,axe,workerLevel);
+        var root=f.p.east(2);
+        long[] firstStroke={-1}, firstCut={-1}, secondStroke={-1};
         h.succeedWhen(()->{
-            if(first[0]<0){
-                check(f.l.isEmptyBlock(root),"waiting for first cut");
-                first[0]=f.l.getGameTime();
+            long now=f.l.getGameTime();
+            if(firstStroke[0]<0&&cutWork(f)>0)firstStroke[0]=now;
+            check(f.l.isEmptyBlock(root),"Waiting for first cut");
+            if(firstCut[0]<0){
+                firstCut[0]=now;
+                if(firstStroke[0]<0||now-firstStroke[0]+1!=ticks)
+                    h.fail("Incorrect number of ticks on the first log: "+(now-firstStroke[0]+1)+" with "+axe);
             }
-            check(f.l.isEmptyBlock(root.above()),"waiting for second cut");
-            if(second[0]<0)second[0]=f.l.getGameTime();
-            long since=second[0]-first[0];
-            check(since>=ticks,"second cut completed too soon at "+since+" ticks");
-            int ground = f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                    IndustrialWork.area(f.l, f.s), item -> item.getItem().is(Items.OAK_LOG)).stream()
-                    .mapToInt(item -> item.getItem().getCount()).sum();
-            check(ground==2&&count(f,Items.OAK_LOG)==0&&f.s.getItem(27).getDamageValue()==2,
-                    "two logs should remain physical until the active tree finishes");
+            if(secondStroke[0]<0&&cutWork(f)>0&&!f.l.isEmptyBlock(root.above()))secondStroke[0]=now;
+            check(f.l.isEmptyBlock(root.above()),"Waiting for second cut");
+            if(secondStroke[0]<0||now-secondStroke[0]+1!=ticks)
+                h.fail("Incorrect number of ticks on the second log: "+(now-secondStroke[0]+1)+" with "+axe);
+            int ground=f.l.getEntitiesOfClass(ItemEntity.class,IndustrialWork.area(f.l,f.s),
+                    item->item.getItem().is(Items.OAK_LOG)).stream().mapToInt(item->item.getItem().getCount()).sum();
+            check(ground>=2&&ground<=(axe==Items.GOLDEN_AXE?4:2)&&count(f,Items.OAK_LOG)==0
+                &&f.s.getItem(27).getDamageValue()==2,"Expected physical log drops and two uses after two cuts: "+ground);
             f.v.setNoAi(true);
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=770,batch="lumberjack_timing")
-    public static void lumberjack_wood_40_ticks(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,40);}
-    @GameTest(template="empty",timeoutTicks=660,batch="lumberjack_timing")
-    public static void lumberjack_stone_40_ticks(GameTestHelper h){lumberTime(h,Items.STONE_AXE,40);}
-    @GameTest(template="empty",timeoutTicks=550,batch="lumberjack_timing")
-    public static void lumberjack_iron_40_ticks(GameTestHelper h){lumberTime(h,Items.IRON_AXE,40);}
-    @GameTest(template="empty",timeoutTicks=450,batch="lumberjack_timing")
-    public static void lumberjack_gold_40_ticks(GameTestHelper h){lumberTime(h,Items.GOLDEN_AXE,40);}
-    @GameTest(template="empty",timeoutTicks=350,batch="lumberjack_timing")
-    public static void lumberjack_emerald_40_ticks(GameTestHelper h){lumberTime(h,IndustrialTools.AXE.get(),40);}
-    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_timing")
-    public static void lumberjack_diamond_40_ticks(GameTestHelper h){lumberTime(h,Items.DIAMOND_AXE,40);}
+    @GameTest(template="empty",timeoutTicks=1480,batch="lumberjack_timing")
+    public static void lumberjack_wood_700_ticks_at_level_five(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,700,5);}
+    @GameTest(template="empty",timeoutTicks=1280,batch="lumberjack_timing")
+    public static void lumberjack_stone_600_ticks(GameTestHelper h){lumberTime(h,Items.STONE_AXE,600,1);}
+    @GameTest(template="empty",timeoutTicks=1080,batch="lumberjack_timing")
+    public static void lumberjack_iron_500_ticks(GameTestHelper h){lumberTime(h,Items.IRON_AXE,500,1);}
+    @GameTest(template="empty",timeoutTicks=880,batch="lumberjack_timing")
+    public static void lumberjack_gold_400_ticks(GameTestHelper h){lumberTime(h,Items.GOLDEN_AXE,400,1);}
+    @GameTest(template="empty",timeoutTicks=680,batch="lumberjack_timing")
+    public static void lumberjack_emerald_300_ticks(GameTestHelper h){lumberTime(h,IndustrialTools.AXE.get(),300,1);}
+    @GameTest(template="empty",timeoutTicks=480,batch="lumberjack_timing")
+    public static void lumberjack_diamond_200_ticks(GameTestHelper h){lumberTime(h,Items.DIAMOND_AXE,200,1);}
+    @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_timing")
+    public static void lumberjack_netherite_100_ticks_at_level_one(GameTestHelper h){lumberTime(h,Items.NETHERITE_AXE,100,1);}
+    @GameTest(template="empty",timeoutTicks=1480,batch="lumberjack_timing")
+    public static void lumberjack_wood_700_ticks_at_level_one(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,700,1);}
 
-    @GameTest(template="empty",timeoutTicks=720,batch="lumberjack_tall")
+    @GameTest(template="empty",timeoutTicks=640,batch="lumberjack_swap_night")
+    public static void lumberjack_axe_swap_and_night_preserve_the_saved_fraction(GameTestHelper h){
+        var f=timberFixture(h,Items.WOODEN_AXE,1);
+        var root=f.p.east(2);
+        var wood=f.s.getItem(27);
+        var replacement=new ItemStack(Items.NETHERITE_AXE);
+        int[] completed={0};
+        long[] changed={0};
+        h.startSequence().thenWaitUntil(()->check(cutWork(f)>=21000,"Waiting for half of the wooden cut"))
+            .thenExecute(()->{
+                completed[0]=cutWork(f);
+                var serialized=EmploymentData.get(f.l).save(new CompoundTag());
+                var restored=EmploymentData.load(serialized).station(f.s.id);
+                check(restored.industry.equals(f.s.industry),"In-progress cut did not serialize");
+                f.l.setDayTime(13000);
+            }).thenIdle(40).thenExecute(()->{
+                check(cutWork(f)==completed[0]&&f.l.getBlockState(root).is(Blocks.OAK_LOG),"Night changed unfinished work");
+                f.s.setItem(27,replacement);
+                f.v.getNavigation().stop();
+                f.v.setPos(Vec3.atBottomCenterOf(f.p.offset(1,0,1)));
+                f.l.setDayTime(1000);
+            }).thenWaitUntil(()->check(cutWork(f)>completed[0],"Waiting for first replacement stroke"))
+            .thenExecute(()->{
+                changed[0]=f.l.getGameTime();
+                check(f.l.getBlockState(root).is(Blocks.OAK_LOG),"Axe swap broke the log immediately");
+            }).thenWaitUntil(()->check(f.l.isEmptyBlock(root),"Waiting for continued cut"))
+            .thenExecute(()->{
+                int remaining=(42000-completed[0]+419)/420;
+                check(f.l.getGameTime()-changed[0]+1==remaining,"Replacement axe did not retain accrued work");
+                check(wood.getDamageValue()==0&&replacement.getDamageValue()==1
+                    &&f.s.industry.getLong("lumberjack_cut_count")==1,"Tool replacement duplicated the cut or wear");
+                f.v.setNoAi(true);
+            }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1060,batch="lumberjack_tall")
     public static void lumberjack_netherite_and_tall_tree_leave_outside_and_decorative_logs(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var p:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))) f.l.setBlockAndUpdate(p,Blocks.DIRT.defaultBlockState());
@@ -5055,7 +5149,7 @@ public final class IndustryGameTests {
         h.succeedWhen(()->{
             check(f.l.isEmptyBlock(root),"waiting for first cut");
             if(first[0]<0)first[0]=f.l.getGameTime();
-            if(f.l.getGameTime()-first[0]<40&&f.l.isEmptyBlock(root.above()))h.fail("netherite cut before its full duration");
+            if(f.l.getGameTime()-first[0]<100&&f.l.isEmptyBlock(root.above()))h.fail("netherite cut before its full duration");
             check(f.l.isEmptyBlock(root.above(7)),"waiting for the top log");
             check(count(f,Items.SPRUCE_LOG)==8&&f.s.getItem(27).getDamageValue()==8,"tall tree count or wear");
             check(f.l.getBlockState(outside).is(Blocks.BIRCH_LOG)&&f.l.getBlockState(decorated).is(Blocks.OAK_LOG),"outside tree or decor changed");
@@ -5064,7 +5158,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1700,batch="lumberjack_giant_threshold")
+    @GameTest(template="empty",timeoutTicks=2000,batch="lumberjack_giant_threshold")
     public static void lumberjack_fells_all_logs_of_a_tree_exactly_half_inside(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))
@@ -5097,7 +5191,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1500,batch="lumberjack_giant_threshold")
+    @GameTest(template="empty",timeoutTicks=2000,batch="lumberjack_giant_threshold")
     public static void lumberjack_collects_its_own_logs_outside_the_horizontal_boundary(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         var root=f.p.east(8);
@@ -5243,7 +5337,7 @@ public final class IndustryGameTests {
         sequence.thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=700,batch="lumberjack_replant_from_extra_margin")
+    @GameTest(template="empty",timeoutTicks=1050,batch="lumberjack_replant_from_extra_margin")
     public static void lumberjack_replants_from_a_sapling_recovered_outside_the_workplace(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(12,-1,7)))
@@ -5289,7 +5383,7 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(log));
     }
 
-    @GameTest(template="empty",timeoutTicks=850,batch="lumberjack_replant")
+    @GameTest(template="empty",timeoutTicks=1300,batch="lumberjack_replant")
     public static void lumberjack_replants_only_the_original_species_after_completion(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         var root=f.p.east(6);
@@ -5326,7 +5420,7 @@ public final class IndustryGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=2600,batch="lumberjack_three_complete_cycles")
+    @GameTest(template="empty",timeoutTicks=3600,batch="lumberjack_three_complete_cycles")
     public static void lumberjack_picks_up_replants_and_then_starts_the_next_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,64,post->{});
         // Other batches leave an emerald chest within courier range. Keep this worker
@@ -5380,7 +5474,7 @@ public final class IndustryGameTests {
           }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=620,batch="lumberjack_protection")
+    @GameTest(template="empty",timeoutTicks=3300,batch="lumberjack_protection")
     public static void lumberjack_rejects_placed_pillars_and_resumes_after_axe_break(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2)))
@@ -5411,7 +5505,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=620,batch="lumberjack_recovery")
+    @GameTest(template="empty",timeoutTicks=800,batch="lumberjack_recovery")
     public static void lumberjack_recovers_only_an_explicitly_confirmed_legacy_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))){
@@ -5456,7 +5550,7 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=2400,batch="lumberjack_dark_oak")
+    @GameTest(template="empty",timeoutTicks=3600,batch="lumberjack_dark_oak")
     public static void lumberjack_dark_oak_waits_for_four_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         level(f,5,100);
@@ -5531,7 +5625,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=720,batch="lumberjack_resume")
+    @GameTest(template="empty",timeoutTicks=850,batch="lumberjack_resume")
     public static void lumberjack_resumes_remaining_trunk_after_night_and_storm(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,12,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -5558,7 +5652,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1500,batch="spruce_resume_two_by_two")
+    @GameTest(template="empty",timeoutTicks=2450,batch="spruce_resume_two_by_two")
     public static void lumberjack_finishes_two_by_two_spruce_after_an_external_cut_and_broken_axe(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,28,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -5597,7 +5691,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=3200,batch="spruce_vanilla_mega_resume")
+    @GameTest(template="empty",timeoutTicks=7600,batch="spruce_vanilla_mega_resume")
     public static void lumberjack_resumes_the_same_generated_mega_spruce_after_a_storm(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,44,post->{});
         var root=f.p.east(3).above();
@@ -5636,7 +5730,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="lumberjack_plant_buffer")
+    @GameTest(template="empty",timeoutTicks=720,batch="lumberjack_plant_buffer")
     public static void lumberjack_harvests_a_natural_tree_without_creating_a_plot(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);

@@ -1,5 +1,7 @@
 package br.com.kraftcity.military;
 
+import br.com.kraftcity.equipment.MaterialBow;
+
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -543,6 +545,7 @@ public final class Military {
         int fired=0;
         for(int i=0;i<shots;i++){
             var arrow=((ArrowItem)ammunition.getItem()).createArrow(l,ammunition,v);arrow.setEnchantmentEffectsFromEntity(v,1F);arrow.setBaseDamage(weapon.getItem() instanceof CrossbowItem?2:arrow.getBaseDamage());
+            if (weapon.getItem() instanceof MaterialBow bow) bow.customArrow(arrow);
             if(weapon.getItem() instanceof CrossbowItem){arrow.setShotFromCrossbow(true);arrow.setPierceLevel((byte)EnchantmentHelper.getItemEnchantmentLevel(Enchantments.PIERCING,weapon));}
             if(EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FLAMING_ARROWS,weapon)>0)arrow.setSecondsOnFire(100);
             arrow.pickup=net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED;

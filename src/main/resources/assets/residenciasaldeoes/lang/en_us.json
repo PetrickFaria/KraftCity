@@ -57,5 +57,19 @@
   "item.residenciasaldeoes.engineer_paper": "Engineer Paper",
   "block.residenciasaldeoes.bread_plate": "Bread Plate",
   "block.residenciasaldeoes.roast_plate": "Roast Meat Plate",
-  "gui.residenciasaldeoes.hunger": "Hunger: %s/20"
+  "gui.residenciasaldeoes.hunger": "Hunger: %s/20",
+  "item.residenciasaldeoes.stone_bow": "Stone Bow",
+  "item.residenciasaldeoes.iron_bow": "Iron Bow",
+  "item.residenciasaldeoes.gold_bow": "Golden Bow",
+  "item.residenciasaldeoes.emerald_bow": "Emerald Bow",
+  "item.residenciasaldeoes.diamond_bow": "Diamond Bow",
+  "item.residenciasaldeoes.netherite_bow": "Netherite Bow",
+  "item.residenciasaldeoes.wood_helmet": "Wooden Helmet",
+  "item.residenciasaldeoes.wood_chestplate": "Wooden Chestplate",
+  "item.residenciasaldeoes.wood_leggings": "Wooden Leggings",
+  "item.residenciasaldeoes.wood_boots": "Wooden Boots",
+  "item.residenciasaldeoes.stone_helmet": "Stone Helmet",
+  "item.residenciasaldeoes.stone_chestplate": "Stone Chestplate",
+  "item.residenciasaldeoes.stone_leggings": "Stone Leggings",
+  "item.residenciasaldeoes.stone_boots": "Stone Boots"
 }

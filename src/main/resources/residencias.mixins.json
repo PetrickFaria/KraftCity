@@ -37,6 +37,7 @@
     "LumberjackMegaTreeGrowthMixin",
     "ResidentSleepRecoveryMixin",
     "IndustrialIrrigationMixin",
+    "GoldEquipmentDurabilityMixin",
     "DiscardChestLidMixin",
     "DiscardEnderLidMixin",
     "DiscardBarrelLidMixin",

@@ -102,5 +102,19 @@
   "item.residenciasaldeoes.engineer_paper": "Papel do Engenheiro",
   "block.residenciasaldeoes.bread_plate": "Prato de Pães",
   "block.residenciasaldeoes.roast_plate": "Prato de Carne Assada",
-  "gui.residenciasaldeoes.hunger": "Fome: %s/20"
+  "gui.residenciasaldeoes.hunger": "Fome: %s/20",
+  "item.residenciasaldeoes.stone_bow": "Arco de Pedra",
+  "item.residenciasaldeoes.iron_bow": "Arco de Ferro",
+  "item.residenciasaldeoes.gold_bow": "Arco de Ouro",
+  "item.residenciasaldeoes.emerald_bow": "Arco de Esmeralda",
+  "item.residenciasaldeoes.diamond_bow": "Arco de Diamante",
+  "item.residenciasaldeoes.netherite_bow": "Arco de Netherita",
+  "item.residenciasaldeoes.wood_helmet": "Capacete de Madeira",
+  "item.residenciasaldeoes.wood_chestplate": "Peitoral de Madeira",
+  "item.residenciasaldeoes.wood_leggings": "Calças de Madeira",
+  "item.residenciasaldeoes.wood_boots": "Botas de Madeira",
+  "item.residenciasaldeoes.stone_helmet": "Capacete de Pedra",
+  "item.residenciasaldeoes.stone_chestplate": "Peitoral de Pedra",
+  "item.residenciasaldeoes.stone_leggings": "Calças de Pedra",
+  "item.residenciasaldeoes.stone_boots": "Botas de Pedra"
 }

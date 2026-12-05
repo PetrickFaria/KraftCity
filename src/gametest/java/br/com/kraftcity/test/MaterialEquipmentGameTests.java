@@ -1,0 +1,120 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.KraftCity;
+import br.com.kraftcity.equipment.MaterialEquipment;
+import br.com.kraftcity.industry.IndustrialTools;
+import com.mojang.authlib.GameProfile;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder(KraftCity.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class MaterialEquipmentGameTests {
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void seven_player_bows_shoot_real_arrows_with_wear_and_enchantments(GameTestHelper test) {
+        var level = test.getLevel();
+        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "EquipmentArcher"));
+        player.moveTo(test.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)), 0, 0);
+        var materials = List.of(Items.OAK_PLANKS, Items.COBBLESTONE, Items.IRON_INGOT, Items.GOLD_INGOT,
+            Items.EMERALD, Items.DIAMOND, Items.NETHERITE_INGOT);
+        var bows = MaterialEquipment.bows();
+        double previous = 0;
+        for (int i = 0; i < bows.size(); i++) {
+            var bow = (BowItem)bows.get(i);
+            var stack = new ItemStack(bow);
+            var ammo = new ItemStack(Items.ARROW, 2);
+            player.getInventory().setItem(0, stack);
+            player.getInventory().setItem(1, ammo);
+            check(Enchantments.POWER_ARROWS.canEnchant(stack), "Power rejected: " + stack);
+            stack.enchant(Enchantments.POWER_ARROWS, 1);
+            if (i > 0) check(bow.isValidRepairItem(stack, new ItemStack(materials.get(i))), "Repair rejected: " + stack);
+            bow.releaseUsing(stack, level, player, stack.getUseDuration() - 20);
+            var shots = level.getEntitiesOfClass(AbstractArrow.class, player.getBoundingBox().inflate(4),
+                arrow -> arrow.getOwner() == player);
+            check(ammo.getCount() == 1 && stack.getDamageValue() == 1 && shots.size() == 1,
+                "Expected one regular projectile, arrow consumed and bow wear: " + stack
+                    + " ammo=" + ammo.getCount() + " wear=" + stack.getDamageValue() + " shots=" + shots.size());
+            var arrow = shots.get(0);
+            check(arrow.getBaseDamage() > previous && (i != 0 || arrow.getBaseDamage() == 3),
+                "Unexpected player bow damage: " + arrow.getBaseDamage() + " for " + stack);
+            previous = arrow.getBaseDamage();
+            arrow.discard();
+            var restored = ItemStack.of(stack.save(new CompoundTag()));
+            check(restored.is(bow) && restored.getDamageValue() == 1
+                && EnchantmentHelper.getItemEnchantmentLevel(Enchantments.POWER_ARROWS, restored) == 1,
+                "Bow NBT changed: " + stack);
+            player.getInventory().setItem(1, ItemStack.EMPTY);
+            bow.releaseUsing(stack, level, player, stack.getUseDuration() - 20);
+            check(stack.getDamageValue() == 1, "Unloaded bow consumed durability");
+        }
+        check(bows.get(0) == Items.BOW && Items.BOW.getMaxDamage() == 384, "Vanilla bow changed");
+        check(MaterialEquipment.STONE_BOW.get().getMaxDamage() == MaterialEquipment.GOLD_BOW.get().getMaxDamage(),
+            "Gold and stone bow durability differ");
+        test.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void gold_uses_stone_durability_and_preserves_existing_item_data(GameTestHelper test) {
+        var gold = List.of(Items.GOLDEN_AXE, Items.GOLDEN_PICKAXE, Items.GOLDEN_HOE, Items.GOLDEN_SHOVEL,
+            Items.GOLDEN_SWORD, IndustrialTools.SHEARS.get(2).get(), IndustrialTools.RODS.get(2).get(),
+            Items.GOLDEN_HELMET, Items.GOLDEN_CHESTPLATE, Items.GOLDEN_LEGGINGS, Items.GOLDEN_BOOTS);
+        var stone = List.of(Items.STONE_AXE, Items.STONE_PICKAXE, Items.STONE_HOE, Items.STONE_SHOVEL,
+            Items.STONE_SWORD, IndustrialTools.SHEARS.get(IndustrialTools.STONE).get(),
+            IndustrialTools.RODS.get(IndustrialTools.STONE).get(), MaterialEquipment.STONE_ARMOR.get(0).get(),
+            MaterialEquipment.STONE_ARMOR.get(1).get(), MaterialEquipment.STONE_ARMOR.get(2).get(),
+            MaterialEquipment.STONE_ARMOR.get(3).get());
+        for (int i = 0; i < gold.size(); i++) {
+            var worn = new ItemStack(gold.get(i));
+            worn.setDamageValue(28);
+            worn.getOrCreateTag().putString("legacy", "preserved");
+            var restored = ItemStack.of(worn.save(new CompoundTag()));
+            var reference = new ItemStack(stone.get(i));
+            reference.setDamageValue(28);
+            int durability = reference.getMaxDamage();
+            check(restored.getMaxDamage() == durability && restored.getItem().getMaxDamage() == durability,
+                "Durability does not match stone: " + worn);
+            check(restored.getBarWidth() == reference.getBarWidth() && restored.getBarColor() == reference.getBarColor(),
+                "Durability bar still uses the old maximum");
+            check(restored.getDamageValue() == 28 && restored.getTag().getString("legacy").equals("preserved"),
+                "An existing item lost its stored wear or NBT");
+            check(!restored.hurt(durability - 29, test.getLevel().random, null)
+                && restored.hurt(1, test.getLevel().random, null), "New break threshold was not applied");
+        }
+        check(Items.SHEARS.getMaxDamage()==238 && Items.DIAMOND_AXE.getMaxDamage()==1561
+            && Items.IRON_CHESTPLATE.getMaxDamage()==240, "Unrelated item durability changed");
+        test.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    public static void fourteen_new_equipment_recipes_and_the_vanilla_bow_are_available(GameTestHelper test) {
+        var recipes = test.getLevel().getRecipeManager();
+        var registered = java.util.stream.Stream.of(MaterialEquipment.BOWS, MaterialEquipment.WOOD_ARMOR,
+            MaterialEquipment.STONE_ARMOR).flatMap(List::stream).toList();
+        check(registered.size()==14, "Unexpected number of registrations");
+        for (var entry : registered) {
+            var result = recipes.byKey(entry.getId()).orElseThrow().getResultItem();
+            check(result.is(entry.get()) && result.getCount()==1, "Wrong recipe result: " + entry.getId());
+        }
+        check(recipes.byKey(new ResourceLocation("minecraft", "bow")).orElseThrow().getResultItem().is(Items.BOW),
+            "Original bow recipe missing");
+        test.succeed();
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new GameTestAssertException(message);
+    }
+}

@@ -1,6 +1,7 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.KraftCity;
+import br.com.kraftcity.equipment.MaterialEquipment;
 import java.util.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -14,6 +15,9 @@ public final class IndustrialTools {
         @Override public ItemStack makeIcon(){return new ItemStack(Items.EMERALD);}
         @Override public void fillItemList(net.minecraft.core.NonNullList<ItemStack> items){
             matrix().forEach(row->row.forEach(item->items.add(new ItemStack(item))));
+            MaterialEquipment.bows().forEach(item -> items.add(new ItemStack(item)));
+            MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
+            MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
         }
     };
     public static final Tier EMERALD=new Tier(){
@@ -29,7 +33,7 @@ public final class IndustrialTools {
     public static final int STONE=6; // Keep the legacy numeric tiers stable.
     private static final List<Integer> MATERIAL_ORDER=List.of(0,STONE,1,2,3,4,5);
     public static final String[] NAMES={"wood","iron","gold","emerald","diamond","netherite","stone"};
-    public static final int[] USES={59,238,32,1024,1561,2031,131};
+    public static final int[] USES={59,238,Tiers.STONE.getUses(),1024,1561,2031,Tiers.STONE.getUses()};
     static {for(int i:MATERIAL_ORDER){
         final int tier=i;
         if(i!=1)SHEARS.put(i,ITEMS.register(NAMES[i]+"_shears",()->new TierShears(tier)));
@@ -57,8 +61,8 @@ public final class IndustrialTools {
     public static int tier(ItemStack stack){
         Item item=stack.getItem();if(item instanceof TierShears t)return t.tier;if(item instanceof TierRod t)return t.tier;
         if(item instanceof ShearsItem)return 1;if(item instanceof FishingRodItem)return 0;
-        if(item instanceof TieredItem t){Tier a=t.getTier();if(a==Tiers.NETHERITE)return 5;if(a==Tiers.DIAMOND)return 4;if(a==EMERALD)return 3;if(a==Tiers.GOLD)return 2;if(a==Tiers.IRON)return 1;}
-        return 0; // Stone is conservative wood yield; no fictional stone rule.
+        if(item instanceof TieredItem t){Tier a=t.getTier();if(a==Tiers.NETHERITE)return 5;if(a==Tiers.DIAMOND)return 4;if(a==EMERALD)return 3;if(a==Tiers.GOLD)return 2;if(a==Tiers.IRON)return 1;if(a==Tiers.STONE)return STONE;}
+        return 0;
     }
     public static void register(IEventBus bus){ITEMS.register(bus);}
     private IndustrialTools(){}

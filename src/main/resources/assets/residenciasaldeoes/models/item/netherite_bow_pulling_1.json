@@ -1,0 +1,6 @@
+{
+  "parent": "residenciasaldeoes:item/netherite_bow",
+  "textures": {
+    "layer0": "residenciasaldeoes:item/netherite_bow_pulling_1"
+  }
+}

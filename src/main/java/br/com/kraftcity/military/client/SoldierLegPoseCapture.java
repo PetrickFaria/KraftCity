@@ -1,5 +1,7 @@
 package br.com.kraftcity.military.client;
 
+import br.com.kraftcity.equipment.BasicArmorMaterial;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Matrix3f;
 import com.mojang.math.Matrix4f;
@@ -31,12 +33,13 @@ public final class SoldierLegPoseCapture {
     private SoldierLegPoseCapture(Villager villager, ModelPart root) {
         this.villager = villager;
         this.root = root;
-        fullyArmored = isVanillaArmor(villager, EquipmentSlot.LEGS) && isVanillaArmor(villager, EquipmentSlot.FEET);
+        fullyArmored = usesStandardArmorModel(villager, EquipmentSlot.LEGS) && usesStandardArmorModel(villager, EquipmentSlot.FEET);
     }
 
-    private static boolean isVanillaArmor(Villager villager, EquipmentSlot slot) {
+    private static boolean usesStandardArmorModel(Villager villager, EquipmentSlot slot) {
         return villager.getItemBySlot(slot).getItem() instanceof ArmorItem armor
-                && armor.getSlot() == slot && armor.getMaterial() instanceof ArmorMaterials;
+                && armor.getSlot() == slot && (armor.getMaterial() instanceof ArmorMaterials
+                    || armor.getMaterial() instanceof BasicArmorMaterial);
     }
 
     public static void begin(Villager villager, ModelPart root) {
