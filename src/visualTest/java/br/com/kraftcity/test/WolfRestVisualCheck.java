@@ -11,15 +11,19 @@ import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Vector4f;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.item.ItemStack;
@@ -45,11 +49,33 @@ final class WolfRestVisualCheck {
         if(frames>440)throw new IllegalStateException("Managed wolves did not reach the blue squares in the Forge client");
         var area=new net.minecraft.world.phys.AABB(POST).inflate(7);
         var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
-            wolf.getPose()==Pose.SLEEPING&&wolf.isTame()&&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition()));
+            wolf.getPose()==Pose.SLEEPING&&wolf.isTame()&&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition())
+                &&facesFront(wolf.yBodyRot)&&facesFront(wolf.yBodyRotO));
         if(wolves.stream().map(Wolf::blockPosition).distinct().count()!=4)return false;
         if(!IndustryVisualCheck.captureReady(CAPTURE))return false;
+        verifyGroundRotation(mc,wolves.get(0));
         System.out.println("WOLF_BLUE_SQUARES_AND_REST_POSE_PASSED");
         return true;
+    }
+
+    private static boolean facesFront(float yaw){
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw-Direction.NORTH.toYRot()))<1;
+    }
+
+    private static void verifyGroundRotation(Minecraft mc,Wolf wolf){
+        var poses=new PoseStack();
+        try{
+            var rotation=LivingEntityRenderer.class.getDeclaredMethod("setupRotations",LivingEntity.class,
+                PoseStack.class,float.class,float.class,float.class);
+            rotation.setAccessible(true);
+            rotation.invoke(mc.getEntityRenderDispatcher().getRenderer(wolf),wolf,poses,0F,wolf.yBodyRot,0F);
+        }catch(ReflectiveOperationException error){
+            throw new IllegalStateException("Could not inspect the rendered wolf pose",error);
+        }
+        var up=new Vector4f(0,1,0,0);
+        up.transform(poses.last().pose());
+        if(Math.abs(up.y()-1)>.001)throw new IllegalStateException("A professional wolf was rotated as if it slept in a bed");
+        System.out.println("WOLF_GROUND_REST_ROTATION_PASSED");
     }
 
     private static void setup(ServerPlayer player) {

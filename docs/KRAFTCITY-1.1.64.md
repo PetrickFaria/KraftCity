@@ -28,6 +28,8 @@ O registro dos lobos inclui os animais descarregados e os que patrulham fora do 
 
 Ao carregar um lobo profissional sem dono jogador, o vínculo persistido com o Adestrador restaura o estado domesticado. O Minecraft normalmente restaura esse estado pelo UUID de dono. A recuperação preserva saúde, vínculo profissional e ordem de sentar.
 
+No cliente, o modelo mantém os lobos profissionais deitados no chão durante o repouso. Essa postura usa o ângulo da frente do posto e mantém a rotação usual para as outras entidades. Com Entity Model Features, o renderizador usa a geometria vanilla nessa postura para evitar que uma animação do pacote substitua os ângulos de repouso. As texturas e camadas do renderizador continuam em uso.
+
 A coleta residencial percorre a lista persistida e dá preferência aos desempregados elegíveis. Se necessário, ela usa o primeiro trabalhador elegível, preservando a profissão, o posto e o estoque. A entrega e o retorno usam os caminhos físicos existentes.
 
 O retorno à guarnição procura uma saída real da residência, aproxima-se pelo lado de dentro, atravessa a passagem e então retoma a corrida para o posto. Nos testes da cerca com a saída do lado oposto ao posto, o primeiro cálculo de rota após acordar podia falhar. A tentativa é refeita com o Soldado acordado e apoiado no chão, sem deslocamento instantâneo.

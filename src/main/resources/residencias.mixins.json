@@ -20,7 +20,9 @@
     "BuilderSteveArmsMixin",
     "LumberjackSwingMixin",
     "FarmerHoeLayerMixin",
-    "TrainedWolfRestModelMixin"
+    "TrainedWolfRestModelMixin",
+    "TrainedWolfRestRendererMixin",
+    "TrainedWolfRestRotationMixin"
   ],
   "injectors": {
     "defaultRequire": 1
