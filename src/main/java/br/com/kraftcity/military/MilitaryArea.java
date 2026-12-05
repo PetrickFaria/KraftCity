@@ -24,8 +24,12 @@ import net.minecraft.world.phys.Vec3;
 final class MilitaryArea {
     private static final java.util.function.Predicate<Vec3> UNRESTRICTED=point->true;
     private static final Map<Villager,Map<BlockPos,Long>> FAILED_ROUTES=new WeakHashMap<>();
+    private static final Map<Villager,Long> RESIDENCE_RETRY=new WeakHashMap<>();
 
-    static void clearRoutes(Villager soldier){FAILED_ROUTES.remove(soldier);}
+    static void clearRoutes(Villager soldier){
+        FAILED_ROUTES.remove(soldier);
+        RESIDENCE_RETRY.remove(soldier);
+    }
     static final double WALK=.5;
     static final double CHASE=.75;
     private final AABB bounds;
@@ -106,6 +110,7 @@ final class MilitaryArea {
             finishResidenceExit(station);
             return false;
         }
+        if(level.getGameTime()<RESIDENCE_RETRY.getOrDefault(soldier,0L))return true;
         if(station.military.contains("guard_residence_exit")&&station.military.contains("guard_residence_gate")){
             var exit=BlockPos.of(station.military.getLong("guard_residence_exit"));
             var gate=BlockPos.of(station.military.getLong("guard_residence_gate"));
@@ -148,8 +153,14 @@ final class MilitaryArea {
             station.setChanged();
             return true;
         }
-        finishResidenceExit(station);
-        return false;
+        if(exits.isEmpty()){
+            finishResidenceExit(station);
+            return false;
+        }
+        // Waking can temporarily leave the ground navigator unable to start. Keep the
+        // exit pending and retry once it has a stable starting node.
+        RESIDENCE_RETRY.put(soldier,level.getGameTime()+10);
+        return true;
     }
 
     private record ResidenceExit(BlockPos gate,BlockPos outside){}
@@ -158,13 +169,30 @@ final class MilitaryArea {
         var gate=exit.gate();
         var outside=Vec3.atBottomCenterOf(exit.outside());
         var outward=Direction.getNearest(outside.x-gate.getX()-.5,0,outside.z-gate.getZ()-.5);
-        var inside=Vec3.atBottomCenterOf(gate.relative(outward.getOpposite()));
         var navigation=soldier.getNavigation();
         if(!navigation.isDone()&&exit.outside().equals(navigation.getTargetPos()))
-            return move(soldier,outside,CHASE);
+            return moveInResidence(soldier,exit.outside());
         if(soldier.distanceToSqr(Vec3.atCenterOf(gate))<=6.25&&WorkerGates.openGuardPassage(level,soldier,gate)
-                &&move(soldier,outside,CHASE))return true;
-        return move(soldier,inside,CHASE);
+                &&moveInResidence(soldier,exit.outside()))return true;
+        return moveInResidence(soldier,gate.relative(outward.getOpposite()));
+    }
+
+    private boolean moveInResidence(Villager soldier,BlockPos target){
+        var navigation=soldier.getNavigation();
+        var current=navigation.getPath();
+        if(navigation.isInProgress()&&current!=null&&target.equals(current.getTarget())
+                &&permits(current)&&loaded(soldier,current)){
+            navigation.setSpeedModifier(CHASE);
+            return true;
+        }
+        ensureGroundContact(soldier);
+        navigation.setMaxVisitedNodesMultiplier(4);
+        try{
+            var path=navigation.createPath(target,0,36);
+            return path!=null&&path.canReach()&&permits(path)&&loaded(soldier,path)&&navigation.moveTo(path,CHASE);
+        }finally{
+            navigation.resetMaxVisitedNodesMultiplier();
+        }
     }
 
     private static void finishResidenceExit(EmploymentData.Station station){
