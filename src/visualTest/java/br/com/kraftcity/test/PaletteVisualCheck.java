@@ -18,11 +18,14 @@ import net.minecraftforge.fml.common.Mod;
 public final class PaletteVisualCheck {
     private record Scene(Screen screen, String name, int limits) {}
     private static Scene pending;
+    private static String completed;
 
     private PaletteVisualCheck() {}
 
-    static void capture(Minecraft mc, String name, int limits) {
+    static boolean captureReady(Minecraft mc, String name, int limits) {
+        if (name.equals(completed)) return true;
         pending = new Scene(mc.screen, name, limits);
+        return false;
     }
 
     @SubscribeEvent
@@ -60,6 +63,7 @@ public final class PaletteVisualCheck {
             var directory = Path.of("../build/screenshots");
             Files.createDirectories(directory);
             image.writeToFile(directory.resolve("visual-palette-" + scene.name() + ".png"));
+            completed = scene.name();
             System.out.println("RESIDENTIAL_PALETTE_RENDERED " + scene.name());
         } catch (IOException failure) {
             throw new IllegalStateException("Palette capture failed: " + scene.name(), failure);

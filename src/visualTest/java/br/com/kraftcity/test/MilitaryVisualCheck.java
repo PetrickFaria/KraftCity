@@ -119,18 +119,24 @@ public final class MilitaryVisualCheck {
             check(mc.screen.children().stream().anyMatch(widget->widget instanceof Button button&&button.getMessage().getString().equals("Demitir")),
                 "Soldier dismissal button missing");
             capture(mc,"visual-military-settings.png");
-            PaletteVisualCheck.capture(mc,"military-off",0x592E2D);
         }
         if(t==82){
+            if(!PaletteVisualCheck.captureReady(mc,"military-off",0x592E2D)){
+                paymentDelay++;
+                return;
+            }
             click(mc,"Limites");
             check(br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Military overlay did not enable");
         }
         if(t==83){
             check(br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Active staffed post preview was discarded");
             capture(mc,"visual-military-limits.png");
-            PaletteVisualCheck.capture(mc,"military-on",0xAA5148);
         }
         if(t==84){
+            if(!PaletteVisualCheck.captureReady(mc,"military-on",0xAA5148)){
+                paymentDelay++;
+                return;
+            }
             click(mc,"Limites");
             check(!br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Military overlay remained enabled");
         }

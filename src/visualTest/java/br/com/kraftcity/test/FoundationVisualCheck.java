@@ -28,6 +28,7 @@ public final class FoundationVisualCheck {
     private static final BlockPos FIRST = new BlockPos(30, -58, 8);
     private static final BlockPos SECOND = new BlockPos(40, -58, 8);
     private static final UUID WORKER = UUID.nameUUIDFromBytes("kraftcity-foundation-visual".getBytes(StandardCharsets.UTF_8));
+    private static int paletteDelay;
     private FoundationVisualCheck() {}
 
     private static void open(ServerPlayer player, BlockPos pos) {
@@ -51,7 +52,8 @@ public final class FoundationVisualCheck {
         } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
-    public static void tick(Minecraft mc, int ticks) {
+    public static void tick(Minecraft mc, int elapsedTicks) {
+        int ticks = elapsedTicks - paletteDelay;
         var server = mc.getSingleplayerServer();
         var uuid = mc.player.getUUID();
         if (ticks == 590) server.execute(() -> {
@@ -65,9 +67,16 @@ public final class FoundationVisualCheck {
                     Optional.empty(), Optional.empty(), List.of(new ItemStack(Items.EMERALD, 3))));
             open(server.getPlayerList().getPlayer(uuid), FIRST);
         });
-        if (ticks == 605) PaletteVisualCheck.capture(mc,"residential-off",0x174C2E);
+        if (ticks == 605 && !PaletteVisualCheck.captureReady(mc,"residential-off",0x174C2E)) {
+            paletteDelay++;
+            return;
+        }
         if (ticks == 610) toggle(mc, FIRST, true);
-        if (ticks == 617) PaletteVisualCheck.capture(mc,"residential-on",0x367A4A);
+        if (ticks == 617 && (!previews().stream().anyMatch(entry -> entry.pos().equals(FIRST) && entry.permanent())
+                || !PaletteVisualCheck.captureReady(mc,"residential-on",0x367A4A))) {
+            if (++paletteDelay >= 100) throw new IllegalStateException("Residential palette synchronization timed out");
+            return;
+        }
         if (ticks == 620) {
             mc.player.closeContainer();
         }

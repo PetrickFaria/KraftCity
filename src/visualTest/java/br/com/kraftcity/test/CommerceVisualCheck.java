@@ -383,9 +383,9 @@ public final class CommerceVisualCheck {
                     }
                     click((WorkScreen)mc.screen,"‹");
                 }
-                if(i==0&&readyTicks==15){
-                    var screen=(WorkScreen)mc.screen;
-                    PaletteVisualCheck.capture(mc,"commercial-off",screen.getMenu().snapshot.preview()?0x3679AD:0x284D70);
+                if(i==0&&readyTicks==15&&!PaletteVisualCheck.captureReady(mc,"commercial-off",0x284D70)){
+                    readyTicks--;
+                    return;
                 }
                 if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
                     var l=mc.getSingleplayerServer().overworld();var s=station(l,0);var data=WorkforceData.get(l);
@@ -409,7 +409,10 @@ public final class CommerceVisualCheck {
                 }
                 if(i==0&&readyTicks==53){
                     var screen=(WorkScreen)mc.screen;
-                    PaletteVisualCheck.capture(mc,"commercial-on",screen.getMenu().snapshot.preview()?0x3679AD:0x284D70);
+                    if(!screen.getMenu().snapshot.preview()||!PaletteVisualCheck.captureReady(mc,"commercial-on",0x3679AD)){
+                        readyTicks--;
+                        return;
+                    }
                 }
                 if(i==0&&readyTicks==54){
                     var screen=(WorkScreen)mc.screen;
