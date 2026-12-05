@@ -31,6 +31,10 @@ public final class FishermanWork {
         if(old!=null)IndustryNetwork.clearFishingLine(worker,old.hook);
     }
 
+    static boolean casting(Villager worker) {
+        return CASTS.containsKey(worker);
+    }
+
     public static net.minecraft.world.phys.AABB bounds(BlockPos post) {
         return new net.minecraft.world.phys.AABB(post.offset(-2,-7,-2),post.offset(3,4,3));
     }

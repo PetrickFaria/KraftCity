@@ -935,7 +935,7 @@ public final class IndustryGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).north().above()));
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(barrel.countItem(Items.WHEAT)==25*64,"wheat did not physically reach the bound barrel: "+f.v.position());
+            check(barrel.countItem(Items.WHEAT)==(EmploymentData.COMMON-2)*64,"wheat did not physically reach the bound barrel: "+f.v.position());
             check(f.v.distanceToSqr(Vec3.atCenterOf(target))<=2.73,"remote deposit");
             check(count(f,Items.WHEAT_SEEDS)>=10&&f.s.getItem(27).is(Items.DIAMOND_HOE),"reserve or tool lost");
         }).thenWaitUntil(()->{
@@ -945,9 +945,14 @@ public final class IndustryGameTests {
     }
 
     // Six admissions at twenty-tick decision intervals precede four sequential gate crossings.
-    @GameTest(template="empty",timeoutTicks=1080,batch="kc155_herd_reduction")
+    @GameTest(template="empty",timeoutTicks=1300,batch="kc155_herd_reduction")
     public static void butcher_reduces_six_registered_animals_peacefully(GameTestHelper h){
-        var f=butcherPen(h);
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(12288,0,8192));
+        isolated.whenReady(h,()->exerciseSixAnimalReduction(h,isolated));
+    }
+
+    private static void exerciseSixAnimalReduction(GameTestHelper h,IsolatedGameTestArea isolated){
+        var f=animalPen(fixture(h,Profession.BUTCHER,0,isolated.offset,post->{}));
         level(f,5,100);
         check(IndustrialRules.selectSize(f.l,f.s,15),"15×15 area");
         configure(f,HerdQuotas.Species.COW,2);
@@ -999,7 +1004,30 @@ public final class IndustryGameTests {
                     &&!animal.getPersistentData().hasUUID("KCHerdWorker")),"Removal damaged the herd or retained an excess link");
                 check(crossed.size()==extras.size(),"An excess animal was not observed walking out through the gate");
             }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Exit gate stayed open"))
-            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+            .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=140,batch="herd_gate_lease")
+    public static void eviction_gate_waits_for_crossing_and_closes_with_animals_clear(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        var gate=f.p.south(3).above();
+        for(var floor:BlockPos.betweenClosed(gate.offset(-2,-1,-2),gate.offset(2,-1,3)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState()
+            .setValue(FenceGateBlock.FACING,Direction.SOUTH).setValue(FenceGateBlock.OPEN,true));
+        var nearby=penAnimal(f,EntityType.CHICKEN,gate.south().below());
+        nearby.setNoAi(true);
+        check(WorkerGates.restoreFenceGateLease(f.l,f.v,gate,f.l.getGameTime()+30),"Could not restore crossing lease");
+        h.startSequence().thenIdle(20).thenExecute(()->{
+            check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Closed before the scheduled crossing");
+            nearby.setPos(Vec3.atBottomCenterOf(gate));
+        }).thenIdle(25).thenExecute(()->{
+            check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Closed on an animal in the opening");
+            nearby.setPos(Vec3.atBottomCenterOf(gate.south()));
+        }).thenWaitUntil(()->{
+            check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"A nearby animal outside the opening prevented closure");
+            check(nearby.isAlive()&&nearby.blockPosition().equals(gate.south()),"Closing displaced or hurt the animal");
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
@@ -1338,7 +1366,10 @@ public final class IndustryGameTests {
     private static F butcherPen(GameTestHelper h){return animalPen(h,Profession.BUTCHER);}
 
     private static F animalPen(GameTestHelper h,Profession profession){
-        var f=fixture(h,profession);
+        return animalPen(fixture(h,profession));
+    }
+
+    private static F animalPen(F f){
         for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
             if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         for(var pos:BlockPos.betweenClosed(f.p.offset(-4,1,-4),f.p.offset(4,1,4)))
@@ -1468,7 +1499,7 @@ public final class IndustryGameTests {
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
 
-    @GameTest(template="empty",timeoutTicks=3180,batch="fisher_complete_cycle")
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
     public static void fisher_crafts_a_rod_and_fishes_for_three_thousand_active_ticks(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG));
@@ -3635,7 +3666,7 @@ public final class IndustryGameTests {
         h.startSequence().thenIdle(10).thenExecute(()->{
             check(barrel.isEmpty(),"partial output stack triggered a trip");
             f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,64));
-        }).thenWaitUntil(()->check(barrel.countItem(Items.WHITE_WOOL)==27*64,"full stock did not reach the bound barrel"))
+        }).thenWaitUntil(()->check(barrel.countItem(Items.WHITE_WOOL)==EmploymentData.COMMON*64,"full stock did not reach the bound barrel"))
             .thenExecute(()->{
                 check(count(f,Items.WHITE_WOOL)==0&&f.s.getItem(27).is(Items.SHEARS)
                     &&f.s.getItem(28).getCount()==4,"closing removed professional tools or inputs");
@@ -4186,7 +4217,7 @@ public final class IndustryGameTests {
             var actual=new HashSet<BlockPos>();
             for(var worker:workers){
                 var bed=worker.getSleepingPos().orElse(null);
-                check(worker.isSleeping()&&bed!=null,"awake farmer at "+worker.position());
+                check(worker.isSleeping()&&bed!=null,"awake farmer at "+worker.position()+" navigation="+worker.getNavigation().getTargetPos()+" state="+worker.getPersistentData());
                 check(actual.add(bed)&&ResidenceData.get(f.l).ownsBed(f.l.dimension(),bed,worker.getUUID()),"bed conflict");
             }
             check(actual.equals(beds),"workers did not occupy the three assigned beds");
@@ -4242,7 +4273,8 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.l.setDayTime(13001);
         h.startSequence().thenWaitUntil(()->{
-            check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker did not get to bed");
+            check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker did not get to bed: "+f.v.position()
+                +" target="+f.v.getNavigation().getTargetPos()+" state="+f.v.getPersistentData());
             check(!item.isAlive()&&barrel.countItem(Items.BEETROOT)==6,"drop on farmland did not reach the barrel");
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
@@ -4863,13 +4895,13 @@ public final class IndustryGameTests {
             var axe=new ItemStack(item);
             axe.setDamageValue(7);
             menu.setCarried(axe.copy());
-            menu.clicked(27,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
+            menu.clicked(EmploymentData.COMMON,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
             check(menu.getCarried().isEmpty()&&ItemStack.matches(f.s.getItem(27),axe),"axe did not reach the tool slot: "+item);
-            menu.clicked(27,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
+            menu.clicked(EmploymentData.COMMON,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
             check(f.s.getItem(27).isEmpty()&&ItemStack.matches(menu.getCarried(),axe),"axe was lost, duplicated or changed");
         }
         menu.setCarried(new ItemStack(Items.OAK_SAPLING));
-        menu.clicked(27,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
+        menu.clicked(EmploymentData.COMMON,0,net.minecraft.world.inventory.ClickType.PICKUP,player);
         check(f.s.getItem(27).isEmpty()&&menu.getCarried().is(Items.OAK_SAPLING),"sapling accepted by tool slot");
         f.s.setItem(0,new ItemStack(Items.IRON_AXE));
         IndustrialWork.replenish(f.s);

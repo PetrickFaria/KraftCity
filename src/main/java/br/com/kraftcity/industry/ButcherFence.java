@@ -510,8 +510,13 @@ final class ButcherFence {
     static void restoreEvictionLeases(ServerLevel level,EmploymentData.Station station,Villager worker){
         var leased=station.industry.getLongArray(EVICTION_LEASES);
         if(leased.length==0)return;
-        var pending=java.util.Arrays.stream(leased).filter(pos->br.com.kraftcity.employment.WorkerGates
-            .restoreFenceGateLease(level,worker,BlockPos.of(pos))).toArray();
+        var passes=EVICTIONS.getOrDefault(level,Map.of());
+        var pending=java.util.Arrays.stream(leased).filter(pos->{
+            var gate=BlockPos.of(pos);
+            var pass=passes.get(gate);
+            return br.com.kraftcity.employment.WorkerGates.restoreFenceGateLease(level,worker,gate,
+                    pass==null?Long.MIN_VALUE:pass.expires());
+        }).toArray();
         if(leased.length==pending.length)return;
         if(pending.length==0)station.industry.remove(EVICTION_LEASES);
         else station.industry.putLongArray(EVICTION_LEASES,pending);

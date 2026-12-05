@@ -16,6 +16,7 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.tags.BlockTags;
@@ -26,7 +27,7 @@ import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.eventbus.api.Event;
 
 public final class WorkerGates {
-    private record OpenGate(Block block,UUID worker,long closeAfter){}
+    private record OpenGate(Block block,UUID worker,long closeAfter,boolean herdPassage){}
     private static final Map<ServerLevel,Map<BlockPos,OpenGate>> OPENED=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_OPEN=new WeakHashMap<>();
 
@@ -92,13 +93,15 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,soldier,station,pos,state,true);
     }
 
-    public static boolean restoreFenceGateLease(ServerLevel level,Villager worker,BlockPos pos){
+    public static boolean restoreFenceGateLease(ServerLevel level,Villager worker,BlockPos pos,long crossingUntil){
         if(!level.hasChunkAt(pos))return true;
         var state=level.getBlockState(pos);
         if(!(state.getBlock() instanceof FenceGateBlock)||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return false;
-        OPENED.computeIfAbsent(level,key->new HashMap<>()).putIfAbsent(pos,
-                new OpenGate(state.getBlock(),worker.getUUID(),level.getGameTime()+15));
+        OPENED.computeIfAbsent(level,key->new HashMap<>()).compute(pos,(gate,existing)->{
+            long deadline=existing==null?level.getGameTime()+15:existing.closeAfter();
+            return new OpenGate(state.getBlock(),worker.getUUID(),Math.max(deadline,crossingUntil),true);
+        });
         return true;
     }
 
@@ -115,7 +118,7 @@ public final class WorkerGates {
         state.use(level,actor,InteractionHand.MAIN_HAND,hit);
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
-        OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15));
+        OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15,false));
         return true;
     }
 
@@ -137,7 +140,7 @@ public final class WorkerGates {
             var state=level.getBlockState(pos);
             if(!state.is(entry.getValue().block())||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return true;
-            if(now<entry.getValue().closeAfter()||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,new AABB(pos).inflate(.85,1,.85)).isEmpty())return false;
+            if(now<entry.getValue().closeAfter()||!vacant(level,pos,state,entry.getValue().herdPassage()))return false;
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
@@ -151,6 +154,16 @@ public final class WorkerGates {
             state.use(level,actor,InteractionHand.MAIN_HAND,hit);
             return true;
         });
+    }
+
+    private static boolean vacant(ServerLevel level,BlockPos pos,BlockState state,boolean herdPassage){
+        if(!herdPassage)
+            return level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,new AABB(pos).inflate(.85,1,.85)).isEmpty();
+        // The crossing lease protects approaching animals. Once it ends, keep
+        // the gate open only for entities in the space the closed gate occupies.
+        var closed=state.setValue(BlockStateProperties.OPEN,false).getCollisionShape(level,pos);
+        return closed.toAabbs().stream().noneMatch(box->!level.getEntitiesOfClass(
+                net.minecraft.world.entity.LivingEntity.class,box.move(pos).inflate(.08)).isEmpty());
     }
 
 }

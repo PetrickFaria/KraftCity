@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     # A new release branch can start with an empty Forge cache. Allow time for
     # a cold build, the GameTest server, and both graphical JVMs in one run.
-    timeout-minutes: 120
+    timeout-minutes: 135
     outputs:
       version: ${{ steps.version.outputs.value }}
       release: ${{ steps.version.outputs.release }}
@@ -98,9 +98,9 @@ jobs:
         timeout-minutes: 25
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
-        # The previous release took 56 minutes. The workshop tests add physical
-        # mining routes and a full 3,000-active-tick fishing cycle.
-        timeout-minutes: 66
+        # The 502-test run took about 66 minutes, including physical mining
+        # routes and a full 3,000-active-tick fishing cycle.
+        timeout-minutes: 80
         run: python3 tools/run_gametest_ci.py
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20

@@ -124,8 +124,10 @@ assert "level.getPoiManager().take" in events and "type.is(net.minecraft.world.e
 assert "float bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor)" in events
 assert "new WalkTarget(bedApproach,bedWalkSpeed,0)" in events
 assert "bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor)" in events
-assert "navigation.moveTo(path,bedWalkSpeed)" in events
-assert "getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,bedWalkSpeed)" in events
+assert "getNavigation().moveTo(path,bedWalkSpeed)" in events
+assert "finishWalkingTo(villager,bedApproach,bedWalkSpeed)" in events
+assert "finishWalkingTo(villager,target,speed)" in events
+assert "getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,speed)" in events
 assert "returnResidentToHome(level,data,villager,home,weather,returningFromNightDoor)" in events
 assert "if(!returningFromNightDoor&&elapsed>=returnTimeout" in events
 assert "villager.blockPosition().equals(bedApproach)" in events

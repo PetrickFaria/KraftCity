@@ -778,7 +778,7 @@ public class VillagerResidenceEvents {
         ResidenceData data=ResidenceData.get(level);
         for(ResidenceData.Home home:new ArrayList<>(data.homes())){
             if(!home.dimension.equals(level.dimension())||home.residents.isEmpty())continue;
-            if(!civilianWorkHours(level.getDayTime()))continue;
+            if(!civilianWorkHours(level.getDayTime())||level.isThundering())continue;
             // One courier per residence; an unloaded/busy first UUID must not block other residents.
             boolean alreadyDelivering=false;
             for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident
@@ -832,8 +832,7 @@ public class VillagerResidenceEvents {
         if(br.com.kraftcity.employment.Employment.fleeing(resident)||resident.isSleeping()||resident.isTrading()
                 ||resident.isPassenger()||resident.getTarget()!=null||resident.getPersistentData().contains(NIGHT_DOOR_TASK))return false;
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID());
-        if(station==null)return !br.com.kraftcity.military.Military.isSoldier(resident)
-                &&civilianWorkHours(level.getDayTime())&&!level.isThundering();
+        if(station==null)return !br.com.kraftcity.military.Military.isSoldier(resident);
         if(!br.com.kraftcity.employment.Employment.valid(level,resident.getUUID()))return false;
         if(br.com.kraftcity.military.Military.military(station))
             return br.com.kraftcity.military.Military.onDuty(level,station)&&!station.military.hasUUID("target")
@@ -1453,15 +1452,11 @@ public class VillagerResidenceEvents {
                                 villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(bedApproach,bedWalkSpeed,0));
                             }
                             if(villager.getNavigation().isDone()||walk==null||!walk.getTarget().currentBlockPosition().equals(bedApproach)){
-                                var navigation=villager.getNavigation();
-                                var feet=Vec3.atBottomCenterOf(bedApproach);
                                 // Vanilla navigation can complete just outside the final block at walking speed.
-                                if(navigation.isDone()&&bedApproach.equals(navigation.getTargetPos())
-                                        &&villager.isOnGround()&&villager.distanceToSqr(feet)<=.7*.7){
-                                    villager.getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,bedWalkSpeed);
-                                }else{
-                                    Path path=navigation.createPath(bedApproach,0);
-                                    if(path!=null&&path.canReach()&&pathStaysInside(path,home))navigation.moveTo(path,bedWalkSpeed);
+                                if(!finishWalkingTo(villager,bedApproach,bedWalkSpeed)){
+                                    Path path=villager.getNavigation().createPath(bedApproach,0);
+                                    if(path!=null&&path.canReach()&&pathStaysInside(path,home))
+                                        villager.getNavigation().moveTo(path,bedWalkSpeed);
                                 }
                             }
                         }
@@ -1534,6 +1529,8 @@ public class VillagerResidenceEvents {
 
         long last=tag.getLong(RETURN_LAST_ATTEMPT);Path path=villager.getNavigation().getPath();
         BlockPos navTarget=villager.getNavigation().getTargetPos();
+        double speed=homeRouteSpeed(level,returningFromNightDoor);
+        if(target!=null&&isSafeDestination(level,villager,target,home)&&finishWalkingTo(villager,target,speed))return;
         boolean alreadyHeadingHome=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&insideResidence(navTarget,home);
         boolean competingPath=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&!insideResidence(navTarget,home);
         boolean competingWalkTarget=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET)
@@ -1557,11 +1554,19 @@ public class VillagerResidenceEvents {
             return;
         }
         target=destinationPath.getTarget();
-        double speed=homeRouteSpeed(level,returningFromNightDoor);
         if(villager.getNavigation().moveTo(destinationPath,speed)){
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));
         }
+    }
+
+    private static boolean finishWalkingTo(Villager resident,BlockPos target,double speed){
+        var navigation=resident.getNavigation();
+        var feet=Vec3.atBottomCenterOf(target);
+        if(!navigation.isDone()||!target.equals(navigation.getTargetPos())||!resident.isOnGround()
+                ||resident.distanceToSqr(feet)>.7*.7)return false;
+        resident.getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,speed);
+        return true;
     }
 
     private static boolean allowReturnSearch(ServerLevel level, long now) {

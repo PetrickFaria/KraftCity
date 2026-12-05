@@ -459,8 +459,10 @@ public final class ResidenceGameTests {
             var slot=menu.slots.get(i);
             check(!slot.mayPlace(new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())),"Manual fragment insertion allowed");
             check(!slot.mayPlace(new ItemStack(Items.DIRT)),"Manual dirt insertion allowed");
-            check(slot.y==210&&slot.x==32+i*21,"Slots not centered in a single bottom row");
+            check(slot.y==210&&slot.x==menu.slots.get(0).x+i*21,"Slots not aligned in a single bottom row");
         }
+        check(Math.abs(menu.slots.get(0).x+menu.slots.get(9).x+18-br.com.residenciasaldeoes.menu.AnchorMenu.WIDTH)<=1,
+            "Output row is not centered in the residential interface");
         check(menu.quickMoveStack(player,9).getCount()==64,"Cannot withdraw tenth slot with shift-click");
         check(player.getInventory().countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())==64,"Withdrawal lost items");
         check(reloaded.getItem(9).getCount()==60&&reloaded.getPendingFragments()==0,"Overflow not replenished");
@@ -1004,8 +1006,10 @@ public final class ResidenceGameTests {
         check(ResidentSpawnRules.hasEnoughNonResidentHomesForVillageCats(5),"Five common occupied beds no longer meet the vanilla cat threshold");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=2600,batch="physical")
+    @GameTest(template="empty",timeoutTicks=2600,batch="residential_physical_transfer")
     public static void physical_transport_after_payment(GameTestHelper h){
+        h.getLevel().setDayTime(1000);
+        h.getLevel().setWeatherParameters(10000,0,false,false);
         floor(h);
         // Keep the two interaction radii disjoint: with the old four-block
         // spacing a courier could already reach both approaches between ticks,

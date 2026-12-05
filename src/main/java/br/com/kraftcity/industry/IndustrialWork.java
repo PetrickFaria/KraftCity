@@ -122,7 +122,8 @@ public final class IndustrialWork {
             if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             busy=true;
         }
-        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&s.profession!=Profession.FISHERMAN&&s.profession!=Profession.MINER&&!livestockProducts&&mobGriefing
+        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&s.profession!=Profession.MINER&&!livestockProducts&&mobGriefing
+                &&(s.profession!=Profession.FISHERMAN||!FishermanWork.casting(v))
                 &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)
                     ||s.profession==Profession.COLLECTOR&&CollectorFreight.tick(l,s,v)))busy=true;
         else busy=switch(s.profession){
