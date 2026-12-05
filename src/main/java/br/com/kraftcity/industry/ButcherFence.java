@@ -235,7 +235,10 @@ final class ButcherFence {
             if(!IndustrialWork.insert(station,item,false))return false;
             var target=Vec3.atCenterOf(pos);
             if(worker.distanceToSqr(target)>4.5||!FarmerLogistics.visible(level,worker,target,pos)){
-                if(FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
+                double distance=Math.max(Math.abs(worker.getX()-center.getX()-.5),Math.abs(worker.getZ()-center.getZ()-.5));
+                int oldRadius=Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()));
+                if(crossGates(level,worker,center,radius,gates,distance<=oldRadius,pos)>=0
+                        ||FarmerLogistics.approachCell(level,worker,pos,true)==0)return true;
                 if(outsideRing(center,worker.blockPosition(),radius)
                     &&crossGates(level,worker,center,radius,gates,false,null)>=0)return true;
                 continue;

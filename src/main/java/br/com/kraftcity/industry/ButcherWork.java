@@ -477,6 +477,19 @@ public final class ButcherWork {
                 station.setChanged();
             }
         }
+        if(!station.industry.getBoolean("herd_configured")&&HerdQuotas.total(station)<capacity){
+            var existing=herd.stream().map(tag->((CompoundTag)tag).getUUID("id"))
+                .collect(java.util.stream.Collectors.toSet());
+            var legacyAnimals=level.getEntitiesOfClass(Animal.class,area,animal->animal.isAlive()&&!animal.isBaby()
+                &&area.contains(animal.position())&&legacy(station,animal)&&!existing.contains(animal.getUUID())
+                &&!isCycleChild(station,animal)&&HerdQuotas.species(station.profession).contains(HerdQuotas.identify(animal)));
+            legacyAnimals.sort(Comparator.comparingInt(Animal::getId));
+            for(var animal:legacyAnimals){
+                if(HerdQuotas.total(station)>=capacity)break;
+                HerdQuotas.adoptLegacy(station,HerdQuotas.identify(animal),capacity);
+                admit(station,animal,now);
+            }
+        }
         var adults=new ArrayList<Animal>();
         for(int i=0;i<herd.size();){
             var record=herd.getCompound(i);

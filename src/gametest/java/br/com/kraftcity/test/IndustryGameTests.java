@@ -4402,7 +4402,9 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=1500,batch="farmer_yield_conservation")
+    private static final int FARM_YIELD_TIMEOUT = 1800;
+
+    @GameTest(template="empty",timeoutTicks=FARM_YIELD_TIMEOUT,batch="farmer_yield_conservation")
     public static void physical_harvest_conserves_ten_carrots_ten_potatoes_and_wheat_separately(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -4447,7 +4449,7 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south(3).above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        h.runAfterDelay(1490,()->{
+        h.runAfterDelay(FARM_YIELD_TIMEOUT,()->{
             MinecraftForge.EVENT_BUS.unregister(audit);
             MinecraftForge.EVENT_BUS.unregister(caneAudit);
         });

@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 70
     outputs:
       version: ${{ steps.version.outputs.value }}
       release: ${{ steps.version.outputs.release }}
@@ -96,9 +96,8 @@ jobs:
         timeout-minutes: 25
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
-        # The expanded suite took 35m11s from Forge test submission to completion
-        # before the Gradle startup/shutdown overhead. Allow that full run in CI.
-        timeout-minutes: 40
+        # The complete 471-test run took nearly 40 minutes with Forge and Gradle.
+        timeout-minutes: 45
         run: python3 tools/run_gametest_ci.py
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20

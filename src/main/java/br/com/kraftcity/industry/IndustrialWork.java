@@ -443,7 +443,8 @@ public final class IndustrialWork {
         }
         for(var a:animals)if(!a.getPersistentData().contains("KCIndustryBorn"))a.getPersistentData().putLong("KCIndustryBorn",l.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
         int capacity=IndustrialRules.husbandryCapacity(l,s);
-        if(animals.isEmpty()&&(profession!=Profession.WOLF_TRAINER||ButcherWork.linkedWolfCount(l,s)==0))
+        if(animals.isEmpty()&&(profession!=Profession.WOLF_TRAINER||ButcherWork.linkedWolfCount(l,s)==0)
+                &&(profession!=Profession.BREEDER||HerdQuotas.total(s)>0))
             alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.WOLF_TRAINER){
             long cared=ButcherWork.linkedWolfCount(l,s);

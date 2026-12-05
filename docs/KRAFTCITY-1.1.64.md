@@ -18,7 +18,7 @@ O Churrasqueiro mantém um contador de retirada compartilhado entre todos os tip
 
 O Açougueiro oferece controles de Vaca, Porco e Galinha. O Cuidador oferece Vaca e Galinha. O clique esquerdo reserva uma vaga e o direito libera uma vaga. As profissões mostram o total configurado e a população administrada nas respectivas páginas.
 
-Os vínculos registram o UUID, a espécie e o contrato. Postos novos começam com zero vagas configuradas. Os registros de versões anteriores podem preencher as vagas iniciais dentro da capacidade. Quando a área diminui, o sistema retém as vagas de vacas primeiro, depois as de porcos e por fim as de galinhas. O trabalhador conduz o excedente por uma saída física.
+Os vínculos registram o UUID, a espécie e o contrato. Postos novos começam com zero vagas configuradas. Registros de versões anteriores podem preencher as vagas iniciais dentro da capacidade, inclusive quando o vínculo antigo está gravado no próprio animal. A configuração manual tem prioridade. Quando a área diminui, o sistema retém as vagas de vacas primeiro, depois as de porcos e por fim as de galinhas. O trabalhador conduz o excedente por uma saída física.
 
 A margem adicional de coleta é de um bloco na horizontal. Ela usa o mesmo piso da coleta profissional e mantém a prioridade sobre o Coletor. O Açougueiro mantém um único ciclo com filhote temporário. O Cuidador reserva a vaga efetiva do filhote antes de reproduzir.
 
