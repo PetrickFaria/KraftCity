@@ -37,7 +37,7 @@ public final class WorkshopVisualCheck {
     private static final BlockPos HOME=MINER.west(3);
     private static UUID fisher;
     private static int phase,age;
-    private static volatile boolean cut;
+    private static volatile boolean cut,biting,caught;
 
     static boolean tick(Minecraft mc) {
         age++;
@@ -98,6 +98,25 @@ public final class WorkshopVisualCheck {
                         &&menu.snapshot.elapsed()>0&&menu.snapshot.elapsed()<3000,"Synchronized fishing bar");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-progress.png")){
                     mc.player.closeContainer();
+                    server(mc,player->{
+                        var station=station(player.getLevel(),FISHER);
+                        station.industry.putInt("fish_elapsed",FishermanWork.CYCLE_TICKS-60);
+                        station.setChanged();
+                    });
+                    next();
+                }
+            }
+            case 6 -> {
+                if(age%4==0)server(mc,player->{
+                    var level=player.getLevel();
+                    var station=station(level,FISHER);
+                    int elapsed=station.industry.getInt("fish_elapsed");
+                    biting|=elapsed>=FishermanWork.CYCLE_TICKS-20;
+                    var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
+                    caught=progress.xp()>0&&station.getItem(EmploymentData.TOOL).getDamageValue()==1
+                            &&elapsed<FishermanWork.CYCLE_TICKS-60;
+                });
+                if(biting&&IndustryVisualCheck.captureReady("visual-fisherman-bite.png")&&caught){
                     System.out.println("MINER_FISHERMAN_GRAPHICAL_PASSED");
                     next();
                 }

@@ -487,10 +487,11 @@ public final class ResidentialMeals {
             if(!level.hasChunkAt(pos)){existing.add(key);continue;}
             var slab=level.getBlockState(pos.below());
             var above=level.getBlockState(pos);
-            if(!(slab.getBlock() instanceof SlabBlock)&&!br.com.residenciasaldeoes.block.StumpBlock.isTable(slab)||!slab.isFaceSturdy(level,pos.below(),Direction.UP)
-                    ||!above.isAir()&&!edible(above))continue;
+            if(!(slab.getBlock() instanceof SlabBlock)&&!br.com.residenciasaldeoes.block.StumpBlock.isTable(slab)
+                    ||!slab.isFaceSturdy(level,pos.below(),Direction.UP))continue;
             existing.add(key);
             if(assigned(home,pos)==null){
+                if(!above.isAir()&&!edible(above))continue;
                 home.mealTables.putInt(key,next+1);
                 next=(next+1)%Meal.values().length;
                 changed=true;

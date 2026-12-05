@@ -133,6 +133,31 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_food_rules",timeoutTicks=145)
+    public static void five_tables_keep_their_order_when_one_is_blocked_and_reopened(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var data=ResidenceData.get(level);
+        var resident=resident(h,home,0);
+        var tables=new BlockPos[]{home.offset(-2,1,-2),home.offset(-2,1,2),home.offset(1,1,-2),
+                home.offset(-2,2,-1),home.offset(2,3,1)};
+        var slab=Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.TOP);
+        for(int index=tables.length-1;index>=0;index--)level.setBlockAndUpdate(tables[index].below(),slab);
+        h.startSequence().thenWaitUntil(()->{
+            var plan=data.owner(resident.getUUID()).mealTables;
+            for(int index=0;index<tables.length;index++)
+                check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"meal order at table "+index);
+        }).thenExecute(()->level.setBlockAndUpdate(tables[1],Blocks.POTTED_POPPY.defaultBlockState()))
+                .thenIdle(65).thenExecute(()->{
+                    var loaded=ResidenceData.load(data.save(new CompoundTag()));
+                    var plan=loaded.owner(resident.getUUID()).mealTables;
+                    for(int index=0;index<tables.length;index++)
+                        check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"lost meal assignment "+index);
+                }).thenSucceed();
+    }
+
     @GameTest(template = "empty", batch = "residential_roast_delivery", timeoutTicks = 560)
     public static void roast_uses_five_compatible_mixed_meats_and_leaves_raw_meat(GameTestHelper h) {
         regionalDelivery(h, Profession.GRILL_COOK, ResidenciasDosAldeoes.ROAST_PLATE.get(),
