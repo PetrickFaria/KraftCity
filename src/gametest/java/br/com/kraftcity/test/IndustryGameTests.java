@@ -525,15 +525,21 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1400,batch="butcher_mixed_descendants")
     public static void butcher_breeds_pigs_and_chickens_again_with_their_first_young_present(GameTestHelper h) {
-        var f=butcherPen(h);
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(-49152, 0, 49152));
+        isolated.whenReady(h, () -> exerciseMixedDescendants(h, isolated));
+    }
+
+    private static void exerciseMixedDescendants(GameTestHelper h, IsolatedGameTestArea isolated) {
+        var f=fixture(h,Profession.BUTCHER,0,isolated.offset,post->{});
         level(f,5,100);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8))){
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
                 f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             int radius=Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()));
-            if(radius==4)f.l.removeBlock(pos.above(),false);
             if(radius==8)f.l.setBlockAndUpdate(pos.above(),Blocks.OAK_FENCE.defaultBlockState());
         }
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+        f.v.setNoAi(false);
         check(IndustrialRules.selectSize(f.l,f.s,15),"expanded pen");
         configure(f,HerdQuotas.Species.PIG,2);
         configure(f,HerdQuotas.Species.CHICKEN,2);
@@ -544,6 +550,9 @@ public final class IndustryGameTests {
         var area=IndustrialWork.area(f.l,f.s);
         var parents=List.<List<? extends Animal>>of(cows,pigs,chickens);
         var offspring=new ArrayList<Animal>();
+        var repeatPositions = new HashMap<Animal, Vec3>();
+        for (var pair : List.of(pigs, chickens))
+            for (var parent : pair) repeatPositions.put(parent, parent.position());
         parents.forEach(pair->pair.forEach(animal->animal.setNoAi(true)));
         for(var chicken:chickens)chicken.eggTime=10000;
         f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
@@ -557,10 +566,15 @@ public final class IndustryGameTests {
             check(ButcherWork.recordedAnimalCount(f.s)==6,"the regular six lost their capacity slots");
             offspring.addAll(babies);
         }).thenExecute(()->{
-            for(var pair:List.of(pigs,chickens))for(var parent:pair){
+            // The next feeding starts on the same clear floor even if the adults
+            // wandered while the remaining species completed its first birth.
+            repeatPositions.forEach((parent, position) -> {
                 parent.setNoAi(true);
+                parent.getNavigation().stop();
+                parent.setPos(position);
+                parent.setDeltaMovement(Vec3.ZERO);
                 parent.setAge(0);
-            }
+            });
             f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
             f.s.setItem(30,new ItemStack(Items.CARROT,2));
         }).thenWaitUntil(()->{
@@ -573,7 +587,10 @@ public final class IndustryGameTests {
                 &&ButcherWork.recordedAnimalCount(f.s)==6
                 &&f.s.countItem(Items.WHEAT_SEEDS)==0&&f.s.countItem(Items.WHEAT)==0&&f.s.countItem(Items.CARROT)==0,
                 "existing young were harmed or an ingredient was not debited exactly");
-        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+        }).thenExecute(()->{
+            f.v.setNoAi(true);
+            isolated.release();
+        }).thenSucceed();
     }
 
     private static void letFedPairMove(List<? extends Animal> pair) {
