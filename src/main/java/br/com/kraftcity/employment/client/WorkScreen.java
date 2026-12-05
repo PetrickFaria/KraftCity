@@ -54,7 +54,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     private void buttons(){
         clearWidgets();if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
-            if(menu.profession!=null){
+            boolean workshop=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN;
+            if(menu.profession!=null&&(!workshop||menu.snapshot!=null&&menu.snapshot.employed())){
                 pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
                 if(menu.settingsPage){
                     if(menu.snapshot!=null&&menu.snapshot.employed()){
@@ -378,11 +379,12 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }else{
             font.draw(pose,"Estoque",8,30,KraftGui.SECONDARY);
             String[] labels={menu.profession==Profession.MINER?"Picareta":"Vara","Insumo","Reserva","Equip."};
+            int inputStep=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN?WorkMenu.WORKSHOP_INPUT_STEP:36;
             for(int i=0;i<labels.length;i++)
-                drawCenteredString(pose,font,KraftGui.fit(font,labels[i],33),102+i*36,91,KraftGui.SECONDARY);
+                drawCenteredString(pose,font,KraftGui.fit(font,labels[i],inputStep-2),WorkMenu.WORKSHOP_INPUT_X+8+i*inputStep,91,KraftGui.SECONDARY);
             drawCenteredString(pose,font,"Esmeralda",282,91,KraftGui.SECONDARY);
             if(s!=null){
-                if(menu.profession==Profession.MINER&&s.employed()){
+                if(menu.profession==Profession.MINER){
                     font.draw(pose,KraftGui.fit(font,s.operationStatus().isEmpty()?"Circulação 7×7×7  ·  "+s.xp()+" XP":s.operationStatus(),320),8,122,KraftGui.TEXT);
                 }else font.draw(pose,"Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
                 if(menu.profession==Profession.FISHERMAN&&s.employed()){

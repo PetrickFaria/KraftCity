@@ -18,6 +18,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int BAKER_WIDTH=306, BAKER_HEIGHT=217, BAKER_GRID_X=73;
     public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=139, BAKER_RECIPE_Y=40;
     public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
+    public static final int WORKSHOP_INPUT_X=94, WORKSHOP_INPUT_STEP=44;
     private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
     private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
     public static int pastryInputX(int index){return 25+53*index;}
@@ -112,7 +113,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 for(int i=0;i<4;i++){
                     int stored=EmploymentData.TOOL+i;
                     if(this.profession==Profession.MINER||this.profession==Profession.FISHERMAN){
-                        addSlot(new Slot(inventory,stored,94+i*36,101){
+                        addSlot(new Slot(inventory,stored,WORKSHOP_INPUT_X+i*WORKSHOP_INPUT_STEP,101){
                             @Override public boolean isActive(){return !settingsPage;}
                             @Override public boolean mayPlace(ItemStack stack){
                                 return br.com.kraftcity.industry.WorkshopMaterials.accepts(WorkMenu.this.profession,stored,stack);

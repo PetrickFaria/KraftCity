@@ -121,6 +121,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
                 System.out.println("FARMER_HELD_HOE_RENDERED_AT_NORMAL_SCALE");
             }
         }
+        br.com.kraftcity.industry.client.FishingLines.recordRodTip(pose,worker,item,HAND);
         Minecraft.getInstance().getEntityRenderDispatcher().getItemInHandRenderer().renderItem(worker,item,
             HAND,false,pose,buffers,light);
         pose.popPose();
