@@ -24,7 +24,12 @@ public final class IndustrialEvents {
         long now=server.getTickCount();
         for(int i=0;i<Math.min(4,stations.size());i++){
             var s=stations.get(Math.floorMod(cursor++,stations.size()));var l=server.getLevel(s.dimension);
-            if(l!=null&&now>=next.getOrDefault(s.id,0L)){next.put(s.id,now+EmploymentConfig.ACTION_TICKS.get());IndustrialWork.tick(l,s);}
+            if(l!=null&&now>=next.getOrDefault(s.id,0L)){
+                next.put(s.id,now+EmploymentConfig.ACTION_TICKS.get());
+                if(HerdQuotas.applies(s.profession)&&l.getEntity(s.worker) instanceof Villager worker)
+                    ButcherFence.restoreEvictionLeases(l,s,worker);
+                IndustrialWork.tick(l,s);
+            }
         }
         if(now%20==0)for(ServerPlayer p:server.getPlayerList().getPlayers())IndustryNetwork.sendBounds(p);
     }

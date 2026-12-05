@@ -81,6 +81,16 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,worker,station,pos,state,false);
     }
 
+    public static boolean restoreFenceGateLease(ServerLevel level,Villager worker,BlockPos pos){
+        if(!level.hasChunkAt(pos))return true;
+        var state=level.getBlockState(pos);
+        if(!(state.getBlock() instanceof FenceGateBlock)||!state.getValue(BlockStateProperties.OPEN)
+                ||state.getValue(BlockStateProperties.POWERED))return false;
+        OPENED.computeIfAbsent(level,key->new HashMap<>()).putIfAbsent(pos,
+                new OpenGate(state.getBlock(),worker.getUUID(),level.getGameTime()+15));
+        return true;
+    }
+
     private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
                                 BlockPos pos,net.minecraft.world.level.block.state.BlockState state,boolean door){
         long now=level.getGameTime();

@@ -285,6 +285,7 @@ final class ButcherFence {
         return !pass.animal.equals(animal.getUUID());
     }
 
+    private static final String EVICTION_LEASES="herd_gate_leases";
     private record Guide(UUID animal, long until) {}
     private static final Map<Villager, Guide> GUIDING = new java.util.WeakHashMap<>();
 
@@ -331,7 +332,16 @@ final class ButcherFence {
                         ||FarmerLogistics.approachWalkableCell(level,worker,landing)==0)return guide(level,worker,animal);
                 continue;
             }
+            boolean wasClosed=!level.getBlockState(gate).getValue(FenceGateBlock.OPEN);
             if(!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,gate))continue;
+            if(wasClosed){
+                var leased=station.industry.getLongArray(EVICTION_LEASES);
+                if(java.util.Arrays.stream(leased).noneMatch(pos->pos==gate.asLong())){
+                    station.industry.putLongArray(EVICTION_LEASES,java.util.stream.LongStream.concat(
+                        java.util.Arrays.stream(leased),java.util.stream.LongStream.of(gate.asLong())).toArray());
+                    station.setChanged();
+                }
+            }
             var passes=EVICTIONS.computeIfAbsent(level,key->new java.util.HashMap<>());
             passes.put(gate,new GatePass(animal.getUUID(),level.getGameTime()+40));
             var path=nav.createPath(exit,0);
@@ -343,6 +353,17 @@ final class ButcherFence {
         }
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
         return false;
+    }
+
+    static void restoreEvictionLeases(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var leased=station.industry.getLongArray(EVICTION_LEASES);
+        if(leased.length==0)return;
+        var pending=java.util.Arrays.stream(leased).filter(pos->br.com.kraftcity.employment.WorkerGates
+            .restoreFenceGateLease(level,worker,BlockPos.of(pos))).toArray();
+        if(leased.length==pending.length)return;
+        if(pending.length==0)station.industry.remove(EVICTION_LEASES);
+        else station.industry.putLongArray(EVICTION_LEASES,pending);
+        station.setChanged();
     }
 
     private static boolean guide(ServerLevel level,Villager worker,Animal animal){
