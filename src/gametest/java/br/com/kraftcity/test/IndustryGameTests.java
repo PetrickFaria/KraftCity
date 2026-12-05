@@ -5790,6 +5790,15 @@ public final class IndustryGameTests {
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
         f.v.setPos(start);
         f.v.setNoAi(false);
+        var deliveryPosition = new Vec3[1];
+        var observer = new Object() {
+            @net.minecraftforge.eventbus.api.SubscribeEvent
+            public void observe(WorkActionEvent event) {
+                if (event.station == f.s && event.worker == f.v && event.position.equals(endpoint)
+                        && event.action.equals("deposit")) deliveryPosition[0] = event.worker.position();
+            }
+        };
+        h.runAtTickTime(380, () -> MinecraftForge.EVENT_BUS.unregister(observer));
         h.startSequence().thenIdle(70).thenExecute(()->{
             check(other.isEmpty()&&barrel.isEmpty()&&count(f,Items.OAK_LOG)==8,"unlinked barrel got material");
             var identity=UUID.randomUUID();
@@ -5798,12 +5807,18 @@ public final class IndustryGameTests {
             f.s.industry.putUUID("discard_binding_id",identity);
         }).thenIdle(65).thenExecute(()->{
             check(barrel.isEmpty()&&count(f,Items.OAK_LOG)==8,"partial stock was delivered before the end of the shift");
+            MinecraftForge.EVENT_BUS.register(observer);
             f.l.setDayTime(12000);
         }).thenWaitUntil(()->{
             check(barrel.getItem(0).is(Items.OAK_LOG)&&barrel.getItem(0).getCount()==8,"waiting for the bound barrel delivery");
-            check(f.v.distanceToSqr(Vec3.atCenterOf(endpoint))<=2.73,"remote barrel delivery");
+            var at = deliveryPosition[0];
+            check(at != null, "The linked barrel received items outside the worker's deposit action");
+            var offset = at.subtract(Vec3.atBottomCenterOf(endpoint));
+            check(offset.horizontalDistanceSqr() <= 1.65 * 1.65 && Math.abs(offset.y) <= .85,
+                "Remote barrel delivery from " + at + " to " + endpoint);
             check(other.isEmpty()&&count(f,Items.OAK_LOG)==0&&f.s.getItem(27).is(Items.IRON_AXE),"incorrect delivery or tool lost");
             f.v.setNoAi(true);
+            MinecraftForge.EVENT_BUS.unregister(observer);
         }).thenSucceed();
     }
 
