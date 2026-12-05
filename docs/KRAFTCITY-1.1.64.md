@@ -31,3 +31,5 @@ A coleta residencial percorre a lista persistida e dá preferência aos desempre
 O retorno à guarnição procura uma saída real da residência, aproxima-se pelo lado de dentro, atravessa a passagem e então retoma a corrida para o posto. Nos testes da cerca com a saída do lado oposto ao posto, o primeiro cálculo de rota após acordar podia falhar. A tentativa é refeita com o Soldado acordado e apoiado no chão, sem deslocamento instantâneo.
 
 Na aproximação de um animal, Açougueiro e Cuidador procuram um ponto lateral acessível. A rota considera animais que bloqueiam os próximos passos, como uma vaca já vinculada parada no corredor.
+
+Ao conduzir um excedente por um portão em piso plano, o trabalhador orienta o animal pelo centro da passagem e até a saída. Isso evita que um animal largo fique encostado lateralmente no cercado. O portão permanece exclusivo durante a travessia e fecha quando a abertura está livre.

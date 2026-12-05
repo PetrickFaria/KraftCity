@@ -18,6 +18,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -42,6 +43,8 @@ final class ButcherFence {
     private static final double GATE_LANDING_TOLERANCE = .55;
     private record GatePass(UUID animal,long expires){}
     private static final Map<ServerLevel,Map<BlockPos,GatePass>> EVICTIONS=new WeakHashMap<>();
+    private record GateCrossing(BlockPos gate, Direction outward, BlockPos exit) {}
+    private static final Map<Animal,GateCrossing> CROSSINGS=new WeakHashMap<>();
     private static final AbstractContainerMenu CRAFTING = new AbstractContainerMenu(null, -1) {
         @Override public boolean stillValid(net.minecraft.world.entity.player.Player player) { return false; }
         @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player, int slot) { return ItemStack.EMPTY; }
@@ -308,14 +311,17 @@ final class ButcherFence {
             if(exit==null)exit=passageEnd(level,gate.relative(outward),outward);
             if(landing==null||exit==null)continue;
             var nav=animal.getNavigation();
-            if(!nav.isDone()&&exit.equals(nav.getTargetPos())){
+            var crossing=CROSSINGS.get(animal);
+            if(crossing!=null&&gate.equals(crossing.gate())&&exit.equals(crossing.exit())
+                    ||!nav.isDone()&&exit.equals(nav.getTargetPos())){
                 var passes=EVICTIONS.get(level);
-                if(passes!=null&&Boolean.FALSE.equals(evictionBlocked(level,gate,animal)))
+                if(passes!=null&&Boolean.FALSE.equals(evictionBlocked(level,gate,animal))){
                     passes.put(gate,new GatePass(animal.getUUID(),level.getGameTime()+80));
-                return guide(level,worker,animal);
+                    return guide(level,worker,animal);
+                }
             }
             if(worker.distanceToSqr(animal)>9&&worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25){
-                if(FarmerLogistics.approachCell(level,worker,animal.blockPosition(),true)==0)return guide(level,worker,animal);
+                if(FarmerLogistics.approachLivestock(level,worker,animal)==0)return guide(level,worker,animal);
                 continue;
             }
             if(!IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"guide_herd"))continue;
@@ -344,6 +350,12 @@ final class ButcherFence {
             }
             var passes=EVICTIONS.computeIfAbsent(level,key->new java.util.HashMap<>());
             passes.put(gate,new GatePass(animal.getUUID(),level.getGameTime()+40));
+            var route=new GateCrossing(gate,outward,exit);
+            if(steerThroughGate(level,animal,route)){
+                CROSSINGS.put(animal,route);
+                worker.getNavigation().stop();
+                return guide(level,worker,animal);
+            }
             var path=nav.createPath(exit,0);
             if(path!=null&&path.canReach()&&nav.moveTo(path,1)){
                 worker.getNavigation().stop();
@@ -353,6 +365,40 @@ final class ButcherFence {
         }
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
         return false;
+    }
+
+    static void followEviction(ServerLevel level,Animal animal){
+        var route=CROSSINGS.get(animal);
+        if(route==null)return;
+        var state=level.getBlockState(route.gate());
+        if(animal.isNoAi()||!(state.getBlock() instanceof FenceGateBlock)||!state.getValue(FenceGateBlock.OPEN)
+                ||!Boolean.FALSE.equals(evictionBlocked(level,route.gate(),animal))
+                ||!steerThroughGate(level,animal,route)){
+            CROSSINGS.remove(animal);
+        }
+    }
+
+    private static boolean steerThroughGate(ServerLevel level,Animal animal,GateCrossing route){
+        var start=animal.position();
+        var gate=Vec3.atBottomCenterOf(route.gate());
+        var axis=Vec3.atLowerCornerOf(route.outward().getNormal());
+        var difference=start.subtract(gate);
+        double progress=difference.dot(axis);
+        var exit=Vec3.atBottomCenterOf(route.exit());
+        double extent=exit.subtract(gate).dot(axis);
+        if(Math.abs(difference.y)>.1||progress < -2||progress > extent-.07||route.exit().getY()!=route.gate().getY())return false;
+        var centered=gate.add(axis.scale(progress));
+        double lateralDistance=start.distanceTo(centered);
+        // A normal path can accept an off-center node before a wide animal clears the fence posts.
+        double clearance=Math.max(.025,(1-animal.getBbWidth())*.5-.015);
+        boolean align=lateralDistance>clearance;
+        var destination=align?centered:progress<.7?gate.add(axis.scale(.95)):exit;
+        double distance=start.distanceTo(destination);
+        if(distance>2.8||!directLanding(level,animal,start,destination,distance))return false;
+        animal.getNavigation().stop();
+        double speed=align?Math.min(.65,lateralDistance*4):1.0;
+        animal.getMoveControl().setWantedPosition(destination.x,destination.y,destination.z,speed);
+        return true;
     }
 
     static void restoreEvictionLeases(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -497,7 +543,7 @@ final class ButcherFence {
         return true;
     }
 
-    private static boolean directLanding(ServerLevel level,Villager worker,Vec3 start,Vec3 end,double distance){
+    private static boolean directLanding(ServerLevel level,Mob worker,Vec3 start,Vec3 end,double distance){
         int samples=(int)Math.ceil(distance*5);
         for(int i=1;i<=samples;i++){
             var sample=start.lerp(end,i/(double)samples);

@@ -754,7 +754,7 @@ public final class IndustryGameTests {
     }
 
     // Six admissions at twenty-tick decision intervals precede four sequential gate crossings.
-    @GameTest(template="empty",timeoutTicks=900,batch="kc155_herd_reduction")
+    @GameTest(template="empty",timeoutTicks=1080,batch="kc155_herd_reduction")
     public static void butcher_reduces_six_registered_animals_peacefully(GameTestHelper h){
         var f=butcherPen(h);
         level(f,5,100);
@@ -791,6 +791,8 @@ public final class IndustryGameTests {
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"Shrank before regularizing the herd");
                 check(HerdQuotas.total(f.s)==2&&HerdQuotas.configured(f.s,HerdQuotas.Species.COW)==2,
                     "Area change did not clamp species limits deterministically");
+                // A wide animal can reach the neighborhood of the opening while still off center.
+                extras.get(0).setPos(gate.getX()+.63,gate.getY(),gate.getZ()-.39);
                 extras.forEach(animal->animal.setNoAi(false));
             }).thenWaitUntil(()->{
                 check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
@@ -800,7 +802,8 @@ public final class IndustryGameTests {
                 check(first.isAlive()&&second.isAlive()&&extras.stream().allMatch(animal->animal.isAlive()
                     &&!animal.getPersistentData().hasUUID("KCHerdWorker")&&animal.getZ()>gate.getZ()+.5),
                     "Removal bypassed the exit, killed an animal, or dropped a retained link");
-            }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+            }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Exit gate stayed open"))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
