@@ -377,15 +377,12 @@ public final class CommerceVisualCheck {
                     if(i==0)click((WorkScreen)mc.screen,"›");
                 }
                 if(i==0&&readyTicks==16){
-                    if(!IndustryVisualCheck.captureReady("visual-commerce-baker-settings.png")) {
+                    if(!PaletteVisualCheck.captureReady(mc,"commercial-off",0x284D70)
+                            ||!IndustryVisualCheck.captureReady("visual-commerce-baker-settings.png")) {
                         readyTicks--;
                         return;
                     }
                     click((WorkScreen)mc.screen,"‹");
-                }
-                if(i==0&&readyTicks==15&&!PaletteVisualCheck.captureReady(mc,"commercial-off",0x284D70)){
-                    readyTicks--;
-                    return;
                 }
                 if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
                     var l=mc.getSingleplayerServer().overworld();var s=station(l,0);var data=WorkforceData.get(l);
