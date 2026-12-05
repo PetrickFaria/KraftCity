@@ -108,16 +108,18 @@ public final class ResidentialMealGameTests {
         }
         level.setBlockAndUpdate(lowerInvalid.below(), Blocks.STONE_SLAB.defaultBlockState());
         level.setBlockAndUpdate(lowestBlocked, Blocks.POTTED_POPPY.defaultBlockState());
-        var closer = supplier(level, home.east(8), Profession.BAKER, new ItemStack(Items.BREAD, 3));
-        var farther = supplier(level, home.east(12), Profession.BAKER, new ItemStack(Items.BREAD, 2));
+        var closer = supplier(level, home.east(8), Profession.BAKER, new ItemStack(Items.BREAD, 6));
+        var farther = supplier(level, home.east(12), Profession.BAKER, new ItemStack(Items.BREAD, 4));
         check(!closer.isEmpty() && !farther.isEmpty(), "fixture supplier has no bread");
         h.startSequence().thenWaitUntil(() -> {
             check(data.owner(first.getUUID()).mealCourier != null, "no dawn courier");
             check(data.owner(first.getUUID()).mealCourier.equals(first.getUUID()), "residence order was ignored");
-            check(closer.getItem(0).getCount() == 3 && farther.getItem(0).getCount() == 2, "food transferred before travel");
+            check(closer.getItem(0).getCount() == 6 && farther.getItem(0).getCount() == 4, "food transferred before travel");
         }).thenWaitUntil(() -> {
-            check(level.getBlockState(valid).is(ResidenciasDosAldeoes.BREAD_PLATE.get()), "plate not delivered to lowest valid slab");
-            check(closer.isEmpty() && farther.isEmpty(), "recipe did not use exactly five bread from compatible suppliers");
+            check(level.getBlockState(valid).is(ResidenciasDosAldeoes.BREAD_PLATE.get()), "plate not delivered to lowest valid slab; table="+valid+" first="+first.position()
+                    +" home="+data.owner(first.getUUID()).mealTables+" residents="+first.getPersistentData()+" "+second.getPersistentData()
+                    +" stock="+closer.countItem(Items.BREAD)+"/"+farther.countItem(Items.BREAD));
+            check(closer.isEmpty() && farther.isEmpty(), "recipe did not use exactly ten bread from compatible suppliers");
             check(level.getBlockState(lowestBlocked).is(Blocks.POTTED_POPPY) && level.isEmptyBlock(higher) && level.isEmptyBlock(lowerInvalid),
                     "the worker selected an occupied, unsupported, or higher table");
             data.setResidentHunger(first.getUUID(), 12);
@@ -152,10 +154,14 @@ public final class ResidentialMealGameTests {
         var resident = resident(h, home, 0);
         var table = home.west(2).above();
         level.setBlockAndUpdate(table.below(), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+        int priorTables=profession==Profession.GRILL_COOK?1:2;
+        var supports=new BlockPos[]{table.north(2),table.north()};
+        for(int index=0;index<priorTables;index++)
+            level.setBlockAndUpdate(supports[index].below(),Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.TOP));
         var chest = supplier(level, home.east(12), profession, ingredients);
         chest.setItem(9, new ItemStack(Items.BEEF, 4));
         h.startSequence().thenWaitUntil(() -> {
-            check(level.getBlockState(table).is(food), "correct food was not delivered");
+            check(level.getBlockState(table).is(food), "correct food was not delivered; home="+data.owner(resident.getUUID()).mealTables+" courier="+resident.position()+" "+resident.getPersistentData());
             check(chest.getItem(9).getCount() == 4 && chest.getItem(9).is(Items.BEEF), "raw meat depleted");
             for (int slot = 0; slot < ingredients.length; slot++) {
                 check(chest.getItem(slot).isEmpty(), "valid ingredient remained at the supplier");
@@ -163,6 +169,62 @@ public final class ResidentialMealGameTests {
             data.setResidentHunger(resident.getUUID(), 12);
         }).thenWaitUntil(() -> check(data.residentHunger(resident.getUUID()) == 16, "resident did not consume a portion"))
                 .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="stump_support",timeoutTicks=45)
+    public static void all_nine_stumps_have_half_height_and_a_real_composite_support(GameTestHelper h){
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(4,4,4));
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
+        player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
+        for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
+            var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",wood+"_stump"));
+            var slab=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+"_slab"));
+            level.setBlockAndUpdate(pos,stump.defaultBlockState());
+            var state=level.getBlockState(pos);
+            check(state.getCollisionShape(level,pos).bounds().getYsize()==.5,"invalid stump geometry "+wood);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(slab));
+            var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
+            check(stump.use(state,level,pos,player,net.minecraft.world.InteractionHand.MAIN_HAND,top).consumesAction(),"slab attachment failed: "+wood);
+            var table=level.getBlockState(pos);
+            check(br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
+                    &&table.getCollisionShape(level,pos).bounds().getYsize()==1&&level.isEmptyBlock(pos.above()),"overlapping table "+wood);
+            check(player.getMainHandItem().isEmpty(),"slab wasn't consumed");
+            check(Blocks.CAKE.defaultBlockState().canSurvive(level,pos.above()),"table doesn't support food");
+            var drops=Block.getDrops(table,level,pos,null);
+            check(drops.stream().filter(stack->stack.is(slab)).mapToInt(ItemStack::getCount).sum()==1
+                    &&drops.stream().filter(stack->stack.is(stump.asItem())).mapToInt(ItemStack::getCount).sum()==1,"stump or slab lost");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="residential_food_worker",timeoutTicks=420)
+    public static void hungry_worker_eats_multiple_portions_and_retains_employment(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(6500);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var data=ResidenceData.get(level);
+        var worker=resident(h,home,0);
+        var table=home.west(2).above();
+        level.setBlockAndUpdate(table.below(),Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.TOP));
+        level.setBlockAndUpdate(table,Blocks.CAKE.defaultBlockState());
+        var post=home.east(7);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HungryWorker"));
+        boss.setPos(post.getX()+.5,post.getY()+1,post.getZ()+1.5);
+        worker.setPos(boss.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,worker.getUUID(),Profession.LUMBERJACK).equals("ok"),"employment fixture");
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+        data.setResidentHunger(worker.getUUID(),4);
+        h.startSequence().thenWaitUntil(()->{
+            check(data.residentHunger(worker.getUUID())==16&&level.getBlockState(table).getValue(net.minecraft.world.level.block.CakeBlock.BITES)==3,
+                    "worker did not complete three portions in one visit; hunger="+data.residentHunger(worker.getUUID())+" pos="+worker.position());
+            check(EmploymentData.get(level).assigned(worker.getUUID())==station
+                    &&station.getItem(EmploymentData.TOOL).is(Items.IRON_AXE),"employment changed during meal");
+        }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,"worker did not return after eating")).thenSucceed();
     }
 
     private static BlockPos home(GameTestHelper h) {

@@ -111,7 +111,11 @@ public class VillagerResidenceEvents {
         villager.getBrain().eraseMemory(MemoryModuleType.PATH);
         villager.getNavigation().stop();
     }
-    private static final double NIGHT_DOOR_WALK_SPEED=.48D;
+    private static final double NIGHT_DOOR_WALK_SPEED=br.com.kraftcity.employment.Employment.WALK_SPEED;
+
+    private static double homeRouteSpeed(ServerLevel level,boolean closingDoor){
+        return !closingDoor&&level.isThundering()?br.com.kraftcity.employment.Employment.PANIC_SPEED:NIGHT_DOOR_WALK_SPEED;
+    }
     private static final double NIGHT_WANDER_SPEED=.32D;
     private static final int BED_ANCHOR_INTERVAL=100;
     private static final long DOOR_RETRY_COOLDOWN=200L,DOOR_OPEN_STABILITY_TICKS=5L,
@@ -774,15 +778,21 @@ public class VillagerResidenceEvents {
         ResidenceData data=ResidenceData.get(level);
         for(ResidenceData.Home home:new ArrayList<>(data.homes())){
             if(!home.dimension.equals(level.dimension())||home.residents.isEmpty())continue;
-            ResidenceData.PendingCollection pending=data.dueCollection(home,currentGameTime);
-            if(pending==null)continue;
+            if(!civilianWorkHours(level.getDayTime()))continue;
             // One courier per residence; an unloaded/busy first UUID must not block other residents.
             boolean alreadyDelivering=false;
             for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident
                     &&resident.getPersistentData().contains(EMERALD_TRANSFER)){alreadyDelivering=true;break;}
             if(alreadyDelivering)continue;
             if(!level.hasChunkAt(home.pos)||!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity anchor))continue;
-            if(anchor.isEmpty()){data.completeCollection(home,pending);continue;}
+            var pending=data.dueCollection(home,currentGameTime);
+            if(anchor.isEmpty()){
+                if(pending!=null)data.completeCollection(home,pending);
+                continue;
+            }
+            if(pending==null&&!home.pendingCollections.isEmpty())continue;
+            if(home.mealCourier!=null&&level.getEntity(home.mealCourier) instanceof Villager foodCourier
+                    &&ResidentialMeals.ownsNavigation(foodCourier))continue;
             var attempts=COLLECTION_SEARCH_AFTER.computeIfAbsent(level,l->new java.util.HashMap<>());
             if(currentGameTime<attempts.getOrDefault(home.pos,Long.MIN_VALUE))continue;
             attempts.put(home.pos,currentGameTime+40L);
@@ -804,7 +814,7 @@ public class VillagerResidenceEvents {
                 job.putLong("anchor",home.pos.asLong());
                 job.putLong("chest",destination.pos().asLong());
                 job.putUUID("destination_id",destination.id());
-                job.putLong("period",pending.period());
+                job.putLong("period",pending==null?Long.MIN_VALUE:pending.period());
                 job.putLong("started",currentGameTime);
                 job.put("previous_hand",villager.getItemBySlot(EquipmentSlot.MAINHAND).save(new CompoundTag()));
                 job.putLong("home_approach",homeApproach.asLong());
@@ -822,8 +832,8 @@ public class VillagerResidenceEvents {
         if(br.com.kraftcity.employment.Employment.fleeing(resident)||resident.isSleeping()||resident.isTrading()
                 ||resident.isPassenger()||resident.getTarget()!=null||resident.getPersistentData().contains(NIGHT_DOOR_TASK))return false;
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID());
-        if(station==null)return resident.getVillagerData().getProfession()==net.minecraft.world.entity.npc.VillagerProfession.NONE
-            &&!br.com.kraftcity.military.Military.isSoldier(resident);
+        if(station==null)return !br.com.kraftcity.military.Military.isSoldier(resident)
+                &&civilianWorkHours(level.getDayTime())&&!level.isThundering();
         if(!br.com.kraftcity.employment.Employment.valid(level,resident.getUUID()))return false;
         if(br.com.kraftcity.military.Military.military(station))
             return br.com.kraftcity.military.Military.onDuty(level,station)&&!station.military.hasUUID("target")
@@ -1169,7 +1179,7 @@ public class VillagerResidenceEvents {
             target=new BlockPos(toward);
         }
         var path=navigation.createPath(target,0);
-        return path!=null&&path.canReach()&&clearOfThreat(path,threat)&&navigation.moveTo(path,1.1);
+        return path!=null&&path.canReach()&&clearOfThreat(path,threat)&&navigation.moveTo(path,br.com.kraftcity.employment.Employment.PANIC_SPEED);
     }
 
     private static boolean clearOfThreat(Path path,LivingEntity threat){
@@ -1271,6 +1281,7 @@ public class VillagerResidenceEvents {
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         boolean workerRest=ownsWorkerRest(villager);
         if(villager.getPersistentData().contains(EMERALD_TRANSFER)){
+            if(ResidentialMeals.interruptForCriticalHunger(level,villager))return;
             tickEmeraldTransfer(level,villager);
             return;
         }
@@ -1436,7 +1447,7 @@ public class VillagerResidenceEvents {
                             else{releaseResidentialBedPoi(level,villager,bed);data.releaseBed(villager.getUUID());entityData.putLong(BED_RETRY_AFTER,level.getGameTime()+200L);}
                         }else{
                             var walk=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null);
-                            float bedWalkSpeed=(float)(returningFromNightDoor?NIGHT_DOOR_WALK_SPEED:0.85D);
+                            float bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor);
                             if(walk==null||!walk.getTarget().currentBlockPosition().equals(bedApproach)){
                                 villager.getBrain().eraseMemory(MemoryModuleType.PATH);
                                 villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(bedApproach,bedWalkSpeed,0));
@@ -1444,7 +1455,7 @@ public class VillagerResidenceEvents {
                             if(villager.getNavigation().isDone()||walk==null||!walk.getTarget().currentBlockPosition().equals(bedApproach)){
                                 Path path=villager.getNavigation().createPath(bedApproach,0);
                                 if(path!=null&&path.canReach()&&pathStaysInside(path,home))
-                                    villager.getNavigation().moveTo(path,returningFromNightDoor?NIGHT_DOOR_WALK_SPEED:0.85D);
+                                    villager.getNavigation().moveTo(path,homeRouteSpeed(level,returningFromNightDoor));
                             }
                         }
                     }
@@ -1539,7 +1550,7 @@ public class VillagerResidenceEvents {
             return;
         }
         target=destinationPath.getTarget();
-        double speed=returningFromNightDoor?NIGHT_DOOR_WALK_SPEED:0.85D;
+        double speed=homeRouteSpeed(level,returningFromNightDoor);
         if(villager.getNavigation().moveTo(destinationPath,speed)){
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));

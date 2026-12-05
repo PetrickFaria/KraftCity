@@ -96,6 +96,50 @@ public final class FarmerWork {
         return planks.is(ItemTags.PLANKS) && planks.getCount() == 4;
     }
 
+    private static final java.util.Map<Villager, Item> SEED_ROUTE=new java.util.WeakHashMap<>();
+
+    static boolean supplying(Villager worker){
+        return SEED_ROUTE.containsKey(worker);
+    }
+
+    private static boolean supplySeed(ServerLevel level, EmploymentData.Station station, Villager worker,
+            List<BlockPos> plots, int size) {
+        if(worker.isNoAi())return false;
+        var preferred=SEED_ROUTE.get(worker);
+        var missing=new java.util.LinkedHashSet<Item>();
+        var pending=station.industry.getCompound("farmer_replant");
+        boolean fallow=false;
+        for(var base:plots)for(int y=0;y<HEIGHT;y++){
+            var pos=base.above(y);
+            if(!level.hasChunkAt(pos)||!level.isEmptyBlock(pos)||reservedFruitSpace(level,station,size,pos))continue;
+            var soil=level.getBlockState(pos.below());
+            if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))continue;
+            String crop=pending.getString(Long.toString(pos.asLong()));
+            if(crop.isEmpty()){fallow=true;continue;}
+            var type=net.minecraft.resources.ResourceLocation.tryParse(crop);
+            if(type==null)continue;
+            var seeds=seed(level,pos,Registry.BLOCK.get(type).defaultBlockState());
+            if(seeds!=Items.AIR)missing.add(seeds);
+        }
+        if(fallow)missing.add(Items.WHEAT_SEEDS);
+        if(preferred!=null&&missing.remove(preferred)){
+            var ordered=new java.util.LinkedHashSet<Item>();
+            ordered.add(preferred);
+            ordered.addAll(missing);
+            missing=ordered;
+        }
+        for(var seed:missing){
+            if(IndustrialWork.find(station,stack->stack.is(seed),0,EmploymentData.COMMON)>=0)continue;
+            if(br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level,station,worker,
+                    java.util.EnumSet.allOf(Profession.class),stack->stack.is(seed),1,"farmer_seed_"+Registry.ITEM.getKey(seed))){
+                SEED_ROUTE.put(worker,seed);
+                return true;
+            }
+        }
+        SEED_ROUTE.remove(worker);
+        return false;
+    }
+
     static boolean tick(ServerLevel l,EmploymentData.Station s,Villager v){
         var tool=s.getItem(27);
         if(!usableHoe(tool)){
@@ -112,6 +156,7 @@ public final class FarmerWork {
             s.setChanged();
         }
         var path=zigzag(s.pos,size);
+        if(supplying(v)&&supplySeed(l,s,v,path,size))return true;
         if(plantCane(l,s,v,size,path,tool))return true;
         if(harvest(l,s,v,size,path,tool))return true;
         if(clearFruitSpace(l,s,v,size,path))return true;
@@ -128,7 +173,7 @@ public final class FarmerWork {
                 return true;
             }
         }
-        return false;
+        return supplySeed(l,s,v,path,size);
     }
 
     private static boolean harvest(ServerLevel l,EmploymentData.Station s,Villager v,int size,List<BlockPos> path,ItemStack tool){
@@ -197,7 +242,7 @@ public final class FarmerWork {
         var naturalSeed=drops.stream().filter(x->x.is(seed)&&!x.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
         boolean fromDrop=!naturalSeed.isEmpty();
         if(fromDrop)naturalSeed.shrink(1);
-        int input=fromDrop?-1:IndustrialWork.find(s,x->x.is(seed),0,27);
+        int input=fromDrop?-1:IndustrialWork.find(s,x->x.is(seed),0,EmploymentData.COMMON);
         Item produce = mainCrop(state, seed, drops);
         if (produce != Items.AIR) {
             var main = drops.stream().filter(stack -> stack.is(produce) && !stack.isEmpty()).findFirst()
@@ -360,7 +405,7 @@ public final class FarmerWork {
     }
 
     private static boolean plantCane(ServerLevel l,EmploymentData.Station s,Villager v,int size,List<BlockPos> path,ItemStack tool){
-        int slot=IndustrialWork.find(s,stack->stack.is(Items.SUGAR_CANE),0,27);
+        int slot=IndustrialWork.find(s,stack->stack.is(Items.SUGAR_CANE),0,EmploymentData.COMMON);
         var cane=Blocks.SUGAR_CANE.defaultBlockState();
         if(slot>=0)for(var base:path)for(int y=0;y<HEIGHT;y++){
             var pos=base.above(y);
@@ -407,7 +452,7 @@ public final class FarmerWork {
         return false;
     }
     private static boolean sow(ServerLevel l,EmploymentData.Station s,Villager v,int size,List<BlockPos> path,ItemStack tool){
-        if(IndustrialWork.find(s,x->plant(x)!=null,0,27)<0)return false;
+        if(IndustrialWork.find(s,x->plant(x)!=null,0,EmploymentData.COMMON)<0)return false;
         var pending=s.industry.getCompound("farmer_replant");
         int total=path.size()*HEIGHT;
         int cursor=s.industry.getInt("zigzag_plant");
@@ -443,7 +488,7 @@ public final class FarmerWork {
         var soil=l.getBlockState(pos.below());
         if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))return -1;
         int slot=-1,best=0;
-        for(int i=0;i<27;i++){
+        for(int i=0;i<EmploymentData.COMMON;i++){
             var candidate=plant(s.getItem(i));
             if(candidate==null||!pending.isEmpty()&&!Registry.BLOCK.getKey(candidate.getBlock()).toString().equals(pending))continue;
             if(candidate.is(Blocks.SUGAR_CANE))continue;

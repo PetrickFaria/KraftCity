@@ -51,7 +51,12 @@ public final class WorkerPose {
     public static float action(Villager worker,float age){
         var activity=ACTIVE.get(worker);
         if(activity!=null&&activity.profession==Profession.LUMBERJACK&&!chopping(worker))return 0;
-        return activity==null||activity.profession!=Profession.FARMER&&activity.profession!=Profession.SOLDIER&&activity.profession!=Profession.BEEKEEPER&&activity.profession!=Profession.LUMBERJACK?0:Mth.sin(Mth.PI*Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
+        if(activity==null)return 0;
+        return switch(activity.profession){
+            case FARMER,SOLDIER,BEEKEEPER,LUMBERJACK,MINER,FISHERMAN ->
+                Mth.sin(Mth.PI*Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
+            default -> 0;
+        };
     }
 
     public static void produce(Villager worker,ModelPart right,ModelPart left,float age){

@@ -41,6 +41,7 @@ public final class WorkModule {
         bus.addListener(br.com.kraftcity.commerce.CommerceConfigMigration::loaded);
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER,EmploymentConfig.SPEC,"kraftcity-employment-server.toml");
         MinecraftForge.EVENT_BUS.register(new br.com.kraftcity.industry.IndustrialEvents());
+        MinecraftForge.EVENT_BUS.register(br.com.kraftcity.industry.MinerWork.class);
         MinecraftForge.EVENT_BUS.register(new br.com.kraftcity.commerce.CommercialEvents());
         MinecraftForge.EVENT_BUS.register(new EmploymentEvents());
         MinecraftForge.EVENT_BUS.register(br.com.kraftcity.logistics.DiscardBinding.class);WorkNetwork.register();br.com.kraftcity.industry.IndustryNetwork.register();

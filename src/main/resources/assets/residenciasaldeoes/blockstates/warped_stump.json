@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/warped_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/warped_stump_table"
+    }
+  }
+}

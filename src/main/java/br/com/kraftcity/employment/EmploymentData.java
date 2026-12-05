@@ -14,7 +14,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 /** Single authority for block-owned inventories. Portable items carry an identity, never item copies. */
 public final class EmploymentData extends SavedData {
     public static final String NAME="kraftcity_employment";
-    public static final int COMMON=27, TOOL=27, INPUT_A=28, INPUT_B=29, EQUIPMENT=30, PAYMENT=31, SLOTS=32;
+    public static final int COMMON=18, TOOL=27, INPUT_A=28, INPUT_B=29, EQUIPMENT=30, PAYMENT=31, SLOTS=32;
     public static final int BAKER_INPUT=32, BAKER_OUTPUT=33, BAKER_CARGO=34, SPECIALTY_INPUT=35, COMMERCIAL_SLOTS=39;
     private long revision;
     public long revision(){return revision;}
@@ -64,7 +64,37 @@ public final class EmploymentData extends SavedData {
         public final SimpleContainer equipment=new SimpleContainer(6){@Override public void setChanged(){super.setChanged();Station.this.setChanged();}};
         private Station(EmploymentData owner,UUID id,Profession.Sector sector){super(sector==Profession.Sector.COMMERCIAL?COMMERCIAL_SLOTS:SLOTS);this.owner=owner;this.id=id;this.sector=sector;}
         @Override public void setChanged(){super.setChanged();if(owner!=null){owner.revision++;owner.setDirty();}}
+        /** The retired third row remains available to recover old saves by index. */
+        public boolean recoverIndustrialStorage(){
+            if(sector!=Profession.Sector.INDUSTRIAL)return false;
+            return recoverOldStock(this);
+        }
+
         public boolean at(ServerLevel level,BlockPos position){return active&&dimension.equals(level.dimension())&&pos.equals(position);}
+    }
+
+    public static boolean recoverOldStock(SimpleContainer stock){
+        boolean pending=false;
+        for(int slot=COMMON;slot<TOOL;slot++){
+            var source=stock.getItem(slot);
+            if(source.isEmpty())continue;
+            int count=source.getCount();
+            for(int pass=0;pass<2&&!source.isEmpty();pass++){
+                for(int target=0;target<COMMON&&!source.isEmpty();target++){
+                    var existing=stock.getItem(target);
+                    if(pass==0&&(existing.isEmpty()||!ItemStack.isSameItemSameTags(source,existing))
+                            ||pass==1&&!existing.isEmpty())continue;
+                    int limit=Math.min(stock.getMaxStackSize(),source.getMaxStackSize());
+                    int moved=Math.min(source.getCount(),limit-existing.getCount());
+                    if(moved<=0)continue;
+                    if(existing.isEmpty())stock.setItem(target,source.split(moved));
+                    else{existing.grow(moved);source.shrink(moved);}
+                }
+            }
+            if(count!=source.getCount())stock.setItem(slot,source.isEmpty()?ItemStack.EMPTY:source);
+            pending|=!source.isEmpty();
+        }
+        return pending;
     }
     /** Keep saved contents if a mod or configuration that permitted larger stacks is absent. */
     public static void restoreStack(SimpleContainer inventory,int slot,ItemStack stack){
@@ -116,8 +146,9 @@ public final class EmploymentData extends SavedData {
             }
             s.active=t.getBoolean("active");s.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));s.pos=BlockPos.of(t.getLong("position"));
             for(Tag item:t.getList("items",Tag.TAG_COMPOUND)){CompoundTag e=(CompoundTag)item;int slot=e.getInt("slot");if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");restoreStack(s,slot,ItemStack.of(e));}
+            s.recoverIndustrialStorage();
             if(data.stations.putIfAbsent(s.id,s)!=null)throw new IllegalArgumentException("Duplicate station identity");
         }
-        data.setDirty(oldWolfProfession);return data;
+        if(oldWolfProfession)data.setDirty();return data;
     }
 }

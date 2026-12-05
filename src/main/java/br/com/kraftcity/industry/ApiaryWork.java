@@ -224,7 +224,7 @@ public final class ApiaryWork {
     }
 
     private static int bottleSlot(EmploymentData.Station station){
-        return validInput(1,station.getItem(BOTTLES))?BOTTLES:IndustrialWork.find(station,stack->validInput(1,stack),0,27);
+        return validInput(1,station.getItem(BOTTLES))?BOTTLES:IndustrialWork.find(station,stack->validInput(1,stack),0,EmploymentData.COMMON);
     }
 
     private static ItemStack collectionItem(EmploymentData.Station station){

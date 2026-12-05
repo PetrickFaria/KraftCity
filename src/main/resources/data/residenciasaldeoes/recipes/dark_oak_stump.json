@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    {
+      "item": "minecraft:dark_oak_log"
+    }
+  ],
+  "result": {
+    "item": "residenciasaldeoes:dark_oak_stump",
+    "count": 2
+  }
+}

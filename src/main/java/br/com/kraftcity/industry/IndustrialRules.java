@@ -66,6 +66,8 @@ public final class IndustrialRules {
     }
     public static int size(ServerLevel l,EmploymentData.Station s){
         if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.BakerWork.AREA_SIZE;
+        if(s.profession==Profession.FISHERMAN)return 5;
+        if(s.profession==Profession.MINER)return 7;
         int max=maximumSize(s.profession,level(l,s));
         int selected=s.industry.getInt("size");
         if(s.profession==Profession.LUMBERJACK){
@@ -172,6 +174,5 @@ public final class IndustrialRules {
         s.setChanged();
     }
     /** '50% slower' means duration*1.5, '50% faster' means duration*0.5. */
-    public static int fishingTicks(int base,int level){return Math.max(1,(base*(7-Math.min(5,Math.max(1,level)))+3)/4);}
     private IndustrialRules(){}
 }

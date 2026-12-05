@@ -61,6 +61,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                         int column=(imageWidth-152)/2;
                         addUpgrade(column,42,152,menu.snapshot.level());
                         addAppearance(column,68,152);
+                        if(menu.profession==Profession.MINER)addRenderableWidget(new LimitsButton(leftPos+column,topPos+94,152,18,
+                                Component.literal("Mostrar Limites"),b->option(0,1),()->menu.snapshot.preview()));
                         if(br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession))
                             addDiscardButton(column,120,152,menu.snapshot.discardLinked());
                         var state=menu.snapshot;
@@ -68,6 +70,23 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                             Component.translatable("gui.kraftcity.dismiss"),b->WorkNetwork.CHANNEL.sendToServer(
                                 new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
                     }
+                    return;
+                }
+                if(menu.profession==Profession.MINER&&menu.snapshot!=null&&menu.snapshot.employed()){
+                    for(int index=0;index<5;index++){
+                        int size=3+2*index;
+                        String label=(size==menu.snapshot.size()?"› ":"")+size+"×"+size+"×"+size;
+                        var button=addRenderableWidget(new KraftButton(leftPos+39+index*55,topPos+137,52,17,
+                                Component.literal(label),b->option(size,11)));
+                        button.active=index<menu.snapshot.level();
+                    }
+                    addRenderableWidget(new KraftButton(leftPos+(imageWidth-152)/2,topPos+159,152,18,
+                            Component.literal("Iniciar Mineração"),b->option(0,12)));
+                    return;
+                }
+                if(menu.profession==Profession.FISHERMAN&&menu.snapshot!=null&&menu.snapshot.employed()){
+                    addRenderableWidget(new LimitsButton(leftPos+151,topPos+165,48,18,Component.literal("Limites"),
+                            b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
                     return;
                 }
                 boolean butcher=IndustrialRules.husbandry(menu.profession);
@@ -357,12 +376,14 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             }
         }else{
             font.draw(pose,"Estoque",8,30,KraftGui.SECONDARY);
-            String[] labels={"Vara","Insumo","Reserva","Equip."};
+            String[] labels={menu.profession==Profession.MINER?"Picareta":"Vara","Insumo","Reserva","Equip."};
             for(int i=0;i<labels.length;i++)
                 drawCenteredString(pose,font,KraftGui.fit(font,labels[i],33),102+i*36,91,KraftGui.SECONDARY);
             drawCenteredString(pose,font,"Esmeralda",282,91,KraftGui.SECONDARY);
             if(s!=null){
-                font.draw(pose,"Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
+                if(menu.profession==Profession.MINER&&s.employed()){
+                    font.draw(pose,KraftGui.fit(font,s.operationStatus().isEmpty()?"Circulação 7×7×7  ·  "+s.xp()+" XP":s.operationStatus(),320),8,122,KraftGui.TEXT);
+                }else font.draw(pose,"Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
                 if(menu.profession==Profession.FISHERMAN&&s.employed()){
                     font.draw(pose,"Pesca "+s.elapsed()/20+" / "+s.duration()/20+" s",187,127,KraftGui.SECONDARY);
                     KraftGui.progress(pose,187,142,155,7,s.elapsed(),s.duration());

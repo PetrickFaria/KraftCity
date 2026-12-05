@@ -64,7 +64,7 @@ assert 'ContainerHelper.loadAllItems(tag,outputItems)' in be
 assert 'for(int slot=0;slot<OUTPUT_SLOTS&&pendingFragments>0;slot++)' in be
 assert 'mayPlace(ItemStack stack){return false;}' in menu
 assert 'countResources(ServerLevel l,BlockPos a,int size)' in menu
-assert 'imageWidth=272;imageHeight=232' in screen
+assert 'imageWidth=AnchorMenu.WIDTH;imageHeight=232' in screen
 
 assert 'MAX_RESIDENT_FRAGMENT_STORAGE = 20' in data
 assert 'previewResidentFragmentCredit' in events and 'data.creditResidentFragments' in events

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/spruce_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/spruce_stump_table"
+    }
+  }
+}

@@ -29,7 +29,7 @@ public final class BuilderClient {
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
-        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");if(t.hasUUID("selectedJob"))m.selectedJob=t.getUUID("selectedJob");if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.buttons();}}
+        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.recovery=t.getBoolean("recovery");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");if(t.hasUUID("selectedJob"))m.selectedJob=t.getUUID("selectedJob");if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.buttons();}}
         case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen s)s.materials(t);}
         case "editor"->mc.setScreen(new BlueprintEditorScreen(t.getString("mode").equals("engineer")));
         case "selection_clear"->{cornerA=null;cornerB=null;}

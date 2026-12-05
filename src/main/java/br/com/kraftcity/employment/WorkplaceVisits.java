@@ -34,11 +34,6 @@ public final class WorkplaceVisits {
     }
 
     static void tick(ServerLevel level,Villager villager){
-        if(ResidentWorkplaceRoutes.unemployed(level,villager)){
-            EXITS.remove(villager);
-            ResidentWorkplaceRoutes.tick(level,villager);
-            return;
-        }
         if(!IndustrialWork.day(level)||level.isThundering()||Employment.fleeing(villager)||villager.isSleeping()
             ||villager.isNoAi()||villager.isTrading()||villager.isPassenger()
             ||villager.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
@@ -47,6 +42,11 @@ public final class WorkplaceVisits {
             ||villager.getPersistentData().contains("residenciasaldeoes_night_door_task")
             ||villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)){
             EXITS.remove(villager);
+            return;
+        }
+        if(ResidentWorkplaceRoutes.unemployed(level,villager)){
+            EXITS.remove(villager);
+            ResidentWorkplaceRoutes.tick(level,villager);
             return;
         }
         // Industrial tasks own the route while on duty, including routes through other workplaces.

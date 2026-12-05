@@ -295,7 +295,11 @@ public final class VisualClientCheck {
                 anchor.setSize(11);
                 var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
                 villager.moveTo(2.5,-58,8.5,0F,0F);villager.setAge(0);level.addFreshEntity(villager);
-                br.com.residenciasaldeoes.data.ResidenceData.get(level).link(level,pos,villager);
+                var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);
+                data.link(level,pos,villager);
+                // These ten stacks belong to a future collection. The earlier scene
+                // already verifies physical delivery while this scene verifies persistence.
+                data.queueCollection(data.home(level,pos),data.nextProductionDawnEventId(),level.getGameTime()+24_000L);
                 ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(pos),level,pos,player,
                     net.minecraft.world.InteractionHand.MAIN_HAND,
                     new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),Direction.UP,pos,false));

@@ -245,7 +245,7 @@ public final class ResidentWorkplaceRoutes {
 
             stop(resident);
             resident.getBrain().eraseMemory(MemoryModuleType.LOOK_TARGET);
-            if (resident.getNavigation().moveTo(path, .65)) {
+            if (resident.getNavigation().moveTo(path, Employment.WALK_SPEED)) {
                 VISITS.put(resident, new Visit(destination, observed, workplace, path, level.getGameTime() + 140, false));
                 return true;
             }

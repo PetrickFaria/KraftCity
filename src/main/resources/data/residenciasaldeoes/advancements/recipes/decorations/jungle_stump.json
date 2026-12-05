@@ -1,0 +1,34 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "wood": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "minecraft:jungle_log"
+            ]
+          }
+        ]
+      }
+    },
+    "crafted": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "residenciasaldeoes:jungle_stump"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "wood",
+      "crafted"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "residenciasaldeoes:jungle_stump"
+    ]
+  }
+}

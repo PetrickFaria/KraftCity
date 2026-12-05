@@ -1,0 +1,187 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlock;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkMenu;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.industry.FishermanWork;
+import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
+
+public final class WorkshopVisualCheck {
+    private static final BlockPos MINER=new BlockPos(201,-55,-120);
+    private static final BlockPos FISHER=MINER.east(15);
+    private static final BlockPos FACE=MINER.east(4).above(2);
+    private static final BlockPos HOME=MINER.west(3);
+    private static UUID fisher;
+    private static int phase,age;
+    private static volatile boolean cut;
+
+    static boolean tick(Minecraft mc) {
+        age++;
+        switch(phase){
+            case 0 -> {
+                server(mc,WorkshopVisualCheck::setupMiner);
+                next();
+            }
+            case 1 -> {
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)break;
+                require(menu.profession==Profession.MINER&&menu.slots.size()==59,"Miner menu layout");
+                var sizes=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                        .filter(button->button.getMessage().getString().contains("×")).toList();
+                require(sizes.stream().map(button->button.getMessage().getString().replace("› ","")).toList()
+                        .equals(List.of("3×3×3","5×5×5","7×7×7","9×9×9","11×11×11")),"Five mine sizes");
+                require(sizes.get(0).active&&sizes.stream().skip(1).noneMatch(button->button.active),"Lv1 section locks");
+                if(IndustryVisualCheck.captureReady("visual-industry-miner.png")){
+                    mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                            .filter(button->button.getMessage().getString().equals("Iniciar Mineração")).findFirst().orElseThrow().onPress();
+                    next();
+                }
+            }
+            case 2 -> {
+                if(mc.screen!=null)break;
+                server(mc,player->{
+                    var level=player.getLevel();
+                    var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(.5,0,0),Direction.EAST,FACE,false);
+                    require(ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,FACE,hit).isCanceled()
+                            &&station(level,MINER).industry.getCompound("mining_task").getString("direction").equals("east"),
+                            "World click does not create the correct direction");
+                });
+                next();
+            }
+            case 3 -> {
+                if(age%10==0)server(mc,player->{
+                    var level=player.getLevel();
+                    if(!level.isEmptyBlock(FACE)||station(level,MINER).countItem(Items.COBBLESTONE)!=9)return;
+                    station(level,MINER).industry.putBoolean("visual_miner_face",true);
+                    station(level,MINER).setChanged();
+                    cut=true;
+                });
+                if(cut&&IndustryVisualCheck.captureReady("visual-miner-tunnel.png")){
+                    server(mc,WorkshopVisualCheck::setupFisher);
+                    next();
+                }
+            }
+            case 4 -> {
+                if(age<60||!mc.level.getEntitiesOfClass(Villager.class,new net.minecraft.world.phys.AABB(FISHER).inflate(6),
+                        villager->villager.getUUID().equals(fisher)).stream().findAny().isPresent())break;
+                if(IndustryVisualCheck.captureReady("visual-fisherman-line.png")){
+                    server(mc,player->WorkBlock.open(player,station(player.getLevel(),FISHER)));
+                    next();
+                }
+            }
+            case 5 -> {
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)break;
+                require(menu.profession==Profession.FISHERMAN&&menu.snapshot.duration()==3000
+                        &&menu.snapshot.elapsed()>0&&menu.snapshot.elapsed()<3000,"Synchronized fishing bar");
+                if(IndustryVisualCheck.captureReady("visual-fisherman-progress.png")){
+                    mc.player.closeContainer();
+                    System.out.println("MINER_FISHERMAN_GRAPHICAL_PASSED");
+                    next();
+                }
+            }
+            default -> {return true;}
+        }
+        require(age<430,"Workshop visual phase "+phase+" timed out");
+        return false;
+    }
+
+    private static void next(){phase++;age=0;}
+
+    private static EmploymentData.Station station(ServerLevel level,BlockPos pos){
+        return ((WorkBlockEntity)level.getBlockEntity(pos)).station();
+    }
+
+    private static void setupMiner(ServerPlayer player){
+        var level=player.getLevel();
+        level.setDayTime(1200);
+        level.setWeatherParameters(10000,0,false,false);
+        player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5,225,18);
+        for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(10,0,4)))
+            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(9);
+        hire(player,Profession.MINER,MINER,MINER.south().above());
+        var station=station(level,MINER);
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
+        for(var pos:BlockPos.betweenClosed(FACE.offset(0,-1,-1),FACE.offset(0,1,1)))
+            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(FACE.east().below().north(),Blocks.BEDROCK.defaultBlockState());
+        WorkBlock.open(player,station);
+    }
+
+    private static void setupFisher(ServerPlayer player){
+        var level=player.getLevel();
+        var water=FISHER.below(2);
+        for(var pos:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
+            level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState());
+        player.teleportTo(level,FISHER.getX()+3.1,FISHER.getY()+2.8,FISHER.getZ()-3.8,33,22);
+        var worker=hire(player,Profession.FISHERMAN,FISHER,FISHER.above());
+        fisher=worker.getUUID();
+        var station=station(level,FISHER);
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        station.industry.putInt("fish_elapsed",1500);
+        station.setChanged();
+    }
+
+    private static Villager hire(ServerPlayer player,Profession job,BlockPos station,BlockPos feet){
+        var level=player.getLevel();
+        level.setBlockAndUpdate(station,WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
+        var worker=EntityType.VILLAGER.create(level);
+        worker.setPos(Vec3.atBottomCenterOf(feet));
+        worker.setAge(0);
+        worker.setInvulnerable(true);
+        level.addFreshEntity(worker);
+        require(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Workshop visual residence");
+        var post=station(level,station);
+        post.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        require(Employment.hire(player,post,worker.getUUID(),job).equals("ok"),"Workshop visual hire "+job);
+        WorkforceData.get(level).setProgress(worker.getUUID(),job.id(),1,0);
+        return worker;
+    }
+
+    static void verifyRestore(ServerLevel level){
+        var mine=station(level,MINER);
+        var fish=station(level,FISHER);
+        require(mine.industry.getBoolean("visual_miner_face")&&mine.countItem(Items.COBBLESTONE)==9
+                &&mine.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE),"Mined stock was not saved");
+        require(fish.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
+                &&(fish.industry.getInt("fish_elapsed")>=1500||WorkforceData.get(level).progress(fish.worker,Profession.FISHERMAN.id()).xp()>0),
+                "Fishing state was not saved");
+        System.out.println("MINER_FISHERMAN_WORLD_RESTART_PASSED");
+    }
+
+    private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){
+        var server=mc.getSingleplayerServer();
+        var id=mc.player.getUUID();
+        server.execute(()->action.accept(server.getPlayerList().getPlayer(id)));
+    }
+
+    private static void require(boolean condition,String message){
+        if(!condition)throw new IllegalStateException(message);
+    }
+
+    private WorkshopVisualCheck(){}
+}

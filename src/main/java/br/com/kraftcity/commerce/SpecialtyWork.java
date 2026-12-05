@@ -294,15 +294,13 @@ public final class SpecialtyWork {
         return totals;
     }
 
-    private static boolean available(ServerLevel level,EmploymentData.Station station,Villager worker,ItemStack stack,Profession supplier) {
+    private static boolean available(ServerLevel level,EmploymentData.Station station,Villager worker,ItemStack stack) {
         if (stack.isEmpty()) return false;
         var item=stack.getItem();
         if (station.profession==Profession.CONFECTIONER) {
             if (!CAKE_INPUTS.contains(item)) return false;
-            boolean crop=stack.is(Items.WHEAT)||stack.is(Items.SUGAR_CANE);
-            if(crop?supplier!=Profession.FARMER:!dairyAndEggSupplier(supplier))return false;
         } else {
-            return supplier==Profession.BUTCHER&&meatPlan(level,stack)!=null
+            return meatPlan(level,stack)!=null
                 &&grillMeatToday(level,worker)<grillMeatLimit(CommercialWork.level(level,station))
                 &&IndustrialWork.insert(station,stack,false);
         }
@@ -310,10 +308,6 @@ public final class SpecialtyWork {
         int limit=dailyLimit(CommercialWork.level(level,station));
         return quota(level,worker,station.profession).getInt(id)<limit
                 &&CommercialWork.count(station,item)<limit&&IndustrialWork.insert(station,new ItemStack(item),false);
-    }
-
-    private static boolean dairyAndEggSupplier(Profession profession) {
-        return profession==Profession.BREEDER||profession==Profession.BUTCHER;
     }
 
     private static boolean findSupplies(ServerLevel level,EmploymentData.Station station,Villager worker) {
@@ -324,8 +318,7 @@ public final class SpecialtyWork {
             worker.getNavigation().stop();
         }
         if (level.getGameTime()<nextScan.getOrDefault(worker,0L))return false;
-        var sources=sources(level,station,profession->station.profession==Profession.CONFECTIONER
-            ?profession==Profession.FARMER||dairyAndEggSupplier(profession):profession==Profession.BUTCHER);
+        var sources=sources(level,station,profession->true);
         for (var source:sources)
             if (!source.equals(previous)&&visitSource(level,station,worker,source)) return true;
         nextScan.put(worker,level.getGameTime()+40);
@@ -333,7 +326,7 @@ public final class SpecialtyWork {
     }
 
     private static boolean visitSource(ServerLevel level,EmploymentData.Station station,Villager worker,Source source) {
-        Predicate<ItemStack> desired=stack->available(level,station,worker,stack,source.station.profession);
+        Predicate<ItemStack> desired=stack->available(level,station,worker,stack);
         if (!hasContents(level,worker,source,desired)) return false;
         int travel=visit(level,worker,source.pos,()->FarmerLogistics.approachSupply(level,worker,source.pos,
                 inventory -> first(inventory,desired)>=0, side->inventory(level,worker,source,side)));
@@ -345,25 +338,12 @@ public final class SpecialtyWork {
     }
 
     private static List<Source> sources(ServerLevel level,EmploymentData.Station station,Predicate<Profession> eligible){
-        var results=new ArrayList<Source>();
-        var own=DiscardBinding.boundPosition(level,station);
-        for(var post:EmploymentData.get(level).stations()){
-            if(post==station||post.profession==null||!eligible.test(post.profession)
-                    ||!post.at(level,post.pos)||!level.hasChunkAt(post.pos))continue;
-            var pos=DiscardBinding.boundPosition(level,post);
-            if(pos==null||pos.equals(own)||!ProfessionalSupply.withinRange(station.pos,pos))continue;
-            var source=new Source(post,pos);
-            if(validSource(level,source))results.add(source);
-        }
-        results.sort(Comparator.comparingDouble((Source source)->source.pos.distSqr(station.pos)).thenComparing(Source::pos));
-        return results;
+        return new ArrayList<>(ProfessionalSupply.sources(level,station.pos,station,post->eligible.test(post.profession))
+                .stream().map(source->new Source(source.station(),source.pos())).toList());
     }
 
     private static boolean validSource(ServerLevel level,Source source) {
-        var s=source.station;
-        return s.at(level,s.pos)&&level.hasChunkAt(s.pos)&&level.hasChunkAt(source.pos)
-                &&level.getBlockEntity(s.pos) instanceof WorkBlockEntity post&&s.id.equals(post.identity())
-                &&source.pos.equals(DiscardBinding.boundPosition(level,s));
+        return ProfessionalSupply.valid(level,new ProfessionalSupply.Source(source.station,source.pos));
     }
 
     private static IItemHandler inventory(ServerLevel level,Villager worker,Source source,Direction side) {
@@ -494,7 +474,7 @@ public final class SpecialtyWork {
         var post=EmploymentData.get(level).station(receipt.getUUID("station"));
         var pos=BlockPos.of(receipt.getLong("pos"));
         // A recorded return can still reach its original container from before the supply cap changed.
-        if(post==null||!dairyAndEggSupplier(post.profession)
+        if(post==null||post.profession==null
                 ||station.pos.distSqr(pos)>(double)LEGACY_BUCKET_RETURN_DISTANCE*LEGACY_BUCKET_RETURN_DISTANCE
                 ||!receipt.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))return null;
         if(receipt.contains("supplier")&&!receipt.getString("supplier").equals(post.profession.id().toString()))return null;
@@ -606,7 +586,7 @@ public final class SpecialtyWork {
         var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.HashMap<>());
         long now=level.getGameTime();
         if(requested<=0||now<retry.getOrDefault(action,0L))return false;
-        for (var source : sources(level,station,suppliers::contains)) {
+        for (var source : sources(level,station,profession->true)) {
             if (!hasContents(level, worker, source, desired)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
                     handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));

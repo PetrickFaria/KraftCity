@@ -139,7 +139,7 @@ public final class DiscardBinding {
 
     public static boolean supportsManualBinding(Profession profession){
         return profession!=null&&(profession.sector==Profession.Sector.INDUSTRIAL
-            ||profession.sector==Profession.Sector.COMMERCIAL||profession==Profession.SOLDIER);
+            ||profession.sector==Profession.Sector.COMMERCIAL||profession==Profession.BUILDER||profession==Profession.SOLDIER);
     }
 
     private static boolean valid(ServerLevel level, EmploymentData.Station station) {
@@ -251,7 +251,7 @@ public final class DiscardBinding {
         return !br.com.kraftcity.industry.IndustrialWork.eveningOnly(station.profession)
             && !station.industry.getBoolean(MANUAL_ONLY) && station.profession != Profession.LUMBERJACK
             && station.profession != Profession.COLLECTOR && station.sector != Profession.Sector.COMMERCIAL
-            && station.profession != Profession.SOLDIER;
+            && station.profession != Profession.SOLDIER && station.profession != Profession.BUILDER;
     }
 
     static boolean permitsDestination(ServerLevel level, EmploymentData.Station station, BlockPos pos) {

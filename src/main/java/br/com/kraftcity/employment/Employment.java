@@ -18,6 +18,7 @@ public final class Employment {
     /** Base speed used by the vanilla Villager work, idle and rest behavior packages. */
     public static final double WALK_SPEED = 0.5;
     public static final double WORK_SPEED = 0.8;
+    public static final double PANIC_SPEED = WALK_SPEED * 1.5;
     static final ThreadLocal<Boolean> CONVERTING=ThreadLocal.withInitial(()->false);
     private Employment(){}
     public static boolean eligible(ServerLevel level,Villager v){
@@ -118,15 +119,10 @@ public final class Employment {
             v.getBrain().eraseMemory(MemoryModuleType.PATH);
             var away=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v,12,5,zombie.position());
             if(away!=null){
-                if(v.getNavigation().moveTo(away.x,away.y,away.z,escapeSpeed(level,v))&&nightShelter)NIGHT_DETOUR.add(v);
+                if(v.getNavigation().moveTo(away.x,away.y,away.z,PANIC_SPEED)&&nightShelter)NIGHT_DETOUR.add(v);
             }
             else if(starting)v.getNavigation().stop();
         }
-    }
-
-    private static double escapeSpeed(ServerLevel level,Villager worker){
-        var station=EmploymentData.get(level).assigned(worker.getUUID());
-        return br.com.kraftcity.industry.FarmerLogistics.fieldWorker(station)?.95:1.25;
     }
 
     private static net.minecraft.world.phys.AABB escapeBounds(ServerLevel level,Villager worker,boolean nightShelter){
@@ -168,7 +164,7 @@ public final class Employment {
         var nav=worker.getNavigation();
         for(int i=0;i<Math.min(20,candidates.size());i++){
             var path=nav.createPath(candidates.get(i),0);
-            if(within(path,bounds)&&!path.getTarget().equals(origin)&&nav.moveTo(path,escapeSpeed(level,worker)))return;
+            if(within(path,bounds)&&!path.getTarget().equals(origin)&&nav.moveTo(path,PANIC_SPEED))return;
         }
         if(!within(nav.getPath(),bounds)){
             nav.stop();

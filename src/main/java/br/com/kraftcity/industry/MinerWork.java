@@ -1,0 +1,497 @@
+package br.com.kraftcity.industry;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkMenu;
+import br.com.kraftcity.employment.WorkplaceVisits;
+import br.com.kraftcity.logistics.ProfessionalSupply;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+public final class MinerWork {
+    private static final String SELECT="KraftCityMiningSelection";
+    private static final String TASK="mining_task";
+    private static final int REACH_SQUARED=16;
+
+    public static int selectedSize(EmploymentData.Station station) {
+        int selected=station.industry.getInt("mining_size");
+        return validSize(selected,5)?selected:3;
+    }
+
+    public static boolean validSize(int size,int level) {
+        return size>=3&&size<=1+2*Math.max(1,Math.min(5,level))&&size%2!=0;
+    }
+
+    public static void configure(ServerPlayer player,WorkMenu menu,EmploymentData.Station station,int size,boolean begin) {
+        var level=player.getLevel();
+        if(station.profession!=Profession.MINER||station.worker==null||!Employment.valid(level,station.worker)
+                ||player.isSpectator()||!player.mayBuild()||!level.mayInteract(player,station.pos)||!menu.getCarried().isEmpty())return;
+        if(!begin){
+            if(!validSize(size,IndustrialRules.level(level,station)))return;
+            station.industry.putInt("mining_size",size);
+            station.setChanged();
+            return;
+        }
+        var selection=new CompoundTag();
+        selection.putUUID("station",station.id);
+        selection.putUUID("worker",station.worker);
+        selection.putString("dimension",level.dimension().location().toString());
+        selection.putLong("until",level.getGameTime()+600);
+        player.getPersistentData().put(SELECT,selection);
+        player.closeContainer();
+        player.sendSystemMessage(Component.literal("Clique na face do bloco inicial. Agache e clique para cancelar."));
+    }
+
+    @SubscribeEvent(priority=EventPriority.HIGH)
+    public static void select(PlayerInteractEvent.RightClickBlock event) {
+        if(!(event.getEntity() instanceof ServerPlayer player)||!player.getPersistentData().contains(SELECT))return;
+        var level=player.getLevel();
+        var tags=player.getPersistentData();
+        var selection=tags.getCompound(SELECT);
+        if(level.getGameTime()>=selection.getLong("until")||!level.dimension().location().toString().equals(selection.getString("dimension"))){
+            tags.remove(SELECT);
+            player.sendSystemMessage(Component.literal("A seleção de mineração expirou."));
+            return;
+        }
+        event.setCanceled(true);
+        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+        if(event.getHand()!=InteractionHand.MAIN_HAND)return;
+        if(player.isShiftKeyDown()){
+            tags.remove(SELECT);
+            player.sendSystemMessage(Component.literal("Seleção de mineração cancelada."));
+            return;
+        }
+        var station=EmploymentData.get(level).station(selection.getUUID("station"));
+        var target=event.getPos();
+        if(station==null||!station.at(level,station.pos)||station.profession!=Profession.MINER
+                ||!selection.getUUID("worker").equals(station.worker)||!Employment.valid(level,station.worker)
+                ||player.isSpectator()||!player.mayBuild()||!level.mayInteract(player,station.pos)
+                ||!level.mayInteract(player,target)||!level.getWorldBorder().isWithinBounds(target)
+                ||player.getEyePosition().distanceToSqr(event.getHitVec().getLocation())>36
+                ||!withinRange(station,target)||!canMine(level,target,level.getBlockState(target))){
+            player.sendSystemMessage(Component.literal("Alvo fora do alcance, protegido ou incompatível com a mineração."));
+            return;
+        }
+        var direction=event.getFace();
+        if(direction.getAxis().isVertical())direction=direction.getOpposite();
+        start(station,target,direction,selectedSize(station));
+        tags.remove(SELECT);
+        player.sendSystemMessage(Component.literal("Mineração registrada: "+direction.getName()+"."));
+    }
+
+    static void start(EmploymentData.Station station,BlockPos target,Direction direction,int size) {
+        var task=new CompoundTag();
+        task.putLong("origin",target.asLong());
+        task.putString("direction",direction.getName());
+        task.putInt("size",size);
+        task.putUUID("worker",station.worker);
+        station.industry.put(TASK,task);
+        station.industry.remove("mining_status");
+        station.setChanged();
+    }
+
+    public static AABB circulation(BlockPos post) {
+        return new AABB(post.offset(-3,1,-3),post.offset(4,8,4));
+    }
+
+    static boolean withinRange(EmploymentData.Station station,BlockPos pos) {
+        return ProfessionalSupply.withinRange(station.pos,pos);
+    }
+
+    static BlockPos cell(BlockPos origin,Direction direction,int size,int depth,int index) {
+        int radius=size/2;
+        int x=index%size-radius;
+        int row=index/size;
+        var center=origin.relative(direction,depth);
+        if(direction.getAxis().isVertical())return center.offset(x,0,row-radius);
+        return center.relative(direction.getClockWise(),x).above(row-radius);
+    }
+
+    static boolean canMine(ServerLevel level,BlockPos pos,BlockState state) {
+        return !state.isAir()&&!state.hasBlockEntity()&&!state.is(BlockTags.BEDS)
+                &&state.getDestroySpeed(level,pos)>=0&&!state.is(BlockTags.WITHER_IMMUNE)
+                &&(state.is(BlockTags.MINEABLE_WITH_PICKAXE)||state.is(BlockTags.BASE_STONE_OVERWORLD)
+                    ||state.is(BlockTags.BASE_STONE_NETHER)||state.is(BlockTags.DIRT));
+    }
+
+    private static boolean safe(ServerLevel level,BlockPos pos) {
+        for(var side:Direction.values()){
+            var neighbor=pos.relative(side);
+            if(!level.hasChunkAt(neighbor)||!level.getFluidState(neighbor).isEmpty())return false;
+        }
+        return !(level.getBlockState(pos.above()).getBlock() instanceof FallingBlock);
+    }
+
+    private record Approach(BlockPos block,BlockPos feet) {}
+    private static final java.util.Map<Villager,Approach> APPROACHES=new java.util.WeakHashMap<>();
+
+    private static boolean workReach(ServerLevel level,Villager worker,BlockPos pos) {
+        return worker.isOnGround()&&!worker.blockPosition().equals(pos)&&!worker.blockPosition().below().equals(pos)
+                &&visibleFace(level,worker,worker.getEyePosition(),pos);
+    }
+
+    private static boolean visibleFace(ServerLevel level,Villager worker,Vec3 eye,BlockPos pos){
+        var block=Vec3.atCenterOf(pos);
+        if(eye.distanceToSqr(block)>REACH_SQUARED)return false;
+        for(var face:Direction.values()){
+            var edge=block.add(face.getStepX()*.48,face.getStepY()*.48,face.getStepZ()*.48);
+            var hit=level.clip(new net.minecraft.world.level.ClipContext(eye,edge,
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,worker));
+            if(hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS||hit.getBlockPos().equals(pos))return true;
+        }
+        return false;
+    }
+
+    private static int approach(ServerLevel level,Villager worker,BlockPos target,int size) {
+        if(workReach(level,worker,target)){
+            APPROACHES.remove(worker);
+            FarmerLogistics.stopRoute(worker);
+            return 1;
+        }
+        WorkplaceVisits.allowSupplyVisit(worker);
+        return br.com.kraftcity.commerce.BakerWork.withLongPathSearch(worker,()->{
+            var previous=APPROACHES.remove(worker);
+            if(previous!=null&&previous.block.equals(target)
+                    &&previous.feet.equals(worker.getNavigation().getTargetPos())&&!worker.getNavigation().isDone()){
+                int travel=FarmerLogistics.approachCell(level,worker,previous.feet,false);
+                if(travel==0){APPROACHES.put(worker,previous);return 0;}
+                if(travel==1&&workReach(level,worker,target))return 1;
+            }
+            var cells=new java.util.ArrayList<BlockPos>();
+            for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
+                for(int y=-Math.min(5,size/2+3);y<=2;y++){
+                    var feet=target.offset(x,y,z);
+                    if(target.equals(feet)||target.equals(feet.below())||previous!=null&&feet.equals(previous.feet)
+                            ||!level.hasChunkAt(feet)||!level.hasChunkAt(feet.above())
+                            ||!level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
+                            ||!level.getBlockState(feet.above()).getCollisionShape(level,feet.above()).isEmpty()
+                            ||!level.getFluidState(feet).isEmpty()
+                            ||level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())continue;
+                    if(visibleFace(level,worker,Vec3.atBottomCenterOf(feet).add(0,worker.getEyeHeight(),0),target))cells.add(feet);
+                }
+            }
+            cells.sort(java.util.Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
+            for(var feet:cells){
+                int travel=FarmerLogistics.approachCell(level,worker,feet,false);
+                if(travel==0){APPROACHES.put(worker,new Approach(target,feet));return 0;}
+                if(travel==1&&workReach(level,worker,target))return 1;
+            }
+            return -1;
+        });
+    }
+
+    private static boolean equip(ServerLevel level,EmploymentData.Station station,Villager worker,BlockState target) {
+        var present=station.getItem(EmploymentData.TOOL);
+        if(present.getItem() instanceof PickaxeItem&&(!target.requiresCorrectToolForDrops()||present.isCorrectToolForDrops(target)))return true;
+        var packed=station.getItem(EmploymentData.EQUIPMENT);
+        if(packed.getItem() instanceof PickaxeItem&&(!target.requiresCorrectToolForDrops()||packed.isCorrectToolForDrops(target))
+                &&WorkshopMaterials.prepareSpare(station))return true;
+        int spare=IndustrialWork.find(station,stack->stack.getItem() instanceof PickaxeItem
+                &&(!target.requiresCorrectToolForDrops()||stack.isCorrectToolForDrops(target)),0,EmploymentData.COMMON);
+        if(spare>=0){
+            var replacement=station.getItem(spare);
+            station.setItem(spare,present);
+            station.setItem(EmploymentData.TOOL,replacement);
+            return true;
+        }
+        if(target.requiresCorrectToolForDrops()&&!new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(target)){
+            IndustrialWork.alert(level,station,"miner_tier","É necessária uma picareta de nível adequado para este bloco.");
+            return false;
+        }
+        var stock=WorkshopMaterials.snapshot(station);
+        int planks=WorkshopMaterials.consume(stock,stack->stack.is(ItemTags.PLANKS),3);
+        if(planks<3&&(!WorkshopMaterials.addBoards(level,stock)
+                ||WorkshopMaterials.consume(stock,stack->stack.is(ItemTags.PLANKS),3-planks)!=3-planks)
+                ||!WorkshopMaterials.sticks(level,stock,2)){
+            WorkshopMaterials.supplyWood(level,station,worker,"miner_wood");
+            return false;
+        }
+        if(!WorkshopMaterials.add(stock,present)
+                ||!IndustrialWork.allowed(level,station,worker,station.pos,null,"miner_craft_pickaxe"))return false;
+        WorkshopMaterials.commit(station,stock);
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_PICKAXE));
+        return true;
+    }
+
+    private static BlockPos spiral(BlockPos center,int radius,int depth) {
+        int side=2*radius, index=Math.floorMod(depth,side*4);
+        if(index<side)return center.offset(-radius+index,0,-radius);
+        if(index<side*2)return center.offset(radius,0,-radius+index-side);
+        if(index<side*3)return center.offset(radius-index+side*2,0,radius);
+        return center.offset(-radius,0,radius-index+side*3);
+    }
+
+    private static boolean makeStairs(ServerLevel level,net.minecraft.world.SimpleContainer stock) {
+        for(int slot=0;slot<stock.getContainerSize();slot++){
+            var boards=stock.getItem(slot);
+            if(!boards.is(ItemTags.PLANKS))continue;
+            var grid=new net.minecraft.world.inventory.CraftingContainer(new net.minecraft.world.inventory.AbstractContainerMenu(null,-1){
+                @Override public boolean stillValid(net.minecraft.world.entity.player.Player player){return false;}
+                @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player,int index){return ItemStack.EMPTY;}
+            },3,3);
+            var one=boards.copy();
+            one.setCount(1);
+            for(int cell:new int[]{0,3,4,6,7,8})grid.setItem(cell,one.copy());
+            var recipe=level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,level).orElse(null);
+            if(recipe==null)continue;
+            var stairs=recipe.assemble(grid);
+            if(!(stairs.getItem() instanceof BlockItem block)||!(block.getBlock() instanceof StairBlock)||stairs.getCount()!=4)continue;
+            if(WorkshopMaterials.consume(stock,stack->ItemStack.isSameItemSameTags(stack,one),6)!=6)return false;
+            return WorkshopMaterials.add(stock,stairs);
+        }
+        return false;
+    }
+
+    private static boolean stairs(ServerLevel level,EmploymentData.Station station,Villager worker,
+            BlockPos center,Direction direction,int size,int depth) {
+        var anchor=direction==Direction.UP?center.below(2):center;
+        var pos=spiral(anchor,size/2,depth);
+        var next=spiral(anchor,size/2,depth+1);
+        var face=Direction.fromNormal(next.getX()-pos.getX(),0,next.getZ()-pos.getZ());
+        if(direction==Direction.DOWN)face=face.getOpposite();
+        if(level.getBlockState(pos).getBlock() instanceof StairBlock)return true;
+        if(!level.isEmptyBlock(pos)||!withinRange(station,pos)||!level.getFluidState(pos).isEmpty())return false;
+        if(approach(level,worker,pos,size)!=1)return false;
+        var stock=WorkshopMaterials.snapshot(station);
+        int slot=firstStair(stock);
+        if(slot<0){
+            if(!makeStairs(level,stock)){
+                stock=WorkshopMaterials.snapshot(station);
+                if(!WorkshopMaterials.addBoards(level,stock)||!WorkshopMaterials.addBoards(level,stock)
+                        ||!makeStairs(level,stock)){
+                    WorkshopMaterials.supplyWood(level,station,worker,"miner_stair_wood");
+                    return false;
+                }
+            }
+            slot=firstStair(stock);
+        }
+        var stair=(StairBlock)((BlockItem)stock.getItem(slot).getItem()).getBlock();
+        var state=stair.defaultBlockState().setValue(StairBlock.FACING,face);
+        if(!IndustrialWork.placeAllowed(level,station,worker,pos,state,"miner_stairs")
+                ||!level.isEmptyBlock(pos)||!level.setBlock(pos,state,Block.UPDATE_ALL))return false;
+        stock.removeItem(slot,1);
+        WorkshopMaterials.commit(station,stock);
+        worker.swing(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    private static int firstStair(net.minecraft.world.SimpleContainer stock) {
+        for(int slot=0;slot<stock.getContainerSize();slot++){
+            if(stock.getItem(slot).getItem() instanceof BlockItem block&&block.getBlock() instanceof StairBlock)return slot;
+        }
+        return -1;
+    }
+
+    private static boolean light(ServerLevel level,EmploymentData.Station station,Villager worker,
+            BlockPos origin,Direction direction,int size,int depth,CompoundTag task) {
+        var left=direction.getAxis().isVertical()?Direction.WEST:direction.getClockWise();
+        for(int index=0;index<2;index++){
+            int bit=1<<index;
+            if((task.getInt("lit")&bit)!=0)continue;
+            var side=index==0?left:left.getOpposite();
+            var state=Blocks.WALL_TORCH.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.WallTorchBlock.FACING,side.getOpposite());
+            for(int back=0;back<=2;back++){
+                var pos=origin.relative(direction,depth-back).relative(side,size/2);
+                if(!withinRange(station,pos)||!level.hasChunkAt(pos)||!state.canSurvive(level,pos))continue;
+                if(level.getBlockState(pos).is(Blocks.WALL_TORCH)){
+                    task.putInt("lit",task.getInt("lit")|bit);
+                    break;
+                }
+                if(!level.isEmptyBlock(pos))continue;
+                var stock=WorkshopMaterials.snapshot(station);
+                if(WorkshopMaterials.consume(stock,stack->stack.is(Items.TORCH),1)==0){
+                    if(WorkshopMaterials.consume(stock,stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1)==0)
+                        return WorkshopMaterials.supply(level,station,worker,
+                                stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1,"miner_torch_coal");
+                    if(!WorkshopMaterials.sticks(level,stock,1))
+                        return WorkshopMaterials.supplyWood(level,station,worker,"miner_torch_wood");
+                    if(!WorkshopMaterials.add(stock,new ItemStack(Items.TORCH,3)))return false;
+                }
+                int travel=approach(level,worker,pos,size);
+                if(travel==0)return true;
+                if(travel<0)continue;
+                if(IndustrialWork.placeAllowed(level,station,worker,pos,state,"miner_torch")&&level.isEmptyBlock(pos)
+                        &&level.setBlock(pos,state,Block.UPDATE_ALL)){
+                    WorkshopMaterials.commit(station,stock);
+                    task.putInt("lit",task.getInt("lit")|bit);
+                    station.setChanged();
+                    worker.swing(InteractionHand.MAIN_HAND);
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void stop(EmploymentData.Station station,CompoundTag task,String message) {
+        task.putBoolean("return",true);
+        station.industry.putString("mining_status",message);
+        station.setChanged();
+    }
+
+    static boolean tick(ServerLevel level,EmploymentData.Station station,Villager worker) {
+        if(!station.industry.contains(TASK))return false;
+        var task=station.industry.getCompound(TASK);
+        if(!task.hasUUID("worker")||!task.getUUID("worker").equals(worker.getUUID())){
+            station.industry.remove(TASK);
+            station.setChanged();
+            return false;
+        }
+        if(task.getBoolean("return")){
+            WorkplaceVisits.allowSupplyVisit(worker);
+            if(IndustrialWork.resumeAtPost(level,station,worker))return true;
+            station.industry.remove(TASK);
+            station.setChanged();
+            return false;
+        }
+        var direction=Direction.byName(task.getString("direction"));
+        int size=task.getInt("size");
+        if(direction==null||!validSize(size,IndustrialRules.level(level,station))){
+            stop(station,task,"Seção de mineração indisponível.");
+            return true;
+        }
+        var origin=BlockPos.of(task.getLong("origin"));
+        int depth=task.getInt("depth");
+        int index=task.getInt("cell");
+        boolean vertical=direction.getAxis().isVertical();
+        var pending=java.util.BitSet.valueOf(task.getLongArray("pending"));
+        boolean revisiting=index>=size*size;
+        if(revisiting&&!pending.isEmpty()){
+            int first=pending.nextSetBit(task.getInt("pending_cursor"));
+            index=first>=0?first:pending.nextSetBit(0);
+        }else if(revisiting){
+            if(vertical&&!stairs(level,station,worker,origin.relative(direction,depth),direction,size,depth))return true;
+            if((depth+1)%10==0&&light(level,station,worker,origin,direction,size,depth,task))return true;
+            task.putInt("depth",depth+1);
+            task.putInt("cell",0);
+            task.remove("lit");
+            task.remove("pending_cursor");
+            station.setChanged();
+            return true;
+        }
+        var pos=cell(origin,direction,size,depth,index);
+        if(!withinRange(station,pos)||!level.getWorldBorder().isWithinBounds(pos)){
+            stop(station,task,"Limite de mineração alcançado.");
+            IndustrialWork.alert(level,station,"miner_range","Limite de mineração alcançado.");
+            return true;
+        }
+        if(!level.hasChunkAt(pos))return true;
+        var block=level.getBlockState(pos);
+        if(direction==Direction.DOWN&&depth>0
+                &&pos.equals(spiral(origin.relative(direction,depth),size/2,depth-1))
+                &&level.getBlockState(pos.above()).getBlock() instanceof StairBlock){
+            advance(station,task,index,revisiting,pending);
+            return true;
+        }
+        if(!level.getFluidState(pos).isEmpty()){
+            stop(station,task,"Mineração interrompida por líquido.");
+            return true;
+        }
+        if(block.isAir()){
+            advance(station,task,index,revisiting,pending);
+            return true;
+        }
+        if(!canMine(level,pos,block)||!safe(level,pos)){
+            stop(station,task,"Mineração interrompida por bloco protegido, indestrutível ou perigoso.");
+            return true;
+        }
+        if(!equip(level,station,worker,block))return true;
+        int travel=approach(level,worker,pos,size);
+        if(travel==0)return true;
+        if(travel<0){
+            if(vertical&&!revisiting){
+                pending.set(index);
+                task.putLongArray("pending",pending.toLongArray());
+                task.putInt("cell",index+1);
+                station.setChanged();
+                return true;
+            }
+            if(revisiting){
+                int failures=task.getInt("pending_failures")+1;
+                if(failures>pending.cardinality()*3){
+                    stop(station,task,"Mineração suspensa: a escada precisa de acesso seguro.");
+                    IndustrialWork.alert(level,station,"miner_route","O Minerador parou em um trecho vertical sem acesso seguro.");
+                    return true;
+                }
+                task.putInt("pending_cursor",index+1);
+                task.putInt("pending_failures",failures);
+            }
+            if(!task.contains("route_retry")||task.getLong("route_retry")<=level.getGameTime()){
+                task.putLong("route_retry",level.getGameTime()+80);
+                IndustrialWork.alert(level,station,"miner_route","A frente de mineração precisa de um acesso seguro.");
+                station.setChanged();
+            }
+            return true;
+        }
+        var tool=station.getItem(EmploymentData.TOOL);
+        var actor=IndustrialWork.actor(level,station,worker);
+        if(!level.mayInteract(actor,pos)||!IndustrialWork.breakAllowed(level,station,worker,pos)
+                ||level.getBlockState(pos)!=block||station.getItem(EmploymentData.TOOL)!=tool){
+            stop(station,task,"Proteção recusou a escavação.");
+            return true;
+        }
+        int elapsed=task.getInt("swing")+1;
+        if(elapsed<Math.max(1,Math.ceil(block.getDestroySpeed(level,pos)*2/tool.getDestroySpeed(block)))){
+            task.putInt("swing",elapsed);
+            worker.swing(InteractionHand.MAIN_HAND);
+            station.setChanged();
+            return true;
+        }
+        var drops=Block.getDrops(block,level,pos,null,actor,tool);
+        if(!IndustrialWork.outputs(station,drops,false)){
+            FarmerLogistics.blockedOutput(station,-1,0,drops);
+            return true;
+        }
+        if(!level.destroyBlock(pos,false,actor))return true;
+        if(!IndustrialWork.outputs(station,drops,true))
+            for(var drop:drops)Block.popResource(level,pos,drop);
+        block.spawnAfterBreak(level,pos,tool,true);
+        worker.swing(InteractionHand.MAIN_HAND);
+        IndustrialRules.wear(level,station,tool);
+        IndustrialRules.progress(level,station);
+        advance(station,task,index,revisiting,pending);
+        return true;
+    }
+
+    private static void advance(EmploymentData.Station station,CompoundTag task,int index,boolean revisiting,java.util.BitSet pending) {
+        if(revisiting){
+            pending.clear(index);
+            if(pending.isEmpty())task.remove("pending");
+            else task.putLongArray("pending",pending.toLongArray());
+            task.remove("pending_failures");
+            task.putInt("pending_cursor",index+1);
+        }else task.putInt("cell",index+1);
+        station.industry.putString("mining_status","Trecho "+(task.getInt("depth")/task.getInt("size")+1)
+                +" · avanço "+task.getInt("depth")+"/100");
+        task.remove("swing");
+        task.remove("route_retry");
+        station.setChanged();
+    }
+
+    private MinerWork() {}
+}

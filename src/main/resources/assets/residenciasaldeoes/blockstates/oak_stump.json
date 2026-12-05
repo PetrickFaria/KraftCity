@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/oak_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/oak_stump_table"
+    }
+  }
+}

@@ -71,12 +71,15 @@ public final class WorkMenu extends AbstractContainerMenu {
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR||br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession));
         if(container instanceof EmploymentData.Station station){
             if(bakerLayout)BakerWork.recoverStorage(station);
-            else br.com.kraftcity.industry.IndustrialWork.normalizeHusbandryInputs(station);
+            else {
+                station.recoverIndustrialStorage();
+                br.com.kraftcity.industry.IndustrialWork.normalizeHusbandryInputs(station);
+            }
         }
         if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
             int stockY=fieldLayout?FARM_STOCK_Y:bakerLayout?BAKER_STOCK_Y:26;
-            for(int row=0;row<(bakerLayout?1:3);row++)for(int col=0;col<9;col++)
+            for(int row=0;row<(bakerLayout?1:EmploymentData.COMMON/9);row++)for(int col=0;col<9;col++)
                 addSlot(pageSlot(inventory,row*9+col,stockX+col*18,stockY+row*18));
             if(bakerLayout) {
                 addCommercialRecipeSlots();
@@ -105,7 +108,19 @@ public final class WorkMenu extends AbstractContainerMenu {
                         }
                     });
                 }
-            }else if(!bakerLayout) for(int i=0;i<4;i++)addSlot(pageSlot(inventory,EmploymentData.TOOL+i,94+i*36,101));
+            }else if(!bakerLayout){
+                for(int i=0;i<4;i++){
+                    int stored=EmploymentData.TOOL+i;
+                    if(this.profession==Profession.MINER||this.profession==Profession.FISHERMAN){
+                        addSlot(new Slot(inventory,stored,94+i*36,101){
+                            @Override public boolean isActive(){return !settingsPage;}
+                            @Override public boolean mayPlace(ItemStack stack){
+                                return br.com.kraftcity.industry.WorkshopMaterials.accepts(WorkMenu.this.profession,stored,stack);
+                            }
+                        });
+                    }else addSlot(pageSlot(inventory,stored,94+i*36,101));
+                }
+            }
         }
         if(!fieldLayout&&!bakerLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
             @Override public boolean isActive(){return !hiring&&!settingsPage;}
@@ -316,11 +331,12 @@ public final class WorkMenu extends AbstractContainerMenu {
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }
         else if(!hiring){
-            if(fieldLayout&&br.com.kraftcity.industry.IndustrialRules.husbandry(profession)){
-                boolean moved=moveItemStackTo(item,EmploymentData.COMMON,own,false);
+            boolean workshop=profession==Profession.MINER||profession==Profession.FISHERMAN;
+            if(workshop||fieldLayout&&br.com.kraftcity.industry.IndustrialRules.husbandry(profession)){
+                boolean moved=moveItemStackTo(item,EmploymentData.COMMON,workshop?own-1:own,false);
                 if(!item.isEmpty())moved=moveItemStackTo(item,0,EmploymentData.COMMON,false)||moved;
                 if(!moved)return ItemStack.EMPTY;
-            }else if(!moveItemStackTo(item,0,fieldLayout?own:31,false))return ItemStack.EMPTY;
+            }else if(!moveItemStackTo(item,0,fieldLayout?own:own-1,false))return ItemStack.EMPTY;
         }
         else return ItemStack.EMPTY;
         if(item.isEmpty())slot.set(ItemStack.EMPTY);else slot.setChanged();slot.onTake(p,item);return before;

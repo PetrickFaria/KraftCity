@@ -343,7 +343,7 @@ public final class IndustryGameTests {
     public static void farmer_never_tills_without_seed_and_preserves_full_inventory_harvest(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.IRON_HOE));BlockPos p=f.p.east().above();f.l.setBlock(p.below(),Blocks.DIRT.defaultBlockState(),3);step(f,30);
         check(f.l.getBlockState(p.below()).is(Blocks.DIRT),"tilled without plantables");
-        p=crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
+        p=crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
         step(f,1);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7,"lost crop when full");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=390,batch="butcher_herd")
@@ -929,7 +929,7 @@ public final class IndustryGameTests {
         f.s.industry.putUUID("discard_binding_id",id);
         f.s.industry.putLong("discard_binding_pos",target.asLong());
         f.s.setItem(27,new ItemStack(Items.DIAMOND_HOE));
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
         f.s.setItem(0,new ItemStack(Items.PUMPKIN));
         f.s.setItem(1,new ItemStack(Items.WHEAT_SEEDS,64));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).north().above()));
@@ -1195,7 +1195,7 @@ public final class IndustryGameTests {
         var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
         area.whenReady(h,()->{
             var f=fixture(h,Profession.SHEPHERD,0,area.offset,post->{});
-            for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
+            for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
             f.s.setItem(29,new ItemStack(Items.DIAMOND,11));
             f.s.setItem(30,new ItemStack(Items.BUCKET,2));
             IndustrialWork.replenish(f.s);
@@ -1385,18 +1385,86 @@ public final class IndustryGameTests {
             check(tool.getDamageValue()==7-level&&tool.getOrCreateTag().getInt("KraftCityWearQuarters")==0,"fractional wear Lv"+level);
         }h.succeed();
     }
-    private static BlockPos water(F f){BlockPos c=f.p.offset(0,-2,0);for(BlockPos p:BlockPos.betweenClosed(c.offset(-1,-1,-1),c.offset(1,1,1)))f.l.setBlock(p,Blocks.WATER.defaultBlockState(),3);f.s.industry.putLong("water",c.asLong());return c;}
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void fisher_requires_complete_water_and_completes_real_fish_table(GameTestHelper h){
-        var f=fixture(h,Profession.FISHERMAN);f.s.setItem(27,new ItemStack(Items.FISHING_ROD));var c=water(f);
-        check(IndustrialWork.validWater(f.l,c),"water 3x3x3 rejected");
-        step(f,IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1)/EmploymentConfig.ACTION_TICKS.get()+1);
-        int fish=count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
-        check(fish==1,"no actual fish output");f.l.setBlock(c,Blocks.STONE.defaultBlockState(),3);check(!IndustrialWork.validWater(f.l,c),"insufficient water accepted");step(f,1);check(f.s.industry.getInt("fish_elapsed")==0,"phantom fishing progress");h.succeed();
+    @GameTest(template="empty",timeoutTicks=420,batch="universal_professional_supply")
+    public static void farmer_walks_to_own_bound_discard_and_replants_without_taking_other_goods(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER,4,post->{});
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(12,-1,4)))
+            f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        var planting=f.p.east().above();
+        f.l.setBlockAndUpdate(planting.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_HOE));
+        var chest=bindOverlapBarrel(f.l,f.s,f.p.east(8));
+        chest.setItem(0,new ItemStack(Items.WHEAT_SEEDS,2));
+        chest.setItem(1,new ItemStack(Items.BEETROOT,16));
+        f.v.setNoAi(false);
+        h.startSequence().thenExecuteAfter(10,()->check(chest.countItem(Items.WHEAT_SEEDS)==2,"seed was taken at a distance"))
+                .thenWaitUntil(()->{
+                    check(f.l.getBlockState(planting).is(Blocks.WHEAT),"farmer did not plant reclaimed seed: "
+                            +f.v.position()+" chest="+chest.countItem(Items.WHEAT_SEEDS));
+                    check(chest.countItem(Items.WHEAT_SEEDS)==1&&chest.countItem(Items.BEETROOT)==16,
+                            "more than the needed seed was withdrawn");
+                }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
-    public static void fisher_relative_durations_are_mathematically_explicit(GameTestHelper h){
-        int[] expected={900,750,600,450,300};for(int i=1;i<=5;i++)check(IndustrialRules.fishingTicks(600,i)==expected[i-1],"fish duration Lv"+i);h.succeed();
+
+    private static BlockPos fishingWater(F f){
+        var center=f.p.below(2);
+        for(var pos:BlockPos.betweenClosed(center.offset(-2,-1,-2),center.offset(2,1,2)))
+            f.l.setBlock(pos,Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        return center;
+    }
+
+    @GameTest(template="empty",timeoutTicks=150,batch="fisher_stock_revision")
+    public static void fisher_requires_complete_water_and_completes_real_fish_table(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        var center=fishingWater(f);
+        check(IndustrialWork.validWater(f.l,center),"water 5x5x3 rejected");
+        int duration=br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS;
+        int interval=EmploymentConfig.ACTION_TICKS.get();
+        f.s.industry.putInt("fish_elapsed",duration-2*interval);
+        step(f,1);
+        h.startSequence().thenWaitUntil(()->{
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")>=duration-interval,"active cycle did not advance");
+        }).thenExecute(()->{
+            f.l.setBlock(center.east(2),Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
+            check(!IndustrialWork.validWater(f.l,center),"incomplete water accepted");
+        }).thenIdle(2*interval).thenExecute(()->{
+            check(f.s.industry.getInt("fish_elapsed")==duration-interval&&countFish(f)==0,"invalid water advanced a cycle");
+            f.l.setBlock(center.east(2),Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
+            step(f,1);
+            check(countFish(f)==0,"fish granted immediately after resuming");
+        }).thenWaitUntil(()->{
+            step(f,1);
+            check(countFish(f)==1&&f.s.industry.getInt("fish_elapsed")<interval,"Lv1 catch or cycle reset failed");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=180,batch="fisher_stock_revision")
+    public static void fisher_levels_share_duration_and_respect_uniform_quantity_bounds(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        fishingWater(f);
+        var sequence=h.startSequence();
+        for(int rank=1;rank<=5;rank++){
+            int level=rank;
+            sequence.thenExecute(()->{
+                level(f,level,(level-1)*25);
+                for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,ItemStack.EMPTY);
+                f.s.industry.putInt("fish_elapsed",3000-EmploymentConfig.ACTION_TICKS.get());
+                step(f,1);
+            }).thenWaitUntil(()->{
+                step(f,1);
+                int caught=countFish(f);
+                check(caught>=1&&caught<=level,"catch outside level range: "+caught+" at Lv"+level);
+            });
+        }
+        sequence.thenSucceed();
+    }
+
+    private static int countFish(F f){
+        return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
     @GameTest(template="empty",timeoutTicks=650,batch="trainer_taming")
     public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
@@ -1597,7 +1665,7 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.BEEKEEPER);
         f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE));
         var pos=hive(f,false);
-        for(int i=0;i<27;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
+        for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
         step(f,1);
         check(f.l.getBlockState(pos).getValue(BeehiveBlock.HONEY_LEVEL)==5&&f.s.getItem(28).getCount()==1,"full inventory lost honey/bottle");
         f.s.setItem(0,ItemStack.EMPTY);
@@ -2282,7 +2350,7 @@ public final class IndustryGameTests {
             check(count(f,Items.HONEYCOMB)==10&&count(f,Items.BEEHIVE)==0,"Existing stored nest did not suppress crafting");
             f.s.setItem(3,ItemStack.EMPTY);
             f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,4));
-            for(int slot=2;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+            for(int slot=2;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
         }).thenIdle(90).thenExecute(()->{
             check(count(f,Items.HONEYCOMB)==10&&count(f,Items.OAK_PLANKS)==4&&count(f,Items.BEEHIVE)==0,"Full storage lost resources");
             f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,2));
@@ -2292,7 +2360,7 @@ public final class IndustryGameTests {
             check(count(f,Items.OAK_PLANKS)+count(f,Items.BIRCH_PLANKS)==0,"Recipe used the wrong number of planks");
         }).thenExecute(()->{
             // The player takes the first craft and supplies materials for another.
-            for(int slot=0;slot<27;slot++)f.s.setItem(slot,ItemStack.EMPTY);
+            for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,ItemStack.EMPTY);
             f.s.setItem(0,new ItemStack(Items.HONEYCOMB,6));
             f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,3));
         }).thenWaitUntil(()->{
@@ -2383,7 +2451,7 @@ public final class IndustryGameTests {
         for(Profession p:Profession.values())if(p.sector==Profession.Sector.INDUSTRIAL){
             var f=fixture(h,p);f.s.setItem(26,new ItemStack(Items.DIAMOND,7));f.s.industry.putLong("fish_elapsed",42);f.s.industry.putBoolean("preview",true);
             var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            check(restored.getItem(26).getCount()==7&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
+            check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
                 case BUTCHER->67;
@@ -2393,7 +2461,7 @@ public final class IndustryGameTests {
                 case COLLECTOR->63;
                 default->68;
             };
-            check(a.inventory==b.inventory&&a.slots.size()==expectedSlots&&b.slots.size()==expectedSlots,"dual menu "+p);
+            check(a.inventory==b.inventory&&a.slots.size()==expectedSlots-9&&b.slots.size()==expectedSlots-9,"dual menu "+p);
         }h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
@@ -2494,13 +2562,13 @@ public final class IndustryGameTests {
         var menu=new WorkMenu(1,player.getInventory(),f.s,false,null);
         for(var hoe : materials) {
             var offered=new ItemStack(hoe);
-            var placed=menu.getSlot(27).safeInsert(offered);
+            var placed=menu.getSlot(EmploymentData.COMMON).safeInsert(offered);
             check(placed.isEmpty()&&f.s.getItem(27).is(hoe),"Farmer menu rejected a usable hoe: "+hoe);
             f.s.setItem(27,ItemStack.EMPTY);
         }
-        check(menu.getSlot(28).mayPlace(new ItemStack(Items.BONE_MEAL))
-            &&menu.getSlot(29).mayPlace(new ItemStack(Items.WATER_BUCKET))
-            &&!menu.getSlot(27).mayPlace(new ItemStack(Items.WATER_BUCKET)),"Farmer input filters use the wrong menu indices");
+        check(menu.getSlot(EmploymentData.COMMON+1).mayPlace(new ItemStack(Items.BONE_MEAL))
+            &&menu.getSlot(EmploymentData.COMMON+2).mayPlace(new ItemStack(Items.WATER_BUCKET))
+            &&!menu.getSlot(EmploymentData.COMMON).mayPlace(new ItemStack(Items.WATER_BUCKET)),"Farmer input filters use the wrong menu indices");
         for(int workerLevel : List.of(1,5)){
             level(f,workerLevel,0);
             for(int i=0;i<materials.size();i++){
@@ -2786,7 +2854,7 @@ public final class IndustryGameTests {
         configure(f,HerdQuotas.Species.COW,1);
         var cow=penAnimal(f,EntityType.COW,f.p.south(2));
         cow.setNoAi(true);
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
         f.s.setItem(0,new ItemStack(Items.BUCKET));
         h.startSequence().thenWaitUntil(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==0,"full-inventory bucket exchange"))
                 .thenExecute(()->f.s.setItem(1,new ItemStack(Items.BUCKET))).thenIdle(45)
@@ -3140,7 +3208,7 @@ public final class IndustryGameTests {
                 case FARMER->crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));
                 case BUTCHER->{animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);}
                 case SHEPHERD->animal(f,EntityType.SHEEP,false);
-                case FISHERMAN->water(f);
+                case FISHERMAN->fishingWater(f);
                 case BREEDER->animal(f,EntityType.COW,false);
                 case WOLF_TRAINER->animal(f,EntityType.WOLF,false);
                 case BEEKEEPER->hive(f,true);
@@ -3528,7 +3596,7 @@ public final class IndustryGameTests {
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
         f.s.industry.putUUID("discard_binding_id",identity);
         f.s.industry.putLong("discard_binding_pos",destination.asLong());
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.WHITE_WOOL,64));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHITE_WOOL,64));
         f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,63));
         f.s.setItem(27,new ItemStack(Items.SHEARS));
         f.s.setItem(28,new ItemStack(Items.WHEAT,4));
@@ -4580,7 +4648,7 @@ public final class IndustryGameTests {
         f.l.setBlock(f.p.east(),Blocks.STONE.defaultBlockState(),3);
         f.l.addFreshEntity(normal);
         f.v.getInventory().setItem(0,new ItemStack(Items.CARROT,24));
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
         normal.getInventory().setItem(0,new ItemStack(Items.CARROT,24));
         check(!f.v.canBreed()&&normal.canBreed(),"employment changed ordinary villager breeding or allowed hired villager");
         var drop=new net.minecraft.world.entity.item.ItemEntity(f.l,at.x,at.y+.05,at.z,new ItemStack(Items.CARROT,3));
@@ -5407,7 +5475,7 @@ public final class IndustryGameTests {
     }
 
     private static void reserveStorageForLogs(F f,Item log){
-        for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
         f.s.setItem(0,new ItemStack(log));
     }
 

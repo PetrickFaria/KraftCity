@@ -52,15 +52,19 @@ public final class ResidentialMeals {
     private static final String DELIVERY = "kraftcity_residential_meal_delivery";
     private static final String EATING = "kraftcity_residential_meal_eating";
     private static final int SEARCH_INTERVAL = 80;
-    private static final int DAWN_WINDOW = 3000;
     private static final int TRIP_TIMEOUT = 2400;
     private static final int EAT_TICKS = 24;
-    private static final int BETWEEN_PORTIONS = 200;
-    private static final double WALK_SPEED = 0.55;
+    private static final int RESTORED_HUNGER = 16;
+    private static final String READY_CARGO = "kraftcity_residential_meal_stock";
+    private static final WeakHashMap<ResidenceData.Home, Long> NEXT_DELIVERY_SEARCH = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, Long> NEXT_COURIER = new WeakHashMap<>();
+    private static final double WALK_SPEED = 0.5;
     private static final WeakHashMap<Villager, Long> NEXT_EAT_SEARCH = new WeakHashMap<>();
+    private static final WeakHashMap<Villager, Walk> WALKS = new WeakHashMap<>();
+    private record Walk(BlockPos target,BlockPos detour,double remaining,long lastProgress,int retries) {}
 
     private enum Meal {
-        BREAD(Profession.BAKER, 5),
+        BREAD(Profession.BAKER, 10),
         ROAST(Profession.GRILL_COOK, 5),
         CAKE(Profession.CONFECTIONER, 1);
 
@@ -92,7 +96,7 @@ public final class ResidentialMeals {
 
     private record Source(EmploymentData.Station station, BlockPos chest, Meal meal, int count) {}
     private record Target(BlockPos block, BlockPos feet) {}
-    private record Order(Source source, Target table, BlockPos chestApproach) {}
+    private record Order(Meal meal,Source source,Target table,BlockPos chestApproach) {}
 
     public static boolean ownsNavigation(Villager villager) {
         var tags = villager.getPersistentData();
@@ -100,6 +104,8 @@ public final class ResidentialMeals {
     }
 
     static boolean destination(Villager villager, BlockPos pos) {
+        var walk=WALKS.get(villager);
+        if(walk!=null&&pos.equals(walk.detour)&&ownsNavigation(villager))return true;
         var tags = villager.getPersistentData();
         for (String key : List.of(DELIVERY, EATING)) {
             var task = tags.getCompound(key);
@@ -114,90 +120,114 @@ public final class ResidentialMeals {
         var home = data.owner(resident.getUUID());
         boolean validHome = home != null && home.dimension.equals(level.dimension()) && level.hasChunkAt(home.pos)
                 && level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity;
+        if (!validHome || !safeToEat(level,resident)) {
+            pause(resident);
+            if(!validHome&&(home==null||home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)))
+                cancel(level,resident);
+            return false;
+        }
+
+        if (!VillagerResidenceEvents.deliveringFragments(resident) && eat(level,data,home,resident)) {
+            pauseDelivery(resident);
+            return true;
+        }
         if (tags.contains(DELIVERY)) {
-            var job = tags.getCompound(DELIVERY);
-            if (home != null && home.dimension.equals(level.dimension()) && !level.hasChunkAt(home.pos)
-                    && job.getLong("anchor") == home.pos.asLong()) {
-                pause(resident);
+            var job=tags.getCompound(DELIVERY);
+            if (job.getLong("anchor")!=home.pos.asLong() || !resident.getUUID().equals(home.mealCourier)) {
+                saveCargo(resident,job);
+                finish(level,resident);
                 return false;
             }
-            if (!validHome || job.getLong("anchor") != home.pos.asLong() || !resident.getUUID().equals(home.mealCourier)) {
-                cancel(level, resident);
-                return false;
-            }
-            if (!allowed(level, resident) || VillagerResidenceEvents.deliveringFragments(resident)) {
-                pause(resident);
+            if (!allowed(level,resident) || VillagerResidenceEvents.deliveringFragments(resident)) {
+                pauseDelivery(resident);
                 return false;
             }
             if (job.getBoolean("paused")) {
                 job.remove("paused");
-                job.putLong("started", level.getGameTime());
+                job.putLong("started",level.getGameTime());
                 FarmerLogistics.stopRoute(resident);
             }
-            if (level.getGameTime() - job.getLong("started") >= TRIP_TIMEOUT) {
-                cancel(level, resident);
+            if (level.getGameTime()-job.getLong("started")>=TRIP_TIMEOUT) {
+                defer(level,resident,job);
                 return false;
             }
-            return deliver(level, data, home, resident, job);
+            return deliver(level,data,home,resident,job);
         }
-        if (!validHome || !allowed(level, resident)) {
-            stopEating(resident);
-            return false;
-        }
-        if (VillagerResidenceEvents.deliveringFragments(resident)) {
-            stopEating(resident);
-            return false;
-        }
-        if (eat(level, data, home, resident)) return true;
-        return selectCourier(level, data, home, resident);
+        return allowed(level,resident)&&selectCourier(level,data,home,resident);
     }
 
-    private static boolean allowed(ServerLevel level, Villager resident) {
-        return resident.isAlive() && !resident.isNoAi() && !resident.isSleeping() && !resident.isTrading()
-                && !resident.isPassenger() && !resident.isInWater()
-                && VillagerResidenceEvents.civilianWorkHours(level.getDayTime()) && !level.isThundering()
-                && !br.com.kraftcity.employment.Employment.fleeing(resident) && resident.getTarget() == null
-                && (!Military.isSoldier(resident) || VillagerResidenceEvents.eligibleCourier(level, resident));
+    static boolean interruptForCriticalHunger(ServerLevel level,Villager resident) {
+        if(!ResidentHunger.critical(level,resident)||!safeToEat(level,resident))return false;
+        var data=ResidenceData.get(level);
+        var home=data.owner(resident.getUUID());
+        if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
+                ||!eat(level,data,home,resident))return false;
+        VillagerResidenceEvents.interruptFragmentDelivery(level,resident);
+        return true;
     }
 
-    private static boolean selectCourier(ServerLevel level, ResidenceData data, ResidenceData.Home home, Villager resident) {
-        if (home.mealCourier != null && level.getEntity(home.mealCourier) instanceof Villager current
-                && !current.getPersistentData().contains(DELIVERY)) {
-            home.mealCourier = null;
+    private static boolean hostileNearby(Villager resident) {
+        var brain=resident.getBrain();
+        return brain.hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_PANICKING)
+                ||brain.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_HOSTILE)
+                    .filter(hostile->hostile.isAlive()&&resident.distanceToSqr(hostile)<100).isPresent();
+    }
+
+    private static boolean safeToEat(ServerLevel level,Villager resident) {
+        return resident.isAlive()&&!resident.isNoAi()&&!resident.isSleeping()&&!resident.isTrading()
+                &&!resident.isPassenger()&&!resident.isInWaterOrBubble()&&!resident.isInLava()&&!resident.isOnFire()
+                &&!br.com.kraftcity.employment.Employment.fleeing(resident)&&!hostileNearby(resident)&&resident.getTarget()==null
+                &&(!Military.isSoldier(resident)||safeMilitaryMeal(level,resident));
+    }
+
+    private static boolean safeMilitaryMeal(ServerLevel level,Villager resident) {
+        var station=EmploymentData.get(level).assigned(resident.getUUID());
+        return Military.military(station)&&!station.military.hasUUID("target")&&!station.military.getBoolean("guard_order");
+    }
+
+    private static boolean allowed(ServerLevel level,Villager resident) {
+        return safeToEat(level,resident)&&VillagerResidenceEvents.civilianWorkHours(level.getDayTime())
+                &&!level.isThundering()&&VillagerResidenceEvents.eligibleCourier(level,resident);
+    }
+
+    private static boolean selectCourier(ServerLevel level,ResidenceData data,ResidenceData.Home home,Villager resident) {
+        long now=level.getGameTime();
+        if(home.mealCourier!=null){
+            var current=level.getEntity(home.mealCourier);
+            if(current instanceof Villager active&&active.getPersistentData().contains(DELIVERY))return false;
+            home.mealCourier=null;
             data.setDirty();
         }
-        if (resident.isBaby() || resident.tickCount % SEARCH_INTERVAL != 0 || home.mealCourier != null
-                || Math.floorMod(level.getDayTime(), 24000) >= DAWN_WINDOW
-                || home.mealDay == Math.floorDiv(level.getDayTime(), 24000)) return false;
-        var candidates = home.residents.stream()
-                .map(level::getEntity)
-                .filter(Villager.class::isInstance)
-                .map(Villager.class::cast)
-                .filter(candidate -> !candidate.isBaby() && !ownsNavigation(candidate)
-                        && !VillagerResidenceEvents.deliveringFragments(candidate) && allowed(level, candidate))
-                .sorted(Comparator.comparingInt(candidate -> EmploymentData.get(level).assigned(candidate.getUUID()) == null ? 0 : 1))
+        if(resident.isBaby()||now<NEXT_DELIVERY_SEARCH.getOrDefault(home,0L))return false;
+        NEXT_DELIVERY_SEARCH.put(home,now+SEARCH_INTERVAL);
+        // Fragment transfer retains its owner until the current trip finishes.
+        if(home.residents.stream().map(level::getEntity).anyMatch(entity ->
+                entity instanceof Villager worker&&VillagerResidenceEvents.deliveringFragments(worker)))return false;
+        var candidates=home.residents.stream().map(level::getEntity).filter(Villager.class::isInstance)
+                .map(Villager.class::cast).filter(candidate->!candidate.isBaby()&&!ownsNavigation(candidate)
+                        &&now>=NEXT_COURIER.getOrDefault(candidate,0L)&&allowed(level,candidate))
+                .sorted(Comparator.comparingInt(candidate->EmploymentData.get(level).assigned(candidate.getUUID())==null?0:1))
                 .toList();
-        if (candidates.isEmpty() || candidates.get(0) != resident) return false;
-        for (var candidate : candidates) {
-            if (nearestFood(level, home, candidate) != null) {
-                completeDay(level, data, home);
-                return false;
+        updateTables(level,data,home);
+        for(var candidate:candidates){
+            var order=plan(level,home,candidate);
+            if(order==null)continue;
+            var job=new CompoundTag();
+            job.putLong("anchor",home.pos.asLong());
+            job.putString("meal",order.meal.name());
+            job.putLong("table",order.table.block.asLong());
+            job.putLong("started",now);
+            var stock=candidate.getPersistentData().getCompound(READY_CARGO);
+            if(stock.contains(order.meal.name())){
+                job.put("cargo",stock.getList(order.meal.name(),Tag.TAG_COMPOUND).copy());
+                stock.remove(order.meal.name());
             }
-        }
-        for (var candidate : candidates) {
-            var order = plan(level, home, candidate);
-            if (order == null) continue;
-            var job = new CompoundTag();
-            job.putLong("anchor", home.pos.asLong());
-            job.putString("meal", order.source.meal.name());
-            job.putLong("table", order.table.block.asLong());
-            job.putLong("started", level.getGameTime());
-            setSource(job, order.source, order.chestApproach);
-            candidate.getPersistentData().put(DELIVERY, job);
-            home.mealCourier = candidate.getUUID();
+            if(order.source!=null)setSource(job,order.source,order.chestApproach);
+            candidate.getPersistentData().put(DELIVERY,job);
+            home.mealCourier=candidate.getUUID();
             data.setDirty();
             FarmerLogistics.stopRoute(candidate);
-            return candidate == resident;
+            return candidate==resident;
         }
         return false;
     }
@@ -208,25 +238,25 @@ public final class ResidentialMeals {
         job.putLong("feet", approach.asLong());
     }
 
-    private static Order plan(ServerLevel level, ResidenceData.Home home, Villager resident) {
-        var sources = sources(level, home, resident, null);
-        var totals = new EnumMap<Meal, Integer>(Meal.class);
-        var reachable = new ArrayList<Source>();
-        var approaches = new java.util.HashMap<BlockPos, BlockPos>();
-        for (var source : sources) {
-            var approach = VillagerResidenceEvents.findApproach(level, source.chest, resident);
-            if (approach != null) {
-                approaches.put(source.chest, approach);
-                reachable.add(source);
-                totals.merge(source.meal, source.count, Integer::sum);
+    private static Order plan(ServerLevel level,ResidenceData.Home home,Villager resident) {
+        var suppliers=new EnumMap<Meal,List<Source>>(Meal.class);
+        for(var pos:tablePositions(home)){
+            var meal=assigned(home,pos);
+            if(meal==null||!supports(level,home,pos,meal.state())||!militaryAllowed(level,resident,pos))continue;
+            var feet=VillagerResidenceEvents.findApproach(level,pos,resident,home::contains);
+            if(feet==null)continue;
+            var target=new Target(pos,feet);
+            int total=count(resident.getPersistentData().getCompound(READY_CARGO).getList(meal.name(),Tag.TAG_COMPOUND));
+            if(total>=meal.ingredients)return new Order(meal,null,target,null);
+            Source first=null;
+            BlockPos approach=null;
+            for(var source:suppliers.computeIfAbsent(meal,type->sources(level,home,resident,type))){
+                var route=VillagerResidenceEvents.findApproach(level,source.chest,resident);
+                if(route==null)continue;
+                if(first==null){first=source;approach=route;}
+                total+=source.count;
+                if(total>=meal.ingredients)return new Order(meal,first,target,approach);
             }
-        }
-        var tables = new EnumMap<Meal, Target>(Meal.class);
-        for (var source : reachable) {
-            if (totals.get(source.meal) < source.meal.ingredients) continue;
-            var table = tables.computeIfAbsent(source.meal, meal -> table(level, home, resident, meal));
-            if (table == null || !militaryAllowed(level, resident, source.chest) || !militaryAllowed(level, resident, table.block)) continue;
-            return new Order(source, table, approaches.get(source.chest));
         }
         return null;
     }
@@ -285,7 +315,12 @@ public final class ResidentialMeals {
 
     private static boolean deliver(ServerLevel level, ResidenceData data, ResidenceData.Home home,
                                    Villager resident, CompoundTag job) {
-        var meal = Meal.valueOf(job.getString("meal"));
+        var meal=Meal.valueOf(job.getString("meal"));
+        var table=BlockPos.of(job.getLong("table"));
+        if(assigned(home,table)!=meal||!validTable(level,home,table,meal.state())){
+            defer(level,resident,job);
+            return false;
+        }
         if (cargoCount(job) >= meal.ingredients) {
             if (!job.getBoolean("returning")) {
                 job.putBoolean("returning", true);
@@ -301,7 +336,7 @@ public final class ResidentialMeals {
                 var handler = inventory(level, resident, source, pos, DiscardChests.interactionSide(pos, resident));
                 if (available(level, handler, meal) > 0 && approvesChest(level, resident, pos)) {
                     if (!validSource(level, source, pos)) {
-                        cancel(level, resident);
+                        defer(level,resident,job);
                         return false;
                     }
                     DiscardLids.afterApproval(level, level.getBlockEntity(pos), resident);
@@ -321,7 +356,7 @@ public final class ResidentialMeals {
             if (candidate.chest.equals(pos)) continue;
             var approach = VillagerResidenceEvents.findApproach(level, candidate.chest, resident);
             if (approach == null) continue;
-            options.add(new Order(candidate, null, approach));
+            options.add(new Order(meal,candidate,null,approach));
             total += candidate.count;
         }
         if (total >= missing && !options.isEmpty()) {
@@ -330,7 +365,7 @@ public final class ResidentialMeals {
             FarmerLogistics.stopRoute(resident);
             return true;
         }
-        cancel(level, resident);
+        defer(level,resident,job);
         return false;
     }
 
@@ -367,32 +402,51 @@ public final class ResidentialMeals {
     }
 
     private static int cargoCount(CompoundTag job) {
-        int count = 0;
-        for (var entry : job.getList("cargo", Tag.TAG_COMPOUND)) count += ItemStack.of((CompoundTag) entry).getCount();
-        return count;
+        return count(job.getList("cargo",Tag.TAG_COMPOUND));
+    }
+
+    private static int count(ListTag cargo) {
+        int total=0;
+        for(var entry:cargo)total+=ItemStack.of((CompoundTag)entry).getCount();
+        return total;
+    }
+
+    private static void saveCargo(Villager resident,CompoundTag job) {
+        var cargo=job.getList("cargo",Tag.TAG_COMPOUND);
+        if(cargo.isEmpty())return;
+        var tags=resident.getPersistentData();
+        var stock=tags.getCompound(READY_CARGO);
+        var meal=job.getString("meal");
+        var held=stock.getList(meal,Tag.TAG_COMPOUND);
+        held.addAll(cargo.copy());
+        stock.put(meal,held);
+        tags.put(READY_CARGO,stock);
+        job.remove("cargo");
+    }
+
+    private static void defer(ServerLevel level,Villager resident,CompoundTag job) {
+        saveCargo(resident,job);
+        NEXT_COURIER.put(resident,level.getGameTime()+SEARCH_INTERVAL);
+        finish(level,resident);
     }
 
     private static boolean place(ServerLevel level, ResidenceData data, ResidenceData.Home home,
                                  Villager resident, CompoundTag job, Meal meal) {
-        if (!job.contains("placement_feet")) {
-            var target = table(level, home, resident, meal);
-            if (target == null) {
-                cancel(level, resident);
-                return false;
-            }
-            job.putLong("table", target.block.asLong());
-            job.putLong("placement_feet", target.feet.asLong());
-            job.putLong("feet", target.feet.asLong());
+        var pos=BlockPos.of(job.getLong("table"));
+        if(assigned(home,pos)!=meal||!supports(level,home,pos,meal.state())){
+            defer(level,resident,job);
+            return false;
         }
-        var pos = BlockPos.of(job.getLong("table"));
-        var feet = BlockPos.of(job.getLong("placement_feet"));
-        if (!supports(level, home, pos, meal.state())) {
-            job.remove("placement_feet");
-            return true;
+        if(!job.contains("placement_feet")){
+            var feet=VillagerResidenceEvents.findApproach(level,pos,resident,home::contains);
+            if(feet==null){defer(level,resident,job);return false;}
+            job.putLong("placement_feet",feet.asLong());
+            job.putLong("feet",feet.asLong());
         }
-        if (!nearVisible(level, resident, pos)) {
-            if (walk(level, resident, feet) == 0) return true;
-            cancel(level, resident);
+        var feet=BlockPos.of(job.getLong("placement_feet"));
+        if(!nearVisible(level,resident,pos)){
+            if(walk(level,resident,feet)==0)return true;
+            defer(level,resident,job);
             return false;
         }
         var actor = FakePlayerFactory.get(level, new GameProfile(resident.getUUID(), "KraftCityCourier"));
@@ -402,38 +456,69 @@ public final class ResidentialMeals {
                 || net.minecraftforge.event.ForgeEventFactory.onBlockPlace(actor, snapshot, Direction.UP)
                 || !supports(level, home, pos, meal.state())
                 || !level.setBlock(pos, meal.state(), Block.UPDATE_ALL)) {
-            cancel(level, resident);
+            defer(level,resident,job);
             return false;
         }
         resident.swing(InteractionHand.MAIN_HAND);
         level.gameEvent(resident, GameEvent.BLOCK_PLACE, pos);
-        completeDay(level, data, home);
         finish(level, resident);
         return true;
     }
 
-    private static Target table(ServerLevel level, ResidenceData.Home home, Villager villager, Meal meal) {
-        int radius = home.size / 2;
-        var state = meal.state();
-        for (int y = 1; y <= home.size; y++) {
-            for (int x = -radius; x <= radius; x++) {
-                for (int z = -radius; z <= radius; z++) {
-                    var pos = home.pos.offset(x, y, z);
-                    if (!supports(level, home, pos, state) || !militaryAllowed(level, villager, pos)) continue;
-                    var feet = VillagerResidenceEvents.findApproach(level, pos, villager, home::contains);
-                    if (feet != null) return new Target(pos, feet);
-                }
+    private static List<BlockPos> tablePositions(ResidenceData.Home home) {
+        int radius=home.size/2;
+        var positions=new ArrayList<BlockPos>();
+        for(int y=1;y<=home.size;y++)for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
+            positions.add(home.pos.offset(x,y,z));
+        return positions;
+    }
+
+    private static Meal assigned(ResidenceData.Home home,BlockPos pos) {
+        var index=home.mealTables.getInt(Long.toString(pos.asLong()))-1;
+        return index>=0&&index<Meal.values().length?Meal.values()[index]:null;
+    }
+
+    private static void updateTables(ServerLevel level,ResidenceData data,ResidenceData.Home home) {
+        var existing=new java.util.HashSet<String>();
+        int next=home.mealTables.getInt("next");
+        boolean changed=false;
+        for(var pos:tablePositions(home)){
+            String key=Long.toString(pos.asLong());
+            if(!level.hasChunkAt(pos)){existing.add(key);continue;}
+            var slab=level.getBlockState(pos.below());
+            var above=level.getBlockState(pos);
+            if(!(slab.getBlock() instanceof SlabBlock)&&!br.com.residenciasaldeoes.block.StumpBlock.isTable(slab)||!slab.isFaceSturdy(level,pos.below(),Direction.UP)
+                    ||!above.isAir()&&!edible(above))continue;
+            existing.add(key);
+            if(assigned(home,pos)==null){
+                home.mealTables.putInt(key,next+1);
+                next=(next+1)%Meal.values().length;
+                changed=true;
             }
         }
-        return null;
+        for(var key:List.copyOf(home.mealTables.getAllKeys())){
+            if(!key.equals("next")&&!existing.contains(key)){
+                home.mealTables.remove(key);
+                changed=true;
+            }
+        }
+        if(changed){
+            home.mealTables.putInt("next",next);
+            data.setDirty();
+        }
     }
 
     private static boolean supports(ServerLevel level, ResidenceData.Home home, BlockPos pos, BlockState state) {
+        return validTable(level,home,pos,state)
+                &&level.getEntities(null,state.getShape(level,pos).bounds().move(pos)).isEmpty();
+    }
+
+    private static boolean validTable(ServerLevel level,ResidenceData.Home home,BlockPos pos,BlockState state){
         return home.contains(pos) && level.hasChunkAt(pos) && level.isEmptyBlock(pos)
-                && level.getBlockState(pos.below()).getBlock() instanceof SlabBlock
+                && (level.getBlockState(pos.below()).getBlock() instanceof SlabBlock
+                    ||br.com.residenciasaldeoes.block.StumpBlock.isTable(level.getBlockState(pos.below())))
                 && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
-                && state.canSurvive(level, pos)
-                && level.getEntities(null, state.getShape(level, pos).bounds().move(pos)).isEmpty();
+                && state.canSurvive(level, pos);
     }
 
     private static Target nearestFood(ServerLevel level, ResidenceData.Home home, Villager resident) {
@@ -453,12 +538,13 @@ public final class ResidentialMeals {
     }
 
     private static boolean eat(ServerLevel level, ResidenceData data, ResidenceData.Home home, Villager resident) {
-        if (data.residentHunger(resident.getUUID()) > ResidentHunger.MEAL_THRESHOLD) {
+        var tags = resident.getPersistentData();
+        var task = tags.getCompound(EATING);
+        int hunger=data.residentHunger(resident.getUUID());
+        if(tags.contains(EATING)?hunger>=RESTORED_HUNGER:hunger>ResidentHunger.MEAL_THRESHOLD){
             stopEating(resident);
             return false;
         }
-        var tags = resident.getPersistentData();
-        var task = tags.getCompound(EATING);
         if (!tags.contains(EATING)) {
             long now = level.getGameTime();
             if (now < NEXT_EAT_SEARCH.getOrDefault(resident, 0L)) return false;
@@ -493,7 +579,7 @@ public final class ResidentialMeals {
             var state = level.getBlockState(pos);
             if (takePortion(level, pos, state)) {
                 ResidentHunger.feed(data, resident);
-                NEXT_EAT_SEARCH.put(resident, now + BETWEEN_PORTIONS);
+
                 level.gameEvent(resident, GameEvent.EAT, pos);
                 level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, 0.8F, 1.0F);
                 var crumb = state.is(Blocks.CAKE) ? Items.CAKE : state.is(ResidenciasDosAldeoes.ROAST_PLATE.get())
@@ -501,7 +587,10 @@ public final class ResidentialMeals {
                 level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(crumb)),
                         resident.getX(), resident.getEyeY() - .25, resident.getZ(), 6, .13, .08, .13, .02);
             }
-            stopEating(resident);
+            task.remove("bite_at");
+            if(data.residentHunger(resident.getUUID())>=RESTORED_HUNGER||!edible(level.getBlockState(pos))){
+                stopEating(resident);
+            }
         }
         return true;
     }
@@ -532,45 +621,107 @@ public final class ResidentialMeals {
         return !Military.military(station) || Military.areaBounds(station.pos).contains(Vec3.atCenterOf(pos));
     }
 
-    private static int walk(ServerLevel level, Villager resident, BlockPos feet) {
-        if (!militaryAllowed(level, resident, feet)) return -1;
-        if (resident.distanceToSqr(Vec3.atBottomCenterOf(feet)) < .35) return 1;
-        var navigation = resident.getNavigation();
-        if (navigation.isDone() || !feet.equals(navigation.getTargetPos())) {
-            var path = ResidentWorkplaceRoutes.planResidentialApproach(resident, feet);
-            if (path == null || !path.canReach() && path.getNodeCount() <= 1) return -1;
-            for (int node = 0; node < path.getNodeCount(); node++) {
-                if (!militaryAllowed(level, resident, path.getNode(node).asBlockPos())) return -1;
+    private static int walk(ServerLevel level,Villager resident,BlockPos feet) {
+        if(!militaryAllowed(level,resident,feet))return -1;
+        double remaining=resident.distanceToSqr(Vec3.atBottomCenterOf(feet));
+        if(remaining<.35){
+            WALKS.remove(resident);
+            return 1;
+        }
+        var navigation=resident.getNavigation();
+        long now=level.getGameTime();
+        var walk=WALKS.get(resident);
+        if(walk==null||!feet.equals(walk.target)){
+            walk=new Walk(feet,null,remaining,now,0);
+            WALKS.put(resident,walk);
+        }
+        if(walk.detour!=null){
+            double detourDistance=resident.distanceToSqr(Vec3.atBottomCenterOf(walk.detour));
+            if(detourDistance<.4||navigation.isDone()){
+                navigation.stop();
+                walk=new Walk(feet,null,remaining,now,walk.retries);
+                WALKS.put(resident,walk);
+            }else if(now-walk.lastProgress<65)return 0;
+            else{
+                navigation.stop();
+                walk=new Walk(feet,null,remaining,now-45,walk.retries);
+                WALKS.put(resident,walk);
             }
-            ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
-            if (!navigation.moveTo(path, WALK_SPEED)) return -1;
+        }
+        if(Math.sqrt(remaining)+.3<Math.sqrt(walk.remaining)){
+            walk=new Walk(feet,null,remaining,now,0);
+            WALKS.put(resident,walk);
+        }
+        if(now-walk.lastProgress>=45){
+            navigation.stop();
+            if(walk.retries>=3)return -1;
+            var detour=sideStep(level,resident,feet,remaining,now,walk.retries+1);
+            if(detour!=null)return 0;
+            WALKS.put(resident,new Walk(feet,null,remaining,now,walk.retries+1));
+        }
+        if(navigation.isDone()||!feet.equals(navigation.getTargetPos())){
+            var path=ResidentWorkplaceRoutes.planResidentialApproach(resident,feet);
+            if(!startRoute(level,resident,path))return -1;
         }
         return 0;
     }
 
-    private static void completeDay(ServerLevel level, ResidenceData data, ResidenceData.Home home) {
-        home.mealDay = Math.floorDiv(level.getDayTime(), 24000);
-        data.setDirty();
+    private static BlockPos sideStep(ServerLevel level,Villager resident,BlockPos target,double remaining,long now,int retries){
+        var from=resident.blockPosition();
+        var forward=Direction.getNearest(target.getX()-from.getX(),0,target.getZ()-from.getZ());
+        if(forward.getAxis().isVertical())return null;
+        var left=forward.getClockWise();
+        for(var direction:List.of(left,left.getOpposite(),forward.getOpposite())){
+            var side=from.relative(direction,2);
+            if(!militaryAllowed(level,resident,side)||!level.hasChunkAt(side)
+                    ||!net.minecraft.world.level.block.Block.canSupportCenter(level,side.below(),Direction.UP))continue;
+            var space=resident.getBoundingBox().move(Vec3.atBottomCenterOf(side).subtract(resident.position()));
+            if(!level.noCollision(resident,space)||!level.getEntitiesOfClass(Villager.class,space,other->other!=resident).isEmpty())continue;
+            WALKS.put(resident,new Walk(target,side,remaining,now,retries));
+            var path=ResidentWorkplaceRoutes.planResidentialApproach(resident,side);
+            if(path!=null&&path.canReach()&&startRoute(level,resident,path))return side;
+        }
+        return null;
+    }
+
+    private static boolean startRoute(ServerLevel level,Villager resident,net.minecraft.world.level.pathfinder.Path path){
+        if(path==null||!path.canReach()&&path.getNodeCount()<=1)return false;
+        for(int node=0;node<path.getNodeCount();node++)
+            if(!militaryAllowed(level,resident,path.getNode(node).asBlockPos()))return false;
+        ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
+        return resident.getNavigation().moveTo(path,WALK_SPEED);
     }
 
     private static void stopEating(Villager resident) {
-        if (!resident.getPersistentData().contains(EATING)) return;
+        if(!resident.getPersistentData().contains(EATING))return;
         resident.getPersistentData().remove(EATING);
-        FarmerLogistics.stopRoute(resident);
+        WALKS.remove(resident);
+        resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
+        if(!br.com.kraftcity.employment.Employment.fleeing(resident))FarmerLogistics.stopRoute(resident);
+    }
+
+    private static void pauseDelivery(Villager resident) {
+        var tags=resident.getPersistentData();
+        if(tags.contains(DELIVERY)&&!tags.getCompound(DELIVERY).getBoolean("paused")){
+            tags.getCompound(DELIVERY).putBoolean("paused",true);
+            if(!tags.contains(EATING)&&!br.com.kraftcity.employment.Employment.fleeing(resident))
+                FarmerLogistics.stopRoute(resident);
+        }
     }
 
     public static void pause(Villager resident) {
-        var tags = resident.getPersistentData();
-        if (tags.contains(DELIVERY) && !tags.getCompound(DELIVERY).getBoolean("paused")) {
-            tags.getCompound(DELIVERY).putBoolean("paused", true);
-            if (!br.com.kraftcity.employment.Employment.fleeing(resident)) FarmerLogistics.stopRoute(resident);
-        }
+        pauseDelivery(resident);
         stopEating(resident);
     }
 
     public static void cancel(ServerLevel level, Villager resident) {
         var job = resident.getPersistentData().getCompound(DELIVERY);
-        for (var entry : job.getList("cargo", Tag.TAG_COMPOUND)) resident.spawnAtLocation(ItemStack.of((CompoundTag) entry));
+        saveCargo(resident,job);
+        var tags=resident.getPersistentData();
+        var stock=tags.getCompound(READY_CARGO);
+        for(var meal:Meal.values())for(var entry:stock.getList(meal.name(),Tag.TAG_COMPOUND))
+            resident.spawnAtLocation(ItemStack.of((CompoundTag)entry));
+        tags.remove(READY_CARGO);
         stopEating(resident);
         finish(level, resident);
     }
@@ -586,6 +737,7 @@ public final class ResidentialMeals {
             data.setDirty();
         }
         tags.remove(DELIVERY);
+        WALKS.remove(resident);
         FarmerLogistics.stopRoute(resident);
     }
 

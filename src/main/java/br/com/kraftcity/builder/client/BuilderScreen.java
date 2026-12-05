@@ -98,6 +98,10 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         button(96,174,82,"Atualizar",()->command(2,""));
         button(184,26,68,"Materiais",()->command(9,"schema"));
 
+        if(menu.snapshot.getBoolean("overflow")||menu.recovery)
+            button(258,83,164,menu.recovery?"Ocultar estoque anterior":"Recuperar estoque anterior",()->command(11,""));
+        if(menu.snapshot.getBoolean("employed"))
+            button(8,192,170,menu.snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú",()->command(10,""));
         var schema=selectedSchema();
         int required=schema==null?1000:Math.min(1000,schema.getInt("blocks"));
         button(270,126,116,"Gravar (5 s)",()->command(1,"")).active=menu.selectedSchema!=null
@@ -173,7 +177,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             return;
         }
         font.draw(p,"Biblioteca",8,20,KraftGui.TEXT);
-        font.draw(p,"Materiais globais (3×9)",258,16,KraftGui.TEXT);
+        font.draw(p,"Materiais globais (2×9)",258,16,KraftGui.TEXT);
         font.draw(p,"Obras globais",8,201,KraftGui.TEXT);
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
         drawCenteredString(p,font,"Vazio",212,96,KraftGui.SECONDARY);

@@ -3,6 +3,15 @@
   "values": [
     "residenciasaldeoes:emerald_chest",
     "residenciasaldeoes:ancora_residencial",
-    "residenciasaldeoes:reinforced_door"
+    "residenciasaldeoes:reinforced_door",
+    "residenciasaldeoes:oak_stump",
+    "residenciasaldeoes:spruce_stump",
+    "residenciasaldeoes:birch_stump",
+    "residenciasaldeoes:jungle_stump",
+    "residenciasaldeoes:acacia_stump",
+    "residenciasaldeoes:dark_oak_stump",
+    "residenciasaldeoes:mangrove_stump",
+    "residenciasaldeoes:crimson_stump",
+    "residenciasaldeoes:warped_stump"
   ]
 }

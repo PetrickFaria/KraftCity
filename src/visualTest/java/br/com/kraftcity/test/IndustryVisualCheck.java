@@ -81,7 +81,14 @@ public final class IndustryVisualCheck {
                 v.setNoAi(false);
             }
             case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
-            case FISHERMAN->{s.setItem(27,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));var water=pos.offset(0,-2,0);for(BlockPos at:BlockPos.betweenClosed(water.offset(-1,-1,-1),water.offset(1,1,1)))l.setBlock(at,Blocks.WATER.defaultBlockState(),3);s.industry.putLong("water",water.asLong());s.industry.putInt("fish_elapsed",IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),1));}
+            case FISHERMAN->{
+                s.setItem(EmploymentData.TOOL,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));
+                var water=pos.below(2);
+                for(BlockPos at:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
+                    l.setBlock(at,Blocks.WATER.defaultBlockState(),3);
+                v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.above()));
+                s.industry.putInt("fish_elapsed",br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS);
+            }
             case BREEDER->{
                 check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,
                         "Incorrect breeder pen capacity");
@@ -347,7 +354,7 @@ public final class IndustryVisualCheck {
         return true;
     }
 
-    private static boolean collectorSceneDone, discardSceneDone;
+    private static boolean collectorSceneDone, discardSceneDone, workshopDone;
 
     private static boolean waitingForBounds(boolean received,String message){
         if(received){
@@ -387,7 +394,7 @@ public final class IndustryVisualCheck {
                     case WOLF_TRAINER->64;
                     default->68;
                 };
-                check(menu.slots.size()==slots&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
+                check(menu.slots.size()==slots-9&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
             }
             if(i==1||i==4){
                 if(phase==29)herdClick((WorkScreen)mc.screen,"Galinha",0);
@@ -436,7 +443,7 @@ public final class IndustryVisualCheck {
                 var menu=(WorkMenu)mc.player.containerMenu;
                 press(mc,"‹");
                 check(menu.slots.stream().allMatch(net.minecraft.world.inventory.Slot::isActive)
-                    &&menu.getSlot(27).getItem().getItem() instanceof net.minecraft.world.item.ShearsItem,"Apiary tools lost after page switch");
+                    &&menu.getSlot(EmploymentData.COMMON).getItem().getItem() instanceof net.minecraft.world.item.ShearsItem,"Apiary tools lost after page switch");
                 System.out.println("APIARY_TWO_PAGES_PASSED");
             }
             if(i==0&&phase==51){
@@ -505,12 +512,14 @@ public final class IndustryVisualCheck {
             if(!wolfRestVerified){bindingDelay++;return;}
         }
         if(elapsed>=450){
+            if(!workshopDone){workshopDone=WorkshopVisualCheck.tick(mc);return;}
             if(!farmerSceneDone){farmerSceneDone=FarmerVisualCheck.tick(mc);return;}
             if(!discardSceneDone){discardSceneDone=DiscardBindingVisualCheck.tick(mc);return;}
             CommerceVisualCheck.tick(mc,ticks);
         }
     }
     public static void verifyRestore(ServerLevel l){
+        WorkshopVisualCheck.verifyRestore(l);
         DiscardBindingVisualCheck.verifyRestore(l);
         WolfRestVisualCheck.verifyRestore(l);
         for(int i=0;i<6;i++){

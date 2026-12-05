@@ -69,7 +69,7 @@ public final class BakerWork {
         if (station.commerce.getBoolean("baker_production_slots")) return;
         recoverStorage(station);
         // Before production had a dedicated slot, a pending loaf was kept in shared stock.
-        for (int slot = 0; slot < EmploymentData.COMMON; slot++) {
+        for (int slot = 0; slot < EmploymentData.TOOL; slot++) {
             if (station.getItem(slot).is(Items.BREAD)) {
                 station.setItem(EmploymentData.BAKER_OUTPUT, station.removeItem(slot, 1));
                 break;
@@ -336,7 +336,7 @@ public final class BakerWork {
         if (bread < limit / WHEAT_PER_LOAF && stock >= WHEAT_PER_LOAF) return false;
         if (atPost(level, station, worker) && bread < limit / WHEAT_PER_LOAF) fillInput(station);
         CommercialWork.state(station, bread >= limit / WHEAT_PER_LOAF ? "Limite diário de pães atingido."
-                : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte dos Fazendeiros.");
+                : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte profissional.");
         return true;
     }
 
@@ -348,13 +348,9 @@ public final class BakerWork {
         }
         long now = level.getGameTime();
         if (now < NEXT_SCAN.getOrDefault(worker, Long.MIN_VALUE)) return false;
-        var farmers = EmploymentData.get(level).stations().stream()
-                .filter(source -> source.profession == Profession.FARMER && source.dimension.equals(station.dimension))
-                .map(source -> new Source(source, DiscardBinding.boundPosition(level, source)))
-                .filter(source -> validSource(level, station, source))
-                .sorted(Comparator.<Source>comparingDouble(source -> source.pos.distSqr(station.pos))
-                        .thenComparing(source -> source.pos)).toList();
-        for (var source : farmers) {
+        var suppliers = ProfessionalSupply.sources(level,station.pos,station,post->true);
+        for (var candidate : suppliers) {
+            var source=new Source(candidate.station(),candidate.pos());
             if (visit(level, station, worker, source)) return true;
         }
         NEXT_SCAN.put(worker, now + RETRY_TICKS);
@@ -369,7 +365,7 @@ public final class BakerWork {
         int travel = withLongPathSearch(worker, () -> approachTarget(level,worker,source.pos,
                 () -> approachSupply(level,worker,source)));
         if (travel < 0) return false;
-        CommercialWork.state(station, "Buscando trigo no descarte do Fazendeiro.");
+        CommercialWork.state(station, "Buscando trigo em um baú profissional.");
         if (travel > 0) return take(level, station, worker, source);
         ROUTE.put(worker, source);
         return true;
@@ -413,7 +409,7 @@ public final class BakerWork {
 
     private static boolean validSource(ServerLevel level, EmploymentData.Station baker, Source source) {
         var farmer = source.station;
-        return farmer.active && farmer.profession == Profession.FARMER && farmer.dimension.equals(baker.dimension)
+        return farmer.active && farmer.profession != null && farmer.dimension.equals(baker.dimension)
                 && source.pos != null && ProfessionalSupply.withinRange(baker.pos,source.pos)
                 && level.hasChunkAt(source.pos) && level.hasChunkAt(farmer.pos)
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());

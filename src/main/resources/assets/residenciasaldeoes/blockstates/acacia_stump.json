@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/acacia_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/acacia_stump_table"
+    }
+  }
+}

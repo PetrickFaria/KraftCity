@@ -12,7 +12,7 @@ assert "if(b==Blocks.CAKE)cakes++" in menu
 assert "int chests=Math.max(0,resources[2]),food=Math.max(0,resources[3])*2" in events
 assert "boolean hasFood=food>0" in events and "benefits.food()" in menu
 assert "idx<resources[3]*2" not in menu, "Food indicators now use the shared age-aware allocation"
-assert "drawStatus(p,\"Comida\",e.food()" in screen and "boolean food" in network
+assert "drawStatus(p,\"Com.\",e.food()" in screen and "boolean food" in network
 assert "for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++)" in menu and "mayPlace(ItemStack stack){return false;}" in menu
 assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,outputItems)" in be and "ContainerHelper.loadAllItems(tag,outputItems)" in be
 assert "setOutputItem(int slot,ItemStack stack)" in be
@@ -26,9 +26,9 @@ register_start=events.index("@SubscribeEvent public void onRegister(PlayerIntera
 register_end=events.index("@SubscribeEvent public void onVillagerConversion",register_start)
 register_handler=events[register_start:register_end]
 assert register_handler.index("event.setCanceled(true)") < register_handler.index("ResidenceData.get(level).link(level,pos,villager)")
-assert "imageWidth=272;imageHeight=232" in screen, "Refined panel must remain compact while fitting four resource indicators"
-assert "drawStatus(p,\"Comida\",e.food()" in screen and "listClipRight()" in screen
-assert "int outputRowLeft=(272-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;" in menu
+assert "imageWidth=AnchorMenu.WIDTH;imageHeight=232" in screen, "Refined panel must remain compact while fitting four resource indicators"
+assert "drawStatus(p,\"Com.\",e.food()" in screen and "listClipRight()" in screen
+assert "int outputRowLeft=(WIDTH-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;" in menu
 assert "KraftGui.slot(p,sx+1,sy+1)" in screen
 theme=(root/"src/main/java/br/com/kraftcity/client/gui/KraftGui.java").read_text()
 assert "x - 1, y - 1, x + 17, y + 17" in theme and "x, y, x + 16, y + 16" in theme
@@ -49,6 +49,7 @@ recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipes").gl
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
 assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION="13"' in network and 'b.writeByte(e.hunger())' in network
+assert 'VERSION="14"' in network and 'b.writeByte(e.hunger())' in network
+assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
 assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fome: %s/20"
 print("Residence food, output slots, item, recipe, localization, and threat timeout checks passed.")

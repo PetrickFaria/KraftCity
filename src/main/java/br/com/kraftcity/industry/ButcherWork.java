@@ -595,7 +595,7 @@ public final class ButcherWork {
                                 List<Animal> adults) {
         long now = level.getGameTime();
         if (station.industry.contains("milk") && now - station.industry.getLong("milk") < 1200) return false;
-        int bucket = IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, 27);
+        int bucket = IndustrialWork.find(station, stack -> stack.is(Items.BUCKET), 0, EmploymentData.COMMON);
         var result = List.of(new ItemStack(Items.MILK_BUCKET));
         if (bucket < 0) return false;
         for (var animal : adults) {
@@ -760,7 +760,7 @@ public final class ButcherWork {
             var animal = level.getEntity(cycle.getUUID(parent));
             if (!(animal instanceof Animal adult) || !adults.contains(adult) || adult.getAge() != 0 || adult.isInLove()) return false;
             int slot = IndustrialWork.find(station, adult::isFood, 28, 31);
-            if (slot < 0) slot = IndustrialWork.find(station, adult::isFood, 0, 27);
+            if (slot < 0) slot = IndustrialWork.find(station, adult::isFood, 0, EmploymentData.COMMON);
             if (slot < 0) return false;
             int travel = approach(worker, adult);
             if (travel <= 0) return travel == 0;

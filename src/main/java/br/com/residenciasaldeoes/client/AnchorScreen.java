@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 
 public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
+    private static final int RESIDENT_STATUS_X=116;
     private static final int ROW_TOP=77,ROW_HEIGHT=12,VISIBLE_ROWS=5,LIST_HEIGHT=VISIBLE_ROWS*ROW_HEIGHT;
     // Skin dialog preview viewport, local to the dialog rather than to the screen.
     private static final int SKIN_PREVIEW_LEFT=154,SKIN_PREVIEW_RIGHT=213,SKIN_PREVIEW_TOP=22,SKIN_PREVIEW_BOTTOM=111;
@@ -82,7 +83,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private record Snapshot(List<ModNetwork.ResidentEntry> entries,boolean preview) {}
     private record SkinChoice(String id,String label,SkinFiles.SkinFile file) {}
 
-    public AnchorScreen(AnchorMenu m,Inventory i,Component t){super(m,i,t);imageWidth=272;imageHeight=232;}
+    public AnchorScreen(AnchorMenu m,Inventory i,Component t){super(m,i,t);imageWidth=AnchorMenu.WIDTH;imageHeight=232;}
     private static String cacheKey(ResourceLocation dimension,BlockPos pos){return dimension+"|"+pos.asLong();}
 
     public static void receiveResidents(ResourceLocation dimension,BlockPos pos,List<ModNetwork.ResidentEntry> entries,boolean preview){
@@ -281,7 +282,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(!modelOpen||selected==null)return;
         ModNetwork.ResidentEntry entry=residents.stream().filter(r->r.id().equals(selected)).findFirst().orElse(null);
         if(entry==null||entry.modelType()!=pendingModel)ModNetwork.setResidentModel(menu.getPos(),selected,pendingModel);
-        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),e.name(),e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),pendingModel,e.hunger()):e).toList();
+        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),e.name(),e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),pendingModel,e.hunger(),e.profession()):e).toList();
         if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
         closeModelDialog();
     }
@@ -321,7 +322,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         String newName=renameField.getValue().trim();
         if(newName.isEmpty())return;
         ModNetwork.renameResident(menu.getPos(),selected,newName);
-        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),newName,e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),e.modelType(),e.hunger()):e).toList();
+        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),newName,e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),e.modelType(),e.hunger(),e.profession()):e).toList();
         if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
         closeRename(true);
     }
@@ -380,8 +381,14 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 if(e.id().equals(selected)){fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF9A8058);fill(p,leftPos+8,yy-1,listClipRight()-1,yy+9,0xFF4A3B2C);}
                 if(draggingResident&&e.id().equals(residentPressCandidate))fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF68533A);
                 if(draggingResident&&i==residentDropIndex)fill(p,leftPos+7,yy-2,listClipRight(),yy-1,0xFF70C982);
-                font.draw(p,KraftGui.fit(font,e.name(),79),leftPos+10,yy,e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
-                int sx=leftPos+94;sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Trabalho",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);drawStatus(p,"Comida",e.food(),sx,yy);
+                int sx=leftPos+RESIDENT_STATUS_X;
+                font.draw(p,KraftGui.fit(font,residentWithJob(e),sx-leftPos-14),leftPos+10,yy,
+                        e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
+                sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);
+                sx=drawStatus(p,"Trab.",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);
+                sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);
+                drawStatus(p,"Com.",e.food(),sx,yy);
+                drawHunger(p,listClipRight()-52,yy-1,e.hunger());
             }
             if(draggingResident&&residentDropIndex==Math.min(residents.size()-1,scroll+VISIBLE_ROWS-1)&&residentDropIndex>=scroll){
                 int yy=topPos+ROW_TOP+LIST_HEIGHT-1;fill(p,leftPos+7,yy,listClipRight(),yy+1,0xFF70C982);
@@ -392,7 +399,41 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(renameOpen)renderRenameDialog(p,x,y,q);
         if(personalizationOpen)renderCustomizationDialog(p,x,y,q);
         renderTooltip(p,x,y);
+        if(!renameOpen&&!personalizationOpen&&!draggingResident&&insideResidentList(x,y)){
+            int index=scroll+(y-residentListTop())/ROW_HEIGHT;
+            if(index<residents.size()){
+                var resident=residents.get(index);
+                if(x<leftPos+RESIDENT_STATUS_X)renderTooltip(p,Component.literal(residentWithJob(resident)),x,y);
+                if(x>=listClipRight()-52)renderTooltip(p,Component.translatable("gui.residenciasaldeoes.hunger",resident.hunger()),x,y);
+            }
+        }
     }
+
+    private static String residentWithJob(ModNetwork.ResidentEntry resident){
+        var profession=resident.profession().isEmpty()
+                ?Component.translatable("gui.residenciasaldeoes.unemployed").getString():resident.profession();
+        return resident.name()+" ("+profession+")";
+    }
+
+    private void drawHunger(PoseStack pose,int x,int y,int hunger){
+        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexShader);
+        RenderSystem.setShaderTexture(0,GUI_ICONS_LOCATION);
+        RenderSystem.setShaderColor(1,1,1,1);
+        RenderSystem.enableBlend();
+        pose.pushPose();
+        pose.translate(x,y+1,0);
+        pose.scale(0.625F,0.625F,1F);
+        // The vanilla food bar fills from the right.
+        for(int index=9;index>=0;index--){
+            int icon=(9-index)*8;
+            blit(pose,icon,0,16,27,9,9);
+            int points=hunger-2*index;
+            if(points>0)blit(pose,icon,0,points>=2?52:61,27,9,9);
+        }
+        pose.popPose();
+        RenderSystem.disableBlend();
+    }
+
     private int drawStatus(PoseStack p,String label,boolean ready,int x,int y){font.draw(p,Component.literal(label),x,y,0xFFE5DFD2);x+=font.width(label)+1;font.draw(p,Component.literal(ready?"✓":"×"),x,y,ready?0xFF59D982:0xFFE96A5C);return x+font.width(ready?"✓":"×")+2;}
     private int drawSeparator(PoseStack p,int x,int y){font.draw(p,Component.literal("|"),x,y,0xFFAA9878);return x+font.width("|")+2;}
     private boolean hasScrollbar(){return residents.size()>VISIBLE_ROWS;}

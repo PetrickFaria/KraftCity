@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/jungle_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/jungle_stump_table"
+    }
+  }
+}

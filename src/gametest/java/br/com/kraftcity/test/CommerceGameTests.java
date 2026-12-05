@@ -971,8 +971,7 @@ public final class CommerceGameTests {
                 };
                 default->Items.WHEAT;
             };
-            var supplier=job==Profession.GRILL_COOK||item==Items.EGG||item==Items.MILK_BUCKET
-                ?Profession.BUTCHER:Profession.FARMER;
+            var supplier=Profession.COLLECTOR;
             var stock=barrel(f,pos);
             stock.setItem(1,new ItemStack(Items.CARROT));
             bind(source(f,supplier,supplierPos),stock);
@@ -1076,7 +1075,7 @@ public final class CommerceGameTests {
         var f = fixture(h, Profession.BAKER, 140);
         var block = f.p.east(100);
         var beyond = f.p.east(101);
-        var source = source(f, Profession.FARMER, beyond.south(2));
+        var source = source(f, Profession.LUMBERJACK, beyond.south(2));
         for (var floor : BlockPos.betweenClosed(f.p.offset(1, -1, -2), beyond.offset(1, -1, 2))) {
             f.l.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
         }

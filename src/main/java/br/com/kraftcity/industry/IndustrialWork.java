@@ -53,7 +53,7 @@ public final class IndustrialWork {
     public static boolean day(ServerLevel l){
         return br.com.residenciasaldeoes.VillagerResidenceEvents.civilianWorkHours(l.getDayTime());
     }
-    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
+    public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.MINER)return MinerWork.circulation(s.pos);if(s.profession==Profession.FISHERMAN)return FishermanWork.bounds(s.pos);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
         boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
@@ -61,6 +61,7 @@ public final class IndustrialWork {
                 ||v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")))
             v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         if(l.isThundering()||Employment.fleeing(v)){
+            if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             if(s.profession==Profession.LUMBERJACK){
                 LumberjackWork.trace(v,"blocked: storm or danger");
                 LumberjackWork.pause(v);
@@ -68,20 +69,20 @@ public final class IndustrialWork {
             if(!FarmerLogistics.fieldWorker(s))FarmerLogistics.release(v);
             IndustrialIdle.interrupt(v);
             if(s.profession==Profession.BEEKEEPER){restoreHand(v);ApiaryWork.blocked(l,s,v,"storm_or_danger");}
-            s.industry.remove("fish_elapsed");
             return;
         }
         if(!day(l)||v.isSleeping()){
+            if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             if(s.profession==Profession.LUMBERJACK){
                 LumberjackWork.trace(v,"blocked: off duty or sleeping");
                 LumberjackWork.pause(v);
             }
             IndustrialIdle.interrupt(v);
             if(s.profession==Profession.BEEKEEPER){restoreHand(v);ApiaryWork.blocked(l,s,v,"rest");}
-            s.industry.remove("fish_elapsed");
             return;
         }
         if(!ownsNavigation(v)||br.com.kraftcity.employment.WorkplaceVisits.leaving(v)){
+            if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             if(s.profession==Profession.LUMBERJACK){
                 LumberjackWork.trace(v,"blocked: residential or safety route");
                 LumberjackWork.pause(v);
@@ -91,7 +92,7 @@ public final class IndustrialWork {
             if(s.profession==Profession.BEEKEEPER)ApiaryWork.blocked(l,s,v,"residential_or_safety_route");
             return;
         }
-        if(returnsToPost&&v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
+        if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
             boolean canResumeInArea=s.profession==Profession.LUMBERJACK
                     &&area(l,s).contains(v.position())
                     &&(LumberjackWork.startedTree(s)||LumberjackWork.hasPlantingStock(s));
@@ -103,6 +104,7 @@ public final class IndustrialWork {
             s.industry.remove("trainer_return_with_bones");
             s.setChanged();
         }
+        s.recoverIndustrialStorage();
         replenish(s);showTool(v,s);
         boolean mobGriefing=ForgeEventFactory.getMobGriefingEvent(l,v);
         if(!mobGriefing&&s.profession!=Profession.BEEKEEPER){
@@ -116,15 +118,20 @@ public final class IndustrialWork {
         }
         boolean busy;
         boolean livestockProducts=s.profession==Profession.BREEDER;
-        if(s.profession!=Profession.BUTCHER&&!livestockProducts&&FarmerLogistics.relieveStockPressure(l,s,v))busy=true;
-        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&!livestockProducts&&mobGriefing
+        if(FarmerLogistics.relieveStockPressure(l,s,v)){
+            if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
+            busy=true;
+        }
+        else if(!v.isNoAi()&&!FarmerLogistics.fieldWorker(s)&&s.profession!=Profession.LUMBERJACK&&s.profession!=Profession.BUTCHER&&s.profession!=Profession.FISHERMAN&&s.profession!=Profession.MINER&&!livestockProducts&&mobGriefing
                 &&(FarmerLogistics.collect(l,s,v)||FarmerLogistics.deliverCollected(l,s,v)
                     ||s.profession==Profession.COLLECTOR&&CollectorFreight.tick(l,s,v)))busy=true;
         else busy=switch(s.profession){
             case FARMER->{
                 if(FarmerLogistics.isJumping(v)||FarmerLogistics.leaveWater(l,v)||FarmerLogistics.collect(l,s,v))yield true;
                 if(!FarmerWork.usableHoe(s.getItem(EmploymentData.TOOL))&&FarmerWork.obtainHoe(l,s,v))yield true;
-                if(v.distanceToSqr(area(l,s).getCenter())<=400)yield FarmerWork.tick(l,s,v);
+                if(v.distanceToSqr(area(l,s).getCenter())<=400||FarmerWork.supplying(v)){
+                    yield FarmerWork.tick(l,s,v)||!v.isNoAi()&&FarmerLogistics.deliverCollected(l,s,v);
+                }
                 FarmerLogistics.stayInField(l,s,v);
                 yield true;
             }
@@ -132,7 +139,8 @@ public final class IndustrialWork {
             case BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v);
             case SHEPHERD->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
             case WOLF_TRAINER->animals(l,s,v,s.profession)||supplyWolfMeat(l,s,v);
-            case FISHERMAN->fish(l,s,v);
+            case FISHERMAN->FishermanWork.tick(l,s,v);
+            case MINER->MinerWork.tick(l,s,v);
             case BEEKEEPER->ApiaryWork.tick(l,s,v,mobGriefing);
             case LUMBERJACK->LumberjackWork.tick(l,s,v);
             default->false;
@@ -225,7 +233,7 @@ public final class IndustrialWork {
     }
     private static void move(EmploymentData.Station s,int slot,Predicate<ItemStack> match){
         if(!s.getItem(slot).isEmpty())return;
-        for(int i=0;i<27;i++)if(match.test(s.getItem(i))){s.setItem(slot,s.removeItemNoUpdate(i));s.setChanged();return;}
+        for(int i=0;i<EmploymentData.COMMON;i++)if(match.test(s.getItem(i))){s.setItem(slot,s.removeItemNoUpdate(i));s.setChanged();return;}
     }
     public static void restoreFarmerInput(EmploymentData.Station station){
         var legacy=station.getItem(EmploymentData.INPUT_B);
@@ -305,18 +313,18 @@ public final class IndustrialWork {
         var properties=stack.getFoodProperties(null);
         return properties!=null&&properties.isMeat();
     }
-    /** Simulate all outputs first, then commit exactly once to the shared 3x9. */
+    /** Simulate the complete output before committing it to professional storage. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
-        int capacity=s.sector==Profession.Sector.COMMERCIAL?br.com.kraftcity.commerce.BakerWork.STORAGE:27;
+        int capacity=s.sector==Profession.Sector.COMMERCIAL?br.com.kraftcity.commerce.BakerWork.STORAGE:EmploymentData.COMMON;
         var copy=new SimpleContainer(capacity);for(int i=0;i<capacity;i++)EmploymentData.restoreStack(copy,i,s.getItem(i).copy());
         for(ItemStack out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
         if(commit){for(int i=0;i<capacity;i++)EmploymentData.restoreStack(s,i,copy.getItem(i));s.setChanged();}return true;
     }
     public static boolean exchange(EmploymentData.Station s,int consumed,int amount,List<ItemStack> outputs,boolean commit){
-        var copy=new SimpleContainer(27);for(int i=0;i<27;i++)EmploymentData.restoreStack(copy,i,s.getItem(i).copy());
-        if(consumed>=0&&consumed<27){if(copy.getItem(consumed).getCount()<amount)return false;copy.removeItem(consumed,amount);}
+        var copy=new SimpleContainer(EmploymentData.COMMON);for(int i=0;i<EmploymentData.COMMON;i++)EmploymentData.restoreStack(copy,i,s.getItem(i).copy());
+        if(consumed>=0&&consumed<EmploymentData.COMMON){if(copy.getItem(consumed).getCount()<amount)return false;copy.removeItem(consumed,amount);}
         for(var out:outputs)if(!copy.addItem(out.copy()).isEmpty())return false;
-        if(commit){for(int i=0;i<27;i++)EmploymentData.restoreStack(s,i,copy.getItem(i));s.setChanged();}return true;
+        if(commit){for(int i=0;i<EmploymentData.COMMON;i++)EmploymentData.restoreStack(s,i,copy.getItem(i));s.setChanged();}return true;
     }
     public static boolean insert(EmploymentData.Station s,ItemStack out,boolean commit){return outputs(s,List.of(out),commit);}
     public static void deposit(ServerLevel l,EmploymentData.Station s,Villager v){
@@ -530,7 +538,7 @@ public final class IndustrialWork {
                 if(profession==Profession.WOLF_TRAINER&&baby instanceof Wolf pup)ButcherWork.recordLinkedWolf(l,s,pup);
                 if(profession==Profession.BREEDER&&baby instanceof Animal offspring)ButcherWork.admit(s,offspring,l.getGameTime());
                 a.setAge(6000);b.setAge(6000);a.resetLove();b.resetLove();
-                int needed=2;for(int pass=0;pass<2&&needed>0;pass++)for(int slot=pass==0?28:0;slot<(pass==0?31:27)&&needed>0;slot++)if(a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot))){int n=Math.min(needed,s.getItem(slot).getCount());s.removeItem(slot,n);needed-=n;}
+                int needed=2;for(int pass=0;pass<2&&needed>0;pass++)for(int slot=pass==0?28:0;slot<(pass==0?31:EmploymentData.COMMON)&&needed>0;slot++)if(a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot))){int n=Math.min(needed,s.getItem(slot).getCount());s.removeItem(slot,n);needed-=n;}
                 s.industry.putLong("bred",l.getGameTime());s.setChanged();
                 if(profession==Profession.BREEDER||profession==Profession.WOLF_TRAINER)IndustrialRules.progress(l,s);
                 return true;
@@ -538,40 +546,8 @@ public final class IndustrialWork {
         }
         return false;
     }
-    public static boolean validWater(ServerLevel l,BlockPos center){
-        for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
-            BlockPos p=center.offset(x,y,z);if(!l.hasChunkAt(p)||!l.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER)||!l.getBlockState(p).getCollisionShape(l,p).isEmpty())return false;
-        }return true;
-    }
-    private static BlockPos water(ServerLevel l,EmploymentData.Station s){
-        if(s.industry.contains("water")){var p=BlockPos.of(s.industry.getLong("water"));int r=IndustrialRules.size(l,s)/2;
-            if(Math.abs(p.getX()-s.pos.getX())+1<=r&&Math.abs(p.getZ()-s.pos.getZ())+1<=r&&p.getY()+1<=s.pos.getY()&&p.getY()-1>=s.pos.getY()-10&&validWater(l,p))return p;
-            s.industry.remove("water");s.industry.remove("fish_elapsed");}
-        int size=IndustrialRules.size(l,s),width=Math.max(1,size-2),total=width*width*12,c=s.industry.getInt("water_cursor");
-        for(int i=0;i<16;i++){
-            int n=Math.floorMod(c+i,total),column=n/12;
-            BlockPos p=s.pos.offset(column%width-width/2,n%12-9,column/width-width/2);
-            if(p.getY()+1>s.pos.getY())continue;
-            if(validWater(l,p)){s.industry.putLong("water",p.asLong());s.industry.putInt("fish_elapsed",0);s.setChanged();return p;}
-        }
-        s.industry.putInt("water_cursor",(c+16)%total);s.setChanged();return null;
-    }
-    private static boolean fish(ServerLevel l,EmploymentData.Station s,Villager v){
-        ItemStack rod=s.getItem(27);if(!(rod.getItem() instanceof FishingRodItem)){alert(l,s,"tool","Falta vara de pesca utilizável.");s.industry.remove("fish_elapsed");return false;}
-        BlockPos water=water(l,s);if(water==null){alert(l,s,"water","Falta volume de água livre de pelo menos 3×3×3, abaixo ou na altura do posto.");return false;}
-        if(!reach(v,s.pos)){s.industry.remove("fish_elapsed");return true;}
-        if(!allowed(l,s,v,water,null,"fish")){s.industry.remove("fish_elapsed");return true;}
-        int elapsed=s.industry.getInt("fish_elapsed")+Math.max(1,EmploymentConfig.ACTION_TICKS.get());s.industry.putInt("fish_elapsed",elapsed);s.setChanged();
-        if(elapsed<IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),IndustrialRules.level(l,s)))return true;
-        // Real vanilla fish table, no treasure or pretend bobber/open-water loot.
-        var ctx=new LootContext.Builder(l).withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(water)).withParameter(LootContextParams.TOOL,rod).withParameter(LootContextParams.THIS_ENTITY,v);
-        var drops=l.getServer().getLootTables().get(new net.minecraft.resources.ResourceLocation("gameplay/fishing/fish")).getRandomItems(ctx.create(LootContextParamSets.FISHING));
-        var capacity = ProfessionalToolOutput.multiplied(drops, stack -> true, ProfessionalToolOutput.capacityMultiplier(rod));
-        if(!outputs(s,capacity,false)){FarmerLogistics.blockedOutput(s,-1,0,capacity);alert(l,s,"space","Sem espaço para pescado.");return false;}
-        int multiplier = drops.isEmpty() ? 1 : ProfessionalToolOutput.goldMultiplier(rod, l.random);
-        outputs(s,ProfessionalToolOutput.multiplied(drops, stack -> true, multiplier),true);
-        IndustrialRules.wear(l,s,rod);IndustrialRules.progress(l,s);s.industry.putInt("fish_elapsed",0);s.setChanged();
-        return true;
+    public static boolean validWater(ServerLevel level,BlockPos center){
+        return FishermanWork.validWater(level,center);
     }
     private IndustrialWork(){}
 }

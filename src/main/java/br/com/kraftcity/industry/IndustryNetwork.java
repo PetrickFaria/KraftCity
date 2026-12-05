@@ -20,6 +20,12 @@ public final class IndustryNetwork {
         public void handle(Supplier<NetworkEvent.Context> c){var p=c.get().getSender();
             if(p!=null&&p.containerMenu instanceof WorkMenu m&&m.containerId==menu&&m.stationId.equals(station)&&!m.hiring&&m.stillValid(p)){
                 var s=m.station();if(s!=null&&s.profession!=null){
+                    if(s.profession==Profession.MINER&&(command==11||command==12)){
+                        MinerWork.configure(p,m,s,size,command==12);
+                        if(p.containerMenu==m)m.sync(p);
+                        c.get().setPacketHandled(true);
+                        return;
+                    }
                     if(command==9||command==10){
                         var species=HerdQuotas.Species.values();
                         if(size>=0&&size<species.length&&s.worker!=null&&p.mayBuild()&&!p.isSpectator()
@@ -112,13 +118,38 @@ public final class IndustryNetwork {
         }
     }
 
-    public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill,boolean butcher,boolean collector){}
+    public record Bound(ResourceLocation dimension,BlockPos pos,int size,boolean farmer,boolean apiary,boolean lumberjack,boolean baker,boolean grill,boolean butcher,boolean collector,boolean miner,boolean fisherman){}
     public record Bounds(List<Bound> entries){
-        public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);b.writeBoolean(e.butcher);b.writeBoolean(e.collector);}}
-        public static Bounds decode(FriendlyByteBuf b){int n=b.readVarInt();if(n<0||n>4096)throw new IllegalArgumentException("bounds");var out=new ArrayList<Bound>();for(int i=0;i<n;i++)out.add(new Bound(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));return new Bounds(List.copyOf(out));}
+        public void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension);b.writeBlockPos(e.pos);b.writeVarInt(e.size);b.writeBoolean(e.farmer);b.writeBoolean(e.apiary);b.writeBoolean(e.lumberjack);b.writeBoolean(e.baker);b.writeBoolean(e.grill);b.writeBoolean(e.butcher);b.writeBoolean(e.collector);b.writeBoolean(e.miner);b.writeBoolean(e.fisherman);}}
+        public static Bounds decode(FriendlyByteBuf b){int n=b.readVarInt();if(n<0||n>4096)throw new IllegalArgumentException("bounds");var out=new ArrayList<Bound>();for(int i=0;i<n;i++)out.add(new Bound(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));return new Bounds(List.copyOf(out));}
         public void handle(Supplier<NetworkEvent.Context> c){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.WorkPreview.set(entries));c.get().setPacketHandled(true);}
     }
+    public record FishingLine(int entity,UUID worker,BlockPos hook,boolean bite,int timeout){
+        void encode(FriendlyByteBuf b){
+            b.writeVarInt(entity);b.writeUUID(worker);b.writeBlockPos(hook);b.writeBoolean(bite);b.writeVarInt(timeout);
+        }
+        static FishingLine decode(FriendlyByteBuf b){
+            return new FishingLine(b.readVarInt(),b.readUUID(),b.readBlockPos(),b.readBoolean(),b.readVarInt());
+        }
+        void handle(Supplier<NetworkEvent.Context> c){
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.FishingLines.receive(entity,worker,hook,bite,timeout));
+            c.get().setPacketHandled(true);
+        }
+    }
+
+    static void fishingLine(net.minecraft.world.entity.npc.Villager worker,BlockPos hook,boolean bite){
+        WorkNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(()->worker),
+                new FishingLine(worker.getId(),worker.getUUID(),hook,bite,EmploymentConfig.ACTION_TICKS.get()+8));
+    }
+
+    static void clearFishingLine(net.minecraft.world.entity.npc.Villager worker,BlockPos hook){
+        WorkNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(()->worker),
+                new FishingLine(worker.getId(),worker.getUUID(),hook,false,0));
+    }
+
     public static void register(){
+        WorkNetwork.CHANNEL.messageBuilder(FishingLine.class,10,NetworkDirection.PLAY_TO_CLIENT)
+            .encoder(FishingLine::encode).decoder(FishingLine::decode).consumerMainThread(FishingLine::handle).add();
         WorkNetwork.CHANNEL.messageBuilder(Options.class,2,NetworkDirection.PLAY_TO_SERVER).encoder(Options::encode).decoder(Options::decode).consumerMainThread(Options::handle).add();
         WorkNetwork.CHANNEL.messageBuilder(Bounds.class,3,NetworkDirection.PLAY_TO_CLIENT).encoder(Bounds::encode).decoder(Bounds::decode).consumerMainThread(Bounds::handle).add();
         WorkNetwork.CHANNEL.messageBuilder(TrainerPolicy.class,8,NetworkDirection.PLAY_TO_SERVER)
@@ -128,7 +159,7 @@ public final class IndustryNetwork {
     }
     public static void sendBounds(ServerPlayer p){
         var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&s.industry.getBoolean("preview")&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)
-            list.add(new Bound(s.dimension.location(),s.pos,IndustrialRules.size(p.getLevel(),s),s.profession==Profession.FARMER,s.profession==Profession.BEEKEEPER,IndustrialRules.centeredArea(s.profession),s.sector==Profession.Sector.COMMERCIAL,s.profession==Profession.GRILL_COOK,IndustrialRules.husbandry(s.profession),s.profession==Profession.COLLECTOR));
+            list.add(new Bound(s.dimension.location(),s.pos,IndustrialRules.size(p.getLevel(),s),s.profession==Profession.FARMER,s.profession==Profession.BEEKEEPER,IndustrialRules.centeredArea(s.profession),s.sector==Profession.Sector.COMMERCIAL,s.profession==Profession.GRILL_COOK,IndustrialRules.husbandry(s.profession),s.profession==Profession.COLLECTOR,s.profession==Profession.MINER,s.profession==Profession.FISHERMAN));
         WorkNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Bounds(List.copyOf(list)));
     }
     private IndustryNetwork(){}

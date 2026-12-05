@@ -49,6 +49,8 @@ public class ResidenciasDosAldeoes {
     public static final RegistryObject<BlockEntityType<EmeraldChestBlockEntity>> EMERALD_CHEST_BE = BLOCK_ENTITIES.register("emerald_chest", () -> BlockEntityType.Builder.of(EmeraldChestBlockEntity::new, EMERALD_CHEST.get()).build(null));
     public static final RegistryObject<MenuType<AnchorMenu>> ANCHOR_MENU = MENUS.register("ancora_residencial", () -> IForgeMenuType.create(AnchorMenu::new));
 
+    static { br.com.residenciasaldeoes.block.StumpBlock.registerVariants(); }
+
     public ResidenciasDosAldeoes() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         BLOCKS.register(bus); ITEMS.register(bus); BLOCK_ENTITIES.register(bus); MENUS.register(bus);

@@ -1,0 +1,184 @@
+package br.com.kraftcity.industry;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.authlib.GameProfile;
+import java.util.HashSet;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("residenciasaldeoes")
+@PrefixGameTestTemplate(false)
+public final class MinerGameTests {
+    @GameTest(template="empty",batch="miner_geometry",timeoutTicks=40)
+    public static void mine_cross_sections_follow_world_axes_and_unlock_in_order(GameTestHelper h){
+        var origin=h.absolutePos(new BlockPos(3,4,3));
+        for(int level=1;level<=5;level++){
+            for(int size=3;size<=11;size+=2)
+                check(MinerWork.validSize(size,level)==(size<=1+level*2),"incorrect section unlock");
+        }
+        for(var direction:Direction.values())for(int size=3;size<=11;size+=2){
+            var cells=new HashSet<BlockPos>();
+            for(int depth=0;depth<size*2;depth++)for(int index=0;index<size*size;index++){
+                var pos=MinerWork.cell(origin,direction,size,depth,index);
+                int travel=(pos.getX()-origin.getX())*direction.getStepX()
+                        +(pos.getY()-origin.getY())*direction.getStepY()
+                        +(pos.getZ()-origin.getZ())*direction.getStepZ();
+                check(travel==depth&&cells.add(pos),"section has incorrect offset or duplicate");
+            }
+            check(cells.size()==2*size*size*size,"tunnel stops after the first section");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="miner_walk",timeoutTicks=360)
+    public static void miner_walks_east_cuts_one_face_and_preserves_bedrock(GameTestHelper h){
+        horizontal(h,Direction.EAST);
+    }
+
+    @GameTest(template="empty",batch="miner_walk_west",timeoutTicks=360)
+    public static void miner_walks_west_and_returns(GameTestHelper h){horizontal(h,Direction.WEST);}
+
+    @GameTest(template="empty",batch="miner_walk_north",timeoutTicks=360)
+    public static void miner_walks_north_and_returns(GameTestHelper h){horizontal(h,Direction.NORTH);}
+
+    @GameTest(template="empty",batch="miner_walk_south",timeoutTicks=360)
+    public static void miner_walks_south_and_returns(GameTestHelper h){horizontal(h,Direction.SOUTH);}
+
+    private static void horizontal(GameTestHelper h,Direction direction){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var post=h.absolutePos(new BlockPos(4,4,4));
+        var home=post.west(5);
+        var origin=post.relative(direction,4).above(2);
+        for(var pos:BlockPos.betweenClosed(post.offset(-7,0,-7),post.offset(8,0,8)))
+            level.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
+        level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
+        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(4,5,5));
+        worker.setAge(0);
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
+        boss.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
+        for(int index=0;index<9;index++)
+            level.setBlock(MinerWork.cell(origin,direction,3,0,index),Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
+        var protectedBlock=MinerWork.cell(origin,direction,3,1,0);
+        level.setBlock(protectedBlock,Blocks.BEDROCK.defaultBlockState(),Block.UPDATE_ALL);
+        MinerWork.start(station,origin,direction,3);
+        var before=worker.position();
+        check(station.countItem(Items.COBBLESTONE)==0&&level.getBlockState(origin).is(Blocks.STONE),"mined remotely at selection");
+        h.startSequence().thenWaitUntil(()->{
+            check(station.countItem(Items.COBBLESTONE)==9,
+                    "could not finish the first physical face: count="+station.countItem(Items.COBBLESTONE)
+                            +", miner="+worker.position()+", state="+station.industry);
+            check(worker.position().distanceToSqr(before)>1,"worker did not walk to the face");
+        }).thenWaitUntil(()->{
+            check(level.getBlockState(protectedBlock).is(Blocks.BEDROCK),"bedrock removed");
+            check(station.industry.getString("mining_status").contains("perigoso"),"did not stop at bedrock");
+            var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
+            check(clone.countItem(Items.COBBLESTONE)==9&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=9,"loss on save");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="miner_vertical_up",timeoutTicks=680)
+    public static void miner_ascends_three_levels_using_a_wall_stairway(GameTestHelper h){
+        vertical(h,Direction.UP);
+    }
+
+    @GameTest(template="empty",batch="miner_vertical_down",timeoutTicks=680)
+    public static void miner_descends_three_levels_using_a_wall_stairway(GameTestHelper h){
+        vertical(h,Direction.DOWN);
+    }
+
+    private static void vertical(GameTestHelper h,Direction direction){
+        var level=h.getLevel();
+        level.setDayTime(1100);
+        level.setWeatherParameters(10000,0,false,false);
+        var post=h.absolutePos(new BlockPos(4,8,4));
+        var home=post.west(5);
+        for(var pos:BlockPos.betweenClosed(post.offset(-6,0,-4),post.offset(10,0,4)))
+            level.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
+        level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
+        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(6,9,4));
+        worker.setAge(0);
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ShaftTest"));
+        boss.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
+        station.setItem(0,new ItemStack(Items.OAK_STAIRS,12));
+        var origin=post.east(5).above(direction==Direction.UP?3:0);
+        for(int depth=0;depth<4;depth++)for(int index=0;index<9;index++)
+            level.setBlock(MinerWork.cell(origin,direction,3,depth,index),Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
+        level.setBlock(MinerWork.cell(origin,direction,3,3,0),Blocks.BEDROCK.defaultBlockState(),Block.UPDATE_ALL);
+        MinerWork.start(station,origin,direction,3);
+        h.startSequence().thenWaitUntil(()->{
+            var task=station.industry.getCompound("mining_task");
+            check(task.getInt("depth")>=3||station.industry.getString("mining_status").contains("perigoso"),
+                    "shaft did not complete three slices: "+direction+" worker="+worker.position()+" status="+station.industry);
+            int extracted=direction==Direction.DOWN?25:27;
+            check(station.countItem(Items.COBBLESTONE)==extracted&&station.countItem(Items.OAK_STAIRS)==9,
+                    "shaft extraction or stair accounting: cobble="+station.countItem(Items.COBBLESTONE)
+                            +" stairs="+station.countItem(Items.OAK_STAIRS));
+        }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,
+                "miner did not return from "+direction+" shaft: "+worker.position())).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="miner_geometry",timeoutTicks=40)
+    public static void old_stock_compacts_preserves_overflow_and_keeps_equipment_indices(GameTestHelper h){
+        var level=h.getLevel();
+        var post=h.absolutePos(new BlockPos(2,3,2));
+        var data=EmploymentData.get(level);
+        var station=data.create(Profession.Sector.INDUSTRIAL,level,post);
+        station.profession=Profession.MINER;
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)station.setItem(slot,new ItemStack(Items.STONE,64));
+        station.getItem(0).setCount(60);
+        station.setItem(18,new ItemStack(Items.STONE,6));
+        var unique=new ItemStack(Items.DIAMOND_PICKAXE);
+        unique.setDamageValue(113);
+        station.setItem(26,unique);
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
+        var first=EmploymentData.load(data.save(new CompoundTag()));
+        var saved=first.station(station.id);
+        check(saved.getItem(0).getCount()==64&&saved.getItem(18).getCount()==2,"legacy stack accounting");
+        check(ItemStack.matches(saved.getItem(26),unique)&&saved.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE),"lost special or overflow slot");
+        saved.removeItem(1,64);
+        var second=EmploymentData.load(first.save(new CompoundTag())).station(station.id);
+        check(second.getItem(1).getCount()==2&&ItemStack.matches(second.getItem(26),unique),"overflow changed after reload");
+        h.succeed();
+    }
+
+    private static void check(boolean condition,String message){
+        if(!condition)throw new GameTestAssertException(message);
+    }
+}

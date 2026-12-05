@@ -61,7 +61,9 @@ public final class EmploymentEvents {
             var level=server.getLevel(s.dimension);
             if(level==null||!(level.getEntity(s.worker) instanceof Villager worker))continue;
             boolean soldier=s.sector==Profession.Sector.MILITARY;
-            boolean interrupted=worker.isSleeping()||Employment.fleeing(worker)||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
+            boolean interrupted=worker.isSleeping()||Employment.fleeing(worker)
+                    ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)
+                    ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
             boolean working=soldier
                 ?br.com.kraftcity.military.Military.onDuty(level,s)
                 :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()

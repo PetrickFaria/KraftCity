@@ -218,10 +218,10 @@ public final class DiscardChests {
         return Direction.getNearest(delta.x,delta.y,delta.z);
     }
 
-    public static boolean accepts(IItemHandler handler,EmploymentData.Station station,int[] offers){
+    public static boolean accepts(IItemHandler handler,Container stock,int[] offers){
         for(int i=0;i<offers.length;i++){
             if(offers[i]<=0)continue;
-            var stack=station.getItem(i).copy();
+            var stack=stock.getItem(i).copy();
             stack.setCount(offers[i]);
             if(ItemHandlerHelper.insertItemStacked(handler,stack,true).getCount()<offers[i])return true;
         }
@@ -243,6 +243,11 @@ public final class DiscardChests {
     }
 
     public static boolean accepts(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,int[] offers){
+        return accepts(level,station,worker,pos,station,offers);
+    }
+
+    public static boolean accepts(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,
+            Container stock,int[] offers){
         if(!canOpen(level,pos,IndustrialWork.actor(level,station,worker)))return false;
         var container=at(level,pos);
         var be=container==null?capability(level,pos):null;
@@ -250,13 +255,13 @@ public final class DiscardChests {
         if(be!=null){
             for(var side:Direction.values()){
                 var handler=handler(be,worker,side);
-                if(handler!=null&&accepts(handler,station,offers))return true;
+                if(handler!=null&&accepts(handler,stock,offers))return true;
             }
             return false;
         }
         for(int i=0;i<offers.length;i++){
             if(offers[i]==0)continue;
-            var stack=station.getItem(i).copy();
+            var stack=stock.getItem(i).copy();
             stack.setCount(offers[i]);
             for(int slot=0;slot<container.getContainerSize();slot++){
                 var stored=container.getItem(slot);
@@ -271,15 +276,20 @@ public final class DiscardChests {
     private static final Set<UUID> TRANSFERRING=new HashSet<>();
 
     public static void deposit(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,int[] offers,String action){
+        deposit(level,station,worker,pos,station,offers,action);
+    }
+
+    public static void deposit(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,
+            Container stock,int[] offers,String action){
         if(!TRANSFERRING.add(station.id))return;
         try{
-            transfer(level,station,worker,pos,offers,action);
+            transfer(level,station,worker,pos,stock,offers,action);
         }finally{
             TRANSFERRING.remove(station.id);
         }
     }
 
-    private static void transfer(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,int[] offers,String action){
+    private static void transfer(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,Container stock,int[] offers,String action){
         if(!level.hasChunkAt(pos)||!exposed(level,pos)||!IndustrialWork.allowed(level,station,worker,pos,null,action))return;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos))return;
@@ -294,10 +304,10 @@ public final class DiscardChests {
         if(container==null&&handler==null)return;
         boolean activated=false;
         for(int i=0;i<offers.length;i++){
-            if(station.profession==br.com.kraftcity.employment.Profession.BAKER&&!station.getItem(i).is(net.minecraft.world.item.Items.BREAD))continue;
-            int count=Math.min(offers[i],station.getItem(i).getCount());
+            if(station.profession==br.com.kraftcity.employment.Profession.BAKER&&!stock.getItem(i).is(net.minecraft.world.item.Items.BREAD))continue;
+            int count=Math.min(offers[i],stock.getItem(i).getCount());
             if(count==0)continue;
-            var stack=station.getItem(i).copy();
+            var stack=stock.getItem(i).copy();
             stack.setCount(count);
             if(handler!=null){
                 int accepted=count-ItemHandlerHelper.insertItemStacked(handler,stack.copy(),true).getCount();
@@ -308,7 +318,7 @@ public final class DiscardChests {
             if(!activated){DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);activated=true;}
             var rest=container==null?ItemHandlerHelper.insertItemStacked(handler,stack,false):IndustrialWork.transfer(container,stack);
             int moved=count-Math.min(count,rest.getCount());
-            if(moved>0){station.removeItem(i,moved);offers[i]-=moved;}
+            if(moved>0){stock.removeItem(i,moved);offers[i]-=moved;}
         }
     }
 

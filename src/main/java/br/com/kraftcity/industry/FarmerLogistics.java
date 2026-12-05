@@ -663,7 +663,15 @@ public final class FarmerLogistics {
                 case BREEDER->IndustrialWork.breederFood(stack)||stack.is(net.minecraft.world.item.Items.BUCKET);
                 case WOLF_TRAINER->stack.is(net.minecraft.world.item.Items.BONE)
                     ||stack.getItem().isEdible()&&stack.getItem().getFoodProperties().isMeat();
-                case FISHERMAN->stack.is(net.minecraft.world.item.Items.FISHING_ROD);
+                case FISHERMAN->stack.getItem() instanceof net.minecraft.world.item.FishingRodItem
+                    ||stack.is(net.minecraft.world.item.Items.STRING)||stack.is(net.minecraft.world.item.Items.STICK)
+                    ||stack.is(net.minecraft.tags.ItemTags.LOGS)||stack.is(net.minecraft.tags.ItemTags.PLANKS);
+                case MINER->stack.getItem() instanceof net.minecraft.world.item.PickaxeItem
+                    ||stack.is(net.minecraft.tags.ItemTags.LOGS)||stack.is(net.minecraft.tags.ItemTags.PLANKS)
+                    ||stack.is(net.minecraft.world.item.Items.COAL)||stack.is(net.minecraft.world.item.Items.CHARCOAL)
+                    ||stack.is(net.minecraft.world.item.Items.STICK)||stack.is(net.minecraft.world.item.Items.TORCH)
+                    ||stack.getItem() instanceof net.minecraft.world.item.BlockItem part
+                      &&part.getBlock() instanceof net.minecraft.world.level.block.StairBlock;
                 case COLLECTOR->false;
                 default->true;
             };
@@ -709,7 +717,7 @@ public final class FarmerLogistics {
     }
 
     static boolean relieveStockPressure(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(worker.isNoAi()||station.profession==Profession.LUMBERJACK)return false;
+        if(worker.isNoAi())return false;
         var need=BLOCKED_OUTPUT.get(station);
         if(need!=null&&!worker.getUUID().equals(need.worker)){
             BLOCKED_OUTPUT.remove(station);
@@ -728,12 +736,11 @@ public final class FarmerLogistics {
                 rescan(worker);
                 return false;
             }
-        }else{
+        }else if(!station.recoverIndustrialStorage()){
+            if(!DiscardChests.hasOffers(items))return false;
             for(int slot=0;slot<EmploymentData.COMMON;slot++){
                 var stack=station.getItem(slot);
-                if(stack.isEmpty())return false;
-                if(items[slot]>0&&ProfessionalLoot.matches(station.profession,stack)
-                        &&hasRoom(station,stack))return false;
+                if(stack.isEmpty()||ProfessionalLoot.matches(station.profession,stack)&&hasRoom(station,stack))return false;
             }
         }
 
@@ -792,8 +799,10 @@ public final class FarmerLogistics {
 
     static int[] offers(EmploymentData.Station station){
         Map<Item,Integer> remaining=new HashMap<>();
-        int[] amounts=new int[EmploymentData.COMMON];
-        for(int slot=0;slot<amounts.length;slot++)amounts[slot]=excess(station,slot,remaining).getCount();
+        int[] amounts=new int[EmploymentData.TOOL];
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)amounts[slot]=excess(station,slot,remaining).getCount();
+        if(station.sector==Profession.Sector.INDUSTRIAL)
+            for(int slot=EmploymentData.COMMON;slot<amounts.length;slot++)amounts[slot]=station.getItem(slot).getCount();
         return amounts;
     }
 
@@ -810,10 +819,15 @@ public final class FarmerLogistics {
 
     public static int approachBakeryDiscard(ServerLevel level,Villager worker,EmploymentData.Station station,
                                              BlockPos pos,int[] offers){
+        return approachBakeryDiscard(level,worker,station,pos,station,offers);
+    }
+
+    public static int approachBakeryDiscard(ServerLevel level,Villager worker,EmploymentData.Station station,
+                                             BlockPos pos,net.minecraft.world.Container stock,int[] offers){
         var container=DiscardChests.at(level,pos);
         var tile=container==null?DiscardChests.capability(level,pos):null;
         var local=container==null?null:new net.minecraftforge.items.wrapper.InvWrapper(container);
-        return approachInventory(level,worker,pos,handler->DiscardChests.accepts(handler,station,offers),
+        return approachInventory(level,worker,pos,handler->DiscardChests.accepts(handler,stock,offers),
                 side->local!=null?local:DiscardChests.handler(tile,worker,side),
                 path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true)
                     &&(!IndustrialWork.eveningOnly(station.profession)||clearOfNearbyLivestock(level,worker,path)),true);

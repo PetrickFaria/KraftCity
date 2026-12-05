@@ -16,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"31","31"::equals,"31"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"32","32"::equals,"32"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
@@ -131,9 +131,11 @@ public final class WorkNetwork {
         int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getInt("elapsed");
         int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level();
         int duration=s.sector==Profession.Sector.COMMERCIAL?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
-        if(s.profession==Profession.FISHERMAN){
+        if(s.profession==Profession.MINER){
+            operationStatus=s.industry.getString("mining_status");
+        }else if(s.profession==Profession.FISHERMAN){
             elapsed=s.industry.getInt("fish_elapsed");
-            duration=br.com.kraftcity.industry.IndustrialRules.fishingTicks(EmploymentConfig.FISH_TICKS.get(),level);
+            duration=br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS;
         }else if(s.profession==Profession.BEEKEEPER){
             operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
         }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
@@ -148,7 +150,7 @@ public final class WorkNetwork {
         var worker=s.worker!=null&&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager v?v:null;
         var quotas=SpecialtyWork.visibleQuotas(p.getLevel(),s,worker);
         int meatToday=s.profession==Profession.GRILL_COOK?SpecialtyWork.grillMeatToday(p.getLevel(),worker):0;
-        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.getLevel(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)));
+        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),(s.profession==Profession.MINER?br.com.kraftcity.industry.MinerWork.selectedSize(s):br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s)),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.getLevel(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)));
     }
     private static String workerName(ServerPlayer player,EmploymentData.Station station,br.com.residenciasaldeoes.data.ResidenceData home){
         var entity=player.getLevel().getEntity(station.worker);

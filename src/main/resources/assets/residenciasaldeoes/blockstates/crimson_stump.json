@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "table=false": {
+      "model": "residenciasaldeoes:block/crimson_stump"
+    },
+    "table=true": {
+      "model": "residenciasaldeoes:block/crimson_stump_table"
+    }
+  }
+}
