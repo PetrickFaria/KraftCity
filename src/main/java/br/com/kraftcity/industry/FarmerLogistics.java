@@ -111,14 +111,15 @@ public final class FarmerLogistics {
         return station!=null&&IndustrialWork.eveningOnly(station.profession)&&ending(worker);
     }
 
-    private static boolean clearOfNearbyLivestock(ServerLevel level,Villager worker,Path path){
+    static boolean clearOfNearbyLivestock(ServerLevel level,net.minecraft.world.entity.Mob traveler,Path path){
         int first=path.getNextNodeIndex();
         int end=Math.min(path.getNodeCount(),first+3);
         for(int i=first;i<end;i++){
-            var feet=path.getEntityPosAtNode(worker,i);
-            if(worker.position().distanceToSqr(feet)<.36)continue;
-            var box=worker.getBoundingBox().move(feet.subtract(worker.position())).inflate(.08,0,.08);
-            if(!level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,box,animal->animal.isAlive()&&animal.isPushable()).isEmpty())
+            var feet=path.getEntityPosAtNode(traveler,i);
+            if(traveler.position().distanceToSqr(feet)<.36)continue;
+            var box=traveler.getBoundingBox().move(feet.subtract(traveler.position())).inflate(.08,0,.08);
+            if(!level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,box,
+                    animal->animal!=traveler&&animal.isAlive()&&animal.isPushable()).isEmpty())
                 return false;
         }
         return true;

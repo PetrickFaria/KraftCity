@@ -80,7 +80,6 @@ public final class IndustrialEvents {
         if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
         if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level){
-            ButcherFence.followEviction(level,animal);
             ButcherWork.observeMovement(level,animal);
             ButcherWork.markManaged(level,animal);
             WolfTrainerWork.endFlight(animal,false);

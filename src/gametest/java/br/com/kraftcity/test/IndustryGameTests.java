@@ -780,6 +780,7 @@ public final class IndustryGameTests {
         first.setNoAi(true);
         second.setNoAi(true);
         extras.forEach(animal->animal.setNoAi(true));
+        var crossed=new HashSet<UUID>();
         h.startSequence().thenWaitUntil(()->check(first.getPersistentData().hasUUID("KCHerdWorker")
             &&second.getPersistentData().hasUUID("KCHerdWorker"),"Waiting for the first two cow registrations"))
             .thenExecute(()->{
@@ -796,13 +797,17 @@ public final class IndustryGameTests {
                 extras.get(0).setPos(gate.getX()+.63,gate.getY(),gate.getZ()-.39);
                 extras.forEach(animal->animal.setNoAi(false));
             }).thenWaitUntil(()->{
+                for(var animal:extras)
+                    if(Math.abs(animal.getX()-gate.getX()-.5)<.5
+                            &&animal.getZ()>gate.getZ()+.5&&animal.getZ()<gate.getZ()+1.5)
+                        crossed.add(animal.getUUID());
                 check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
                     "The reduction is still pending: worker="+f.v.position()+" gate="+f.l.getBlockState(gate)
                         +" extras="+extras.stream().map(animal->animal.position()+" / "+animal.getNavigation().getTargetPos()).toList()
                         +" herd="+f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND));
                 check(first.isAlive()&&second.isAlive()&&extras.stream().allMatch(animal->animal.isAlive()
-                    &&!animal.getPersistentData().hasUUID("KCHerdWorker")&&animal.getZ()>gate.getZ()+.5),
-                    "Removal bypassed the exit, killed an animal, or dropped a retained link");
+                    &&!animal.getPersistentData().hasUUID("KCHerdWorker")),"Removal damaged the herd or retained an excess link");
+                check(crossed.size()==extras.size(),"An excess animal was not observed walking out through the gate");
             }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Exit gate stayed open"))
             .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
