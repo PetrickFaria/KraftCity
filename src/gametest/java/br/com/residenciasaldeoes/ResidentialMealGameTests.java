@@ -133,7 +133,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_food_rules",timeoutTicks=145)
+    @GameTest(template="empty",batch="residential_five_tables",timeoutTicks=145)
     public static void five_tables_keep_their_order_when_one_is_blocked_and_reopened(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -148,7 +148,8 @@ public final class ResidentialMealGameTests {
         h.startSequence().thenWaitUntil(()->{
             var plan=data.owner(resident.getUUID()).mealTables;
             for(int index=0;index<tables.length;index++)
-                check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"meal order at table "+index);
+                check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"meal order at table "+index
+                        +" target="+tables[index]+" plan="+plan+" resident="+resident.position());
         }).thenExecute(()->level.setBlockAndUpdate(tables[1],Blocks.POTTED_POPPY.defaultBlockState()))
                 .thenIdle(65).thenExecute(()->{
                     var loaded=ResidenceData.load(data.save(new CompoundTag()));

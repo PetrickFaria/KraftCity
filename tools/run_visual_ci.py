@@ -122,7 +122,7 @@ for marker in ('MILITARY_RANGED_GRAPHICS_AND_AMMO_PASSED','MILITARY_GRAPHICAL_CO
 for marker in ('BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
     if marker not in text:fail('Builder client check missing '+marker)
 if "BAKER_DYNAMIC_DISCARD_GUI_PASSED" not in text:fail("Bakery binding state did not update after unlink, rebind and destruction.")
-for job in ('BUTCHER','SHEPHERD','FISHERMAN','BREEDER','BEEKEEPER','LUMBERJACK','COLLECTOR','SOLDIER'):
+for job in ('BUTCHER','SHEPHERD','FISHERMAN','BREEDER','BEEKEEPER','LUMBERJACK','COLLECTOR','MINER','SOLDIER'):
     if f'DISCARD_BUTTON_GUI_PASSED {job}' not in text:fail('Discard button did not pass for '+job)
 if "BAKER_VISUAL_COMMAND_TRANSITION_PASSED" not in text:fail("Bakery quota did not follow the real day/night commands.")
 if "BAKER_VISUAL_NINE_PLUS_SIX_PASSED" not in text:fail("Bakery did not finish the two-wave scenario.")

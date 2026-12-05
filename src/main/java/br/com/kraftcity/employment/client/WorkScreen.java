@@ -87,6 +87,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 if(menu.profession==Profession.FISHERMAN&&menu.snapshot!=null&&menu.snapshot.employed()){
                     addRenderableWidget(new LimitsButton(leftPos+151,topPos+165,48,18,Component.literal("Limites"),
                             b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+                    addDiscardButton(248,165,94,menu.snapshot.discardLinked());
                     return;
                 }
                 boolean butcher=IndustrialRules.husbandry(menu.profession);

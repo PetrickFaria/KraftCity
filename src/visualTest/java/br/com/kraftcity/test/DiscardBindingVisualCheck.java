@@ -41,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
 final class DiscardBindingVisualCheck {
     private static final List<Profession> JOBS = List.of(Profession.BUTCHER, Profession.SHEPHERD,
             Profession.FISHERMAN, Profession.BREEDER, Profession.BEEKEEPER, Profession.LUMBERJACK,
-            Profession.COLLECTOR, Profession.WOLF_TRAINER, Profession.SOLDIER);
+            Profession.COLLECTOR, Profession.WOLF_TRAINER, Profession.MINER, Profession.SOLDIER);
     private static int job;
     private static int phase;
     private static int waited;
@@ -124,7 +124,8 @@ final class DiscardBindingVisualCheck {
         } else return null;
         var navigation=button(mc,"›");
         boolean settingsNeeded=mc.screen instanceof SoldierScreen
-                ||mc.player.containerMenu instanceof WorkMenu menu&&menu.fieldLayout&&!menu.settingsPage;
+                ||mc.player.containerMenu instanceof WorkMenu menu
+                    &&(menu.fieldLayout||menu.profession==Profession.MINER)&&!menu.settingsPage;
         if(settingsNeeded&&navigation!=null)navigation.onPress();
         return button(mc,label);
     }
