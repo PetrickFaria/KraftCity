@@ -96,8 +96,8 @@ public final class WorkMenu extends AbstractContainerMenu {
                         @Override public boolean mayPlace(ItemStack stack){
                             if(WorkMenu.this.profession==Profession.LUMBERJACK)return inputIndex==0?br.com.kraftcity.industry.LumberjackWork.cutTicks(stack)>0:br.com.kraftcity.industry.LumberjackWork.sapling(stack);
                             if(husbandry)return br.com.kraftcity.industry.IndustrialWork.husbandryInput(WorkMenu.this.profession,inputs[inputIndex],stack);
-                            if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(index,stack);
-                            return switch(index){
+                            if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(inputIndex,stack);
+                            return switch(inputIndex){
                                 case 0->stack.getItem() instanceof HoeItem;
                                 case 1->stack.is(Items.BONE_MEAL);
                                 default->stack.is(Items.WATER_BUCKET);

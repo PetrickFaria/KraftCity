@@ -2473,6 +2473,17 @@ public final class IndustryGameTests {
         var target=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
         int[] maximum={1,1,2,3,4,5,7};
         var materials=hoeMaterials();
+        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"MaterialLoadout"));
+        var menu=new WorkMenu(1,player.getInventory(),f.s,false,null);
+        for(var hoe : materials) {
+            var offered=new ItemStack(hoe);
+            var placed=menu.getSlot(27).safeInsert(offered);
+            check(placed.isEmpty()&&f.s.getItem(27).is(hoe),"Farmer menu rejected a usable hoe: "+hoe);
+            f.s.setItem(27,ItemStack.EMPTY);
+        }
+        check(menu.getSlot(28).mayPlace(new ItemStack(Items.BONE_MEAL))
+            &&menu.getSlot(29).mayPlace(new ItemStack(Items.WATER_BUCKET))
+            &&!menu.getSlot(27).mayPlace(new ItemStack(Items.WATER_BUCKET)),"Farmer input filters use the wrong menu indices");
         for(int workerLevel : List.of(1,5)){
             level(f,workerLevel,0);
             for(int i=0;i<materials.size();i++){
