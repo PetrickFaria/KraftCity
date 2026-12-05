@@ -99,5 +99,8 @@
   "block.residenciasaldeoes.work_builder": "Bloco de Construtor",
   "item.residenciasaldeoes.empty_blueprint": "Papel de Esquema Vazio",
   "item.residenciasaldeoes.blueprint": "Papel de Esquema",
-  "item.residenciasaldeoes.engineer_paper": "Papel do Engenheiro"
+  "item.residenciasaldeoes.engineer_paper": "Papel do Engenheiro",
+  "block.residenciasaldeoes.bread_plate": "Prato de Pães",
+  "block.residenciasaldeoes.roast_plate": "Prato de Carne Assada",
+  "gui.residenciasaldeoes.hunger": "Fome: %s/20"
 }

@@ -6,7 +6,9 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -166,18 +168,15 @@ public final class ButcherWork {
         var adults = regularAnimals(level, station);
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
-        int capacity = IndustrialRules.husbandryCapacity(level,station);
-        if (!station.industry.contains("husbandry_pending_width") && cycles(level, station, worker, adults, capacity)) return true;
+        boolean resizing = station.industry.contains("husbandry_pending_width");
+        if (!resizing && cycles(level, station, worker, adults)) return true;
         if (manageConfigured(level,station,worker)) return true;
-        for (var first : adults) {
-            for (var second : adults) {
-                if (first != second && first.getType() == second.getType() && first.getAge() == 0
-                        && second.getAge() == 0 && foodCount(station, first, second) < 2
-                        && !hasCycle(records(station, CYCLES), species(first))) {
-                    if (SpecialtyWork.supplyFromProfession(level, station, worker, Profession.FARMER,
-                            stack -> !stack.isEmpty() && first.isFood(stack) && second.isFood(stack), 2 - foodCount(station, first, second))) return true;
-                    break;
-                }
+        if (!resizing) {
+            for (var pair : readyPairs(station, adults)) {
+                int missing = 2 - foodCount(station, pair.first(), pair.second());
+                if (missing > 0 && SpecialtyWork.supplyFromProfessions(level, station, worker, Set.of(Profession.FARMER),
+                        stack -> pair.first().isFood(stack) && pair.second().isFood(stack),
+                        missing, "butcher_supply:" + species(pair.first()))) return true;
             }
         }
         return ButcherFence.tick(level, station, worker)||ButcherFence.returnInside(level,station,worker);
@@ -616,8 +615,7 @@ public final class ButcherWork {
         return FarmerLogistics.approachLivestock((ServerLevel)worker.level,worker,animal)==0?0:-1;
     }
 
-    private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker,
-                                  List<Animal> adults, int capacity) {
+    private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
         var list = records(station, CYCLES);
         long now = level.getGameTime();
         for (int i = 0; i < list.size();) {
@@ -629,8 +627,15 @@ public final class ButcherWork {
                         cycle.putLong("seen", now);
                         cycle.putLong("pos", child.blockPosition().asLong());
                         station.setChanged();
-                        if (!child.isBaby() && finish(level, station, worker, adults, child, capacity)) return true;
                         var species=HerdQuotas.identify(child);
+                        if (!cycle.getBoolean("release_child") && species != null && HerdQuotas.configured(station, species) >= 2
+                                && finish(level, station, worker, child, cycle)) {
+                            if (!child.isAlive()) {
+                                list.remove(i);
+                                station.setChanged();
+                            }
+                            return true;
+                        }
                         if(!child.isBaby()&&species!=null&&HerdQuotas.configured(station,species)<2){
                             cycle.putBoolean("release_child",true);
                             station.setChanged();
@@ -673,23 +678,26 @@ public final class ButcherWork {
             }
             i++;
         }
-        if(!list.isEmpty())return false;
-        for (var first : adults) {
-            if (first.getAge() != 0 || first.isInLove() || hasCycle(list, species(first))) continue;
-            for (var second : adults) {
-                if (first == second || second.getAge() != 0 || second.isInLove()
-                        || first.distanceToSqr(second) > 36 || first.getType() != second.getType()
-                        || foodCount(station, first, second) < 2) continue;
-                var cycle = new CompoundTag();
-                cycle.putString("species", species(first));
-                cycle.putUUID("pair", UUID.randomUUID());
-                cycle.putUUID("first", first.getUUID());
-                cycle.putUUID("second", second.getUUID());
-                cycle.putLong("until", now + 600);
-                list.add(cycle);
-                station.setChanged();
-                return feed(level, station, worker, adults, cycle);
+        for (var pair : readyPairs(station, adults)) {
+            if (foodCount(station, pair.first(), pair.second()) < 2) continue;
+            if (pair.first().distanceToSqr(pair.second()) > 64) {
+                var breedingArea = pair.first().getBoundingBox().inflate(3, 1, 3)
+                        .intersect(IndustrialWork.area(level, station));
+                if (guideInto(level, pair.second(), breedingArea)) return true;
+                continue;
             }
+            var cycle = new CompoundTag();
+            cycle.putString("species", species(pair.first()));
+            cycle.putUUID("pair", UUID.randomUUID());
+            cycle.putUUID("first", pair.first().getUUID());
+            cycle.putUUID("second", pair.second().getUUID());
+            cycle.putLong("until", now + 600);
+            list.add(cycle);
+            if (feed(level, station, worker, adults, cycle)) {
+                station.setChanged();
+                return true;
+            }
+            list.remove(list.size() - 1);
         }
         return false;
     }
@@ -697,6 +705,30 @@ public final class ButcherWork {
     private static boolean hasCycle(ListTag cycles, String species) {
         for (int i = 0; i < cycles.size(); i++) if (species.equals(cycles.getCompound(i).getString("species"))) return true;
         return false;
+    }
+
+    private record BreedingPair(Animal first, Animal second) {}
+
+    private static List<BreedingPair> readyPairs(EmploymentData.Station station, List<Animal> adults) {
+        var pairs = new ArrayList<BreedingPair>();
+        var recordedSpecies = new HashSet<String>();
+        var cycles = records(station, CYCLES);
+        for (int i = 0; i < adults.size(); i++) {
+            var first = adults.get(i);
+            var species = species(first);
+            if (first.getAge() != 0 || first.isInLove() || recordedSpecies.contains(species) || hasCycle(cycles, species)) continue;
+            Animal closest = null;
+            for (int j = i + 1; j < adults.size(); j++) {
+                var second = adults.get(j);
+                if (second.getType() != first.getType() || second.getAge() != 0 || second.isInLove()) continue;
+                if (closest == null || first.distanceToSqr(second) < first.distanceToSqr(closest)) closest = second;
+            }
+            if (closest != null) {
+                pairs.add(new BreedingPair(first, closest));
+                recordedSpecies.add(species);
+            }
+        }
+        return pairs;
     }
 
     private static int foodCount(EmploymentData.Station station, Animal first, Animal second) {
@@ -814,35 +846,15 @@ public final class ButcherWork {
     }
 
     private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
-                                  List<Animal> adults, Animal child, int capacity) {
-        if (capacity < 2) return false;
-        var matches = adults.stream().filter(a -> a.getType() == child.getType()).toList();
-        if (matches.size() < 2) return false;
-        var oldest = matches.stream().filter(animal->!protectedAnimal(animal))
-                .min(Comparator.<Animal>comparingLong(animal->animal.getPersistentData().getLong("KCIndustryBorn"))
-                        .thenComparingInt(Animal::getId)).orElse(null);
-        if(oldest==null)return false;
+                                  Animal child, CompoundTag cycle) {
+        var data = child.getPersistentData();
+        if (child.isBaby() || protectedAnimal(child) || !owns(station, child) || !data.hasUUID(PAIR)
+                || !data.getUUID(PAIR).equals(cycle.getUUID("pair")) || !species(child).equals(cycle.getString("species"))) return false;
         var tool = station.getItem(27);
         if (!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
-        int travel = approach(worker, oldest);
+        int travel = approach(worker, child);
         if (travel <= 0) return travel == 0;
-        if(!slaughter(level,station,worker,oldest))return false;
-        var herd = records(station, HERD);
-        for (int i = 0; i < herd.size(); i++) {
-            if (oldest.getUUID().equals(herd.getCompound(i).getUUID("id"))) {
-                herd.remove(i);
-                break;
-            }
-        }
-        admit(station, child, level.getGameTime());
-        var cycles = records(station, CYCLES);
-        for (int i = 0; i < cycles.size(); i++) {
-            var cycle = cycles.getCompound(i);
-            if (cycle.hasUUID("child") && child.getUUID().equals(cycle.getUUID("child"))) {
-                cycles.remove(i);
-                break;
-            }
-        }
+        if (!slaughter(level, station, worker, child)) return false;
         IndustrialRules.wear(level, station, tool);
         IndustrialRules.progress(level, station);
         return true;

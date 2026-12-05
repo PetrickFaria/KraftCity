@@ -54,5 +54,8 @@
   "block.residenciasaldeoes.work_builder": "Professional Builder Block",
   "item.residenciasaldeoes.empty_blueprint": "Empty Blueprint Paper",
   "item.residenciasaldeoes.blueprint": "Blueprint Paper",
-  "item.residenciasaldeoes.engineer_paper": "Engineer Paper"
+  "item.residenciasaldeoes.engineer_paper": "Engineer Paper",
+  "block.residenciasaldeoes.bread_plate": "Bread Plate",
+  "block.residenciasaldeoes.roast_plate": "Roast Meat Plate",
+  "gui.residenciasaldeoes.hunger": "Hunger: %s/20"
 }

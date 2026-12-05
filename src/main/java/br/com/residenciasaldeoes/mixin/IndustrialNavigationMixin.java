@@ -19,7 +19,7 @@ public abstract class IndustrialNavigationMixin {
     @Inject(method="customServerAiStep",at=@At("HEAD"),cancellable=true)
     private void kraftcity$workNavigation(CallbackInfo ci){
         var worker=(Villager)(Object)this;
-        if(VillagerResidenceEvents.deliveringFragments(worker)||Employment.fleeing(worker)||VillagerResidenceEvents.ownsWorkerRest(worker)||WorkplaceVisits.leaving(worker)
+        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)||VillagerResidenceEvents.deliveringFragments(worker)||Employment.fleeing(worker)||VillagerResidenceEvents.ownsWorkerRest(worker)||WorkplaceVisits.leaving(worker)
             ||ResidentWorkplaceRoutes.ownsNavigation(worker)
             ||BuilderWork.ownsNavigation(worker)||Military.isSoldier(worker)||IndustrialWork.ownsNavigation(worker)
             ||CommercialWork.ownsNavigation(worker))ci.cancel();

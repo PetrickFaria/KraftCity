@@ -1,0 +1,25 @@
+{
+  "variants": {
+    "bites=0": {
+      "model": "residenciasaldeoes:block/bread_plate_0"
+    },
+    "bites=1": {
+      "model": "residenciasaldeoes:block/bread_plate_1"
+    },
+    "bites=2": {
+      "model": "residenciasaldeoes:block/bread_plate_2"
+    },
+    "bites=3": {
+      "model": "residenciasaldeoes:block/bread_plate_3"
+    },
+    "bites=4": {
+      "model": "residenciasaldeoes:block/bread_plate_4"
+    },
+    "bites=5": {
+      "model": "residenciasaldeoes:block/bread_plate_5"
+    },
+    "bites=6": {
+      "model": "residenciasaldeoes:block/bread_plate_6"
+    }
+  }
+}

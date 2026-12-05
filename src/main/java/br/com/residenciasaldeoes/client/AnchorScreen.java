@@ -282,7 +282,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(!modelOpen||selected==null)return;
         ModNetwork.ResidentEntry entry=residents.stream().filter(r->r.id().equals(selected)).findFirst().orElse(null);
         if(entry==null||entry.modelType()!=pendingModel)ModNetwork.setResidentModel(menu.getPos(),selected,pendingModel);
-        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),e.name(),e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),pendingModel):e).toList();
+        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),e.name(),e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),pendingModel,e.hunger()):e).toList();
         if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
         closeModelDialog();
     }
@@ -322,7 +322,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         String newName=renameField.getValue().trim();
         if(newName.isEmpty())return;
         ModNetwork.renameResident(menu.getPos(),selected,newName);
-        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),newName,e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity()):e).toList();
+        List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),newName,e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),e.modelType(),e.hunger()):e).toList();
         if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
         closeRename(true);
     }
@@ -367,6 +367,13 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             font.draw(p,Component.translatable("gui.residenciasaldeoes.current",menu.getSize(minecraft.player),menu.getSize(minecraft.player),menu.getSize(minecraft.player)),leftPos+8,topPos+19,0xFFF2E5C9);
             font.draw(p,Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),capacity(menu.getSize(minecraft.player))),leftPos+8,topPos+54,0xFFE4D7BD);
             font.draw(p,Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
+            for (var resident : residents) {
+                if (!resident.id().equals(selected)) continue;
+                var hunger = Component.translatable("gui.residenciasaldeoes.hunger", resident.hunger());
+                font.draw(p,hunger,leftPos+imageWidth-9-font.width(hunger),topPos+64,
+                        resident.hunger()<=1?0xFFE96A5C:0xFFF2E5C9);
+                break;
+            }
             enableResidentClip();
             if(residents.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_residents"),leftPos+12,topPos+82,0xFFD3C8AF);
             for(int i=scroll;i<Math.min(residents.size(),scroll+VISIBLE_ROWS);i++){

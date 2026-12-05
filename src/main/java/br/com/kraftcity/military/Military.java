@@ -313,6 +313,10 @@ public final class Military {
             heal(l,v);
             return;
         }
+        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)){
+            if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
+            br.com.residenciasaldeoes.ResidentialMeals.pause(v);
+        }
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.deliveringFragments(v)){
             if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
             br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(l,v);
@@ -434,7 +438,7 @@ public final class Military {
         }
     }
     private static void heal(ServerLevel level,Villager villager){
-        if(villager.isSleeping())return;
+        if(villager.isSleeping()||br.com.residenciasaldeoes.ResidentHunger.critical(level,villager))return;
         int interval=MilitaryModule.HEAL_TICKS.get();
         if(villager.tickCount%interval==0&&villager.getHealth()<villager.getMaxHealth())villager.heal(1);
     }
@@ -639,6 +643,8 @@ public final class Military {
         for(int i=0;i<6;i++){var stack=s.equipment.removeItemNoUpdate(i);if(drops&&!stack.isEmpty()&&!EnchantmentHelper.hasVanishingCurse(stack))v.spawnAtLocation(stack);}
         if(v instanceof Mob mob)for(var slot:GEAR)mob.setItemSlot(slot,ItemStack.EMPTY);
         var message=noticeMessage(l,v,"died");
+        if(v instanceof Villager villager)br.com.residenciasaldeoes.ResidentialMeals.cancel(l,villager);
+        ResidenceData.get(l).forgetResidentHunger(v.getUUID());
         s.military.remove("zombie");s.military.remove("villager");s.setChanged();Employment.release(l,v.getUUID());ResidenceData.get(l).unlink(l,v.getUUID());
         sendNotice(l,s,v,message);
     }

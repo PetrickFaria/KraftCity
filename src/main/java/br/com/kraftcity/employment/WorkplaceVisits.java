@@ -42,6 +42,7 @@ public final class WorkplaceVisits {
         if(!IndustrialWork.day(level)||level.isThundering()||Employment.fleeing(villager)||villager.isSleeping()
             ||villager.isNoAi()||villager.isTrading()||villager.isPassenger()
             ||villager.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+            ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(villager)
             ||villager.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
             ||villager.getPersistentData().contains("residenciasaldeoes_night_door_task")
             ||villager.getBrain().hasMemoryValue(MemoryModuleType.NEAREST_HOSTILE)){

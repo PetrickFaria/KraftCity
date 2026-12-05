@@ -15,6 +15,7 @@ public final class ResidentialRoutes {
     private ResidentialRoutes() {}
 
     public static boolean prefersExterior(ServerLevel level, Villager worker) {
+        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker))return false;
         if (worker.isSleeping() || worker.isInWater() || worker.getTarget() != null || Employment.fleeing(worker)) return false;
         var station = EmploymentData.get(level).assigned(worker.getUUID());
         if (station == null) return false;

@@ -2,6 +2,7 @@ package br.com.residenciasaldeoes;
 
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlock;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.block.SharedPlateBlock;
 import br.com.residenciasaldeoes.block.ReinforcedDoorBlock;
 import br.com.residenciasaldeoes.block.EmeraldChestBlock;
 import br.com.residenciasaldeoes.block.EmeraldChestBodyBlock;
@@ -33,6 +34,10 @@ public class ResidenciasDosAldeoes {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MODID);
     public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, MODID);
     public static final RegistryObject<ResidentialAnchorBlock> ANCHOR = BLOCKS.register("ancora_residencial", ResidentialAnchorBlock::new);
+    public static final RegistryObject<SharedPlateBlock> BREAD_PLATE = BLOCKS.register("bread_plate", SharedPlateBlock::new);
+    public static final RegistryObject<SharedPlateBlock> ROAST_PLATE = BLOCKS.register("roast_plate", SharedPlateBlock::new);
+    public static final RegistryObject<Item> BREAD_PLATE_ITEM = ITEMS.register("bread_plate", () -> new BlockItem(BREAD_PLATE.get(), new Item.Properties().tab(CreativeModeTab.TAB_FOOD)));
+    public static final RegistryObject<Item> ROAST_PLATE_ITEM = ITEMS.register("roast_plate", () -> new BlockItem(ROAST_PLATE.get(), new Item.Properties().tab(CreativeModeTab.TAB_FOOD)));
     public static final RegistryObject<ReinforcedDoorBlock> REINFORCED_DOOR = BLOCKS.register("reinforced_door", ReinforcedDoorBlock::new);
     public static final RegistryObject<EmeraldChestBlock> EMERALD_CHEST = BLOCKS.register("emerald_chest", EmeraldChestBlock::new);
     public static final RegistryObject<EmeraldChestBodyBlock> EMERALD_CHEST_BODY = BLOCKS.register("emerald_chest_body", EmeraldChestBodyBlock::new);

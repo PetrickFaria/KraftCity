@@ -428,7 +428,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=780,batch="butcher_breeding")
+    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
     public static void butcher_feeds_pair_and_waits_for_vanilla_birth_and_growth(GameTestHelper h){
         var f=butcherPen(h);
         configure(f,HerdQuotas.Species.COW,2);
@@ -450,7 +450,16 @@ public final class IndustryGameTests {
             // Shorten only the remaining vanilla aging interval in this fixture.
             child[0].setAge(-1);
         }).thenWaitUntil(()->{
-            check(!first.isAlive()&&second.isAlive()&&child[0].isAlive()&&!child[0].isBaby(),"adult rotation did not keep the younger pair");
+            check(first.isAlive()&&second.isAlive()&&!child[0].isAlive()&&!child[0].isBaby(),"expected only the adult descendant to be slaughtered");
+            check(count(f,Items.BEEF)>0,"the worker did not physically collect the calf's beef");
+        }).thenExecute(()->{
+            // Skip the remaining vanilla cooldown in the fixture, then supply another pair of wheat.
+            first.setAge(0);
+            second.setAge(0);
+            f.s.setItem(28,new ItemStack(Items.WHEAT,2));
+        }).thenWaitUntil(()->{
+            var next=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby);
+            check(next.size()==1&&!next.get(0).getUUID().equals(child[0].getUUID()),"the same adults did not start another cycle");
         }).thenSucceed();
     }
 
@@ -471,7 +480,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
-    public static void butcher_preserves_lone_cow_while_rotating_adults_without_milking(GameTestHelper h){
+    public static void butcher_preserves_lone_cow_and_chicken_broodstock_without_milking(GameTestHelper h){
         var f=butcherPen(h);
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"Lv2 area not selectable");
@@ -501,7 +510,7 @@ public final class IndustryGameTests {
             check(first.isAlive()&&second.isAlive()&&baby[0].isBaby(),"chicken slaughtered during growth");
             baby[0].setAge(-1);
         }).thenWaitUntil(()->check(count(f,Items.EGG)==0&&count(f,Items.MILK_BUCKET)==0&&count(f,Items.BUCKET)==1
-                &&cow.isAlive()&&first.isDeadOrDying()&&second.isAlive()&&baby[0].isAlive(),"Butcher changed a bucket, or missed an adult rotation"))
+                &&cow.isAlive()&&first.isAlive()&&second.isAlive()&&!baby[0].isAlive(),"Butcher changed a bucket, or missed the adult descendant"))
                 .thenSucceed();
     }
 
@@ -1139,9 +1148,9 @@ public final class IndustryGameTests {
             check(cycles.size()==1&&cycles.getCompound(0).getUUID("child").equals(child[0].getUUID()),"lost saved cycle");
             child[0].setAge(-1);
         }).thenWaitUntil(()->{
-            check(List.of(first,second,third).stream().filter(Cow::isAlive).count()==2
-                &&fourth.isAlive()&&child[0].isAlive()&&!child[0].isBaby()
-                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"expected one adult rotation");
+            check(first.isAlive()&&second.isAlive()&&third.isAlive()
+                &&fourth.isAlive()&&!child[0].isAlive()&&!child[0].isBaby()
+                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"expected only the adult descendant to be slaughtered");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 

@@ -35,6 +35,7 @@ public final class IndustrialWork {
 
     public static boolean industrial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.INDUSTRIAL;}
     public static boolean ownsNavigation(Villager v){
+        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
         if(!(v.level instanceof ServerLevel l))return false;
         var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&industrial(s)&&(day(l)||FarmerLogistics.ending(v))&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)

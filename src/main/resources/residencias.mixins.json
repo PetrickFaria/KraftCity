@@ -52,6 +52,7 @@
     "WorkerGatePathMixin",
     "ResidentialPathFinderMixin",
     "ResidentPathNavigationMixin",
+    "ResidentialNavigationInvoker",
     "WorkerLandStrollMixin",
     "HusbandryGateCollisionMixin",
     "BakerStairNavigationMixin",

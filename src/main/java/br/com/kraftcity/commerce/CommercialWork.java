@@ -40,6 +40,7 @@ public final class CommercialWork {
 
     public static int duration(int level){return BakerWork.RECIPE_TICKS;}
     public static boolean ownsNavigation(Villager v){
+        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
         if(!(v.level instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&commercial(s)&&l.hasChunkAt(s.pos)&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)&&IndustrialWork.day(l)
             &&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
