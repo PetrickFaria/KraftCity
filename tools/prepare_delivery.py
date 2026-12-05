@@ -53,15 +53,13 @@ SHA-256 JAR: {digest}.
 """,encoding='utf-8')
 if farmer_report.is_file():
     report=out/f'relatorio-{version}.md'
-    baseline=report.read_text(encoding='utf-8')
     report.write_text(
         farmer_report.read_text(encoding='utf-8')+
         f'\n## Validação da entrega\n\n'
         f'- {match.group(1)} GameTests obrigatórios aprovados.\n'
         f'- 12 verificadores estáticos, cliente gráfico e reabertura do mesmo mundo em outra JVM aprovados.\n'
         f'- Commit validado `{sha}`.\n- [GitHub Actions]({run_url}).\n'
-        f'- SHA-256 do JAR `{digest}`.\n\n'+
-        '## Funcionalidades herdadas\n\n'+baseline.split('\n\n',2)[-1],
+        f'- SHA-256 do JAR `{digest}`.\n',
         encoding='utf-8',
     )
 print('Delivery prepared:',jar.name,'commit',sha,'SHA-256',digest)
