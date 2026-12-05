@@ -12,6 +12,7 @@ import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
@@ -1333,6 +1334,43 @@ public final class IndustryGameTests {
                 cow.discard();
                 breederWorker.setNoAi(true);
             }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=100,batch="trainer_restored_taming")
+    public static void trained_wolves_remain_active_after_loading_without_a_vanilla_owner(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        var patrol=restoreTamedWolf(f,f.p.east(9),false,null);
+        var seated=restoreTamedWolf(f,f.p.east(2),true,null);
+        var playerOwner=UUID.randomUUID();
+        var pet=restoreTamedWolf(f,f.p.west(2),true,playerOwner);
+        check(patrol.isTame()&&seated.isTame(),"Ownerless professional wolves lost taming during load");
+        check(patrol.getHealth()==7&&seated.getHealth()==7,"Restoring professional taming healed the wolves");
+        check(patrol.getMaxHealth()==24&&patrol.getAttributeBaseValue(Attributes.ATTACK_DAMAGE)==6,
+            "Restoring professional taming reset saved attributes");
+        check(seated.isOrderedToSit()&&!patrol.isOrderedToSit(),"Restore changed the owner's sit orders");
+        check(pet.isTame()&&pet.isOrderedToSit()&&playerOwner.equals(pet.getOwnerUUID())
+                &&!WolfTrainerWork.managed(f.l,pet),"Restore modified a player's pet");
+        h.startSequence().thenWaitUntil(()->{
+            check(WolfTrainerWork.managed(f.l,patrol)&&WolfTrainerWork.managed(f.l,seated),"Restored wolves are not active");
+            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
+                "The live professional wolves did not rejoin the records");
+        }).thenExecute(()->List.of(patrol,seated,pet).forEach(Entity::discard)).thenSucceed();
+    }
+
+    private static Wolf restoreTamedWolf(F f,BlockPos position,boolean sitting,UUID playerOwner){
+        var original=EntityType.WOLF.create(f.l);
+        original.setPos(Vec3.atBottomCenterOf(position.above()));
+        original.setTame(true);
+        original.setOwnerUUID(playerOwner);
+        original.setOrderedToSit(sitting);
+        original.getAttribute(Attributes.MAX_HEALTH).setBaseValue(24);
+        original.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(6);
+        original.setHealth(7);
+        original.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        var restored=EntityType.WOLF.create(f.l);
+        restored.load(original.saveWithoutId(new CompoundTag()));
+        check(f.l.addFreshEntity(restored),"Could not load the saved wolf into Forge");
+        return restored;
     }
 
     private static BlockPos hive(F f,boolean safe){

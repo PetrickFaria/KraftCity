@@ -113,7 +113,10 @@ public final class IndustrialEvents {
 
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
-        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level)ButcherWork.joined(level,animal);
+        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
+            if(animal instanceof Wolf wolf)WolfTrainerWork.restoreTaming(wolf);
+            ButcherWork.joined(level,animal);
+        }
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel l&&!Employment.active(v))IndustrialWork.restoreHand(v);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)

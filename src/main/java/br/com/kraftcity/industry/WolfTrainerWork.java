@@ -66,6 +66,20 @@ public final class WolfTrainerWork {
         return station(level,wolf)!=null;
     }
 
+    static void restoreTaming(Wolf wolf){
+        if(wolf.isTame()||wolf.getOwnerUUID()!=null||!wolf.getPersistentData().hasUUID(CARETAKER))return;
+        // Vanilla restores taming from a player owner. Professional wolves store the caretaker instead.
+        var maximumHealth=wolf.getAttribute(Attributes.MAX_HEALTH);
+        var attackDamage=wolf.getAttribute(Attributes.ATTACK_DAMAGE);
+        double savedMaximum=maximumHealth.getBaseValue();
+        double savedDamage=attackDamage.getBaseValue();
+        float savedHealth=wolf.getHealth();
+        wolf.setTame(true);
+        maximumHealth.setBaseValue(savedMaximum);
+        attackDamage.setBaseValue(savedDamage);
+        wolf.setHealth(savedHealth);
+    }
+
     static boolean availableForWork(EmploymentData.Station station, Wolf wolf) {
         return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().hasUUID(CARETAKER)
                 || wolf.isTame() && wolf.getPersistentData().hasUUID(CARETAKER)
