@@ -2,6 +2,7 @@ package br.com.kraftcity.military;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.ResidentialRoutes;
+import br.com.kraftcity.employment.WorkerGates;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -105,21 +106,23 @@ final class MilitaryArea {
             finishResidenceExit(station);
             return false;
         }
-        if(station.military.contains("guard_residence_exit")){
+        if(station.military.contains("guard_residence_exit")&&station.military.contains("guard_residence_gate")){
             var exit=BlockPos.of(station.military.getLong("guard_residence_exit"));
+            var gate=BlockPos.of(station.military.getLong("guard_residence_gate"));
             if(soldier.distanceToSqr(Vec3.atBottomCenterOf(exit))<=.5){
                 finishResidenceExit(station);
                 return false;
             }
-            if(move(soldier,Vec3.atBottomCenterOf(exit),CHASE))return true;
+            if(crossResidencePassage(level,soldier,new ResidenceExit(gate,exit)))return true;
             station.military.remove("guard_residence_exit");
+            station.military.remove("guard_residence_gate");
         }
         if(!home.contains(soldier.blockPosition())){
             finishResidenceExit(station);
             return false;
         }
         int radius=home.size/2+1;
-        var exits=new ArrayList<BlockPos>();
+        var exits=new ArrayList<ResidenceExit>();
         // A perimeter can stand one block outside the residential preview.
         for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,-1,-radius),home.pos.offset(radius,3,radius))){
             if(!level.hasChunkAt(cell))continue;
@@ -135,12 +138,13 @@ final class MilitaryArea {
             if(!level.hasChunkAt(exit)||!level.noCollision(soldier,
                     soldier.getBoundingBox().move(Vec3.atBottomCenterOf(exit).subtract(soldier.position()))))continue;
             if(!level.getBlockState(exit.below()).isFaceSturdy(level,exit.below(),Direction.UP))continue;
-            exits.add(exit);
+            exits.add(new ResidenceExit(cell.immutable(),exit));
         }
-        exits.sort(Comparator.comparingDouble(exit->soldier.distanceToSqr(Vec3.atBottomCenterOf(exit))));
+        exits.sort(Comparator.comparingDouble(exit->soldier.distanceToSqr(Vec3.atBottomCenterOf(exit.gate()))));
         for(var exit:exits){
-            if(!move(soldier,Vec3.atBottomCenterOf(exit),CHASE))continue;
-            station.military.putLong("guard_residence_exit",exit.asLong());
+            if(!crossResidencePassage(level,soldier,exit))continue;
+            station.military.putLong("guard_residence_exit",exit.outside().asLong());
+            station.military.putLong("guard_residence_gate",exit.gate().asLong());
             station.setChanged();
             return true;
         }
@@ -148,9 +152,25 @@ final class MilitaryArea {
         return false;
     }
 
+    private record ResidenceExit(BlockPos gate,BlockPos outside){}
+
+    private boolean crossResidencePassage(ServerLevel level,Villager soldier,ResidenceExit exit){
+        var gate=exit.gate();
+        var outside=Vec3.atBottomCenterOf(exit.outside());
+        var outward=Direction.getNearest(outside.x-gate.getX()-.5,0,outside.z-gate.getZ()-.5);
+        var inside=Vec3.atBottomCenterOf(gate.relative(outward.getOpposite()));
+        var navigation=soldier.getNavigation();
+        if(!navigation.isDone()&&exit.outside().equals(navigation.getTargetPos()))
+            return move(soldier,outside,CHASE);
+        if(soldier.distanceToSqr(Vec3.atCenterOf(gate))<=6.25&&WorkerGates.openGuardPassage(level,soldier,gate)
+                &&move(soldier,outside,CHASE))return true;
+        return move(soldier,inside,CHASE);
+    }
+
     private static void finishResidenceExit(EmploymentData.Station station){
         station.military.putBoolean("guard_exit_checked",true);
         station.military.remove("guard_residence_exit");
+        station.military.remove("guard_residence_gate");
         station.setChanged();
     }
 

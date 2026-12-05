@@ -81,6 +81,17 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,worker,station,pos,state,false);
     }
 
+    public static boolean openGuardPassage(ServerLevel level,Villager soldier,BlockPos pos){
+        if(!level.hasChunkAt(pos)||soldier.distanceToSqr(Vec3.atCenterOf(pos))>6.25
+                ||!br.com.kraftcity.military.Military.guardReturning(level,soldier))return false;
+        var state=level.getBlockState(pos);
+        if(state.getBlock() instanceof FenceGateBlock)return openFenceGate(level,soldier,pos);
+        if(!(state.getBlock() instanceof DoorBlock)||!state.is(BlockTags.WOODEN_DOORS)
+                ||state.getValue(DoorBlock.HALF)!=DoubleBlockHalf.LOWER)return false;
+        var station=EmploymentData.get(level).assigned(soldier.getUUID());
+        return state.getValue(BlockStateProperties.OPEN)||open(level,soldier,station,pos,state,true);
+    }
+
     public static boolean restoreFenceGateLease(ServerLevel level,Villager worker,BlockPos pos){
         if(!level.hasChunkAt(pos))return true;
         var state=level.getBlockState(pos);

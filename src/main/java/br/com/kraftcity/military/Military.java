@@ -340,6 +340,7 @@ public final class Military {
                 s.military.putBoolean("guard_order",true);
                 s.military.remove("guard_exit_checked");
                 s.military.remove("guard_residence_exit");
+                s.military.remove("guard_residence_gate");
             }
             s.setChanged();
         }
@@ -389,6 +390,7 @@ public final class Military {
             s.military.remove("guard_order");
             s.military.remove("guard_exit_checked");
             s.military.remove("guard_residence_exit");
+            s.military.remove("guard_residence_gate");
             s.setChanged();
         }
         if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
