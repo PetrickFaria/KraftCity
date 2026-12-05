@@ -1502,6 +1502,14 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
     public static void fisher_crafts_a_rod_and_fishes_for_three_thousand_active_ticks(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
+        var data=EmploymentData.get(f.l);
+        var busyQueue=new ArrayList<EmploymentData.Station>();
+        for(int i=0;i<96;i++){
+            var station=data.create(Profession.Sector.INDUSTRIAL,f.l,f.p.offset(4096+i*16,0,4096));
+            station.profession=Profession.SHEPHERD;
+            station.worker=UUID.randomUUID();
+            busyQueue.add(station);
+        }
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG));
         f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.STRING,2));
         fishingWater(f);
@@ -1520,7 +1528,7 @@ public final class IndustryGameTests {
             long ticks=f.l.getGameTime()-cast[0];
             check(ticks>=3000&&ticks<=3020&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
                     "incorrect active duration or rod wear: "+ticks);
-        }).thenSucceed();
+        }).thenExecute(()->busyQueue.forEach(station->station.active=false)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=650,batch="trainer_taming")

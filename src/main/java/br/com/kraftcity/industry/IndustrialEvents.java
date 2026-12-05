@@ -2,6 +2,7 @@ package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.*;
 import java.util.*;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.npc.Villager;
@@ -15,25 +16,34 @@ public final class IndustrialEvents {
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent e){
         var server=ServerLifecycleHooks.getCurrentServer();if(e.phase!=TickEvent.Phase.END||server==null)return;
         for(var level:server.getAllLevels())LumberjackPlantings.settleGrowth(level);
-        var industrial=EmploymentData.get(server.overworld()).stations().stream().filter(IndustrialWork::industrial).toList();
-        for(var station:industrial)if(station.profession==Profession.LUMBERJACK){
-            var level=server.getLevel(station.dimension);
-            if(level!=null)IndustrialWork.tick(level,station);
-        }
-        var stations=industrial.stream().filter(s->s.profession!=Profession.LUMBERJACK).toList();
         long now=server.getTickCount();
-        for(int i=0;i<Math.min(4,stations.size());i++){
-            var s=stations.get(Math.floorMod(cursor++,stations.size()));var l=server.getLevel(s.dimension);
-            if(l!=null&&now>=next.getOrDefault(s.id,0L)){
-                int interval=EmploymentConfig.ACTION_TICKS.get();
-                if(s.profession==Profession.MINER)interval=Math.min(interval,10);
-                next.put(s.id,now+interval);
-                if(HerdQuotas.applies(s.profession)&&l.getEntity(s.worker) instanceof Villager worker)
-                    ButcherFence.restoreEvictionLeases(l,s,worker);
-                IndustrialWork.tick(l,s);
-            }
+        var industrial=EmploymentData.get(server.overworld()).stations().stream().filter(IndustrialWork::industrial).toList();
+        var stations=new ArrayList<EmploymentData.Station>();
+        for(var station:industrial){
+            if(station.profession==Profession.LUMBERJACK){
+                var level=server.getLevel(station.dimension);
+                if(level!=null)IndustrialWork.tick(level,station);
+            }else if(station.profession==Profession.FISHERMAN){
+                // A fishing cycle follows the game clock even when other workshops are busy.
+                tickWhenDue(server,station,now);
+            }else stations.add(station);
         }
+        for(int i=0;i<Math.min(4,stations.size());i++)
+            tickWhenDue(server,stations.get(Math.floorMod(cursor++,stations.size())),now);
         if(now%20==0)for(ServerPlayer p:server.getPlayerList().getPlayers())IndustryNetwork.sendBounds(p);
+    }
+
+    private void tickWhenDue(MinecraftServer server,EmploymentData.Station station,long now){
+        if(now<next.getOrDefault(station.id,0L))return;
+        var level=server.getLevel(station.dimension);
+        if(level==null)return;
+        int interval=EmploymentConfig.ACTION_TICKS.get();
+        if(station.profession==Profession.MINER)interval=Math.min(interval,10);
+        if(station.profession==Profession.FISHERMAN)interval=Math.min(interval,20);
+        next.put(station.id,now+interval);
+        if(HerdQuotas.applies(station.profession)&&level.getEntity(station.worker) instanceof Villager worker)
+            ButcherFence.restoreEvictionLeases(level,station,worker);
+        IndustrialWork.tick(level,station);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){

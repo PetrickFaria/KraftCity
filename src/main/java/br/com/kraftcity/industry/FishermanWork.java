@@ -1,6 +1,5 @@
 package br.com.kraftcity.industry;
 
-import br.com.kraftcity.employment.EmploymentConfig;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.WorkBlock;
 import java.util.List;
@@ -94,12 +93,12 @@ public final class FishermanWork {
         worker.yBodyRot=facing.toYRot();
         worker.setYHeadRot(facing.toYRot());
         worker.getLookControl().setLookAt(worker.getX()+facing.getStepX()*3,worker.getEyeY(),worker.getZ()+facing.getStepZ()*3);
-        int previous=station.industry.getInt("fish_elapsed");
+        int previous=net.minecraft.util.Mth.clamp(station.industry.getInt("fish_elapsed"),0,CYCLE_TICKS);
         long now=level.getGameTime();
         var last=CASTS.put(worker,new Cast(hook,now));
         boolean casting=last==null||!last.hook.equals(hook);
-        int ticks=casting?0:(int)Math.min(EmploymentConfig.ACTION_TICKS.get(),Math.max(0,now-last.tick));
-        int elapsed=Math.min(CYCLE_TICKS,previous+ticks);
+        int ticks=casting?0:(int)Math.min(CYCLE_TICKS-previous,Math.max(0,now-last.tick));
+        int elapsed=previous+ticks;
         if(elapsed!=previous){
             station.industry.putInt("fish_elapsed",elapsed);
             station.setChanged();
