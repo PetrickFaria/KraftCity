@@ -9,7 +9,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 88
+    # A new release branch can start with an empty Forge cache. Allow time for
+    # a cold build, the GameTest server, and both graphical JVMs in one run.
+    timeout-minutes: 120
     outputs:
       version: ${{ steps.version.outputs.value }}
       release: ${{ steps.version.outputs.release }}
