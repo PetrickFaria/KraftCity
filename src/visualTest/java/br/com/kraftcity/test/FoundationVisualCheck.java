@@ -65,7 +65,9 @@ public final class FoundationVisualCheck {
                     Optional.empty(), Optional.empty(), List.of(new ItemStack(Items.EMERALD, 3))));
             open(server.getPlayerList().getPlayer(uuid), FIRST);
         });
+        if (ticks == 605) PaletteVisualCheck.capture(mc,"residential-off",0x174C2E);
         if (ticks == 610) toggle(mc, FIRST, true);
+        if (ticks == 617) PaletteVisualCheck.capture(mc,"residential-on",0x367A4A);
         if (ticks == 620) {
             mc.player.closeContainer();
         }

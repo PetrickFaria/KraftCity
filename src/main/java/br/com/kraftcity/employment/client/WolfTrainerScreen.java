@@ -13,7 +13,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public final class WolfTrainerScreen extends Screen {
-    private static final KraftGui.Theme THEME=KraftGui.Theme.INDUSTRIAL;
     private final WorkScreen previous;
     private final WorkMenu menu;
 
@@ -25,11 +24,11 @@ public final class WolfTrainerScreen extends Screen {
 
     @Override protected void init(){
         int x=width/2-112,y=height/2-62;
-        addRenderableWidget(new KraftButton(THEME,x,y+24,224,18,Component.literal("Blacklist"),b->minecraft.setScreen(
-            new CreatureBlacklistScreen(this,THEME,"Voltar ao adestrador",()->send(3,""),id->send(0,id)))));
-        addRenderableWidget(new KraftButton(THEME,x,y+48,110,18,Component.literal("Coleira anterior"),b->send(1,"")));
-        addRenderableWidget(new KraftButton(THEME,x+114,y+48,110,18,Component.literal("Próxima coleira"),b->send(2,"")));
-        addRenderableWidget(new KraftButton(THEME,x+54,y+72,116,18,Component.literal("Voltar"),b->onClose()));
+        addRenderableWidget(new KraftButton(x,y+24,224,18,Component.literal("Blacklist"),b->minecraft.setScreen(
+            new CreatureBlacklistScreen(this,"Voltar ao adestrador",()->send(3,""),id->send(0,id)))));
+        addRenderableWidget(new KraftButton(x,y+48,110,18,Component.literal("Coleira anterior"),b->send(1,"")));
+        addRenderableWidget(new KraftButton(x+114,y+48,110,18,Component.literal("Próxima coleira"),b->send(2,"")));
+        addRenderableWidget(new KraftButton(x+54,y+72,116,18,Component.literal("Voltar"),b->onClose()));
     }
 
     public static void receive(IndustryNetwork.TrainerCatalog catalog){
@@ -47,8 +46,8 @@ public final class WolfTrainerScreen extends Screen {
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float tick){
         renderBackground(pose);
         int left=width/2-120, top=height/2-70;
-        KraftGui.panel(pose,THEME,left,top,240,106);
-        KraftGui.header(pose,THEME,left,top,240,22);
+        KraftGui.panel(pose,left,top,240,106);
+        KraftGui.header(pose,left,top,240,22);
         drawCenteredString(pose,font,title,width/2,top+8,KraftGui.TEXT);
         super.render(pose,mouseX,mouseY,tick);
     }

@@ -29,7 +29,7 @@ assert register_handler.index("event.setCanceled(true)") < register_handler.inde
 assert "imageWidth=272;imageHeight=232" in screen, "Refined panel must remain compact while fitting four resource indicators"
 assert "drawStatus(p,\"Comida\",e.food()" in screen and "listClipRight()" in screen
 assert "int outputRowLeft=(272-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;" in menu
-assert "KraftGui.slot(p,THEME,sx+1,sy+1)" in screen
+assert "KraftGui.slot(p,sx+1,sy+1)" in screen
 theme=(root/"src/main/java/br/com/kraftcity/client/gui/KraftGui.java").read_text()
 assert "x - 1, y - 1, x + 17, y + 17" in theme and "x, y, x + 16, y + 16" in theme
 assert "mayPlace(ItemStack stack){return false;}" in menu, "The ten output slots remain output only"

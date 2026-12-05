@@ -446,10 +446,18 @@ public final class IndustryVisualCheck {
                 System.out.println("FARMER_MANUAL_AREA_SELECTION_PASSED");toggle(mc);
             }
             if(i==0&&phase>51&&phase<=62&&!blueBoundsCleared&&bounds().stream().noneMatch(b->b.pos().equals(post(0)))){
+                if(!captureReady("visual-industry-menu-limits-off.png")){
+                    PaletteVisualCheck.capture(mc,"industrial-off",0x284D70);
+                    bindingDelay++;
+                    return;
+                }
                 blueBoundsCleared=true;
                 toggle(mc);
             }
-            if(i==0&&phase==62&&waitingForBounds(blueBoundsCleared,"Blue toggle off left ghost"))return;
+            if(i==0&&phase==62){
+                if(waitingForBounds(blueBoundsCleared&&bounds().stream().anyMatch(b->b.pos().equals(post(0))),"Blue toggle did not synchronize"))return;
+                PaletteVisualCheck.capture(mc,"industrial-on",0x3679AD);
+            }
             if(phase==63)mc.player.closeContainer();
             if(i==0&&phase==64)Screenshot.grab(new File("../build"),"visual-farmer-hoe.png",mc.getMainRenderTarget(),message->{});
             if(i==0&&phase==65)mc.getSingleplayerServer().execute(()->{

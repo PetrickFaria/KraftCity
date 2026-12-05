@@ -18,7 +18,6 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
-    private static final KraftGui.Theme THEME=KraftGui.Theme.MILITARY;
     private boolean settings;
     private CreatureBlacklistScreen blacklist;
     private boolean panelOnly(){return settings;}
@@ -36,16 +35,16 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
     }
     @Override protected void init(){super.init();buttons();send(3,"");}
     private void send(int command,String value){MilitaryNetwork.CHANNEL.sendToServer(new MilitaryNetwork.Command(menu.containerId,menu.stationId,command,value));}
-    private Button button(int x,int y,int w,String label,Runnable r){return addRenderableWidget(new KraftButton(THEME,leftPos+x,topPos+y,w,18,Component.literal(label),b->r.run()));}
+    private Button button(int x,int y,int w,String label,Runnable r){return addRenderableWidget(new KraftButton(leftPos+x,topPos+y,w,18,Component.literal(label),b->r.run()));}
     private void openBlacklist(){
-        blacklist=new CreatureBlacklistScreen(this,THEME,"Voltar ao soldado",()->send(3,""),id->send(2,id));
+        blacklist=new CreatureBlacklistScreen(this,"Voltar ao soldado",()->send(3,""),id->send(2,id));
         minecraft.setScreen(blacklist);
         blacklist.receive(menu.catalog);
     }
     private void buttons(){
         clearWidgets();
         var state=menu.state;
-        addRenderableWidget(new KraftButton(THEME,leftPos+imageWidth-KraftGui.PAGE_RIGHT-KraftGui.PAGE_WIDTH,
+        addRenderableWidget(new KraftButton(leftPos+imageWidth-KraftGui.PAGE_RIGHT-KraftGui.PAGE_WIDTH,
             topPos+KraftGui.PAGE_TOP,KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,Component.literal(settings?"‹":"›"),
             b->{settings=!settings;buttons();}));
         if(settings){
@@ -59,9 +58,8 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
             addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+47,topPos+94,152,18,
                 Component.literal("Limites"),b->MilitaryPreview.toggle(menu.pos),()->MilitaryPreview.enabled(menu.pos),br.com.kraftcity.employment.client.LimitsButton.Palette.RED));
             if(employed){
-                addRenderableWidget(br.com.kraftcity.employment.client.DiscardBindingButton.create(THEME,
-                    leftPos+47,topPos+120,152,this,state.discard()!=null,()->send(5,""),()->send(6,"")));
-                addRenderableWidget(new KraftButton(THEME,leftPos+47,topPos+146,152,18,
+                addRenderableWidget(br.com.kraftcity.employment.client.DiscardBindingButton.create(leftPos+47,topPos+120,152,this,state.discard()!=null,()->send(5,""),()->send(6,"")));
+                addRenderableWidget(new KraftButton(leftPos+47,topPos+146,152,18,
                     Component.translatable("gui.kraftcity.dismiss"),b->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(
                         new br.com.kraftcity.employment.WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
             }else if(state!=null)button(47,120,152,"Treinar residente",()->send(4,""));
@@ -83,13 +81,13 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
 
     }
     @Override protected void renderBg(PoseStack pose,float partial,int x,int y){
-        KraftGui.panel(pose,THEME,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(pose,THEME,leftPos,topPos,imageWidth,29);
+        KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(pose,leftPos,topPos,imageWidth,29);
         if(panelOnly())return;
         int progress=menu.state!=null&&menu.state.employed()
             ?Military.progressWidth(menu.state.level(),menu.state.kills(),WorkerTextures.XP_WIDTH):0;
-        WorkerTextures.drawExperience(pose,leftPos+(imageWidth-WorkerTextures.XP_WIDTH)/2,topPos+WorkerTextures.XP_Y,progress,true);
-        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,THEME,leftPos+slot.x,topPos+slot.y);
+        WorkerTextures.drawExperience(pose,leftPos+(imageWidth-WorkerTextures.XP_WIDTH)/2,topPos+WorkerTextures.XP_Y,progress);
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,leftPos+slot.x,topPos+slot.y);
     }
     @Override protected void renderLabels(PoseStack pose,int x,int y){
         var state=menu.state;

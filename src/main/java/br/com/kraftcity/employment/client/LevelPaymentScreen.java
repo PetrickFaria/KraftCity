@@ -9,11 +9,9 @@ import net.minecraft.world.entity.player.Inventory;
 
 public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentMenu> {
     private Button confirm;
-    private final KraftGui.Theme theme;
 
     public LevelPaymentScreen(LevelPaymentMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);
-        theme=KraftGui.Theme.valueOf(menu.profession.sector.name());
         imageWidth=176;
         imageHeight=198;
         inventoryLabelY=104;
@@ -21,9 +19,9 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
 
     @Override protected void init(){
         super.init();
-        confirm=addRenderableWidget(new KraftButton(theme,leftPos+8,topPos+83,78,18,
+        confirm=addRenderableWidget(new KraftButton(leftPos+8,topPos+83,78,18,
                 Component.literal(menu.current()==0?"Contratar":"Confirmar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,0)));
-        addRenderableWidget(new KraftButton(theme,leftPos+90,topPos+83,78,18,
+        addRenderableWidget(new KraftButton(leftPos+90,topPos+83,78,18,
                 Component.literal("Cancelar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,1)));
     }
 
@@ -45,10 +43,10 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
     }
 
     @Override protected void renderBg(PoseStack pose,float partial,int x,int y){
-        KraftGui.panel(pose,theme,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(pose,theme,leftPos,topPos,imageWidth,20);
-        KraftGui.well(pose,theme,leftPos+8,topPos+34,imageWidth-16,47);
-        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,theme,leftPos+slot.x,topPos+slot.y);
+        KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(pose,leftPos,topPos,imageWidth,20);
+        KraftGui.well(pose,leftPos+8,topPos+34,imageWidth-16,47);
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,leftPos+slot.x,topPos+slot.y);
     }
 
     @Override protected void renderPanel(PoseStack pose,int x,int y,float partial){

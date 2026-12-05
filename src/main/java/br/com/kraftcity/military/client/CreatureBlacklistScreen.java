@@ -16,7 +16,6 @@ import net.minecraft.network.chat.Component;
 public final class CreatureBlacklistScreen extends Screen {
     private static final int WIDTH=246, HEIGHT=225, PER_PAGE=6;
     private final Screen previous;
-    private final KraftGui.Theme theme;
     private final String back;
     private final Runnable requestCatalog;
     private final Consumer<String> toggle;
@@ -26,10 +25,9 @@ public final class CreatureBlacklistScreen extends Screen {
     private String query="";
     private EditBox search;
 
-    public CreatureBlacklistScreen(Screen previous,KraftGui.Theme theme,String back,Runnable requestCatalog,Consumer<String> toggle){
+    public CreatureBlacklistScreen(Screen previous,String back,Runnable requestCatalog,Consumer<String> toggle){
         super(Component.literal("Blacklist — inimigos autorizados"));
         this.previous=previous;
-        this.theme=theme;
         this.back=back;
         this.requestCatalog=requestCatalog;
         this.toggle=toggle;
@@ -72,7 +70,7 @@ public final class CreatureBlacklistScreen extends Screen {
     }
 
     private Button button(int x,int y,int width,String text,Runnable action){
-        return addRenderableWidget(new KraftButton(theme,left+x,top+y,width,18,Component.literal(text),ignored->action.run()));
+        return addRenderableWidget(new KraftButton(left+x,top+y,width,18,Component.literal(text),ignored->action.run()));
     }
 
     private String name(MilitaryNetwork.Entry entry){
@@ -111,9 +109,9 @@ public final class CreatureBlacklistScreen extends Screen {
 
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float partial){
         renderBackground(pose);
-        KraftGui.panel(pose,theme,left,top,WIDTH,HEIGHT);
-        KraftGui.header(pose,theme,left,top,WIDTH,21);
-        KraftGui.well(pose,theme,left+6,top+66,WIDTH-12,126);
+        KraftGui.panel(pose,left,top,WIDTH,HEIGHT);
+        KraftGui.header(pose,left,top,WIDTH,21);
+        KraftGui.well(pose,left+6,top+66,WIDTH-12,126);
         drawCenteredString(pose,font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
         super.render(pose,mouseX,mouseY,partial);
     }

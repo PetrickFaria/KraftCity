@@ -15,11 +15,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -227,7 +230,7 @@ public final class ButcherWork {
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
                 var record=list.getCompound(i);
-                if(!record.hasUUID(identity))continue;
+                if(!record.hasUUID(identity)||record.getBoolean("dead"))continue;
                 var entity=level.getEntity(record.getUUID(identity));
                 if(entity==null||entity.isAlive()&&!target.contains(entity.position()))return false;
             }
@@ -618,63 +621,45 @@ public final class ButcherWork {
     private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
         var list = records(station, CYCLES);
         long now = level.getGameTime();
+        var area = IndustrialWork.area(level, station);
         for (int i = 0; i < list.size();) {
             var cycle = list.getCompound(i);
             if (cycle.hasUUID("child")) {
                 var entity = level.getEntity(cycle.getUUID("child"));
-                if (entity instanceof Animal child && child.isAlive()) {
-                    if (IndustrialWork.area(level, station).contains(child.position())) {
+                if (cycle.getBoolean("dead") || entity != null && !entity.isAlive()) {
+                    list.remove(i);
+                    station.setChanged();
+                    continue;
+                }
+                if (entity instanceof Animal child && validChild(station, child, cycle)) {
+                    long position = child.blockPosition().asLong();
+                    if (position != cycle.getLong("pos") || now - cycle.getLong("seen") >= GRACE) {
                         cycle.putLong("seen", now);
-                        cycle.putLong("pos", child.blockPosition().asLong());
+                        cycle.putLong("pos", position);
                         station.setChanged();
-                        var species=HerdQuotas.identify(child);
-                        if (!cycle.getBoolean("release_child") && species != null && HerdQuotas.configured(station, species) >= 2
-                                && finish(level, station, worker, child, cycle)) {
-                            if (!child.isAlive()) {
-                                list.remove(i);
-                                station.setChanged();
-                            }
-                            return true;
-                        }
-                        if(!child.isBaby()&&species!=null&&HerdQuotas.configured(station,species)<2){
-                            cycle.putBoolean("release_child",true);
+                    }
+                    if (area.contains(child.position()) && finish(level, station, worker, child)) {
+                        if (!child.isAlive()) {
+                            list.remove(i);
                             station.setChanged();
-                            if(ButcherFence.evict(level,station,worker,child))return true;
                         }
-                    } else if(cycle.getBoolean("release_child")
-                            &&!ProfessionalLoot.collectionFootprint(level,station).contains(child.position())){
-                        release(station,child);
-                        list.remove(i);
-                        station.setChanged();
-                        continue;
-                    } else if (!HerdQuotas.applies(station.profession)&&!station.industry.contains("husbandry_pending_width")&&now - cycle.getLong("seen") >= GRACE) {
-                        release(station, child);
-                        list.remove(i);
-                        station.setChanged();
-                        continue;
+                        return true;
                     }
-                } else if (cycle.getBoolean("dead") || !HerdQuotas.applies(station.profession)&&!station.industry.contains("husbandry_pending_width")&&cycle.contains("pos")
-                        && level.isPositionEntityTicking(BlockPos.of(cycle.getLong("pos")))
-                        && now - cycle.getLong("seen") >= 2 * GRACE) {
-                    list.remove(i);
-                    station.setChanged();
-                    continue;
                 }
-            } else {
-                if (now >= cycle.getLong("until")) {
-                    for (String parent : List.of("first", "second")) {
-                        if (level.getEntity(cycle.getUUID(parent)) instanceof Animal animal
-                                && animal.getPersistentData().hasUUID(PAIR)
-                                && cycle.getUUID("pair").equals(animal.getPersistentData().getUUID(PAIR))) {
-                            animal.resetLove();
-                            animal.getPersistentData().remove(PAIR);
-                        }
+            } else if (now >= cycle.getLong("until")) {
+                for (String parent : List.of("first", "second")) {
+                    if (level.getEntity(cycle.getUUID(parent)) instanceof Animal animal
+                            && animal.getPersistentData().hasUUID(PAIR)
+                            && cycle.getUUID("pair").equals(animal.getPersistentData().getUUID(PAIR))) {
+                        animal.resetLove();
+                        animal.getPersistentData().remove(PAIR);
                     }
-                    list.remove(i);
-                    station.setChanged();
-                    continue;
                 }
-                if (feed(level, station, worker, adults, cycle)) return true;
+                list.remove(i);
+                station.setChanged();
+                continue;
+            } else if (feed(level, station, worker, adults, cycle)) {
+                return true;
             }
             i++;
         }
@@ -682,12 +667,14 @@ public final class ButcherWork {
             if (foodCount(station, pair.first(), pair.second()) < 2) continue;
             if (pair.first().distanceToSqr(pair.second()) > 64) {
                 var breedingArea = pair.first().getBoundingBox().inflate(3, 1, 3)
-                        .intersect(IndustrialWork.area(level, station));
+                        .intersect(area);
                 if (guideInto(level, pair.second(), breedingArea)) return true;
                 continue;
             }
+            if (!hasBirthSpace(level, area, pair.first()) && !hasBirthSpace(level, area, pair.second())) continue;
             var cycle = new CompoundTag();
             cycle.putString("species", species(pair.first()));
+            cycle.putUUID("worker", worker.getUUID());
             cycle.putUUID("pair", UUID.randomUUID());
             cycle.putUUID("first", pair.first().getUUID());
             cycle.putUUID("second", pair.second().getUUID());
@@ -702,8 +689,25 @@ public final class ButcherWork {
         return false;
     }
 
-    private static boolean hasCycle(ListTag cycles, String species) {
-        for (int i = 0; i < cycles.size(); i++) if (species.equals(cycles.getCompound(i).getString("species"))) return true;
+    private static boolean hasBirthSpace(ServerLevel level, AABB area, Animal parent) {
+        var center = parent.blockPosition();
+        var size = parent.getDimensions(Pose.STANDING).scale(0.5F);
+        for (var pos : BlockPos.betweenClosed(center.offset(-1, 0, -1), center.offset(1, 0, 1))) {
+            var feet = new Vec3(pos.getX() + .5, parent.getY(), pos.getZ() + .5);
+            var box = size.makeBoundingBox(feet);
+            if (area.contains(feet) && level.hasChunkAt(pos)
+                    && level.getFluidState(pos).isEmpty() && level.noCollision(parent, box)
+                    && level.getEntitiesOfClass(Animal.class, box, Animal::isAlive).isEmpty()
+                    && level.getBlockCollisions(parent, box.move(0, -.125, 0)).iterator().hasNext()) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasUnbornCycle(ListTag cycles, String species) {
+        for (var entry : cycles) {
+            var cycle = (CompoundTag) entry;
+            if (!cycle.hasUUID("child") && species.equals(cycle.getString("species"))) return true;
+        }
         return false;
     }
 
@@ -716,7 +720,7 @@ public final class ButcherWork {
         for (int i = 0; i < adults.size(); i++) {
             var first = adults.get(i);
             var species = species(first);
-            if (first.getAge() != 0 || first.isInLove() || recordedSpecies.contains(species) || hasCycle(cycles, species)) continue;
+            if (first.getAge() != 0 || first.isInLove() || recordedSpecies.contains(species) || hasUnbornCycle(cycles, species)) continue;
             Animal closest = null;
             for (int j = i + 1; j < adults.size(); j++) {
                 var second = adults.get(j);
@@ -772,7 +776,7 @@ public final class ButcherWork {
         if(firstCycle==null&&secondCycle==null)return;
         if(firstCycle==null||secondCycle==null
                 ||!firstCycle.getUUID("pair").equals(secondCycle.getUUID("pair"))
-                ||firstCycle.hasUUID("child")||child.getType()!=first.getType()){
+                ||first==second||child.getType()!=first.getType()){
             event.setCanceled(true);
             return;
         }
@@ -789,7 +793,10 @@ public final class ButcherWork {
         var cycles=records(station,CYCLES);
         for(int i=0;i<cycles.size();i++){
             var cycle=cycles.getCompound(i);
-            if(!cycle.hasUUID("child")&&data.getUUID(PAIR).equals(cycle.getUUID("pair")))return cycle;
+            if (cycle.hasUUID("child") || !data.getUUID(PAIR).equals(cycle.getUUID("pair"))) continue;
+            for (String parent : List.of("first", "second")) {
+                if (cycle.getBoolean(parent + "_fed") && animal.getUUID().equals(cycle.getUUID(parent))) return cycle;
+            }
         }
         return null;
     }
@@ -803,8 +810,12 @@ public final class ButcherWork {
         var cycles = records(station, CYCLES);
         for (int i = 0; i < cycles.size(); i++) {
             var cycle = cycles.getCompound(i);
-            if (cycle.hasUUID("child") || !data.getUUID(PAIR).equals(cycle.getUUID("pair"))) continue;
+            if (cycle.hasUUID("child") || !data.getUUID(PAIR).equals(cycle.getUUID("pair"))
+                    || !species(child).equals(cycle.getString("species"))
+                    || child.getUUID().equals(cycle.getUUID("first")) || child.getUUID().equals(cycle.getUUID("second"))) continue;
             cycle.putUUID("child", child.getUUID());
+            cycle.putUUID("worker", station.worker);
+            cycle.putLong("born", level.getGameTime());
             cycle.putLong("seen", level.getGameTime());
             cycle.putLong("pos", child.blockPosition().asLong());
             station.setChanged();
@@ -845,11 +856,19 @@ public final class ButcherWork {
         station.setChanged();
     }
 
-    private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker,
-                                  Animal child, CompoundTag cycle) {
+    private static boolean validChild(EmploymentData.Station station, Animal child, CompoundTag cycle) {
         var data = child.getPersistentData();
-        if (child.isBaby() || protectedAnimal(child) || !owns(station, child) || !data.hasUUID(PAIR)
-                || !data.getUUID(PAIR).equals(cycle.getUUID("pair")) || !species(child).equals(cycle.getString("species"))) return false;
+        return child.getUUID().equals(cycle.getUUID("child")) && owns(station, child)
+                && (!cycle.hasUUID("worker") || station.worker.equals(cycle.getUUID("worker")))
+                && data.hasUUID(PAIR) && data.getUUID(PAIR).equals(cycle.getUUID("pair"))
+                && species(child).equals(cycle.getString("species"));
+    }
+
+    private static boolean finish(ServerLevel level, EmploymentData.Station station, Villager worker, Animal child) {
+        if (child.isBaby() || protectedAnimal(child)) return false;
+        for (var entry : records(station, HERD)) {
+            if (child.getUUID().equals(((CompoundTag) entry).getUUID("id"))) return false;
+        }
         var tool = station.getItem(27);
         if (!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
         int travel = approach(worker, child);

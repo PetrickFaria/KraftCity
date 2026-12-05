@@ -1,0 +1,85 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.client.gui.KraftButton;
+import br.com.kraftcity.employment.client.LimitsButton;
+import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
+public final class PaletteVisualCheck {
+    private record Scene(Screen screen, String name, int limits) {}
+    private static Scene pending;
+
+    private PaletteVisualCheck() {}
+
+    static void capture(Minecraft mc, String name, int limits) {
+        pending = new Scene(mc.screen, name, limits);
+    }
+
+    @SubscribeEvent
+    public static void render(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || pending == null) return;
+        var scene = pending;
+        pending = null;
+        var mc = Minecraft.getInstance();
+        if (mc.screen != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
+        var scale = mc.getWindow().getGuiScale();
+        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int ordinary = 0;
+            boolean limitsFound = false;
+            for (var listener : scene.screen().children()) {
+                if (!(listener instanceof KraftButton button) || !button.visible) continue;
+                int rgb = sample(image, scale, button.x+1, button.y+1);
+                if (button instanceof LimitsButton) {
+                    if (scene.limits() == 0) continue;
+                    requireTint(rgb, scene.limits(), button, scene);
+                    limitsFound = true;
+                } else {
+                    requireTint(rgb, 0x174C2E, button, scene);
+                    ordinary++;
+                }
+            }
+            if (ordinary == 0 || scene.limits() != 0 && !limitsFound)
+                throw new IllegalStateException("Rendered controls missing: " + scene.name());
+
+            int brown = 0;
+            for (int y = 0; y < image.getHeight(); y += 5)
+                for (int x = 0; x < image.getWidth(); x += 5)
+                    if (rgb(image.getPixelRGBA(x,y)) == 0x59442E) brown++;
+            if (brown < 10) throw new IllegalStateException("Residential brown panel missing: " + scene.name());
+
+            var directory = Path.of("../build/screenshots");
+            Files.createDirectories(directory);
+            image.writeToFile(directory.resolve("visual-palette-" + scene.name() + ".png"));
+            System.out.println("RESIDENTIAL_PALETTE_RENDERED " + scene.name());
+        } catch (IOException failure) {
+            throw new IllegalStateException("Palette capture failed: " + scene.name(), failure);
+        }
+    }
+
+    private static int sample(NativeImage image, double scale, int x, int y) {
+        return rgb(image.getPixelRGBA((int)((x+.5)*scale),(int)((y+.5)*scale)));
+    }
+
+    private static int rgb(int abgr) {
+        return (abgr & 255) << 16 | (abgr & 0xFF00) | ((abgr >>> 16) & 255);
+    }
+
+    private static void requireTint(int actual, int expected, KraftButton button, Scene scene) {
+        int difference = (actual & 255) - (expected & 255);
+        // Hover, selection and disabled states tint every channel equally.
+        if (difference < -17 || difference > 33 || actual != expected + 0x010101 * difference) {
+            throw new IllegalStateException("Incorrect palette in " + scene.name() + " for " +
+                    button.getMessage().getString() + ": #" + Integer.toHexString(actual));
+        }
+    }
+}

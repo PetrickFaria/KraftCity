@@ -35,7 +35,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 
 public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
-    private static final KraftGui.Theme THEME=KraftGui.Theme.RESIDENTIAL;
     private static final int ROW_TOP=77,ROW_HEIGHT=12,VISIBLE_ROWS=5,LIST_HEIGHT=VISIBLE_ROWS*ROW_HEIGHT;
     // Skin dialog preview viewport, local to the dialog rather than to the screen.
     private static final int SKIN_PREVIEW_LEFT=154,SKIN_PREVIEW_RIGHT=213,SKIN_PREVIEW_TOP=22,SKIN_PREVIEW_BOTTOM=111;
@@ -151,7 +150,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         ModNetwork.requestResidents(menu.getPos());
     }
     private Button addStyledButton(int x,int y,int width,int height,Component message,Button.OnPress action){
-        Button button=new KraftButton(THEME,x,y,width,height,message,action);addRenderableWidget(button);return button;
+        Button button=new KraftButton(x,y,width,height,message,action);addRenderableWidget(button);return button;
     }
     private Component unlinkAllLabel(){return Component.literal(confirmAll?"Confirmar Todos?":"Desvincular Todos");}
 
@@ -339,13 +338,13 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
 
     @Override protected void renderBg(PoseStack p,float q,int x,int y){
-        KraftGui.panel(p,THEME,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(p,THEME,leftPos,topPos,imageWidth,18);
-        KraftGui.well(p,THEME,leftPos+7,topPos+74,imageWidth-14,LIST_HEIGHT+5);
+        KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(p,leftPos,topPos,imageWidth,18);
+        KraftGui.well(p,leftPos+7,topPos+74,imageWidth-14,LIST_HEIGHT+5);
         int slotLeft=(imageWidth-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;
         for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++){
             int sx=leftPos+slotLeft+slot*21,sy=topPos+210;
-            KraftGui.slot(p,THEME,sx+1,sy+1);
+            KraftGui.slot(p,sx+1,sy+1);
         }
     }
     @Override public void render(PoseStack p,int x,int y,float q){
@@ -425,24 +424,24 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void setScrollFromPointer(double y){int trackTop=topPos+ROW_TOP,travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel<=0||max<=0){scroll=0;return;}double thumbOffset=Math.max(0,Math.min(travel,y-trackTop-scrollbarThumbHeight()/2.0));scroll=(int)Math.round(thumbOffset*max/travel);}
     private void renderRenameDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        KraftGui.panel(p,THEME,dialogLeft,dialogTop,196,82);
-        KraftGui.header(p,THEME,dialogLeft,dialogTop,196,23);
+        KraftGui.panel(p,dialogLeft,dialogTop,196,82);
+        KraftGui.header(p,dialogLeft,dialogTop,196,23);
         font.draw(p,Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
         if(renameField!=null)renameField.render(p,x,y,q);if(renameConfirm!=null)renameConfirm.render(p,x,y,q);if(renameCancel!=null)renameCancel.render(p,x,y,q);
     }
     private void renderCustomizationDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        KraftGui.panel(p,THEME,dialogLeft,dialogTop,180,112);
-        KraftGui.header(p,THEME,dialogLeft,dialogTop,180,23);
+        KraftGui.panel(p,dialogLeft,dialogTop,180,112);
+        KraftGui.header(p,dialogLeft,dialogTop,180,23);
         Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");font.draw(p,heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
         for(Button b:personalizationButtons)b.render(p,x,y,q);
     }
     private void renderSkinDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        KraftGui.panel(p,THEME,skinDialogLeft,skinDialogTop,220,190);
-        KraftGui.header(p,THEME,skinDialogLeft,skinDialogTop,220,21);
+        KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
+        KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
         Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");font.draw(p,heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
-        KraftGui.well(p,THEME,skinDialogLeft+7,skinDialogTop+22,145,89);
+        KraftGui.well(p,skinDialogLeft+7,skinDialogTop+22,145,89);
         for(Button b:skinButtons)b.render(p,x,y,q);
         if(skinModeButton!=null)skinModeButton.render(p,x,y,q);
         if(skinChoices.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
@@ -455,8 +454,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
     private void renderModelDialog(PoseStack p,int x,int y,float q){
         fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
-        KraftGui.panel(p,THEME,skinDialogLeft,skinDialogTop,220,190);
-        KraftGui.header(p,THEME,skinDialogLeft,skinDialogTop,220,21);
+        KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
+        KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
         Component heading=Component.literal("Modelo do aldeão");font.draw(p,heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
         for(Button b:modelButtons)b.render(p,x,y,q);
         String warning=pendingModel==ResidentModelType.STEVE
@@ -471,7 +470,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private void renderSkinPreview(PoseStack poses){
         int x1=skinDialogLeft+SKIN_PREVIEW_LEFT,x2=skinDialogLeft+SKIN_PREVIEW_RIGHT;
         int y1=skinDialogTop+SKIN_PREVIEW_TOP,y2=skinDialogTop+SKIN_PREVIEW_BOTTOM;
-        KraftGui.well(poses,THEME,x1,y1,x2-x1,y2-y1);
+        KraftGui.well(poses,x1,y1,x2-x1,y2-y1);
         double guiScale=minecraft.getWindow().getGuiScale();
         int sx=(int)Math.floor(x1*guiScale),ex=(int)Math.ceil(x2*guiScale);
         int sy=(int)Math.floor(y1*guiScale),ey=(int)Math.ceil(y2*guiScale);

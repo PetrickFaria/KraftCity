@@ -78,7 +78,7 @@ public final class EmploymentVisualCheck {
     private static void checkWorkerTextures(Minecraft mc){
         var icons=br.com.kraftcity.employment.client.WorkerTextures.ICONS;
         var generated=br.com.kraftcity.employment.client.WorkerTextures.experience();
-        check(!generated.equals(icons),"Cyan XP texture failed to load");
+        check(!generated.equals(icons),"Green XP texture failed to load");
         var tinted=((net.minecraft.client.renderer.texture.DynamicTexture)mc.getTextureManager().getTexture(generated)).getPixels();
         try(var input=mc.getResourceManager().open(icons);
             var original=com.mojang.blaze3d.platform.NativeImage.read(input)){
@@ -89,7 +89,8 @@ public final class EmploymentVisualCheck {
                 if(before==after)continue;
                 check(x<182&&y>=69&&y<74&&before>>>24==after>>>24,"XP frame, background or alpha was modified");
                 int brightness=(before>>>8)&255;
-                check((after&255)==0&&((after>>>16)&255)==brightness,"XP source shading was modified");
+                check((after&255)==brightness*0x83/255&&((after>>>8)&255)==brightness*0xD2/255
+                    &&((after>>>16)&255)==brightness*0x9A/255,"XP source shading or the shared green color was modified");
                 altered++;
             }
             check(altered>0,"The profession XP fill retained the old color");

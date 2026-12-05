@@ -6,15 +6,13 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.network.chat.Component;
 
 public final class KraftConfirmScreen extends ConfirmScreen {
-    private final KraftGui.Theme theme;
     private final Component explanation;
     private int left, top, panelWidth, panelHeight;
     private int buttonY;
 
-    public KraftConfirmScreen(KraftGui.Theme theme, BooleanConsumer callback, Component heading, Component explanation,
+    public KraftConfirmScreen(BooleanConsumer callback, Component heading, Component explanation,
                               Component yes, Component no) {
         super(callback, heading, explanation, yes, no);
-        this.theme = theme;
         this.explanation = explanation;
     }
 
@@ -26,15 +24,15 @@ public final class KraftConfirmScreen extends ConfirmScreen {
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
         int buttonWidth = (panelWidth - 30) / 2;
-        addExitButton(new KraftButton(theme, left + 12, top + buttonY, buttonWidth, 18, yesButton, b -> callback.accept(true)));
-        addExitButton(new KraftButton(theme, left + panelWidth - 12 - buttonWidth, top + buttonY,
+        addExitButton(new KraftButton(left + 12, top + buttonY, buttonWidth, 18, yesButton, b -> callback.accept(true)));
+        addExitButton(new KraftButton(left + panelWidth - 12 - buttonWidth, top + buttonY,
                 buttonWidth, 18, noButton, b -> callback.accept(false)));
     }
 
     @Override public void render(PoseStack pose, int x, int y, float partial) {
         renderBackground(pose);
-        KraftGui.panel(pose, theme, left, top, panelWidth, panelHeight);
-        KraftGui.header(pose, theme, left, top, panelWidth, 25);
+        KraftGui.panel(pose, left, top, panelWidth, panelHeight);
+        KraftGui.header(pose, left, top, panelWidth, 25);
         drawCenteredString(pose, font, KraftGui.fit(font, title.getString(), panelWidth - 22),
                 width / 2, top + 11, KraftGui.TEXT);
         if (!explanation.getString().isEmpty()) {

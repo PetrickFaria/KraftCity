@@ -16,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
 public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
-    private static final KraftGui.Theme THEME = KraftGui.Theme.BUILDER;
     private static final int LIBRARY_PAGE = 7, MATERIAL_PAGE = 16;
     private int page, jobPage, materialPage;
     private boolean materialView, professionalSettings;
@@ -51,7 +50,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     }
 
     private Button button(int x, int y, int width, int height, Component label, Runnable action) {
-        return addRenderableWidget(new KraftButton(THEME, leftPos+x, topPos+y, width, height, label, b -> action.run()));
+        return addRenderableWidget(new KraftButton(leftPos+x, topPos+y, width, height, label, b -> action.run()));
     }
 
     public void buttons() {
@@ -140,21 +139,21 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     }
 
     @Override protected void renderBg(PoseStack p,float partial,int x,int y){
-        KraftGui.panel(p,THEME,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(p,THEME,leftPos,topPos,imageWidth,19);
+        KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(p,leftPos,topPos,imageWidth,19);
         if(professionalSettings)return;
         if(materialView){
-            KraftGui.well(p,THEME,leftPos+6,topPos+47,imageWidth-12,218);
+            KraftGui.well(p,leftPos+6,topPos+47,imageWidth-12,218);
             return;
         }
-        KraftGui.well(p,THEME,leftPos+6,topPos+29,174,165);
-        KraftGui.well(p,THEME,leftPos+6,topPos+211,232,52);
-        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(p,THEME,leftPos+slot.x,topPos+slot.y);
-        KraftGui.progress(p,leftPos+270,topPos+107,116,7,menu.snapshot.getInt("ink"),1000,0xFFD0A0F4);
-        KraftGui.progress(p,leftPos+270,topPos+154,160,6,menu.snapshot.getInt("print"),100,0xFFA8BEE7);
-        KraftGui.progress(p,leftPos+270,topPos+173,160,7,menu.snapshot.getInt("charge"),500,0xFF96E79C);
+        KraftGui.well(p,leftPos+6,topPos+29,174,165);
+        KraftGui.well(p,leftPos+6,topPos+211,232,52);
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(p,leftPos+slot.x,topPos+slot.y);
+        KraftGui.progress(p,leftPos+270,topPos+107,116,7,menu.snapshot.getInt("ink"),1000);
+        KraftGui.progress(p,leftPos+270,topPos+154,160,6,menu.snapshot.getInt("print"),100);
+        KraftGui.progress(p,leftPos+270,topPos+173,160,7,menu.snapshot.getInt("charge"),500);
         var job=selectedJob();
-        if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,job.getInt("done"),job.getInt("total"),0xFF96E79C);
+        if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,job.getInt("done"),job.getInt("total"));
     }
 
     @Override protected void renderLabels(PoseStack p,int x,int y){

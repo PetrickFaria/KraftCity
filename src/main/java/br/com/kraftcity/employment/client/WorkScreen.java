@@ -45,16 +45,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
     @Override protected void init(){super.init();buttons();}
-    private KraftGui.Theme theme(){
-        return switch(menu.sector){
-            case INDUSTRIAL -> KraftGui.Theme.INDUSTRIAL;
-            case COMMERCIAL -> KraftGui.Theme.COMMERCIAL;
-            case MILITARY -> KraftGui.Theme.MILITARY;
-            case BUILDER -> KraftGui.Theme.BUILDER;
-        };
-    }
     private Button pageButton(boolean previous, Runnable action){
-        var button=addRenderableWidget(new KraftButton(theme(), leftPos+imageWidth-KraftGui.PAGE_RIGHT-KraftGui.PAGE_WIDTH,
+        var button=addRenderableWidget(new KraftButton(leftPos+imageWidth-KraftGui.PAGE_RIGHT-KraftGui.PAGE_WIDTH,
             topPos+KraftGui.PAGE_TOP,KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,
             Component.literal(previous?"‹":"›"),b->action.run()));
         button.active=menu.getCarried().isEmpty();
@@ -72,7 +64,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                         if(br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession))
                             addDiscardButton(column,120,152,menu.snapshot.discardLinked());
                         var state=menu.snapshot;
-                        addRenderableWidget(new KraftButton(theme(),leftPos+column,topPos+146,152,18,
+                        addRenderableWidget(new KraftButton(leftPos+column,topPos+146,152,18,
                             Component.translatable("gui.kraftcity.dismiss"),b->WorkNetwork.CHANNEL.sendToServer(
                                 new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
                     }
@@ -83,7 +75,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                     final int size=(butcher?7:5)+2*i;
                     int width=butcher?43:36;
                     String dimensions=size+"×"+size+(butcher?"×"+IndustrialRules.BUTCHER_HEIGHT:"");
-                    var button=addRenderableWidget(new KraftButton(theme(),leftPos+8+i*(width+(butcher?2:1)),topPos+165,width,18,Component.literal(dimensions),b->option(size,0)));
+                    var button=addRenderableWidget(new KraftButton(leftPos+8+i*(width+(butcher?2:1)),topPos+165,width,18,Component.literal(dimensions),b->option(size,0)));
                     button.active=menu.snapshot!=null&&(butcher?size<=IndustrialRules.maximumSize(menu.profession,menu.snapshot.level())
                         :menu.snapshot.level()>=5||size==IndustrialRules.maximumSize(menu.snapshot.level()));
                 }
@@ -91,12 +83,12 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 addRenderableWidget(new LimitsButton(leftPos+(butcher?232:195),topPos+165,butcher?55:manualDiscard?50:70,18,
                     Component.literal("Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
                 var current=menu.snapshot;
-                if(menu.sector==Profession.Sector.COMMERCIAL)addRenderableWidget(new KraftButton(theme(),leftPos+8,topPos+121,96,16,Component.literal("Cancelar operação"),b->option(0,4)));
+                if(menu.sector==Profession.Sector.COMMERCIAL)addRenderableWidget(new KraftButton(leftPos+8,topPos+121,96,16,Component.literal("Cancelar operação"),b->option(0,4)));
                 if(manualDiscard&&current!=null&&current.employed())
                     addDiscardButton(248,butcher?116:165,94,current.discardLinked());
             }
             if(menu.snapshot!=null&&!menu.snapshot.employed())
-                addRenderableWidget(new KraftButton(theme(),leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
+                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
         var snapshot=menu.snapshot;var candidates=snapshot==null?List.<WorkNetwork.Candidate>of():snapshot.candidates();
@@ -104,20 +96,20 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         page=Math.max(0,Math.min(page,Math.max(0,(candidates.size()-1)/6)));
         for(int i=0;i<6&&page*6+i<candidates.size();i++){
             var c=candidates.get(page*6+i);
-            addRenderableWidget(new KraftButton(theme(),leftPos+8,topPos+30+i*20,162,18,Component.literal((c.id().equals(selected)?"> ":"")+font.plainSubstrByWidth(c.name(),92)+" ["+c.id().toString().substring(0,6)+"]"),b->{
+            addRenderableWidget(new KraftButton(leftPos+8,topPos+30+i*20,162,18,Component.literal((c.id().equals(selected)?"> ":"")+font.plainSubstrByWidth(c.name(),92)+" ["+c.id().toString().substring(0,6)+"]"),b->{
                 selected=c.id();
                 buttons();
             }));
         }
-        addRenderableWidget(new KraftButton(theme(),leftPos+8,topPos+151,48,18,Component.literal("<"),b->{page--;buttons();})).active=page>0;
-        addRenderableWidget(new KraftButton(theme(),leftPos+122,topPos+151,48,18,Component.literal(">"),b->{page++;buttons();})).active=(page+1)*6<candidates.size();
+        addRenderableWidget(new KraftButton(leftPos+8,topPos+151,48,18,Component.literal("<"),b->{page--;buttons();})).active=page>0;
+        addRenderableWidget(new KraftButton(leftPos+122,topPos+151,48,18,Component.literal(">"),b->{page++;buttons();})).active=(page+1)*6<candidates.size();
         if(menu.profession!=null)profession=menu.profession;
         boolean industrial=menu.sector==Profession.Sector.INDUSTRIAL;
         int row=0;for(var p:Profession.values())if(p.sector==menu.sector&&(menu.profession==null||menu.profession==p)){
-            addRenderableWidget(new KraftButton(theme(),leftPos+181,topPos+30+row++*(industrial?17:20),161,industrial?15:18,Component.literal((profession==p?"> ":"")+p.label),b->{profession=p;buttons();}));
+            addRenderableWidget(new KraftButton(leftPos+181,topPos+30+row++*(industrial?17:20),161,industrial?15:18,Component.literal((profession==p?"> ":"")+p.label),b->{profession=p;buttons();}));
         }
         boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire(profession));
-        Button hire=addRenderableWidget(new KraftButton(theme(),leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
+        Button hire=addRenderableWidget(new KraftButton(leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
             if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
@@ -127,13 +119,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var state=menu.snapshot;
         if(menu.recoveryPage||state==null)return;
         if(!state.employed()){
-            if(!menu.settingsPage)addRenderableWidget(new KraftButton(theme(),leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
+            if(!menu.settingsPage)addRenderableWidget(new KraftButton(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
                     b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
         if(!menu.settingsPage){
             if(menu.hasBakeryOverflow()){
-                addRenderableWidget(new KraftButton(theme(),leftPos+241,topPos+WorkMenu.BAKER_STOCK_Y-1,60,18,
+                addRenderableWidget(new KraftButton(leftPos+241,topPos+WorkMenu.BAKER_STOCK_Y-1,60,18,
                         Component.literal("Excedente"),b->bakerPage(2))).active=menu.getCarried().isEmpty();
             }
             return;
@@ -167,11 +159,11 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 int size=menu.profession==Profession.COLLECTOR?IndustrialRules.collectorWidth(i):centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
                 String dimensions=size+"×"+size+(menu.profession==Profession.LUMBERJACK?"×"+IndustrialRules.LUMBERJACK_HEIGHT
                     :apiary?"×"+IndustrialRules.APIARY_HEIGHT:IndustrialRules.husbandry(menu.profession)?"×5":"");
-                var button=addRenderableWidget(new KraftButton(theme(),leftPos+areaButtonX(i),topPos+FARM_AREA_Y,
+                var button=addRenderableWidget(new KraftButton(leftPos+areaButtonX(i),topPos+FARM_AREA_Y,
                     areaButtonWidth(),17,Component.literal(dimensions),b->option(size,0)));
                 button.active=state!=null&&size<=IndustrialRules.maximumSize(menu.profession,state.level());
             }
-            if(state!=null&&!state.employed())addRenderableWidget(new KraftButton(theme(),leftPos+222,topPos+142,75,16,
+            if(state!=null&&!state.employed())addRenderableWidget(new KraftButton(leftPos+222,topPos+142,75,16,
                 Component.literal("Contratar"),b->hireAction(-2)));
             return;
         }
@@ -185,7 +177,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addCollectorChest(column,146,"Baú de Depósito",state.discardLinked(),5,6);
         }else addDiscardButton(column,120,152,state.discardLinked());
         if(menu.profession==Profession.WOLF_TRAINER)
-            addRenderableWidget(new KraftButton(theme(),leftPos+235,topPos+120,62,18,Component.literal("Lobos"),
+            addRenderableWidget(new KraftButton(leftPos+235,topPos+120,62,18,Component.literal("Lobos"),
                 b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
         int lastRow=collector?172:146;
         if(state.employed()){
@@ -193,11 +185,11 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addAppearance(column,68,152);
             addDismiss(column,lastRow,152,state);
         }else{
-            addRenderableWidget(new KraftButton(theme(),leftPos+column,topPos+lastRow,152,18,
+            addRenderableWidget(new KraftButton(leftPos+column,topPos+lastRow,152,18,
                 Component.literal("Contratar"),b->hireAction(-2)));
         }
         if(state.paymentBalance()){
-            addRenderableWidget(new KraftButton(theme(),leftPos+243,topPos+144,54,16,Component.literal("Saldo"),b->hireAction(-3),
+            addRenderableWidget(new KraftButton(leftPos+243,topPos+144,54,16,Component.literal("Saldo"),b->hireAction(-3),
                 (button,pose,mouseX,mouseY)->renderTooltip(pose,Component.literal("Receber esmeraldas do pagamento anterior"),mouseX,mouseY)));
         }
     }
@@ -207,7 +199,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         for(var species:HerdQuotas.species(menu.profession)){
             int count=HerdQuotas.configured(state.herdQuotas(),species);
             var label=Component.literal(species.label+" "+count);
-            addRenderableWidget(new KraftButton(theme(),leftPos+5,topPos+67+row++*18,60,16,label,
+            addRenderableWidget(new KraftButton(leftPos+5,topPos+67+row++*18,60,16,label,
                 button->option(species.ordinal(),9),(button,pose,x,y)->renderTooltip(pose,
                     Component.literal("Esquerdo: +1 • Direito: −1"),x,y)){
                 @Override public boolean mouseClicked(double x,double y,int button){
@@ -222,10 +214,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
     private void addCollectorChest(int x,int y,String label,boolean linked,int bind,int unlink) {
-        var button=new KraftButton(theme(),leftPos+x,topPos+y,152,18,Component.literal(label+(linked?" ✓":"")),
+        var button=new KraftButton(leftPos+x,topPos+y,152,18,Component.literal(label+(linked?" ✓":"")),
             pressed->{
                 if(!linked){option(0,bind);return;}
-                minecraft.setScreen(new KraftConfirmScreen(theme(),confirmed->{
+                minecraft.setScreen(new KraftConfirmScreen(confirmed->{
                     minecraft.setScreen(this);
                     if(confirmed)option(0,unlink);
                 },Component.literal("Desvincular "+label+"?"),Component.empty(),
@@ -236,24 +228,24 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
 
     private void addDiscardButton(int x,int y,int width,boolean linked) {
-        addRenderableWidget(DiscardBindingButton.create(theme(),leftPos+x,topPos+y,width,this,linked,
+        addRenderableWidget(DiscardBindingButton.create(leftPos+x,topPos+y,width,this,linked,
                 ()->option(0,5),()->option(0,6)));
     }
 
     private void addDismiss(int x,int y,int width,WorkNetwork.Snapshot state){
-        addRenderableWidget(new KraftButton(theme(),leftPos+x,topPos+y,width,KraftGui.CONTROL_HEIGHT,
-            Component.translatable("gui.kraftcity.dismiss"),button->minecraft.setScreen(new KraftConfirmScreen(theme(),confirmed->{
+        addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,KraftGui.CONTROL_HEIGHT,
+            Component.translatable("gui.kraftcity.dismiss"),button->minecraft.setScreen(new KraftConfirmScreen(confirmed->{
                 minecraft.setScreen(this);
                 if(confirmed)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()));
             },Component.literal("Demitir trabalhador?"),Component.literal("O trabalhador conserva seu histórico profissional."),
                 Component.literal("Demitir"),Component.literal("Cancelar")))));
     }
     private void addAppearance(int x,int y,int width){
-        addRenderableWidget(new KraftButton(theme(),leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
+        addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
             button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));
     }
     private void addUpgrade(int x,int y,int width,int level){
-        var button=addRenderableWidget(new KraftButton(theme(),leftPos+x,topPos+y,width,18,
+        var button=addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
         button.active=level<5;
@@ -277,17 +269,16 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     private void option(int size,int command){WorkNetwork.CHANNEL.sendToServer(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command));}
     @Override protected void renderBg(PoseStack pose,float partial,int mx,int my){
-        var palette=theme();
-        KraftGui.panel(pose,palette,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(pose,palette,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout?29:23);
+        KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
+        KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout?29:23);
         if(menu.fieldLayout)drawFarmerBackground(pose);
         if(menu.bakerLayout||!menu.hiring&&!menu.fieldLayout)
-            WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+(menu.bakerLayout?XP_Y:17),farmerXpWidth(),false);
+            WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+(menu.bakerLayout?XP_Y:17),farmerXpWidth());
         if(menu.hiring){
-            KraftGui.well(pose,palette,leftPos+6,topPos+28,166,160);
-            KraftGui.well(pose,palette,leftPos+179,topPos+28,165,160);
+            KraftGui.well(pose,leftPos+6,topPos+28,166,160);
+            KraftGui.well(pose,leftPos+179,topPos+28,165,160);
         }
-        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,palette,leftPos+slot.x,topPos+slot.y);
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,leftPos+slot.x,topPos+slot.y);
     }
     private int areaButtonX(int option){
         return wideAreaButtons()?LUMBER_AREA_X+option*LUMBER_AREA_STEP:FARM_AREA_X+option*FARM_AREA_STEP;
@@ -301,16 +292,16 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         return IndustrialRules.centeredArea(menu.profession)||menu.profession==Profession.BEEKEEPER||IndustrialRules.husbandry(menu.profession);
     }
     private void drawFarmerBackground(PoseStack pose){
-        WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+XP_Y,farmerXpWidth(),false);
+        WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+XP_Y,farmerXpWidth());
         if(menu.settingsPage)return;
-        KraftGui.well(pose,theme(),leftPos+66,topPos+66,174,55);
-        KraftGui.well(pose,theme(),leftPos+66,topPos+154,174,78);
+        KraftGui.well(pose,leftPos+66,topPos+66,174,55);
+        KraftGui.well(pose,leftPos+66,topPos+154,174,78);
         var state=menu.snapshot;
         int minSize=IndustrialRules.minimumSize(menu.profession);
         if(state!=null&&state.size()>=minSize&&state.size()<=IndustrialRules.maximumSize(menu.profession,5)){
             int index=IndustrialRules.centeredArea(menu.profession)?IndustrialRules.lumberjackOption(state.size()):(state.size()-minSize)/2;
             int x=leftPos+areaButtonX(index);
-            fill(pose,x-1,topPos+FARM_AREA_Y-1,x+areaButtonWidth()+1,topPos+FARM_AREA_Y+18,0xFFBFD375);
+            fill(pose,x-1,topPos+FARM_AREA_Y-1,x+areaButtonWidth()+1,topPos+FARM_AREA_Y+18,KraftGui.ACCENT);
         }
     }
     @Override protected void renderLabels(PoseStack pose,int mx,int my){
@@ -374,13 +365,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 font.draw(pose,"Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
                 if(menu.profession==Profession.FISHERMAN&&s.employed()){
                     font.draw(pose,"Pesca "+s.elapsed()/20+" / "+s.duration()/20+" s",187,127,KraftGui.SECONDARY);
-                    KraftGui.progress(pose,187,142,155,7,s.elapsed(),s.duration(),0xFF85BEE9);
+                    KraftGui.progress(pose,187,142,155,7,s.elapsed(),s.duration());
                 }
             }
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){
                     font.draw(pose,"Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFF);
-                    KraftGui.progress(pose,110,135,232,5,s.elapsed(),s.duration(),0xFF85BEE9);
+                    KraftGui.progress(pose,110,135,232,5,s.elapsed(),s.duration());
                 }else font.draw(pose,"Pausa: "+s.elapsed()/20+" s",110,125,0xFFFFCC66);
                 font.draw(pose,font.plainSubstrByWidth(s.operationStatus(),334),8,187,0xFFFFCC66);
             }
@@ -438,7 +429,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         fill(pose,arrow+5,45,arrow+7,52,0xFFEDD49A);
         fill(pose,arrow+7,47,arrow+9,50,0xFFEDD49A);
         int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
-        KraftGui.progress(pose,72,61,162,7,menu.bakerProgress(),br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS,0xFFD6A950);
+        KraftGui.progress(pose,72,61,162,7,menu.bakerProgress(),br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
         font.draw(pose,percent+"%",241,60,0xFFF6E8CC);
         if(smoker&&state!=null){
             drawCenteredString(pose,font,"Carnes: "+state.grillMeatToday()+"/"

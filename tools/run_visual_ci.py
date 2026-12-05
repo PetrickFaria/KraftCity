@@ -130,6 +130,12 @@ for job in ('LUMBERJACK','WOLF_TRAINER'):
     path=Path('build/screenshots')/f'visual-area-{job.lower()}.png'
     if not path.is_file() or path.stat().st_mtime<started or f'PROFESSIONAL_AREA_CLIENT_PASSED {job}' not in text:
         fail('Professional area selection and preview missing for '+job)
+for system in ('residential', 'industrial', 'commercial', 'military'):
+    for state in ('off', 'on'):
+        scene=f'{system}-{state}'
+        path=Path('build/screenshots')/f'visual-palette-{scene}.png'
+        if f'RESIDENTIAL_PALETTE_RENDERED {scene}' not in text or not path.is_file() or path.stat().st_mtime<started:
+            fail('Residential palette was not captured in '+scene)
 print('Real Minecraft client captured all required scenes; image inspection is still required.')
 if 'KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED' not in text:
     fail('Residence limit toggle/removal check did not complete.')

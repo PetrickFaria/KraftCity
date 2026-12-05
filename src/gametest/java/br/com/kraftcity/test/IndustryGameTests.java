@@ -437,29 +437,195 @@ public final class IndustryGameTests {
         f.s.setItem(29,new ItemStack(Items.WHEAT));
         var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
         var second=penAnimal(f,EntityType.COW,f.p.south(2));
-        var child=new Cow[1];
+        var offspring = new ArrayList<Cow>();
         h.startSequence().thenWaitUntil(()->{
-            child[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).stream().findFirst().orElse(null);
-            check(child[0]!=null,"vanilla calf not born");
-            check(first.isAlive()&&second.isAlive()&&f.s.getItem(28).isEmpty()&&f.s.getItem(29).isEmpty(),"breeding resource debit");
+            var calves = f.l.getEntitiesOfClass(Cow.class, IndustrialWork.area(f.l,f.s), Cow::isBaby);
+            check(calves.size()==1,"vanilla calf not born");
+            check(first.isAlive()&&second.isAlive()&&f.s.countItem(Items.WHEAT)==0,"breeding resource debit");
+            offspring.add(calves.get(0));
+            f.s.setItem(29,new ItemStack(Items.WHEAT,2));
         }).thenIdle(110).thenExecute(()->{
-            check(first.isAlive()&&second.isAlive()&&child[0].isAlive()&&child[0].isBaby(),"aborted growth");
-            var snapshot=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            var pending=snapshot.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
-            check(pending.size()==1&&pending.getCompound(0).getUUID("child").equals(child[0].getUUID()),"saved cycle lost its calf");
-            // Shorten only the remaining vanilla aging interval in this fixture.
-            child[0].setAge(-1);
+            check(first.getAge()>0&&second.getAge()>0&&f.s.countItem(Items.WHEAT)==2,
+                "the worker fed the parents during vanilla cooldown");
+            check(offspring.get(0).isAlive()&&offspring.get(0).isBaby(),"aborted growth");
+            // Move both genuine parent cooldowns to their last tick for this fixture.
+            first.setAge(1);
+            second.setAge(1);
         }).thenWaitUntil(()->{
-            check(first.isAlive()&&second.isAlive()&&!child[0].isAlive()&&!child[0].isBaby(),"expected only the adult descendant to be slaughtered");
-            check(count(f,Items.BEEF)>0,"the worker did not physically collect the calf's beef");
+            var calves = f.l.getEntitiesOfClass(Cow.class, IndustrialWork.area(f.l,f.s), Cow::isBaby);
+            check(calves.size()==2&&calves.contains(offspring.get(0)),
+                "the same adults did not breed while their first calf was alive and young");
+            check(ButcherWork.recordedAnimalCount(f.s)==2&&f.s.countItem(Items.WHEAT)==0,"offspring used quota or wheat was not debited");
+            offspring.add(calves.stream().filter(calf->calf!=offspring.get(0)).findFirst().orElseThrow());
+        }).thenExecute(()->offspring.get(0).setAge(-1)).thenWaitUntil(()->{
+            check(!offspring.get(0).isAlive()&&count(f,Items.BEEF)>0,"the first grown calf was not slaughtered and collected");
+            check(offspring.get(1).isAlive()&&offspring.get(1).isBaby(),"the second calf was slaughtered before adulthood");
+        }).thenExecute(()->offspring.get(1).setAge(-1)).thenWaitUntil(()->{
+            check(first.isAlive()&&second.isAlive()&&offspring.stream().noneMatch(Cow::isAlive),"permanent herd or pending calf");
+            check(count(f,Items.BEEF)>1&&f.s.industry.getList("butcher_cycles",Tag.TAG_COMPOUND).isEmpty(),
+                "the second grown calf's drops or its ledger entry were not processed");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1800,batch="butcher_five_descendants")
+    public static void butcher_completes_five_independent_descendants_after_serialization(GameTestHelper h) {
+        var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,2);
+        f.s.setItem(29,new ItemStack(Items.WHEAT,10));
+        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var offspring=new ArrayList<Cow>();
+        var sequence=h.startSequence();
+        for(int index=0;index<5;index++){
+            int expected=index+1;
+            sequence.thenWaitUntil(()->{
+                var calves=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby);
+                check(calves.size()==expected,"waiting for naturally spawned calf "+expected);
+                check(calves.containsAll(offspring)&&ButcherWork.recordedAnimalCount(f.s)==2,"temporary calves affected the permanent herd");
+                offspring.add(calves.stream().filter(calf->!offspring.contains(calf)).findFirst().orElseThrow());
+                check(f.s.countItem(Items.WHEAT)==10-expected*2,"incorrect amount of food consumed");
+                // Five coexisting calves need accelerated parent cooldowns in this fixture.
+                first.setAge(1);
+                second.setAge(1);
+            });
+        }
+        sequence.thenExecute(()->{
+            var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+            var pending=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
+            check(pending.size()==5,"saving did not preserve every calf");
+            var ids=new HashSet<UUID>();
+            for(var entry:pending){
+                var cycle=(CompoundTag)entry;
+                ids.add(cycle.getUUID("child"));
+                var pair=Set.of(cycle.getUUID("first"),cycle.getUUID("second"));
+                check(pair.equals(Set.of(first.getUUID(),second.getUUID()))&&cycle.getUUID("worker").equals(f.v.getUUID())
+                    &&cycle.getLong("born")>0&&cycle.getString("species").equals("minecraft:cow"),"incorrect offspring provenance");
+            }
+            check(ids.equals(new HashSet<>(offspring.stream().map(Entity::getUUID).toList())),"offspring identities duplicated or missing");
+            f.s.industry.put("butcher_cycles",pending);
+            for(var calf:offspring){
+                check(calf.isAlive()&&calf.isBaby(),"a calf was expelled or slaughtered");
+                calf.setAge(-1);
+            }
+            var barrel=bindOverlapBarrel(f.l,f.s,f.p.west(2).above());
+            for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BEEF,64));
+            f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+            f.s.setItem(29,new ItemStack(Items.WHEAT));
+            check(barrel.isEmpty(),"unexpected initial discard stock");
+        }).thenWaitUntil(()->{
+            check(offspring.stream().noneMatch(Cow::isAlive),"the worker did not process all five grown descendants after unloading");
+            check(count(f,Items.BEEF)>=5&&f.s.industry.getList("butcher_cycles",Tag.TAG_COMPOUND).isEmpty(),
+                "physical drops not collected or adult records not removed");
+            var barrel=(BarrelBlockEntity)f.l.getBlockEntity(f.p.west(2).above());
+            check(barrel.countItem(Items.BEEF)==EmploymentData.COMMON*64,"warehouse transfer lost or duplicated existing stock");
+            check(first.isAlive()&&second.isAlive()&&ButcherWork.recordedAnimalCount(f.s)==2
+                &&f.s.countItem(Items.WHEAT)==1&&f.s.getItem(27).is(Items.IRON_AXE),"unloading or slaughter changed breeders, food or tool");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1400,batch="butcher_mixed_descendants")
+    public static void butcher_breeds_pigs_and_chickens_again_with_their_first_young_present(GameTestHelper h) {
+        var f=butcherPen(h);
+        level(f,5,100);
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8))){
+            if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            int radius=Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()));
+            if(radius==4)f.l.removeBlock(pos.above(),false);
+            if(radius==8)f.l.setBlockAndUpdate(pos.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        check(IndustrialRules.selectSize(f.l,f.s,15),"expanded pen");
+        configure(f,HerdQuotas.Species.PIG,2);
+        configure(f,HerdQuotas.Species.CHICKEN,2);
+        configure(f,HerdQuotas.Species.COW,2);
+        var pigs=List.of(penAnimal(f,EntityType.PIG,f.p.south(2).west()),penAnimal(f,EntityType.PIG,f.p.south(2)));
+        var chickens=List.of(penAnimal(f,EntityType.CHICKEN,f.p.south(2).east()),penAnimal(f,EntityType.CHICKEN,f.p.south(3).east()));
+        var cows=List.of(penAnimal(f,EntityType.COW,f.p.north(2)),penAnimal(f,EntityType.COW,f.p.north(2).east()));
+        var area=IndustrialWork.area(f.l,f.s);
+        var parents=List.<List<? extends Animal>>of(cows,pigs,chickens);
+        var offspring=new ArrayList<Animal>();
+        parents.forEach(pair->pair.forEach(animal->animal.setNoAi(true)));
+        for(var chicken:chickens)chicken.eggTime=10000;
+        f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
+        f.s.setItem(29,new ItemStack(Items.WHEAT,2));
+        f.s.setItem(30,new ItemStack(Items.CARROT,2));
+        h.startSequence().thenWaitUntil(()->{
+            for(var pair:parents)letFedPairMove(pair);
+            var babies=f.l.getEntitiesOfClass(Animal.class,area,Animal::isBaby);
+            check(babies.size()==3,"the three species did not breed independently: "+f.s.industry.get("butcher_cycles")
+                +" adults="+ButcherWork.recordedAnimalCount(f.s)+" worker="+f.v.position());
+            check(ButcherWork.recordedAnimalCount(f.s)==6,"the regular six lost their capacity slots");
+            offspring.addAll(babies);
         }).thenExecute(()->{
-            // Skip the remaining vanilla cooldown in the fixture, then supply another pair of wheat.
-            first.setAge(0);
-            second.setAge(0);
-            f.s.setItem(28,new ItemStack(Items.WHEAT,2));
+            for(var pair:List.of(pigs,chickens))for(var parent:pair){
+                parent.setNoAi(true);
+                parent.setAge(0);
+            }
+            f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
+            f.s.setItem(30,new ItemStack(Items.CARROT,2));
         }).thenWaitUntil(()->{
-            var next=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby);
-            check(next.size()==1&&!next.get(0).getUUID().equals(child[0].getUUID()),"the same adults did not start another cycle");
+            letFedPairMove(pigs);
+            letFedPairMove(chickens);
+            check(f.l.getEntitiesOfClass(Pig.class,area,Pig::isBaby).size()==2
+                &&f.l.getEntitiesOfClass(Chicken.class,area,Chicken::isBaby).size()==2,
+                "existing young blocked another cycle for pigs or chickens: "+f.s.industry.get("butcher_cycles"));
+            check(offspring.stream().allMatch(child->child.isAlive()&&child.isBaby())
+                &&ButcherWork.recordedAnimalCount(f.s)==6
+                &&f.s.countItem(Items.WHEAT_SEEDS)==0&&f.s.countItem(Items.WHEAT)==0&&f.s.countItem(Items.CARROT)==0,
+                "existing young were harmed or an ingredient was not debited exactly");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    private static void letFedPairMove(List<? extends Animal> pair) {
+        if (pair.stream().allMatch(Animal::isInLove)) pair.forEach(animal->animal.setNoAi(false));
+    }
+
+    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
+    public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
+        var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,2);
+        f.s.setItem(29,new ItemStack(Items.WHEAT,2));
+        var trainerPost=f.p.east(10);
+        f.l.setBlockAndUpdate(trainerPost,WorkModule.generic(Profession.WOLF_TRAINER.sector).defaultBlockState());
+        var trainer=((WorkBlockEntity)f.l.getBlockEntity(trainerPost)).station();
+        var caretaker=EntityType.VILLAGER.create(f.l);
+        caretaker.setAge(0);
+        caretaker.setNoAi(true);
+        caretaker.setPos(Vec3.atBottomCenterOf(trainerPost.south().above()));
+        f.l.setBlockAndUpdate(trainerPost.south(),Blocks.STONE.defaultBlockState());
+        f.l.addFreshEntity(caretaker);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+        check(ResidenceData.get(f.l).link(f.l,home.pos,caretaker).equals("ok"),"trainer residence");
+        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OffspringDefense"));
+        player.setPos(caretaker.position());
+        trainer.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.WOLF_TRAINER.sector)));
+        check(Employment.hire(player,trainer,caretaker.getUUID(),Profession.WOLF_TRAINER).equals("ok"),"trainer hire");
+        check(WolfTrainerWork.toggleEnemy(trainer,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"cow blacklist");
+        var wolf=penAnimal(f,EntityType.WOLF,f.p.east(2));
+        wolf.getPersistentData().putUUID("KraftCityCaretaker",caretaker.getUUID());
+        wolf.setTame(true);
+        wolf.setNoAi(true);
+        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var offspring=new Cow[1];
+        h.startSequence().thenWaitUntil(()->{
+            offspring[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby)
+                .stream().findFirst().orElse(null);
+            check(offspring[0]!=null,"waiting for the legitimate calf");
+        }).thenExecute(()->{
+            var calf=offspring[0];
+            check(WolfTrainerWork.managed(f.l,wolf),"wolf not protected by the trainer's routine");
+            check(!calf.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),"trained wolf damaged a calf");
+            calf.setAge(-1);
+        }).thenWaitUntil(()->{
+            var adult=offspring[0];
+            check(!adult.isBaby(),"waiting for the calf to grow");
+            check(adult.isAlive()&&!adult.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1)
+                &&adult.getHealth()==adult.getMaxHealth(),"trained wolf damaged the pending adult descendant");
+            check(first.isAlive()&&second.isAlive()&&ButcherWork.recordedAnimalCount(f.s)==2,"the permanent herd changed");
+        }).thenExecute(()->{
+            wolf.discard();
+            f.v.setNoAi(true);
         }).thenSucceed();
     }
 
@@ -1105,7 +1271,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=950,batch="kc153_three_cows")
-    public static void three_cow_pen_blocks_a_fourth_and_has_one_professional_birth(GameTestHelper h){
+    public static void three_cow_pen_blocks_a_fourth_and_respects_breeding_cooldown(GameTestHelper h){
         var f=butcherPen(h);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
@@ -1142,7 +1308,7 @@ public final class IndustryGameTests {
             check(fourth.isAlive()&&!fourth.getPersistentData().hasUUID("KCHerdWorker"),"forced adult admitted");
             check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1
                 &&f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
-                &&f.s.getItem(EmploymentData.INPUT_B).getCount()==6,"same species started a second cycle");
+                &&f.s.getItem(EmploymentData.INPUT_B).getCount()==6,"same species started a second cycle during vanilla cooldown");
             var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
             var cycles=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
             check(cycles.size()==1&&cycles.getCompound(0).getUUID("child").equals(child[0].getUUID()),"lost saved cycle");
