@@ -76,12 +76,17 @@ final class ProfessionalLoot {
         return area.expandTowards(0, Math.min(postY, floor) - area.minY, 0);
     }
 
+    static AABB collectionFootprint(ServerLevel level, EmploymentData.Station station) {
+        var area = pickupFootprint(level, station);
+        return HerdQuotas.applies(station.profession) ? area.inflate(1, 0, 1) : area;
+    }
+
     static List<Reservation> reservations(ServerLevel level, AABB search) {
         return EmploymentData.get(level).stations().stream()
                 .filter(station -> station.profession != null && (station.sector == Profession.Sector.INDUSTRIAL || station.sector == Profession.Sector.COMMERCIAL)
                         && station.profession != Profession.COLLECTOR && active(level, station))
                 .map(station -> {
-                    var area = pickupFootprint(level, station);
+                    var area = collectionFootprint(level, station);
                     if (FarmerLogistics.fieldWorker(station)) area = area.expandTowards(0, -1, 0);
                     var range = station.profession == Profession.LUMBERJACK ? LumberjackWork.forestPickupArea(area) : area;
                     return new Reservation(station, area, range);
@@ -96,7 +101,7 @@ final class ProfessionalLoot {
             if (item.getItem().is(Items.EGG) && source != null && !station.id.equals(source)) {
                 var owner=EmploymentData.get(level).station(source);
                 if(active(level,owner)&&(owner.profession==Profession.BREEDER||owner.profession==Profession.BUTCHER)
-                        &&pickupFootprint(level,owner).contains(item.position()))return false;
+                        &&collectionFootprint(level,owner).contains(item.position()))return false;
             }
             return station.id.equals(source) || matches(level, station, item.getItem());
         }

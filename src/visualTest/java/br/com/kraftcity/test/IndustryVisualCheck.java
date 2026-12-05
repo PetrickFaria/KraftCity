@@ -36,7 +36,7 @@ public final class IndustryVisualCheck {
         pendingCapture=filename;
         return false;
     }
-    private static boolean farmerSceneDone,blueBoundsCleared;
+    private static boolean farmerSceneDone,blueBoundsCleared,wolfRestVerified;
     private static int bindingDelay,boundsWait;
     private static volatile boolean chestSelected;
     private static List<ItemStack> stockBeforeCapture;
@@ -72,6 +72,7 @@ public final class IndustryVisualCheck {
                 l.setBlock(pos.south().east(),(arcane==null?Blocks.CHEST:arcane).defaultBlockState(),3);
                 if(arcane!=null)l.setBlock(pos.south().east(2),arcane.defaultBlockState(),3);s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));s.setItem(27,new ItemStack(IndustrialTools.HOE.get()));s.setItem(30,new ItemStack(Items.WATER_BUCKET));l.setBlock(target,Blocks.FARMLAND.defaultBlockState(),3);l.setBlock(target.above(),Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7),3);s.industry.putInt("cursor",67);}
             case BUTCHER->{
+                check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
                 var cow=animal(l,s,EntityType.COW);
                 v.setPos(v.position().add(0,1,0));
@@ -84,6 +85,7 @@ public final class IndustryVisualCheck {
             case BREEDER->{
                 check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,
                         "Incorrect breeder pen capacity");
+                check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
                 var cow=animal(l,s,EntityType.COW);
                 v.setPos(v.position().add(0,1,0));
@@ -113,6 +115,7 @@ public final class IndustryVisualCheck {
         // Cursor at (x=+1,z=0,y=0) for the initial 5x5 area.
         if(profession==Profession.FARMER)v.setPos(target.getX()+.5,target.getY()+1,target.getZ()+.5);
         IndustrialWork.tick(l,s);
+        if(profession==Profession.BREEDER)IndustrialWork.tick(l,s);
         if(profession==Profession.FARMER){
             for(int action=0;action<3;action++)IndustrialWork.tick(l,s);
             WorkforceData.get(l).setProgress(v.getUUID(),profession.id(),2,25);
@@ -356,6 +359,16 @@ public final class IndustryVisualCheck {
         return true;
     }
 
+    private static void herdClick(WorkScreen screen, String label, int button) {
+        var widget=screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+            .map(net.minecraft.client.gui.components.Button.class::cast)
+            .filter(candidate->candidate.getMessage().getString().startsWith(label)).findFirst().orElseThrow();
+        double x=screen.screenX(widget.x+widget.getWidth()/2.0);
+        double y=screen.screenY(widget.y+widget.getHeight()/2.0);
+        check(screen.mouseClicked(x,y,button),"Herd control did not accept mouse button "+button);
+        screen.mouseReleased(x,y,button);
+    }
+
     public static void tick(Minecraft mc,int ticks){
         int elapsed=ticks-1120-bindingDelay;if(elapsed<0)return;int i=elapsed/70,phase=elapsed%70;
         if(i<6){
@@ -375,6 +388,25 @@ public final class IndustryVisualCheck {
                     default->68;
                 };
                 check(menu.slots.size()==slots&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
+            }
+            if(i==1||i==4){
+                if(phase==29)herdClick((WorkScreen)mc.screen,"Galinha",0);
+                if(phase==38){
+                    var screen=(WorkScreen)mc.screen;
+                    check(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==1,
+                        "Left click did not update the server and client counters");
+                    check(screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+                        .map(net.minecraft.client.gui.components.Button.class::cast)
+                        .anyMatch(button->button.getMessage().getString().startsWith("Porco"))==(i==1),
+                        "Pig control did not match the profession");
+                    herdClick(screen,"Galinha",1);
+                }
+                if(phase==49){
+                    var screen=(WorkScreen)mc.screen;
+                    check(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==0,
+                        "Right click did not decrement the server counter");
+                    System.out.println("HERD_"+screen.getMenu().profession.name()+"_MOUSE_BUTTONS_PASSED");
+                }
             }
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
@@ -457,6 +489,10 @@ public final class IndustryVisualCheck {
             l.setDayTime(13001);EmploymentVisualCheck.restoreNightFixture(l);
             for(var id:ids.values()){var s=EmploymentData.get(l).station(id);s.industry.putString("visual_test","six_jobs_passed");s.setChanged();}
         });
+        if(elapsed==427&&!wolfRestVerified){
+            wolfRestVerified=WolfRestVisualCheck.tick(mc);
+            if(!wolfRestVerified){bindingDelay++;return;}
+        }
         if(elapsed>=450){
             if(!farmerSceneDone){farmerSceneDone=FarmerVisualCheck.tick(mc);return;}
             if(!discardSceneDone){discardSceneDone=DiscardBindingVisualCheck.tick(mc);return;}
@@ -465,6 +501,7 @@ public final class IndustryVisualCheck {
     }
     public static void verifyRestore(ServerLevel l){
         DiscardBindingVisualCheck.verifyRestore(l);
+        WolfRestVisualCheck.verifyRestore(l);
         for(int i=0;i<6;i++){
             var s=station(l,i);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.values()[i]&&s.industry.getString("visual_test").equals("six_jobs_passed"),"Industry post state lost #"+i);
             var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());
@@ -484,6 +521,8 @@ public final class IndustryVisualCheck {
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");
             if(i==4)check(count(s,Items.MILK_BUCKET)==1,"Breeder milk was lost");
+            if(i==1||i==4)check(HerdQuotas.configured(s,HerdQuotas.Species.COW)==1
+                &&HerdQuotas.configured(s,HerdQuotas.Species.CHICKEN)==0,"Saved herd controls were not restored");
             if(i==5){
                 check(count(s,Items.HONEY_BOTTLE)>0,"Honey output lost");
                 check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");

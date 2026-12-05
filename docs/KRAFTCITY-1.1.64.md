@@ -1,0 +1,29 @@
+# KraftCity 1.1.64 — Administração de animais e rotinas profissionais
+
+Minecraft Java 1.19.2, Forge 43.5.0 e Java 17. Base funcional 1.1.63 no commit `b01bf65c10ecd7fb738a441b5937ff99350534a6`.
+
+## Produção comercial
+
+| Nível | Bolos e retirada de cada ingrediente | Carnes e retirada total de carne crua |
+|---|---:|---:|
+| 1 | 3 | 5 |
+| 2 | 4 | 7 |
+| 3 | 5 | 9 |
+| 4 | 6 | 11 |
+| 5 | 7 | 13 |
+
+O Churrasqueiro mantém um contador de retirada compartilhado entre todos os tipos de carne. O total de unidades prontas também é persistido para aplicar a cota de produção a insumos já existentes no inventário. O Confeiteiro mantém a devolução do balde vazio ao fornecedor original. O ciclo de produção continua em 1.200 ticks.
+
+## Açougueiro e Cuidador
+
+O Açougueiro oferece controles de Vaca, Porco e Galinha. O Cuidador oferece Vaca e Galinha. O clique esquerdo reserva uma vaga e o direito libera uma vaga. As profissões mostram o total configurado e a população administrada nas respectivas páginas.
+
+Os vínculos registram o UUID, a espécie e o contrato. Postos novos começam com zero vagas configuradas. Os registros de versões anteriores podem preencher as vagas iniciais dentro da capacidade. Quando a área diminui, o sistema retém as vagas de vacas primeiro, depois as de porcos e por fim as de galinhas. O trabalhador conduz o excedente por uma saída física.
+
+A margem adicional de coleta é de um bloco na horizontal. Ela usa o mesmo piso da coleta profissional e mantém a prioridade sobre o Coletor. O Açougueiro mantém um único ciclo com filhote temporário. O Cuidador reserva a vaga efetiva do filhote antes de reproduzir.
+
+## Lobos e residência
+
+O registro dos lobos inclui os animais descarregados e os que patrulham fora do cercado. A patrulha continua limitada a 50 blocos do posto. O descanso ocupa as posições do diagrama, rotacionadas conforme a frente do posto. O lobo que tem ordem de sentar conserva essa ordem.
+
+A coleta residencial percorre a lista persistida e dá preferência aos desempregados elegíveis. Se necessário, ela usa o primeiro trabalhador elegível, preservando a profissão, o posto e o estoque. A entrega e o retorno usam os caminhos físicos existentes.

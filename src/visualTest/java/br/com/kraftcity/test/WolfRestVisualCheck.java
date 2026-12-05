@@ -1,0 +1,104 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlock;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.industry.IndustrialRules;
+import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+final class WolfRestVisualCheck {
+    private static final BlockPos POST=new BlockPos(243,-58,-120);
+    private static final Set<BlockPos> REST=Set.of(POST.offset(-3,1,-3),POST.offset(3,1,-3),
+        POST.offset(-3,1,3),POST.offset(3,1,3));
+    private static int frames;
+    private static final String CAPTURE="visual-wolf-rest-four-blue-squares.png";
+
+    private WolfRestVisualCheck() {}
+
+    static boolean tick(Minecraft mc) {
+        if(frames++==0){
+            UUID player=mc.player.getUUID();
+            var server=mc.getSingleplayerServer();
+            server.execute(()->setup(server.getPlayerList().getPlayer(player)));
+        }
+        if(frames>440)throw new IllegalStateException("Managed wolves did not reach the blue squares in the Forge client");
+        var area=new net.minecraft.world.phys.AABB(POST).inflate(7);
+        var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
+            wolf.getPose()==Pose.SLEEPING&&wolf.isTame()&&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition()));
+        if(wolves.stream().map(Wolf::blockPosition).distinct().count()!=4)return false;
+        if(!IndustryVisualCheck.captureReady(CAPTURE))return false;
+        System.out.println("WOLF_BLUE_SQUARES_AND_REST_POSE_PASSED");
+        return true;
+    }
+
+    private static void setup(ServerPlayer player) {
+        var level=player.getLevel();
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5,0,32);
+        for(var cell:BlockPos.betweenClosed(POST.offset(-8,0,-10),POST.offset(15,0,8))){
+            level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(int y=1;y<=3;y++)level.removeBlock(cell.above(y),false);
+        }
+        for(var spot:REST)level.setBlockAndUpdate(spot.below(),Blocks.LIGHT_BLUE_CONCRETE.defaultBlockState());
+        for(var light:BlockPos.betweenClosed(POST.west(7).above(),POST.east(7).above())){
+            if(light.getX()%3==0)level.setBlockAndUpdate(light,Blocks.TORCH.defaultBlockState());
+        }
+        var home=POST.south(5);
+        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
+        var trainer=EntityType.VILLAGER.create(level);
+        trainer.setNoAi(true);
+        trainer.setAge(0);
+        trainer.setPos(Vec3.atBottomCenterOf(POST.south().above()));
+        level.addFreshEntity(trainer);
+        if(!ResidenceData.get(level).link(level,home,trainer).equals("ok"))throw new IllegalStateException("Trainer residence");
+        station.setItem(31,new ItemStack(Items.EMERALD,30));
+        // Temporarily put the player in reach of the post for the real hiring action.
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5,0,0);
+        if(!Employment.hire(player,station,trainer.getUUID(),Profession.WOLF_TRAINER).equals("ok"))
+            throw new IllegalStateException("Trainer hire");
+        level.setBlockAndUpdate(POST,level.getBlockState(POST).setValue(WorkBlock.FACING,Direction.NORTH));
+        WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),3,50);
+        if(!IndustrialRules.selectSize(level,station,11))throw new IllegalStateException("Trainer 11×11 area");
+        for(int index=0;index<4;index++){
+            var wolf=EntityType.WOLF.create(level);
+            wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));
+            wolf.setTame(true);
+            wolf.setPersistenceRequired();
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",trainer.getUUID());
+            level.addFreshEntity(wolf);
+        }
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5,0,32);
+    }
+
+    static void verifyRestore(ServerLevel level) {
+        var post=EmploymentData.get(level).stations().stream()
+            .filter(station->station.pos.equals(POST)&&station.profession==Profession.WOLF_TRAINER).findFirst().orElseThrow();
+        var herd=post.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+        if(herd.size()!=4||herd.stream().anyMatch(tag->!((net.minecraft.nbt.CompoundTag)tag).getBoolean("linked_wolf")))
+            throw new IllegalStateException("The second JVM lost four linked wolves");
+        System.out.println("WOLF_REST_LINKS_WORLD_RESTART_PASSED");
+    }
+}

@@ -114,13 +114,14 @@ public final class CommerceGameTests {
         work(f,1);
         check(f.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.CAKE)&&count(f,Items.WHEAT)==1
                 &&count(f,Items.SUGAR_CANE)==1&&count(f,Items.BUCKET)==1,"one cake/one empty bucket");
-        for(int level=1;level<=5;level++)check(br.com.kraftcity.commerce.SpecialtyWork.dailyLimit(level)==2*level-1,
+        for(int level=1;level<=5;level++)check(br.com.kraftcity.commerce.SpecialtyWork.dailyLimit(level)==level+2,
                 "wrong per-ingredient limit at Lv"+level);
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void grill_preserves_species_quantities_without_consuming_fuel(GameTestHelper h){
-        var f=fixture(h,Profession.GRILL_COOK);f.s.setItem(30,new ItemStack(Items.COAL));f.s.setItem(0,new ItemStack(Items.BEEF,8));
+        var f=fixture(h,Profession.GRILL_COOK);level(f,5,100);
+        f.s.setItem(30,new ItemStack(Items.COAL));f.s.setItem(0,new ItemStack(Items.BEEF,8));
         for(int i=0;i<8;i++) {
             work(f,1200);
             check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"coal did not produce unit "+i);
@@ -129,6 +130,25 @@ public final class CommerceGameTests {
         for(var pair:List.of(new Item[]{Items.PORKCHOP,Items.COOKED_PORKCHOP},new Item[]{Items.CHICKEN,Items.COOKED_CHICKEN},new Item[]{Items.MUTTON,Items.COOKED_MUTTON},new Item[]{Items.RABBIT,Items.COOKED_RABBIT})){
             f.s.setItem(0,new ItemStack(pair[0]));f.s.setItem(30,new ItemStack(Items.COAL));work(f,1200);check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(pair[1]),"wrong meat species "+pair[0]);
         }h.succeed();
+    }
+    @GameTest(template="empty",timeoutTicks=40,batch="grill_preloaded_quota")
+    public static void grill_limits_preloaded_meat_and_applies_a_level_increase_immediately(GameTestHelper h){
+        var f=fixture(h,Profession.GRILL_COOK);
+        f.s.setItem(0,new ItemStack(Items.BEEF,9));
+        for(int expected=1;expected<=5;expected++){
+            work(f,1200);
+            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"Missing unit "+expected);
+        }
+        work(f,1200);
+        check(count(f,Items.BEEF)==4&&count(f,Items.COOKED_BEEF)==0,"Preloaded meat bypassed the Lv1 rate");
+        level(f,2,25);
+        for(int extra=0;extra<2;extra++){
+            work(f,1200);
+            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"New level did not apply immediately");
+        }
+        work(f,1200);
+        check(count(f,Items.BEEF)==2&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than seven cooked units");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void grill_without_fuel_keeps_inputs_until_the_full_timer(GameTestHelper h){
@@ -367,7 +387,7 @@ public final class CommerceGameTests {
         var days=List.of(Items.BEEF,Items.CHICKEN,Items.MUTTON,Items.PORKCHOP,Items.RABBIT,Items.BEEF);
         var sequence=h.startSequence();
         for(int day=0;day<days.size();day++){
-            int rank=Math.max(1,day),limit=rank*5;
+            int rank=Math.max(1,day),limit=2*rank+3;
             var item=days.get(day);
             sequence.thenExecute(()->{
                 level(f,rank,(rank-1)*25);
@@ -391,7 +411,7 @@ public final class CommerceGameTests {
         sequence.thenExecute(()->{
             var copy=EntityType.VILLAGER.create(f.l);
             copy.load(f.v.saveWithoutId(new CompoundTag()));
-            check(SpecialtyWork.grillMeatToday(f.l,copy)==25,"The saved count changed on load");
+            check(SpecialtyWork.grillMeatToday(f.l,copy)==13,"The saved count changed on load");
             f.l.setDayTime(22999);
             BakerShift.observe(f.l);
         }).thenWaitUntil(()->check(SpecialtyWork.grillMeatToday(f.l,f.v)==0,"Natural dawn did not renew the common quota"))
@@ -453,6 +473,8 @@ public final class CommerceGameTests {
         var chest=barrel(grill,chestPos);
         chest.clearContent();
         bind(butcher.s,chest);
+        for (int i=0;i<2;i++) check(br.com.kraftcity.industry.HerdQuotas.adjust(grill.l,butcher.s,
+            br.com.kraftcity.industry.HerdQuotas.Species.COW,1),"Butcher cow space");
         butcher.s.setItem(27,new ItemStack(Items.WOODEN_AXE));
         butcher.s.setItem(28,new ItemStack(Items.WHEAT,2));
         for(var cell:BlockPos.betweenClosed(butcher.p.offset(-3,1,-3),butcher.p.offset(3,1,3))){
@@ -479,7 +501,8 @@ public final class CommerceGameTests {
         }).thenExecute(()->grill.l.setDayTime(13000))
             .thenWaitUntil(()->{
                 FarmerLogistics.beforeHome(grill.l,butcher.v);
-                check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard");
+                check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard: worker="+butcher.v.position()
+                    +" path="+butcher.v.getNavigation().getTargetPos()+" station="+butcher.s.industry+" stock="+count(butcher,Items.BEEF));
             }).thenExecute(()->{
                 grill.l.setDayTime(1000);
                 grill.v.setPos(Vec3.atBottomCenterOf(chestPos.south()));
@@ -631,7 +654,7 @@ public final class CommerceGameTests {
     public static void displayed_pastry_quotas_follow_persisted_counters_and_shift(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
         var before=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
-        check(before.size()==4&&before.stream().allMatch(entry->entry.used()==0&&entry.limit()==1),"initial quota");
+        check(before.size()==4&&before.stream().allMatch(entry->entry.used()==0&&entry.limit()==3),"initial quota");
         var totals=f.v.getPersistentData().getCompound("KraftCityCommercialQuota").getCompound("confectioner");
         totals.putInt("minecraft:wheat",1);
         totals.putInt("minecraft:milk_bucket",1);

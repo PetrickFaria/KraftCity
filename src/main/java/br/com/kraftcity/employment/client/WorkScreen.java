@@ -3,6 +3,7 @@ package br.com.kraftcity.employment.client;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.client.gui.*;
 import br.com.kraftcity.industry.IndustrialRules;
+import br.com.kraftcity.industry.HerdQuotas;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
@@ -159,6 +160,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var state=menu.snapshot;
         pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
         if(!menu.settingsPage){
+            if(state!=null&&state.employed())addHerdButtons(state);
             boolean centered=IndustrialRules.centeredArea(menu.profession);
             boolean apiary=menu.profession==Profession.BEEKEEPER;
             for(int i=0;i<5;i++){
@@ -197,6 +199,26 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(state.paymentBalance()){
             addRenderableWidget(new KraftButton(theme(),leftPos+243,topPos+144,54,16,Component.literal("Saldo"),b->hireAction(-3),
                 (button,pose,mouseX,mouseY)->renderTooltip(pose,Component.literal("Receber esmeraldas do pagamento anterior"),mouseX,mouseY)));
+        }
+    }
+
+    private void addHerdButtons(WorkNetwork.Snapshot state){
+        int row=0;
+        for(var species:HerdQuotas.species(menu.profession)){
+            int count=HerdQuotas.configured(state.herdQuotas(),species);
+            var label=Component.literal(species.label+" "+count);
+            addRenderableWidget(new KraftButton(theme(),leftPos+5,topPos+67+row++*18,60,16,label,
+                button->option(species.ordinal(),9),(button,pose,x,y)->renderTooltip(pose,
+                    Component.literal("Esquerdo: +1 • Direito: −1"),x,y)){
+                @Override public boolean mouseClicked(double x,double y,int button){
+                    if(button==1&&active&&visible&&isMouseOver(x,y)){
+                        playDownSound(minecraft.getSoundManager());
+                        if(count>0)option(species.ordinal(),10);
+                        return true;
+                    }
+                    return super.mouseClicked(x,y,button);
+                }
+            });
         }
     }
     private void addCollectorChest(int x,int y,String label,boolean linked,int bind,int unlink) {
@@ -308,6 +330,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             if(menu.snapshot!=null&&!menu.snapshot.operationStatus().isEmpty()){
                 String status=KraftGui.fit(font,menu.snapshot.operationStatus(),100);
                 font.draw(pose,status,imageWidth-10-font.width(status),inventoryLabelY,KraftGui.SECONDARY);
+            }
+            if(menu.snapshot!=null&&HerdQuotas.applies(menu.profession)){
+                int configured=HerdQuotas.species(menu.profession).stream()
+                    .mapToInt(species->HerdQuotas.configured(menu.snapshot.herdQuotas(),species)).sum();
+                drawCenteredString(pose,font,"Vagas",273,74,KraftGui.SECONDARY);
+                drawCenteredString(pose,font,configured+"/"+IndustrialRules.husbandryCapacity(menu.snapshot.size()),
+                    273,85,KraftGui.TEXT);
             }
             for(int i=0;i<inputs.length;i++)
                 drawCenteredString(pose,font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);

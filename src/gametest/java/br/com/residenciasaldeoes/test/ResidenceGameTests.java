@@ -321,6 +321,67 @@ public final class ResidenceGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=700,batch="professional_courier")
+    public static void first_employed_resident_carries_fragments_and_keeps_both_contracts(GameTestHelper h) {
+        var level=h.getLevel();
+        clearFixtureWorld(level);
+        level.setDayTime(1000);
+        // Let the world process any clock jump before creating this new residence.
+        h.runAfterDelay(6,()->exerciseEmployedCourier(h));
+    }
+
+    private static void exerciseEmployedCourier(GameTestHelper h){
+        var level=h.getLevel();
+        floor(h);
+        var homePos=new BlockPos(7,2,6);
+        var chestPos=new BlockPos(13,2,6);
+        h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
+        h.setBlock(chestPos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
+        var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);
+        var chest=(EmeraldChestBlockEntity)h.getBlockEntity(chestPos);
+        anchor.setSize(11);
+        ResidenceChestBinding.bind(anchor,chest);
+        var data=ResidenceData.get(level);
+        var residents=new java.util.ArrayList<Villager>();
+        for(int i=0;i<2;i++){
+            var profession=i==0?br.com.kraftcity.employment.Profession.LUMBERJACK:br.com.kraftcity.employment.Profession.FARMER;
+            var post=new BlockPos(4+2*i,2,11);
+            var worker=h.spawn(EntityType.VILLAGER,post.south());
+            worker.setAge(0);
+            check(data.link(level,h.absolutePos(homePos),worker).equals("ok"),"Resident registration");
+            h.setBlock(post,br.com.kraftcity.employment.WorkModule.INDUSTRIAL.get());
+            var station=((br.com.kraftcity.employment.WorkBlockEntity)h.getBlockEntity(post)).station();
+            var player=net.minecraftforge.common.util.FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(
+                java.util.UUID.randomUUID(),"CourierTest"));
+            player.setPos(worker.position());
+            station.setItem(31,new ItemStack(Items.EMERALD,30));
+            check(br.com.kraftcity.employment.Employment.hire(player,station,worker.getUUID(),profession).equals("ok"),
+                "Professional contract");
+            residents.add(worker);
+        }
+        var first=residents.get(0);
+        var second=residents.get(1);
+        var home=data.owner(first.getUUID());
+        long batch=data.nextProductionDawnEventId();
+        anchor.recordDailyProduction(batch,19);
+        data.queueCollection(home,batch,level.getGameTime());
+        var fragment=ResidenciasDosAldeoes.EMERALD_FRAGMENT.get();
+        var start=first.position();
+        h.startSequence().thenWaitUntil(()->check(first.getPersistentData().contains(JOB)
+            &&!second.getPersistentData().contains(JOB),"The first employed resident did not get the route"))
+            .thenWaitUntil(()->check(first.getPersistentData().getCompound(JOB).getInt("stage")==1
+                &&first.distanceToSqr(start)>9,"The courier did not travel to pick up the fragments"))
+            .thenWaitUntil(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
+                "Fragments not delivered exactly once")).thenExecute(()->{
+                    check(first.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(chestPos)))<9,
+                        "Worker deposited remotely");
+                    check(br.com.kraftcity.employment.Employment.valid(level,first.getUUID())
+                        &&br.com.kraftcity.employment.Employment.valid(level,second.getUUID()),"A contract was lost");
+                }).thenWaitUntil(()->check(!first.getPersistentData().contains(JOB),"Courier did not finish its route"))
+            .thenIdle(45).thenExecute(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
+                    "The next collection pass changed the stock: chest="+chest.countItem(fragment)+" anchor="+anchor.getItem(0)+" pending="+home.pendingCollections)).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=100)
     public static void resident_opacity_is_individual_and_persistent(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);

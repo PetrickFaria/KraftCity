@@ -361,11 +361,11 @@ public final class CommerceVisualCheck {
                                 "Production layout slots or duration for "+JOBS[i]);
                         var quotas=menu.snapshot.quotas();
                         if(i==1){
-                            check(quotas.size()==4&&quotas.stream().allMatch(quota->quota.limit()==9&&quota.used()>0),
+                            check(quotas.size()==4&&quotas.stream().allMatch(quota->quota.limit()==7&&quota.used()>0),
                                 "Pastry ingredient counters did not synchronize");
                         }else{
                             check(quotas.isEmpty()&&menu.snapshot.grillMeatToday()==1
-                                    &&SpecialtyWork.grillMeatLimit(menu.snapshot.level())==25,
+                                    &&SpecialtyWork.grillMeatLimit(menu.snapshot.level())==13,
                                 "Shared grill meat quota did not synchronize after processing");
                         }
                         System.out.println("COMMERCE_"+JOBS[i].name()+"_QUOTAS_VISIBLE_PASSED");

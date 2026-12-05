@@ -298,6 +298,12 @@ public final class Military {
         return false;
     }
 
+    public static boolean guardReturning(ServerLevel level, Villager soldier) {
+        var station=station(soldier);
+        return military(station)&&onDuty(level,station)&&mode(station)==Mode.GUARD
+                &&station.military.getBoolean("guard_order")&&!soldier.isSleeping();
+    }
+
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
         if(!Employment.valid(l,v.getUUID()))return;
         bind(s,v);
@@ -306,6 +312,10 @@ public final class Military {
         if (MilitaryWater.handle(l,s,v,area,onDuty(l,s)&&mode(s)==Mode.FOLLOW ? linkedPlayer(l,s) : null)) {
             heal(l,v);
             return;
+        }
+        if(br.com.residenciasaldeoes.VillagerResidenceEvents.deliveringFragments(v)){
+            if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
+            br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(l,v);
         }
         if(!onDuty(l,s)){
             if(!s.military.getBoolean("offDuty")){
@@ -326,14 +336,19 @@ public final class Military {
             if(v.isSleeping())v.stopSleeping();
             clearTask(v,s);
             br.com.residenciasaldeoes.VillagerResidenceEvents.finishMilitaryRest(v);
-            if(mode(s)==Mode.GUARD)s.military.putBoolean("guard_order",true);
+            if(mode(s)==Mode.GUARD){
+                s.military.putBoolean("guard_order",true);
+                s.military.remove("guard_exit_checked");
+                s.military.remove("guard_residence_exit");
+            }
             s.setChanged();
         }
         heal(l,v);
         var navigation=v.getNavigation();
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){
-            area.move(v,area.nearest(v.position()),MilitaryArea.WALK);
+            if(!guardReturning(l,v)||!area.approach(v,Vec3.atBottomCenterOf(s.pos.above()),MilitaryArea.CHASE))
+                area.move(v,area.nearest(v.position()),MilitaryArea.WALK);
             return;
         }
         LivingEntity threat=s.military.hasUUID("target")&&l.getEntity(s.military.getUUID("target")) instanceof LivingEntity current
@@ -365,12 +380,15 @@ public final class Military {
         if(s.military.hasUUID("target"))clearTask(v,s);
         if(rangedWeapon(s.equipment.getItem(0))&&retreat(l,s,v,area))return;
         if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
+            if(!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
             var post=Vec3.atBottomCenterOf(s.pos.above());
             if(v.distanceToSqr(post)>.25){
                 area.approach(v,post,MilitaryArea.CHASE);
                 return;
             }
             s.military.remove("guard_order");
+            s.military.remove("guard_exit_checked");
+            s.military.remove("guard_residence_exit");
             s.setChanged();
         }
         if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;

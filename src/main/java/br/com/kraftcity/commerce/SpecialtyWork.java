@@ -71,9 +71,9 @@ public final class SpecialtyWork {
         return level != null ? meatPlan(level, stack) != null : CommercialRecipes.rawMeat(stack);
     }
 
-    public static int dailyLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) - 1; }
+    public static int dailyLimit(int level) { return Math.max(1, Math.min(5, level)) + 2; }
 
-    public static int grillMeatLimit(int level) { return 5 * Math.max(1, Math.min(5, level)); }
+    public static int grillMeatLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) + 3; }
 
     static void tick(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if(!processing.add(worker))return;
@@ -102,6 +102,11 @@ public final class SpecialtyWork {
         if (pastry && quota(level,worker,station.profession).getInt("cakes")>=dailyLimit(CommercialWork.level(level,station))) {
             BakerWork.atPost(level,station,worker);
             CommercialWork.state(station,"Limite diário de bolos atingido.");
+            return;
+        }
+        if (!pastry && grillMeatQuota(level,worker).getInt("cooked")>=grillMeatLimit(CommercialWork.level(level,station))) {
+            BakerWork.atPost(level,station,worker);
+            CommercialWork.state(station,"Limite diário de carnes assadas atingido.");
             return;
         }
         if (pastry &&station.commerce.getList(RETURNS,Tag.TAG_COMPOUND).size()>=MAX_PENDING_RETURNS) {
@@ -146,6 +151,9 @@ public final class SpecialtyWork {
             if (pastry) {
                 var counters=quota(level,worker,station.profession);
                 counters.putInt("cakes",counters.getInt("cakes")+1);
+            } else {
+                var counters=grillMeatQuota(level,worker);
+                counters.putInt("cooked",counters.getInt("cooked")+1);
             }
             station.commerce.putInt("elapsed", 0);
             station.setChanged();

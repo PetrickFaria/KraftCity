@@ -19,7 +19,8 @@
     "BuilderVillagerArmsMixin",
     "BuilderSteveArmsMixin",
     "LumberjackSwingMixin",
-    "FarmerHoeLayerMixin"
+    "FarmerHoeLayerMixin",
+    "TrainedWolfRestModelMixin"
   ],
   "injectors": {
     "defaultRequire": 1

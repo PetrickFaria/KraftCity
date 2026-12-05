@@ -76,6 +76,7 @@ public final class IndustrialEvents {
             IndustrialIdle.enforceDeadline(worker);
         if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level){
             ButcherWork.observeMovement(level,animal);
+            ButcherWork.markManaged(level,animal);
             WolfTrainerWork.endFlight(animal,false);
         }
     }
@@ -84,6 +85,19 @@ public final class IndustrialEvents {
         if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level )
             WolfTrainerWork.tick(level,wolf);
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
+        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level
+                &&event.getSource().getEntity() instanceof Wolf wolf&&WolfTrainerWork.managed(level,wolf)
+                &&ButcherWork.protectedAnimal(level,animal)){
+            event.setCanceled(true);
+            if(wolf.getTarget()==animal){
+                wolf.setTarget(null);
+                wolf.getNavigation().stop();
+            }
+        }
+    }
+
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void wolfDefense(net.minecraftforge.event.entity.living.LivingDamageEvent event){
         if(event.getAmount()>0&&event.getEntity().level instanceof ServerLevel level

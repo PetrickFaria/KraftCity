@@ -386,7 +386,7 @@ public final class FarmerLogistics {
     private static boolean collect(ServerLevel l,EmploymentData.Station s,Villager v,boolean closing){
         var state=PICKUPS.get(v);
         long now=l.getGameTime();
-        var work=ProfessionalLoot.pickupFootprint(l,s);
+        var work=ProfessionalLoot.collectionFootprint(l,s);
         boolean apiary=s.profession==Profession.BEEKEEPER;
         boolean field=fieldWorker(s)&&!apiary;
         var area=apiary?work.expandTowards(0,-1,0):s.profession==Profession.LUMBERJACK

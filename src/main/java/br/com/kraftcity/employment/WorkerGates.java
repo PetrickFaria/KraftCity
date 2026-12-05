@@ -40,7 +40,8 @@ public final class WorkerGates {
         var state=level.getBlockState(pos);
         if(state.getBlock() instanceof FenceGateBlock)return manages(level,worker);
         return state.getBlock() instanceof DoorBlock&&state.is(BlockTags.WOODEN_DOORS)
-                &&manages(level,worker)&&!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos);
+                &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
+                    ||br.com.kraftcity.military.Military.guardReturning(level,worker));
     }
 
     static void openAlongPath(ServerLevel level,Villager worker){

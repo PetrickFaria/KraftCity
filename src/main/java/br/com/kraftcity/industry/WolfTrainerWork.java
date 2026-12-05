@@ -66,6 +66,12 @@ public final class WolfTrainerWork {
         return station(level,wolf)!=null;
     }
 
+    static boolean availableForWork(EmploymentData.Station station, Wolf wolf) {
+        return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().hasUUID(CARETAKER)
+                || wolf.isTame() && wolf.getPersistentData().hasUUID(CARETAKER)
+                    && station.worker.equals(wolf.getPersistentData().getUUID(CARETAKER)));
+    }
+
     public static void tick(ServerLevel level,Wolf wolf){
         if(wolf.getOwnerUUID()!=null||!wolf.isTame()||!wolf.getPersistentData().hasUUID(CARETAKER))return;
         var station=station(level,wolf);
@@ -74,12 +80,15 @@ public final class WolfTrainerWork {
             if(control!=null&&control.assigned){
                 control.assigned=false;
                 control.defense=null;
+                WolfRest.wake(wolf);
                 wolf.setTarget(null);
                 wolf.getNavigation().stop();
             }
             return;
         }
+        ButcherWork.recordLinkedWolf(level, station, wolf);
         if(wolf.isOrderedToSit()){
+            WolfRest.wake(wolf);
             if(wolf.getTarget()!=null)wolf.setTarget(null);
             return;
         }
@@ -89,6 +98,7 @@ public final class WolfTrainerWork {
             installPatrol(wolf,control);
         }
         control.assigned=true;
+        if (IndustrialWork.day(level) || wolf.getTarget() != null) WolfRest.wake(wolf);
         if(station.industry.contains(COLLAR))wolf.setCollarColor(DyeColor.byId(station.industry.getInt(COLLAR)));
         var center=Vec3.atCenterOf(station.pos);
         if(!within(center,wolf.position())){
@@ -157,6 +167,7 @@ public final class WolfTrainerWork {
         }
         control.defense=aggressor.getUUID();
         control.defendedAt=level.getGameTime();
+        WolfRest.wake(wolf);
         if(wolf.getTarget()!=aggressor)wolf.setTarget(aggressor);
     }
 
@@ -188,7 +199,7 @@ public final class WolfTrainerWork {
             if(oldest==null)return false;
             records.remove(oldest);
         }
-        if(!victim.hurt(DamageSource.mobAttack(wolf),damage))return false;
+        if(!validTarget(center,victim)||!victim.hurt(DamageSource.mobAttack(wolf),damage))return false;
         record.putInt("step",step);
         record.putUUID("wolf",wolf.getUUID());
         record.putLong("next",now+BITE_INTERVAL);
@@ -204,7 +215,8 @@ public final class WolfTrainerWork {
 
     private static boolean authorizedBite(ServerLevel level,EmploymentData.Station station,LivingEntity victim,String action){
         return level.getEntity(station.worker) instanceof Villager trainer
-            &&IndustrialWork.allowed(level,station,trainer,victim.blockPosition(),victim,action);
+            &&IndustrialWork.allowed(level,station,trainer,victim.blockPosition(),victim,action)
+            &&validTarget(Vec3.atCenterOf(station.pos),victim);
     }
 
     private static void prune(ServerLevel level,EmploymentData.Station station,Vec3 center){
@@ -228,10 +240,12 @@ public final class WolfTrainerWork {
     }
 
     private static void installPatrol(Wolf wolf,Control control){
-        ((MobGoalsAccessor)wolf).kraftcity$goals().addGoal(5,new Goal(){
+        var goals = ((MobGoalsAccessor)wolf).kraftcity$goals();
+        goals.addGoal(2, new WolfRest(wolf, level -> station(level, wolf)));
+        goals.addGoal(5,new Goal(){
             {setFlags(EnumSet.of(Flag.MOVE));}
             @Override public boolean canUse(){
-                return wolf.level instanceof ServerLevel level&&station(level,wolf)!=null
+                return wolf.level instanceof ServerLevel level&&IndustrialWork.day(level)&&station(level,wolf)!=null
                     &&!wolf.isOrderedToSit()&&wolf.getTarget()==null;
             }
             @Override public boolean canContinueToUse(){return canUse();}
@@ -241,9 +255,8 @@ public final class WolfTrainerWork {
                 var station=station(level,wolf);
                 if(station==null)return;
                 var center=Vec3.atCenterOf(station.pos);
-                boolean returning=!within(center,wolf.position())||!IndustrialWork.day(level)&&wolf.distanceToSqr(center)>36;
+                boolean returning=!within(center,wolf.position());
                 control.nextPatrol=level.getGameTime()+20+wolf.getRandom().nextInt(30);
-                if(!returning&&!IndustrialWork.day(level))return;
                 for(int tries=0;tries<6;tries++){
                     var target=returning?DefaultRandomPos.getPosTowards(wolf,16,5,center,Math.PI/3)
                         :DefaultRandomPos.getPos(wolf,16,5);
@@ -300,7 +313,7 @@ public final class WolfTrainerWork {
 
         @Override public boolean canUse(){
             if(!(animal.level instanceof ServerLevel level)||level.getGameTime()>=until
-                ||!(level.getEntity(source) instanceof Wolf wolf)||animal.distanceToSqr(wolf)>144)return false;
+                ||ButcherWork.protectedAnimal(level,animal)||!(level.getEntity(source) instanceof Wolf wolf)||animal.distanceToSqr(wolf)>144)return false;
             var point=DefaultRandomPos.getPosAway(animal,12,5,wolf.position());
             if(point==null||point.distanceToSqr(wolf.position())<=animal.distanceToSqr(wolf))return false;
             path=animal.getNavigation().createPath(new BlockPos(point),0);
@@ -310,7 +323,7 @@ public final class WolfTrainerWork {
         @Override public void start(){animal.getNavigation().moveTo(path,1.25);}
         @Override public boolean canContinueToUse(){
             return animal.level.getGameTime()<until&&!animal.getNavigation().isDone()
-                &&animal.level instanceof ServerLevel level&&level.getEntity(source) instanceof Wolf wolf
+                &&animal.level instanceof ServerLevel level&&!ButcherWork.protectedAnimal(level,animal)&&level.getEntity(source) instanceof Wolf wolf
                 &&animal.distanceToSqr(wolf)<=144;
         }
     }

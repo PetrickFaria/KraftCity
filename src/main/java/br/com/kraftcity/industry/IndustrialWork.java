@@ -437,13 +437,14 @@ public final class IndustrialWork {
         List<Animal> animals=ButcherWork.regularAnimals(l,s);
         if(profession==Profession.BREEDER&&!v.isNoAi()){
             if(FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)
-                    ||FarmerLogistics.relieveStockPressure(l,s,v)
+                    ||ButcherWork.manageConfigured(l,s,v)||FarmerLogistics.relieveStockPressure(l,s,v)
                     ||br.com.kraftcity.commerce.SpecialtyWork.reclaimBreederBuckets(l,s,v)
                     ||FarmerLogistics.deliverCollected(l,s,v))return true;
         }
         for(var a:animals)if(!a.getPersistentData().contains("KCIndustryBorn"))a.getPersistentData().putLong("KCIndustryBorn",l.getGameTime()-a.tickCount-(a.isBaby()?24000+a.getAge():24000));
         int capacity=IndustrialRules.husbandryCapacity(l,s);
-        if(animals.isEmpty())alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
+        if(animals.isEmpty()&&(profession!=Profession.WOLF_TRAINER||ButcherWork.linkedWolfCount(l,s)==0))
+            alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.WOLF_TRAINER){
             long cared=ButcherWork.linkedWolfCount(l,s);
             for(var a:animals)if(cared<capacity&&a instanceof Wolf wolf&&!wolf.isTame()&&!wolf.isAngry()&&!wolf.getPersistentData().hasUUID("KraftCityCaretaker")){
@@ -457,10 +458,10 @@ public final class IndustrialWork {
                 if(!reach(v,wolf.blockPosition()))return true;
                 if(!v.hasLineOfSight(wolf)||!allowed(l,s,v,wolf.blockPosition(),wolf,"tame")
                         ||!wolf.isAlive()||wolf.isTame()||wolf.getOwnerUUID()!=null||wolf.isAngry())continue;
-                if(!s.getItem(bone).is(Items.BONE))continue;
+                if(!s.getItem(bone).is(Items.BONE)||ButcherWork.linkedWolfCount(l,s)>=capacity)continue;
                 s.removeItem(bone,1);
                 wolf.getPersistentData().putLong("KCNextTame",l.getGameTime()+20);
-                if(l.random.nextInt(3)==0){wolf.getPersistentData().putUUID("KraftCityCaretaker",s.worker);wolf.setTame(true);wolf.setPersistenceRequired();IndustrialRules.progress(l,s);}
+                if(l.random.nextInt(3)==0){wolf.getPersistentData().putUUID("KraftCityCaretaker",s.worker);wolf.setTame(true);wolf.setPersistenceRequired();ButcherWork.recordLinkedWolf(l,s,wolf);IndustrialRules.progress(l,s);}
                 return true;
             }
             for(var animal:animals)
@@ -488,10 +489,14 @@ public final class IndustrialWork {
         if(s.industry.contains("bred")&&l.getGameTime()-s.industry.getLong("bred")<EmploymentConfig.BREED_TICKS.get())return false;
         for(Animal a:animals){
             if(a.isBaby()||a.getAge()!=0||a.isInLove())continue;
-            if(a instanceof Wolf w&&(w.getOwnerUUID()!=null||!w.getPersistentData().hasUUID("KraftCityCaretaker")||!s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))))continue;
+            if(profession==Profession.BREEDER){
+                var species=HerdQuotas.identify(a);
+                if(species==null||ButcherWork.configuredOccupancy(s,species)>=HerdQuotas.configured(s,species))continue;
+            }
+            if(a instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerUUID()!=null||!w.getPersistentData().hasUUID("KraftCityCaretaker")||!s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))))continue;
             for(Animal b:animals){
                 if(b==a||b.getType()!=a.getType()||b.isBaby()||b.getAge()!=0||b.isInLove()||a.distanceToSqr(b)>64)continue;
-                if(b instanceof Wolf w&&(w.getOwnerUUID()!=null||!w.getPersistentData().hasUUID("KraftCityCaretaker")||!s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))))continue;
+                if(b instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerUUID()!=null||!w.getPersistentData().hasUUID("KraftCityCaretaker")||!s.worker.equals(w.getPersistentData().getUUID("KraftCityCaretaker"))))continue;
                 int available=0;for(int slot=0;slot<31;slot++)if(slot!=27&&a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot)))available+=s.getItem(slot).getCount();
                 if(available<2){
                     var supplier=profession==Profession.WOLF_TRAINER?Profession.BUTCHER:Profession.FARMER;
@@ -507,12 +512,17 @@ public final class IndustrialWork {
                 if(MinecraftForge.EVENT_BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
                 baby.setBaby(true);baby.moveTo(a.getX(),a.getY(),a.getZ(),0,0);
                 baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().putUUID("KCIndustryStation",s.id);
-                if(profession==Profession.WOLF_TRAINER&&baby instanceof Wolf pup){
+                if(profession==Profession.WOLF_TRAINER){
+                    if(!(baby instanceof Wolf pup)||ButcherWork.linkedWolfCount(l,s)>=IndustrialRules.husbandryCapacity(l,s)
+                            ||!(a instanceof Wolf first)||!(b instanceof Wolf second)||first.isOrderedToSit()||second.isOrderedToSit()
+                            ||!WolfTrainerWork.managed(l,first)||!WolfTrainerWork.managed(l,second))return true;
                     pup.getPersistentData().putUUID("KraftCityCaretaker",s.worker);
                     pup.setTame(true);
                     pup.setPersistenceRequired();
                 }
                 if(!l.addFreshEntity(baby))return true;
+                if(profession==Profession.WOLF_TRAINER&&baby instanceof Wolf pup)ButcherWork.recordLinkedWolf(l,s,pup);
+                if(profession==Profession.BREEDER&&baby instanceof Animal offspring)ButcherWork.admit(s,offspring,l.getGameTime());
                 a.setAge(6000);b.setAge(6000);a.resetLove();b.resetLove();
                 int needed=2;for(int pass=0;pass<2&&needed>0;pass++)for(int slot=pass==0?28:0;slot<(pass==0?31:27)&&needed>0;slot++)if(a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot))){int n=Math.min(needed,s.getItem(slot).getCount());s.removeItem(slot,n);needed-=n;}
                 s.industry.putLong("bred",l.getGameTime());s.setChanged();

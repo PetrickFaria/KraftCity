@@ -2,6 +2,9 @@ package br.com.kraftcity.military;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.ResidentialRoutes;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.util.ArrayList;
+import java.util.Comparator;
 import net.minecraft.server.level.ServerLevel;
 import java.util.HashMap;
 import java.util.Map;
@@ -10,6 +13,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -92,6 +99,61 @@ final class MilitaryArea {
             ||move(soldier,Vec3.atBottomCenterOf(corner.relative(turn.getOpposite())),CHASE);
     }
 
+    boolean leaveResidence(ServerLevel level,EmploymentData.Station station,Villager soldier){
+        var home=ResidenceData.get(level).owner(soldier.getUUID());
+        if(home==null||!home.dimension.equals(level.dimension())||home.contains(station.pos.above())){
+            finishResidenceExit(station);
+            return false;
+        }
+        if(station.military.contains("guard_residence_exit")){
+            var exit=BlockPos.of(station.military.getLong("guard_residence_exit"));
+            if(soldier.distanceToSqr(Vec3.atBottomCenterOf(exit))<=.5){
+                finishResidenceExit(station);
+                return false;
+            }
+            if(move(soldier,Vec3.atBottomCenterOf(exit),CHASE))return true;
+            station.military.remove("guard_residence_exit");
+        }
+        if(!home.contains(soldier.blockPosition())){
+            finishResidenceExit(station);
+            return false;
+        }
+        int radius=home.size/2+1;
+        var exits=new ArrayList<BlockPos>();
+        // A perimeter can stand one block outside the residential preview.
+        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,-1,-radius),home.pos.offset(radius,3,radius))){
+            if(!level.hasChunkAt(cell))continue;
+            var block=level.getBlockState(cell);
+            if(!(block.getBlock() instanceof FenceGateBlock)
+                    &&(!(block.getBlock() instanceof DoorBlock)||block.getValue(DoorBlock.HALF)!=DoubleBlockHalf.LOWER
+                        ||!block.is(net.minecraft.tags.BlockTags.WOODEN_DOORS)))continue;
+            var face=block.getValue(BlockStateProperties.HORIZONTAL_FACING);
+            int projection=(cell.getX()-home.pos.getX())*face.getStepX()
+                    +(cell.getZ()-home.pos.getZ())*face.getStepZ();
+            if(projection==0)continue;
+            var exit=cell.relative(projection>0?face:face.getOpposite(),2);
+            if(!level.hasChunkAt(exit)||!level.noCollision(soldier,
+                    soldier.getBoundingBox().move(Vec3.atBottomCenterOf(exit).subtract(soldier.position()))))continue;
+            if(!level.getBlockState(exit.below()).isFaceSturdy(level,exit.below(),Direction.UP))continue;
+            exits.add(exit);
+        }
+        exits.sort(Comparator.comparingDouble(exit->soldier.distanceToSqr(Vec3.atBottomCenterOf(exit))));
+        for(var exit:exits){
+            if(!move(soldier,Vec3.atBottomCenterOf(exit),CHASE))continue;
+            station.military.putLong("guard_residence_exit",exit.asLong());
+            station.setChanged();
+            return true;
+        }
+        finishResidenceExit(station);
+        return false;
+    }
+
+    private static void finishResidenceExit(EmploymentData.Station station){
+        station.military.putBoolean("guard_exit_checked",true);
+        station.military.remove("guard_residence_exit");
+        station.setChanged();
+    }
+
     boolean approach(Villager soldier,Vec3 destination,double speed){
         var target=nearest(destination);
         if(move(soldier,target,speed))return true;
@@ -144,7 +206,10 @@ final class MilitaryArea {
         var navigation=soldier.getNavigation();
         var current=navigation.getPath();
         if(!navigation.isDone()&&current!=null&&pos.equals(current.getTarget())&&loaded(soldier,current)
-            &&safeNodes(current,soldier.position(),allowed)&&(permits(current)||!contains(soldier.position())&&enters(current)))return true;
+            &&safeNodes(current,soldier.position(),allowed)&&(permits(current)||!contains(soldier.position())&&enters(current))){
+            navigation.setSpeedModifier(speed);
+            return true;
+        }
         ensureGroundContact(soldier);
         Path path=route(soldier,pos);
         return path!=null&&path.canReach()&&loaded(soldier,path)&&safeNodes(path,soldier.position(),allowed)&&(permits(path)||!contains(soldier.position())&&enters(path))

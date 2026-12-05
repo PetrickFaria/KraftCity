@@ -66,6 +66,10 @@ public final class IndustryGameTests {
     private static void level(F f,int level,long xp){WorkforceData.get(f.l).setProgress(f.v.getUUID(),f.s.profession.id(),level,xp);}
     private static <T extends Animal>T animal(F f,EntityType<T> type,boolean baby){var a=type.create(f.l);a.setPos(f.p.getX()+1.5,f.p.getY()+(IndustrialRules.husbandry(f.s.profession)?1:0),f.p.getZ()+.5);a.setNoAi(true);a.setAge(baby?-24000:0);a.getPersistentData().putUUID("KCIndustryStation",f.s.id);f.l.addFreshEntity(a);return a;}
 
+    private static void configure(F f,HerdQuotas.Species species,int units){
+        for(int i=0;i<units;i++)check(HerdQuotas.adjust(f.l,f.s,species,1),"Herd configuration rejected: "+species);
+    }
+
     @GameTest(template="empty",batch="farmer_wooden_hoe")
     public static void farmer_crafts_a_wooden_hoe_from_one_owned_log_and_keeps_two_sticks(GameTestHelper h) {
         var f=fixture(h,Profession.FARMER);
@@ -120,6 +124,40 @@ public final class IndustryGameTests {
                     +count(f,Items.BEEF)+"/"+count(f,Items.MUTTON)+"/"+count(f,Items.PORKCHOP));
             check(!beef.isAlive()&&!mutton.isAlive()&&!pork.isAlive(),"The world still has counted drops");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=220,batch="butcher_collection_margin")
+    public static void butcher_collects_only_the_one_block_margin_after_using_the_opening(GameTestHelper h){
+        exerciseCollectionMargin(h,Profession.BUTCHER,Items.BEEF);
+    }
+
+    @GameTest(template="empty",timeoutTicks=220,batch="breeder_collection_margin")
+    public static void breeder_collects_only_the_one_block_margin_after_using_the_opening(GameTestHelper h){
+        exerciseCollectionMargin(h,Profession.BREEDER,Items.EGG);
+    }
+
+    private static void exerciseCollectionMargin(GameTestHelper h,Profession profession,Item item){
+        var f=fixture(h,profession,27,post->{});
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
+            if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var wall=f.p.east(3).above();
+        for(var cell:BlockPos.betweenClosed(wall.north(2),wall.south(2).above(2)))
+            f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var start=Vec3.atBottomCenterOf(wall.west());
+        f.v.setPos(start);
+        f.v.setNoAi(false);
+        var near=looseMeat(f,wall.east(),item,2);
+        var far=looseMeat(f,wall.east(2),item,3);
+        h.startSequence().thenIdle(10).thenExecute(()->check(near.isAlive()&&count(f,item)==0,
+                "Pickup reached through the wall"))
+            .thenWaitUntil(()->check(!near.isAlive()&&count(f,item)==2&&f.v.distanceToSqr(start)>4,
+                "The worker did not route to the one-block margin: "+f.v.position()))
+            .thenIdle(25).thenExecute(()->{
+                check(far.isAlive()&&far.getItem().getCount()==3&&count(f,item)==2,"Two-block margin was collected or duplicated");
+                check(IndustrialWork.area(f.l,f.s).getXsize()==7,"Pickup changed the work area");
+                f.v.setNoAi(true);
+            }).thenSucceed();
     }
 
     private static ItemEntity looseMeat(F f,BlockPos pos,Item item,int units){
@@ -310,6 +348,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=390,batch="butcher_herd")
     public static void butcher_never_slaughters_unlinked_adults_or_babies(GameTestHelper h){
         var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,2);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         var cows=new ArrayList<Cow>();
         for(int i=0;i<4;i++){
@@ -327,8 +366,10 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=620,batch="butcher_herd")
-    public static void butcher_replaces_departing_member_and_preserves_mixed_species(GameTestHelper h){
+    public static void butcher_keeps_an_absent_member_and_preserves_mixed_species(GameTestHelper h){
         var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,1);
+        configure(f,HerdQuotas.Species.CHICKEN,1);
         var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
         var chicken=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
         cow.setNoAi(true);
@@ -348,8 +389,9 @@ public final class IndustryGameTests {
             replacement[0].setNoAi(true);
         });
         h.runAfterDelay(450,()->{
-            check(!chicken.getPersistentData().hasUUID("KCHerdWorker")&&chicken.isAlive(),"departed chicken was not released");
-            check(f.v.getUUID().equals(replacement[0].getPersistentData().getUUID("KCHerdWorker")),"replacement not admitted");
+            check(chicken.isAlive()&&f.v.getUUID().equals(chicken.getPersistentData().getUUID("KCHerdWorker")),
+                    "A live animal lost its reserved space outside the pen");
+            check(!replacement[0].getPersistentData().hasUUID("KCHerdWorker"),"Another cow filled a reserved or different species slot");
             h.succeed();
         });
     }
@@ -369,6 +411,8 @@ public final class IndustryGameTests {
         player.setPos(worker.position());
         second.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(second.sector)));
         check(Employment.hire(player,second,worker.getUUID(),Profession.BUTCHER).equals("ok"),"second butcher hire");
+        configure(f,HerdQuotas.Species.COW,1);
+        check(HerdQuotas.adjust(f.l,second,HerdQuotas.Species.COW,1),"Second cow quota");
         var stayed=penAnimal(f,EntityType.COW,f.p.south(2));
         stayed.setNoAi(true);
         var passing=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
@@ -386,6 +430,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=780,batch="butcher_breeding")
     public static void butcher_feeds_pair_and_waits_for_vanilla_birth_and_growth(GameTestHelper h){
         var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,2);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         f.s.setItem(28,new ItemStack(Items.WHEAT));
         f.s.setItem(29,new ItemStack(Items.WHEAT));
@@ -429,6 +474,8 @@ public final class IndustryGameTests {
         var f=butcherPen(h);
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"Lv2 area not selectable");
+        configure(f,HerdQuotas.Species.COW,1);
+        configure(f,HerdQuotas.Species.CHICKEN,2);
         f.s.setItem(0,new ItemStack(Items.BUCKET));
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
@@ -502,6 +549,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=260,batch="husbandry_gate_admission")
     public static void fully_occupied_pen_blocks_new_animals_at_the_open_gate(GameTestHelper h){
         var f=butcherPen(h);
+        configure(f,HerdQuotas.Species.COW,2);
         var gate=f.p.north(4).above();
         var open=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true)
                 .setValue(FenceGateBlock.FACING,Direction.SOUTH);
@@ -629,6 +677,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=365,batch="husbandry_safe_reduction")
     public static void butcher_guides_an_admitted_cow_before_reducing_the_area(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
+        configure(f,HerdQuotas.Species.COW,1);
         for(var at:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
             if(!at.equals(f.p)&&!f.l.getBlockState(at).is(ResidenciasDosAldeoes.ANCHOR.get()))
                 f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
@@ -704,34 +753,46 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=600,batch="kc155_herd_reduction")
-    public static void butcher_reduces_six_recorded_adults_to_two_without_touching_other_animals(GameTestHelper h){
+    // Six admissions at twenty-tick decision intervals precede four sequential gate crossings.
+    @GameTest(template="empty",timeoutTicks=900,batch="kc155_herd_reduction")
+    public static void butcher_reduces_six_registered_animals_peacefully(GameTestHelper h){
         var f=butcherPen(h);
         level(f,5,100);
         check(IndustrialRules.selectSize(f.l,f.s,15),"15×15 area");
-        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
-        var first=penAnimal(f,EntityType.COW,f.p.south().west(2));
-        var second=penAnimal(f,EntityType.COW,f.p.south(2).west(2));
-        var managed=List.<Animal>of(first,second,penAnimal(f,EntityType.PIG,f.p.south().east(2)),
-            penAnimal(f,EntityType.SHEEP,f.p.south(2).east(2)),penAnimal(f,EntityType.CHICKEN,f.p.north().west(2)),
-            penAnimal(f,EntityType.PIG,f.p.north().east(2)));
-        managed.forEach(animal->animal.setNoAi(true));
-        first.setCustomName(net.minecraft.network.chat.Component.literal("Protegida"));
-        var calf=penAnimal(f,EntityType.COW,f.p.north(2));
-        calf.setAge(-24000);
-        calf.setNoAi(true);
-        var newcomer=EntityType.COW.create(f.l);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,"six adult admissions"))
-            .thenExecute(()->{
-                newcomer.setPos(Vec3.atBottomCenterOf(f.p.north(3).above()));
-                newcomer.setNoAi(true);
-                check(f.l.addFreshEntity(newcomer),"unmanaged cow");
-                check(!IndustrialRules.selectSize(f.l,f.s,7),"committed before reducing the herd");
+        configure(f,HerdQuotas.Species.COW,2);
+        configure(f,HerdQuotas.Species.PIG,2);
+        configure(f,HerdQuotas.Species.CHICKEN,2);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,10))){
+            if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            int ring=Math.max(Math.abs(cell.getX()-f.p.getX()),Math.abs(cell.getZ()-f.p.getZ()));
+            if(ring==4)f.l.removeBlock(cell.above(),false);
+            if(ring==8)f.l.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        var gate=f.p.south(8).above();
+        f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var second=penAnimal(f,EntityType.COW,f.p.south(2).east());
+        var extras=List.<Animal>of(penAnimal(f,EntityType.PIG,f.p.south(6).west()),
+            penAnimal(f,EntityType.PIG,f.p.south(6).east()),penAnimal(f,EntityType.CHICKEN,f.p.south(5).west()),
+            penAnimal(f,EntityType.CHICKEN,f.p.south(5).east()));
+        first.setNoAi(true);
+        second.setNoAi(true);
+        extras.forEach(animal->animal.setNoAi(true));
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
+            "Waiting for six animal registrations")).thenExecute(()->{
+                check(!IndustrialRules.selectSize(f.l,f.s,7),"Shrank before regularizing the herd");
+                check(HerdQuotas.total(f.s)==2&&HerdQuotas.configured(f.s,HerdQuotas.Species.COW)==2,
+                    "Area change did not clamp species limits deterministically");
+                extras.forEach(animal->animal.setNoAi(false));
             }).thenWaitUntil(()->{
-                check(IndustrialRules.size(f.l,f.s)==7&&managed.stream().filter(Animal::isAlive).count()==2
-                    &&first.isAlive()&&second.isAlive()&&calf.isAlive()&&newcomer.isAlive(),
-                    "reduction lost the pair or a protected animal, or kept surplus");
-                check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"stale adult registry");
+                check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
+                    "The reduction is still pending: worker="+f.v.position()+" gate="+f.l.getBlockState(gate)
+                        +" extras="+extras.stream().map(animal->animal.position()+" / "+animal.getNavigation().getTargetPos()).toList()
+                        +" herd="+f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND));
+                check(first.isAlive()&&second.isAlive()&&extras.stream().allMatch(animal->animal.isAlive()
+                    &&!animal.getPersistentData().hasUUID("KCHerdWorker")&&animal.getZ()>gate.getZ()+.5),
+                    "Removal bypassed the exit, killed an animal, or dropped a retained link");
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
@@ -1032,6 +1093,7 @@ public final class IndustryGameTests {
             .setValue(FenceGateBlock.FACING,Direction.SOUTH));
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block area");
+        configure(f,HerdQuotas.Species.COW,3);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
         var second=penAnimal(f,EntityType.COW,f.p.south(2));
@@ -1159,6 +1221,110 @@ public final class IndustryGameTests {
         step(f,1);check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).size()==1,"no real wolf child");
         check(count(f,Items.BEEF)==2,"wolf food consumed incorrectly");h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=420,batch="trainer_rest_positions")
+    public static void trainer_wolves_walk_to_four_rotated_blue_cells_and_resume_at_dawn(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
+        level(f,3,50);
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Trainer area");
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-18,0,-10),f.p.offset(18,0,10)))
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.EAST));
+        var wolves=new ArrayList<Wolf>();
+        var initial=new HashMap<UUID,Vec3>();
+        for(int i=0;i<4;i++){
+            var wolf=penAnimal(f,EntityType.WOLF,f.p.west(12+i));
+            wolf.setTame(true);
+            wolf.setPersistenceRequired();
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            wolves.add(wolf);
+            initial.put(wolf.getUUID(),wolf.position());
+        }
+        f.l.setDayTime(11999);
+        var expected=Set.of(f.p.offset(3,1,-3),f.p.offset(3,1,3),f.p.offset(-3,1,-3),f.p.offset(-3,1,3));
+        h.startSequence().thenWaitUntil(()->{
+            check(wolves.stream().allMatch(wolf->wolf.getPose()==Pose.SLEEPING),
+                "Wolves still returning: "+wolves.stream().map(wolf->wolf.getPose()+" "+wolf.position()).toList());
+            check(wolves.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),
+                "Wolves missed the rotated blue squares");
+            for(var wolf:wolves)check(wolf.distanceToSqr(Vec3.atBottomCenterOf(wolf.blockPosition()))<=.0025
+                    &&Math.abs(net.minecraft.util.Mth.wrapDegrees(wolf.getYRot()-Direction.EAST.toYRot()))<1
+                    &&wolf.distanceToSqr(initial.get(wolf.getUUID()))>36&&!wolf.isOrderedToSit(),
+                "Wolf did not finish centered, facing east in a distinct resting pose");
+        }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
+            wolves.stream().allMatch(wolf->wolf.getPose()==Pose.STANDING),"Wolves did not leave the resting pose at dawn"))
+            .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="trainer_remote_capacity")
+    public static void trainer_counts_unloaded_patrol_and_sitting_wolves_before_breeding(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER);
+        f.s.setItem(0,new ItemStack(Items.BEEF,4));
+        var onPost=animal(f,EntityType.WOLF,false);
+        var onPatrol=animal(f,EntityType.WOLF,true);
+        onPatrol.setPos(Vec3.atBottomCenterOf(f.p.east(20).above()));
+        for(var wolf:List.of(onPost,onPatrol)){
+            wolf.setTame(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        }
+        WolfTrainerWork.tick(f.l,onPatrol);
+        onPatrol.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        var seated=animal(f,EntityType.WOLF,false);
+        seated.setTame(true);
+        seated.setOrderedToSit(true);
+        seated.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        step(f,1);
+        check(count(f,Items.BEEF)==4&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
+            "Unloaded or sitting wolves were lost from the capacity ledger");
+        check(seated.isOrderedToSit(),"Trainer cleared a persistent sit order");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=300,batch="trainer_managed_livestock")
+    public static void trainer_abandons_a_blacklisted_cow_once_a_breeder_admits_it(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER,24,post->{});
+        var post=f.p.east(9);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-5,0,-5),post.offset(6,0,6)))
+            if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var breeder=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        var breederWorker=EntityType.VILLAGER.create(f.l);
+        breederWorker.setAge(0);
+        breederWorker.setNoAi(true);
+        breederWorker.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        f.l.addFreshEntity(breederWorker);
+        check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,breederWorker).equals("ok"),"Breeder residence");
+        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerDefense"));
+        player.setPos(breederWorker.position());
+        breeder.setItem(31,new ItemStack(Items.EMERALD,30));
+        check(Employment.hire(player,breeder,breederWorker.getUUID(),Profession.BREEDER).equals("ok"),"Breeder hire");
+        check(HerdQuotas.adjust(f.l,breeder,HerdQuotas.Species.COW,1),"Cow quota");
+        var cow=penAnimal(f,EntityType.COW,post.west().south());
+        cow.setNoAi(true);
+        var wolf=penAnimal(f,EntityType.WOLF,post.west(4).south());
+        wolf.setTame(true);
+        wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow blacklist");
+        var health=new float[1];
+        h.startSequence().thenWaitUntil(()->check(cow.getHealth()<cow.getMaxHealth(),"Blacklisted wild cow was never pursued/bitten"))
+            .thenExecute(()->{
+                health[0]=cow.getHealth();
+                breederWorker.setNoAi(false);
+            }).thenWaitUntil(()->check(cow.getPersistentData().hasUUID("KCHerdWorker")
+                &&breederWorker.getUUID().equals(cow.getPersistentData().getUUID("KCHerdWorker"))&&wolf.getTarget()!=cow,"Wolf continued targeting the admitted cow"))
+            .thenExecute(()->{
+                check(!wolf.doHurtTarget(cow)&&cow.getHealth()==health[0],"Bite damaged the newly protected cow");
+                check(!cow.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),
+                    "Direct wolf damage bypassed professional protection");
+            }).thenIdle(30).thenExecute(()->{
+                check(cow.isAlive()&&cow.getHealth()==health[0],"Wolf re-acquired a protected animal");
+                wolf.discard();
+                cow.discard();
+                breederWorker.setNoAi(true);
+            }).thenSucceed();
+    }
+
     private static BlockPos hive(F f,boolean safe){
         var p=f.p.east().above();
         f.l.setBlock(p,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
@@ -2324,6 +2490,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=270,batch="breeder_milk")
     public static void milk_exchange_reuses_freed_slot_and_respects_cooldown(GameTestHelper h){
         var f=animalPen(h,Profession.BREEDER);
+        configure(f,HerdQuotas.Species.COW,1);
         var cow=penAnimal(f,EntityType.COW,f.p.south(2));
         cow.setNoAi(true);
         for(int slot=0;slot<27;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
@@ -2336,6 +2503,9 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=420,batch="breeder_chickens")
     public static void breeder_walks_for_eggs_and_breeds_chickens_without_slaughter(GameTestHelper h){
         var f=animalPen(h,Profession.BREEDER);
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"Breeder room for two parents and one child");
+        configure(f,HerdQuotas.Species.CHICKEN,3);
         var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
         var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
         first.setPersistenceRequired();
@@ -2590,6 +2760,9 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=340,batch="breeder_wheat_supply")
     public static void breeder_brings_wheat_from_farmer_and_uses_it_to_make_a_calf(GameTestHelper h){
         var f=fixture(h,Profession.BREEDER);
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"Breeder room for two parents and one child");
+        configure(f,HerdQuotas.Species.COW,3);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,15)))
             if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var unassigned=f.p.west(3);

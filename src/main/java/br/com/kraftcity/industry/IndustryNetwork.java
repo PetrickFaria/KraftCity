@@ -20,6 +20,15 @@ public final class IndustryNetwork {
         public void handle(Supplier<NetworkEvent.Context> c){var p=c.get().getSender();
             if(p!=null&&p.containerMenu instanceof WorkMenu m&&m.containerId==menu&&m.stationId.equals(station)&&!m.hiring&&m.stillValid(p)){
                 var s=m.station();if(s!=null&&s.profession!=null){
+                    if(command==9||command==10){
+                        var species=HerdQuotas.Species.values();
+                        if(size>=0&&size<species.length&&s.worker!=null&&p.mayBuild()&&!p.isSpectator()
+                                &&p.getLevel().mayInteract(p,m.pos))
+                            HerdQuotas.adjust(p.getLevel(),s,species[size],command==9?1:-1);
+                        m.sync(p);
+                        c.get().setPacketHandled(true);
+                        return;
+                    }
                     if(command==0&&IndustrialRules.selectSize(p.getLevel(),s,size)){
                         if(FarmerLogistics.fieldWorker(s)&&s.worker!=null
                             &&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager worker)FarmerLogistics.areaChanged(worker);

@@ -104,6 +104,7 @@ public class VillagerResidenceEvents {
         state.remove(NIGHT_DOOR_TASK);
         state.remove(NIGHT_DOOR_RESUME);
         state.remove(NIGHT_DOOR_BED_RETURN);
+        if(villager.level instanceof ServerLevel level)villager.getBrain().stopAll(level,villager);
         villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         villager.getBrain().eraseMemory(MemoryModuleType.PATH);
         villager.getNavigation().stop();
@@ -785,7 +786,9 @@ public class VillagerResidenceEvents {
             attempts.put(home.pos,currentGameTime+40L);
             var destination=ResidenceChestBinding.target(level,anchor);
             if(destination==null||!level.hasChunkAt(destination.pos()))continue;
-            for(UUID id:home.residents){
+            var ordered=new ArrayList<>(home.residents);
+            ordered.sort(Comparator.comparingInt(id->br.com.kraftcity.employment.EmploymentData.get(level).assigned(id)==null?0:1));
+            for(UUID id:ordered){
                 if(!(level.getEntity(id) instanceof Villager villager)||!villager.isAlive()||villager.isBaby()
                         ||villager.isNoAi()||villager.isSleeping()||villager.isTrading()
                         ||!eligibleCourier(level,villager)
@@ -814,9 +817,17 @@ public class VillagerResidenceEvents {
     }
 
     private static boolean eligibleCourier(ServerLevel level,Villager resident){
-        return br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID())==null
-            &&!br.com.kraftcity.military.Military.isSoldier(resident)
-            &&resident.getVillagerData().getProfession()==net.minecraft.world.entity.npc.VillagerProfession.NONE;
+        if(br.com.kraftcity.employment.Employment.fleeing(resident)||resident.isSleeping()||resident.isTrading()
+                ||resident.isPassenger()||resident.getTarget()!=null||resident.getPersistentData().contains(NIGHT_DOOR_TASK))return false;
+        var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(resident.getUUID());
+        if(station==null)return resident.getVillagerData().getProfession()==net.minecraft.world.entity.npc.VillagerProfession.NONE
+            &&!br.com.kraftcity.military.Military.isSoldier(resident);
+        if(!br.com.kraftcity.employment.Employment.valid(level,resident.getUUID()))return false;
+        if(br.com.kraftcity.military.Military.military(station))
+            return br.com.kraftcity.military.Military.onDuty(level,station)&&!station.military.hasUUID("target")
+                &&!station.military.getBoolean("guard_order")
+                &&br.com.kraftcity.military.Military.mode(station)!=br.com.kraftcity.military.Military.Mode.FOLLOW;
+        return civilianWorkHours(level.getDayTime())&&!level.isThundering();
     }
 
     private static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager){
@@ -843,6 +854,16 @@ public class VillagerResidenceEvents {
         }
         return null;
     }
+    public static boolean deliveringFragments(Villager villager) {
+        return villager.getPersistentData().contains(EMERALD_TRANSFER);
+    }
+
+    public static void interruptFragmentDelivery(ServerLevel level, Villager villager) {
+        if (deliveringFragments(villager)) {
+            finishEmeraldTransfer(level, villager, villager.getPersistentData().getCompound(EMERALD_TRANSFER), true);
+        }
+    }
+
     private boolean tickEmeraldTransfer(ServerLevel level,Villager villager){
 
         if(!villager.getPersistentData().contains(EMERALD_TRANSFER))return false;
@@ -1242,6 +1263,10 @@ public class VillagerResidenceEvents {
             br.com.kraftcity.industry.LumberjackAppearance.update(level,
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         boolean workerRest=ownsWorkerRest(villager);
+        if(villager.getPersistentData().contains(EMERALD_TRANSFER)){
+            tickEmeraldTransfer(level,villager);
+            return;
+        }
         if(br.com.kraftcity.employment.Employment.fleeing(villager)
             ||br.com.kraftcity.military.Military.isSoldier(villager)&&!workerRest)return;
         if(villager.tickCount%20==0&&villager.getPersistentData().hasUUID("residenciasaldeoes_resident_identity"))
@@ -1249,11 +1274,7 @@ public class VillagerResidenceEvents {
         if(workerRest&&br.com.kraftcity.military.Military.isSoldier(villager)
                 &&br.com.kraftcity.military.Military.discardBeforeRest(level,villager))return;
         var farmerNight=br.com.kraftcity.industry.FarmerLogistics.nightFarmer(level,villager);
-        if(farmerNight&&villager.getPersistentData().contains(EMERALD_TRANSFER)){
-            finishEmeraldTransfer(level,villager,villager.getPersistentData().getCompound(EMERALD_TRANSFER),true);
-        }
         if(farmerNight&&br.com.kraftcity.industry.FarmerLogistics.beforeHome(level,villager))return;
-        if(villager.getPersistentData().contains(EMERALD_TRANSFER)){tickEmeraldTransfer(level,villager);return;}
         if(villager.getPersistentData().contains(NIGHT_DOOR_TASK)){tickNightDoorClosure(level,villager);return;}
         if(!farmerNight&&br.com.kraftcity.industry.FarmerLogistics.beforeHome(level,villager))return;
         if(workerRest&&br.com.kraftcity.commerce.CommercialWork.beforeHome(level,villager))return;
