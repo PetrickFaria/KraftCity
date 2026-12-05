@@ -5561,7 +5561,9 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=3600,batch="lumberjack_dark_oak")
+    // Preserve the 2,400-tick fixture's allowance per log after changing
+    // Netherite cuts from 40 to 100 ticks. The generated tree exceeded 35 logs.
+    @GameTest(template="empty",timeoutTicks=6000,batch="lumberjack_dark_oak")
     public static void lumberjack_dark_oak_waits_for_four_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         level(f,5,100);
