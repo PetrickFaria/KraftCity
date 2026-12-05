@@ -123,7 +123,9 @@ assert "stale_home_poi_during_negative_y_world_load_recovers_to_valid_bed" in re
 assert "level.getPoiManager().take" in events and "type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME)" in events
 assert "float bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor)" in events
 assert "new WalkTarget(bedApproach,bedWalkSpeed,0)" in events
-assert "moveTo(path,homeRouteSpeed(level,returningFromNightDoor))" in events
+assert "bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor)" in events
+assert "navigation.moveTo(path,bedWalkSpeed)" in events
+assert "getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,bedWalkSpeed)" in events
 assert "returnResidentToHome(level,data,villager,home,weather,returningFromNightDoor)" in events
 assert "if(!returningFromNightDoor&&elapsed>=returnTimeout" in events
 assert "villager.blockPosition().equals(bedApproach)" in events
