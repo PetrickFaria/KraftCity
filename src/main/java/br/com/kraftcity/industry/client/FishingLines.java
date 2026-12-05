@@ -60,7 +60,8 @@ public final class FishingLines {
             var tip=feet.add(-Math.sin(yaw)*.48-Math.cos(yaw)*.27,worker.getEyeHeight()+.17,
                     Math.cos(yaw)*.48-Math.sin(yaw)*.27);
             double bob=Math.sin((world.getGameTime()+event.getPartialTick())*(line.bite?1.4:.17))*(line.bite?.12:.025);
-            var hook=Vec3.atBottomCenterOf(line.hook).add(0,.92+bob,0);
+            double surface=world.getFluidState(line.hook).getHeight(world,line.hook);
+            var hook=Vec3.atBottomCenterOf(line.hook).add(0,surface+.02+bob,0);
             var delta=hook.subtract(tip).normalize();
             for(var point:new Vec3[]{tip,hook}){
                 vertices.vertex(mesh.pose(),(float)point.x,(float)point.y,(float)point.z)

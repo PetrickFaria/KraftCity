@@ -93,9 +93,13 @@ public final class WorkshopMaterials {
     }
 
     static boolean addBoards(ServerLevel level,SimpleContainer stock) {
+        return addBoards(level,stock,stack->true);
+    }
+
+    static boolean addBoards(ServerLevel level,SimpleContainer stock,Predicate<ItemStack> matches) {
         for(int slot=0;slot<stock.getContainerSize();slot++){
             var planks=boards(level,stock.getItem(slot));
-            if(planks.isEmpty())continue;
+            if(planks.isEmpty()||!matches.test(planks))continue;
             stock.removeItem(slot,1);
             return add(stock,planks);
         }

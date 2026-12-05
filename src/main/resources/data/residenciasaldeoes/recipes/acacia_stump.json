@@ -4,10 +4,13 @@
   "ingredients": [
     {
       "item": "minecraft:acacia_log"
+    },
+    {
+      "item": "minecraft:acacia_log"
     }
   ],
   "result": {
     "item": "residenciasaldeoes:acacia_stump",
-    "count": 2
+    "count": 4
   }
 }

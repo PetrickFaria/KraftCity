@@ -177,9 +177,22 @@ public final class ResidentialMealGameTests {
         var pos=h.absolutePos(new BlockPos(4,4,4));
         var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
+        var crafting=new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
             var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",wood+"_stump"));
             var slab=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+"_slab"));
+            String logSuffix=wood.equals("crimson")||wood.equals("warped")?"_stem":"_log";
+            var log=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+logSuffix));
+            var planks=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+"_planks"));
+            var recipes=level.getRecipeManager();
+            var recipeType=net.minecraft.world.item.crafting.RecipeType.CRAFTING;
+            crafting.setItem(0,new ItemStack(log));
+            crafting.setItem(1,ItemStack.EMPTY);
+            var normal=recipes.getRecipeFor(recipeType,crafting,level).orElseThrow().assemble(crafting);
+            check(normal.is(planks)&&normal.getCount()==4,"stump conflicts with plank recipe "+wood);
+            crafting.setItem(1,new ItemStack(log));
+            var decoration=recipes.getRecipeFor(recipeType,crafting,level).orElseThrow().assemble(crafting);
+            check(decoration.is(stump.asItem())&&decoration.getCount()==4,"stump crafting "+wood);
             level.setBlockAndUpdate(pos,stump.defaultBlockState());
             var state=level.getBlockState(pos);
             check(state.getCollisionShape(level,pos).bounds().getYsize()==.5,"invalid stump geometry "+wood);

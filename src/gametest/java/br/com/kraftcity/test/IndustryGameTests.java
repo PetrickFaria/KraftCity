@@ -1393,7 +1393,8 @@ public final class IndustryGameTests {
         var planting=f.p.east().above();
         f.l.setBlockAndUpdate(planting.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_HOE));
-        var chest=bindOverlapBarrel(f.l,f.s,f.p.east(8));
+        var chest=bindOverlapBarrel(f.l,f.s,f.p.east(6));
+        check(chest.getBlockPos().equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,f.s)),"fixture discard is not valid");
         chest.setItem(0,new ItemStack(Items.WHEAT_SEEDS,2));
         chest.setItem(1,new ItemStack(Items.BEETROOT,16));
         f.v.setNoAi(false);
@@ -1466,6 +1467,31 @@ public final class IndustryGameTests {
     private static int countFish(F f){
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
+
+    @GameTest(template="empty",timeoutTicks=3180,batch="fisher_complete_cycle")
+    public static void fisher_crafts_a_rod_and_fishes_for_three_thousand_active_ticks(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN);
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG));
+        f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.STRING,2));
+        fishingWater(f);
+        f.v.setNoAi(false);
+        long[] cast={-1};
+        h.startSequence().thenWaitUntil(()->{
+            int elapsed=f.s.industry.getInt("fish_elapsed");
+            check(elapsed>0,"the fisher did not craft the rod and cast: "+f.v.position()+" "+f.s.industry);
+            check(f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
+                    &&f.s.getItem(EmploymentData.TOOL).getDamageValue()==0
+                    &&count(f,Items.OAK_PLANKS)==2&&count(f,Items.STICK)==1
+                    &&f.s.getItem(EmploymentData.INPUT_B).isEmpty(),"incorrect rod ingredient balance");
+            cast[0]=f.l.getGameTime()-elapsed;
+        }).thenWaitUntil(()->{
+            check(countFish(f)==1,"first physical catch has not been stored: "+f.s.industry);
+            long ticks=f.l.getGameTime()-cast[0];
+            check(ticks>=3000&&ticks<=3020&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
+                    "incorrect active duration or rod wear: "+ticks);
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=650,batch="trainer_taming")
     public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
@@ -2462,6 +2488,8 @@ public final class IndustryGameTests {
                 default->68;
             };
             check(a.inventory==b.inventory&&a.slots.size()==expectedSlots-9&&b.slots.size()==expectedSlots-9,"dual menu "+p);
+            ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());
+            f.v.discard();
         }h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
@@ -3219,8 +3247,10 @@ public final class IndustryGameTests {
                 default->{}
             }
             step(f,1);check(WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,"free progress without requirement "+p);
-            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER),
+            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER||p==Profession.MINER),
                     "indispensable supply warning did not match profession "+p);
+            ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());
+            f.v.discard();
         }h.succeed();
     }
 

@@ -96,9 +96,9 @@ jobs:
         timeout-minutes: 25
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
-        # 1.1.66 took about 42 minutes. The longest tree fixtures now spend
-        # 100 instead of 40 ticks per Netherite cut, and the timing batch uses all seven tiers.
-        timeout-minutes: 60
+        # The previous release took 56 minutes. The workshop tests add physical
+        # mining routes and a full 3,000-active-tick fishing cycle.
+        timeout-minutes: 66
         run: python3 tools/run_gametest_ci.py
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20

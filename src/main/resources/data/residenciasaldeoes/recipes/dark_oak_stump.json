@@ -4,10 +4,13 @@
   "ingredients": [
     {
       "item": "minecraft:dark_oak_log"
+    },
+    {
+      "item": "minecraft:dark_oak_log"
     }
   ],
   "result": {
     "item": "residenciasaldeoes:dark_oak_stump",
-    "count": 2
+    "count": 4
   }
 }

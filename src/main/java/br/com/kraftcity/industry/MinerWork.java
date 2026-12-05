@@ -227,7 +227,8 @@ public final class MinerWork {
         if(planks<3&&(!WorkshopMaterials.addBoards(level,stock)
                 ||WorkshopMaterials.consume(stock,stack->stack.is(ItemTags.PLANKS),3-planks)!=3-planks)
                 ||!WorkshopMaterials.sticks(level,stock,2)){
-            WorkshopMaterials.supplyWood(level,station,worker,"miner_wood");
+            if(!WorkshopMaterials.supplyWood(level,station,worker,"miner_wood"))
+                IndustrialWork.alert(level,station,"miner_wood","Faltam materiais para fabricar uma picareta.");
             return false;
         }
         if(!WorkshopMaterials.add(stock,present)
@@ -246,9 +247,19 @@ public final class MinerWork {
     }
 
     private static boolean makeStairs(ServerLevel level,net.minecraft.world.SimpleContainer stock) {
+        var tested=new java.util.HashSet<net.minecraft.world.item.Item>();
         for(int slot=0;slot<stock.getContainerSize();slot++){
-            var boards=stock.getItem(slot);
-            if(!boards.is(ItemTags.PLANKS))continue;
+            var wood=stock.getItem(slot);
+            var boards=wood.is(ItemTags.PLANKS)?wood:WorkshopMaterials.boards(level,wood);
+            if(boards.isEmpty()||!tested.add(boards.getItem()))continue;
+            var type=boards.getItem();
+            int count=stock.countItem(type);
+            int available=count;
+            for(int log=0;log<stock.getContainerSize()&&available<6;log++){
+                var item=stock.getItem(log);
+                if(WorkshopMaterials.boards(level,item).is(type))available+=4*item.getCount();
+            }
+            if(available<6)continue;
             var grid=new net.minecraft.world.inventory.CraftingContainer(new net.minecraft.world.inventory.AbstractContainerMenu(null,-1){
                 @Override public boolean stillValid(net.minecraft.world.entity.player.Player player){return false;}
                 @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player,int index){return ItemStack.EMPTY;}
@@ -260,7 +271,10 @@ public final class MinerWork {
             if(recipe==null)continue;
             var stairs=recipe.assemble(grid);
             if(!(stairs.getItem() instanceof BlockItem block)||!(block.getBlock() instanceof StairBlock)||stairs.getCount()!=4)continue;
-            if(WorkshopMaterials.consume(stock,stack->ItemStack.isSameItemSameTags(stack,one),6)!=6)return false;
+            for(int missing=6-count;missing>0;missing-=4){
+                if(!WorkshopMaterials.addBoards(level,stock,stack->stack.is(type)))return false;
+            }
+            if(WorkshopMaterials.consume(stock,stack->stack.is(type),6)!=6)return false;
             return WorkshopMaterials.add(stock,stairs);
         }
         return false;
@@ -280,12 +294,9 @@ public final class MinerWork {
         int slot=firstStair(stock);
         if(slot<0){
             if(!makeStairs(level,stock)){
-                stock=WorkshopMaterials.snapshot(station);
-                if(!WorkshopMaterials.addBoards(level,stock)||!WorkshopMaterials.addBoards(level,stock)
-                        ||!makeStairs(level,stock)){
-                    WorkshopMaterials.supplyWood(level,station,worker,"miner_stair_wood");
-                    return false;
-                }
+                if(!WorkshopMaterials.supplyWood(level,station,worker,"miner_stair_wood"))
+                    IndustrialWork.alert(level,station,"miner_stair_wood","Falta madeira da mesma espécie para fabricar escadas.");
+                return false;
             }
             slot=firstStair(stock);
         }
@@ -325,12 +336,18 @@ public final class MinerWork {
                 if(!level.isEmptyBlock(pos))continue;
                 var stock=WorkshopMaterials.snapshot(station);
                 if(WorkshopMaterials.consume(stock,stack->stack.is(Items.TORCH),1)==0){
-                    if(WorkshopMaterials.consume(stock,stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1)==0)
-                        return WorkshopMaterials.supply(level,station,worker,
-                                stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1,"miner_torch_coal");
-                    if(!WorkshopMaterials.sticks(level,stock,1))
-                        return WorkshopMaterials.supplyWood(level,station,worker,"miner_torch_wood");
-                    if(!WorkshopMaterials.add(stock,new ItemStack(Items.TORCH,3)))return false;
+                    if(WorkshopMaterials.consume(stock,stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1)==0){
+                        if(!WorkshopMaterials.supply(level,station,worker,
+                                stack->stack.is(Items.COAL)||stack.is(Items.CHARCOAL),1,"miner_torch_coal"))
+                            IndustrialWork.alert(level,station,"miner_torch_coal","Falta carvão para iluminar a mina.");
+                        return true;
+                    }
+                    if(!WorkshopMaterials.sticks(level,stock,1)){
+                        if(!WorkshopMaterials.supplyWood(level,station,worker,"miner_torch_wood"))
+                            IndustrialWork.alert(level,station,"miner_torch_wood","Faltam gravetos para iluminar a mina.");
+                        return true;
+                    }
+                    if(!WorkshopMaterials.add(stock,new ItemStack(Items.TORCH,3)))return true;
                 }
                 int travel=approach(level,worker,pos,size);
                 if(travel==0)return true;

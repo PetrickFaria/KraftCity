@@ -1453,9 +1453,16 @@ public class VillagerResidenceEvents {
                                 villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(bedApproach,bedWalkSpeed,0));
                             }
                             if(villager.getNavigation().isDone()||walk==null||!walk.getTarget().currentBlockPosition().equals(bedApproach)){
-                                Path path=villager.getNavigation().createPath(bedApproach,0);
-                                if(path!=null&&path.canReach()&&pathStaysInside(path,home))
-                                    villager.getNavigation().moveTo(path,homeRouteSpeed(level,returningFromNightDoor));
+                                var navigation=villager.getNavigation();
+                                var feet=Vec3.atBottomCenterOf(bedApproach);
+                                // Vanilla navigation can complete just outside the final block at walking speed.
+                                if(navigation.isDone()&&bedApproach.equals(navigation.getTargetPos())
+                                        &&villager.isOnGround()&&villager.distanceToSqr(feet)<=.7*.7){
+                                    villager.getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,bedWalkSpeed);
+                                }else{
+                                    Path path=navigation.createPath(bedApproach,0);
+                                    if(path!=null&&path.canReach()&&pathStaysInside(path,home))navigation.moveTo(path,bedWalkSpeed);
+                                }
                             }
                         }
                     }
@@ -1969,7 +1976,8 @@ public class VillagerResidenceEvents {
         if(villager.tickCount%10!=0)return;
         var spot=findSafeSpot(level,villager,home.pos,home.size,true);
         if(spot==null&&!insideResidence(villager.blockPosition(),home))spot=findSafeSpot(level,villager,home.pos,home.size);
-        if(spot!=null)nav.moveTo(spot.getX()+.5,spot.getY(),spot.getZ()+.5,.85);
+        if(spot!=null)nav.moveTo(spot.getX()+.5,spot.getY(),spot.getZ()+.5,
+                homeRouteSpeed(level,false));
         else nav.stop();
     }
 

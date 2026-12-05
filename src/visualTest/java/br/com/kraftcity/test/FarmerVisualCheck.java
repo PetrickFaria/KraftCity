@@ -325,7 +325,14 @@ public final class FarmerVisualCheck {
                 +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
                 +" attacked="+(v.getLastHurtByMob()!=null)+" noAI="+v.isNoAi()
                 +" bed="+l.getBlockState(BED)+" claimed="+(ResidenceData.get(l).bedClaim(worker)!=null)
-                +" memory="+v.getBrain().getMemory(MemoryModuleType.HOME)+" tick="+v.tickCount;
+                +" memory="+v.getBrain().getMemory(MemoryModuleType.HOME)+" tick="+v.tickCount
+                +" companions="+companions.stream().map(id -> {
+                    if(!(l.getEntity(id) instanceof Villager resident))return id+" unavailable";
+                    var job=EmploymentData.get(l).assigned(id);
+                    return resident.position()+" sleeping="+resident.getSleepingPos()+" bed="+ResidenceData.get(l).bedClaim(id)
+                            +" route="+resident.getNavigation().getTargetPos()+" effort="
+                            +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().getAllKeys();
+                }).toList();
             check(l.getGameTime()-nightStarted<480,"night sequence did not finish: "+progressDetail);
             if(!v.isSleeping()||companions.stream().anyMatch(id->!(l.getEntity(id) instanceof Villager resident)||!resident.isSleeping()))return;
             var forgeJob=EmploymentData.get(l).assigned(companions.get(1));

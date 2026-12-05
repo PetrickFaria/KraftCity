@@ -4,10 +4,13 @@
   "ingredients": [
     {
       "item": "minecraft:birch_log"
+    },
+    {
+      "item": "minecraft:birch_log"
     }
   ],
   "result": {
     "item": "residenciasaldeoes:birch_stump",
-    "count": 2
+    "count": 4
   }
 }

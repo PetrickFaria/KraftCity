@@ -25,7 +25,9 @@ public final class IndustrialEvents {
         for(int i=0;i<Math.min(4,stations.size());i++){
             var s=stations.get(Math.floorMod(cursor++,stations.size()));var l=server.getLevel(s.dimension);
             if(l!=null&&now>=next.getOrDefault(s.id,0L)){
-                next.put(s.id,now+EmploymentConfig.ACTION_TICKS.get());
+                int interval=EmploymentConfig.ACTION_TICKS.get();
+                if(s.profession==Profession.MINER)interval=Math.min(interval,10);
+                next.put(s.id,now+interval);
                 if(HerdQuotas.applies(s.profession)&&l.getEntity(s.worker) instanceof Villager worker)
                     ButcherFence.restoreEvictionLeases(l,s,worker);
                 IndustrialWork.tick(l,s);
