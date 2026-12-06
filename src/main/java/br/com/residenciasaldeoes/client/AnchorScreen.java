@@ -98,10 +98,9 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             s.applyPreviewState(e.permanent());String key=cacheKey(e.dimension(),e.pos());Snapshot old=CACHE.get(key);if(old!=null)CACHE.put(key,new Snapshot(old.entries(),e.permanent()));return;
         }}
     }
-    private void applyPreviewState(boolean enabled){previewOn=enabled;if(previewButton!=null)previewButton.setMessage(previewLabel());}
+    private void applyPreviewState(boolean enabled){previewOn=enabled;}
     private void applySnapshot(List<ModNetwork.ResidentEntry> entries,boolean preview){
         residents=List.copyOf(entries);scroll=Math.min(scroll,Math.max(0,residents.size()-VISIBLE_ROWS));previewOn=preview;
-        if(previewButton!=null)previewButton.setMessage(previewLabel());
         if(selected!=null&&residents.stream().noneMatch(v->v.id().equals(selected))){selected=null;if(renameButton!=null)renameButton.active=false;if(renameOpen)closeRename(false);if(personalizationOpen)closeCustomization();if(skinOpen)closeSkinDialog();if(modelOpen)closeModelDialog();}
         if(menu.workResident()!=null&&!skinOpen&&!modelOpen&&selected==null&&minecraft!=null
                 &&entries.stream().anyMatch(entry->entry.id().equals(menu.workResident()))){
@@ -120,7 +119,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
 
     private Component chestLabel(){return Component.literal(menu.chestLinked()?"Desvincular Baú":"Vincular Baú");}
-    private Component previewLabel(){return Component.literal(previewOn?"Limites (Ligado)":"Mostrar Limites");}
+
     private String residentName(UUID id){return residents.stream().filter(v->v.id().equals(id)).map(ModNetwork.ResidentEntry::name).findFirst().orElse("");}
 
     @Override protected void init(){
@@ -135,16 +134,16 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().location(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
         int sizeRowLeft=(imageWidth-(5*43+4*3))/2;
         for(int i=0;i<5;i++){final int size=ResidenceData.DIMENSIONS[i];addStyledButton(leftPos+sizeRowLeft+i*46,topPos+33,43,17,Component.literal(size+"x"+size),b->ModNetwork.action(menu.getPos(),0,size));}
-        int actionRowLeft=(imageWidth-250)/2;
-        int rightColumn=leftPos+actionRowLeft+128;
-        registerButton=addStyledButton(leftPos+actionRowLeft,topPos+REGISTER_BUTTON_Y,122,20,Component.translatable("gui.residenciasaldeoes.register"),b->ModNetwork.action(menu.getPos(),1,0));
-        renameButton=addStyledButton(rightColumn,topPos+REGISTER_BUTTON_Y,122,20,Component.translatable("gui.residenciasaldeoes.customization"),b->openCustomization());renameButton.active=selected!=null;
-        unlinkResidentButton=addStyledButton(leftPos+actionRowLeft,topPos+UNLINK_BUTTON_Y,122,20,Component.literal("Desvincular Residente"),b->{if(selected!=null)ModNetwork.unlinkResident(menu.getPos(),selected);});unlinkResidentButton.active=selected!=null;
-        unlinkAllButton=addStyledButton(rightColumn,topPos+UNLINK_BUTTON_Y,122,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());});
+        int actionWidth=140;
+        int actionRowLeft=(imageWidth-(2*actionWidth+6))/2;
+        int rightColumn=leftPos+actionRowLeft+actionWidth+6;
+        registerButton=addStyledButton(leftPos+actionRowLeft,topPos+REGISTER_BUTTON_Y,actionWidth,20,Component.translatable("gui.residenciasaldeoes.register"),b->ModNetwork.action(menu.getPos(),1,0));
+        renameButton=addStyledButton(rightColumn,topPos+REGISTER_BUTTON_Y,actionWidth,20,Component.translatable("gui.residenciasaldeoes.customization"),b->openCustomization());renameButton.active=selected!=null;
+        unlinkResidentButton=addStyledButton(leftPos+actionRowLeft,topPos+UNLINK_BUTTON_Y,actionWidth,20,Component.literal("Desvincular Residente"),b->{if(selected!=null)ModNetwork.unlinkResident(menu.getPos(),selected);});unlinkResidentButton.active=selected!=null;
+        unlinkAllButton=addStyledButton(rightColumn,topPos+UNLINK_BUTTON_Y,actionWidth,20,unlinkAllLabel(),b->{if(confirmAll){ModNetwork.unlinkAll(menu.getPos());confirmAll=false;}else confirmAll=true;b.setMessage(unlinkAllLabel());});
         previewButton=addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+actionRowLeft,
-                topPos+PREVIEW_BUTTON_Y,122,20,previewLabel(),b->{previewOn=!previewOn;b.setMessage(previewLabel());
-                    ModNetwork.setPreview(menu.getPos(),previewOn);},()->previewOn,br.com.kraftcity.employment.client.LimitsButton.Palette.RESIDENTIAL));
-        chestButton=addStyledButton(rightColumn,topPos+PREVIEW_BUTTON_Y,122,20,chestLabel(),
+                topPos+PREVIEW_BUTTON_Y,actionWidth,20,menu.getPos(),br.com.kraftcity.logistics.LimitViews.System.RESIDENTIAL));
+        chestButton=addStyledButton(rightColumn,topPos+PREVIEW_BUTTON_Y,actionWidth,20,chestLabel(),
             b->ModNetwork.action(menu.getPos(),menu.chestLinked()?14:13,0));
         // Pull an authoritative snapshot when a screen opens; the client cache is
         // only a fast initial display and may belong to an earlier menu session.
@@ -424,8 +423,9 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         pose.translate(x,y+1,0);
         pose.scale(0.625F,0.625F,1F);
         // The vanilla food bar fills from the right.
-        for(int index=9;index>=0;index--){
-            int icon=(9-index)*8;
+        int lastIcon=br.com.residenciasaldeoes.ResidentHunger.MAX/2-1;
+        for(int index=lastIcon;index>=0;index--){
+            int icon=(lastIcon-index)*8;
             blit(pose,icon,0,16,27,9,9);
             int points=hunger-2*index;
             if(points>0)blit(pose,icon,0,points>=2?52:61,27,9,9);

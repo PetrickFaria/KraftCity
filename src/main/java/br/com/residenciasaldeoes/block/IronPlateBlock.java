@@ -1,0 +1,151 @@
+package br.com.residenciasaldeoes.block;
+
+import br.com.kraftcity.commerce.CommercialRecipes;
+import br.com.kraftcity.employment.Profession;
+import java.util.Locale;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.material.Material;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+public final class IronPlateBlock extends Block {
+    public static final int CAPACITY = 7;
+    public static final EnumProperty<Food> FOOD = EnumProperty.create("food", Food.class);
+    public static final IntegerProperty PORTIONS = IntegerProperty.create("portions", 0, CAPACITY);
+    private static final VoxelShape EMPTY_SHAPE = box(1, 0, 1, 15, 1, 15);
+    private static final VoxelShape FOOD_SHAPE = box(1, 0, 1, 15, 8, 15);
+
+    public enum Food implements StringRepresentable {
+        EMPTY(0, null, Items.AIR),
+        BREAD(1, Profession.BAKER, Items.BREAD),
+        ROAST(2, Profession.GRILL_COOK, Items.COOKED_BEEF),
+        CAKE(3, Profession.CONFECTIONER, Items.CAKE);
+
+        public final int nutrition;
+        public final Profession supplier;
+        public final Item particle;
+
+        Food(int nutrition, Profession supplier, Item particle) {
+            this.nutrition = nutrition;
+            this.supplier = supplier;
+            this.particle = particle;
+        }
+
+        @Override public String getSerializedName() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        public boolean accepts(ServerLevel level, ItemStack stack) {
+            if (this != ROAST) return this != EMPTY && stack.is(particle);
+            return CommercialRecipes.product(supplier, stack)
+                    && CommercialRecipes.plans(level, supplier).stream().anyMatch(plan -> stack.is(plan.output().getItem()));
+        }
+    }
+
+    public IronPlateBlock() {
+        super(Properties.of(Material.METAL).strength(.5F).sound(SoundType.METAL).noOcclusion().noCollission());
+        registerDefaultState(stateDefinition.any().setValue(FOOD, Food.EMPTY).setValue(PORTIONS, 0));
+    }
+
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(FOOD, PORTIONS);
+    }
+
+    @Override public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return food(state) == Food.EMPTY ? EMPTY_SHAPE : FOOD_SHAPE;
+    }
+
+    @Override public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
+        return canSupportCenter(level, pos.below(), Direction.UP);
+    }
+
+    @Override public BlockState updateShape(BlockState state, Direction face, BlockState neighbor, LevelAccessor level,
+                                            BlockPos pos, BlockPos neighborPos) {
+        // Neighbor updates drop the actual state once, including any servings.
+        return face == Direction.DOWN && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : state;
+    }
+
+    public static Food food(BlockState state) {
+        return state.getBlock() instanceof IronPlateBlock && state.getValue(PORTIONS) > 0
+                ? state.getValue(FOOD) : Food.EMPTY;
+    }
+
+    public static int needed(BlockState state, Food food) {
+        if (!(state.getBlock() instanceof IronPlateBlock) || food == Food.EMPTY) return 0;
+        var existing = food(state);
+        if (existing == Food.EMPTY) return food == Food.CAKE ? 1 : CAPACITY;
+        if (existing != food || food == Food.CAKE) return 0;
+        return CAPACITY - state.getValue(PORTIONS);
+    }
+
+    /** Only commit servings against the current block state on the server thread. */
+    public static int add(Level level, BlockPos pos, Food food, int supplied) {
+        var state = level.getBlockState(pos);
+        int moved = Math.min(supplied, needed(state, food));
+        if (moved <= 0) return 0;
+        int existing = food(state) == Food.EMPTY ? 0 : state.getValue(PORTIONS);
+        int portions = food == Food.CAKE ? CAPACITY : existing + moved;
+        return level.setBlock(pos, state.setValue(FOOD, food).setValue(PORTIONS, portions), UPDATE_ALL) ? moved : 0;
+    }
+
+    public static Food take(Level level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        var food = food(state);
+        if (food == Food.EMPTY) return food;
+        int portions = state.getValue(PORTIONS) - 1;
+        var next = state.setValue(PORTIONS, portions).setValue(FOOD, portions == 0 ? Food.EMPTY : food);
+        return level.setBlock(pos, next, UPDATE_ALL) ? food : Food.EMPTY;
+    }
+
+    @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                            InteractionHand hand, BlockHitResult hit) {
+        var held = player.getItemInHand(hand);
+        if (!held.isEmpty()) {
+            if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+            for (var food : Food.values()) {
+                if (!food.accepts(server, held)) continue;
+                if (add(server, pos, food, 1) > 0) {
+                    if (!player.getAbilities().instabuild) held.shrink(1);
+                    level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
+                } else {
+                    player.displayClientMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"), true);
+                }
+                return InteractionResult.CONSUME;
+            }
+            return InteractionResult.PASS;
+        }
+        if (food(state) == Food.EMPTY || !player.canEat(false)) return InteractionResult.PASS;
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+        var eaten = take(level, pos);
+        if (eaten == Food.EMPTY) return InteractionResult.PASS;
+        player.getFoodData().eat(eaten.nutrition, .3F);
+        level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, .8F, 1F);
+        level.gameEvent(player, GameEvent.EAT, pos);
+        return InteractionResult.CONSUME;
+    }
+}

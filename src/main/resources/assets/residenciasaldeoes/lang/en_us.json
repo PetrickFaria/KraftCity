@@ -1,4 +1,9 @@
 {
+  "gui.kraftcity.limits_off": "Show Limits (Off)",
+  "gui.kraftcity.limits_area": "Show Limits (On)",
+  "gui.kraftcity.limits_detection": "Show Limits (Detection)",
+  "block.residenciasaldeoes.iron_plate": "Iron Plate",
+  "block.residenciasaldeoes.iron_plate.unavailable": "The plate is full or already contains another food.",
   "block.residenciasaldeoes.oak_stump": "Oak Stump",
   "block.residenciasaldeoes.spruce_stump": "Spruce Stump",
   "block.residenciasaldeoes.birch_stump": "Birch Stump",
@@ -68,7 +73,7 @@
   "item.residenciasaldeoes.engineer_paper": "Engineer Paper",
   "block.residenciasaldeoes.bread_plate": "Bread Plate",
   "block.residenciasaldeoes.roast_plate": "Roast Meat Plate",
-  "gui.residenciasaldeoes.hunger": "Hunger: %s/20",
+  "gui.residenciasaldeoes.hunger": "Fullness: %s/16",
   "item.residenciasaldeoes.stone_bow": "Stone Bow",
   "item.residenciasaldeoes.iron_bow": "Iron Bow",
   "item.residenciasaldeoes.gold_bow": "Golden Bow",

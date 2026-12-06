@@ -73,10 +73,11 @@ public final class WorkPreview {
             if(shouldRender(true,playerInside)){
                 if(fill==null)fill=fillBuffers.getBuffer(FILL);
                 var matrix=pose.last().pose();float alpha=0.035F;
-                planeXZ(fill,matrix,box.minY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);planeXZ(fill,matrix,box.maxY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);
-                planeYZ(fill,matrix,box.minX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);planeYZ(fill,matrix,box.maxX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);
-                planeXY(fill,matrix,box.minZ,box.minX,box.maxX,box.minY,box.maxY,alpha);planeXY(fill,matrix,box.maxZ,box.minX,box.maxX,box.minY,box.maxY,alpha);
-                LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),box,0.12F,0.42F,1.0F,0.95F);
+                float red=e.baker()?1F:0.12F, green=e.baker()?.84F:.42F, blue=e.baker()?.18F:1F;
+                planeXZ(fill,matrix,box.minY,box.minX,box.maxX,box.minZ,box.maxZ,alpha,red,green,blue);planeXZ(fill,matrix,box.maxY,box.minX,box.maxX,box.minZ,box.maxZ,alpha,red,green,blue);
+                planeYZ(fill,matrix,box.minX,box.minY,box.maxY,box.minZ,box.maxZ,alpha,red,green,blue);planeYZ(fill,matrix,box.maxX,box.minY,box.maxY,box.minZ,box.maxZ,alpha,red,green,blue);
+                planeXY(fill,matrix,box.minZ,box.minX,box.maxX,box.minY,box.maxY,alpha,red,green,blue);planeXY(fill,matrix,box.maxZ,box.minX,box.maxX,box.minY,box.maxY,alpha,red,green,blue);
+                LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),box,red,green,blue,0.95F);
             }
             pose.popPose();
         }
@@ -96,8 +97,8 @@ public final class WorkPreview {
             return true;
         }
     }
-    private static void planeXZ(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double y,double x0,double x1,double z0,double z1,float a){vertex(o,m,x0,y,z0,a);vertex(o,m,x1,y,z0,a);vertex(o,m,x1,y,z1,a);vertex(o,m,x0,y,z1,a);}
-    private static void planeYZ(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double x,double y0,double y1,double z0,double z1,float a){vertex(o,m,x,y0,z0,a);vertex(o,m,x,y1,z0,a);vertex(o,m,x,y1,z1,a);vertex(o,m,x,y0,z1,a);}
-    private static void planeXY(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double z,double x0,double x1,double y0,double y1,float a){vertex(o,m,x0,y0,z,a);vertex(o,m,x1,y0,z,a);vertex(o,m,x1,y1,z,a);vertex(o,m,x0,y1,z,a);}
-    private static void vertex(com.mojang.blaze3d.vertex.VertexConsumer out,Matrix4f pose,double x,double y,double z,float a){out.vertex(pose,(float)x,(float)y,(float)z).color(0.12F,0.42F,1.0F,a).endVertex();}
+    private static void planeXZ(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double y,double x0,double x1,double z0,double z1,float a,float r,float g,float b){vertex(o,m,x0,y,z0,a,r,g,b);vertex(o,m,x1,y,z0,a,r,g,b);vertex(o,m,x1,y,z1,a,r,g,b);vertex(o,m,x0,y,z1,a,r,g,b);}
+    private static void planeYZ(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double x,double y0,double y1,double z0,double z1,float a,float r,float g,float b){vertex(o,m,x,y0,z0,a,r,g,b);vertex(o,m,x,y1,z0,a,r,g,b);vertex(o,m,x,y1,z1,a,r,g,b);vertex(o,m,x,y0,z1,a,r,g,b);}
+    private static void planeXY(com.mojang.blaze3d.vertex.VertexConsumer o,Matrix4f m,double z,double x0,double x1,double y0,double y1,float a,float r,float g,float b){vertex(o,m,x0,y0,z,a,r,g,b);vertex(o,m,x1,y0,z,a,r,g,b);vertex(o,m,x1,y1,z,a,r,g,b);vertex(o,m,x0,y1,z,a,r,g,b);}
+    private static void vertex(com.mojang.blaze3d.vertex.VertexConsumer out,Matrix4f pose,double x,double y,double z,float a,float r,float g,float b){out.vertex(pose,(float)x,(float)y,(float)z).color(r,g,b,a).endVertex();}
 }

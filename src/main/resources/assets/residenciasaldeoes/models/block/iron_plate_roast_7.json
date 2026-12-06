@@ -1,0 +1,8 @@
+{
+  "ambientocclusion": false,
+  "textures": {"particle": "residenciasaldeoes:block/plate_silver", "roast": "residenciasaldeoes:block/plate_roast", "slice": "residenciasaldeoes:block/plate_roast_slice"},
+  "elements": [
+    {"from": [2.8900000000000006, 1, 2.6999999999999993], "to": [13.11, 5.76, 13.3], "faces": {"north": {"texture": "#roast"}, "east": {"texture": "#roast"}, "south": {"texture": "#slice", "uv": [2, 2, 14, 14]}, "west": {"texture": "#roast"}, "up": {"texture": "#roast"}, "down": {"texture": "#roast"}}},
+    {"from": [3.3900000000000006, 5.76, 3.1499999999999995], "to": [12.61, 6.41, 12.850000000000001], "faces": {"north": {"texture": "#roast"}, "east": {"texture": "#roast"}, "south": {"texture": "#roast"}, "west": {"texture": "#roast"}, "up": {"texture": "#roast"}, "down": {"texture": "#roast"}}}
+  ]
+}

@@ -42,7 +42,7 @@ public final class IndustryNetwork {
                             &&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager worker)LumberjackWork.pause(worker);
                         sendBounds(p);
                     }
-                    else if(command==1){s.industry.putBoolean("preview",!s.industry.getBoolean("preview"));s.setChanged();sendBounds(p);}
+                    else if(command==1){br.com.kraftcity.logistics.LimitViews.set(s,br.com.kraftcity.logistics.LimitViews.mode(s).next());sendBounds(p);br.com.kraftcity.logistics.LimitViews.sync(p);}
                     else if(command==4&&s.sector==Profession.Sector.COMMERCIAL){br.com.kraftcity.commerce.CommercialWork.cancel(s);}
                     else if(command==5&&br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)){
                         br.com.kraftcity.logistics.DiscardBinding.begin(p,s);
@@ -158,7 +158,8 @@ public final class IndustryNetwork {
             .encoder(TrainerCatalog::encode).decoder(TrainerCatalog::decode).consumerMainThread(TrainerCatalog::handle).add();
     }
     public static void sendBounds(ServerPlayer p){
-        var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&s.industry.getBoolean("preview")&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)
+        var list=new ArrayList<Bound>();for(var s:EmploymentData.get(p.getLevel()).stations())if(s.active&&s.profession!=null&&s.dimension.equals(p.level.dimension())&&(s.sector==Profession.Sector.INDUSTRIAL||s.sector==Profession.Sector.COMMERCIAL)
+                &&br.com.kraftcity.logistics.LimitViews.mode(s)==br.com.kraftcity.logistics.LimitViews.Mode.AREA&&p.distanceToSqr(s.pos.getX(),s.pos.getY(),s.pos.getZ())<65536&&list.size()<4096)
             list.add(new Bound(s.dimension.location(),s.pos,IndustrialRules.size(p.getLevel(),s),s.profession==Profession.FARMER,s.profession==Profession.BEEKEEPER,IndustrialRules.centeredArea(s.profession),s.sector==Profession.Sector.COMMERCIAL,s.profession==Profession.GRILL_COOK,IndustrialRules.husbandry(s.profession),s.profession==Profession.COLLECTOR,s.profession==Profession.MINER,s.profession==Profession.FISHERMAN));
         WorkNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Bounds(List.copyOf(list)));
     }

@@ -306,6 +306,24 @@ public final class Military {
                 &&station.military.getBoolean("guard_order")&&!soldier.isSleeping();
     }
 
+    public static boolean mealIsSafe(ServerLevel level, EmploymentData.Station station, Villager soldier) {
+        return !station.military.hasUUID("target") && target(level, station, soldier) == null;
+    }
+
+    public static void prepareMealNavigation(Villager resident) {
+        if (isSoldier(resident)) MilitaryArea.ensureGroundContact(resident);
+    }
+
+    public static void returnFromMeal(ServerLevel level, Villager soldier) {
+        var station = station(soldier);
+        if (!military(station) || !onDuty(level, station) || mode(station) != Mode.GUARD) return;
+        station.military.putBoolean("guard_order", true);
+        station.military.remove("guard_exit_checked");
+        station.military.remove("guard_residence_exit");
+        station.military.remove("guard_residence_gate");
+        station.setChanged();
+    }
+
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
         if(!Employment.valid(l,v.getUUID()))return;
         bind(s,v);
@@ -316,7 +334,8 @@ public final class Military {
             return;
         }
         if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)){
-            if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
+            if(area.contains(v.position())&&mealIsSafe(l,s,v)
+                    &&(br.com.residenciasaldeoes.ResidentialMeals.eating(v)||onDuty(l,s)&&mode(s)!=Mode.FOLLOW))return;
             br.com.residenciasaldeoes.ResidentialMeals.pause(v);
         }
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.deliveringFragments(v)){

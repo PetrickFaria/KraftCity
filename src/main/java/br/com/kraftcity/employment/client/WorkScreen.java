@@ -62,8 +62,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                         int column=(imageWidth-152)/2;
                         addUpgrade(column,42,152,menu.snapshot.level());
                         addAppearance(column,68,152);
-                        if(menu.profession==Profession.MINER)addRenderableWidget(new LimitsButton(leftPos+column,topPos+94,152,18,
-                                Component.literal("Mostrar Limites"),b->option(0,1),()->menu.snapshot.preview()));
+                        addLimits(column,94,152);
                         if(br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession))
                             addDiscardButton(column,120,152,menu.snapshot.discardLinked());
                         var state=menu.snapshot;
@@ -86,8 +85,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                     return;
                 }
                 if(menu.profession==Profession.FISHERMAN&&menu.snapshot!=null&&menu.snapshot.employed()){
-                    addRenderableWidget(new LimitsButton(leftPos+151,topPos+165,48,18,Component.literal("Limites"),
-                            b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
                     addDiscardButton(248,165,94,menu.snapshot.discardLinked());
                     return;
                 }
@@ -101,8 +98,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                         :menu.snapshot.level()>=5||size==IndustrialRules.maximumSize(menu.snapshot.level()));
                 }
                 boolean manualDiscard=br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(menu.profession);
-                addRenderableWidget(new LimitsButton(leftPos+(butcher?232:195),topPos+165,butcher?55:manualDiscard?50:70,18,
-                    Component.literal("Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
                 var current=menu.snapshot;
                 if(menu.sector==Profession.Sector.COMMERCIAL)addRenderableWidget(new KraftButton(leftPos+8,topPos+121,96,16,Component.literal("Cancelar operação"),b->option(0,4)));
                 if(manualDiscard&&current!=null&&current.employed())
@@ -156,10 +151,15 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         int columnX=(imageWidth-buttonWidth)/2;
         addUpgrade(columnX,42,buttonWidth,state.level());
         addAppearance(columnX,68,buttonWidth);
-        addRenderableWidget(new LimitsButton(leftPos+columnX,topPos+94,buttonWidth,18,
-                Component.literal("Mostrar Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        addLimits(columnX,94,buttonWidth);
         addDiscardButton(columnX,120,buttonWidth,state.discardLinked());
         addDismiss(columnX,146,buttonWidth,state);
+    }
+
+    private void addLimits(int x, int y, int width) {
+        var system = menu.sector == Profession.Sector.COMMERCIAL
+                ? br.com.kraftcity.logistics.LimitViews.System.COMMERCIAL : br.com.kraftcity.logistics.LimitViews.System.INDUSTRIAL;
+        addRenderableWidget(new LimitsButton(leftPos+x,topPos+y,width,KraftGui.CONTROL_HEIGHT,menu.pos,system));
     }
 
     private void bakerPage(int page) {
@@ -189,8 +189,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             return;
         }
         int column=(imageWidth-152)/2;
-        addRenderableWidget(new LimitsButton(leftPos+column,topPos+94,152,KraftGui.CONTROL_HEIGHT,
-            Component.literal("Exibir Limites"),b->option(0,1),()->menu.snapshot!=null&&menu.snapshot.preview()));
+        addLimits(column,94,152);
         if(state==null)return;
         boolean collector=menu.profession==Profession.COLLECTOR;
         if(collector){

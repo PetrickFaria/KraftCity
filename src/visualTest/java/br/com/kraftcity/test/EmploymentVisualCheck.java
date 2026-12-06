@@ -62,7 +62,7 @@ public final class EmploymentVisualCheck {
         check(WorkMenu.farmAuxX(0)+WorkMenu.farmAuxX(2)+16==WorkMenu.FARM_WIDTH,"Input slots are not centered");
         click(screen,"›");
         check(menu.slots.stream().noneMatch(net.minecraft.world.inventory.Slot::isActive)
-            &&button(screen,"Demitir")!=null&&button(screen,"Exibir Limites")!=null,"Compact settings missing");
+            &&button(screen,"Demitir")!=null&&PaletteVisualCheck.limits(screen)!=null,"Compact settings missing");
         click(screen,"‹");
         check(menu.slots.stream().allMatch(net.minecraft.world.inventory.Slot::isActive),"Slots did not return");
         screen.init(mc,mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight());

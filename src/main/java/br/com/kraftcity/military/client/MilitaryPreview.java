@@ -4,8 +4,6 @@ import br.com.kraftcity.military.Military;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkModule;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import java.util.HashSet;
-import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -30,38 +28,17 @@ public final class MilitaryPreview {
                 .setCullState(NO_CULL).setWriteMaskState(COLOR_WRITE).createCompositeState(false);
         }
     }
-    private static final Set<BlockPos> POSTS=new HashSet<>();
-    private static ClientLevel level;
-
-    private static void updateWorld(){
-        var current=Minecraft.getInstance().level;
-        if(current!=level){
-            POSTS.clear();
-            level=current;
-        }
-    }
-
-    public static boolean enabled(BlockPos pos){
-        updateWorld();
-        return POSTS.contains(pos);
-    }
-
-    static void toggle(BlockPos pos){
-        updateWorld();
-        if(!POSTS.remove(pos))POSTS.add(pos.immutable());
+    public static boolean enabled(BlockPos pos) {
+        return br.com.kraftcity.employment.client.LimitRenderer.mode(pos) == br.com.kraftcity.logistics.LimitViews.Mode.AREA;
     }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
             ||br.com.kraftcity.industry.client.WorkPreview.isOculusShadowPass())return;
-        updateWorld();
-        if(level==null||POSTS.isEmpty())return;
-        POSTS.removeIf(pos->{
-            if(!level.hasChunkAt(pos))return false;
-            var state=level.getBlockState(pos);
-            return !state.is(WorkModule.MILITARY.get())&&!state.is(WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get());
-        });
-        if(POSTS.isEmpty())return;
+        var level = Minecraft.getInstance().level;
+        if (level == null) return;
+        var posts = br.com.kraftcity.employment.client.LimitRenderer.shown(br.com.kraftcity.logistics.LimitViews.System.MILITARY);
+        if (posts.isEmpty()) return;
         var pose=event.getPoseStack();
         var camera=event.getCamera().getPosition();
         var buffers=MultiBufferSource.immediate(new BufferBuilder(1024));
@@ -70,7 +47,7 @@ public final class MilitaryPreview {
         var lines=buffers.getBuffer(RenderType.lines());
         pose.pushPose();
         pose.translate(-camera.x,-camera.y,-camera.z);
-        for(var pos:POSTS){
+        for(var pos:posts){
             var bounds=Military.areaBounds(pos);
             if(bounds.inflate(96).contains(camera)){
                 drawFaces(faces,pose.last().pose(),bounds);

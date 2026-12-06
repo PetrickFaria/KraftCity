@@ -41,7 +41,7 @@ public final class ResidenceChestBinding {
         if(!data.hasUUID(ID))return null;
         var pos=BlockPos.of(data.getLong(POSITION));
         var id=data.getUUID(ID);
-        if(anchor.getBlockPos().distSqr(pos)>10000)return null;
+        if(!br.com.kraftcity.logistics.ProfessionalSupply.withinRange(anchor.getBlockPos(),pos))return null;
         if(level.hasChunkAt(pos)){
             var tile=level.getBlockEntity(pos);
             if(tile==null||!tile.getPersistentData().hasUUID(TILE_ID)
@@ -85,7 +85,7 @@ public final class ResidenceChestBinding {
             SELECTIONS.remove(player);
             return;
         }
-        if(anchor.getBlockPos().distSqr(pos)>10000){
+        if(!br.com.kraftcity.logistics.ProfessionalSupply.withinRange(anchor.getBlockPos(),pos)){
             say(player,"O recipiente deve estar a até 100 blocos da residência.");
             return;
         }

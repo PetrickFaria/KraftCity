@@ -182,13 +182,15 @@ public final class CommerceVisualCheck {
                 check(next!=null&&next.x==left+screen.getXSize()-28&&next.y==top+5,"Bakery page switch alignment");
                 for(var label:List.of("Cancelar operação","Limites","Vincular Baú","Desvincular","Demitir"))
                     check(button(screen,label)==null,"Administrative action in production: "+label);
+                check(screen.children().stream().noneMatch(br.com.kraftcity.employment.client.LimitsButton.class::isInstance),
+                        "Limits control in production view");
                 next.onPress();
                 check(menu.settingsPage,"Bakery settings did not open");
                 int row=0;
                 for(var label:List.of("Aumentar Nível","Aparência","Mostrar Limites","Desvincular Baú","Demitir")){
-                    var admin=exactButton(screen,label);
+                    var admin=label.equals("Mostrar Limites")?PaletteVisualCheck.limits(screen):exactButton(screen,label);
                     check(admin.getWidth()==152&&admin.getHeight()==18&&admin.x*2+admin.getWidth()==left*2+screen.getXSize()
-                            &&admin.y==top+42+26*row++&&mc.font.width(label)+8<=admin.getWidth()
+                            &&admin.y==top+42+26*row++&&mc.font.width(admin.getMessage())+8<=admin.getWidth()
                             &&admin.y+admin.getHeight()<top+screen.getYSize(),"Invalid bakery column geometry: "+label);
                 }
                 var back=button(screen,"‹");
@@ -377,7 +379,7 @@ public final class CommerceVisualCheck {
                     if(i==0)click((WorkScreen)mc.screen,"›");
                 }
                 if(i==0&&readyTicks==16){
-                    if(!PaletteVisualCheck.captureReady(mc,"commercial-off",0x284D70)
+                    if(!PaletteVisualCheck.captureReady(mc,"commercial-off",0x174C2E)
                             ||!IndustryVisualCheck.captureReady("visual-commerce-baker-settings.png")) {
                         readyTicks--;
                         return;
@@ -402,11 +404,11 @@ public final class CommerceVisualCheck {
                     var screen=(WorkScreen)mc.screen;
                     bakerPreviewBefore=screen.getMenu().snapshot.preview();
                     click(screen,"›");
-                    click(screen,"Mostrar Limites");
+                    PaletteVisualCheck.limits(screen).onPress();
                 }
                 if(i==0&&readyTicks==53){
                     var screen=(WorkScreen)mc.screen;
-                    if(!screen.getMenu().snapshot.preview()||!PaletteVisualCheck.captureReady(mc,"commercial-on",0x3679AD)){
+                    if(!screen.getMenu().snapshot.preview()||!PaletteVisualCheck.captureReady(mc,"commercial-on",0xEAC652)){
                         readyTicks--;
                         return;
                     }
@@ -415,6 +417,25 @@ public final class CommerceVisualCheck {
                     var screen=(WorkScreen)mc.screen;
                     check(screen.getMenu().snapshot.preview()!=bakerPreviewBefore,"Bakery limits did not change");
                     check(screen.getMenu().snapshot.discardLinked(),"Changing pages or bounds lost the bakery binding");
+                    PaletteVisualCheck.limits(screen).onPress();
+                }
+                if(i==0&&readyTicks==55){
+                    var screen=(WorkScreen)mc.screen;
+                    if(br.com.kraftcity.employment.client.LimitRenderer.mode(screen.getMenu().pos)
+                            !=br.com.kraftcity.logistics.LimitViews.Mode.DETECTION
+                            || !PaletteVisualCheck.captureReady(mc,"commercial-detection",0xC8CCD2)){
+                        readyTicks--;
+                        return;
+                    }
+                    PaletteVisualCheck.limits(screen).onPress();
+                }
+                if(i==0&&readyTicks==58){
+                    var screen=(WorkScreen)mc.screen;
+                    if(br.com.kraftcity.employment.client.LimitRenderer.mode(screen.getMenu().pos)
+                            !=br.com.kraftcity.logistics.LimitViews.Mode.OFF){
+                        readyTicks--;
+                        return;
+                    }
                     exactButton(screen,"Desvincular Baú").onPress();
                     exactButton(mc.screen,"Desvincular").onPress();
                 }

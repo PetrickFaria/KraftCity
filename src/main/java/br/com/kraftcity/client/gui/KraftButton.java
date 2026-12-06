@@ -43,6 +43,12 @@ public class KraftButton extends Button {
         return KraftGui.ACCENT;
     }
 
+    protected int textColor(boolean selected) {
+        return KraftGui.TEXT;
+    }
+
+    protected boolean labelShadow() { return true; }
+
     @Override public void renderButton(PoseStack pose, int mouseX, int mouseY, float partial) {
         boolean hover = isHoveredOrFocused();
         String label = getMessage().getString();
@@ -58,8 +64,11 @@ public class KraftButton extends Button {
         fill(pose, x + 2, y + 2, x + width - 2, y + 3, KraftGui.tint(face, down ? -18 : 16));
         fill(pose, x + 2, y + height - 3, x + width - 2, y + height - 2, KraftGui.tint(face, down ? 16 : -18));
         var font = Minecraft.getInstance().font;
-        drawCenteredString(pose, font, KraftGui.fit(font, label, width - 4), x + width / 2,
-                y + (height - 8) / 2, active ? KraftGui.TEXT : 0xFFC5BEB3);
+        String fitted = KraftGui.fit(font, label, width - 4);
+        int color = active ? textColor(lit) : 0xFFC5BEB3;
+        int baseline = y + (height - 8) / 2;
+        if (labelShadow()) drawCenteredString(pose, font, fitted, x + width / 2, baseline, color);
+        else font.draw(pose, fitted, x + (width - font.width(fitted)) / 2F, baseline, color);
         if (hover) renderToolTip(pose, mouseX, mouseY);
     }
 }

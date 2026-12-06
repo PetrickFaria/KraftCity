@@ -4,6 +4,8 @@ import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import br.com.residenciasaldeoes.client.AnchorScreen;
+import br.com.residenciasaldeoes.block.IronPlateBlock;
+import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import br.com.residenciasaldeoes.client.ResidencePreview;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import java.io.File;
@@ -28,6 +30,9 @@ public final class FoundationVisualCheck {
     private static final BlockPos FIRST = new BlockPos(30, -58, 8);
     private static final BlockPos SECOND = new BlockPos(40, -58, 8);
     private static final UUID WORKER = UUID.nameUUIDFromBytes("kraftcity-foundation-visual".getBytes(StandardCharsets.UTF_8));
+    private static final BlockPos PLATES = new BlockPos(32, -58, 17);
+    private static final List<Food> FOODS = List.of(Food.EMPTY, Food.BREAD, Food.ROAST, Food.CAKE);
+    private static final List<Integer> PORTIONS = List.of(0, 3, 7, 4);
     private static int paletteDelay;
     private FoundationVisualCheck() {}
 
@@ -38,9 +43,9 @@ public final class FoundationVisualCheck {
                 InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
     }
 
-    private static void toggle(Minecraft mc, BlockPos pos, boolean enabled) {
+    private static void toggle(Minecraft mc) {
         if (!(mc.screen instanceof AnchorScreen)) throw new IllegalStateException("Preview GUI did not open");
-        ModNetwork.CHANNEL.sendToServer(new ModNetwork.Action(pos, 7, enabled ? 1 : 0, null, ""));
+        PaletteVisualCheck.limits(mc.screen).onPress();
     }
 
     @SuppressWarnings("unchecked")
@@ -63,6 +68,11 @@ public final class FoundationVisualCheck {
                 level.setBlock(pos, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(), 3);
                 ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(pos)).setSize(5);
             }
+            for (int i = 0; i < FOODS.size(); i++) {
+                var plate = PLATES.east(2*i);
+                level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
+                        .setValue(IronPlateBlock.FOOD, FOODS.get(i)).setValue(IronPlateBlock.PORTIONS, PORTIONS.get(i)));
+            }
             WorkforceData.get(level).put(new WorkerRecord(WORKER, Optional.empty(), 0,
                     Optional.empty(), Optional.empty(), List.of(new ItemStack(Items.EMERALD, 3))));
             open(server.getPlayerList().getPlayer(uuid), FIRST);
@@ -71,7 +81,7 @@ public final class FoundationVisualCheck {
             paletteDelay++;
             return;
         }
-        if (ticks == 610) toggle(mc, FIRST, true);
+        if (ticks == 610) toggle(mc);
         if (ticks == 617 && (!previews().stream().anyMatch(entry -> entry.pos().equals(FIRST) && entry.permanent())
                 || !PaletteVisualCheck.captureReady(mc,"residential-on",0x367A4A))) {
             if (++paletteDelay >= 100) throw new IllegalStateException("Residential palette synchronization timed out");
@@ -81,7 +91,7 @@ public final class FoundationVisualCheck {
             mc.player.closeContainer();
         }
         if (ticks == 630) server.execute(() -> open(server.getPlayerList().getPlayer(uuid), SECOND));
-        if (ticks == 640) toggle(mc, SECOND, true);
+        if (ticks == 640) toggle(mc);
         if (ticks == 650) {
             mc.player.closeContainer();
             server.execute(() -> server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-54,22.5,180F,25F));
@@ -100,13 +110,37 @@ public final class FoundationVisualCheck {
             Screenshot.grab(new File("../build"), "visual-kraftcity-limits-removed.png", mc.getMainRenderTarget(), message -> {});
             server.execute(() -> open(server.getPlayerList().getPlayer(uuid), SECOND));
         }
-        if (ticks == 730) toggle(mc, SECOND, false);
+        if (ticks == 730) toggle(mc);
+        if (ticks == 735) {
+            if (br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND)
+                    != br.com.kraftcity.logistics.LimitViews.Mode.DETECTION
+                    || !PaletteVisualCheck.captureReady(mc,"residential-detection",0xC8CCD2)) {
+                if (++paletteDelay >= 100) throw new IllegalStateException("Detection did not synchronize");
+                return;
+            }
+            toggle(mc);
+        }
         if (ticks == 740) {
             mc.player.closeContainer();
             server.execute(() -> server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-54,22.5,180F,25F));
         }
+        if (ticks == 749) server.execute(() ->
+                server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-56.8,21.5,180F,38F));
+        if (ticks == 756) {
+            for (int i = 0; i < FOODS.size(); i++) {
+                var state = mc.level.getBlockState(PLATES.east(2*i));
+                if (!state.is(ResidenciasDosAldeoes.IRON_PLATE.get()) || IronPlateBlock.food(state) != FOODS.get(i)
+                        || state.getValue(IronPlateBlock.PORTIONS) != PORTIONS.get(i))
+                    throw new IllegalStateException("Iron plate state did not reach the client");
+            }
+            Screenshot.grab(new File("../build"), "visual-iron-plate-foods.png", mc.getMainRenderTarget(), message -> {});
+            System.out.println("IRON_PLATE_MODELS_PASSED");
+        }
+        if (ticks == 761) server.execute(() ->
+                server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-54,22.5,180F,25F));
         if (ticks == 770) {
-            if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())) throw new IllegalStateException("Limits toggle did not synchronize");
+            if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())
+                    || br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF) throw new IllegalStateException("Limits toggle did not synchronize");
             Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.getMainRenderTarget(), message -> {});
             System.out.println("KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED");
         }
@@ -120,5 +154,12 @@ public final class FoundationVisualCheck {
             throw new IllegalStateException("Workforce inventory/state changed on process restart");
         }
         System.out.println("WORKFORCE_WORLD_RESTART_PASSED");
+        for (int i = 0; i < FOODS.size(); i++) {
+            var state = level.getBlockState(PLATES.east(2*i));
+            if (!state.is(ResidenciasDosAldeoes.IRON_PLATE.get()) || IronPlateBlock.food(state) != FOODS.get(i)
+                    || state.getValue(IronPlateBlock.PORTIONS) != PORTIONS.get(i))
+                throw new IllegalStateException("Iron plate servings changed after restarting Forge");
+        }
+        System.out.println("IRON_PLATES_WORLD_RESTART_PASSED");
     }
 }

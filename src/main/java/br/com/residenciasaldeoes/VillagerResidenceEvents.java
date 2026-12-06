@@ -845,6 +845,10 @@ public class VillagerResidenceEvents {
         return findApproach(level,target,villager,pos->true);
     }
     static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager,java.util.function.Predicate<BlockPos> permitted){
+        return findApproach(level,target,villager,permitted,true);
+    }
+    static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager,
+                                java.util.function.Predicate<BlockPos> permitted,boolean allowPartial){
         List<BlockPos> approaches=new ArrayList<>();
         // A floor-embedded anchor is approached one block ABOVE its own Y.
         // Allow passable non-air blocks, while checking the villager's full body clearance.
@@ -862,6 +866,7 @@ public class VillagerResidenceEvents {
         }
         // Partial routes allow physical approach toward a door or a destination outside the initial search range.
         // Collection/deposit still require arrival; a stalled route is bounded and preserves cargo.
+        if(!allowPartial)return null;
         for(BlockPos candidate:approaches){
             Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
             if(path!=null&&path.getNodeCount()>1)return candidate;
@@ -1146,11 +1151,11 @@ public class VillagerResidenceEvents {
         for(ResidenceData.Home h:data.homes()) {
             if(!h.dimension.equals(level.dimension()) || !level.hasChunkAt(h.pos) || player.distanceToSqr(h.pos.getX()+.5,h.pos.getY()+.5,h.pos.getZ()+.5)>radiusSq) continue;
             boolean permanent=br.com.residenciasaldeoes.network.ModNetwork.previewEnabled(player,h.dimension.location(),h.pos);
-            // Send nearby anchor bounds regardless of current location. The client
-            // decides automatic in-volume visibility every frame, without a timeout.
+            // Include the anchor in the snapshot even when its outline is off.
             entries.add(new br.com.residenciasaldeoes.network.ModNetwork.PreviewEntry(h.dimension.location(),h.pos,h.size,permanent));
         }
         br.com.residenciasaldeoes.network.ModNetwork.sendPreviews(player,entries);
+        br.com.kraftcity.logistics.LimitViews.sync(player);
     }
     public static boolean hasNightShelter(ServerLevel level,Villager worker){
         long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);

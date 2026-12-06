@@ -158,7 +158,7 @@ final class DiscardBindingVisualCheck {
             if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
             check(!menu.snapshot.preview(),"Unexpected initial area preview for "+profession);
             button(mc,"›").onPress();
-            button(mc,"Exibir Limites").onPress();
+            PaletteVisualCheck.limits(mc.screen).onPress();
         }else{
             if(IndustryVisualCheck.bounds().stream().noneMatch(bound->bound.pos().equals(menu.pos)&&bound.size()==width
                     &&(lumberjack?bound.lumberjack():bound.butcher())))return false;

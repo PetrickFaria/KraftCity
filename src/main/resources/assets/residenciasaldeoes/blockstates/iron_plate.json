@@ -1,0 +1,207 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_empty"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_1"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "1|2|3|4|5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_2"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "2|3|4|5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_3"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "3|4|5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_4"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "4|5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_5"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_6"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bread_7"
+      },
+      "when": {
+        "food": "bread",
+        "portions": "7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_bone"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "1|2|3|4|5|6|7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_1"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_2"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "2"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_3"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_4"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "4"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_5"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "5"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_6"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "6"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_roast_7"
+      },
+      "when": {
+        "food": "roast",
+        "portions": "7"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_1"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "1"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_2"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "2"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_3"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "3"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_4"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "4"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_5"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "5"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_6"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "6"
+      }
+    },
+    {
+      "apply": {
+        "model": "residenciasaldeoes:block/iron_plate_cake_7"
+      },
+      "when": {
+        "food": "cake",
+        "portions": "7"
+      }
+    }
+  ]
+}

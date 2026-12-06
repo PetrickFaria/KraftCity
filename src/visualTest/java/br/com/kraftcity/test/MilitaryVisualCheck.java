@@ -121,15 +121,14 @@ public final class MilitaryVisualCheck {
             capture(mc,"visual-military-settings.png");
         }
         if(t==82){
-            if(!PaletteVisualCheck.captureReady(mc,"military-off",0x592E2D)){
+            if(!PaletteVisualCheck.captureReady(mc,"military-off",0x174C2E)){
                 paymentDelay++;
                 return;
             }
-            click(mc,"Limites");
-            check(br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Military overlay did not enable");
+            PaletteVisualCheck.limits(mc.screen).onPress();
         }
         if(t==83){
-            check(br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Active staffed post preview was discarded");
+            if(!br.com.kraftcity.military.client.MilitaryPreview.enabled(POST)){paymentDelay++;return;}
             capture(mc,"visual-military-limits.png");
         }
         if(t==84){
@@ -137,10 +136,18 @@ public final class MilitaryVisualCheck {
                 paymentDelay++;
                 return;
             }
-            click(mc,"Limites");
-            check(!br.com.kraftcity.military.client.MilitaryPreview.enabled(POST),"Military overlay remained enabled");
+            PaletteVisualCheck.limits(mc.screen).onPress();
         }
-        if(t==85)click(mc,"Blacklist");
+        if(t==85){
+            if(br.com.kraftcity.employment.client.LimitRenderer.mode(POST)
+                    != br.com.kraftcity.logistics.LimitViews.Mode.DETECTION
+                    || !PaletteVisualCheck.captureReady(mc,"military-detection",0xC8CCD2)){
+                paymentDelay++;
+                return;
+            }
+            PaletteVisualCheck.limits(mc.screen).onPress();
+            click(mc,"Blacklist");
+        }
         if(t==110){var m=(SoldierMenu)mc.player.containerMenu;check(m.catalog.stream().anyMatch(e->e.id().equals("minecraft:creeper")&&!e.selected())&&m.catalog.stream().anyMatch(e->e.id().equals("minecraft:zombie")&&e.selected()),"Hostile checkboxes disagreed with defaults");click(mc,"Pacíficos");click(mc,"Origem:");}
         if(t==116)((net.minecraft.client.gui.components.EditBox)mc.screen.children().stream()
             .filter(net.minecraft.client.gui.components.EditBox.class::isInstance).findFirst().orElseThrow()).setValue("minecraft:cow");

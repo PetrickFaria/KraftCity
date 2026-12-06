@@ -164,7 +164,7 @@ public final class IndustryVisualCheck {
     private static void toggle(Minecraft mc){
         var menu=(WorkMenu)mc.player.containerMenu;
         if(menu.fieldLayout&&!menu.settingsPage)press(mc,"›");
-        press(mc,menu.fieldLayout?"Exibir Limites":"Limites");
+        PaletteVisualCheck.limits(mc.screen).onPress();
     }
     private static Block arcaneBlock(){
         var registry=net.minecraftforge.registries.ForgeRegistries.BLOCKS;
@@ -453,8 +453,19 @@ public final class IndustryVisualCheck {
                     "Selected 7×7 area did not synchronize"))return;
                 System.out.println("FARMER_MANUAL_AREA_SELECTION_PASSED");toggle(mc);
             }
-            if(i==0&&phase>51&&phase<=62&&!blueBoundsCleared&&bounds().stream().noneMatch(b->b.pos().equals(post(0)))){
-                if(!PaletteVisualCheck.captureReady(mc,"industrial-off",0x284D70)){
+            if(i==0&&phase==56){
+                if (br.com.kraftcity.employment.client.LimitRenderer.mode(post(0))
+                        != br.com.kraftcity.logistics.LimitViews.Mode.DETECTION
+                        || !PaletteVisualCheck.captureReady(mc,"industrial-detection",0xC8CCD2)) {
+                    bindingDelay++;
+                    return;
+                }
+                toggle(mc);
+            }
+            if(i==0&&phase==59){
+                if (br.com.kraftcity.employment.client.LimitRenderer.mode(post(0))
+                        != br.com.kraftcity.logistics.LimitViews.Mode.OFF
+                        || !PaletteVisualCheck.captureReady(mc,"industrial-off",0x174C2E)) {
                     bindingDelay++;
                     return;
                 }

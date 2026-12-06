@@ -45,7 +45,6 @@ public final class ResidencePreview {
     private static List<ModNetwork.PreviewEntry> entries=List.of();
     private ResidencePreview(){}
     public static void setEntries(List<ModNetwork.PreviewEntry> next){entries=List.copyOf(next);}
-    static boolean shouldRender(boolean permanentEnabled,boolean playerInside){return permanentEnabled||playerInside;}
     @SubscribeEvent public static void render(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||entries.isEmpty()||isOculusShadowPass())return;
         Minecraft mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
@@ -59,7 +58,7 @@ public final class ResidencePreview {
         RenderSystem.depthMask(false);
         VertexConsumer fill=null;
         for(var e:entries){
-            if(!mc.level.dimension().location().equals(e.dimension()))continue;
+            if(!e.permanent()||!mc.level.dimension().location().equals(e.dimension()))continue;
             BlockPos pos=e.pos();int r=e.size()/2;
             double renderDistance=mc.options.renderDistance().get()*16.0+16.0;
             if(cam.distanceToSqr(pos.getX()+.5,pos.getY()+1+e.size()*.5,pos.getZ()+.5)>renderDistance*renderDistance)continue;
@@ -68,16 +67,12 @@ public final class ResidencePreview {
             // Local bounds and a private pose scope prevent one residence from
             // inheriting another entry's world/camera transform.
             AABB box=new AABB(-r,1,-r,r+1,1+e.size(),r+1);
-            double playerX=mc.player.getX()-pos.getX(),playerY=mc.player.getY()-pos.getY(),playerZ=mc.player.getZ()-pos.getZ();
-            boolean playerInside=playerX>=box.minX&&playerX<box.maxX&&playerY>=box.minY&&playerY<box.maxY&&playerZ>=box.minZ&&playerZ<box.maxZ;
-            if(shouldRender(e.permanent(),playerInside)){
-                if(fill==null)fill=fillBuffers.getBuffer(FILL);
-                var matrix=pose.last().pose();float alpha=0.035F;
-                planeXZ(fill,matrix,box.minY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);planeXZ(fill,matrix,box.maxY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);
-                planeYZ(fill,matrix,box.minX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);planeYZ(fill,matrix,box.maxX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);
-                planeXY(fill,matrix,box.minZ,box.minX,box.maxX,box.minY,box.maxY,alpha);planeXY(fill,matrix,box.maxZ,box.minX,box.maxX,box.minY,box.maxY,alpha);
-                LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),box,0.08F,0.88F,0.42F,0.95F);
-            }
+            if(fill==null)fill=fillBuffers.getBuffer(FILL);
+            var matrix=pose.last().pose();float alpha=0.035F;
+            planeXZ(fill,matrix,box.minY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);planeXZ(fill,matrix,box.maxY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);
+            planeYZ(fill,matrix,box.minX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);planeYZ(fill,matrix,box.maxX,box.minY,box.maxY,box.minZ,box.maxZ,alpha);
+            planeXY(fill,matrix,box.minZ,box.minX,box.maxX,box.minY,box.maxY,alpha);planeXY(fill,matrix,box.maxZ,box.minX,box.maxX,box.minY,box.maxY,alpha);
+            LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),box,0.08F,0.88F,0.42F,0.95F);
             pose.popPose();
         }
         if(fill!=null)fillBuffers.endBatch(FILL);

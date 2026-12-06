@@ -56,7 +56,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
                     new br.com.kraftcity.employment.WorkNetwork.Appearance(menu.containerId,menu.stationId)));
             }
             addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+47,topPos+94,152,18,
-                Component.literal("Limites"),b->MilitaryPreview.toggle(menu.pos),()->MilitaryPreview.enabled(menu.pos),br.com.kraftcity.employment.client.LimitsButton.Palette.RED));
+                menu.pos,br.com.kraftcity.logistics.LimitViews.System.MILITARY));
             if(employed){
                 addRenderableWidget(br.com.kraftcity.employment.client.DiscardBindingButton.create(leftPos+47,topPos+120,152,this,state.discard()!=null,()->send(5,""),()->send(6,"")));
                 addRenderableWidget(new KraftButton(leftPos+47,topPos+146,152,18,

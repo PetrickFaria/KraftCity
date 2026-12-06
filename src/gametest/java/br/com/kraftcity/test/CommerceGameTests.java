@@ -67,14 +67,23 @@ public final class CommerceGameTests {
     }
     private static EmploymentData.Station source(F f,Profession prof,BlockPos p){f.l.setBlock(p,WorkModule.PROFESSIONAL.get(prof).get().defaultBlockState(),3);return ((WorkBlockEntity)f.l.getBlockEntity(p)).station();}
     @GameTest(template="empty")
-    public static void professional_supply_measures_three_dimensions_from_the_requesting_post(GameTestHelper h) {
+    public static void professional_supply_matches_the_201_square_including_all_four_corners(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(1,1,1));
         for(int distance : new int[]{20,50,80,99,100})
             check(ProfessionalSupply.withinRange(post,post.east(distance)),"Rejected supplier at "+distance);
         for(int distance : new int[]{101,150,250})
             check(!ProfessionalSupply.withinRange(post,post.east(distance)),"Admitted a supplier at "+distance);
         check(ProfessionalSupply.withinRange(post,post.offset(60,0,80)),"Rejected a diagonal at 100");
-        check(!ProfessionalSupply.withinRange(post,post.offset(60,1,80)),"Vertical distance ignored");
+        var bounds=ProfessionalSupply.detectionBounds(post,h.getLevel());
+        check(bounds.getXsize()==201&&bounds.getZsize()==201&&bounds.minY==h.getLevel().getMinBuildHeight()
+                &&bounds.maxY==h.getLevel().getMaxBuildHeight(),"Detection outline dimensions");
+        for (int x : new int[]{-101,-100,0,100,101}) for (int z : new int[]{-101,-100,0,100,101})
+            for (int y : new int[]{h.getLevel().getMinBuildHeight(),post.getY(),h.getLevel().getMaxBuildHeight()-1}) {
+                var chest=new BlockPos(post.getX()+x,y,post.getZ()+z);
+                boolean expected=Math.abs(x)<=100&&Math.abs(z)<=100;
+                check(expected==ProfessionalSupply.withinRange(post,chest)&&expected==bounds.contains(Vec3.atCenterOf(chest)),
+                        "Outline and supplier search disagree at "+chest);
+            }
         h.succeed();
     }
 
@@ -1068,6 +1077,73 @@ public final class CommerceGameTests {
                 f.v.setNoAi(true);
             })
             .thenSucceed();
+    }
+
+    @GameTest(template="empty", timeoutTicks=60, batch="baker_wheat_stock")
+    public static void baker_collects_only_the_daily_deficit_including_reserved_wheat(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        var pos=f.p.east(2);
+        var chest=barrel(f,pos);
+        bind(source(f,Profession.FARMER,pos.east()),chest);
+        var output=barrel(f,f.p.west(2));
+        bind(f.s,output);
+        for (var cell : List.of(pos.south(),output.getBlockPos().south())) f.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
+        f.s.setItem(0,new ItemStack(Items.WHEAT,5));
+        chest.setItem(0,new ItemStack(Items.WHEAT,64));
+        f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
+        work(f,1);
+        check(chest.countItem(Items.WHEAT)==54&&BakerWork.collected(f.l,f.v)==10,"five stored wheat should leave a deficit of ten");
+        for(int loaf=0;loaf<2;loaf++){
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+            work(f,1200);
+            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.BREAD),"could not finish test loaf");
+            f.s.setItem(EmploymentData.BAKER_OUTPUT,ItemStack.EMPTY);
+        }
+        f.s.setItem(0,new ItemStack(Items.WHEAT,3));
+        f.s.setItem(EmploymentData.BAKER_INPUT,new ItemStack(Items.WHEAT,2));
+        for(int slot=1;slot<BakerWork.STORAGE;slot++)f.s.setItem(slot,ItemStack.EMPTY);
+        f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
+        work(f,1);
+        check(chest.countItem(Items.WHEAT)==50&&BakerWork.collected(f.l,f.v)==14,"two loaves and five stock should leave four to collect");
+        var restored=EntityType.VILLAGER.create(f.l);
+        restored.load(f.v.saveWithoutId(new CompoundTag()));
+        check(BakerWork.collected(f.l,restored)==14,"same-day reload reset the withdrawal counter");
+        f.l.setDayTime(22999);
+        BakerWork.collected(f.l,f.v);
+        f.l.setDayTime(23000);
+        work(f,1);
+        check(chest.countItem(Items.WHEAT)==44&&count(f,Items.WHEAT)==15,"the new shift ignored its nine carried wheat");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=2000,batch="baker_square_corner")
+    public static void baker_walks_to_a_valid_chest_at_the_far_square_corner(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER,100);
+        var corner=f.p.offset(100,0,100);
+        var tickets=new HashSet<ChunkPos>();
+        for (int step=0;step<=102;step++) {
+            var center=f.p.offset(step,-1,step);
+            for (var cell:BlockPos.betweenClosed(center.offset(-2,0,-2),center.offset(2,0,2))) {
+                var chunk=new ChunkPos(cell);
+                if(tickets.add(chunk)) f.l.setChunkForced(chunk.x,chunk.z,true);
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            }
+        }
+        var supplier=source(f,Profession.FARMER,corner.east(2));
+        var container=barrel(f,corner);
+        bind(supplier,container);
+        container.setItem(0,new ItemStack(Items.WHEAT,15));
+        check(ProfessionalSupply.sources(f.l,f.p,f.s,post->post==supplier).stream()
+                .anyMatch(entry->entry.pos().equals(corner)),"valid bound corner was not discovered");
+        f.v.setNoAi(false);
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east()));
+        h.startSequence().thenIdle(25).thenExecute(()->check(container.countItem(Items.WHEAT)==15,"remote removal in the square"))
+                .thenWaitUntil(()->check(container.countItem(Items.WHEAT)==0&&BakerWork.collected(f.l,f.v)==15
+                        &&f.v.distanceToSqr(Vec3.atCenterOf(corner))<=9,"waiting for physical corner collection "+f.v.position()))
+                .thenExecute(()->{
+                    f.v.setNoAi(true);
+                    for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+                }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=1900,batch="baker_distance_100")

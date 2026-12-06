@@ -8,13 +8,22 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.phys.AABB;
 
 /** Eligibility of a linked container as another worker's source of resources. */
 public final class ProfessionalSupply {
-    private static final int MAX_DISTANCE = 100;
+    private static final int HORIZONTAL_REACH = 100;
 
     public static boolean withinRange(BlockPos requester, BlockPos chest) {
-        return requester.distSqr(chest) <= (double) MAX_DISTANCE * MAX_DISTANCE;
+        return Math.abs((long) chest.getX() - requester.getX()) <= HORIZONTAL_REACH
+                && Math.abs((long) chest.getZ() - requester.getZ()) <= HORIZONTAL_REACH;
+    }
+
+    public static AABB detectionBounds(BlockPos center, LevelHeightAccessor level) {
+        return new AABB(center.getX() - HORIZONTAL_REACH, level.getMinBuildHeight(),
+                center.getZ() - HORIZONTAL_REACH, center.getX() + HORIZONTAL_REACH + 1,
+                level.getMaxBuildHeight(), center.getZ() + HORIZONTAL_REACH + 1);
     }
 
     public record Source(EmploymentData.Station station, BlockPos pos) {}
@@ -32,7 +41,8 @@ public final class ProfessionalSupply {
         return EmploymentData.get(level).stations().stream()
                 .filter(post->post.profession!=null&&post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&eligible.test(post))
                 .map(post->new Source(post,DiscardBinding.boundPosition(level,post)))
-                .filter(source->source.pos()!=null&&withinRange(origin,source.pos())&&valid(level,source))
+                .filter(source->source.pos()!=null&&!level.isOutsideBuildHeight(source.pos())
+                        &&withinRange(origin,source.pos())&&valid(level,source))
                 .sorted(Comparator.comparingInt((Source source)->source.station()==requester?0:1)
                         .thenComparingDouble(source->source.pos().distSqr(origin))
                         .thenComparing(Source::pos).thenComparing(source->source.station().id))

@@ -78,8 +78,10 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))).active = level < 5;
                 button(144, 68, 152, "Aparência",
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId)));
+                addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+144,topPos+94,
+                        152,18,menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
                 long epoch = menu.snapshot.getLong("employment_epoch");
-                button(144, 94, 152, 18, Component.translatable("gui.kraftcity.dismiss"),
+                button(144, 120, 152, 18, Component.translatable("gui.kraftcity.dismiss"),
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,epoch)));
             }
             return;

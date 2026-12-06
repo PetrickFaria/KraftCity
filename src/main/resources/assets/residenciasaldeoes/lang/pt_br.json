@@ -1,4 +1,9 @@
 {
+  "gui.kraftcity.limits_off": "Mostrar Limites (Não)",
+  "gui.kraftcity.limits_area": "Mostrar Limites (Sim)",
+  "gui.kraftcity.limits_detection": "Mostrar Limites (Detecção)",
+  "block.residenciasaldeoes.iron_plate": "Prato de Ferro",
+  "block.residenciasaldeoes.iron_plate.unavailable": "O prato está cheio ou já contém outro alimento.",
   "block.residenciasaldeoes.oak_stump": "Toco de Carvalho",
   "block.residenciasaldeoes.spruce_stump": "Toco de Abeto",
   "block.residenciasaldeoes.birch_stump": "Toco de Bétula",
@@ -113,7 +118,7 @@
   "item.residenciasaldeoes.engineer_paper": "Papel do Engenheiro",
   "block.residenciasaldeoes.bread_plate": "Prato de Pães",
   "block.residenciasaldeoes.roast_plate": "Prato de Carne Assada",
-  "gui.residenciasaldeoes.hunger": "Fome: %s/20",
+  "gui.residenciasaldeoes.hunger": "Fartura: %s/16",
   "item.residenciasaldeoes.stone_bow": "Arco de Pedra",
   "item.residenciasaldeoes.iron_bow": "Arco de Ferro",
   "item.residenciasaldeoes.gold_bow": "Arco de Ouro",

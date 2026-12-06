@@ -89,16 +89,21 @@ public final class BakerWork {
     }
 
     private static int stock(EmploymentData.Station station) {
-        int wheat = station.getItem(EmploymentData.BAKER_INPUT).getCount();
-        for (int slot = 0; slot < STORAGE; slot++) {
+        var input = station.getItem(EmploymentData.BAKER_INPUT);
+        int wheat = input.is(Items.WHEAT) ? input.getCount() : 0;
+        for (int slot = 0; slot < EmploymentData.PAYMENT; slot++) {
             if (station.getItem(slot).is(Items.WHEAT)) wheat += station.getItem(slot).getCount();
         }
         return wheat;
     }
 
+    static int wheatToCollect(int limit, int collected, int baked, int stock) {
+        return Math.max(0, Math.min(limit - collected, limit - baked * WHEAT_PER_LOAF - stock));
+    }
+
     static void fillInput(EmploymentData.Station station) {
         var input = station.getItem(EmploymentData.BAKER_INPUT);
-        for (int slot = 0; slot < STORAGE && input.getCount() < WHEAT_PER_LOAF; slot++) {
+        for (int slot = 0; slot < EmploymentData.PAYMENT && input.getCount() < WHEAT_PER_LOAF; slot++) {
             var stack = station.getItem(slot);
             if (!stack.is(Items.WHEAT) || !input.isEmpty() && !ItemStack.isSameItemSameTags(input, stack)) continue;
             var moved = station.removeItem(slot, WHEAT_PER_LOAF - input.getCount());
@@ -326,10 +331,12 @@ public final class BakerWork {
         }
         int limit = wheatLimit(CommercialWork.level(level, station));
         var quota = quota(level, worker);
-        int remaining = limit - quota.getInt("wheat");
         int bread = quota.getInt("bread");
         int stock = stock(station);
+        int remaining = wheatToCollect(limit, quota.getInt("wheat"), bread, stock);
         boolean processing = station.commerce.getInt("elapsed") > 0 || station.getItem(EmploymentData.BAKER_INPUT).getCount() == WHEAT_PER_LOAF;
+        int excess = stock - Math.max(0, limit - bread * WHEAT_PER_LOAF);
+        if (!processing && excess > 0 && depositExcess(level, station, worker, excess)) return true;
         if (bread < limit / WHEAT_PER_LOAF && remaining > 0 && (!processing || stock < WHEAT_PER_LOAF)
                 && IndustrialWork.insert(station, new ItemStack(Items.WHEAT), false)
                 && findSupply(level, station, worker)) return true;
@@ -337,6 +344,38 @@ public final class BakerWork {
         if (atPost(level, station, worker) && bread < limit / WHEAT_PER_LOAF) fillInput(station);
         CommercialWork.state(station, bread >= limit / WHEAT_PER_LOAF ? "Limite diário de pães atingido."
                 : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte profissional.");
+        return true;
+    }
+
+    private static boolean depositExcess(ServerLevel level, EmploymentData.Station station, Villager worker, int excess) {
+        var target = DiscardBinding.boundPosition(level, station);
+        long now = level.getGameTime();
+        if (target == null || now < NEXT_DEPOSIT.getOrDefault(worker, Long.MIN_VALUE)) return false;
+        var offers = new int[EmploymentData.COMMERCIAL_SLOTS];
+        // Keep the production input untouched. Prefer the overflow left by old saves.
+        for (int slot = EmploymentData.PAYMENT - 1; slot >= 0 && excess > 0; slot--) {
+            var stack = station.getItem(slot);
+            if (!stack.is(Items.WHEAT)) continue;
+            offers[slot] = Math.min(stack.getCount(), excess);
+            excess -= offers[slot];
+        }
+        if (!DiscardChests.hasOffers(offers) || !DiscardChests.accepts(level, station, worker, target, offers)) {
+            NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+            return false;
+        }
+        WorkplaceVisits.allowSupplyVisit(worker);
+        int travel = withLongPathSearch(worker, () -> approachTarget(level, worker, target,
+                () -> FarmerLogistics.approachBakeryDiscard(level, worker, station, target, offers)));
+        if (travel < 0) {
+            NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+            return false;
+        }
+        CommercialWork.state(station, "Levando o trigo excedente ao baú vinculado.");
+        if (travel > 0) {
+            DiscardChests.deposit(level, station, worker, target, offers, "commercial_deposit");
+            NEXT_DEPOSIT.put(worker, now + RETRY_TICKS);
+            markReturn(station);
+        }
         return true;
     }
 
@@ -415,13 +454,13 @@ public final class BakerWork {
                 && level.getBlockEntity(farmer.pos) instanceof WorkBlockEntity post && farmer.id.equals(post.identity());
     }
 
-    public static int withLongPathSearch(Villager worker, IntSupplier findRoute) {
+    public static <T> T withLongPathSearch(Villager worker, java.util.function.Supplier<T> findRoute) {
         var attribute = worker.getAttribute(Attributes.FOLLOW_RANGE);
-        if (attribute == null || attribute.getValue() >= ROUTE_RANGE) return findRoute.getAsInt();
+        if (attribute == null || attribute.getValue() >= ROUTE_RANGE) return findRoute.get();
         double previous = attribute.getBaseValue();
         attribute.setBaseValue(ROUTE_RANGE);
         try {
-            return findRoute.getAsInt();
+            return findRoute.get();
         } finally {
             attribute.setBaseValue(previous);
         }
@@ -449,7 +488,9 @@ public final class BakerWork {
                     || approachSupply(level, worker, source) != 1) return false;
             var container = supplyInventory(level, worker, source, DiscardChests.interactionSide(source.pos,worker));
             if (container == null) return false;
-            int remaining = wheatLimit(CommercialWork.level(level, station)) - collected(level, worker);
+            var daily = quota(level, worker);
+            int remaining = wheatToCollect(wheatLimit(CommercialWork.level(level, station)),
+                    daily.getInt("wheat"), daily.getInt("bread"), stock(station));
             int moved = 0;
             for (int slot = 0; slot < container.getSlots() && moved < remaining; slot++) {
                 var stack = container.getStackInSlot(slot);

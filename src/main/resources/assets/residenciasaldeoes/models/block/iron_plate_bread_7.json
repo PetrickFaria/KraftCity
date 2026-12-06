@@ -1,0 +1,8 @@
+{
+  "ambientocclusion": false,
+  "textures": {"particle": "residenciasaldeoes:block/plate_silver", "crust": "residenciasaldeoes:block/iron_plate_bread"},
+  "elements": [
+    {"from": [5, 2.6, 8.5], "to": [9.4, 3.6500000000000004, 11.7], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust"}}},
+    {"from": [5.35, 3.6500000000000004, 8.75], "to": [9.05, 4.35, 11.45], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust", "uv": [1, 2, 15, 14]}}}
+  ]
+}

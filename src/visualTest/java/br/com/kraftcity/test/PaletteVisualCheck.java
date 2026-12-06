@@ -22,6 +22,11 @@ public final class PaletteVisualCheck {
 
     private PaletteVisualCheck() {}
 
+    static LimitsButton limits(Screen screen) {
+        return screen.children().stream().filter(LimitsButton.class::isInstance).map(LimitsButton.class::cast)
+                .findFirst().orElseThrow(() -> new IllegalStateException("Missing limits control"));
+    }
+
     static boolean captureReady(Minecraft mc, String name, int limits) {
         if (name.equals(completed)) return true;
         pending = new Scene(mc.screen, name, limits);

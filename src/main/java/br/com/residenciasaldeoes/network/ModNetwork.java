@@ -26,7 +26,7 @@ import javax.imageio.ImageIO;
 import java.util.function.Supplier;
 
 public final class ModNetwork {
- private static final String VERSION="14";
+ private static final String VERSION="15";
  public static final int MAX_SKIN_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
  public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ResidenciasDosAldeoes.MODID,"main"),()->VERSION,VERSION::equals,VERSION::equals);
  private static int id; private ModNetwork(){}
@@ -38,6 +38,12 @@ public final class ModNetwork {
   CHANNEL.messageBuilder(SkinSync.class,id++).encoder(SkinSync::encode).decoder(SkinSync::decode).consumerMainThread(SkinSync::handle).add();
   CHANNEL.messageBuilder(OpacitySync.class,id++).encoder(OpacitySync::encode).decoder(OpacitySync::decode).consumerMainThread(OpacitySync::handle).add();
   CHANNEL.messageBuilder(ResidentModelSync.class,id++).encoder(ResidentModelSync::encode).decoder(ResidentModelSync::decode).consumerMainThread(ResidentModelSync::handle).add();
+  CHANNEL.messageBuilder(br.com.kraftcity.logistics.LimitViews.Cycle.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+      .encoder(br.com.kraftcity.logistics.LimitViews.Cycle::encode).decoder(br.com.kraftcity.logistics.LimitViews.Cycle::decode)
+      .consumerMainThread(br.com.kraftcity.logistics.LimitViews.Cycle::handle).add();
+  CHANNEL.messageBuilder(br.com.kraftcity.logistics.LimitViews.Snapshot.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+      .encoder(br.com.kraftcity.logistics.LimitViews.Snapshot::encode).decoder(br.com.kraftcity.logistics.LimitViews.Snapshot::decode)
+      .consumerMainThread(br.com.kraftcity.logistics.LimitViews.Snapshot::handle).add();
  }
  public static void action(BlockPos p,int a,int v){CHANNEL.sendToServer(new Action(p,a,v,null,""));}
  public static void reorderResident(BlockPos p,UUID resident,int destinationIndex){CHANNEL.sendToServer(new Action(p,12,destinationIndex,resident,""));}
@@ -97,7 +103,7 @@ public final class ModNetwork {
     case 4->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){d.unlink(sl,resident);p.displayClientMessage(Component.translatable("message.residenciasaldeoes.unlinked_one"),true);}}}
     case 5->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){String n=text.trim();if(!n.isEmpty()){d.renameResident(resident,n);if(sl.getEntity(resident) instanceof Villager v){v.setCustomName(Component.literal(n));v.setCustomNameVisible(true);}}}}}
     case 6->{d.unlinkResidents(sl,sl.dimension(),pos);p.displayClientMessage(Component.translatable("message.residenciasaldeoes.unlinked_all"),true);}
-    case 7->{String key=previewKey(sl.dimension().location(),pos);p.getPersistentData().putBoolean(key,value!=0);br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(p);}
+    case 7->{setPreviewMode(p,sl.dimension().location(),pos,br.com.kraftcity.logistics.LimitViews.Mode.read(value));br.com.residenciasaldeoes.VillagerResidenceEvents.syncPreviews(p);}
     case 8->m.sendResidentSnapshot(p);
     case 12->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)&&d.reorderResident(sl.dimension(),pos,resident,value))m.sendResidentSnapshot(p);}}
     case 13->br.com.residenciasaldeoes.block.ResidenceChestBinding.begin(p,be);
@@ -106,7 +112,13 @@ public final class ModNetwork {
   });c.get().setPacketHandled(true);}
  }
  private static String previewKey(ResourceLocation d,BlockPos p){return "residenciasaldeoes_preview_"+d.toString().replace(':','_')+"_"+p.asLong();}
- public static boolean previewEnabled(ServerPlayer p,ResourceLocation d,BlockPos pos){return p.getPersistentData().getBoolean(previewKey(d,pos));}
+ public static boolean previewEnabled(ServerPlayer p,ResourceLocation d,BlockPos pos){return previewMode(p,d,pos)==br.com.kraftcity.logistics.LimitViews.Mode.AREA;}
+ public static br.com.kraftcity.logistics.LimitViews.Mode previewMode(ServerPlayer p,ResourceLocation d,BlockPos pos){
+  return br.com.kraftcity.logistics.LimitViews.Mode.read(p.getPersistentData().getInt(previewKey(d,pos)));
+ }
+ public static void setPreviewMode(ServerPlayer p,ResourceLocation d,BlockPos pos,br.com.kraftcity.logistics.LimitViews.Mode mode){
+  p.getPersistentData().putInt(previewKey(d,pos),mode.ordinal());
+ }
  public record Previews(List<PreviewEntry> entries){void encode(FriendlyByteBuf b){b.writeVarInt(entries.size());for(var e:entries){b.writeResourceLocation(e.dimension());b.writeBlockPos(e.pos());b.writeVarInt(e.size());b.writeBoolean(e.permanent());}}static Previews decode(FriendlyByteBuf b){int n=Math.min(256,b.readVarInt());List<PreviewEntry> a=new ArrayList<>(n);for(int i=0;i<n;i++)a.add(new PreviewEntry(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean()));return new Previews(List.copyOf(a));}void handle(Supplier<NetworkEvent.Context> c){c.get().enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->{br.com.residenciasaldeoes.client.ResidencePreview.setEntries(entries);br.com.residenciasaldeoes.client.AnchorScreen.receivePreviewStates(entries);}));c.get().setPacketHandled(true);}}
  public record Residents(ResourceLocation dimension,BlockPos pos,List<ResidentEntry> entries,boolean preview){void encode(FriendlyByteBuf b){b.writeResourceLocation(dimension);b.writeBlockPos(pos);b.writeVarInt(entries.size());for(var e:entries){b.writeUUID(e.id());b.writeUtf(e.name(),128);b.writeBoolean(e.bed());b.writeBoolean(e.work());b.writeBoolean(e.chest());b.writeBoolean(e.food());b.writeUtf(e.skinKey(),64);b.writeBoolean(e.skinMode()==SkinApplicationMode.COMPLETE);b.writeByte(e.opacity());b.writeByte(e.modelType().ordinal());b.writeByte(e.hunger());b.writeUtf(e.profession(),64);}b.writeBoolean(preview);}static Residents decode(FriendlyByteBuf b){ResourceLocation dimension=b.readResourceLocation();BlockPos p=b.readBlockPos();int n=Math.min(64,b.readVarInt());List<ResidentEntry> e=new ArrayList<>(n);for(int i=0;i<n;i++)e.add(new ResidentEntry(b.readUUID(),b.readUtf(128),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readUtf(64),b.readBoolean()?SkinApplicationMode.COMPLETE:SkinApplicationMode.PARTIAL,b.readUnsignedByte(),ResidentModelType.byId(b.readUnsignedByte()),b.readUnsignedByte(),b.readUtf(64)));return new Residents(dimension,p,List.copyOf(e),b.readBoolean());}void handle(Supplier<NetworkEvent.Context> c){c.get().enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.residenciasaldeoes.client.AnchorScreen.receiveResidents(dimension,pos,entries,preview)));c.get().setPacketHandled(true);}}
  public record AssignSkin(BlockPos pos,UUID resident,String key,byte[] png,SkinApplicationMode mode){

@@ -36,6 +36,10 @@ public class ResidenciasDosAldeoes {
     public static final RegistryObject<ResidentialAnchorBlock> ANCHOR = BLOCKS.register("ancora_residencial", ResidentialAnchorBlock::new);
     public static final RegistryObject<SharedPlateBlock> BREAD_PLATE = BLOCKS.register("bread_plate", SharedPlateBlock::new);
     public static final RegistryObject<SharedPlateBlock> ROAST_PLATE = BLOCKS.register("roast_plate", SharedPlateBlock::new);
+    public static final RegistryObject<br.com.residenciasaldeoes.block.IronPlateBlock> IRON_PLATE = BLOCKS.register(
+            "iron_plate", br.com.residenciasaldeoes.block.IronPlateBlock::new);
+    public static final RegistryObject<Item> IRON_PLATE_ITEM = ITEMS.register("iron_plate",
+            () -> new BlockItem(IRON_PLATE.get(), new Item.Properties().tab(CreativeModeTab.TAB_FOOD)));
     public static final RegistryObject<Item> BREAD_PLATE_ITEM = ITEMS.register("bread_plate", () -> new BlockItem(BREAD_PLATE.get(), new Item.Properties().tab(CreativeModeTab.TAB_FOOD)));
     public static final RegistryObject<Item> ROAST_PLATE_ITEM = ITEMS.register("roast_plate", () -> new BlockItem(ROAST_PLATE.get(), new Item.Properties().tab(CreativeModeTab.TAB_FOOD)));
     public static final RegistryObject<ReinforcedDoorBlock> REINFORCED_DOOR = BLOCKS.register("reinforced_door", ReinforcedDoorBlock::new);

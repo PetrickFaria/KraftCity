@@ -312,7 +312,7 @@ final class MilitaryArea {
         return true;
     }
 
-    private static void ensureGroundContact(Villager soldier){
+    static void ensureGroundContact(Villager soldier){
         if(!soldier.isOnGround()&&Math.abs(soldier.getDeltaMovement().y)<.08
             &&!soldier.level.noCollision(soldier,soldier.getBoundingBox().move(0,-.02,0)))soldier.setOnGround(true);
     }

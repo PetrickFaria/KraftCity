@@ -1,0 +1,7 @@
+{
+  "ambientocclusion": false,
+  "textures": {"particle": "residenciasaldeoes:block/plate_silver", "side": "minecraft:block/cake_side", "inner": "minecraft:block/cake_inner", "top": "minecraft:block/cake_top", "bottom": "minecraft:block/cake_bottom"},
+  "elements": [
+    {"from": [11, 1, 1], "to": [15, 8.5, 15], "faces": {"north": {"texture": "#side", "uv": [11, 8, 15, 16]}, "east": {"texture": "#side"}, "south": {"texture": "#side", "uv": [11, 8, 15, 16]}, "west": {"texture": "#inner", "uv": [1, 8, 15, 16]}, "up": {"texture": "#top", "uv": [11, 1, 15, 15]}, "down": {"texture": "#bottom", "uv": [11, 1, 15, 15]}}}
+  ]
+}

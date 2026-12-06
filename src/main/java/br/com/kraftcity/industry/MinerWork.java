@@ -5,7 +5,6 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkMenu;
 import br.com.kraftcity.employment.WorkplaceVisits;
-import br.com.kraftcity.logistics.ProfessionalSupply;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -119,7 +118,7 @@ public final class MinerWork {
     }
 
     static boolean withinRange(EmploymentData.Station station,BlockPos pos) {
-        return ProfessionalSupply.withinRange(station.pos,pos);
+        return station.pos.distSqr(pos) <= 100.0 * 100.0;
     }
 
     static BlockPos cell(BlockPos origin,Direction direction,int size,int depth,int index) {

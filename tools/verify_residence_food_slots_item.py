@@ -49,7 +49,12 @@ recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipes").gl
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
 assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION="14"' in network and 'b.writeByte(e.hunger())' in network
+assert 'VERSION="15"' in network and 'b.writeByte(e.hunger())' in network
 assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
-assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fome: %s/20"
+assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fartura: %s/16"
+assert 'IronPlateBlock.food(s)' in menu
+assert 'ResidentHunger.MAX/2-1' in screen
+plate_recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipes/iron_plate.json").read_text())
+assert plate_recipe["pattern"]==["III"] and plate_recipe["key"]["I"]["item"]=="minecraft:iron_ingot"
+assert plate_recipe["result"]=={"item":"residenciasaldeoes:iron_plate"}
 print("Residence food, output slots, item, recipe, localization, and threat timeout checks passed.")

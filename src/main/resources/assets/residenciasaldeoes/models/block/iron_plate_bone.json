@@ -1,0 +1,9 @@
+{
+  "ambientocclusion": false,
+  "textures": {"particle": "residenciasaldeoes:block/plate_silver", "bone": "residenciasaldeoes:block/iron_plate_bone"},
+  "elements": [
+    {"from": [1.55, 2.4, 7.25], "to": [14.45, 3.6, 8.75], "faces": {"north": {"texture": "#bone"}, "east": {"texture": "#bone"}, "south": {"texture": "#bone"}, "west": {"texture": "#bone"}, "up": {"texture": "#bone"}, "down": {"texture": "#bone"}}},
+    {"from": [0.75, 1.9, 6.7], "to": [2.3, 4.1, 9.3], "faces": {"north": {"texture": "#bone"}, "east": {"texture": "#bone"}, "south": {"texture": "#bone"}, "west": {"texture": "#bone"}, "up": {"texture": "#bone"}, "down": {"texture": "#bone"}}},
+    {"from": [13.7, 1.9, 6.7], "to": [15.25, 4.1, 9.3], "faces": {"north": {"texture": "#bone"}, "east": {"texture": "#bone"}, "south": {"texture": "#bone"}, "west": {"texture": "#bone"}, "up": {"texture": "#bone"}, "down": {"texture": "#bone"}}}
+  ]
+}

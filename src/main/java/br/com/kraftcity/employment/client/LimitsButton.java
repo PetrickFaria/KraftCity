@@ -2,40 +2,67 @@ package br.com.kraftcity.employment.client;
 
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import java.util.function.BooleanSupplier;
+import br.com.kraftcity.logistics.LimitViews;
+import br.com.kraftcity.logistics.LimitViews.Mode;
+import br.com.kraftcity.logistics.LimitViews.System;
+import br.com.residenciasaldeoes.network.ModNetwork;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 public final class LimitsButton extends KraftButton {
-    public enum Palette {
-        BLUE(0xFF284D70, 0xFF3679AD, 0xFFA1D2FA),
-        RED(0xFF592E2D, 0xFFAA5148, 0xFFF2978B),
-        RESIDENTIAL(0xFF174C2E, 0xFF367A4A, KraftGui.ACCENT);
+    private static final int DARK_GREEN = 0xFF174C2E;
+    private final BlockPos pos;
+    private final System system;
 
-        private final int off, on, edge;
-
-        Palette(int off, int on, int edge) {
-            this.off = off;
-            this.on = on;
-            this.edge = edge;
-        }
+    public LimitsButton(int x, int y, int width, int height, BlockPos pos, System system) {
+        super(x, y, width, height, label(LimitRenderer.mode(pos)),
+                button -> ModNetwork.CHANNEL.sendToServer(new LimitViews.Cycle(pos)));
+        this.pos = pos;
+        this.system = system;
     }
 
-    private final Palette palette;
-
-    public LimitsButton(int x, int y, int w, int h, Component name, OnPress press, BooleanSupplier enabled) {
-        this(x, y, w, h, name, press, enabled, Palette.BLUE);
+    private static Component label(Mode mode) {
+        return Component.translatable(switch (mode) {
+            case OFF -> "gui.kraftcity.limits_off";
+            case AREA -> "gui.kraftcity.limits_area";
+            case DETECTION -> "gui.kraftcity.limits_detection";
+        });
     }
 
-    public LimitsButton(int x, int y, int w, int h, Component name, OnPress press, BooleanSupplier enabled, Palette palette) {
-        super(x, y, w, h, name, press, NO_TOOLTIP, enabled);
-        this.palette = palette;
+    @Override public void renderButton(PoseStack pose, int mouseX, int mouseY, float partial) {
+        setMessage(label(LimitRenderer.mode(pos)));
+        super.renderButton(pose, mouseX, mouseY, partial);
     }
 
     @Override protected int faceColor(boolean selected) {
-        return selected ? palette.on : palette.off;
+        return switch (LimitRenderer.mode(pos)) {
+            case OFF -> DARK_GREEN;
+            case DETECTION -> 0xFFC8CCD2;
+            case AREA -> switch (system) {
+                case RESIDENTIAL -> 0xFF367A4A;
+                case INDUSTRIAL -> 0xFF3679AD;
+                case COMMERCIAL -> 0xFFEAC652;
+                case MILITARY -> 0xFFAA5148;
+                case BUILDER -> 0xFF477CAE;
+            };
+        };
     }
 
     @Override protected int accentColor() {
-        return palette.edge;
+        return switch (LimitRenderer.mode(pos)) {
+            case OFF -> KraftGui.ACCENT;
+            case DETECTION -> 0xFFF6F8FA;
+            case AREA -> 0xFFFFE4C0;
+        };
+    }
+
+    @Override protected int textColor(boolean selected) {
+        return labelShadow() ? super.textColor(selected) : 0xFF242116;
+    }
+
+    @Override protected boolean labelShadow() {
+        var mode = LimitRenderer.mode(pos);
+        return mode != Mode.DETECTION && (mode != Mode.AREA || system != System.COMMERCIAL);
     }
 }
