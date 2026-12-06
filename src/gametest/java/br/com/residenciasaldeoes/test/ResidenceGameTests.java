@@ -553,12 +553,16 @@ public final class ResidenceGameTests {
         h.setBlock(doorPos.above(),door.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER));
         h.setBlock(gatePos,Blocks.OAK_FENCE_GATE.defaultBlockState()
             .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.EAST));
+        // Give the brain the route so an idle stroll cannot replace a path
+        // issued independently through the navigator during this fixture.
+        var directedWalk=new net.minecraft.world.entity.ai.memory.WalkTarget(target,.6F,0);
+        var walkMemory=net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET;
         boolean[] opened=new boolean[2];
         h.onEachTick(()->{
             opened[0]|=h.getBlockState(doorPos).getValue(DoorBlock.OPEN);
             opened[1]|=h.getBlockState(gatePos).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
-            if(resident.distanceToSqr(destination)>1&&resident.getNavigation().isDone())
-                resident.getNavigation().moveTo(target.getX()+.5,target.getY(),target.getZ()+.5,.6);
+            if(resident.getBrain().getMemory(walkMemory).orElse(null)!=directedWalk)
+                resident.getBrain().setMemory(walkMemory,directedWalk);
         });
         h.succeedWhen(()->{
             check(opened[0]&&opened[1]&&resident.distanceToSqr(destination)<=1
