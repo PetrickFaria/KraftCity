@@ -88,7 +88,12 @@ public final class WorkshopVisualCheck {
                 if(age<60||!mc.level.getEntitiesOfClass(Villager.class,new net.minecraft.world.phys.AABB(FISHER).inflate(6),
                         villager->villager.getUUID().equals(fisher)).stream().findAny().isPresent())break;
                 if(IndustryVisualCheck.captureReady("visual-fisherman-line.png")){
-                    server(mc,player->WorkBlock.open(player,station(player.getLevel(),FISHER)));
+                    server(mc,player->{
+                        require(player.distanceToSqr(Vec3.atCenterOf(FISHER))<64,
+                                "Fishing visual camera is outside menu range: "+player.position());
+                        WorkBlock.open(player,station(player.getLevel(),FISHER));
+                        require(player.containerMenu instanceof WorkMenu, "Fishing menu did not open on server");
+                    });
                     next();
                 }
             }
@@ -156,7 +161,10 @@ public final class WorkshopVisualCheck {
         var water=FISHER.below(2);
         for(var pos:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
             level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState());
-        player.teleportTo(level,FISHER.getX()+3.1,FISHER.getY()+2.8,FISHER.getZ()-3.8,33,22);
+        // Keep the camera on solid ground within reach of the menu across render and server ticks.
+        var cameraFloor=FISHER.offset(3,1,-4);
+        level.setBlockAndUpdate(cameraFloor,Blocks.STONE.defaultBlockState());
+        player.teleportTo(level,cameraFloor.getX()+.5,cameraFloor.getY()+1,cameraFloor.getZ()+.5,42,25);
         var worker=hire(player,Profession.FISHERMAN,FISHER,FISHER.above());
         fisher=worker.getUUID();
         var station=station(level,FISHER);

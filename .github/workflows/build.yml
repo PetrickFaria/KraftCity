@@ -5,6 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   verify:
@@ -94,10 +95,62 @@ jobs:
           python3 tools/verify_capture_identity.py
           python3 tools/verify_skin_preview_ui.py
           python3 tools/verify_skin_opacity_uv_and_night_doors.py
+      - name: Identify a completed GameTest step to reuse
+        id: saved-tests
+        if: github.event_name == 'push'
+        run: |
+          run=$(git log -1 --format='%(trailers:key=GameTest-Run,valueonly,unfold)' | tr -d '\n')
+          if [[ -n "$run" && ! "$run" =~ ^[0-9]+$ ]]; then
+            echo 'Invalid GameTest-Run commit trailer' >&2
+            exit 1
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Restore the JAR and completed GameTest evidence
+        if: steps.saved-tests.outputs.run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ steps.saved-tests.outputs.run }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .path)
+          [[ "$workflow" == '.github/workflows/build.yml' ]]
+          previous=$(gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --json headBranch,headSha,status,jobs)
+          jq -e --arg branch "$GITHUB_REF_NAME" '
+            .status == "completed" and .headBranch == $branch
+            and any(.jobs[]; .name == "verify"
+              and any(.steps[]; .name == "Build installable mod" and .conclusion == "success")
+              and any(.steps[]; .name == "Run actual Forge GameTest server" and .conclusion == "success"))' <<< "$previous"
+          source=$(jq -r .headSha <<< "$previous")
+          [[ "$source" =~ ^[a-f0-9]{40}$ ]]
+          git fetch --no-tags origin "$source"
+          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
+          staging=$(mktemp -d)
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "kraftcity-$VERSION" --dir "$staging"
+          jar="kraftcity-$VERSION.jar"
+          unzip -tq "$staging/build/libs/$jar"
+          unzip -p "$staging/build/libs/$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $VERSION"
+          expected=$(grep -rEo '@GameTest[[:space:]]*\(' src/gametest/java | wc -l)
+          grep -Fm 1 "$expected GAME TESTS COMPLETE" "$staging/run-gametest/logs/latest.log"
+          grep -Fm 1 "All $expected required tests passed" "$staging/run-gametest/logs/latest.log"
+          grep -Fm 1 "All $expected required tests passed" "$staging/gametest-console.log"
+          install -D "$staging/build/libs/$jar" "build/libs/$jar"
+          install -D "$staging/run-gametest/logs/latest.log" run-gametest/logs/latest.log
+          install "$staging/gametest-console.log" gametest-console.log
+          flat="$staging/run-gametest/world/level.dat"
+          if [[ ! -f "$flat" ]]; then
+            flat=src/visualTest/resources/fixtures/gametest-flat-level.dat
+          fi
+          install -D "$flat" run-gametest/world/level.dat
+          printf 'Source run %s, commit %s\n' "$SOURCE_RUN" "$source" > game-test-source.txt
+          sha256sum "build/libs/$jar" >> game-test-source.txt
+          cat game-test-source.txt
       - name: Build installable mod
+        if: steps.saved-tests.outputs.run == ''
         timeout-minutes: 45
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
+        if: steps.saved-tests.outputs.run == ''
         # The 502-test run took about 66 minutes, including physical mining
         # routes and a full 3,000-active-tick fishing cycle.
         timeout-minutes: 80
@@ -117,8 +170,10 @@ jobs:
           name: kraftcity-${{ steps.version.outputs.value }}
           path: |
             build/libs/*.jar
+            game-test-source.txt
             gametest-console.log
             run-gametest/logs/
+            run-gametest/world/level.dat
             run-gametest/*.xml
             build/screenshots/
             client-console.log
