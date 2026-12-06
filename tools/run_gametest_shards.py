@@ -12,7 +12,7 @@ import sys
 
 SOURCES = Path('src/gametest/java')
 ANNOTATION = re.compile(r'(@GameTest\s*\(([^)]*)\))\s*public\s+static\s+void\s+(\w+)')
-TOTAL_PARTS = 6
+TOTAL_PARTS = 8
 
 
 def discover():

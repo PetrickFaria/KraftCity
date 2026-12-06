@@ -3386,18 +3386,23 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=100,batch="worker_sunset")
     public static void working_villager_starts_toward_home_at_sunset_before_bedtime(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,24,post->{});
-        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
-        for(var floor:BlockPos.betweenClosed(home.pos.offset(-4,0,-4),f.p.offset(10,0,5)))
-            if(!floor.equals(f.p)&&!floor.equals(home.pos))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        var start=Vec3.atBottomCenterOf(f.p.east(8).above());
-        f.v.setPos(start);
-        f.v.setNoAi(false);
-        f.l.setDayTime(12000);
-        h.succeedWhen(()->{
-            check(f.l.getDayTime()<13000,"residential movement waited for the night");
-            check(f.v.distanceToSqr(start)>4&&f.v.distanceToSqr(Vec3.atCenterOf(home.pos))
-                <start.distanceToSqr(Vec3.atCenterOf(home.pos))-15,"lumberjack did not start moving toward home at sunset");
+        var area=new IsolatedGameTestArea(h,new BlockPos(28672,0,-16384));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.LUMBERJACK,24,area.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+            for(var floor:BlockPos.betweenClosed(home.pos.offset(-4,0,-4),f.p.offset(10,0,5)))
+                if(!floor.equals(f.p)&&!floor.equals(home.pos))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var start=Vec3.atBottomCenterOf(f.p.east(8).above());
+            f.v.setPos(start);
+            f.v.setNoAi(false);
+            f.l.setDayTime(12000);
+            var homeCenter=Vec3.atCenterOf(home.pos);
+            h.startSequence().thenWaitUntil(()->{
+                check(f.l.getDayTime()<13000,"residential movement waited for the night");
+                check(f.v.distanceToSqr(start)>4&&f.v.distanceToSqr(homeCenter)<start.distanceToSqr(homeCenter)-15,
+                        "lumberjack did not start moving toward home at sunset: worker="+f.v.position()
+                                +", home="+home.pos+", path="+f.v.getNavigation().getTargetPos());
+            }).thenExecute(area::release).thenSucceed();
         });
     }
 

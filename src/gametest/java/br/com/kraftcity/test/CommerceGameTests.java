@@ -499,7 +499,11 @@ public final class CommerceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=950,batch="butcher_grill")
     public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_evening_discard(GameTestHelper h){
-        var grill=fixture(h,Profession.GRILL_COOK);
+        var area=new IsolatedGameTestArea(h,new BlockPos(28672,0,16384));
+        area.whenReady(h,()->exerciseButcherToGrillChain(h,area));
+    }
+    private static void exerciseButcherToGrillChain(GameTestHelper h,IsolatedGameTestArea area){
+        var grill=fixture(h,Profession.GRILL_COOK,24,area.offset);
         var butcher=industrialSource(h,grill,Profession.BUTCHER);
         var chestPos=butcher.p.west().above();
         var chest=barrel(grill,chestPos);
@@ -509,11 +513,18 @@ public final class CommerceGameTests {
             br.com.kraftcity.industry.HerdQuotas.Species.COW,1),"Butcher cow space");
         butcher.s.setItem(27,new ItemStack(Items.WOODEN_AXE));
         butcher.s.setItem(28,new ItemStack(Items.WHEAT,2));
+        // The evening route must remain walkable if the butcher leaves the pen before unloading.
+        var grillFeet=grill.p.relative(grill.l.getBlockState(grill.p).getValue(WorkBlock.FACING));
+        for(var floor:BlockPos.betweenClosed(grill.home.offset(-3,0,-3),butcher.p.offset(3,0,3)))
+            if(!floor.equals(grill.home)&&!floor.equals(grill.p)&&!floor.equals(grillFeet)&&!floor.equals(butcher.p))
+                grill.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         for(var cell:BlockPos.betweenClosed(butcher.p.offset(-3,1,-3),butcher.p.offset(3,1,3))){
             if(!cell.below().equals(butcher.p))butcher.l.setBlockAndUpdate(cell.below(),Blocks.STONE.defaultBlockState());
             if(Math.abs(cell.getX()-butcher.p.getX())==3||Math.abs(cell.getZ()-butcher.p.getZ())==3)
                 butcher.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
         }
+        butcher.l.setBlockAndUpdate(butcher.p.west(3).above(),Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,net.minecraft.core.Direction.WEST));
         for(int n=0;n<2;n++){
             var cow=EntityType.COW.create(grill.l);
             cow.setAge(0);
@@ -549,7 +560,7 @@ public final class CommerceGameTests {
                 work(grill,1200);
                 check(count(grill,Items.COOKED_BEEF)==1&&grill.s.getItem(30).is(Items.COAL),
                         "real butcher-grill chain: "+grill.s.commerce);
-            }).thenSucceed();
+            }).thenExecute(area::release).thenSucceed();
     }
     @GameTest(template="empty",timeoutTicks=1700,batch="kc155_bucket_cycle")
     public static void one_bucket_supplies_two_cakes_and_returns_before_output_delivery(GameTestHelper h){
