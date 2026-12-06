@@ -469,22 +469,39 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1800,batch="butcher_five_descendants")
     public static void butcher_completes_five_independent_descendants_after_serialization(GameTestHelper h) {
-        var f=butcherPen(h);
+        var isolated = new IsolatedGameTestArea(h, new BlockPos(12288, 0, 4096));
+        isolated.whenReady(h, () -> exerciseFiveDescendants(h, isolated));
+    }
+
+    private static void exerciseFiveDescendants(GameTestHelper h, IsolatedGameTestArea isolated) {
+        var f=animalPen(fixture(h,Profession.BUTCHER,0,isolated.offset,post->{}));
         configure(f,HerdQuotas.Species.COW,2);
         f.s.setItem(29,new ItemStack(Items.WHEAT,10));
-        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var firstCell=f.p.south(2).west();
+        var secondCell=f.p.south(2);
+        var first=penAnimal(f,EntityType.COW,firstCell);
+        var second=penAnimal(f,EntityType.COW,secondCell);
+        var parents=List.of(first,second);
+        parents.forEach(parent->parent.setNoAi(true));
         var offspring=new ArrayList<Cow>();
         var sequence=h.startSequence();
         for(int index=0;index<5;index++){
             int expected=index+1;
             sequence.thenWaitUntil(()->{
+                letFedPairMove(parents);
                 var calves=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby);
                 check(calves.size()==expected,"waiting for naturally spawned calf "+expected);
                 check(calves.containsAll(offspring)&&ButcherWork.recordedAnimalCount(f.s)==2,"temporary calves affected the permanent herd");
-                offspring.add(calves.stream().filter(calf->!offspring.contains(calf)).findFirst().orElseThrow());
+                var calf=calves.stream().filter(child->!offspring.contains(child)).findFirst().orElseThrow();
+                offspring.add(calf);
+                // Keep the previous calves in the pen while leaving space for the next real birth.
+                calf.setNoAi(true);
+                calf.setPos(Vec3.atBottomCenterOf(f.p.offset(expected-3,1,-2)));
                 check(f.s.countItem(Items.WHEAT)==10-expected*2,"incorrect amount of food consumed");
                 // Five coexisting calves need accelerated parent cooldowns in this fixture.
+                parents.forEach(parent->parent.setNoAi(true));
+                first.setPos(Vec3.atBottomCenterOf(firstCell.above()));
+                second.setPos(Vec3.atBottomCenterOf(secondCell.above()));
                 first.setAge(1);
                 second.setAge(1);
             });
@@ -513,14 +530,15 @@ public final class IndustryGameTests {
             f.s.setItem(29,new ItemStack(Items.WHEAT));
             check(barrel.isEmpty(),"unexpected initial discard stock");
         }).thenWaitUntil(()->{
-            check(offspring.stream().noneMatch(Cow::isAlive),"the worker did not process all five grown descendants after unloading");
+            check(offspring.stream().noneMatch(Cow::isAlive),"the worker did not process all five grown descendants after restoring the ledger: "+f.s.industry
+                +" worker="+f.v.position()+" remaining="+offspring.stream().filter(Cow::isAlive).map(Cow::position).toList());
             check(count(f,Items.BEEF)>=5&&f.s.industry.getList("butcher_cycles",Tag.TAG_COMPOUND).isEmpty(),
                 "physical drops not collected or adult records not removed");
             var barrel=(BarrelBlockEntity)f.l.getBlockEntity(f.p.west(2).above());
             check(barrel.countItem(Items.BEEF)==EmploymentData.COMMON*64,"warehouse transfer lost or duplicated existing stock");
             check(first.isAlive()&&second.isAlive()&&ButcherWork.recordedAnimalCount(f.s)==2
                 &&f.s.countItem(Items.WHEAT)==1&&f.s.getItem(27).is(Items.IRON_AXE),"unloading or slaughter changed breeders, food or tool");
-        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+        }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=1400,batch="butcher_mixed_descendants")
