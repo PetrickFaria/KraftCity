@@ -878,18 +878,28 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",batch="military_drop_origin")
     public static void soldier_uses_forge_mob_drop_provenance_even_for_an_unexpected_stack(GameTestHelper h) {
-        h.startSequence().thenIdle(4).thenExecute(()->{
-            var f = fixture(h);
-            clearTestHostiles(f);
-            var point = f.v.blockPosition();
-            var unknown = cityLoot(f.l, point, Items.DIAMOND, 1);
-            var verified = cityLoot(f.l, point.east(), Items.DIAMOND, 2);
-            verified.getItem().getOrCreateTag().putString("fixture", "custom loot");
-            recordMobDrops(f.v, verified);
-            Military.tick(f.l, f.s, f.v);
-            check(unknown.isAlive() && !verified.isAlive() && f.s.countItem(Items.DIAMOND) == 2
-                    && f.s.getItem(0).getTag().getString("fixture").equals("custom loot"), "provenance or metadata lost");
-        }).thenSucceed();
+        // Keep a provenance check independent of military activity in previous batches.
+        var area=new IsolatedGameTestArea(h,new BlockPos(24576,0,-16384));
+        area.whenReady(h,()->{
+            try {
+                var f=fixture(h,2,area.offset);
+                clearTestHostiles(f);
+                var point=f.v.blockPosition();
+                var unknown=cityLoot(f.l,point,Items.DIAMOND,1);
+                var verified=cityLoot(f.l,point.east(),Items.DIAMOND,2);
+                verified.getItem().getOrCreateTag().putString("fixture","custom loot");
+                recordMobDrops(f.v,verified);
+                Military.tick(f.l,f.s,f.v);
+                var metadata=f.s.getItem(0).getTag();
+                check(unknown.isAlive()&&!verified.isAlive()&&f.s.countItem(Items.DIAMOND)==2
+                        &&metadata!=null&&metadata.getString("fixture").equals("custom loot"),
+                        "provenance or metadata lost: unknown="+unknown.isAlive()+", verified="+verified.isAlive()
+                                +", inventory="+f.s.getItem(0)+", military="+f.s.military);
+            } finally {
+                area.release();
+            }
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=180,batch="military_vanilla_mob_drop")
