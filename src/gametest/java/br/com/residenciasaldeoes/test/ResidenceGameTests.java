@@ -1014,6 +1014,11 @@ public final class ResidenceGameTests {
     public static void physical_transport_after_payment(GameTestHelper h){
         h.getLevel().setDayTime(1000);
         h.getLevel().setWeatherParameters(10000,0,false,false);
+        // Let the level handle the clock transition before this residence exists.
+        h.runAfterDelay(6,()->exercisePhysicalTransportAfterPayment(h));
+    }
+
+    private static void exercisePhysicalTransportAfterPayment(GameTestHelper h){
         floor(h);
         // Keep the two interaction radii disjoint: with the old four-block
         // spacing a courier could already reach both approaches between ticks,
@@ -1039,7 +1044,7 @@ public final class ResidenceGameTests {
         double startX=first.getX();
         double originalSpeed=first.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).getBaseValue();
         boolean[] walked={false,false};int[] lastStage={-1},trips={0};
-        h.runAtTickTime(290,()->check(chest.isEmpty()&&!first.getPersistentData().contains(JOB),"Collection started before 300 ticks"));
+        h.runAfterDelay(290,()->check(chest.isEmpty()&&!first.getPersistentData().contains(JOB),"Collection started before 300 ticks"));
         h.succeedWhen(()->{
             if(first.getPersistentData().contains(JOB)){
                 int stage=first.getPersistentData().getCompound(JOB).getInt("stage");
