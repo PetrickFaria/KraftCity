@@ -4263,7 +4263,13 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=320,batch="farmer_ground_drop_before_bed")
     public static void closing_worker_physically_collects_item_below_farmland_grid_height(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        // Keep the sole bed and its vanilla HOME ticket away from other active villagers.
+        var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,4096));
+        area.whenReady(h,()->exerciseFarmlandPickupBeforeBed(h,area));
+    }
+
+    private static void exerciseFarmlandPickupBeforeBed(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
         var bed=placeBed(f.l,home.east(2).above());
@@ -4284,7 +4290,10 @@ public final class IndustryGameTests {
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker did not get to bed: "+f.v.position()
                 +" target="+f.v.getNavigation().getTargetPos()+" state="+f.v.getPersistentData());
             check(!item.isAlive()&&barrel.countItem(Items.BEETROOT)==6,"drop on farmland did not reach the barrel");
-        }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
+        }).thenExecute(()->{
+            f.l.setDayTime(1000);
+            area.release();
+        }).thenSucceed();
     }
 
     private static BlockPos placeBed(ServerLevel level,BlockPos head){
