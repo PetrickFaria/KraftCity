@@ -30,7 +30,8 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 public final class StumpBlock extends Block {
     public static final BooleanProperty TABLE=BooleanProperty.create("table");
-    private static final VoxelShape STUMP=Block.box(0,0,0,16,8,16);
+    private static final VoxelShape STUMP=Block.box(6,0,6,10,8,10);
+    private static final VoxelShape TABLE_SHAPE=Shapes.or(STUMP,Block.box(0,8,0,16,16,16));
     private final Block slab;
 
     private StumpBlock(Block slab,boolean flammable) {
@@ -66,7 +67,7 @@ public final class StumpBlock extends Block {
 
     @Override
     public VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context) {
-        return isTable(state)?Shapes.block():STUMP;
+        return isTable(state)?TABLE_SHAPE:STUMP;
     }
 
     public static boolean isTable(BlockState state) {

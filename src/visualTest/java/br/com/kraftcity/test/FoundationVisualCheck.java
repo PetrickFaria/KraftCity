@@ -34,6 +34,8 @@ public final class FoundationVisualCheck {
     private static final BlockPos SERVINGS = new BlockPos(28, -58, 20);
     private static final List<Food> FOODS = List.of(Food.EMPTY, Food.BREAD, Food.ROAST, Food.CAKE);
     private static final List<Integer> PORTIONS = List.of(0, 3, 7, 4);
+    private static final List<String> WOODS=List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped");
+    private static final BlockPos STUMPS=new BlockPos(27,-58,30);
     private static int paletteDelay;
     private static ItemStack heldBeforeServingCapture=ItemStack.EMPTY;
     private FoundationVisualCheck() {}
@@ -81,6 +83,21 @@ public final class FoundationVisualCheck {
                     level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
                             .setValue(IronPlateBlock.FOOD,servings==0?Food.EMPTY:food)
                             .setValue(IronPlateBlock.PORTIONS,servings));
+                }
+            }
+            for(int i=0;i<WOODS.size();i++){
+                var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",WOODS.get(i)+"_stump"));
+                var post=STUMPS.east(i*2);
+                var table=post.south(3);
+                level.setBlockAndUpdate(post.below(),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(table.below(),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(post,stump.defaultBlockState());
+                level.setBlockAndUpdate(table,stump.defaultBlockState().setValue(br.com.residenciasaldeoes.block.StumpBlock.TABLE,true));
+                if(i%2==0){
+                    int portions=switch(i){case 0->7;case 2->4;case 4->1;default->0;};
+                    level.setBlockAndUpdate(table.above(),ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
+                            .setValue(IronPlateBlock.FOOD,portions==0?Food.EMPTY:Food.CAKE)
+                            .setValue(IronPlateBlock.PORTIONS,portions));
                 }
             }
             WorkforceData.get(level).put(new WorkerRecord(WORKER, Optional.empty(), 0,
@@ -172,16 +189,32 @@ public final class FoundationVisualCheck {
         }
         if (ticks == 784) server.execute(() -> {
             var player=server.getPlayerList().getPlayer(uuid);
+            var level=server.overworld();
+            level.setBlockAndUpdate(new BlockPos(36,-53,41),Blocks.STONE.defaultBlockState());
+            player.teleportTo(level,36.5,-52,41.5,180F,35F);
+        });
+        if (ticks == 804) {
+            var middle=STUMPS.east(4).south(3).above();
+            var state=mc.level.getBlockState(middle);
+            if (!state.is(ResidenciasDosAldeoes.IRON_PLATE.get())||state.getValue(IronPlateBlock.PORTIONS)!=4
+                    ||!IndustryVisualCheck.captureReady("visual-short-stumps-and-cake.png")) {
+                paletteDelay++;
+                return;
+            }
+            System.out.println("SHORT_STUMPS_AND_REDUCED_CAKE_RENDERED");
+        }
+        if (ticks == 810) server.execute(() -> {
+            var player=server.getPlayerList().getPlayer(uuid);
             player.setItemInHand(InteractionHand.MAIN_HAND,heldBeforeServingCapture);
             player.teleportTo(server.overworld(),35.5,-54,22.5,180F,25F);
         });
-        if (ticks == 795) {
+        if (ticks == 830) {
             if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())
                     || br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF) throw new IllegalStateException("Limits toggle did not synchronize");
             Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.getMainRenderTarget(), message -> {});
             System.out.println("KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED");
         }
-        if(ticks>=795)EmploymentVisualCheck.tick(mc,ticks-25);
+        if(ticks>=830)EmploymentVisualCheck.tick(mc,ticks-60);
     }
 
     public static void verifyRestore(net.minecraft.server.level.ServerLevel level) {
@@ -197,6 +230,19 @@ public final class FoundationVisualCheck {
                     || state.getValue(IronPlateBlock.PORTIONS) != PORTIONS.get(i))
                 throw new IllegalStateException("Iron plate servings changed after restarting Forge");
         }
+        for(int i=0;i<WOODS.size();i++){
+            var post=STUMPS.east(2*i);
+            var shortPost=level.getBlockState(post);
+            var table=level.getBlockState(post.south(3));
+            if(!(shortPost.getBlock() instanceof br.com.residenciasaldeoes.block.StumpBlock)
+                    ||!table.is(shortPost.getBlock())||!br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
+                    ||!net.minecraft.core.Registry.BLOCK.getKey(shortPost.getBlock()).getPath().equals(WOODS.get(i)+"_stump"))
+                throw new IllegalStateException("Stump or table composition changed after reopening");
+        }
+        var cake=level.getBlockState(STUMPS.south(3).above());
+        if(IronPlateBlock.food(cake)!=Food.CAKE||cake.getValue(IronPlateBlock.PORTIONS)!=7)
+            throw new IllegalStateException("Cake with table vanished after re-opening");
+        System.out.println("SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED");
         System.out.println("IRON_PLATES_WORLD_RESTART_PASSED");
     }
 }

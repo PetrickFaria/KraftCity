@@ -6,6 +6,7 @@ import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.npc.*;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.Containers;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.Items;
@@ -362,6 +363,17 @@ public final class Employment {
         }
         return true;
     }
+    /** Access granted by an already-open menu for a specific resident and job. */
+    public static boolean validWorkerMenu(Player player,EmploymentData.Station station,UUID worker,long epoch) {
+        if(!(player instanceof ServerPlayer server)||station==null||!worker.equals(station.worker)
+                ||epoch(station)!=epoch||station.profession==null||!player.isAlive()||player.isSpectator()||!player.mayBuild())
+            return false;
+        var level=server.getLevel();
+        return station.at(level,station.pos)&&level.getEntity(worker) instanceof Villager villager&&villager.isAlive()
+                &&level.mayInteract(player,station.pos)&&valid(level,worker)
+                &&EmploymentData.get(level).assigned(worker)==station;
+    }
+
     public static boolean indicator(ServerLevel level,UUID worker,boolean legacy){
         // Preserve every legacy indicator for villagers never participating in the new system.
         return (EmploymentData.get(level).assigned(worker)!=null
@@ -378,13 +390,19 @@ public final class Employment {
     }
 
     public static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch){
+        return dismiss(player,station,expectedEpoch,null);
+    }
+
+    static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch,UUID viaWorker){
         var level=player.getLevel();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Dismissal off server thread");
         if(station==null||station.worker==null||epoch(station)!=expectedEpoch||!station.at(level,station.pos)
             ||!level.hasChunkAt(station.pos)||!player.mayBuild()||player.isSpectator()||!level.mayInteract(player,station.pos)
             ||!(level.getBlockEntity(station.pos) instanceof WorkBlockEntity be)||!station.id.equals(be.identity()))return false;
         var worker=station.worker;
-        if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(station.pos))>=64
+        if(viaWorker!=null){
+            if(!validWorkerMenu(player,station,viaWorker,expectedEpoch))return false;
+        }else if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(station.pos))>=64
             &&(level.getEntity(worker)==null||level.getEntity(worker).distanceToSqr(player)>=64))return false;
         var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(station.pos),
             net.minecraft.core.Direction.UP,station.pos,false);
@@ -415,10 +433,10 @@ public final class Employment {
     }
 
     public static String hire(ServerPlayer player,EmploymentData.Station s,UUID worker,Profession profession){
-        return hire(player,s,worker,profession,0);
+        return hire(player,s,worker,profession,false);
     }
 
-    static String hire(ServerPlayer player,EmploymentData.Station s,UUID worker,Profession profession,int paidLevel){
+    static String hire(ServerPlayer player,EmploymentData.Station s,UUID worker,Profession profession,boolean prepaid){
         ServerLevel level=player.getLevel();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Hiring off server thread");
         if(s==null)return "invalid";
@@ -429,7 +447,7 @@ public final class Employment {
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
         if(EmploymentConfig.cost(s.sector)<0)return "pending";
         boolean rehire=WorkforceData.get(level).hasEmploymentHistory(worker,profession);
-        int price=paidLevel==0?cost(level,profession,worker):0;
+        int price=prepaid?0:cost(level,profession,worker);
         var payment=s.getItem(EmploymentData.PAYMENT);
         if(price>0&&(!payment.is(Items.EMERALD)||payment.getCount()<price))return "payment";
         // Physical replacement first. A failed block operation never consumes payment.
@@ -465,8 +483,9 @@ public final class Employment {
         converted.bind(s.id);s.profession=profession;s.worker=worker;s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
         var previous=workforce.worker(worker).orElse(null);
-        int starting=Math.max(rehire?0:paidLevel,Math.max(1,progress.level()));
-        if(profession==Profession.BUILDER)starting=Math.max(starting,br.com.kraftcity.builder.BuilderWork.level(progress.xp()));
+        int starting=rehire?Math.max(1,progress.level()):1;
+        if(rehire&&profession==Profession.BUILDER)
+            starting=Math.max(starting,br.com.kraftcity.builder.BuilderWork.level(progress.xp()));
         workforce.setProgress(worker,profession.id(),starting,progress.xp());
         workforce.put(new WorkerRecord(worker,Optional.of(profession.id()),starting,
                 Optional.of(new Workstation(profession.id(),level.dimension(),s.pos)),previous==null?Optional.empty():previous.area(),List.of()));

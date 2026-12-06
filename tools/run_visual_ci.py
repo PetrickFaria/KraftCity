@@ -45,7 +45,7 @@ with log.open('w') as out:
     result=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','runClient'],stdout=out,stderr=subprocess.STDOUT)
 text=log.read_text(errors='replace')
 print('\n'.join(text.splitlines()[-35:]))
-for name in ["visual-iron-plate-foods.png", "visual-iron-plate-serving-progression.png", "visual-palette-residential-detection.png",
+for name in ["visual-short-stumps-and-cake.png", "visual-worker-inventory-distance.png", "visual-iron-plate-foods.png", "visual-iron-plate-serving-progression.png", "visual-palette-residential-detection.png",
              "visual-palette-industrial-detection.png", "visual-palette-military-detection.png",
              "visual-palette-commercial-detection.png"]:
     result_path=Path("build/screenshots")/name
@@ -85,7 +85,7 @@ if result.returncode and 'Gradle build daemon disappeared unexpectedly' not in t
     fail(result.returncode)
 for marker in ['SEVEN_BOWS_CLIENT_DRAW_AND_RELEASE_PASSED','SOLDIER_WOOD_STONE_ARMOR_BOTH_MODELS_CAPTURED','STEVE_TOOL_LAYER_MODEL_SWAP_PASSED','VILLAGER_SHARED_RENDERER_STATE_PASSED','WORKER_BACK_TOOL_GEOMETRY_PASSED','TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED','FARMER_INFECTION_PREPARED_FOR_RESTART','COURIER_PLAYER_OVERLAP_PASSED','COURIER_CLIENT_OPEN_CLOSE_PASSED','COURIER_GRAPHICAL_DEPOSIT_PASSED','STEVE_WORLD_OPACITY_50_PASSED','STEVE_WORLD_OPACITY_PERCENTAGES_PASSED','STEVE_MULTI_RESIDENT_OPACITY_SYNC_PASSED','STEVE_MULTI_RESIDENT_OPACITY_CAPTURED']:
     if marker not in text:fail('Minecraft client check missing '+marker)
-for marker in ['PROFESSIONAL_GALLERY_TARGET_PASSED','EMPLOYMENT_GRAPHICAL_CONTRACT_PASSED','EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED','EMPLOYMENT_INVENTORY_SHARED_PASSED','EMPLOYMENT_DISMISS_GRAPHICAL_PASSED','EMPLOYMENT_FARMER_RECOVERY_DROPS_PASSED','COMMERCIAL_PENDING_NO_CHARGE_PASSED','EMPLOYMENT_REHIRE_PROGRESS_PASSED','EMPLOYMENT_RESIDENTIAL_INDICATOR_PASSED']:
+for marker in ['SHORT_STUMPS_AND_REDUCED_CAKE_RENDERED','WORKER_MENU_DISTANCE_AND_SYNC_PASSED','PROFESSIONAL_GALLERY_TARGET_PASSED','EMPLOYMENT_GRAPHICAL_CONTRACT_PASSED','EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED','EMPLOYMENT_FIVE_LEVELS_SEQUENTIAL_PASSED','EMPLOYMENT_INVENTORY_SHARED_PASSED','EMPLOYMENT_DISMISS_GRAPHICAL_PASSED','EMPLOYMENT_FARMER_RECOVERY_DROPS_PASSED','COMMERCIAL_PENDING_NO_CHARGE_PASSED','EMPLOYMENT_REHIRE_PROGRESS_PASSED','EMPLOYMENT_RESIDENTIAL_INDICATOR_PASSED']:
     if marker not in text:fail('Employment client check missing '+marker)
 for marker in ('GUI_REFINEMENT_HIRING_NO_OVERLAP', 'GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED',
                'GUI_REFINEMENT_BUILDER_REAL_SCALES_PASSED', 'GUI_REFINEMENT_GALLERY_MODELS_AND_SLIDER_PASSED'):
@@ -180,6 +180,8 @@ if 'TEN_SLOTS_WORLD_RESTART_PASSED' not in restored_text:
 if 'EMPLOYMENT_DISMISS_WORLD_RESTART_PASSED' not in restored_text:fail('Dismissed resident history or fee did not survive process restart.')
 if 'EMPLOYMENT_WORLD_RESTART_PASSED' not in restored_text:
     fail('Employment inventory/progression did not survive process restart.')
+if 'SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED' not in restored_text:
+    fail('Short stumps and cake tables did not persist in the second Forge process.')
 if 'IRON_PLATES_WORLD_RESTART_PASSED' not in restored_text:
     fail('Iron plate portions or placement changed after reopening.')
 if 'WORKFORCE_WORLD_RESTART_PASSED' not in restored_text:

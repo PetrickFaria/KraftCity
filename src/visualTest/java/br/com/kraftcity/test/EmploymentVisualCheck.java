@@ -129,12 +129,12 @@ public final class EmploymentVisualCheck {
         ticks-=paymentDelay;
         boolean ready=switch(ticks){
             case 815->PaymentVisualCheck.ready(mc,1);
-            case 825->PaymentVisualCheck.synchronizedFunds(mc,25,2);
+            case 825->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 850,1060->PaymentVisualCheck.employed(mc);
             case 854->hired;
             case 861->PaymentVisualCheck.ready(mc,9);
             case 866->PaymentVisualCheck.synchronizedFunds(mc,10,1);
-            case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==3;
+            case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==2;
             case 870->mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&m.snapshot.level()==3&&m.snapshot.xp()==57;
             case 873->mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
                 &&gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
@@ -175,18 +175,18 @@ public final class EmploymentVisualCheck {
         if(ticks==815)PaymentVisualCheck.fund(mc,1);
         if(ticks==825){
             capture(mc,"visual-industrial-payment.png");
-            PaymentVisualCheck.confirm(mc,25,2);
+            PaymentVisualCheck.confirm(mc,10,1);
         }
         if(ticks==850)server.execute(()->{
             var level=server.overworld();var s=station(level,POST);
-            check(server.getPlayerList().getPlayer(playerId).getInventory().countItem(Items.EMERALD)==5,"First hire did not return five emeralds");
+            check(server.getPlayerList().getPlayer(playerId).getInventory().countItem(Items.EMERALD)==15,"First hire charged more than ten emeralds");
             ResidenceData.get(level).renameResident(worker,"Steve");
             ResidenceData.get(level).applyResidentName((Villager)level.getEntity(worker));
             check(s.worker.equals(worker)&&s.getItem(31).isEmpty()&&level.getBlockState(POST).is(WorkModule.PROFESSIONAL.get(Profession.FARMER).get()),"Real industrial transaction/double-click failed");
             check(ResidenceData.get(level).bedClaim(worker).bed().equals(BED)&&Employment.indicator(level,worker,false),"Hiring lost bed or work indicator");
-            check(WorkforceData.get(level).progress(worker,Profession.FARMER.id()).level()==2,"Initial Lv2");
+            check(WorkforceData.get(level).progress(worker,Profession.FARMER.id()).level()==1,"Initial hire did not start at Lv1");
             s.setItem(0,new ItemStack(Items.APPLE,13));s.setItem(27,new ItemStack(Items.IRON_HOE));s.setItem(28,new ItemStack(Items.BONE_MEAL,3));s.setItem(29,new ItemStack(Items.PUMPKIN_SEEDS,2));s.setItem(30,new ItemStack(Items.WATER_BUCKET));
-            WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),2,7);
+            WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),1,7);
             server.getPlayerList().getPlayer(playerId).getInventory().setItem(9,new ItemStack(Items.EMERALD,10));hired=true;
             System.out.println("EMPLOYMENT_GRAPHICAL_CONTRACT_PASSED");
         });
@@ -197,11 +197,15 @@ public final class EmploymentVisualCheck {
         if(ticks==868)server.execute(()->{
             var level=server.overworld();
             var progress=WorkforceData.get(level).progress(worker,Profession.FARMER.id());
-            check(progress.level()==3&&progress.xp()==7,"Purchased level did not preserve partial XP");
+            check(progress.level()==2&&progress.xp()==7,"Purchased level did not preserve partial XP");
+            var player=server.getPlayerList().getPlayer(playerId);
+            player.getInventory().setItem(9,new ItemStack(Items.EMERALD,30));
             System.out.println("EMPLOYMENT_PURCHASED_LEVEL_AND_XP_PASSED");
-            WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),3,57);
         });
-        if(ticks==869)mc.gameMode.handleInventoryButtonClick(mc.player.containerMenu.containerId,1);
+        if(ticks==869&&!verifyUpgradeChain(mc,server,playerId)){
+            check(++paymentDelay<240,"Level-by-level payments did not complete");
+            return;
+        }
         if(ticks==870){check(hired&&mc.player.containerMenu instanceof WorkMenu m&&!m.hiring&&m.slots.get(0).getItem().getCount()==13,"Professional menu inventory did not sync");checkFarmerHeader(screen(mc),"Steve (Fazendeiro) - Lv. 3",50);
             checkCompactFarmer(mc,screen(mc),(WorkMenu)mc.player.containerMenu);
             check(button(screen(mc),"5×5").active&&button(screen(mc),"7×7").active&&button(screen(mc),"9×9").active&&!button(screen(mc),"13×13").active,"Farmer area level lock");
@@ -233,12 +237,20 @@ public final class EmploymentVisualCheck {
             capture(mc,"visual-farmer-long-name.png");
             server.execute(()->br.com.kraftcity.industry.IndustrialRules.progress(server.overworld(),station(server.overworld(),POST)));
         }
+        if(ticks==894)server.execute(()->{
+            var level=server.overworld();var player=server.getPlayerList().getPlayer(playerId);
+            player.teleportTo(level,POST.getX()+23.5,POST.getY()+1,POST.getZ()+2.5,180F,15F);
+            check(player.containerMenu instanceof WorkMenu m&&m.stillValid(player),"Worker menu invalidated by player distance");
+        });
         if(ticks==905){check(shared&&mc.player.containerMenu.slots.get(0).getItem().getCount()==13,"Worker inventory did not sync");checkFarmerHeader(screen(mc),"… (Fazendeiro) - Lv. 5",182);
             for(int size=5;size<=13;size+=2)check(button(screen(mc),size+"×"+size).active,"Max-level area stayed locked");
             click(screen(mc),"11×11");
-            capture(mc,"visual-worker-inventory.png");}
+            capture(mc,"visual-worker-inventory.png");
+            capture(mc,"visual-worker-inventory-distance.png");
+            System.out.println("WORKER_MENU_DISTANCE_AND_SYNC_PASSED");}
         if(ticks==912)server.execute(()->{
-            var level=server.overworld();
+            var level=server.overworld();var player=server.getPlayerList().getPlayer(playerId);
+            player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()+1.5,180F,15F);
             check(br.com.kraftcity.industry.IndustrialRules.size(level,station(level,POST))==11,"Area change missing on server");
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),3,57);
         });
@@ -261,7 +273,7 @@ public final class EmploymentVisualCheck {
             capture(mc,"visual-worker-dismissed.png");
             server.execute(()->{
                 var level=server.overworld();var s=station(level,POST);
-                check(s.worker==null&&s.getItem(0).getCount()==13&&ResidenceData.get(level).owner(worker)!=null,"Dismissal lost housing or inventory");
+                check(s.worker==null&&s.countItem(Items.APPLE)==13&&ResidenceData.get(level).owner(worker)!=null,"Dismissal lost housing or inventory");
                 s.setItem(31,new ItemStack(Items.EMERALD,1));
                 check(Employment.hire(server.getPlayerList().getPlayer(playerId),s,worker,Profession.FARMER).equals("ok"),"Free rehire failed");
                 System.out.println("EMPLOYMENT_DISMISS_GRAPHICAL_PASSED");
@@ -328,7 +340,7 @@ public final class EmploymentVisualCheck {
         if(ticks==1060)server.execute(()->{
             var level=server.overworld();var s=station(level,POST);var progress=WorkforceData.get(level).progress(worker,Profession.FARMER.id());
             check(server.getPlayerList().getPlayer(playerId).getInventory().getItem(1).getCount()==10,"Rehire charged emeralds");
-            check(worker.equals(s.worker)&&progress.level()==3&&progress.xp()==57&&s.getItem(0).getCount()==13&&s.getItem(31).isEmpty(),"Rehire lost progression/items or charged incorrectly");
+            check(worker.equals(s.worker)&&progress.level()==3&&progress.xp()==57&&s.countItem(Items.APPLE)==13&&s.getItem(31).isEmpty(),"Rehire lost progression/items or charged incorrectly");
             check(ResidenceData.get(level).bedClaim(worker)!=null&&ResidenceData.get(level).bedClaim(worker).bed().equals(BED),"Bed claim changed during employment lifecycle");
             rehired=true;System.out.println("EMPLOYMENT_REHIRE_PROGRESS_PASSED");
         });
@@ -361,6 +373,36 @@ public final class EmploymentVisualCheck {
         }
         if(ticks>=1120)IndustryVisualCheck.tick(mc,ticks);
     }
+    private static int fundedLevel,confirmedLevel;
+    private static boolean maxLevelVerified;
+    private static boolean verifyUpgradeChain(Minecraft mc,net.minecraft.server.MinecraftServer server,UUID playerId){
+        if(mc.player.containerMenu instanceof LevelPaymentMenu payment){
+            int level=payment.current();
+            check(level>=2&&level<=4,"Checkout skipped a level");
+            if(PaymentVisualCheck.synchronizedFunds(mc,10,1)&&confirmedLevel<level){
+                check(level==Math.max(2,confirmedLevel+1),"Checkout skipped a payment");
+                confirmedLevel=level;
+                PaymentVisualCheck.confirm(mc,10,1);
+            }else if(PaymentVisualCheck.ready(mc,9)&&payment.deposited()==0&&fundedLevel<level){
+                fundedLevel=level;
+                PaymentVisualCheck.fund(mc,9);
+            }
+            return false;
+        }
+        if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)return false;
+        if(!maxLevelVerified&&menu.snapshot.level()==5){
+            check(confirmedLevel==4&&menu.snapshot.xp()==7,"Lv5 payment sequence or XP changed");
+            maxLevelVerified=true;
+            server.execute(()->{
+                var player=server.getPlayerList().getPlayer(playerId);
+                check(player.getInventory().getItem(9).isEmpty(),"Unexpected emerald cost for levels 3–5");
+                WorkforceData.get(server.overworld()).setProgress(worker,Profession.FARMER.id(),3,57);
+                System.out.println("EMPLOYMENT_FIVE_LEVELS_SEQUENTIAL_PASSED");
+            });
+        }
+        return maxLevelVerified&&menu.snapshot.level()==3&&menu.snapshot.xp()==57;
+    }
+
     public static void restoreNightFixture(ServerLevel level){
         var s=station(level,POST);var resident=(Villager)level.getEntity(s.worker);
         ResidenceData.get(level).reserveBed(s.worker,level.dimension(),HOME,BED);resident.startSleeping(BED);
@@ -368,7 +410,7 @@ public final class EmploymentVisualCheck {
     public static void verifyRestore(ServerLevel level){
         var s=station(level,POST);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.FARMER,"Employment lost after process restart");
         var progress=WorkforceData.get(level).progress(s.worker,Profession.FARMER.id());
-        check(s.getItem(0).getCount()==13&&s.getItem(27).is(Items.IRON_HOE)&&s.getItem(28).getCount()==3&&s.getItem(29).isEmpty()&&s.countItem(Items.PUMPKIN_SEEDS)==2&&s.getItem(30).is(Items.WATER_BUCKET)&&s.getItem(31).isEmpty()&&progress.level()==3&&progress.xp()==57,"Professional inventory/history lost after restart");
+        check(s.countItem(Items.APPLE)==13&&s.getItem(27).is(Items.IRON_HOE)&&s.getItem(28).getCount()==3&&s.getItem(29).isEmpty()&&s.countItem(Items.PUMPKIN_SEEDS)==2&&s.getItem(30).is(Items.WATER_BUCKET)&&s.getItem(31).isEmpty()&&progress.level()==3&&progress.xp()==57,"Professional inventory/history lost after restart");
         check(ResidenceData.get(level).owner(s.worker).pos.equals(HOME)&&ResidenceData.get(level).bedClaim(s.worker).bed().equals(BED),"Housing/bed link lost after restart");
         var vacant=station(level,COMMERCIAL);
         check(vacant.worker==null&&vacant.getItem(31).getCount()==20,"Dismissed workstation did not stay vacant");

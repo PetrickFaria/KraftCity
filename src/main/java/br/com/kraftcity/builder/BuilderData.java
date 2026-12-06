@@ -15,7 +15,11 @@ public final class BuilderData extends SavedData {
     public static final String NAME="kraftcity_builder";
     public static final int STORAGE=br.com.kraftcity.employment.EmploymentData.COMMON;
     public static final int INK=27,EMERALDS=28,BLANK=29,OUTPUT=30,PLAN=31;
-    public final SimpleContainer stock=new SimpleContainer(32){@Override public void setChanged(){super.setChanged();BuilderData.this.setDirty();}};
+    private final br.com.kraftcity.employment.ProfessionalInventoryOrder stockOrder=new br.com.kraftcity.employment.ProfessionalInventoryOrder();
+    public final SimpleContainer stock=new SimpleContainer(32){
+        @Override public void setChanged(){super.setChanged();stockOrder.changed();BuilderData.this.setDirty();}
+    };
+    void organizeStorage(){stockOrder.organize(stock,STORAGE);}
     public final Map<UUID,Blueprint> library=new LinkedHashMap<>();
     public final Map<UUID,Paper> papers=new LinkedHashMap<>();
     public final Map<UUID,Job> jobs=new LinkedHashMap<>();

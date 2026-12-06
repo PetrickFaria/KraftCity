@@ -33,9 +33,7 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         drawCenteredString(pose,font,KraftGui.fit(font,title.getString(),160),imageWidth/2,8,KraftGui.TEXT);
         font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF1D9A9);
         drawCenteredString(pose,font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
-        int size=menu.current()==0?5:1;
-        for(int i=0;i<size;i++)drawCenteredString(pose,font,"Lv"+(menu.current()+i+1),
-                menu.current()==0?28+i*30:88,36,0xFFFFFF);
+        drawCenteredString(pose,font,"Lv"+(menu.current()+1),88,36,0xFFFFFF);
         int complete=menu.completeSlots();
         String status=menu.deposited()+" inseridas · "+(complete==0?"mínimo 10":"Lv"+(menu.current()+complete)
                 +" · custo "+(complete*LevelPaymentMenu.COST));

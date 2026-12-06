@@ -41,7 +41,7 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))target=work.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))target=builder.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))target=soldier.station();
-                if(target!=null&&Employment.dismiss(player,target,epoch)){
+                if(target!=null&&Employment.dismiss(player,target,epoch,viaWorker(current))){
                     player.closeContainer();
                     if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target.pos))<64)WorkBlock.open(player,target);
                 }
@@ -89,7 +89,7 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
-                if(post!=null&&post.worker!=null)LevelPaymentMenu.open(player,post,post.worker,post.profession,LevelPaymentMenu.level(post,player));
+                if(post!=null&&post.worker!=null)LevelPaymentMenu.open(player,post,post.worker,post.profession,LevelPaymentMenu.level(post,player),viaWorker(current));
             }
             ctx.get().setPacketHandled(true);
         }
@@ -105,11 +105,18 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
-                if(post!=null)br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post);
+                if(post!=null)br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,viaWorker(current));
             }
             ctx.get().setPacketHandled(true);
         }
     }
+    private static UUID viaWorker(net.minecraft.world.inventory.AbstractContainerMenu menu){
+        if(menu instanceof WorkMenu work)return work.viaWorker();
+        if(menu instanceof br.com.kraftcity.military.SoldierMenu soldier)return soldier.viaWorker();
+        if(menu instanceof br.com.kraftcity.builder.BuilderMenu builder)return builder.viaWorker();
+        return null;
+    }
+
     public static void register(){
         CHANNEL.messageBuilder(Appearance.class,7,NetworkDirection.PLAY_TO_SERVER).encoder(Appearance::encode).decoder(Appearance::decode).consumerMainThread(Appearance::handle).add();
         CHANNEL.messageBuilder(Upgrade.class,6,NetworkDirection.PLAY_TO_SERVER).encoder(Upgrade::encode).decoder(Upgrade::decode).consumerMainThread(Upgrade::handle).add();

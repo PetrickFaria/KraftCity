@@ -38,6 +38,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     public final Profession.Sector sector;
     public final Profession profession;
     private final UUID viaWorker;
+    private final long workerEpoch;
+    public UUID viaWorker(){return viaWorker;}
     private final Player player;
     public final Container inventory;
     public WorkNetwork.Snapshot snapshot;
@@ -56,6 +58,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         super(WorkModule.MENU.get(),id);this.pos=pos;this.stationId=identity;this.hiring=hiring;this.sector=sector;
         this.profession=profession>=0&&profession<Profession.values().length?Profession.values()[profession]:null;
         this.viaWorker=worker;
+        this.workerEpoch=container instanceof EmploymentData.Station station?Employment.epoch(station):0;
         this.player=inv.player;
         int size=sector==Profession.Sector.COMMERCIAL?EmploymentData.COMMERCIAL_SLOTS:EmploymentData.SLOTS;
         this.inventory=container==null?new SimpleContainer(size){
@@ -211,9 +214,11 @@ public final class WorkMenu extends AbstractContainerMenu {
     public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
     @Override public boolean stillValid(Player p){
         if(p.level.isClientSide)return true;
-        if(!(p.level instanceof ServerLevel l))return false;var s=station();
-        if(s==null||hiring&&s.worker!=null||!s.at(l,pos)||!(l.getBlockEntity(pos) instanceof WorkBlockEntity be)||!stationId.equals(be.identity()))return false;
-        if(viaWorker!=null)return viaWorker.equals(s.worker)&&Employment.valid(l,viaWorker)&&l.getEntity(viaWorker)!=null&&l.getEntity(viaWorker).distanceToSqr(p)<64;
+        if(p!=player||!(p.level instanceof ServerLevel l))return false;
+        var s=station();
+        if(s==null||hiring&&s.worker!=null||!s.at(l,pos)||s!=inventory||s.profession!=profession)return false;
+        if(viaWorker!=null)return Employment.validWorkerMenu(p,s,viaWorker,workerEpoch);
+        if(!l.hasChunkAt(pos)||!(l.getBlockEntity(pos) instanceof WorkBlockEntity be)||!stationId.equals(be.identity()))return false;
         return p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;
     }
     public void setMilitaryPaymentLimit(int limit){

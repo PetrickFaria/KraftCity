@@ -326,7 +326,7 @@ public final class EmploymentGameTests {
         check(reconnected.slots.get(0).getItem().getCount()==7,"Reconnect lost block items");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
-    public static void hiring_checkout_splits_emeralds_and_refunds_on_close(GameTestHelper h){
+    public static void hiring_checkout_limits_payment_to_one_level_and_refunds_on_close(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         f.station.setItem(EmploymentData.PAYMENT,ItemStack.EMPTY);
         var menu=new WorkMenu(30,f.player.getInventory(),f.station,true,null);
@@ -344,15 +344,17 @@ public final class EmploymentGameTests {
         var second=new LevelPaymentMenu(32,f.player.getInventory(),payload);
         payload.release();
         f.player.getInventory().setItem(9,new ItemStack(Items.EMERALD,25));
-        check(checkout.getSlot(0).getMaxStackSize()==10&&!checkout.getSlot(1).mayPlace(new ItemStack(Items.EMERALD)),"Sequential payment");
-        checkout.quickMoveStack(f.player,5);
-        check(checkout.completeSlots()==2&&checkout.deposited()==25&&checkout.getSlot(2).getItem().getCount()==5,"Quick move did not split 10+10+5");
+        check(checkout.slots.size()==37&&checkout.getSlot(0).getMaxStackSize()==10,"Initial hiring offers more than one level");
+        checkout.quickMoveStack(f.player,1);
+        check(checkout.completeSlots()==1&&checkout.deposited()==10
+                &&f.player.getInventory().countItem(Items.EMERALD)==15,"Shift-click deposited more than the Lv1 cost");
         checkout.removed(f.player);
         check(f.player.getInventory().countItem(Items.EMERALD)==25&&f.station.getItem(31).isEmpty(),"Cancellation refund altered station");
         f.player.getInventory().clearContent();
         f.player.getInventory().setItem(9,new ItemStack(Items.EMERALD,47));
-        second.quickMoveStack(f.player,5);
-        check(second.completeSlots()==4&&second.getSlot(4).getItem().getCount()==7,"Quick move did not split 10+10+10+10+7");
+        second.quickMoveStack(f.player,1);
+        second.quickMoveStack(f.player,1);
+        check(second.completeSlots()==1&&second.deposited()==10,"Second click bypassed the limit");
         second.removed(f.player);
         check(f.player.getInventory().countItem(Items.EMERALD)==47,"Second cancellation refund");
         f.player.getInventory().clearContent();
@@ -368,6 +370,69 @@ public final class EmploymentGameTests {
         check(f.station.getItem(31).getCount()==25&&f.station.countItem(Items.EMERALD)==74,"Hidden balance used by quick move");
         h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=40,batch="profession_menu_distance")
+    public static void a_worker_menu_survives_distance_and_rejects_replacement_or_unloaded_worker(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        check(attempt(f,Profession.FARMER).equals("ok"),"Distance fixture hire");
+        var worker=f.resident.getUUID();
+        var menu=new WorkMenu(40,f.player.getInventory(),f.station,false,worker);
+        var blockMenu=new WorkMenu(41,f.player.getInventory(),f.station,false,null);
+        check(menu.stillValid(f.player)&&blockMenu.stillValid(f.player),"Menus not initially valid");
+        for(int distance:new int[]{5,10,20}){
+            f.resident.setPos(Vec3.atBottomCenterOf(f.pos.east(distance)));
+            check(menu.stillValid(f.player),"Menu closed when the worker moved "+distance+" blocks");
+        }
+        f.player.setPos(Vec3.atBottomCenterOf(f.pos.west(20)));
+        check(menu.stillValid(f.player)&&!blockMenu.stillValid(f.player),"Remote session lost worker or granted post access");
+        f.player.getInventory().setItem(9,new ItemStack(Items.OAK_LOG,6));
+        int input=EmploymentData.COMMON+3;
+        check(!menu.quickMoveStack(f.player,input).isEmpty()&&f.station.countItem(Items.OAK_LOG)==6,
+                "Remote quick-move did not use authoritative inventory");
+        var outsider=FakePlayerFactory.get(f.level,new GameProfile(UUID.randomUUID(),"OtherViewer"));
+        check(!menu.stillValid(outsider),"another player inherited the session");
+        Employment.release(f.level,worker);
+        check(!menu.stillValid(f.player),"unlinked session was retained");
+        f.player.setPos(Vec3.atBottomCenterOf(f.pos.south()));
+        check(attempt(f,Profession.FARMER).equals("ok")&&!menu.stillValid(f.player),"stale menu restored on rehire");
+        var rehired=new WorkMenu(42,f.player.getInventory(),f.station,false,worker);
+        check(rehired.stillValid(f.player),"new session unavailable");
+        f.resident.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        check(!rehired.stillValid(f.player)&&f.station.worker.equals(worker),"menu unload lost persisted assignment");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=60,batch="profession_stock_order")
+    public static void automatic_order_consolidates_common_stock_without_moving_slots_or_converting_nbt(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        check(attempt(f,Profession.FARMER).equals("ok"),"Storage fixture hire");
+        var stock=f.station;
+        var named=new ItemStack(Items.OAK_LOG,4);
+        named.getOrCreateTag().putString("KraftCityTest","kept");
+        var worn=new ItemStack(Items.IRON_HOE);
+        worn.setDamageValue(19);
+        stock.setItem(1,new ItemStack(Items.OAK_LOG,50));
+        stock.setItem(4,new ItemStack(Items.OAK_LOG,20));
+        stock.setItem(6,named);
+        stock.setItem(9,worn);
+        stock.setItem(11,new ItemStack(Items.IRON_HOE));
+        stock.setItem(EmploymentData.TOOL,new ItemStack(Items.STONE_HOE));
+        stock.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BONE_MEAL,16));
+        stock.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.WATER_BUCKET));
+        h.succeedWhen(()->{
+            check(stock.getItem(0).is(Items.IRON_HOE)&&stock.getItem(0).getDamageValue()==19
+                    &&stock.getItem(1).is(Items.IRON_HOE)&&stock.getItem(1).getDamageValue()==0,"Tool durability or priority");
+            check(stock.getItem(2).is(Items.OAK_LOG)&&stock.getItem(2).getCount()==64
+                    &&stock.getItem(3).is(Items.OAK_LOG)&&stock.getItem(3).getCount()==6
+                    &&ItemStack.matches(stock.getItem(4),named)&&stock.getItem(5).isEmpty(),"Wrong stacking, NBT, or gaps");
+            check(stock.getItem(EmploymentData.TOOL).is(Items.STONE_HOE)
+                    &&stock.getItem(EmploymentData.INPUT_A).getCount()==16
+                    &&stock.getItem(EmploymentData.EQUIPMENT).is(Items.WATER_BUCKET),"Specialized slots moved");
+            var saved=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(stock.id);
+            saved.organizeStorage();
+            check(saved.countItem(Items.OAK_LOG)==74&&ItemStack.matches(saved.getItem(4),named),"Reopen lost or duplicated stock");
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
     public static void death_and_dimension_changes_clear_assignment_without_deleting_history(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);UUID id=f.resident.getUUID();check(attempt(f,Profession.FARMER).equals("ok"),"Death fixture hire failed");

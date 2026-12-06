@@ -25,12 +25,13 @@ import java.util.List;
 
 public class AnchorMenu extends AbstractContainerMenu {
  public static final int WIDTH=316;
- private final java.util.UUID workStation, workResident;
+ private final java.util.UUID workStation, workResident, viaWorker;
+ private final long workerEpoch;
  public java.util.UUID workResident(){return workResident;}
  private final BlockPos pos;private final Player ownerPlayer;private int syncedResidents,syncedSize=3;private boolean chestLinked;private List<ModNetwork.ResidentEntry> lastResidents=List.of();private long lastResidentSync=Long.MIN_VALUE;
- public AnchorMenu(int id,Inventory i,FriendlyByteBuf b){this(id,i,b.readBlockPos(),b.readableBytes()>0?b.readUUID():null,b.readableBytes()>0?b.readUUID():null);}
- public AnchorMenu(int id,Inventory i,BlockPos p){this(id,i,p,null,null);}
- private AnchorMenu(int id,Inventory i,BlockPos p,java.util.UUID station,java.util.UUID worker){super(ResidenciasDosAldeoes.ANCHOR_MENU.get(),id);pos=p;ownerPlayer=i.player;workStation=station;workResident=worker;
+ public AnchorMenu(int id,Inventory i,FriendlyByteBuf b){this(id,i,b.readBlockPos(),b.readableBytes()>0?b.readUUID():null,b.readableBytes()>0?b.readUUID():null,null,0);}
+ public AnchorMenu(int id,Inventory i,BlockPos p){this(id,i,p,null,null,null,0);}
+ private AnchorMenu(int id,Inventory i,BlockPos p,java.util.UUID station,java.util.UUID worker,java.util.UUID viaWorker,long epoch){super(ResidenciasDosAldeoes.ANCHOR_MENU.get(),id);pos=p;ownerPlayer=i.player;workStation=station;workResident=worker;this.viaWorker=viaWorker;workerEpoch=epoch;
   if(workResident!=null)return;
   BlockEntity anchor=i.player.level.getBlockEntity(p);
   Container output=anchor instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity be?be:new SimpleContainer(ResidentialAnchorBlockEntity.OUTPUT_SLOTS);
@@ -78,12 +79,17 @@ public class AnchorMenu extends AbstractContainerMenu {
  public static int[] countResources(ServerLevel l,BlockPos a,int size){int r=size/2,beds=0,work=0,chests=0,cakes=0;for(int y=a.getY()+1;y<a.getY()+size+1;y++)for(int x=a.getX()-r;x<=a.getX()+r;x++)for(int z=a.getZ()-r;z<=a.getZ()+r;z++){BlockPos p=new BlockPos(x,y,z);if(!l.hasChunkAt(p))continue;var s=l.getBlockState(p);var b=s.getBlock();if(b==Blocks.CAKE)cakes++;if(br.com.residenciasaldeoes.block.IronPlateBlock.food(s)!=br.com.residenciasaldeoes.block.IronPlateBlock.Food.EMPTY)cakes++;if(b instanceof BedBlock&&s.getValue(BedBlock.PART)==net.minecraft.world.level.block.state.properties.BedPart.HEAD){BlockPos foot=p.relative(s.getValue(BedBlock.FACING).getOpposite());if(inside(a,size,foot)&&l.hasChunkAt(foot)&&l.getBlockState(foot).getBlock() instanceof BedBlock)beds++;}if(b instanceof ChestBlock&&s.getValue(ChestBlock.TYPE)!=net.minecraft.world.level.block.state.properties.ChestType.RIGHT)chests++;if(b==Blocks.COMPOSTER||b==Blocks.BARREL||b==Blocks.SMOKER||b==Blocks.BLAST_FURNACE||b==Blocks.FLETCHING_TABLE||b==Blocks.CARTOGRAPHY_TABLE||b==Blocks.BREWING_STAND||b==Blocks.CAULDRON||b==Blocks.LECTERN||b==Blocks.STONECUTTER||b==Blocks.LOOM||b==Blocks.GRINDSTONE||b==Blocks.SMITHING_TABLE||b==Blocks.CRAFTING_TABLE)work++;}return new int[]{beds,work,chests,cakes};}
  private static boolean inside(BlockPos a,int size,BlockPos p){int r=size/2;return p.getX()>=a.getX()-r&&p.getX()<=a.getX()+r&&p.getZ()>=a.getZ()-r&&p.getZ()<=a.getZ()+r&&p.getY()>=a.getY()+1&&p.getY()<a.getY()+size+1;}
  public static void openWorkAppearance(ServerPlayer player,br.com.kraftcity.employment.EmploymentData.Station station){
+  openWorkAppearance(player,station,null);
+ }
+
+ public static void openWorkAppearance(ServerPlayer player,br.com.kraftcity.employment.EmploymentData.Station station,java.util.UUID viaWorker){
   var worker=station.worker;
   if(worker==null)return;
-  var probe=new AnchorMenu(-1,player.getInventory(),station.pos,station.id,worker);
+  long epoch=br.com.kraftcity.employment.Employment.epoch(station);
+  var probe=new AnchorMenu(-1,player.getInventory(),station.pos,station.id,worker,viaWorker,epoch);
   if(!probe.canEditAppearance(player,worker))return;
   net.minecraftforge.network.NetworkHooks.openScreen(player,new net.minecraft.world.SimpleMenuProvider(
-      (id,inventory,p)->new AnchorMenu(id,inventory,station.pos,station.id,worker),
+      (id,inventory,p)->new AnchorMenu(id,inventory,station.pos,station.id,worker,viaWorker,epoch),
       net.minecraft.network.chat.Component.literal("Aparência do Trabalhador")),
       buffer->{buffer.writeBlockPos(station.pos);buffer.writeUUID(station.id);buffer.writeUUID(worker);});
  }
@@ -93,6 +99,7 @@ public class AnchorMenu extends AbstractContainerMenu {
   var home=ResidenceData.get(player.getLevel()).owner(resident);
   if(home==null||!home.dimension.equals(player.getLevel().dimension())
      ||(workResident==null?!home.pos.equals(pos):!workResident.equals(resident)))return false;
+  if(!player.getLevel().hasChunkAt(pos))return false;
   var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
       new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),net.minecraft.core.Direction.UP,pos,false));
   return !permission.isCanceled()&&permission.getUseBlock()!=net.minecraftforge.eventbus.api.Event.Result.DENY;
@@ -101,15 +108,17 @@ public class AnchorMenu extends AbstractContainerMenu {
  @Override public boolean clickMenuButton(Player player,int action){
   if(action!=0||workResident==null||!(player instanceof ServerPlayer server)||!stillValid(player))return false;
   br.com.kraftcity.employment.WorkBlock.open(server,
-      br.com.kraftcity.employment.EmploymentData.get(server.getLevel()).station(workStation),null);
+      br.com.kraftcity.employment.EmploymentData.get(server.getLevel()).station(workStation),viaWorker);
   return true;
  }
 
  @Override public boolean stillValid(Player p){
   if(workResident!=null){
    if(p.level.isClientSide)return true;
-   if(!(p instanceof ServerPlayer player)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>=64)return false;
+   if(p!=ownerPlayer||!(p instanceof ServerPlayer player))return false;
    var station=br.com.kraftcity.employment.EmploymentData.get(player.getLevel()).station(workStation);
+   if(viaWorker!=null)return br.com.kraftcity.employment.Employment.validWorkerMenu(p,station,viaWorker,workerEpoch);
+   if(p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>=64||!p.level.hasChunkAt(pos))return false;
    return station!=null&&station.active&&workResident.equals(station.worker)&&station.at(player.getLevel(),pos)
         &&p.level.getBlockEntity(pos) instanceof br.com.kraftcity.employment.WorkBlockEntity post&&workStation.equals(post.identity());
   }

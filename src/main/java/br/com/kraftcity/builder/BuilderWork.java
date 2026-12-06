@@ -38,7 +38,7 @@ public final class BuilderWork {
     private static final Set<String> DERIVED=Set.of("powered","power","lit","distance","shape","north","south","east","west","up","down");
     private static boolean available(BlockState old,BlockState desired){return old.isAir()||old.is(Blocks.WATER)&&desired.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&desired.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);}
     public static boolean matches(BlockState actual,BlockState desired){if(actual.getBlock()!=desired.getBlock())return false;for(var property:desired.getProperties())if(!DERIVED.contains(property.getName())&&!Objects.equals(actual.getValue(property),desired.getValue(property)))return false;return true;}
-    public static void tick(ServerLevel origin){var d=BuilderData.get(origin);EmploymentData.recoverOldStock(d.stock);d.printTick();int budget=BuilderModule.SCAN_BUDGET.get();
+    public static void tick(ServerLevel origin){var d=BuilderData.get(origin);EmploymentData.recoverOldStock(d.stock);d.printTick();if(origin.getGameTime()%20==0&&!ProfessionalInventoryOrder.isBeingViewed(origin.getServer(),d.stock))d.organizeStorage();int budget=BuilderModule.SCAN_BUDGET.get();
         for(var j:d.jobs.values()){
             var p=d.papers.get(j.paper);var b=p==null?null:d.library.get(p.schema);var l=origin.getServer().getLevel(j.dimension);if(b==null||l==null||j.cancelled){j.workers.clear();j.tasks.clear();continue;}if(j.paused){for(UUID id:j.workers.keySet())CLOCKS.remove(id);continue;}
             if(j.done.cardinality()>=b.cells.size()){

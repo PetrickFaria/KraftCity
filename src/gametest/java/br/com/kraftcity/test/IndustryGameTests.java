@@ -1465,14 +1465,18 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="fisher_water_sources")
-    public static void fisher_rejects_falling_water_and_submerged_supports(GameTestHelper h) {
+    public static void fisher_validates_source_sheet_falling_columns_and_submerged_supports(GameTestHelper h) {
         var f=fixture(h,Profession.FISHERMAN);
         var center=fishingWater(f);
         check(IndustrialWork.validWater(f.l,center),"75 source positions rejected");
         var middle=center.west().north();
         f.l.setBlock(middle,Blocks.WATER.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8),Block.UPDATE_CLIENTS);
-        check(!IndustrialWork.validWater(f.l,center),"Falling water accepted as a source");
+        check(IndustrialWork.validWater(f.l,center),"Source-fed full falling column rejected");
+        f.l.setBlock(middle.above(),Blocks.WATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8),Block.UPDATE_CLIENTS);
+        check(!IndustrialWork.validWater(f.l,center),"Falling water accepted as part of the source surface");
+        f.l.setBlock(middle.above(),Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
         f.l.setBlock(middle,Blocks.OAK_FENCE.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.FenceBlock.WATERLOGGED,true),Block.UPDATE_CLIENTS);
         check(!IndustrialWork.validWater(f.l,center),"Waterlogged pillar accepted inside open volume");
@@ -1536,6 +1540,74 @@ public final class IndustryGameTests {
 
     private static int countFish(F f){
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
+    }
+
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    public static void fisher_diagram_one_north(GameTestHelper h){fullFishingExample(h,1,Direction.NORTH);}
+
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    public static void fisher_diagram_two_east(GameTestHelper h){fullFishingExample(h,2,Direction.EAST);}
+
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    public static void fisher_diagram_three_south(GameTestHelper h){fullFishingExample(h,3,Direction.SOUTH);}
+
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    public static void fisher_diagram_four_west(GameTestHelper h){fullFishingExample(h,4,Direction.WEST);}
+
+    private static void fullFishingExample(GameTestHelper h,int depth,Direction front){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        var surface=f.p.below(depth);
+        f.l.setBlock(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,front),Block.UPDATE_CLIENTS);
+        for(var pos:BlockPos.betweenClosed(surface.offset(-3,-3,-3),surface.offset(3,0,3))){
+            int dx=Math.abs(pos.getX()-surface.getX());
+            int dz=Math.abs(pos.getZ()-surface.getZ());
+            var block=dx==3||dz==3||pos.getY()==surface.getY()-3?Blocks.STONE:Blocks.WATER;
+            f.l.setBlock(pos,block.defaultBlockState(),Block.UPDATE_CLIENTS);
+        }
+        if(depth>1)f.l.setBlock(f.p.below(),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        f.v.setNoAi(false);
+        var start=new long[]{-1};
+        var target=Vec3.atBottomCenterOf(f.p.above()).add(front.getStepX()*.24,0,front.getStepZ()*.24);
+        h.startSequence().thenWaitUntil(()->{
+            int elapsed=f.s.industry.getInt("fish_elapsed");
+            check(elapsed>0,"The fisherman did not start at depth "+depth+" facing "+front+": "+f.v.position());
+            check(f.v.position().distanceToSqr(target)<.025,"Feet misaligned on "+front+": "+f.v.position());
+            start[0]=f.l.getGameTime()-elapsed;
+        }).thenWaitUntil(()->{
+            check(countFish(f)==1,"No catch in diagram "+depth);
+            check(f.l.getGameTime()-start[0]>=3000&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
+                    "Cycle was shortened or rod wear was incorrect");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=60,batch="fisher_invalid_geometry")
+    public static void fisher_rejects_thin_narrow_falling_or_obstructed_pools(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        var center=fishingWater(f);
+        var surface=center.above();
+        var source=Blocks.WATER.defaultBlockState();
+        var falling=source.setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8);
+        for(int[] dimensions:new int[][]{{5,5,1},{5,5,2},{5,4,3},{4,5,3},{5,5,3}}){
+            for(var pos:BlockPos.betweenClosed(center.offset(-2,-1,-2),center.offset(2,1,2))){
+                boolean inVolume=pos.getX()<center.getX()-2+dimensions[0]
+                        &&pos.getZ()<center.getZ()-2+dimensions[1]&&surface.getY()-pos.getY()<dimensions[2];
+                f.l.setBlock(pos,inVolume?(dimensions[0]==5&&dimensions[1]==5&&dimensions[2]==3?falling:source)
+                        :Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+            }
+            check(!IndustrialWork.validWater(f.l,center),"Accepted invalid water "+java.util.Arrays.toString(dimensions));
+        }
+        for(var pos:BlockPos.betweenClosed(center.offset(-4,-8,-4),center.offset(5,1,5)))
+            f.l.setBlock(pos,source,Block.UPDATE_CLIENTS);
+        check(IndustrialWork.validWater(f.l,center),"A larger aligned pool was rejected");
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        for(var pos:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
+            if(!pos.equals(f.p))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
+        h.startSequence().thenExecute(()->step(f,1)).thenIdle(22).thenExecute(()->{
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")==0,"A completely blocked hook advanced the fishing cycle");
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")

@@ -247,7 +247,9 @@ public final class ResidentialMealGameTests {
             check(decoration.is(stump.asItem())&&decoration.getCount()==4,"stump crafting "+wood);
             level.setBlockAndUpdate(pos,stump.defaultBlockState());
             var state=level.getBlockState(pos);
-            check(state.getCollisionShape(level,pos).bounds().getYsize()==.5,"invalid stump geometry "+wood);
+            var postShape=state.getCollisionShape(level,pos);
+            check(postShape.bounds().getXsize()==.25&&postShape.bounds().getZsize()==.25
+                    &&postShape.bounds().getYsize()==.5,"invalid stump post geometry "+wood);
             player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(slab));
             var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
             check(stump.use(state,level,pos,player,net.minecraft.world.InteractionHand.MAIN_HAND,top).consumesAction(),"slab attachment failed: "+wood);
@@ -255,7 +257,11 @@ public final class ResidentialMealGameTests {
             check(br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
                     &&table.getCollisionShape(level,pos).bounds().getYsize()==1&&level.isEmptyBlock(pos.above()),"overlapping table "+wood);
             check(player.getMainHandItem().isEmpty(),"slab wasn't consumed");
-            check(Blocks.CAKE.defaultBlockState().canSurvive(level,pos.above()),"table doesn't support food");
+            var plate=br.com.residenciasaldeoes.ResidenciasDosAldeoes.IRON_PLATE.get();
+            check(plate.defaultBlockState().canSurvive(level,pos.above()),"table doesn't support the iron plate");
+            var corner=new net.minecraft.world.phys.AABB(.02,.02,.02,.20,.48,.20).move(pos);
+            check(table.getCollisionShape(level,pos).toAabbs().stream().noneMatch(box->box.move(pos).intersects(corner)),
+                    "table fills the empty space beside the post");
             var drops=Block.getDrops(table,level,pos,null);
             check(drops.stream().filter(stack->stack.is(slab)).mapToInt(ItemStack::getCount).sum()==1
                     &&drops.stream().filter(stack->stack.is(stump.asItem())).mapToInt(ItemStack::getCount).sum()==1,"stump or slab lost");

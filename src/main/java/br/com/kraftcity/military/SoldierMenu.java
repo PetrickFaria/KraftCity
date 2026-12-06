@@ -19,12 +19,14 @@ public final class SoldierMenu extends AbstractContainerMenu {
     public final BlockPos pos;
     public final Container inventory,equipment;
     private final Player player;
+    private final long workerEpoch;
+    public UUID viaWorker(){return via;}
     public MilitaryNetwork.State state;
     public List<MilitaryNetwork.Entry> catalog=List.of();
     public SoldierMenu(int id,Inventory inv,FriendlyByteBuf b){this(id,inv,b.readUUID(),b.readBlockPos(),b.readBoolean()?b.readUUID():null,null);}
     public SoldierMenu(int id,Inventory inv,EmploymentData.Station s,UUID via){this(id,inv,s.id,s.pos,via,s);}
     private SoldierMenu(int id,Inventory inv,UUID identity,BlockPos pos,UUID via,EmploymentData.Station s){
-        super(MilitaryModule.MENU.get(),id);this.stationId=identity;this.pos=pos;this.via=via;this.player=inv.player;inventory=s==null?new SimpleContainer(32):s;equipment=s==null?new SimpleContainer(6):s.equipment;
+        super(MilitaryModule.MENU.get(),id);this.stationId=identity;this.pos=pos;this.via=via;this.player=inv.player;this.workerEpoch=s==null?0:Employment.epoch(s);inventory=s==null?new SimpleContainer(32):s;equipment=s==null?new SimpleContainer(6):s.equipment;
         for(int i=0;i<27;i++){
             final boolean legacy=i>=STORAGE;
             addSlot(new Slot(inventory,i,42+18*(i%9),i<9?116:46+18*((i-9)/9)){
@@ -59,7 +61,7 @@ public final class SoldierMenu extends AbstractContainerMenu {
     }
     public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via){NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->new SoldierMenu(id,inv,s.id,s.pos,via,s),Component.literal("Soldado")),b->{b.writeUUID(s.id);b.writeBlockPos(s.pos);b.writeBoolean(via!=null);if(via!=null)b.writeUUID(via);});}
-    @Override public boolean stillValid(Player p){if(p.level.isClientSide)return true;if(!(p.level instanceof ServerLevel l))return false;var s=station();if(s==null||!s.at(l,pos)||!Military.military(s))return false;if(via!=null)return via.equals(s.worker)&&Employment.valid(l,via)&&l.getEntity(via)!=null&&l.getEntity(via).distanceToSqr(p)<64;return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof WorkBlockEntity be&&stationId.equals(be.identity())&&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;}
+    @Override public boolean stillValid(Player p){if(p.level.isClientSide)return true;if(p!=player||!(p.level instanceof ServerLevel l))return false;var s=station();if(s==null||!s.at(l,pos)||!Military.military(s))return false;if(via!=null)return Employment.validWorkerMenu(p,s,via,workerEpoch);return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof WorkBlockEntity be&&stationId.equals(be.identity())&&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)MilitaryNetwork.send(p,this,false);}super.broadcastChanges();}
     @Override public void clicked(int index,int button,ClickType type,Player actor){
         if(!stillValid(actor))return;

@@ -75,7 +75,11 @@ public final class EmploymentEvents {
                 new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,stowed));
         }
         if(server.getTickCount()%20!=0)return;
-        for(var s:EmploymentData.get(server.overworld()).stations())Employment.reconcile(server.overworld(),s);
+        for(var s:EmploymentData.get(server.overworld()).stations()){
+            Employment.reconcile(server.overworld(),s);
+            // Leave slot positions stable while any viewer can send click packets.
+            if(!ProfessionalInventoryOrder.isBeingViewed(server,s))s.organizeStorage();
+        }
     }
     private static ItemStack restingTool(EmploymentData.Station station,Villager worker){
         ItemStack stack=switch(station.sector){

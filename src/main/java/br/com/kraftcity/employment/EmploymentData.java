@@ -61,9 +61,20 @@ public final class EmploymentData extends SavedData {
         /** Stage 04: optional, no item copies or migration of existing slots. */
         public CompoundTag commerce=new CompoundTag();
         public CompoundTag military=new CompoundTag();
+        private final ProfessionalInventoryOrder stockOrder=new ProfessionalInventoryOrder();
         public final SimpleContainer equipment=new SimpleContainer(6){@Override public void setChanged(){super.setChanged();Station.this.setChanged();}};
         private Station(EmploymentData owner,UUID id,Profession.Sector sector){super(sector==Profession.Sector.COMMERCIAL?COMMERCIAL_SLOTS:SLOTS);this.owner=owner;this.id=id;this.sector=sector;}
-        @Override public void setChanged(){super.setChanged();if(owner!=null){owner.revision++;owner.setDirty();}}
+        @Override public void setChanged(){super.setChanged();stockOrder.changed();if(owner!=null){owner.revision++;owner.setDirty();}}
+        public void organizeStorage(){
+            if(!active||profession==null)return;
+            int size=switch(sector){
+                case INDUSTRIAL->COMMON;
+                case COMMERCIAL->br.com.kraftcity.commerce.BakerWork.STORAGE;
+                case MILITARY->br.com.kraftcity.military.SoldierMenu.STORAGE;
+                case BUILDER->0; // The builder has its own server-wide stock.
+            };
+            if(size>0)stockOrder.organize(this,size);
+        }
         /** The retired third row remains available to recover old saves by index. */
         public boolean recoverIndustrialStorage(){
             if(sector!=Profession.Sector.INDUSTRIAL)return false;
