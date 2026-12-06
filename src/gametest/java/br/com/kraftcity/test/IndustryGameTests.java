@@ -3838,7 +3838,8 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         h.startSequence().thenIdle(10).thenExecute(()->{
             check(barrel.isEmpty(),"partial output stack triggered a trip");
-            f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,64));
+            check(count(f,Items.WHITE_WOOL)==EmploymentData.COMMON*64-1,"partial stock changed before filling it");
+            check(IndustrialWork.insert(f.s,new ItemStack(Items.WHITE_WOOL),true),"last piece did not fill the remaining space");
         }).thenWaitUntil(()->check(barrel.countItem(Items.WHITE_WOOL)==EmploymentData.COMMON*64,"full stock did not reach the bound barrel"))
             .thenExecute(()->{
                 check(count(f,Items.WHITE_WOOL)==0&&f.s.getItem(27).is(Items.SHEARS)
