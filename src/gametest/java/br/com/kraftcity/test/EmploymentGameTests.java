@@ -79,6 +79,66 @@ public final class EmploymentGameTests {
             &&EmploymentData.get(f.level).station(f.station.id)==null,"Reconciliation duplicated/lost recovery inventory");
         h.succeed();
     }
+
+    @GameTest(template="empty",timeoutTicks=90,batch="employment_persisted_identity")
+    public static void persisted_workers_repair_block_identity_without_rehire_across_professions(GameTestHelper h){
+        var level=h.getLevel();
+        var home=h.absolutePos(new BlockPos(2,2,2));
+        var secondHome=home.south(14);
+        for(var anchor:List.of(home,secondHome)){
+            level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(11);
+        }
+        var jobs=List.of(Profession.FARMER,Profession.LUMBERJACK,Profession.BUTCHER,Profession.BREEDER,
+                Profession.WOLF_TRAINER,Profession.FISHERMAN,Profession.MINER,Profession.BAKER,
+                Profession.CONFECTIONER,Profession.GRILL_COOK,Profession.SOLDIER,Profession.BUILDER);
+        var stations=new ArrayList<EmploymentData.Station>();
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EmploymentRecovery"));
+        var workforce=WorkforceData.get(level);
+        for(int i=0;i<jobs.size();i++){
+            var profession=jobs.get(i);
+            var pos=home.offset(6+i%4*2,0,i/4*2);
+            level.setBlockAndUpdate(pos,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
+            var worker=EntityType.VILLAGER.create(level);
+            worker.setPos(Vec3.atBottomCenterOf(pos.above()));
+            worker.setAge(0);worker.setNoAi(true);
+            level.addFreshEntity(worker);
+            check(ResidenceData.get(level).link(level,i<6?home:secondHome,worker).equals("ok"),"Resident fixture "+profession);
+            var station=((WorkBlockEntity)level.getBlockEntity(pos)).station();
+            station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+            player.setPos(Vec3.atBottomCenterOf(pos.south()));
+            check(Employment.hire(player,station,worker.getUUID(),profession).equals("ok"),"Hire "+profession);
+            station.setItem(0,new ItemStack(Items.STICK,6));
+            workforce.setProgress(worker.getUUID(),profession.id(),3,51);
+            workforce.remove(worker.getUUID());
+            var block=(WorkBlockEntity)level.getBlockEntity(pos);
+            var incomplete=new CompoundTag();
+            if(i%2==1)incomplete.putUUID("station",UUID.randomUUID());
+            block.load(incomplete);
+            check(!station.id.equals(block.identity())&&Employment.valid(level,worker.getUUID())
+                    &&station.id.equals(block.identity())&&block.station()==station,"Lost identity "+profession);
+            stations.add(station);
+        }
+        var sequence=h.startSequence();
+        long initialDay=level.getDayTime();
+        for(int day=0;day<4;day++){
+            long phase=initialDay+(day+1)*24000L;
+            sequence.thenExecuteAfter(15,()->{
+                level.setDayTime(phase);
+                for(var station:stations){
+                    Employment.reconcile(level,station);
+                    var id=station.worker;
+                    check(id!=null&&Employment.valid(level,id)&&station==EmploymentData.get(level).assigned(id),"Lost employment "+station.profession);
+                    var history=workforce.progress(id,station.profession.id());
+                    check(history.level()==3&&history.xp()==51
+                            &&workforce.worker(id).flatMap(WorkerRecord::workstation).filter(w->w.position().equals(station.pos)).isPresent(),
+                            "Progress or mirror lost "+station.profession);
+                    check(station.getItem(0).is(Items.STICK)&&station.getItem(0).getCount()==6,"Storage changed "+station.profession);
+                }
+            });
+        }
+        sequence.thenExecute(()->level.setDayTime(initialDay+60)).thenSucceed();
+    }
     private static String attempt(Fixture f,Profession profession){
         String result=Employment.hire(f.player,f.station,f.resident.getUUID(),profession);
         System.out.println("EMPLOYMENT-HIRE result="+result+" entity="+(f.level.getEntity(f.resident.getUUID())!=null)+" eligible="+Employment.eligible(f.level,f.resident)+" at="+f.station.at(f.level,f.pos)+" distance="+f.player.distanceToSqr(f.pos.getX()+.5,f.pos.getY()+.5,f.pos.getZ()+.5)+" profession="+f.resident.getVillagerData().getProfession()+" age="+f.resident.getAge());

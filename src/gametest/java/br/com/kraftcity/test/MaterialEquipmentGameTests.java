@@ -114,6 +114,37 @@ public final class MaterialEquipmentGameTests {
         test.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_emerald_armor")
+    public static void emerald_armor_has_distinct_recipes_and_durable_enchantable_pieces(GameTestHelper h) {
+        var results=new java.util.HashSet<net.minecraft.world.entity.EquipmentSlot>();
+        var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmeraldArmor"));
+        for(var entry:MaterialEquipment.EMERALD_ARMOR){
+            var armor=entry.get();
+            var recipe=(net.minecraft.world.item.crafting.ShapedRecipe)h.getLevel().getRecipeManager().byKey(entry.getId()).orElseThrow();
+            var grid = new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,recipe.getWidth(),recipe.getHeight());
+            for(int i=0;i<recipe.getIngredients().size();i++){
+                var ingredient=recipe.getIngredients().get(i);
+                if(!ingredient.isEmpty()){
+                    check(ingredient.test(new ItemStack(Items.EMERALD))&&!ingredient.test(new ItemStack(Items.DIAMOND)),"Wrong recipe input");
+                    grid.setItem(i,new ItemStack(Items.EMERALD));
+                }
+            }
+            var stack=recipe.assemble(grid);
+            var slot=armor.getSlot();
+            check(recipe.matches(grid,h.getLevel())&&stack.is(armor)&&stack.getCount()==1&&results.add(slot),"Invalid armor output or slot");
+            check(armor.getDefense()<=net.minecraft.world.item.ArmorMaterials.DIAMOND.getDefenseForSlot(slot)
+                    &&armor.getDefense()>=net.minecraft.world.item.ArmorMaterials.IRON.getDefenseForSlot(slot)
+                    &&armor.getMaxDamage()<net.minecraft.world.item.ArmorMaterials.DIAMOND.getDurabilityForSlot(slot),"Invalid armor tier");
+            check(armor.getToughness()==1&&armor.isValidRepairItem(stack,new ItemStack(Items.EMERALD))
+                    &&Enchantments.ALL_DAMAGE_PROTECTION.canEnchant(stack),"Armor attributes, repair or enchanting");
+            stack.setDamageValue(19);
+            stack.enchant(Enchantments.ALL_DAMAGE_PROTECTION,2);
+            check(ItemStack.matches(stack,ItemStack.of(stack.save(new CompoundTag()))),"Armor stack changed after saving");
+        }
+        check(results.size()==4,"Incomplete emerald set");
+        h.succeed();
+    }
+
     private static void check(boolean condition, String message) {
         if (!condition) throw new GameTestAssertException(message);
     }

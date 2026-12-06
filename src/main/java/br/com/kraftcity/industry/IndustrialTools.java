@@ -18,6 +18,7 @@ public final class IndustrialTools {
             MaterialEquipment.bows().forEach(item -> items.add(new ItemStack(item)));
             MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
             MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
+            MaterialEquipment.EMERALD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
         }
     };
     public static final Tier EMERALD=new Tier(){

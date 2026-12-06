@@ -356,6 +356,39 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",batch="resident_fullness_regeneration",timeoutTicks=150)
+    public static void meal_applies_regeneration_only_on_crossing_fullness(GameTestHelper h) {
+        var level=h.getLevel();
+        var anchor=home(h);
+        var data=ResidenceData.get(level);
+        var resident=resident(h,anchor,0);
+        resident.setNoAi(true);
+        resident.setHealth(12);
+        var id=resident.getUUID();
+        var regeneration=net.minecraft.world.effect.MobEffects.REGENERATION;
+        ResidentHunger.feed(data,resident,2);
+        check(!resident.hasEffect(regeneration),"Already full triggered an effect");
+        data.setResidentHunger(id,14);
+        ResidentHunger.feed(data,resident,2);
+        var effect=resident.getEffect(regeneration);
+        check(effect!=null&&effect.getDuration()==100&&effect.getAmplifier()==0,"Expected exactly 100 ticks of Regeneration I");
+        var saved=EntityType.VILLAGER.create(level);
+        saved.load(resident.saveWithoutId(new CompoundTag()));
+        check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==100,"Effect lost in entity save");
+        h.startSequence().thenExecuteAfter(90,()->{
+            var remaining=resident.getEffect(regeneration);
+            check(remaining!=null&&remaining.getDuration()<15,"Effect did not tick down");
+            check(resident.getHealth()>12,"A wounded resident did not heal");
+            ResidentHunger.feed(data,resident,2);
+            check(resident.getEffect(regeneration).getDuration()<15,"A full resident renewed the effect");
+        }).thenExecuteAfter(12,()->{
+            check(!resident.hasEffect(regeneration)&&data.residentHunger(id)==16,"Effect did not expire at full hunger");
+            data.setResidentHunger(id,15);
+            ResidentHunger.feed(data,resident,1);
+            check(resident.getEffect(regeneration).getDuration()==100,"New transition failed");
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty", batch="resident_multiple_plates", timeoutTicks=460)
     public static void resident_continues_across_plates_then_eats_again_at_dusk(GameTestHelper h) {
         var level=h.getLevel();

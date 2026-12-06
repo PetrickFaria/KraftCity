@@ -1,12 +1,15 @@
 {
+  "loader": "forge:obj",
+  "model": "residenciasaldeoes:models/block/iron_plate.obj",
+  "flip_v": false,
+  "automatic_culling": false,
+  "shade_quads": true,
   "ambientocclusion": false,
-  "textures": {"particle": "residenciasaldeoes:block/plate_silver", "silver": "residenciasaldeoes:block/plate_silver"},
-  "elements": [
-    {"from": [2, 0, 3], "to": [14, 1, 13], "faces": {"north": {"uv": [2, 15, 14, 16], "texture": "#silver"}, "south": {"uv": [2, 15, 14, 16], "texture": "#silver"}, "east": {"uv": [3, 15, 13, 16], "texture": "#silver"}, "west": {"uv": [3, 15, 13, 16], "texture": "#silver"}, "up": {"uv": [2, 3, 14, 13], "texture": "#silver"}, "down": {"uv": [2, 3, 14, 13], "texture": "#silver"}}},
-    {"from": [3, 0, 2], "to": [13, 1, 14], "faces": {"north": {"uv": [3, 15, 13, 16], "texture": "#silver"}, "south": {"uv": [3, 15, 13, 16], "texture": "#silver"}, "east": {"uv": [2, 15, 14, 16], "texture": "#silver"}, "west": {"uv": [2, 15, 14, 16], "texture": "#silver"}, "up": {"uv": [3, 2, 13, 14], "texture": "#silver"}, "down": {"uv": [3, 2, 13, 14], "texture": "#silver"}}},
-    {"from": [1, 1, 4], "to": [2, 2, 12], "faces": {"north": {"uv": [1, 14, 2, 15], "texture": "#silver"}, "south": {"uv": [14, 14, 15, 15], "texture": "#silver"}, "east": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "west": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "up": {"uv": [1, 4, 2, 12], "texture": "#silver"}, "down": {"uv": [1, 4, 2, 12], "texture": "#silver"}}},
-    {"from": [14, 1, 4], "to": [15, 2, 12], "faces": {"north": {"uv": [14, 14, 15, 15], "texture": "#silver"}, "south": {"uv": [1, 14, 2, 15], "texture": "#silver"}, "east": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "west": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "up": {"uv": [14, 4, 15, 12], "texture": "#silver"}, "down": {"uv": [14, 4, 15, 12], "texture": "#silver"}}},
-    {"from": [4, 1, 1], "to": [12, 2, 2], "faces": {"north": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "south": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "east": {"uv": [1, 14, 2, 15], "texture": "#silver"}, "west": {"uv": [14, 14, 15, 15], "texture": "#silver"}, "up": {"uv": [4, 1, 12, 2], "texture": "#silver"}, "down": {"uv": [4, 14, 12, 15], "texture": "#silver"}}},
-    {"from": [4, 1, 14], "to": [12, 2, 15], "faces": {"north": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "south": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "east": {"uv": [14, 14, 15, 15], "texture": "#silver"}, "west": {"uv": [1, 14, 2, 15], "texture": "#silver"}, "up": {"uv": [4, 14, 12, 15], "texture": "#silver"}, "down": {"uv": [4, 1, 12, 2], "texture": "#silver"}}}
-  ]
+  "textures": {
+    "particle": "residenciasaldeoes:block/iron_plate_floor",
+    "wall": "residenciasaldeoes:block/iron_plate_wall",
+    "rim": "residenciasaldeoes:block/iron_plate_rim",
+    "bevel": "residenciasaldeoes:block/iron_plate_bevel",
+    "floor": "residenciasaldeoes:block/iron_plate_floor"
+  }
 }

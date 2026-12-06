@@ -74,16 +74,39 @@ public final class CommerceGameTests {
         for(int distance : new int[]{101,150,250})
             check(!ProfessionalSupply.withinRange(post,post.east(distance)),"Admitted a supplier at "+distance);
         check(ProfessionalSupply.withinRange(post,post.offset(60,0,80)),"Rejected a diagonal at 100");
-        var bounds=ProfessionalSupply.detectionBounds(post,h.getLevel());
-        check(bounds.getXsize()==201&&bounds.getZsize()==201&&bounds.minY==h.getLevel().getMinBuildHeight()
-                &&bounds.maxY==h.getLevel().getMaxBuildHeight(),"Detection outline dimensions");
+        var bounds=ProfessionalSupply.detectionBounds(post);
+        check(bounds.getXsize()==201&&bounds.getYsize()==31&&bounds.getZsize()==201
+                &&bounds.minY==post.getY()-15&&bounds.maxY==post.getY()+16,"Detection outline dimensions");
         for (int x : new int[]{-101,-100,0,100,101}) for (int z : new int[]{-101,-100,0,100,101})
-            for (int y : new int[]{h.getLevel().getMinBuildHeight(),post.getY(),h.getLevel().getMaxBuildHeight()-1}) {
-                var chest=new BlockPos(post.getX()+x,y,post.getZ()+z);
-                boolean expected=Math.abs(x)<=100&&Math.abs(z)<=100;
+            for (int y : new int[]{-16,-15,0,15,16}) {
+                var chest=post.offset(x,y,z);
+                boolean expected=Math.abs(x)<=100&&Math.abs(z)<=100&&Math.abs(y)<=15;
                 check(expected==ProfessionalSupply.withinRange(post,chest)&&expected==bounds.contains(Vec3.atCenterOf(chest)),
                         "Outline and supplier search disagree at "+chest);
             }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="professional_supply_height")
+    public static void actual_supplier_selection_respects_both_vertical_edges_and_binding(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        var request=source(f,Profession.BAKER,f.p.above(24));
+        var expected=new java.util.HashSet<BlockPos>();
+        for(int y:new int[]{-16,-15,0,15,16}){
+            var chest=request.pos.offset(3,y,3);
+            var supplier=source(f,Profession.FARMER,chest.east());
+            var stock=barrel(f,chest);
+            stock.setItem(0,new ItemStack(Items.WHEAT,6));
+            bind(supplier,stock);
+            if(Math.abs(y)<=15)expected.add(chest);
+        }
+        var unlinked=request.pos.offset(3,0,5);
+        source(f,Profession.FARMER,unlinked.east());
+        barrel(f,unlinked).setItem(0,new ItemStack(Items.WHEAT,6));
+        var found=ProfessionalSupply.sources(f.l,request.pos,request,
+                s->s.profession==Profession.FARMER).stream().map(ProfessionalSupply.Source::pos)
+                .collect(java.util.stream.Collectors.toSet());
+        check(found.equals(expected),"Supplier lookup disagrees with box and bindings: "+found);
         h.succeed();
     }
 

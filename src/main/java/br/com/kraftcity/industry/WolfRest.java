@@ -90,8 +90,11 @@ final class WolfRest extends Goal {
             stop();
             destination = target;
         }
-        if (spot != null && distance <= 0.0025) {
+        if (spot != null && distance <= .09 && Math.abs(center.y-wolf.getY()) < .15
+                && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
             wolf.getNavigation().stop();
+            // Center the last few pixels once the wolf has physically walked onto the cell.
+            if (distance>.000001) wolf.setPos(center);
             wolf.setDeltaMovement(Vec3.ZERO);
             wolf.setYRot(front.toYRot());
             wolf.setYHeadRot(front.toYRot());
@@ -101,7 +104,8 @@ final class WolfRest extends Goal {
             return;
         }
         wake(wolf);
-        if (distance < 0.8 && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
+        if (distance < 0.8 && Math.abs(center.y-wolf.getY()) < .15
+                && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
             wolf.getNavigation().stop();
             wolf.getMoveControl().setWantedPosition(center.x, center.y, center.z, 0.65);
             return;
@@ -112,13 +116,13 @@ final class WolfRest extends Goal {
         navigation.setMaxVisitedNodesMultiplier(4);
         try {
             var path = navigation.createPath(target, 0, (int) Math.ceil(Math.sqrt(distance)) + 16);
-            if (path != null && path.getNodeCount() > 1 && WolfTrainerWork.permitsPath(level, wolf, path)
+            if (path != null && path.canReach() && path.getNodeCount() > 1
                     && navigation.moveTo(path, 1.0)) return;
             for (int attempt = 0; attempt < 6; attempt++) {
                 var point = DefaultRandomPos.getPosTowards(wolf, 14, 4, center, Math.PI / 3);
                 if (point == null || point.distanceToSqr(center) >= distance) continue;
                 path = navigation.createPath(new BlockPos(point), 0);
-                if (path != null && path.canReach() && WolfTrainerWork.permitsPath(level, wolf, path)
+                if (path != null && path.canReach()
                         && navigation.moveTo(path, 1.0)) return;
             }
         } finally {
@@ -128,7 +132,10 @@ final class WolfRest extends Goal {
 
     private BlockPos footPosition(ServerLevel level, EmploymentData.Station station, BlockPos column) {
         var bounds = IndustrialWork.area(level, station);
-        for (int y = (int) bounds.minY; y < bounds.maxY; y++) {
+        int preferredY = station.pos.getY()+1;
+        for (int i=0; i<=2*(int)bounds.getYsize(); i++) {
+            int y = preferredY + (i+1)/2*(i%2==0 ? -1 : 1);
+            if (y<bounds.minY || y>=bounds.maxY) continue;
             var foot = new BlockPos(column.getX(), y, column.getZ());
             if (!level.hasChunkAt(foot) || !level.getFluidState(foot).isEmpty()) continue;
             if (!level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP)) continue;

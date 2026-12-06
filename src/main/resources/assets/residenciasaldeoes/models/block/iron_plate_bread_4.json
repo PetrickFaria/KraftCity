@@ -2,7 +2,7 @@
   "ambientocclusion": false,
   "textures": {"particle": "residenciasaldeoes:block/plate_silver", "crust": "residenciasaldeoes:block/iron_plate_bread"},
   "elements": [
-    {"from": [8.3, 1, 7.3], "to": [12.700000000000001, 2.05, 10.5], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust"}}},
-    {"from": [8.65, 2.05, 7.55], "to": [12.350000000000001, 2.75, 10.25], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust", "uv": [1, 2, 15, 14]}}}
+    {"from": [2.7, 1, 4.37], "to": [6.0, 2.05, 7.13], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust"}}},
+    {"from": [3.0, 2.05, 4.63], "to": [5.7, 2.73, 6.87], "faces": {"north": {"texture": "#crust"}, "east": {"texture": "#crust"}, "south": {"texture": "#crust"}, "west": {"texture": "#crust"}, "up": {"texture": "#crust", "uv": [1, 2, 15, 14]}}}
   ]
 }

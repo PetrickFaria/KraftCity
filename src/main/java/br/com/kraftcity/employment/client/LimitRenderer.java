@@ -61,13 +61,9 @@ public final class LimitRenderer {
         pose.translate(-camera.x, -camera.y, -camera.z);
         for (var entry : ENTRIES.values()) {
             if (entry.mode() != Mode.DETECTION) continue;
-            var box = ProfessionalSupply.detectionBounds(entry.pos(), level);
+            var box = ProfessionalSupply.detectionBounds(entry.pos());
             if (event.getFrustum().isVisible(box)) {
                 LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), box, .93F, .96F, 1F, .95F);
-                // A horizontal cross section at the origin makes the same perimeter visible from the ground.
-                double y = entry.pos().getY() + 1.01;
-                LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()),
-                        box.minX, y, box.minZ, box.maxX, y + .01, box.maxZ, .93F, .96F, 1F, .9F);
             }
         }
         pose.popPose();

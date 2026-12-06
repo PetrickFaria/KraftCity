@@ -16,9 +16,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(WolfModel.class)
 abstract class TrainedWolfRestModelMixin {
     @Shadow @Final private ModelPart head;
+    @Shadow @Final private ModelPart realHead;
     @Shadow @Final private ModelPart body;
     @Shadow @Final private ModelPart upperBody;
     @Shadow @Final private ModelPart tail;
+    @Shadow @Final private ModelPart realTail;
     @Shadow @Final private ModelPart rightHindLeg;
     @Shadow @Final private ModelPart leftHindLeg;
     @Shadow @Final private ModelPart rightFrontLeg;
@@ -40,26 +42,33 @@ abstract class TrainedWolfRestModelMixin {
         var parts = kraftcity$parts();
         kraftcity$awakePose = new PartPose[parts.length];
         for (int i = 0; i < parts.length; i++) kraftcity$awakePose[i] = parts[i].storePose();
-        head.y += 8;
-        head.xRot = 0.12F;
+        // The standing rig uses Y=24 as the ground plane. Keep every folded part above it.
+        head.y = 20.8F;
+        head.xRot = .025F;
         head.yRot = 0;
-        body.y += 6;
-        upperBody.y += 6;
-        tail.y += 8;
-        tail.xRot = -1.35F;
+        realHead.zRot = 0;
+        body.y = 20.9F;
+        body.xRot = (float)Math.PI/2;
+        body.zRot = 0;
+        upperBody.y = 20.9F;
+        upperBody.xRot = (float)Math.PI/2;
+        upperBody.zRot = 0;
+        tail.y = 21.2F;
+        tail.xRot = -(float)Math.PI/2;
         tail.yRot = 0;
-        kraftcity$tuckLeg(rightHindLeg, -1.45F);
-        kraftcity$tuckLeg(leftHindLeg, -1.45F);
-        kraftcity$tuckLeg(rightFrontLeg, 1.45F);
-        kraftcity$tuckLeg(leftFrontLeg, 1.45F);
+        realTail.zRot = 0;
+        kraftcity$tuckLeg(rightHindLeg);
+        kraftcity$tuckLeg(leftHindLeg);
+        kraftcity$tuckLeg(rightFrontLeg);
+        kraftcity$tuckLeg(leftFrontLeg);
     }
 
     @Unique private ModelPart[] kraftcity$parts() {
-        return new ModelPart[]{head, body, upperBody, tail, rightHindLeg, leftHindLeg, rightFrontLeg, leftFrontLeg};
+        return new ModelPart[]{head, realHead, body, upperBody, tail, realTail, rightHindLeg, leftHindLeg, rightFrontLeg, leftFrontLeg};
     }
 
-    @Unique private static void kraftcity$tuckLeg(ModelPart leg, float angle) {
-        leg.y += 6;
-        leg.xRot = angle;
+    @Unique private static void kraftcity$tuckLeg(ModelPart leg) {
+        leg.y = 22.95F;
+        leg.xRot = -(float)Math.PI/2;
     }
 }

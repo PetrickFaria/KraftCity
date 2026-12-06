@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes.mixin;
 
+import br.com.kraftcity.industry.client.TrainedWolfEyesLayer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.WolfModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,6 +23,11 @@ abstract class TrainedWolfRestRendererMixin extends MobRenderer<Wolf, WolfModel<
 
     protected TrainedWolfRestRendererMixin(EntityRendererProvider.Context context, WolfModel<Wolf> model, float shadow) {
         super(context, model, shadow);
+    }
+
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void kraftcity$addClosedEyes(EntityRendererProvider.Context context, CallbackInfo info) {
+        addLayer(new TrainedWolfEyesLayer(this));
     }
 
     @Inject(method = "render(Lnet/minecraft/world/entity/animal/Wolf;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",

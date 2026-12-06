@@ -5,6 +5,8 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.npc.Villager;
 
 public final class ResidentHunger {
@@ -43,7 +45,11 @@ public final class ResidentHunger {
 
     static void feed(ResidenceData data, Villager resident, int points) {
         var id = resident.getUUID();
-        data.setResidentHunger(id, data.residentHunger(id) + points);
+        int before = data.residentHunger(id);
+        data.setResidentHunger(id, before + points);
+        if (before < MAX && data.residentHunger(id) == MAX) {
+            resident.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100));
+        }
     }
 
     private ResidentHunger() {}

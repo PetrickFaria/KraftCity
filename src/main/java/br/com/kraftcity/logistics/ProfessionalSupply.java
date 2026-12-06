@@ -8,22 +8,23 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.phys.AABB;
 
 /** Eligibility of a linked container as another worker's source of resources. */
 public final class ProfessionalSupply {
     private static final int HORIZONTAL_REACH = 100;
+    private static final int VERTICAL_REACH = 15;
 
     public static boolean withinRange(BlockPos requester, BlockPos chest) {
         return Math.abs((long) chest.getX() - requester.getX()) <= HORIZONTAL_REACH
-                && Math.abs((long) chest.getZ() - requester.getZ()) <= HORIZONTAL_REACH;
+                && Math.abs((long) chest.getZ() - requester.getZ()) <= HORIZONTAL_REACH
+                && Math.abs((long) chest.getY() - requester.getY()) <= VERTICAL_REACH;
     }
 
-    public static AABB detectionBounds(BlockPos center, LevelHeightAccessor level) {
-        return new AABB(center.getX() - HORIZONTAL_REACH, level.getMinBuildHeight(),
+    public static AABB detectionBounds(BlockPos center) {
+        return new AABB(center.getX() - HORIZONTAL_REACH, center.getY() - VERTICAL_REACH,
                 center.getZ() - HORIZONTAL_REACH, center.getX() + HORIZONTAL_REACH + 1,
-                level.getMaxBuildHeight(), center.getZ() + HORIZONTAL_REACH + 1);
+                center.getY() + VERTICAL_REACH + 1, center.getZ() + HORIZONTAL_REACH + 1);
     }
 
     public record Source(EmploymentData.Station station, BlockPos pos) {}

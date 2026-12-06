@@ -1,0 +1,20 @@
+newmtl wall
+Ka 0.55 0.55 0.55
+Kd 1.0 1.0 1.0
+map_Kd #wall
+
+newmtl rim
+Ka 0.55 0.55 0.55
+Kd 1.0 1.0 1.0
+map_Kd #rim
+
+newmtl bevel
+Ka 0.55 0.55 0.55
+Kd 1.0 1.0 1.0
+map_Kd #bevel
+
+newmtl floor
+Ka 0.55 0.55 0.55
+Kd 1.0 1.0 1.0
+map_Kd #floor
+

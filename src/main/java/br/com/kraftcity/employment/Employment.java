@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 
 /** All mutations run on the server thread; no client price/identity is trusted. */
 public final class Employment {
+    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
     /** Base speed used by the vanilla Villager work, idle and rest behavior packages. */
     public static final double WALK_SPEED = 0.5;
     public static final double WORK_SPEED = 0.8;
@@ -176,7 +177,7 @@ public final class Employment {
     static void dropWorkstation(ServerLevel level,EmploymentData.Station station){
         if(!station.active)return;
         // Unassign while the station still owns its inventory so carried ingredients are returned.
-        if(station.worker!=null)release(level,station.worker);
+        if(station.worker!=null)release(level,station.worker,"posto destruído");
         station.active=false;
         EmploymentData.get(level).remove(station.id);
         for(int slot=0;slot<station.getContainerSize();slot++){
@@ -216,7 +217,7 @@ public final class Employment {
             net.minecraft.world.level.block.Block.popResource(level,s.pos,new ItemStack(WorkModule.INDUSTRIAL.get()));
             return;
         }
-        if(s.worker!=null)release(level,s.worker);
+        if(s.worker!=null)release(level,s.worker,"posto removido para transporte");
         s.active=false;s.setChanged();
         var block=s.profession!=null?WorkModule.PROFESSIONAL.get(s.profession).get():WorkModule.generic(s.sector);
         ItemStack token=new ItemStack(block);token.getOrCreateTag().putUUID("KraftCityStation",s.id);
@@ -225,7 +226,7 @@ public final class Employment {
     }
     public static void reconcile(ServerLevel origin,EmploymentData.Station s){
         if(!s.active)return;
-        var level=origin.getServer().getLevel(s.dimension);if(level==null||!level.hasChunkAt(s.pos))return;
+        var level=origin.getServer().getLevel(s.dimension);if(level==null||!workChunkLoaded(level,s.pos))return;
         if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity oldPost&&s.id.equals(oldPost.identity())
                 &&oldPost.getBlockState().is(WorkModule.PROFESSIONAL.get(Profession.BREEDER).get())
                 &&s.profession==Profession.WOLF_TRAINER&&s.industry.getBoolean("legacy_wolf_post")){
@@ -241,38 +242,72 @@ public final class Employment {
                 }
             }finally{CONVERTING.remove();}
         }
-        if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity existing&&existing.identity()==null
-                &&existing.getBlockState().getBlock() instanceof WorkBlock block&&block.sector==s.sector&&block.profession==s.profession)existing.bind(s.id);
-        if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity())){
+        var entity=level.getBlockEntity(s.pos);
+        if (matchesBlock(level,s)) {
+            if (entity==null) return;
+            if (entity instanceof WorkBlockEntity pending && !s.id.equals(pending.identity())) {
+                recoverIdentity(level,pending);
+                if (pending.identity()==null) return;
+            }
+        }
+        if(!(entity instanceof WorkBlockEntity be)||!s.id.equals(be.identity())){
             if(s.sector==Profession.Sector.INDUSTRIAL||s.sector==Profession.Sector.COMMERCIAL)dropWorkstation(level,s);
             else makePortable(level,s);
-        }else if(s.worker!=null&&valid(level,s.worker)&&s.profession==Profession.COLLECTOR
-                &&level.getEntity(s.worker) instanceof Villager worker)reconcileCollector(level,s,worker);
+        }else if(s.worker!=null&&s.profession!=null&&valid(level,s.worker)
+                &&level.getEntity(s.worker) instanceof Villager worker)reconcileWorker(level,s,worker);
     }
-    private static void reconcileCollector(ServerLevel level,EmploymentData.Station station,Villager worker){
-        // A station and the loaded block must agree on the employment. Vanilla's
-        // NONE profession is intentional for custom professions.
-        var block=level.getBlockState(station.pos).getBlock();
-        if(!(block instanceof WorkBlock work)||work.profession!=Profession.COLLECTOR
-                ||EmploymentData.get(level).assigned(worker.getUUID())!=station)return;
+
+    private static boolean matchesBlock(ServerLevel level, EmploymentData.Station station) {
+        return level.getBlockState(station.pos).getBlock() instanceof WorkBlock block
+                && block.sector==station.sector && block.profession==station.profession;
+    }
+
+    private static boolean workChunkLoaded(ServerLevel level, BlockPos pos) {
+        return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4)!=null;
+    }
+
+    static EmploymentData.Station recoverIdentity(ServerLevel level, WorkBlockEntity block) {
+        var data = EmploymentData.get(level);
+        if (block.identity()!=null && data.station(block.identity())!=null) return null;
+        var matches = data.stations().stream()
+                .filter(station->station.at(level,block.getBlockPos()) && matchesBlock(level,station)).toList();
+        if (matches.size()!=1) return null;
+        var station = matches.get(0);
+        block.bind(station.id);
+        LOGGER.info("Recovered workstation identity {} at {} in {}",station.id,station.pos,station.dimension.location());
+        return station;
+    }
+
+    private static void reconcileWorker(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(!matchesBlock(level,station)||EmploymentData.get(level).assigned(worker.getUUID())!=station)return;
         var id=worker.getUUID();
         var workforce=WorkforceData.get(level);
         var previous=workforce.worker(id).orElse(null);
-        var profession=Profession.COLLECTOR.id();
+        var profession=station.profession.id();
         var post=new Workstation(profession,station.dimension,station.pos);
         if(previous!=null&&previous.profession().filter(profession::equals).isPresent()
                 &&previous.workstation().filter(post::equals).isPresent())return;
         var history=workforce.progress(id,profession);
-        workforce.put(new WorkerRecord(id,Optional.of(profession),Math.max(1,history.level()),
+        int previousLevel=previous!=null&&previous.profession().filter(profession::equals).isPresent()?previous.level():0;
+        workforce.put(new WorkerRecord(id,Optional.of(profession),Math.max(1,Math.max(previousLevel,history.level())),
             Optional.of(post),previous==null?Optional.empty():previous.area(),previous==null?List.of():previous.inventory()));
-        if(!br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(worker.position()))
+        LOGGER.info("Synchronized {} with the persisted {} workstation at {}",id,profession,station.pos);
+        if(station.sector==Profession.Sector.INDUSTRIAL
+                &&br.com.kraftcity.industry.IndustrialRules.centeredArea(station.profession)
+                &&!br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(worker.position()))
             worker.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
     }
 
     public static void release(ServerLevel level,UUID worker){
+        release(level,worker,"desligamento solicitado por outro sistema");
+    }
+
+    static void release(ServerLevel level,UUID worker,String reason){
+        var data=EmploymentData.get(level);
+        var assigned=data.assigned(worker);
+        if(assigned!=null)LOGGER.info("Released worker {} from {} at {} ({})",worker,assigned.profession,assigned.pos,reason);
         br.com.kraftcity.builder.BuilderWork.release(level,worker);
         br.com.kraftcity.military.Military.release(level,worker);
-        var data=EmploymentData.get(level);
         var workforce=WorkforceData.get(level);
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)br.com.kraftcity.industry.IndustrialWork.restoreHand(v);
         for(var s:data.stations())if(worker.equals(s.worker)){
@@ -301,15 +336,29 @@ public final class Employment {
     public static boolean valid(ServerLevel level,UUID worker){
         var station=EmploymentData.get(level).assigned(worker);if(station==null)return false;
         var home=ResidenceData.get(level).owner(worker);
-        if(home==null||!home.dimension.equals(station.dimension)){release(level,worker);return false;}
+        if(home==null||!home.dimension.equals(station.dimension)){release(level,worker,"moradia ausente ou em outra dimensão");return false;}
         var housing=level.getServer().getLevel(home.dimension);
-        if(housing==null||(housing.hasChunkAt(home.pos)&&!(housing.getBlockEntity(home.pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity))){release(level,worker);return false;}
-        ServerLevel target=level.getServer().getLevel(station.dimension);if(target==null){release(level,worker);return false;}
-        if(target.hasChunkAt(station.pos)){
-            if(!(target.getBlockEntity(station.pos) instanceof WorkBlockEntity be)||!station.id.equals(be.identity())){release(level,worker);return false;}
+        if(housing==null||(workChunkLoaded(housing,home.pos)
+                &&!housing.getBlockState(home.pos).is(br.com.residenciasaldeoes.ResidenciasDosAldeoes.ANCHOR.get()))){
+            release(level,worker,"bloco residencial removido");return false;
+        }
+        ServerLevel target=level.getServer().getLevel(station.dimension);
+        if(target==null){release(level,worker,"dimensão profissional inexistente");return false;}
+        if(workChunkLoaded(target,station.pos)){
+            if(!(target.getBlockState(station.pos).getBlock() instanceof WorkBlock)){
+                release(level,worker,"bloco profissional ausente");return false;
+            }
+            if(target.getBlockEntity(station.pos) instanceof WorkBlockEntity be){
+                if(!station.id.equals(be.identity()))recoverIdentity(target,be);
+                if(be.identity()!=null&&!station.id.equals(be.identity())){
+                    release(level,worker,"identidade do bloco profissional divergente");return false;
+                }
+            }
         }
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v){
-            if(!v.isAlive()||!world.dimension().equals(station.dimension)){release(level,worker);return false;}
+            if(!v.isAlive()||!world.dimension().equals(station.dimension)){
+                release(level,worker,v.isAlive()?"aldeão em outra dimensão":"morte do trabalhador");return false;
+            }
         }
         return true;
     }
@@ -361,7 +410,7 @@ public final class Employment {
         station.industry.remove("farmer_pickup_until");
         station.industry.remove("farmer_discard_tried");
         station.commerce.remove("discard_tried");
-        release(level,worker);
+        release(level,worker,"demissão confirmada");
         return true;
     }
 

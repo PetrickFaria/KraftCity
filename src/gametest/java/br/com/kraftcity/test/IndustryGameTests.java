@@ -1464,6 +1464,27 @@ public final class IndustryGameTests {
         return center;
     }
 
+    @GameTest(template="empty",timeoutTicks=40,batch="fisher_water_sources")
+    public static void fisher_rejects_falling_water_and_submerged_supports(GameTestHelper h) {
+        var f=fixture(h,Profession.FISHERMAN);
+        var center=fishingWater(f);
+        check(IndustrialWork.validWater(f.l,center),"75 source positions rejected");
+        var middle=center.west().north();
+        f.l.setBlock(middle,Blocks.WATER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8),Block.UPDATE_CLIENTS);
+        check(!IndustrialWork.validWater(f.l,center),"Falling water accepted as a source");
+        f.l.setBlock(middle,Blocks.OAK_FENCE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceBlock.WATERLOGGED,true),Block.UPDATE_CLIENTS);
+        check(!IndustrialWork.validWater(f.l,center),"Waterlogged pillar accepted inside open volume");
+        f.l.setBlock(middle,Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
+        var edge=center.offset(2,-1,-2);
+        f.l.setBlock(edge,Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+        check(!IndustrialWork.validWater(f.l,center),"Incomplete lower corner accepted");
+        f.l.setBlock(edge,Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
+        check(IndustrialWork.validWater(f.l,center),"Repaired open volume still rejected");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=150,batch="fisher_stock_revision")
     public static void fisher_requires_complete_water_and_completes_real_fish_table(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
@@ -1611,6 +1632,57 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
             wolves.stream().allMatch(wolf->wolf.getPose()==Pose.STANDING),"Wolves did not leave the resting pose at dawn"))
             .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=560,batch="trainer_rest_six")
+    public static void six_wolves_return_over_mixed_floor_at_dusk(GameTestHelper h){
+        exerciseNightReturn(h,Direction.NORTH,5,15,6,Set.of(
+                new BlockPos(-5,1,-5),new BlockPos(5,1,-5),new BlockPos(0,1,-2),
+                new BlockPos(0,1,2),new BlockPos(-5,1,5),new BlockPos(5,1,5)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_two")
+    public static void two_wolves_return_to_south_facing_post_at_dusk(GameTestHelper h){
+        exerciseNightReturn(h,Direction.SOUTH,1,7,2,Set.of(new BlockPos(0,1,-2),new BlockPos(0,1,2)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=400,batch="trainer_rest_single")
+    public static void one_wolf_returns_to_west_facing_post_at_dusk(GameTestHelper h){
+        exerciseNightReturn(h,Direction.WEST,1,7,1,Set.of(new BlockPos(-2,1,0)));
+    }
+
+    private static void exerciseNightReturn(GameTestHelper h,Direction front,int rank,int size,int number,Set<BlockPos> slots) {
+        var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
+        level(f,rank,50);
+        check(IndustrialRules.selectSize(f.l,f.s,size),"Trainer area");
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-20,0,-12),f.p.offset(15,0,12))){
+            if(floor.equals(f.p)||f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))continue;
+            var material = floor.getX() < f.p.getX()-1 ? Blocks.GRASS_BLOCK
+                    : floor.getX() > f.p.getX()+1 ? Blocks.OAK_PLANKS : Blocks.STONE;
+            f.l.setBlockAndUpdate(floor,material.defaultBlockState());
+        }
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,front));
+        for(int z=-2;z<=2;z++)
+            f.l.setBlockAndUpdate(f.p.offset(-8,1,z),Blocks.OAK_FENCE.defaultBlockState());
+        var pack=new ArrayList<Wolf>();
+        for(int i=0;i<number;i++){
+            var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(-13-i/3,0,(i%3-1)*2));
+            wolf.setTame(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            wolf.setPersistenceRequired();
+            pack.add(wolf);
+        }
+        var expected=slots.stream().map(f.p::offset).collect(java.util.stream.Collectors.toSet());
+        f.l.setDayTime(12000);
+        h.startSequence().thenWaitUntil(()->{
+            check(pack.stream().allMatch(wolf->wolf.hasPose(Pose.SLEEPING)
+                    &&wolf.distanceToSqr(Vec3.atBottomCenterOf(wolf.blockPosition()))<=.0025
+                    &&Math.abs(net.minecraft.util.Mth.wrapDegrees(wolf.getYRot()-front.toYRot()))<1),
+                    "Rest or heading missing "+pack.stream().map(wolf->wolf.position()+" "+wolf.getPose()).toList());
+            check(pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),"Incorrect individual positions");
+        }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
+                pack.stream().noneMatch(wolf->wolf.hasPose(Pose.SLEEPING)),"Pack did not wake"))
+                .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
     }
 
     @GameTest(template="empty",batch="trainer_remote_capacity")

@@ -31,9 +31,11 @@ public final class FoundationVisualCheck {
     private static final BlockPos SECOND = new BlockPos(40, -58, 8);
     private static final UUID WORKER = UUID.nameUUIDFromBytes("kraftcity-foundation-visual".getBytes(StandardCharsets.UTF_8));
     private static final BlockPos PLATES = new BlockPos(32, -58, 17);
+    private static final BlockPos SERVINGS = new BlockPos(28, -58, 20);
     private static final List<Food> FOODS = List.of(Food.EMPTY, Food.BREAD, Food.ROAST, Food.CAKE);
     private static final List<Integer> PORTIONS = List.of(0, 3, 7, 4);
     private static int paletteDelay;
+    private static ItemStack heldBeforeServingCapture=ItemStack.EMPTY;
     private FoundationVisualCheck() {}
 
     private static void open(ServerPlayer player, BlockPos pos) {
@@ -72,6 +74,14 @@ public final class FoundationVisualCheck {
                 var plate = PLATES.east(2*i);
                 level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
                         .setValue(IronPlateBlock.FOOD, FOODS.get(i)).setValue(IronPlateBlock.PORTIONS, PORTIONS.get(i)));
+            }
+            for (int servings=0;servings<=IronPlateBlock.CAPACITY;servings++) {
+                for (var food : List.of(Food.BREAD,Food.ROAST)) {
+                    var plate=SERVINGS.east(servings*2).south(food==Food.ROAST?3:0);
+                    level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
+                            .setValue(IronPlateBlock.FOOD,servings==0?Food.EMPTY:food)
+                            .setValue(IronPlateBlock.PORTIONS,servings));
+                }
             }
             WorkforceData.get(level).put(new WorkerRecord(WORKER, Optional.empty(), 0,
                     Optional.empty(), Optional.empty(), List.of(new ItemStack(Items.EMERALD, 3))));
@@ -136,15 +146,42 @@ public final class FoundationVisualCheck {
             Screenshot.grab(new File("../build"), "visual-iron-plate-foods.png", mc.getMainRenderTarget(), message -> {});
             System.out.println("IRON_PLATE_MODELS_PASSED");
         }
-        if (ticks == 761) server.execute(() ->
-                server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-54,22.5,180F,25F));
-        if (ticks == 770) {
+        if (ticks == 762) server.execute(() -> {
+            var level=server.overworld();
+            level.setBlockAndUpdate(new BlockPos(35,-51,28),Blocks.STONE.defaultBlockState());
+            var player=server.getPlayerList().getPlayer(uuid);
+            heldBeforeServingCapture=player.getMainHandItem().copy();
+            player.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
+            player.teleportTo(level,35.5,-50,28.5,180F,54F);
+        });
+        if (ticks == 780) {
+            for (int servings=0;servings<=IronPlateBlock.CAPACITY;servings++) {
+                for (var food : List.of(Food.BREAD,Food.ROAST)) {
+                    var plate=SERVINGS.east(servings*2).south(food==Food.ROAST?3:0);
+                    var state=mc.level.getBlockState(plate);
+                    if (!state.is(ResidenciasDosAldeoes.IRON_PLATE.get()) || state.getValue(IronPlateBlock.PORTIONS)!=servings
+                            || IronPlateBlock.food(state)!=(servings==0?Food.EMPTY:food))
+                        throw new IllegalStateException("Plate progression missing on client at "+plate);
+                }
+            }
+            if (!IndustryVisualCheck.captureReady("visual-iron-plate-serving-progression.png")) {
+                paletteDelay++;
+                return;
+            }
+            System.out.println("IRON_PLATE_SERVING_PROGRESSION_PASSED");
+        }
+        if (ticks == 784) server.execute(() -> {
+            var player=server.getPlayerList().getPlayer(uuid);
+            player.setItemInHand(InteractionHand.MAIN_HAND,heldBeforeServingCapture);
+            player.teleportTo(server.overworld(),35.5,-54,22.5,180F,25F);
+        });
+        if (ticks == 795) {
             if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())
                     || br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF) throw new IllegalStateException("Limits toggle did not synchronize");
             Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.getMainRenderTarget(), message -> {});
             System.out.println("KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED");
         }
-        if(ticks>=770)EmploymentVisualCheck.tick(mc,ticks);
+        if(ticks>=795)EmploymentVisualCheck.tick(mc,ticks-25);
     }
 
     public static void verifyRestore(net.minecraft.server.level.ServerLevel level) {

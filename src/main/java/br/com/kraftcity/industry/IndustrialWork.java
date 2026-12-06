@@ -187,6 +187,8 @@ public final class IndustrialWork {
         CompoundTag alerts=s.industry.getCompound("alerts");long now=l.getGameTime();
         if(alerts.contains(cause)&&now>=alerts.getLong(cause)&&now-alerts.getLong(cause)<300)return;
         alerts.putLong(cause,now);s.industry.put("alerts",alerts);s.setChanged();
+        if(s.profession==Profession.FISHERMAN&&cause.equals("water"))
+            com.mojang.logging.LogUtils.getLogger().debug("Fishing post {} in {}: {}",s.pos,l.dimension().location(),message);
         for(ServerPlayer p:l.players())if(p.distanceToSqr(Vec3.atCenterOf(s.pos))<=4096)
             p.sendSystemMessage(Component.literal("[KraftCity · "+s.profession.label+" · "+s.worker.toString().substring(0,6)+"] "+message));
     }

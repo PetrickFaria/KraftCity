@@ -36,6 +36,7 @@ public final class MaterialEquipment {
 
     public static final List<RegistryObject<ArmorItem>> WOOD_ARMOR = armorSet("wood", BasicArmorMaterial.WOOD);
     public static final List<RegistryObject<ArmorItem>> STONE_ARMOR = armorSet("stone", BasicArmorMaterial.STONE);
+    public static final List<RegistryObject<ArmorItem>> EMERALD_ARMOR = armorSet("emerald", BasicArmorMaterial.EMERALD);
 
     private static RegistryObject<MaterialBow> bow(String material, int durability, int enchantability, double damage,
             Supplier<Ingredient> repair, boolean fireResistant) {

@@ -387,7 +387,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 sx=drawStatus(p,"Trab.",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);
                 sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);
                 drawStatus(p,"Com.",e.food(),sx,yy);
-                drawHunger(p,listClipRight()-52,yy-1,e.hunger());
+                drawHunger(p,hungerLeft(),yy-1,e.hunger());
             }
             if(draggingResident&&residentDropIndex==Math.min(residents.size()-1,scroll+VISIBLE_ROWS-1)&&residentDropIndex>=scroll){
                 int yy=topPos+ROW_TOP+LIST_HEIGHT-1;fill(p,leftPos+7,yy,listClipRight(),yy+1,0xFF70C982);
@@ -403,7 +403,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             if(index<residents.size()){
                 var resident=residents.get(index);
                 if(x<leftPos+RESIDENT_STATUS_X)renderTooltip(p,Component.literal(residentWithJob(resident)),x,y);
-                if(x>=listClipRight()-52)renderTooltip(p,Component.translatable("gui.residenciasaldeoes.hunger",resident.hunger()),x,y);
+                if(x>=hungerLeft())renderTooltip(p,Component.translatable("gui.residenciasaldeoes.hunger",resident.hunger()),x,y);
             }
         }
     }
@@ -413,6 +413,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 ?Component.translatable("gui.residenciasaldeoes.unemployed").getString():resident.profession();
         return resident.name()+" ("+profession+")";
     }
+
+    private int hungerLeft(){return listClipRight()-44;}
 
     private void drawHunger(PoseStack pose,int x,int y,int hunger){
         RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexShader);

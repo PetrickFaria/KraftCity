@@ -1,3 +1,35 @@
 {
-  "parent": "residenciasaldeoes:block/iron_plate_empty"
+  "parent": "minecraft:block/block",
+  "loader": "forge:obj",
+  "model": "residenciasaldeoes:models/block/iron_plate.obj",
+  "flip_v": false,
+  "automatic_culling": false,
+  "shade_quads": true,
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "residenciasaldeoes:block/iron_plate_floor",
+    "wall": "residenciasaldeoes:block/iron_plate_wall",
+    "rim": "residenciasaldeoes:block/iron_plate_rim",
+    "bevel": "residenciasaldeoes:block/iron_plate_bevel",
+    "floor": "residenciasaldeoes:block/iron_plate_floor"
+  },
+  "display": {
+    "gui": {
+      "rotation": [
+        35,
+        225,
+        0
+      ],
+      "translation": [
+        0,
+        3,
+        0
+      ],
+      "scale": [
+        0.78,
+        0.78,
+        0.78
+      ]
+    }
+  }
 }

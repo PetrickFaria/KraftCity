@@ -291,6 +291,9 @@ public final class WolfTrainerWork {
         var center=Vec3.atCenterOf(station.pos);
         if(within(center,wolf.position()))return permits(center,path);
         double distance=center.distanceToSqr(wolf.position());
+        boolean returningToRest = !IndustrialWork.day(level) && wolf.getTarget()==null;
+        double detourLimit = Math.pow(Math.sqrt(distance) + 6, 2);
+        double last = distance;
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
             var node=Vec3.atCenterOf(path.getNode(i).asBlockPos());
             if(within(center,node)){
@@ -299,10 +302,10 @@ public final class WolfTrainerWork {
                 return true;
             }
             double next=node.distanceToSqr(center);
-            if(next>distance)return false;
-            distance=next;
+            if(next>(returningToRest ? detourLimit : last))return false;
+            last=next;
         }
-        return distance<center.distanceToSqr(wolf.position());
+        return last<distance;
     }
 
     private static boolean permits(Vec3 center,Path path){

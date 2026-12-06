@@ -17,17 +17,17 @@ import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 public final class EmploymentEvents {
-    @SubscribeEvent public void unlinked(ResidentUnlinkedEvent event){var server=ServerLifecycleHooks.getCurrentServer();if(server!=null)Employment.release(server.overworld(),event.resident);}
+    @SubscribeEvent public void unlinked(ResidentUnlinkedEvent event){var server=ServerLifecycleHooks.getCurrentServer();if(server!=null)Employment.release(server.overworld(),event.resident,"vínculo residencial encerrado");}
     @SubscribeEvent public void identityChanged(ResidentIdentityChangedEvent event){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
-        Employment.release(server.overworld(),event.previous);
+        Employment.release(server.overworld(),event.previous,"identidade residencial substituída");
         br.com.kraftcity.workforce.WorkforceData.get(server.overworld()).rebindHistory(event.previous,event.current);
     }
     @SubscribeEvent public void removed(EntityLeaveLevelEvent event){
         if(!(event.getLevel() instanceof ServerLevel level)||event.getEntity().getRemovalReason()==null
             ||!event.getEntity().getRemovalReason().shouldDestroy())return;
         if(event.getEntity() instanceof Villager v&&!EmploymentData.get(level).awaitingCure(v.getUUID())
-            &&!br.com.kraftcity.military.Military.transferring(v.getUUID()))Employment.release(level,v.getUUID());
+            &&!br.com.kraftcity.military.Military.transferring(v.getUUID()))Employment.release(level,v.getUUID(),"entidade removida: "+v.getRemovalReason());
         if(event.getEntity() instanceof net.minecraft.world.entity.monster.ZombieVillager zombie)
             WorkerConversion.loseInfectedWorker(level,zombie.getUUID());
     }
@@ -35,13 +35,13 @@ public final class EmploymentEvents {
         if(event.getParentA() instanceof Villager first&&Employment.active(first)
             ||event.getParentB() instanceof Villager second&&Employment.active(second))event.setCanceled(true);
     }
-    @SubscribeEvent public void died(LivingDeathEvent event){if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l&&!WorkerConversion.mayInfect(v,event.getSource())&&!br.com.kraftcity.military.Military.isSoldier(v))Employment.release(l,v.getUUID());}
+    @SubscribeEvent public void died(LivingDeathEvent event){if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l&&!WorkerConversion.mayInfect(v,event.getSource())&&!br.com.kraftcity.military.Military.isSoldier(v))Employment.release(l,v.getUUID(),"morte do trabalhador");}
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void denyDuplicateInfectedIdentity(EntityJoinLevelEvent event){
         if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager
             &&WorkerConversion.blockedIdentity(level,villager))event.setCanceled(true);
     }
-    @SubscribeEvent public void joined(EntityJoinLevelEvent event){if(event.getEntity() instanceof Villager v&&event.getLevel() instanceof ServerLevel l){var s=EmploymentData.get(l).assigned(v.getUUID());if(s!=null&&!s.dimension.equals(l.dimension()))Employment.release(l,v.getUUID());else Employment.valid(l,v.getUUID());}}
+    @SubscribeEvent public void joined(EntityJoinLevelEvent event){if(event.getEntity() instanceof Villager v&&event.getLevel() instanceof ServerLevel l){var s=EmploymentData.get(l).assigned(v.getUUID());if(s!=null&&!s.dimension.equals(l.dimension()))Employment.release(l,v.getUUID(),"aldeão entrou em outra dimensão");else Employment.valid(l,v.getUUID());}}
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel level){

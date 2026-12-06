@@ -23,7 +23,10 @@ public final class WorkBlockEntity extends BlockEntity {
     public EmploymentData.Station station(){
         if(!(level instanceof ServerLevel server))return null;
         var data=EmploymentData.get(server);
-        if(identity==null){
+        if(identity==null||data.station(identity)==null){
+            var existing=Employment.recoverIdentity(server,this);
+            if(existing!=null)return existing;
+            if(identity!=null)return null;
             var block=(WorkBlock)getBlockState().getBlock();var s=data.create(block.sector,server,worldPosition);
             s.profession=block.profession;s.setChanged();bind(s.id);
         }

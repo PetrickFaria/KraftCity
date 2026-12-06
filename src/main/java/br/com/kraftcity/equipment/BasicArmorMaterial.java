@@ -6,11 +6,13 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 
 public enum BasicArmorMaterial implements ArmorMaterial {
     WOOD("wood", 4, 8, 1, 2, 2, 1),
-    STONE("stone", 9, 6, 1, 3, 4, 2);
+    STONE("stone", 9, 6, 1, 3, 4, 2),
+    EMERALD("emerald", 23, 18, 2, 5, 7, 3);
 
     private final String name;
     private final int durabilityMultiplier;
@@ -54,6 +56,7 @@ public enum BasicArmorMaterial implements ArmorMaterial {
 
     @Override
     public Ingredient getRepairIngredient() {
+        if (this == EMERALD) return Ingredient.of(Items.EMERALD);
         return Ingredient.of(this == WOOD ? ItemTags.PLANKS : ItemTags.STONE_TOOL_MATERIALS);
     }
 
@@ -64,7 +67,7 @@ public enum BasicArmorMaterial implements ArmorMaterial {
 
     @Override
     public float getToughness() {
-        return 0;
+        return this == EMERALD ? 1 : 0;
     }
 
     @Override

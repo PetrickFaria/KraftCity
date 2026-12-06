@@ -38,24 +38,63 @@ public final class FishermanWork {
         return new net.minecraft.world.phys.AABB(post.offset(-2,-7,-2),post.offset(3,4,3));
     }
 
-    /** Center of the middle layer in the 5 by 5, three-layer water prism. */
-    public static boolean validWater(ServerLevel level,BlockPos center) {
-        for(var pos:BlockPos.betweenClosed(center.offset(-2,-1,-2),center.offset(2,1,2))){
-            if(!level.hasChunkAt(pos)||!level.getFluidState(pos).is(FluidTags.WATER)
-                    ||!level.getBlockState(pos).getCollisionShape(level,pos).isEmpty())return false;
+    private record WaterFailure(BlockPos pos, String reason) {
+        String details(ServerLevel level) {
+            if (!level.hasChunkAt(pos)) return pos.toShortString() + " — " + reason;
+            var fluid = level.getFluidState(pos);
+            return pos.toShortString() + " — " + reason + "; "
+                    + level.getBlockState(pos) + "; "
+                    + net.minecraft.core.Registry.FLUID.getKey(fluid.getType()) + " " + fluid.getValues();
         }
-        return true;
     }
 
-    private static BlockPos hook(ServerLevel level,EmploymentData.Station station,Villager worker) {
-        var facing=level.getBlockState(station.pos).getValue(WorkBlock.FACING);
-        for(int depth=2;depth<=6;depth++){
-            var center=station.pos.below(depth);
-            if(!validWater(level,center))continue;
-            var hook=center.above().relative(facing,2);
-            if(FarmerLogistics.visible(level,worker,Vec3.atCenterOf(hook),hook))return hook;
+    private record WaterSearch(BlockPos hook, WaterFailure failure) {}
+
+    private static WaterFailure waterFailure(ServerLevel level,BlockPos center) {
+        for(var pos:BlockPos.betweenClosed(center.offset(-2,-1,-2),center.offset(2,1,2))){
+            if (!level.hasChunkAt(pos)) return new WaterFailure(pos.immutable(), "chunk indisponível");
+            if (!level.getBlockState(pos).getCollisionShape(level,pos).isEmpty())
+                return new WaterFailure(pos.immutable(), "bloco com colisão dentro do volume");
+            var fluid = level.getFluidState(pos);
+            if (!fluid.is(FluidTags.WATER) || !fluid.isSource())
+                return new WaterFailure(pos.immutable(), "a posição precisa conter água-fonte");
         }
         return null;
+    }
+
+    /** Center of the middle layer in the 5 by 5, three-layer water prism. */
+    public static boolean validWater(ServerLevel level,BlockPos center) {
+        return waterFailure(level,center)==null;
+    }
+
+    private static WaterSearch findWater(ServerLevel level,EmploymentData.Station station,Villager worker) {
+        var facing=level.getBlockState(station.pos).getValue(WorkBlock.FACING);
+        WaterFailure missing = null;
+        WaterFailure belowSurface = null;
+        WaterFailure obstructed = null;
+        for(int depth=2;depth<=6;depth++){
+            var center=station.pos.below(depth);
+            var surface = center.above();
+            var failure = waterFailure(level,center);
+            if (failure != null) {
+                if (missing == null) missing = failure;
+                if (belowSurface == null && level.hasChunkAt(surface) && level.getFluidState(surface).is(FluidTags.WATER))
+                    belowSurface = failure;
+                continue;
+            }
+            var side = facing.getClockWise();
+            for (int forward : new int[]{2,1}) {
+                for (int lateral : new int[]{0,-1,1,-2,2}) {
+                    var hook = surface.relative(facing,forward).relative(side,lateral);
+                    if (FarmerLogistics.visible(level,worker,Vec3.atCenterOf(hook),hook))
+                        return new WaterSearch(hook,null);
+                }
+            }
+            if (obstructed == null)
+                obstructed = new WaterFailure(surface.relative(facing,2), "trajeto do anzol bloqueado");
+        }
+        if (obstructed != null) return new WaterSearch(null,obstructed);
+        return new WaterSearch(null,belowSurface != null ? belowSurface : missing);
     }
 
     private static boolean obtainRod(ServerLevel level,EmploymentData.Station station,Villager worker) {
@@ -81,10 +120,12 @@ public final class FishermanWork {
         }
         int travel=FarmerLogistics.approachWalkableCell(level,worker,station.pos.above());
         if(travel!=1){pause(worker);return travel==0;}
-        var hook=hook(level,station,worker);
+        var water=findWater(level,station,worker);
+        var hook=water.hook();
         if(hook==null){
             pause(worker);
-            IndustrialWork.alert(level,station,"water","É necessária uma área de água de pelo menos 5×5×3 abaixo do posto.");
+            IndustrialWork.alert(level,station,"water","É necessária uma área livre de 5×5×3 de água-fonte abaixo do posto. "
+                    + water.failure().details(level));
             return true;
         }
         if(!IndustrialWork.allowed(level,station,worker,hook,null,"fish")){pause(worker);return true;}

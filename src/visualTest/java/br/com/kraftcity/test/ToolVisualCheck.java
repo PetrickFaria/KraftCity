@@ -85,6 +85,7 @@ public final class ToolVisualCheck extends Screen {
         expected.addAll(MaterialEquipment.bows());
         MaterialEquipment.WOOD_ARMOR.forEach(item -> expected.add(item.get()));
         MaterialEquipment.STONE_ARMOR.forEach(item -> expected.add(item.get()));
+        MaterialEquipment.EMERALD_ARMOR.forEach(item -> expected.add(item.get()));
         check(creative.stream().map(ItemStack::getItem).toList().equals(expected),"Professional creative tab matrix order");
         verifyMaterialBowModels(mc);
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
@@ -403,8 +404,9 @@ public final class ToolVisualCheck extends Screen {
     }
 
     private void renderMaterialArmor(PoseStack pose){
-        var sets=List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR);
-        drawCenteredString(pose,font,Component.literal("Armaduras de madeira e pedra"),width/2,height/2-100,0xFFFFFF);
+        var sets=List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR,MaterialEquipment.EMERALD_ARMOR);
+        var names=List.of("Madeira","Pedra","Esmeralda");
+        drawCenteredString(pose,font,Component.literal("Armaduras do Soldado"),width/2,height/2-100,0xFFFFFF);
         for(int material=0;material<sets.size();material++){
             for(int model=0;model<2;model++){
                 int column=material*2+model;
@@ -415,9 +417,9 @@ public final class ToolVisualCheck extends Screen {
                     worker.setItemSlot(ARMOR_SLOTS.get(slot),new ItemStack(sets.get(material).get(slot).get()));
                 worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
                 worker.setItemSlot(EquipmentSlot.OFFHAND,ItemStack.EMPTY);
-                int x=width/2-135+column*90;
-                String label=(material==0?"Madeira":"Pedra")+" · "+(model==0?"Villager":"Steve");
-                drawCenteredString(pose,font,Component.literal(label),x,height/2-78,0xFFFFFF);
+                int x=width/2-200+column*80;
+                drawCenteredString(pose,font,Component.literal(names.get(material)),x,height/2-78,0xFFFFFF);
+                drawCenteredString(pose,font,Component.literal(model==0?"Villager":"Steve"),x,height/2-66,0xFFE0E0E0);
                 renderMountedWorker(worker,x,height/2+37,205F);
                 for(int slot=0;slot<ARMOR_SLOTS.size();slot++)
                     itemRenderer.renderGuiItem(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
