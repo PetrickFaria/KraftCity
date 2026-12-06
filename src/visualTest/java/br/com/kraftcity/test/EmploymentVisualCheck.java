@@ -206,7 +206,7 @@ public final class EmploymentVisualCheck {
             check(++paymentDelay<240,"Level-by-level payments did not complete");
             return;
         }
-        if(ticks==870){check(hired&&mc.player.containerMenu instanceof WorkMenu m&&!m.hiring&&m.slots.get(0).getItem().getCount()==13,"Professional menu inventory did not sync");checkFarmerHeader(screen(mc),"Steve (Fazendeiro) - Lv. 3",50);
+        if(ticks==870){check(hired&&mc.player.containerMenu instanceof WorkMenu m&&!m.hiring&&m.inventory.countItem(Items.APPLE)==13,"Professional menu inventory did not sync");checkFarmerHeader(screen(mc),"Steve (Fazendeiro) - Lv. 3",50);
             checkCompactFarmer(mc,screen(mc),(WorkMenu)mc.player.containerMenu);
             check(button(screen(mc),"5×5").active&&button(screen(mc),"7×7").active&&button(screen(mc),"9×9").active&&!button(screen(mc),"13×13").active,"Farmer area level lock");
             capture(mc,"visual-farmer-inventory.png");}
@@ -242,7 +242,7 @@ public final class EmploymentVisualCheck {
             player.teleportTo(level,POST.getX()+23.5,POST.getY()+1,POST.getZ()+2.5,180F,15F);
             check(player.containerMenu instanceof WorkMenu m&&m.stillValid(player),"Worker menu invalidated by player distance");
         });
-        if(ticks==905){check(shared&&mc.player.containerMenu.slots.get(0).getItem().getCount()==13,"Worker inventory did not sync");checkFarmerHeader(screen(mc),"… (Fazendeiro) - Lv. 5",182);
+        if(ticks==905){check(shared&&mc.player.containerMenu instanceof WorkMenu menu&&menu.inventory.countItem(Items.APPLE)==13,"Worker inventory did not sync");checkFarmerHeader(screen(mc),"… (Fazendeiro) - Lv. 5",182);
             for(int size=5;size<=13;size+=2)check(button(screen(mc),size+"×"+size).active,"Max-level area stayed locked");
             click(screen(mc),"11×11");
             capture(mc,"visual-worker-inventory.png");
@@ -315,7 +315,7 @@ public final class EmploymentVisualCheck {
             Employment.release(level,worker);
             open(player,POST);portable=true;System.out.println("EMPLOYMENT_FARMER_RECOVERY_DROPS_PASSED");
         });
-        if(ticks==945){check(portable&&mc.player.containerMenu.slots.get(0).getItem().getCount()==13,"Recovered inventory did not sync");capture(mc,"visual-replaced-workstation.png");}
+        if(ticks==945){check(portable&&mc.player.containerMenu instanceof WorkMenu menu&&menu.inventory.countItem(Items.APPLE)==13,"Recovered inventory did not sync");capture(mc,"visual-replaced-workstation.png");}
         if(ticks==950)mc.player.closeContainer();
         if(ticks==955)server.execute(()->{
             approvedConfig=net.minecraftforge.fml.config.ConfigTracker.INSTANCE.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();

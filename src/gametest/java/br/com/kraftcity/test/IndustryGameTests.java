@@ -2556,40 +2556,35 @@ public final class IndustryGameTests {
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
         f.l.setBlock(f.p.east().above(),Blocks.BEEHIVE.defaultBlockState(),3);
-        f.s.setItem(0,new ItemStack(Items.HONEYCOMB,6));
-        f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,2));
-        f.s.setItem(2,new ItemStack(Items.BIRCH_PLANKS));
+        setHiveCraftStock(f, false, new ItemStack(Items.HONEYCOMB,6),
+                new ItemStack(Items.OAK_PLANKS,2), new ItemStack(Items.BIRCH_PLANKS));
         level(f,2,25);
         f.v.setNoAi(false);
         h.startSequence().thenIdle(90).thenExecute(()->{
             check(count(f,Items.BEEHIVE)==0&&count(f,Items.HONEYCOMB)==6,"Promotion alone authorized crafting");
             check(IndustrialRules.selectSize(f.l,f.s,13),"Expand to crafting capacity");
-            f.s.setItem(2,ItemStack.EMPTY);
+            setHiveCraftStock(f, false, new ItemStack(Items.HONEYCOMB,6), new ItemStack(Items.OAK_PLANKS,2));
         }).thenIdle(45).thenExecute(()->{
             check(count(f,Items.BEEHIVE)==0&&count(f,Items.HONEYCOMB)==6,"Two planks authorized crafting");
-            f.s.setItem(0,new ItemStack(Items.HONEYCOMB,5));
-            f.s.setItem(2,new ItemStack(Items.BIRCH_PLANKS));
+            setHiveCraftStock(f, false, new ItemStack(Items.HONEYCOMB,5),
+                    new ItemStack(Items.OAK_PLANKS,2), new ItemStack(Items.BIRCH_PLANKS));
         }).thenIdle(45).thenExecute(()->{
             check(count(f,Items.BEEHIVE)==0&&count(f,Items.HONEYCOMB)==5,"Five combs authorized crafting");
-            f.s.setItem(0,new ItemStack(Items.HONEYCOMB,10));
-            f.s.setItem(3,new ItemStack(Items.BEE_NEST));
+            setHiveCraftStock(f, false, new ItemStack(Items.HONEYCOMB,10), new ItemStack(Items.OAK_PLANKS,2),
+                    new ItemStack(Items.BIRCH_PLANKS), new ItemStack(Items.BEE_NEST));
         }).thenIdle(90).thenExecute(()->{
             check(count(f,Items.HONEYCOMB)==10&&count(f,Items.BEEHIVE)==0,"Existing stored nest did not suppress crafting");
-            f.s.setItem(3,ItemStack.EMPTY);
-            f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,4));
-            for(int slot=2;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+            setHiveCraftStock(f, true, new ItemStack(Items.HONEYCOMB,10), new ItemStack(Items.OAK_PLANKS,4));
         }).thenIdle(90).thenExecute(()->{
             check(count(f,Items.HONEYCOMB)==10&&count(f,Items.OAK_PLANKS)==4&&count(f,Items.BEEHIVE)==0,"Full storage lost resources");
-            f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,2));
-            f.s.setItem(2,new ItemStack(Items.BIRCH_PLANKS));
+            setHiveCraftStock(f, true, new ItemStack(Items.HONEYCOMB,10),
+                    new ItemStack(Items.OAK_PLANKS,2), new ItemStack(Items.BIRCH_PLANKS));
         }).thenWaitUntil(()->{
             check(count(f,Items.BEEHIVE)==1&&count(f,Items.HONEYCOMB)==4,"Waiting for exactly one hive from mixed planks");
             check(count(f,Items.OAK_PLANKS)+count(f,Items.BIRCH_PLANKS)==0,"Recipe used the wrong number of planks");
         }).thenExecute(()->{
             // The player takes the first craft and supplies materials for another.
-            for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,ItemStack.EMPTY);
-            f.s.setItem(0,new ItemStack(Items.HONEYCOMB,6));
-            f.s.setItem(1,new ItemStack(Items.OAK_PLANKS,3));
+            setHiveCraftStock(f, false, new ItemStack(Items.HONEYCOMB,6), new ItemStack(Items.OAK_PLANKS,3));
         }).thenWaitUntil(()->{
             check(count(f,Items.BEEHIVE)==1&&count(f,Items.HONEYCOMB)==0,"Six reserved combs were not sufficient");
         }).thenExecute(()->{
@@ -2603,6 +2598,14 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(count(f,Items.HONEYCOMB)==6&&count(f,Items.BEEHIVE)==1,"Second real harvest or anti-duplication failed");
         }).thenSucceed();
+    }
+
+    private static void setHiveCraftStock(F f, boolean full, ItemStack... ingredients){
+        // Each phase establishes quantities after the live sorter may have moved them.
+        int slot=0;
+        for(var stack:ingredients)f.s.setItem(slot++,stack);
+        for(;slot<EmploymentData.COMMON;slot++)
+            f.s.setItem(slot,full?new ItemStack(Items.COBBLESTONE,64):ItemStack.EMPTY);
     }
 
     @GameTest(template="empty",timeoutTicks=80,batch="kc131_comb_reserve")
@@ -4127,11 +4130,16 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_military")
     public static void off_duty_soldier_walks_to_registered_residential_bed(GameTestHelper h){
-        workerSleeps(h,Profession.SOLDIER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,8192));
+        area.whenReady(h,()->workerSleeps(h,Profession.SOLDIER,area.offset,area::release));
     }
 
     private static void workerSleeps(GameTestHelper h,Profession profession){
-        var f=fixture(h,profession);
+        workerSleeps(h,profession,BlockPos.ZERO,()->{});
+    }
+
+    private static void workerSleeps(GameTestHelper h,Profession profession,BlockPos offset,Runnable cleanup){
+        var f=fixture(h,profession,0,offset,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
         var head=home.east(2).above();
@@ -4143,11 +4151,12 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.l.setDayTime(13001);
         h.startSequence().thenWaitUntil(()->{
-            check(f.v.getSleepingPos().filter(head::equals).isPresent(),profession+" has not reached the bed from "+f.v.position());
+            check(f.v.getSleepingPos().filter(head::equals).isPresent(),profession+" has not reached bed "+head
+                    +" from "+f.v.position()+" (entityTicks="+f.v.tickCount+", navigation="+f.v.getNavigation().getTargetPos()+")");
             check(f.l.getBlockState(head).getValue(BedBlock.OCCUPIED),"registered bed not occupied");
         }).thenExecuteFor(20,()->check(f.v.isSleeping(),profession+" is not staying asleep"))
             .thenExecute(()->f.l.setDayTime(23000))
-            .thenWaitUntil(()->check(!f.v.isSleeping(),profession+" did not wake at dawn")).thenSucceed();
+            .thenWaitUntil(()->check(!f.v.isSleeping(),profession+" did not wake at dawn")).thenExecute(cleanup).thenSucceed();
     }
 
     private static void buildWalkableFloor(F f,BlockPos home){
