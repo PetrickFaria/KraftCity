@@ -9,9 +9,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # A new release branch can start with an empty Forge cache. Allow time for
-    # a cold build, the GameTest server, and both graphical JVMs in one run.
-    timeout-minutes: 135
+    # A cold Forge cache can take longer than 25 minutes to populate on a new
+    # release branch. Leave room for the GameTest server and both graphical JVMs.
+    timeout-minutes: 160
     outputs:
       version: ${{ steps.version.outputs.value }}
       release: ${{ steps.version.outputs.release }}
@@ -95,7 +95,7 @@ jobs:
           python3 tools/verify_skin_preview_ui.py
           python3 tools/verify_skin_opacity_uv_and_night_doors.py
       - name: Build installable mod
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
         # The 502-test run took about 66 minutes, including physical mining
