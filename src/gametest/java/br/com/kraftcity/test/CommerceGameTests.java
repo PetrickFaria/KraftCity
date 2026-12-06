@@ -1025,7 +1025,15 @@ public final class CommerceGameTests {
 
     @GameTest(template="empty",timeoutTicks=1300,batch="baker_real_two_trips")
     public static void baker_walks_two_real_supply_and_delivery_trips_at_level_one(GameTestHelper h) {
-        var f=fixture(h,Profession.BAKER,40);
+        // Fixtures at other elevations can now supply this baker if they share its horizontal range.
+        var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,3072));
+        area.whenReady(h,()->exerciseBakerRoundTrips(h,area));
+    }
+
+    private static void exerciseBakerRoundTrips(GameTestHelper h,IsolatedGameTestArea area) {
+        var f=fixture(h,Profession.BAKER,40,area.offset);
+        var sourceChunk=new ChunkPos(f.p.east(20));
+        boolean extraChunk=f.l.setChunkForced(sourceChunk.x,sourceChunk.z,true);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(30,-1,4)))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var farmer=source(f,Profession.FARMER,f.p.east(20));
@@ -1075,6 +1083,8 @@ public final class CommerceGameTests {
                 check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"stock was duplicated");
                 check(walked[0]&&walked[1],"Both professional paths must use the vanilla walking multiplier");
                 f.v.setNoAi(true);
+                if(extraChunk)f.l.setChunkForced(sourceChunk.x,sourceChunk.z,false);
+                area.release();
             })
             .thenSucceed();
     }
@@ -1320,16 +1330,23 @@ public final class CommerceGameTests {
         server.getCommands().performPrefixedCommand(command,"time set 1000");
         check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15,"numeric dawn did not reset cleanly");
         work(f,1);
-        check(BakerWork.collected(f.l,f.v)==15&&count(f,Items.WHEAT)==30&&chest.isEmpty(),"second physical withdrawal");
+        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15&&chest.countItem(Items.WHEAT)==15,
+                "dawn allowed collection despite sufficient carryover stock");
+        var wheat=f.s.removeItem(0,3);
+        check(wheat.is(Items.WHEAT)&&wheat.getCount()==3,"could not create a three-wheat deficit");
+        f.player.getInventory().add(wheat);
+        work(f,1);
+        check(BakerWork.collected(f.l,f.v)==3&&count(f,Items.WHEAT)==15&&chest.countItem(Items.WHEAT)==12,
+                "second shift did not collect exactly the deficit");
         server.getCommands().performPrefixedCommand(command,"time set day");
-        check(BakerWork.collected(f.l,f.v)==15,"repeated daytime command reset quota");
+        check(BakerWork.collected(f.l,f.v)==3,"repeated daytime command reset quota");
         var daylight=f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
         boolean original=daylight.get();
         try {
             daylight.set(false,server);
             server.getCommands().performPrefixedCommand(command,"time set night");
             server.getCommands().performPrefixedCommand(command,"time set day");
-            check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==30,"commands did not reset while daylight was frozen");
+            check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15,"commands did not reset while daylight was frozen");
         } finally {
             daylight.set(original,server);
         }
