@@ -1269,7 +1269,8 @@ public class VillagerResidenceEvents {
 
     @SubscribeEvent
     public void clearSleepProgress(net.minecraftforge.event.entity.EntityLeaveLevelEvent event){
-        if(!event.getLevel().isClientSide&&event.getEntity() instanceof Villager villager){
+        if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager){
+            ResidentialMeals.releaseMealPosition(level,villager);
             resetSleepProgress(villager);
             RETURN_PROGRESS.remove(villager);
         }

@@ -182,27 +182,35 @@ public final class ButcherWork {
                         missing, "butcher_supply:" + species(pair.first()))) return true;
             }
         }
-        return ButcherFence.tick(level, station, worker)||ButcherFence.returnInside(level,station,worker);
+        return ButcherFence.returnInside(level,station,worker);
     }
 
     public static boolean blocksGateEntry(ServerLevel level, BlockPos gate, Animal animal) {
         var eviction=ButcherFence.evictionBlocked(level,gate,animal);
         if(eviction!=null)return eviction;
         for(var station:EmploymentData.get(level).stations()){
-            if(!IndustrialRules.husbandry(station.profession)||station.worker==null
-                    ||!station.at(level,station.pos)||gate.getY()!=(station.industry.contains("butcher_fence_y")
-                        ?station.industry.getInt("butcher_fence_y"):station.pos.getY()+1))continue;
-            int dx=gate.getX()-station.pos.getX(),dz=gate.getZ()-station.pos.getZ();
-            int radius=Math.max(Math.abs(dx),Math.abs(dz));
-            int requested=IndustrialRules.size(level,station)/2+1;
-            int previous=station.industry.getInt("husbandry_previous_radius");
-            if((radius!=requested&&radius!=previous)||Math.abs(dx)==Math.abs(dz))continue;
+            if(!IndustrialRules.husbandry(station.profession)||station.worker==null||!station.at(level,station.pos))continue;
+            var state=level.getBlockState(gate);
+            if(!(state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock))continue;
+            net.minecraft.core.Direction inward;
+            var inside=IndustrialWork.area(level,station);
+            if(ButcherFence.builds(station.profession)){
+                int floor=station.industry.contains("butcher_fence_y")?station.industry.getInt("butcher_fence_y"):station.pos.getY()+1;
+                if(gate.getY()!=floor)continue;
+                int dx=gate.getX()-station.pos.getX(),dz=gate.getZ()-station.pos.getZ();
+                int radius=Math.max(Math.abs(dx),Math.abs(dz));
+                int requested=IndustrialRules.size(level,station)/2+1;
+                int previous=station.industry.getInt("husbandry_previous_radius");
+                if((radius!=requested&&radius!=previous)||Math.abs(dx)==Math.abs(dz))continue;
+                inward=Math.abs(dx)==radius?(dx>0?net.minecraft.core.Direction.WEST:net.minecraft.core.Direction.EAST)
+                        :(dz>0?net.minecraft.core.Direction.NORTH:net.minecraft.core.Direction.SOUTH);
+                var center=station.pos.atY(gate.getY());
+                inside=new net.minecraft.world.phys.AABB(center.offset(1-radius,0,1-radius),center.offset(radius,5,radius));
+            }else inward=ButcherFence.manualGateInward(station,gate,state,inside);
+            if(inward==null||registered(station,animal))continue;
+            var offset=animal.position().subtract(Vec3.atBottomCenterOf(gate));
+            if(offset.x*inward.getStepX()+offset.z*inward.getStepZ()>0)continue;
             var records=station.industry.getList(HERD,Tag.TAG_COMPOUND);
-            if(registered(station,animal))continue;
-            boolean side=Math.abs(dx)==radius;
-            int outward=Integer.signum(side?dx:dz);
-            double offset=side?animal.getX()-(gate.getX()+.5):animal.getZ()-(gate.getZ()+.5);
-            if(offset*outward<0)continue;
             if(HerdQuotas.applies(station.profession)){
                 var species=HerdQuotas.identify(animal);
                 if(species==null||configuredOccupancy(station,species)>=HerdQuotas.configured(station,species))
@@ -212,12 +220,10 @@ public final class ButcherWork {
             int capacity=IndustrialRules.husbandryCapacity(level,station);
             if(records.size()>=capacity)return true;
             // Count adults already through a gate while their admission observation is pending.
-            var center=station.pos.atY(gate.getY());
-            var inside=new net.minecraft.world.phys.AABB(center.offset(1-radius,0,1-radius),
-                center.offset(radius,5,radius));
-            if(level.getEntitiesOfClass(Animal.class,inside,other->other!=animal&&other.isAlive()
+            var area=inside;
+            if(level.getEntitiesOfClass(Animal.class,area,other->other!=animal&&other.isAlive()
                     &&!other.isBaby()&&!isCycleChild(station,other)&&livestock(station,other)
-                    &&inside.contains(other.position())).size()>=capacity)return true;
+                    &&area.contains(other.position())).size()>=capacity)return true;
         }
         return false;
     }

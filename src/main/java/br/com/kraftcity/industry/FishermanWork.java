@@ -31,19 +31,19 @@ import net.minecraft.world.phys.Vec3;
 public final class FishermanWork {
     public static final int CYCLE_TICKS=3000;
     private static final int SURFACE_MIN_DEPTH=1, SURFACE_MAX_DEPTH=5;
-    private static final double FRONT_OFFSET=.24;
-    private static final int WATER_RADIUS=2, CAST_RADIUS=4;
-    private static final int[] FORWARD_CELLS={2,1};
+    public static final int BITE_START=CYCLE_TICKS-200;
+    public static final float STEADY_ARM_PITCH=-.30F;
+    private static final int WATER_RADIUS=2;
     private static final int[] LATERAL_CELLS={0,-1,1,-2,2};
-    private static final int[] CAST_SIDES={0,-1,1,-2,2,-3,3,-4,4};
-    private record Cast(BlockPos hook,long tick) {}
+    private record Target(BlockPos water,Vec3 bobber,Direction direction) {}
+    private record Cast(Target target,long tick) {}
     private static final java.util.Map<Villager,Cast> CASTS=new java.util.WeakHashMap<>();
     private record Access(BlockPos post,BlockPos landing) {}
     private static final java.util.Map<Villager,Access> ACCESS=new java.util.WeakHashMap<>();
 
     static void pause(Villager worker) {
         var old=CASTS.remove(worker);
-        if(old!=null)IndustryNetwork.clearFishingLine(worker,old.hook);
+        if(old!=null)IndustryNetwork.clearFishingLine(worker,old.target.water);
     }
 
     static boolean casting(Villager worker) {
@@ -74,7 +74,7 @@ public final class FishermanWork {
         }
     }
 
-    private record WaterSearch(BlockPos hook, WaterFailure waterFailure, CastFailure castFailure) {}
+    private record WaterSearch(Target target, WaterFailure waterFailure, CastFailure castFailure) {}
 
     private static WaterFailure waterFailure(ServerLevel level,BlockPos surface) {
         // Check downwards from the source sheet. Full falling water below it fills
@@ -101,26 +101,13 @@ public final class FishermanWork {
                 :"a coluna precisa conter água-fonte ou água em queda a partir dela");
     }
 
-    private static boolean samePool(ServerLevel level,BlockPos center,BlockPos hook) {
-        // Any extension must connect to the certified square through complete water columns.
-        var cell=hook;
-        while(Math.abs(cell.getX()-center.getX())>WATER_RADIUS||Math.abs(cell.getZ()-center.getZ())>WATER_RADIUS){
-            for(int depth=0;depth<3;depth++)if(waterCellFailure(level,cell.below(depth),depth)!=null)return false;
-            int dx=center.getX()-cell.getX(),dz=center.getZ()-cell.getZ();
-            cell=Math.abs(dx)>=Math.abs(dz)?cell.offset(Integer.signum(dx),0,0):cell.offset(0,0,Integer.signum(dz));
-        }
-        return true;
-    }
-
-    private static CastFailure castFailure(ServerLevel level,Villager worker,BlockPos hook) {
-        if(level.getFluidState(hook.above()).is(FluidTags.WATER))
-            return new CastFailure(hook.above(),"superfície coberta por outra camada de água");
-        var from=worker.getEyePosition();
-        var to=Vec3.atBottomCenterOf(hook).add(0,level.getFluidState(hook).getHeight(level,hook),0);
+    private static CastFailure castFailure(ServerLevel level,Villager worker,Vec3 from,BlockPos water,Vec3 to) {
+        if(level.getFluidState(water.above()).is(FluidTags.WATER))
+            return new CastFailure(water.above(),"superfície coberta por outra camada de água");
         for(int x=net.minecraft.util.Mth.floor(Math.min(from.x,to.x))>>4;x<=net.minecraft.util.Mth.floor(Math.max(from.x,to.x))>>4;x++)
             for(int z=net.minecraft.util.Mth.floor(Math.min(from.z,to.z))>>4;z<=net.minecraft.util.Mth.floor(Math.max(from.z,to.z))>>4;z++)
                 if(level.getChunkSource().getChunkNow(x,z)==null)
-                    return new CastFailure(new BlockPos(x<<4,hook.getY(),z<<4),"chunk indisponível no lançamento");
+                    return new CastFailure(new BlockPos(x<<4,water.getY(),z<<4),"chunk indisponível no lançamento");
         var hit=level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
         return hit.getType()==HitResult.Type.MISS?null:new CastFailure(hit.getBlockPos(),"bloco com colisão no trajeto do anzol");
     }
@@ -130,12 +117,34 @@ public final class FishermanWork {
         return waterFailure(level,center.above())==null;
     }
 
-    private static WaterSearch findWater(ServerLevel level,EmploymentData.Station station,Villager worker,
-                                        net.minecraft.core.Direction facing) {
+    public static boolean biting(int elapsed) {
+        return elapsed>=BITE_START&&elapsed<CYCLE_TICKS;
+    }
+
+    public static Vec3 workingFeet(BlockPos post,Direction direction,float width) {
+        // Keep the collision center inside the post with part of the feet still supported.
+        double edge=Math.min(.40,.50-width*.17);
+        return Vec3.atBottomCenterOf(post.above()).relative(direction,edge);
+    }
+
+    private static Vec3 rodTip(Vec3 feet,Direction direction) {
+        // Standing adult arm, hand transform and the vanilla handheld_rod display pose.
+        // The client also captures the rendered tip for both resident models.
+        return feet.relative(direction,.74).relative(direction.getClockWise(),.35).add(0,1.20,0);
+    }
+
+    private static Target candidate(ServerLevel level,BlockPos water,double x,double z,Direction direction) {
+        double height=level.getFluidState(water).getHeight(level,water);
+        return new Target(water,new Vec3(x,water.getY()+height,z),direction);
+    }
+
+    private static WaterSearch findWater(ServerLevel level,EmploymentData.Station station,Villager worker,Direction front) {
         WaterFailure missing=null;
         WaterFailure belowSurface=null;
         CastFailure obstructed=null;
-        var current=CASTS.get(worker);
+        var directions=List.of(front,front.getClockWise(),front.getCounterClockWise(),front.getOpposite());
+        Target nearest=null;
+        double distance=Double.MAX_VALUE;
         for(int depth=SURFACE_MIN_DEPTH;depth<=SURFACE_MAX_DEPTH;depth++){
             var surface=station.pos.below(depth);
             var failure=waterFailure(level,surface);
@@ -145,40 +154,62 @@ public final class FishermanWork {
                     belowSurface=failure;
                 continue;
             }
-            var side=facing.getClockWise();
-            if(current!=null&&current.hook.getY()==surface.getY()&&samePool(level,surface,current.hook)
-                    &&castFailure(level,worker,current.hook)==null)return new WaterSearch(current.hook,null,null);
-            for(int forward:FORWARD_CELLS){
-                for(int lateral:LATERAL_CELLS){
-                    var hook=surface.relative(facing,forward).relative(side,lateral);
-                    var blocked=castFailure(level,worker,hook);
-                    if(blocked==null)return new WaterSearch(hook,null,null);
-                    if(obstructed==null)obstructed=blocked;
-                }
+            var active=CASTS.get(worker);
+            if(active!=null&&active.target.water.getY()==surface.getY()){
+                var target=active.target;
+                var feet=workingFeet(station.pos,target.direction,worker.getBbWidth());
+                if(clearFeet(level,worker,feet)&&castFailure(level,worker,rodTip(feet,target.direction),target.water,target.bobber)==null)
+                    return new WaterSearch(target,null,null);
             }
-            // A wide dock can cover the entire preferred side. Try open water around it.
-            for(int radius=1;radius<=CAST_RADIUS;radius++)for(int forward=radius;forward>=-radius;forward--){
-                for(int lateral:CAST_SIDES){
-                    if(Math.max(Math.abs(forward),Math.abs(lateral))!=radius
-                            ||forward>=1&&forward<=2&&Math.abs(lateral)<=WATER_RADIUS)continue;
-                    var hook=surface.relative(facing,forward).relative(side,lateral);
-                    if(samePool(level,surface,hook)&&castFailure(level,worker,hook)==null)
-                        return new WaterSearch(hook,null,null);
+            for(var direction:directions){
+                var feet=workingFeet(station.pos,direction,worker.getBbWidth());
+                if(!clearFeet(level,worker,feet))continue;
+                var tip=rodTip(feet,direction);
+                var water=new BlockPos(tip.x,surface.getY(),tip.z);
+                var target=candidate(level,water,tip.x,tip.z,direction);
+                var blocked=castFailure(level,worker,tip,water,target.bobber);
+                if(blocked==null)return new WaterSearch(target,null,null);
+                if(obstructed==null)obstructed=blocked;
+                // Keep a usable cast on covered docks where even the edge has no vertical opening.
+                // Prefer the shortest horizontal displacement and stay inside the certified square.
+                for(var cell:BlockPos.betweenClosed(surface.offset(-WATER_RADIUS,0,-WATER_RADIUS),
+                        surface.offset(WATER_RADIUS,0,WATER_RADIUS))){
+                    double x=net.minecraft.util.Mth.clamp(tip.x,cell.getX()+.12,cell.getX()+.88);
+                    double z=net.minecraft.util.Mth.clamp(tip.z,cell.getZ()+.12,cell.getZ()+.88);
+                    double dx=x-tip.x,dz=z-tip.z;
+                    double offset=dx*dx+dz*dz;
+                    if(offset>=distance)continue;
+                    var alternate=candidate(level,cell.immutable(),x,z,direction);
+                    if(castFailure(level,worker,tip,cell,alternate.bobber)==null){
+                        distance=offset;
+                        nearest=alternate;
+                    }
                 }
             }
         }
-        return new WaterSearch(null,belowSurface!=null?belowSurface:missing,obstructed);
+        return new WaterSearch(nearest,belowSurface!=null?belowSurface:missing,obstructed);
     }
 
-    private static void alignOnPost(ServerLevel level,Villager worker,BlockPos post,net.minecraft.core.Direction front){
-        var center=Vec3.atBottomCenterOf(post.above());
-        // Walkable-cell navigation handles the trip. Only correct the final position
-        // while the worker is standing on the post itself.
-        if(Math.abs(worker.getY()-center.y)>.05)return;
-        var target=center.add(front.getStepX()*FRONT_OFFSET,0,front.getStepZ()*FRONT_OFFSET);
+    private static boolean clearFeet(ServerLevel level,Villager worker,Vec3 feet){
+        return !level.getBlockCollisions(worker,worker.getBoundingBox().move(feet.subtract(worker.position()))).iterator().hasNext();
+    }
+
+    private static boolean alignOnPost(ServerLevel level,Villager worker,BlockPos post,Direction direction){
+        var target=workingFeet(post,direction,worker.getBbWidth());
+        if(Math.abs(worker.getY()-target.y)>.05)return false;
         var move=new Vec3(target.x-worker.getX(),0,target.z-worker.getZ());
-        if(move.lengthSqr()>1e-4&&level.noCollision(worker,worker.getBoundingBox().move(move)))
+        if(move.lengthSqr()>1e-4){
+            if(level.getBlockCollisions(worker,worker.getBoundingBox().expandTowards(move)).iterator().hasNext())return false;
             worker.move(MoverType.SELF,move);
+            if(worker.position().distanceToSqr(target)>.003)return false;
+        }
+        worker.setDeltaMovement(0,worker.getDeltaMovement().y,0);
+        float yaw=direction.toYRot();
+        worker.setYRot(yaw);
+        worker.setYBodyRot(yaw);
+        worker.setYHeadRot(yaw);
+        worker.getLookControl().setLookAt(worker.getX()+direction.getStepX()*4,worker.getEyeY(),worker.getZ()+direction.getStepZ()*4);
+        return true;
     }
 
     private static int approachDock(ServerLevel level,Villager worker,BlockPos post,Direction facing) {
@@ -242,26 +273,24 @@ public final class FishermanWork {
         var facing=level.getBlockState(station.pos).getValue(WorkBlock.FACING);
         int travel=approachDock(level,worker,station.pos,facing);
         if(travel!=1){pause(worker);return true;}
-        alignOnPost(level,worker,station.pos,facing);
         var water=findWater(level,station,worker,facing);
-        var hook=water.hook();
-        if(hook==null){
+        var target=water.target();
+        if(target==null){
             pause(worker);
             if(water.castFailure()!=null)IndustrialWork.alert(level,station,"cast",
                     "Água de pesca 5×5×3 reconhecida, mas nenhum lançamento está livre. "+water.castFailure().details(level));
-            else IndustrialWork.alert(level,station,"water","Área de pesca 5×5×3 inválida. "+water.waterFailure().details(level));
+            else if(water.waterFailure()!=null)IndustrialWork.alert(level,station,"water",
+                    "Área de pesca 5×5×3 inválida. "+water.waterFailure().details(level));
+            else IndustrialWork.alert(level,station,"cast","A borda do posto precisa de espaço livre para o Pescador.");
             return true;
         }
-        if(!IndustrialWork.allowed(level,station,worker,hook,null,"fish")){pause(worker);return true;}
-        float yaw=(float)Math.toDegrees(Math.atan2(worker.getX()-hook.getX()-.5,hook.getZ()+.5-worker.getZ()));
-        worker.setYRot(yaw);
-        worker.yBodyRot=yaw;
-        worker.setYHeadRot(yaw);
-        worker.getLookControl().setLookAt(hook.getX()+.5,worker.getEyeY(),hook.getZ()+.5);
+        var hook=target.water;
+        if(!alignOnPost(level,worker,station.pos,target.direction)
+                ||!IndustrialWork.allowed(level,station,worker,hook,null,"fish")){pause(worker);return true;}
         int previous=net.minecraft.util.Mth.clamp(station.industry.getInt("fish_elapsed"),0,CYCLE_TICKS);
         long now=level.getGameTime();
-        var last=CASTS.put(worker,new Cast(hook,now));
-        boolean casting=last==null||!last.hook.equals(hook);
+        var last=CASTS.put(worker,new Cast(target,now));
+        boolean casting=last==null||!last.target.equals(target);
         int ticks=casting?0:(int)Math.min(CYCLE_TICKS-previous,Math.max(0,now-last.tick));
         int elapsed=previous+ticks;
         if(elapsed!=previous){
@@ -272,13 +301,13 @@ public final class FishermanWork {
             worker.swing(InteractionHand.MAIN_HAND);
             level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_THROW,SoundSource.NEUTRAL,.5F,1F);
         }
-        if(previous<CYCLE_TICKS-20&&elapsed>=CYCLE_TICKS-20){
-            worker.swing(InteractionHand.MAIN_HAND);
-            level.playSound(null,hook,SoundEvents.FISHING_BOBBER_SPLASH,SoundSource.NEUTRAL,.5F,1F);
-            level.sendParticles(ParticleTypes.BUBBLE,hook.getX()+.5,hook.getY()+.75,hook.getZ()+.5,8,.15,.25,.15,.04);
-            level.sendParticles(ParticleTypes.FISHING,hook.getX()+.5,hook.getY()+1,hook.getZ()+.5,4,.2,.02,.2,.1);
+        if(biting(elapsed)&&(casting||previous/20!=elapsed/20)){
+            var bobber=target.bobber;
+            if(previous<BITE_START)level.playSound(null,hook,SoundEvents.FISHING_BOBBER_SPLASH,SoundSource.NEUTRAL,.5F,1F);
+            level.sendParticles(ParticleTypes.BUBBLE,bobber.x,bobber.y-.09,bobber.z,6,.12,.12,.12,.025);
+            level.sendParticles(ParticleTypes.FISHING,bobber.x,bobber.y+.03,bobber.z,3,.14,.02,.14,.07);
         }
-        if(elapsed<CYCLE_TICKS)IndustryNetwork.fishingLine(worker,hook,elapsed>=CYCLE_TICKS-20);
+        if(elapsed<CYCLE_TICKS)IndustryNetwork.fishingLine(worker,hook,target.bobber,biting(elapsed));
         if(elapsed<CYCLE_TICKS)return true;
 
         ItemStack catchStack=ItemStack.of(station.industry.getCompound("fish_pending"));

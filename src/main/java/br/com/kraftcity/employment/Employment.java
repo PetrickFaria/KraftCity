@@ -199,6 +199,10 @@ public final class Employment {
         }
         for(var part:br.com.kraftcity.industry.ButcherWork.reservedFencePieces(station))
             net.minecraft.world.level.block.Block.popResource(level,station.pos,part);
+        for(var item:station.industry.getList("husbandry_retired_stock",net.minecraft.nbt.Tag.TAG_COMPOUND)){
+            var stock=ItemStack.of((net.minecraft.nbt.CompoundTag)item);
+            if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
+        }
         var remainingFence=br.com.kraftcity.industry.ButcherWork.remainingFencePieces(level,station);
         if(!remainingFence.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,remainingFence);
         net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(WorkModule.generic(station.sector)));

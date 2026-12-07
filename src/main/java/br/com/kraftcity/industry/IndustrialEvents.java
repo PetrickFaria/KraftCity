@@ -40,10 +40,16 @@ public final class IndustrialEvents {
         int interval=EmploymentConfig.ACTION_TICKS.get();
         if(station.profession==Profession.MINER)interval=Math.min(interval,10);
         if(station.profession==Profession.FISHERMAN)interval=Math.min(interval,20);
-        next.put(station.id,now+interval);
         if(HerdQuotas.applies(station.profession)&&level.getEntity(station.worker) instanceof Villager worker)
             ButcherFence.restoreEvictionLeases(level,station,worker);
         IndustrialWork.tick(level,station);
+        if(station.profession==Profession.FISHERMAN&&level.getEntity(station.worker) instanceof Villager fisher
+                &&FishermanWork.casting(fisher)){
+            int elapsed=station.industry.getInt("fish_elapsed");
+            int boundary=elapsed<FishermanWork.BITE_START?FishermanWork.BITE_START:FishermanWork.CYCLE_TICKS;
+            interval=Math.max(1,Math.min(interval,boundary-elapsed));
+        }
+        next.put(station.id,now+interval);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){

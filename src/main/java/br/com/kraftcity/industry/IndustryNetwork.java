@@ -124,27 +124,28 @@ public final class IndustryNetwork {
         public static Bounds decode(FriendlyByteBuf b){int n=b.readVarInt();if(n<0||n>4096)throw new IllegalArgumentException("bounds");var out=new ArrayList<Bound>();for(int i=0;i<n;i++)out.add(new Bound(b.readResourceLocation(),b.readBlockPos(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean(),b.readBoolean()));return new Bounds(List.copyOf(out));}
         public void handle(Supplier<NetworkEvent.Context> c){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.WorkPreview.set(entries));c.get().setPacketHandled(true);}
     }
-    public record FishingLine(int entity,UUID worker,BlockPos hook,boolean bite,int timeout){
+    public record FishingLine(int entity,UUID worker,BlockPos hook,float x,float z,boolean bite,int timeout){
         void encode(FriendlyByteBuf b){
-            b.writeVarInt(entity);b.writeUUID(worker);b.writeBlockPos(hook);b.writeBoolean(bite);b.writeVarInt(timeout);
+            b.writeVarInt(entity);b.writeUUID(worker);b.writeBlockPos(hook);b.writeFloat(x);b.writeFloat(z);b.writeBoolean(bite);b.writeVarInt(timeout);
         }
         static FishingLine decode(FriendlyByteBuf b){
-            return new FishingLine(b.readVarInt(),b.readUUID(),b.readBlockPos(),b.readBoolean(),b.readVarInt());
+            return new FishingLine(b.readVarInt(),b.readUUID(),b.readBlockPos(),b.readFloat(),b.readFloat(),b.readBoolean(),b.readVarInt());
         }
         void handle(Supplier<NetworkEvent.Context> c){
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.FishingLines.receive(entity,worker,hook,bite,timeout));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.industry.client.FishingLines.receive(entity,worker,hook,x,z,bite,timeout));
             c.get().setPacketHandled(true);
         }
     }
 
-    static void fishingLine(net.minecraft.world.entity.npc.Villager worker,BlockPos hook,boolean bite){
+    static void fishingLine(net.minecraft.world.entity.npc.Villager worker,BlockPos hook,net.minecraft.world.phys.Vec3 bobber,boolean bite){
         WorkNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(()->worker),
-                new FishingLine(worker.getId(),worker.getUUID(),hook,bite,EmploymentConfig.ACTION_TICKS.get()+8));
+                new FishingLine(worker.getId(),worker.getUUID(),hook,(float)(bobber.x-hook.getX()),
+                        (float)(bobber.z-hook.getZ()),bite,Math.min(20,EmploymentConfig.ACTION_TICKS.get())+8));
     }
 
     static void clearFishingLine(net.minecraft.world.entity.npc.Villager worker,BlockPos hook){
         WorkNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY.with(()->worker),
-                new FishingLine(worker.getId(),worker.getUUID(),hook,false,0));
+                new FishingLine(worker.getId(),worker.getUUID(),hook,.5F,.5F,false,0));
     }
 
     public static void register(){

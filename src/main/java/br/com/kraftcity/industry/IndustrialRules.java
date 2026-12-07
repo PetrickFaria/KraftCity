@@ -142,13 +142,15 @@ public final class IndustrialRules {
             HerdQuotas.fit(s,husbandryCapacity(size));
             s.industry.putInt("husbandry_pending_width",size);
             s.setChanged();
-            if(s.worker!=null)IndustrialWork.alert(l,s,"husbandry_resize","Redução pendente. Conduza os animais registrados à nova área antes de fechar o cercado.");
+            if(s.worker!=null)IndustrialWork.alert(l,s,"husbandry_resize",ButcherFence.builds(s.profession)
+                ?"Redução pendente. Conduza os animais registrados à nova área antes de fechar o cercado."
+                :"Redução pendente. Conduza os animais registrados à nova área de trabalho.");
             return false;
         }
         if(husbandry(s.profession)){
             HerdQuotas.fit(s,husbandryCapacity(size));
             int previous=size(l,s);
-            if(previous!=size&&!s.industry.contains("husbandry_previous_radius"))
+            if(ButcherFence.builds(s.profession)&&previous!=size&&!s.industry.contains("husbandry_previous_radius"))
                 s.industry.putInt("husbandry_previous_radius",previous/2+1);
             s.industry.remove("husbandry_pending_width");
         }

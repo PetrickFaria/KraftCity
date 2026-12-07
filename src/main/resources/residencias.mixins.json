@@ -57,6 +57,7 @@
     "WorkerLandStrollMixin",
     "HusbandryGateCollisionMixin",
     "WorkerWaypointNavigationMixin",
+    "MealSeatingCollisionMixin",
     "MilitaryEquipmentMixin",
     "SoldierBoundaryMixin",
     "ApiaryBeeMovementMixin",

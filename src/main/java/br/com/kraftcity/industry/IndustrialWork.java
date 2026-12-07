@@ -33,6 +33,10 @@ import net.minecraftforge.event.level.BlockEvent;
 public final class IndustrialWork {
     private static final Map<Villager,Long> POST_ROUTE_RETRY=new WeakHashMap<>();
 
+    public static void stationLoaded(ServerLevel level,EmploymentData.Station station){
+        ButcherFence.retire(level,station);
+    }
+
     public static boolean industrial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.INDUSTRIAL;}
     public static boolean ownsNavigation(Villager v){
         if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
@@ -55,7 +59,9 @@ public final class IndustrialWork {
     }
     public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.MINER)return MinerWork.circulation(s.pos);if(s.profession==Profession.FISHERMAN)return FishermanWork.bounds(s.pos);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
-        if(!industrial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
+        if(!s.active||!l.hasChunkAt(s.pos))return;
+        ButcherFence.retire(l,s);
+        if(!industrial(s)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
         boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
         if(returnsToPost&&(l.isThundering()||!day(l)||v.isSleeping()
                 ||v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")))
@@ -137,7 +143,7 @@ public final class IndustrialWork {
                 yield true;
             }
             case BUTCHER->ButcherDeferredDrops.release(l,s,v)||ButcherWork.resizeHerd(l,s,v)||ButcherWork.tick(l,s,v);
-            case BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v);
+            case BREEDER->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession);
             case SHEPHERD->ButcherWork.resizeHerd(l,s,v)||animals(l,s,v,s.profession)||ButcherFence.tick(l,s,v)||supplyHusbandry(l,s,v);
             case WOLF_TRAINER->animals(l,s,v,s.profession)||supplyWolfMeat(l,s,v);
             case FISHERMAN->FishermanWork.tick(l,s,v);

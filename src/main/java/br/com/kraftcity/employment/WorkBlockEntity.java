@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.industry.IndustrialWork;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -16,8 +17,10 @@ public final class WorkBlockEntity extends BlockEntity {
         super.onLoad();
         if(level instanceof ServerLevel server&&identity!=null){
             var s=EmploymentData.get(server).station(identity);
+            if(s==null||!s.dimension.equals(server.dimension())||!s.pos.equals(worldPosition))return;
             // A surviving saved block wins over duplicate portable tokens after an interrupted save.
-            if(s!=null&&!s.active&&s.dimension.equals(server.dimension())&&s.pos.equals(worldPosition)){s.active=true;s.setChanged();}
+            if(!s.active){s.active=true;s.setChanged();}
+            IndustrialWork.stationLoaded(server,s);
         }
     }
     public EmploymentData.Station station(){

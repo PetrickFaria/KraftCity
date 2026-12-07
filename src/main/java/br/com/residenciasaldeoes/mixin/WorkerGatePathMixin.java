@@ -23,6 +23,10 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
     private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<BlockPathTypes> callback){
         if(!(mob instanceof Villager worker)||!(worker.level instanceof ServerLevel world))return;
         var pos=new BlockPos(x,y,z);
+        if(br.com.residenciasaldeoes.ResidentialMeals.blocksMealStep(world,worker,pos)){
+            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            return;
+        }
         if(callback.getReturnValue()==BlockPathTypes.FENCE
                 &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock&&WorkerGates.manages(world,worker)){
             callback.setReturnValue(BlockPathTypes.WALKABLE_DOOR);

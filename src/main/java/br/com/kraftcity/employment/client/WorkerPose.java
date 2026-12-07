@@ -81,6 +81,10 @@ public final class WorkerPose {
     }
 
     public static float rightArmPitch(Villager worker,float age,float walking,float action){
+        if(br.com.kraftcity.industry.client.FishingLines.casting(worker)){
+            float tug=br.com.kraftcity.industry.client.FishingLines.biting(worker)?Mth.sin(age*1.4F)*.13F:0;
+            return br.com.kraftcity.industry.FishermanWork.STEADY_ARM_PITCH+tug;
+        }
         if(profession(worker)!=Profession.LUMBERJACK)return walking-1.1F*action;
         if(!chopping(worker)||worker.isSleeping()||!worker.swinging)return walking;
         float phase=Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1);
