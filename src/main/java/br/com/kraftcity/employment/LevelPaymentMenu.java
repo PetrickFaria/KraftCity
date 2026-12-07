@@ -102,7 +102,13 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
                 &&!WorkforceData.get(level).hasEmploymentHistory(worker,profession);
         boolean access=viaWorker!=null?Employment.validWorkerMenu(p,post,viaWorker,epoch)
                 :(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&Employment.valid(level,worker);
-        return worker.equals(post.worker)&&profession==post.profession&&access&&level(post,p)==current()&&current()<5;
+        return worker.equals(post.worker)&&profession==post.profession&&access&&level(post,p)==current()&&current()<5
+                &&hasLevelExperience(p,current());
+    }
+
+    private boolean hasLevelExperience(ServerPlayer player,int level){
+        return profession!=Profession.FISHERMAN||WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp()
+                >=br.com.kraftcity.industry.FishermanWork.captureGoal(level);
     }
 
     static int level(EmploymentData.Station post,ServerPlayer player){
@@ -141,7 +147,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
                 br.com.kraftcity.military.Military.stats(p.getLevel(),living);
         }
         funds.setItem(0,ItemStack.EMPTY);
-        if(previous>0&&previous<4){
+        if(previous>0&&previous<4&&hasLevelExperience(p,previous+1)){
             current.set(previous+1);
             broadcastChanges();
             return true;

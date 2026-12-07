@@ -268,7 +268,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var button=addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
-        button.active=level<5;
+        button.active=level<5&&(menu.profession!=Profession.FISHERMAN||menu.snapshot!=null
+                &&menu.snapshot.xp()>=br.com.kraftcity.industry.FishermanWork.captureGoal(level));
     }
 
     private void hireAction(int operation){
@@ -276,7 +277,19 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     private int farmerXpWidth(){
         var state=menu.snapshot;
+        if(state!=null&&state.employed()&&menu.profession==Profession.FISHERMAN){
+            int goal=br.com.kraftcity.industry.FishermanWork.captureGoal(state.level());
+            int previous=state.level()<=1?0:br.com.kraftcity.industry.FishermanWork.captureGoal(state.level()-1);
+            return (int)Math.max(0,Math.min(goal-previous,state.xp()-previous))*XP_WIDTH/(goal-previous);
+        }
         return state!=null&&state.employed()?IndustrialRules.farmerXpBarWidth(state.level(),state.xp(),XP_WIDTH):0;
+    }
+
+    private String fishingExperience(WorkNetwork.Snapshot state){
+        int goal=br.com.kraftcity.industry.FishermanWork.captureGoal(state.level());
+        if(state.level()>=IndustrialRules.MAX_LEVEL&&state.xp()>=goal)
+            return "Proficiência máxima: "+goal+"/"+goal;
+        return "Peixes capturados: "+state.xp()+"/"+goal;
     }
     private String farmerTitle(int width){
         var state=menu.snapshot;
@@ -385,6 +398,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             if(s!=null){
                 if(menu.profession==Profession.MINER){
                     font.draw(pose,KraftGui.fit(font,s.operationStatus().isEmpty()?"Circulação 7×7×7  ·  "+s.xp()+" XP":s.operationStatus(),320),8,122,KraftGui.TEXT);
+                }else if(menu.profession==Profession.FISHERMAN&&s.employed()){
+                    font.draw(pose,KraftGui.fit(font,fishingExperience(s),171),8,143,KraftGui.TEXT);
                 }else font.draw(pose,"Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
                 if(menu.profession==Profession.FISHERMAN&&s.employed()){
                     font.draw(pose,"Pesca "+s.elapsed()/20+" / "+s.duration()/20+" s",187,127,KraftGui.SECONDARY);
@@ -494,7 +509,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
         }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=(menu.fieldLayout||menu.bakerLayout?XP_Y:17)&&y<(menu.fieldLayout||menu.bakerLayout?XP_Y:17)+5){
             var state=menu.snapshot;
-            String text=state.level()>=IndustrialRules.MAX_LEVEL?"Nível máximo · "+state.xp()+" XP"
+            String text=menu.profession==Profession.FISHERMAN?fishingExperience(state)
+                :state.level()>=IndustrialRules.MAX_LEVEL?"Nível máximo · "+state.xp()+" XP"
                 :IndustrialRules.farmerXpIntoLevel(state.level(),state.xp())+" / "+IndustrialRules.FARMER_XP_PER_LEVEL+" XP";
             renderTooltip(pose,Component.literal(text),mx,my);
         }

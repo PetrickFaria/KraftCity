@@ -46,7 +46,9 @@ public final class IndustrialEvents {
         if(station.profession==Profession.FISHERMAN&&level.getEntity(station.worker) instanceof Villager fisher
                 &&FishermanWork.casting(fisher)){
             int elapsed=station.industry.getInt("fish_elapsed");
-            int boundary=elapsed<FishermanWork.BITE_START?FishermanWork.BITE_START:FishermanWork.CYCLE_TICKS;
+            int duration=FishermanWork.duration(IndustrialRules.level(level,station));
+            int biteStart=FishermanWork.biteStart(duration);
+            int boundary=elapsed<biteStart?biteStart:duration;
             interval=Math.max(1,Math.min(interval,boundary-elapsed));
         }
         next.put(station.id,now+interval);
@@ -99,7 +101,6 @@ public final class IndustrialEvents {
             IndustrialIdle.enforceDeadline(worker);
         if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level){
             ButcherWork.observeMovement(level,animal);
-            ButcherWork.markManaged(level,animal);
             WolfTrainerWork.endFlight(animal,false);
         }
     }

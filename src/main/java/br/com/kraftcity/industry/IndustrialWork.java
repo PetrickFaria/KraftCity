@@ -124,7 +124,7 @@ public final class IndustrialWork {
         }
         boolean busy;
         boolean livestockProducts=s.profession==Profession.BREEDER;
-        if(FarmerLogistics.relieveStockPressure(l,s,v)){
+        if(s.profession!=Profession.BUTCHER&&FarmerLogistics.relieveStockPressure(l,s,v)){
             if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             busy=true;
         }

@@ -169,13 +169,15 @@ public final class ButcherWork {
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
         if (worker.isNoAi()) return false;
         var adults = regularAnimals(level, station);
+        boolean resizing = station.industry.contains("husbandry_pending_width");
+        if (!resizing && breed(level, station, worker, adults)) return true;
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
-        boolean resizing = station.industry.contains("husbandry_pending_width");
-        if (!resizing && cycles(level, station, worker, adults)) return true;
+        if (!resizing && finishOffspring(level, station, worker, adults)) return true;
         if (manageConfigured(level,station,worker)) return true;
         if (!resizing) {
-            for (var pair : readyPairs(station, adults)) {
+            if(returnBreeders(level,station,worker))return true;
+            for (var pair : readyPairs(level, station, adults)) {
                 int missing = 2 - foodCount(station, pair.first(), pair.second());
                 if (missing > 0 && SpecialtyWork.supplyFromProfessions(level, station, worker, Set.of(Profession.FARMER),
                         stack -> pair.first().isFood(stack) && pair.second().isFood(stack),
@@ -587,16 +589,6 @@ public final class ButcherWork {
         return now - observation.getLong(SINCE) >= STAY;
     }
 
-    static void markManaged(ServerLevel level,Animal animal){
-        if(animal.tickCount%50!=0||!protectedAnimal(level,animal))return;
-        var data=animal.getPersistentData();
-        if(!data.hasUUID(OWNER))return;
-        var post=EmploymentData.get(level).station(data.getUUID(OWNER));
-        if(post!=null&&HerdQuotas.applies(post.profession))
-            level.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,animal.getX(),animal.getY()+animal.getBbHeight()+.15,
-                animal.getZ(),1,.15,.04,.15,0);
-    }
-
     static boolean milk(ServerLevel level, EmploymentData.Station station, Villager worker,
                                 List<Animal> adults) {
         long now = level.getGameTime();
@@ -633,27 +625,41 @@ public final class ButcherWork {
         return FarmerLogistics.approachLivestock((ServerLevel)worker.level,worker,animal)==0?0:-1;
     }
 
-    private static boolean cycles(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
+    private static boolean finishOffspring(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
         var list = records(station, CYCLES);
         long now = level.getGameTime();
         var area = IndustrialWork.area(level, station);
         for (int i = 0; i < list.size();) {
             var cycle = list.getCompound(i);
-            if (cycle.hasUUID("child")) {
-                var entity = level.getEntity(cycle.getUUID("child"));
-                if (cycle.getBoolean("dead") || entity != null && !entity.isAlive()) {
-                    list.remove(i);
+            if (!cycle.hasUUID("child")) {
+                i++;
+                continue;
+            }
+            var entity = level.getEntity(cycle.getUUID("child"));
+            if (cycle.getBoolean("dead") || entity != null && !entity.isAlive()) {
+                list.remove(i);
+                station.setChanged();
+                continue;
+            }
+            if (entity instanceof Animal child && validChild(station, child, cycle)) {
+                long position = child.blockPosition().asLong();
+                if (position != cycle.getLong("pos") || now - cycle.getLong("seen") >= GRACE) {
+                    cycle.putLong("seen", now);
+                    cycle.putLong("pos", position);
                     station.setChanged();
-                    continue;
                 }
-                if (entity instanceof Animal child && validChild(station, child, cycle)) {
-                    long position = child.blockPosition().asLong();
-                    if (position != cycle.getLong("pos") || now - cycle.getLong("seen") >= GRACE) {
-                        cycle.putLong("seen", now);
-                        cycle.putLong("pos", position);
-                        station.setChanged();
+                if (!child.isBaby() && area.contains(child.position())) {
+                    var kind=HerdQuotas.identify(child);
+                    int minimum=kind==null?0:HerdQuotas.configured(station,kind);
+                    if (kind!=null && configuredOccupancy(station,kind)<minimum) {
+                        admit(station,child,now);
+                        child.getPersistentData().remove(PAIR);
+                        list.remove(i);
+                        return true;
                     }
-                    if (area.contains(child.position()) && finish(level, station, worker, child)) {
+                    long inside=adults.stream().filter(animal->animal.isAlive()&&animal.getType()==child.getType()
+                            &&area.contains(animal.position())).count();
+                    if (inside>=minimum && finish(level,station,worker,child)) {
                         if (!child.isAlive()) {
                             list.remove(i);
                             station.setChanged();
@@ -661,7 +667,38 @@ public final class ButcherWork {
                         return true;
                     }
                 }
-            } else if (now >= cycle.getLong("until")) {
+            }
+            i++;
+        }
+        return false;
+    }
+
+    private static boolean returnBreeders(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var area=IndustrialWork.area(level,station);
+        var nearby=area.inflate(8,1,8);
+        for(var entry:records(station,HERD)){
+            var breeder=(CompoundTag)entry;
+            if(breeder.getBoolean("excess")||!(level.getEntity(breeder.getUUID("id")) instanceof Animal adult)
+                    ||!adult.isAlive()||adult.isBaby()||!owns(station,adult)||area.contains(adult.position())
+                    ||!nearby.contains(adult.position()))continue;
+            int travel=approach(worker,adult);
+            if(travel==0)return true;
+            if(travel>0&&IndustrialWork.allowed(level,station,worker,adult.blockPosition(),adult,"guide_herd")
+                    &&guideInto(level,adult,area))return true;
+        }
+        return false;
+    }
+
+    private static boolean breed(ServerLevel level, EmploymentData.Station station, Villager worker, List<Animal> adults) {
+        var list=records(station,CYCLES);
+        long now=level.getGameTime();
+        for (int i = 0; i < list.size();) {
+            var cycle = list.getCompound(i);
+            if(cycle.hasUUID("child")){
+                i++;
+                continue;
+            }
+            if (now >= cycle.getLong("until")) {
                 for (String parent : List.of("first", "second")) {
                     if (level.getEntity(cycle.getUUID(parent)) instanceof Animal animal
                             && animal.getPersistentData().hasUUID(PAIR)
@@ -678,7 +715,8 @@ public final class ButcherWork {
             }
             i++;
         }
-        for (var pair : readyPairs(station, adults)) {
+        var area=IndustrialWork.area(level,station);
+        for (var pair : readyPairs(level, station, adults)) {
             if (foodCount(station, pair.first(), pair.second()) < 2) continue;
             if (pair.first().distanceToSqr(pair.second()) > 64) {
                 var breedingArea = pair.first().getBoundingBox().inflate(3, 1, 3)
@@ -718,33 +756,35 @@ public final class ButcherWork {
         return false;
     }
 
-    private static boolean hasUnbornCycle(ListTag cycles, String species) {
-        for (var entry : cycles) {
-            var cycle = (CompoundTag) entry;
-            if (!cycle.hasUUID("child") && species.equals(cycle.getString("species"))) return true;
-        }
-        return false;
-    }
-
     private record BreedingPair(Animal first, Animal second) {}
 
-    private static List<BreedingPair> readyPairs(EmploymentData.Station station, List<Animal> adults) {
+    private static List<BreedingPair> readyPairs(ServerLevel level,EmploymentData.Station station,List<Animal> adults) {
         var pairs = new ArrayList<BreedingPair>();
-        var recordedSpecies = new HashSet<String>();
-        var cycles = records(station, CYCLES);
-        for (int i = 0; i < adults.size(); i++) {
-            var first = adults.get(i);
-            var species = species(first);
-            if (first.getAge() != 0 || first.isInLove() || recordedSpecies.contains(species) || hasUnbornCycle(cycles, species)) continue;
+        var pending=new HashSet<UUID>();
+        for(var entry:records(station,CYCLES)){
+            var cycle=(CompoundTag)entry;
+            if(cycle.hasUUID("child"))continue;
+            pending.add(cycle.getUUID("first"));
+            pending.add(cycle.getUUID("second"));
+        }
+        var courting=pending.stream().map(level::getEntity).filter(Animal.class::isInstance).map(Animal.class::cast).toList();
+        // Nearby vanilla BreedGoals scan up to eight blocks for a mate. Separate pairs can court in parallel.
+        var available=adults.stream().filter(animal->animal.getAge()==0&&!animal.isInLove()&&!pending.contains(animal.getUUID()))
+                .filter(animal->courting.stream().noneMatch(other->other.getType()==animal.getType()
+                        &&animal.getBoundingBox().inflate(8).intersects(other.getBoundingBox()))).toList();
+        for (int i = 0; i < available.size(); i++) {
+            var first = available.get(i);
+            if(pending.contains(first.getUUID()))continue;
             Animal closest = null;
-            for (int j = i + 1; j < adults.size(); j++) {
-                var second = adults.get(j);
-                if (second.getType() != first.getType() || second.getAge() != 0 || second.isInLove()) continue;
+            for (int j = i + 1; j < available.size(); j++) {
+                var second = available.get(j);
+                if (second.getType() != first.getType() || pending.contains(second.getUUID())) continue;
                 if (closest == null || first.distanceToSqr(second) < first.distanceToSqr(closest)) closest = second;
             }
             if (closest != null) {
                 pairs.add(new BreedingPair(first, closest));
-                recordedSpecies.add(species);
+                pending.add(first.getUUID());
+                pending.add(closest.getUUID());
             }
         }
         return pairs;

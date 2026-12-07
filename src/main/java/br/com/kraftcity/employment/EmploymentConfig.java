@@ -21,7 +21,7 @@ public final class EmploymentConfig {
         ACTION_TICKS=b.comment("Intervalo operacional provisorio, nao altera tempos vanilla de crescimento.").defineInRange("intervaloAcoesTicks",20,1,1200);
         APIARY_HIVE_TICKS=b.comment("Tempo minimo de deposito das abelhas domesticadas dentro da colmeia.").defineInRange("apiarioDepositoTicks",100,20,2400);
         BREED_TICKS=b.comment("Intervalo minimo para tentativas de reproducao; cooldown dos animais tambem respeitado.").defineInRange("reproducaoTicks",6000,20,24000);
-        OTHER_LEVEL_ACTIONS=b.comment("Provisorio: acoes por nivel para Acougueiro/Pescador/Criador/Apicultor; Fazendeiro/Pastoreiro usam 25 fixos.").defineInRange("acoesPorNivelOutrasProfissoes",25,1,10000);
+        OTHER_LEVEL_ACTIONS=b.comment("Acoes por nivel para profissoes industriais sem meta propria.").defineInRange("acoesPorNivelOutrasProfissoes",25,1,10000);
         CARE_TICKS=b.comment("Provisorio: cuidado/treino de lobo logico com um osso, sem ganho passivo de XP.").defineInRange("cuidadoLobosTicks",1200,20,24000);
         b.pop();b.push("comercio");
         b.pop(); SPEC=b.build();

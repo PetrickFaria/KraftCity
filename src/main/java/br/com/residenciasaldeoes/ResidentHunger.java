@@ -13,18 +13,27 @@ public final class ResidentHunger {
     public static final int MAX = 16;
     static final int MEAL_THRESHOLD = MAX / 2;
     private static final int CRITICAL = 1;
-    private static final int POINT_COST = 18_000;
+    private static final int LEGACY_POINT_COST = 18_000;
+    private static final int POINT_COST = 24_000;
     private static final int DAMAGE_INTERVAL = 200;
-    private static final String ELAPSED = "kraftcity_resident_hunger_progress";
+    private static final String LEGACY_ELAPSED = "kraftcity_resident_hunger_progress";
+    private static final String ELAPSED = "kraftcity_resident_hunger_progress_24000";
 
     static void tick(ServerLevel level, Villager resident) {
         if (!resident.isAlive()) return;
         var data = ResidenceData.get(level);
         if (data.owner(resident.getUUID()) == null) return;
         int hunger = data.residentHunger(resident.getUUID());
+        CompoundTag tag = resident.getPersistentData();
+        if (tag.contains(LEGACY_ELAPSED)) {
+            if (!tag.contains(ELAPSED)) {
+                int oldProgress = net.minecraft.util.Mth.clamp(tag.getInt(LEGACY_ELAPSED), 0, LEGACY_POINT_COST - 1);
+                tag.putInt(ELAPSED, hunger == 0 ? 0 : oldProgress * POINT_COST / LEGACY_POINT_COST);
+            }
+            tag.remove(LEGACY_ELAPSED);
+        }
         if (hunger > 0) {
-            CompoundTag tag = resident.getPersistentData();
-            // Four units per simulated tick yields 4,500 ticks per point, five yields 3,600.
+            // Four units per server tick yields 6,000 ticks per point, five yields 4,800.
             int accumulated = tag.getInt(ELAPSED) + (EmploymentData.get(level).assigned(resident.getUUID()) == null ? 4 : 5);
             if (accumulated >= POINT_COST) {
                 data.setResidentHunger(resident.getUUID(), --hunger);

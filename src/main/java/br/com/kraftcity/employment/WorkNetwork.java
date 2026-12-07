@@ -141,8 +141,8 @@ public final class WorkNetwork {
         if(s.profession==Profession.MINER){
             operationStatus=s.industry.getString("mining_status");
         }else if(s.profession==Profession.FISHERMAN){
-            elapsed=s.industry.getInt("fish_elapsed");
-            duration=br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS;
+            duration=br.com.kraftcity.industry.FishermanWork.duration(level);
+            elapsed=br.com.kraftcity.industry.FishermanWork.displayedElapsed(s,duration);
         }else if(s.profession==Profession.BEEKEEPER){
             operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
         }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
