@@ -87,7 +87,10 @@ public final class IndustryVisualCheck {
                 for(BlockPos at:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
                     l.setBlock(at,Blocks.WATER.defaultBlockState(),3);
                 v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.above()));
-                s.industry.putInt("fish_elapsed",br.com.kraftcity.industry.FishermanWork.duration(1)-1);
+                // This inventory scene resumes a cast already saved at the capture boundary.
+                int duration=br.com.kraftcity.industry.FishermanWork.duration(1);
+                s.industry.putInt("fish_duration",duration);
+                s.industry.putInt("fish_elapsed",duration);
             }
             case BREEDER->{
                 check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,
@@ -132,7 +135,8 @@ public final class IndustryVisualCheck {
             case BUTCHER->count(s,Items.BUCKET)==1&&count(s,Items.MILK_BUCKET)==0
                 &&s.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND).size()==1;
             case SHEPHERD->count(s,Items.WHITE_WOOL)>0;
-            case FISHERMAN->count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0;
+            case FISHERMAN->count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)==1
+                &&WorkforceData.get(l).progress(v.getUUID(),profession.id()).xp()==1;
             case BREEDER->count(s,Items.MILK_BUCKET)==1;
             case BEEKEEPER->count(s,Items.HONEY_BOTTLE)==1;
             default->false;
