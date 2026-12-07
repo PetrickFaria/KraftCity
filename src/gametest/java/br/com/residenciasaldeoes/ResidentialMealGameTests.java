@@ -299,6 +299,88 @@ public final class ResidentialMealGameTests {
         }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,"worker did not return after eating")).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="meal_original_gate",timeoutTicks=580)
+    public static void collector_crosses_residential_gate_and_eats_at_the_corner_plate(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(6500);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=h.absolutePos(new BlockPos(7,2,6));
+        for(var cell:BlockPos.betweenClosed(home.offset(-7,0,-7),home.offset(16,0,12))){
+            level.setBlock(cell,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
+            int dx=cell.getX()-home.getX(),dz=cell.getZ()-home.getZ();
+            if(Math.max(Math.abs(dx),Math.abs(dz))==6)
+                for(int y=1;y<=3;y++)level.setBlock(cell.above(y),Blocks.OAK_FENCE.defaultBlockState(),Block.UPDATE_CLIENTS);
+        }
+        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        var gate=home.offset(3,1,6);
+        level.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+        level.setBlockAndUpdate(gate.above(),Blocks.AIR.defaultBlockState());
+        var table=home.offset(5,2,5);
+        level.setBlockAndUpdate(table.below(),Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.TOP));
+        level.setBlockAndUpdate(table,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,table,Food.ROAST,7);
+        var worker=resident(h,home,2);
+        var post=home.offset(13,0,9);
+        var station=hireMealWorker(level,worker,post,Profession.COLLECTOR);
+        dataAndObserveGate(h,level,home,gate,table,worker,post,station);
+    }
+
+    private static EmploymentData.Station hireMealWorker(ServerLevel level,Villager worker,BlockPos post,Profession profession){
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MealRoute"));
+        worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        boss.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,worker.getUUID(),profession).equals("ok"),"employment fixture: "+profession);
+        ResidenceData.get(level).setResidentHunger(worker.getUUID(),8);
+        return station;
+    }
+
+    private static void dataAndObserveGate(GameTestHelper h,ServerLevel level,BlockPos home,BlockPos gate,BlockPos table,
+                                           Villager worker,BlockPos post,EmploymentData.Station station){
+        var data=ResidenceData.get(level);
+        var opened=new boolean[1];
+        h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(worker),"meal did not start"))
+                .thenWaitUntil(()->{
+                    opened[0]|=level.getBlockState(gate).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN);
+                    br.com.kraftcity.industry.IndustrialWork.tick(level,station);
+                    check(ResidentialMeals.eating(worker)||data.residentHunger(worker.getUUID())==16,"job took over before the meal ended");
+                    check(data.residentHunger(worker.getUUID())==16,"worker did not eat at the corner: "+worker.position());
+                    check(opened[0]&&data.owner(worker.getUUID()).pos.equals(home)
+                            &&level.getBlockState(table).getValue(IronPlateBlock.PORTIONS)==3,"gate passage or four consumed portions missing");
+                }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9
+                        &&EmploymentData.get(level).assigned(worker.getUUID())==station,"worker did not return to the collector post"))
+                .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="meal_soldier_outside_area",timeoutTicks=1800)
+    public static void garrison_eats_in_residence_outside_military_area_and_returns(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var post=home.east(57);
+        for(var cell:BlockPos.betweenClosed(home.offset(17,0,-4),post.offset(3,0,4)))
+            level.setBlock(cell,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
+        for(int z=-4;z<=4;z++)level.setBlock(home.offset(18,1,z),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+        var plate=home.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.ROAST,7);
+        var worker=resident(h,home,0);
+        var station=hireMealWorker(level,worker,post,Profession.SOLDIER);
+        station.military.putString("mode","GUARD");
+        var data=ResidenceData.get(level);
+        check(!br.com.kraftcity.military.Military.insideArea(station,Vec3.atCenterOf(plate)),"fixture must cross the military boundary");
+        h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(worker),"soldier did not leave for food outside its territory"))
+                .thenWaitUntil(()->check(data.residentHunger(worker.getUUID())==16
+                        &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,"soldier did not eat four portions"))
+                .thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35
+                        &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
+                        "soldier did not resume at the same guard post: "+worker.position())).thenSucceed();
+    }
+
     @GameTest(template="empty", batch="iron_plate_state", timeoutTicks=60)
     public static void iron_plate_craft_servings_and_support_drop_keep_actual_contents(GameTestHelper h) {
         var level = h.getLevel();

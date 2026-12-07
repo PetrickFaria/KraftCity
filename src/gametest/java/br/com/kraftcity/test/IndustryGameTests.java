@@ -1582,6 +1582,54 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_original_dock")
+    public static void fisher_casts_into_open_water_beyond_the_intact_dock(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,16384));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FISHERMAN,24,area.offset,post->{});
+            var post=f.p;
+            var surface=post.below(4);
+            var source=Blocks.WATER.defaultBlockState();
+            var falling=source.setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8);
+            for(var ground:BlockPos.betweenClosed(surface.offset(-8,0,-17),surface.offset(17,0,10)))
+                f.l.setBlock(ground,Blocks.GRASS_BLOCK.defaultBlockState(),Block.UPDATE_CLIENTS);
+            for(var pos:BlockPos.betweenClosed(surface.offset(-4,-3,-4),surface.offset(4,0,4)))
+                f.l.setBlock(pos,pos.getY()==surface.getY()?source:pos.getY()==surface.getY()-3?Blocks.STONE.defaultBlockState():falling,Block.UPDATE_CLIENTS);
+            for(int row=0;row<=2;row++)for(int x=row-4;x<=4-row;x++)
+                if(x!=0||row!=0)f.l.setBlock(post.offset(x,0,row),Blocks.OAK_PLANKS.defaultBlockState(),Block.UPDATE_CLIENTS);
+            f.l.setBlock(post.offset(2,1,1),Blocks.CHEST.defaultBlockState(),Block.UPDATE_CLIENTS);
+            for(int x:new int[]{-4,4})for(int depth=1;depth<=3;depth++)
+                f.l.setBlock(post.offset(x,-depth,0),Blocks.OAK_FENCE.defaultBlockState(),Block.UPDATE_CLIENTS);
+            for(int x=-1;x<=1;x++)for(int step=0;step<4;step++){
+                var stairs=Blocks.OAK_STAIRS.defaultBlockState();
+                f.l.setBlock(post.offset(x,-step,3+step),stairs.setValue(net.minecraft.world.level.block.StairBlock.FACING,Direction.NORTH),Block.UPDATE_CLIENTS);
+                if(step<3)f.l.setBlock(post.offset(x,-step-1,3+step),stairs.setValue(net.minecraft.world.level.block.StairBlock.FACING,Direction.SOUTH)
+                        .setValue(net.minecraft.world.level.block.StairBlock.HALF,net.minecraft.world.level.block.state.properties.Half.TOP),Block.UPDATE_CLIENTS);
+            }
+            f.l.setBlock(post,f.l.getBlockState(post).setValue(WorkBlock.FACING,Direction.SOUTH),Block.UPDATE_CLIENTS);
+            var feet=Vec3.atBottomCenterOf(post.above()).add(0,0,.24);
+            f.v.setPos(feet);
+            var preferred=f.l.clip(new net.minecraft.world.level.ClipContext(f.v.getEyePosition(),Vec3.atCenterOf(surface.south(2)),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,f.v));
+            check(preferred.getBlockPos().equals(post.south())&&f.l.getBlockState(preferred.getBlockPos()).is(Blocks.OAK_PLANKS),
+                    "original front cast should hit the oak deck: "+preferred.getBlockPos());
+            check(IndustrialWork.validWater(f.l,surface.below()),"the original water volume was rejected");
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+            f.v.setPos(Vec3.atBottomCenterOf(post.offset(12,-3,-14)));
+            f.v.setNoAi(false);
+            long start=f.l.getGameTime();
+            h.startSequence().thenWaitUntil(()->{
+                check(f.s.industry.getInt("fish_elapsed")>0&&Math.abs(f.v.getYRot())>90,
+                        "fisherman did not turn toward the exposed side of the same pool");
+                check(f.v.position().distanceToSqr(feet)<.025,"fisherman moved off the original post");
+            }).thenWaitUntil(()->{
+                check(countFish(f)==1&&f.l.getGameTime()-start>=3000,"the intact dock did not yield a real catch");
+                check(f.l.getBlockState(post.south()).is(Blocks.OAK_PLANKS)&&f.l.getBlockState(post.offset(0,0,3)).is(Blocks.OAK_STAIRS)
+                        &&f.l.getBlockState(post.offset(4,-3,0)).is(Blocks.OAK_FENCE),"the dock or support changed");
+            }).thenExecute(area::release).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=60,batch="fisher_invalid_geometry")
     public static void fisher_rejects_thin_narrow_falling_or_obstructed_pools(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
