@@ -182,12 +182,16 @@ public final class FishermanWork {
     }
 
     private static int approachDock(ServerLevel level,Villager worker,BlockPos post,Direction facing) {
+        var target=post.above();
+        if(worker.blockPosition().equals(target)){
+            ACCESS.remove(worker);
+            return FarmerLogistics.approachWalkableCell(level,worker,target);
+        }
         return br.com.kraftcity.commerce.BakerWork.withLongPathSearch(worker,()->{
             var access=ACCESS.get(worker);
             if(access!=null&&access.post.equals(post)
                     &&FarmerLogistics.approachWalkableCell(level,worker,access.landing)==0)return 0;
             ACCESS.remove(worker);
-            var target=post.above();
             int direct=FarmerLogistics.approachWalkableCell(level,worker,target);
             if(direct>=0)return direct;
 
