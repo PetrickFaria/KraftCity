@@ -4287,7 +4287,8 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_commerce")
     public static void baker_walks_to_registered_residential_bed(GameTestHelper h){
-        workerSleeps(h,Profession.BAKER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,-8192));
+        area.whenReady(h,()->workerSleeps(h,Profession.BAKER,area.offset,area::release));
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_military")
