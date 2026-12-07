@@ -4375,7 +4375,8 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_builder")
     public static void builder_walks_to_registered_residential_bed(GameTestHelper h){
-        workerSleeps(h,Profession.BUILDER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,8192));
+        area.whenReady(h,()->workerSleeps(h,Profession.BUILDER,area.offset,area::release));
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_commerce")
@@ -4388,10 +4389,6 @@ public final class IndustryGameTests {
     public static void off_duty_soldier_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,8192));
         area.whenReady(h,()->workerSleeps(h,Profession.SOLDIER,area.offset,area::release));
-    }
-
-    private static void workerSleeps(GameTestHelper h,Profession profession){
-        workerSleeps(h,profession,BlockPos.ZERO,()->{});
     }
 
     private static void workerSleeps(GameTestHelper h,Profession profession,BlockPos offset,Runnable cleanup){
@@ -5363,12 +5360,14 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
     public static void lumberjack_finishes_an_oak_grown_after_hiring_beside_its_post(GameTestHelper h){
-        assertLumberjackFellsVanillaTree(h, false);
+        var area=new IsolatedGameTestArea(h,new BlockPos(-24576,0,24576));
+        area.whenReady(h,()->assertLumberjackFellsVanillaTree(h,area,false));
     }
 
     @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
     public static void lumberjack_finishes_bonemealed_birch_at_area_edge(GameTestHelper h){
-        assertLumberjackFellsVanillaTree(h, true);
+        var area=new IsolatedGameTestArea(h,new BlockPos(-24576,0,-24576));
+        area.whenReady(h,()->assertLumberjackFellsVanillaTree(h,area,true));
     }
 
     // The 21-log fixture includes 180 setup ticks and physical pickup between
@@ -5439,8 +5438,8 @@ public final class IndustryGameTests {
         });
     }
 
-    private static void assertLumberjackFellsVanillaTree(GameTestHelper h, boolean boneMeal) {
-        var f = fixture(h, Profession.LUMBERJACK, 24, post -> {});
+    private static void assertLumberjackFellsVanillaTree(GameTestHelper h, IsolatedGameTestArea isolated, boolean boneMeal) {
+        var f = fixture(h, Profession.LUMBERJACK, 24, isolated.offset, post -> {});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         // The full suite reuses ground-level fixtures. Supply an isolated footing
         // through the worker's bounds, including the canopy's possible landing cells.
@@ -5504,7 +5503,7 @@ public final class IndustryGameTests {
             check(count(f, wood) == logs.size(), "Some generated logs were not physically collected after decay");
             check(f.s.getItem(EmploymentData.TOOL).getDamageValue() == logs.size(), "Durability did not match actual cuts");
             check(f.l.getBlockState(f.p).is(WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get()), "Tree cut affected the work post");
-        }).thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
+        }).thenExecute(() -> {f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
     private static void decayUnsupportedLeaves(ServerLevel level,BlockPos root){

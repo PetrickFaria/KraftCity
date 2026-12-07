@@ -1224,7 +1224,15 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",batch="military_hidden_detection")
     public static void patrol_detects_a_territorial_threat_before_sight_or_route(GameTestHelper h){
-        var f=fixture(h,20);
+        var area=new IsolatedGameTestArea(h,new BlockPos(24576,0,24576));
+        var post=h.absolutePos(new BlockPos(8,20,8)).offset(area.offset);
+        area.include(post.east(39));
+        area.include(post.east(42));
+        area.whenReady(h,()->verifyTerritorialDetection(h,area));
+    }
+
+    private static void verifyTerritorialDetection(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,20,area.offset);
         clearTestHostiles(f);
         var home=f.p.east(30);
         f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
@@ -1246,6 +1254,7 @@ public final class MilitaryGameTests {
         zombie.setPos(f.p.getX()+42,f.p.getY()+1,f.p.getZ()+.5);
         check(Military.target(f.l,f.s,f.v)!=zombie,"Territorial detection exceeded the five-block border");
         zombie.discard();
+        area.release();
         h.succeed();
     }
 

@@ -23,9 +23,17 @@ final class IsolatedGameTestArea {
         var center = new ChunkPos(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
         for (int x = center.x - 1; x <= center.x + 1; x++) {
             for (int z = center.z - 1; z <= center.z + 1; z++) {
-                if (level.setChunkForced(x, z, true)) forced.add(new ChunkPos(x, z));
+                force(new ChunkPos(x, z));
             }
         }
+    }
+
+    void include(BlockPos position) {
+        force(new ChunkPos(position));
+    }
+
+    private void force(ChunkPos chunk) {
+        if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
     }
 
     void whenReady(GameTestHelper helper, Runnable test) {
