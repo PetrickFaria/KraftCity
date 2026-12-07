@@ -11,6 +11,8 @@ import br.com.residenciasaldeoes.block.IronPlateBlock;
 import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -23,6 +25,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
@@ -358,9 +361,27 @@ public final class ResidentialMealGameTests {
     @GameTest(template="empty",batch="meal_soldier_outside_area",timeoutTicks=1800)
     public static void garrison_eats_in_residence_outside_military_area_and_returns(GameTestHelper h){
         var level=h.getLevel();
+        // The corridor extends beyond the chunks ticked by the default test structure.
+        var origin=h.absolutePos(new BlockPos(5,2,5)).offset(29696,0,20480);
+        var first=new ChunkPos(origin.offset(-6,0,-6));
+        var last=new ChunkPos(origin.offset(61,0,6));
+        var corridor=new ArrayList<ChunkPos>();
+        var forced=new ArrayList<ChunkPos>();
+        for(int x=first.x;x<=last.x;x++)for(int z=first.z;z<=last.z;z++){
+            var chunk=new ChunkPos(x,z);
+            corridor.add(chunk);
+            if(level.setChunkForced(x,z,true))forced.add(chunk);
+        }
+        h.startSequence().thenWaitUntil(()->check(corridor.stream().allMatch(chunk->
+                level.isPositionEntityTicking(chunk.getWorldPosition())&&level.areEntitiesLoaded(chunk.toLong())),
+                "waiting for the entire meal corridor to tick"))
+                .thenExecute(()->observeLongGarrisonMeal(h,level,origin,forced));
+    }
+
+    private static void observeLongGarrisonMeal(GameTestHelper h,ServerLevel level,BlockPos origin,List<ChunkPos> forced){
         level.setDayTime(1000);
         level.setWeatherParameters(10000,0,false,false);
-        var home=home(h);
+        var home=home(h,origin);
         var post=home.east(57);
         for(var cell:BlockPos.betweenClosed(home.offset(17,0,-4),post.offset(3,0,4)))
             level.setBlock(cell,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
@@ -368,17 +389,26 @@ public final class ResidentialMealGameTests {
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.ROAST,7);
-        var worker=resident(h,home,0);
+        var worker=EntityType.VILLAGER.create(level);
+        check(worker!=null,"long-distance soldier fixture could not be created");
+        worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        check(level.addFreshEntity(worker),"long-distance soldier fixture could not spawn");
+        var data=ResidenceData.get(level);
+        check(data.link(level,home,worker).equals("ok"),"isolated residential fixture link");
         var station=hireMealWorker(level,worker,post,Profession.SOLDIER);
         station.military.putString("mode","GUARD");
-        var data=ResidenceData.get(level);
         check(!br.com.kraftcity.military.Military.insideArea(station,Vec3.atCenterOf(plate)),"fixture must cross the military boundary");
-        h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(worker),"soldier did not leave for food outside its territory"))
+        h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(worker),
+                    "soldier did not leave for food outside its territory: "+worker.position()+" at age "+worker.tickCount))
                 .thenWaitUntil(()->check(data.residentHunger(worker.getUUID())==16
                         &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,"soldier did not eat four portions"))
                 .thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35
                         &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
-                        "soldier did not resume at the same guard post: "+worker.position())).thenSucceed();
+                        "soldier did not resume at the same guard post: "+worker.position()))
+                .thenExecute(()->{
+                    worker.discard();
+                    forced.forEach(chunk->level.setChunkForced(chunk.x,chunk.z,false));
+                }).thenSucceed();
     }
 
     @GameTest(template="empty", batch="iron_plate_state", timeoutTicks=60)
@@ -617,8 +647,11 @@ public final class ResidentialMealGameTests {
     }
 
     private static BlockPos home(GameTestHelper h) {
-        var level = h.getLevel();
-        var home = h.absolutePos(new BlockPos(5, 2, 5));
+        return home(h,h.absolutePos(new BlockPos(5,2,5)));
+    }
+
+    private static BlockPos home(GameTestHelper h,BlockPos home){
+        var level=h.getLevel();
         for (var p : BlockPos.betweenClosed(home.offset(-5, 0, -5), home.offset(18, 0, 5))) {
             level.setBlockAndUpdate(p, Blocks.STONE.defaultBlockState());
             int x = p.getX() - home.getX();

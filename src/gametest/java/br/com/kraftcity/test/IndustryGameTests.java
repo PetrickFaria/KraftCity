@@ -4272,43 +4272,51 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=160,batch="workplace_overlap")
     public static void another_worker_leaves_foreign_field_but_can_idle_in_its_overlap(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
-        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
-        buildWalkableFloor(f,home);
-        // A 15-block bakery centered here overlaps the east side of the field.
-        var workplace=f.p.east(6);
-        f.l.setBlock(workplace,WorkModule.COMMERCIAL.get().defaultBlockState(),3);
-        var baker=((WorkBlockEntity)f.l.getBlockEntity(workplace)).station();
-        var guest=EntityType.VILLAGER.create(f.l);
-        var start=Vec3.atBottomCenterOf(f.p.west(2).above());
-        guest.setPos(start.x,start.y,start.z);
-        f.l.addFreshEntity(guest);
-        check(ResidenceData.get(f.l).link(f.l,home,guest).equals("ok"),"link guest to existing home");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"WorkplaceVisitTest"));
-        player.setPos(Vec3.atBottomCenterOf(workplace.south()));
-        baker.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.COMMERCIAL)));
-        check(Employment.hire(player,baker,guest.getUUID(),Profession.BAKER).equals("ok"),"hire visiting baker");
-        // A removed recipe pauses production and supply runs, so the test
-        // observes the idle worker even with other test batches' stock loaded.
-        baker.commerce.putString("recipe","residenciasaldeoes:removed_fixture_recipe");
-        baker.setChanged();
-        var farmArea=IndustrialWork.area(f.l,f.s);
-        var bakeryArea=IndustrialWork.area(f.l,baker);
-        var overlap=Vec3.atBottomCenterOf(f.p.east(2).above());
-        check(farmArea.contains(start)&&!bakeryArea.contains(start)&&farmArea.contains(overlap)&&bakeryArea.contains(overlap),
-            "fixture did not establish exclusive and overlapping areas");
-        h.startSequence().thenWaitUntil(()->check(!farmArea.contains(guest.position()),"baker did not vacate the field"))
-            .thenExecute(()->{
-                guest.getNavigation().stop();
-                guest.setPos(overlap.x,overlap.y,overlap.z);
-                guest.setDeltaMovement(Vec3.ZERO);
-                guest.getMoveControl().setWantedPosition(overlap.x,overlap.y,overlap.z,0);
-            }).thenExecuteFor(30,()->{
-                var feet=guest.position().add(0,.125,0);
-                check(farmArea.contains(feet)&&bakeryArea.contains(feet)&&!WorkplaceVisits.leaving(guest),
-                    "authorized worker left overlap at "+guest.position()+" navigation "+guest.getNavigation().getTargetPos()
-                    +" commercial state "+baker.commerce.getString("status"));
-            }).thenSucceed();
+        // Nearby batches leave active posts that can eliminate every legal exit from the field.
+        var area=new IsolatedGameTestArea(h,new BlockPos(19456,0,19456));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            buildWalkableFloor(f,home);
+            // A 15-block bakery centered here overlaps the east side of the field.
+            var workplace=f.p.east(6);
+            f.l.setBlock(workplace,WorkModule.COMMERCIAL.get().defaultBlockState(),3);
+            var baker=((WorkBlockEntity)f.l.getBlockEntity(workplace)).station();
+            var guest=EntityType.VILLAGER.create(f.l);
+            var start=Vec3.atBottomCenterOf(f.p.west(2).above());
+            guest.setPos(start.x,start.y,start.z);
+            check(f.l.addFreshEntity(guest),"could not spawn the visiting baker");
+            check(ResidenceData.get(f.l).link(f.l,home,guest).equals("ok"),"link guest to existing home");
+            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"WorkplaceVisitTest"));
+            player.setPos(Vec3.atBottomCenterOf(workplace.south()));
+            baker.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.COMMERCIAL)));
+            check(Employment.hire(player,baker,guest.getUUID(),Profession.BAKER).equals("ok"),"hire visiting baker");
+            // A removed recipe pauses production and supply runs, so the test
+            // observes the idle worker even with other test batches' stock loaded.
+            baker.commerce.putString("recipe","residenciasaldeoes:removed_fixture_recipe");
+            baker.setChanged();
+            var farmArea=IndustrialWork.area(f.l,f.s);
+            var bakeryArea=IndustrialWork.area(f.l,baker);
+            var overlap=Vec3.atBottomCenterOf(f.p.east(2).above());
+            check(farmArea.contains(start)&&!bakeryArea.contains(start)&&farmArea.contains(overlap)&&bakeryArea.contains(overlap),
+                "fixture did not establish exclusive and overlapping areas");
+            h.startSequence().thenWaitUntil(()->check(!farmArea.contains(guest.position()),"baker did not vacate the field at "+guest.position()+" target="+guest.getNavigation().getTargetPos()))
+                .thenExecute(()->{
+                    guest.getNavigation().stop();
+                    guest.setPos(overlap.x,overlap.y,overlap.z);
+                    guest.setDeltaMovement(Vec3.ZERO);
+                    guest.getMoveControl().setWantedPosition(overlap.x,overlap.y,overlap.z,0);
+                }).thenExecuteFor(30,()->{
+                    var feet=guest.position().add(0,.125,0);
+                    check(farmArea.contains(feet)&&bakeryArea.contains(feet)&&!WorkplaceVisits.leaving(guest),
+                        "authorized worker left overlap at "+guest.position()+" navigation "+guest.getNavigation().getTargetPos()
+                        +" commercial state "+baker.commerce.getString("status"));
+                }).thenExecute(()->{
+                    guest.discard();
+                    f.v.discard();
+                    area.release();
+                }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=280,batch="farmer_forge_closing")
