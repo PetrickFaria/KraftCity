@@ -217,6 +217,17 @@ final class MilitaryArea {
         return false;
     }
 
+    boolean returnFromMeal(Villager soldier,BlockPos post,double speed){
+        var navigation=soldier.getNavigation();
+        if(!navigation.isDone()&&post.equals(navigation.getTargetPos())&&loaded(soldier,navigation.getPath()))return true;
+        if(!soldier.level.hasChunkAt(post))return false;
+        ensureGroundContact(soldier);
+        var path=route(soldier,post);
+        if(path==null||!path.canReach()||!loaded(soldier,path))return false;
+        br.com.kraftcity.employment.ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
+        return navigation.moveTo(path,speed);
+    }
+
     boolean permits(Path path){
         if(path==null||!contains(Vec3.atBottomCenterOf(path.getTarget())))return false;
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++)

@@ -491,12 +491,22 @@ public final class ResidentialMeals {
         }
         food.sort(Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(resident.position())).thenComparing(Comparator.naturalOrder()));
         for (var pos : food) {
-            if (excluded != null && excluded.contains(net.minecraft.nbt.LongTag.valueOf(pos.asLong())) || !militaryAllowed(level, resident, pos)) continue;
-            if (home.contains(resident.blockPosition()) && nearVisible(level, resident, pos)) return new Target(pos, resident.blockPosition());
-            var feet = VillagerResidenceEvents.findApproach(level, pos, resident, home::contains);
-            if (feet != null) return new Target(pos, feet);
+            if (excluded != null && excluded.contains(net.minecraft.nbt.LongTag.valueOf(pos.asLong()))) continue;
+            var target=mealApproach(level,home,resident,pos,new ListTag());
+            if(target!=null)return target;
         }
         return null;
+    }
+
+    private static Target mealApproach(ServerLevel level,ResidenceData.Home home,Villager resident,BlockPos plate,ListTag rejected) {
+        if(home.contains(resident.blockPosition())&&nearVisible(level,resident,plate))return new Target(plate,resident.blockPosition());
+        var feet=BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,plate,resident,candidate->{
+            if(!home.contains(candidate)||rejected.contains(net.minecraft.nbt.LongTag.valueOf(candidate.asLong())))return false;
+            var standing=Vec3.atBottomCenterOf(candidate);
+            double floor=net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level,candidate);
+            return mealVisible(level,resident,new Vec3(standing.x,floor,standing.z),plate);
+        },false));
+        return feet==null?null:new Target(plate,feet);
     }
 
     private static boolean eat(ServerLevel level, ResidenceData data, ResidenceData.Home home, Villager resident) {
@@ -506,6 +516,10 @@ public final class ResidentialMeals {
         int hunger = data.residentHunger(id);
         long now = level.getGameTime();
         if (hunger >= ResidentHunger.MAX) {
+            if(tags.contains(EATING))return finishMeal(level,data,resident,task);
+            return false;
+        }
+        if(task.contains("anchor")&&task.getLong("anchor")!=home.pos.asLong()){
             stopEating(resident);
             return false;
         }
@@ -522,19 +536,26 @@ public final class ResidentialMeals {
             var target = nearestFood(level, home, resident, null);
             if (target == null) return false;
             if (duskVisit) tags.putLong(LAST_DUSK_MEAL, day);
-            task.putLong("started", now);
             setMealTarget(task, target);
             tags.put(EATING, task);
             FarmerLogistics.stopRoute(resident);
         }
+        task.putLong("anchor",home.pos.asLong());
         var pos = BlockPos.of(task.getLong("block"));
-        if (now - task.getLong("started") > TRIP_TIMEOUT) return finishMeal(level, data, resident, task);
         if (!home.contains(pos) || !level.hasChunkAt(pos) || !edible(level.getBlockState(pos)))
             return nextMeal(level, data, home, resident, task, pos);
         if (!home.contains(resident.blockPosition()) || !nearVisible(level, resident, pos)) {
             task.remove("bite_at");
-            return walk(level, resident, BlockPos.of(task.getLong("feet"))) == 0
-                    || nextMeal(level, data, home, resident, task, pos);
+            var feet=BlockPos.of(task.getLong("feet"));
+            if(walk(level,resident,feet)==0)return true;
+            var rejected=task.getList("unreachable_feet",Tag.TAG_LONG);
+            rejected.add(net.minecraft.nbt.LongTag.valueOf(feet.asLong()));
+            task.put("unreachable_feet",rejected);
+            var alternative=mealApproach(level,home,resident,pos,rejected);
+            if(alternative==null)return nextMeal(level,data,home,resident,task,pos);
+            setMealTarget(task,alternative);
+            resetWalk(resident);
+            return true;
         }
 
         lookAtMeal(resident, pos);
@@ -569,14 +590,15 @@ public final class ResidentialMeals {
     private static boolean nextMeal(ServerLevel level, ResidenceData data, ResidenceData.Home home,
                                     Villager resident, CompoundTag task, BlockPos previous) {
         var failed = task.getList("unreachable", Tag.TAG_LONG);
-        if (edible(level.getBlockState(previous))) {
+        if (level.hasChunkAt(previous)&&edible(level.getBlockState(previous))) {
             failed.add(net.minecraft.nbt.LongTag.valueOf(previous.asLong()));
             task.put("unreachable", failed);
         }
         var target = nearestFood(level, home, resident, failed);
         if (target == null) return finishMeal(level, data, resident, task);
+        task.remove("unreachable_feet");
         setMealTarget(task, target);
-        FarmerLogistics.stopRoute(resident);
+        resetWalk(resident);
         return true;
     }
 
@@ -587,6 +609,7 @@ public final class ResidentialMeals {
         else if (task.getBoolean("ate")) tags.putInt(LAST_PARTIAL_MEAL, hunger);
         NEXT_EAT_SEARCH.put(resident, level.getGameTime() + (hunger <= 1 ? 20 : SEARCH_INTERVAL));
         stopEating(resident);
+        resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         Military.returnFromMeal(level, resident);
         return false;
     }
@@ -617,7 +640,15 @@ public final class ResidentialMeals {
     }
 
     private static boolean nearVisible(ServerLevel level, Villager resident, BlockPos pos) {
-        return resident.distanceToSqr(Vec3.atCenterOf(pos)) <= 4 && DiscardLids.accessible(level, resident, pos);
+        return mealVisible(level,resident,resident.position(),pos);
+    }
+
+    private static boolean mealVisible(ServerLevel level,Villager resident,Vec3 feet,BlockPos plate) {
+        var food=Vec3.atCenterOf(plate);
+        if(feet.distanceToSqr(food)>4)return false;
+        var hit=level.clip(new net.minecraft.world.level.ClipContext(feet.add(0,resident.getEyeHeight(),0),food,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,resident));
+        return hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS||hit.getBlockPos().equals(plate);
     }
 
     private static void lookAtMeal(Villager villager, BlockPos pos) {
@@ -627,12 +658,15 @@ public final class ResidentialMeals {
 
     private static boolean militaryAllowed(ServerLevel level, Villager resident, BlockPos pos) {
         var station = EmploymentData.get(level).assigned(resident.getUUID());
-        return !Military.military(station) || Military.areaBounds(station.pos).contains(Vec3.atCenterOf(pos));
+        return eating(resident)||!Military.military(station)||Military.areaBounds(station.pos).contains(Vec3.atCenterOf(pos));
     }
 
     private static int walk(ServerLevel level,Villager resident,BlockPos feet) {
         if(!militaryAllowed(level,resident,feet))return -1;
-        double remaining=resident.distanceToSqr(Vec3.atBottomCenterOf(feet));
+        var destination=Vec3.atBottomCenterOf(feet);
+        if(eating(resident))destination=new Vec3(destination.x,
+                net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level,feet),destination.z);
+        double remaining=resident.distanceToSqr(destination);
         if(remaining<.35){
             WALKS.remove(resident);
             return 1;
@@ -704,8 +738,11 @@ public final class ResidentialMeals {
     private static void stopEating(Villager resident) {
         if(!resident.getPersistentData().contains(EATING))return;
         resident.getPersistentData().remove(EATING);
+        resetWalk(resident);
+    }
+
+    private static void resetWalk(Villager resident) {
         WALKS.remove(resident);
-        resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         if(!br.com.kraftcity.employment.Employment.fleeing(resident))FarmerLogistics.stopRoute(resident);
     }
 

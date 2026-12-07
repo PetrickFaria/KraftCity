@@ -56,7 +56,7 @@
     "ResidentialNavigationInvoker",
     "WorkerLandStrollMixin",
     "HusbandryGateCollisionMixin",
-    "BakerStairNavigationMixin",
+    "WorkerWaypointNavigationMixin",
     "MilitaryEquipmentMixin",
     "SoldierBoundaryMixin",
     "ApiaryBeeMovementMixin",

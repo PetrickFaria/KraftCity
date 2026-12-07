@@ -3,12 +3,15 @@ package br.com.residenciasaldeoes.mixin;
 import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.residenciasaldeoes.ResidentialMeals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
@@ -23,35 +26,42 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PathNavigation.class)
-abstract class BakerStairNavigationMixin {
+abstract class WorkerWaypointNavigationMixin {
     @Shadow @Final protected Mob mob;
     @Shadow protected Path path;
     @Shadow protected float maxDistanceToWaypoint;
-    @Unique private boolean kraftcity$centeredStairWaypoint;
+    @Unique private boolean kraftcity$centeredWaypoint;
 
     @Inject(method="followThePath",at=@At(value="FIELD",
             target="Lnet/minecraft/world/entity/ai/navigation/PathNavigation;maxDistanceToWaypoint:F",
             opcode=org.objectweb.asm.Opcodes.PUTFIELD,shift=At.Shift.AFTER))
-    private void kraftcity$centerStairs(CallbackInfo callback) {
-        kraftcity$centeredStairWaypoint=kraftcity$onBakeryStairs();
-        if(kraftcity$centeredStairWaypoint)maxDistanceToWaypoint=.22F;
+    private void kraftcity$centerNarrowPassages(CallbackInfo callback) {
+        kraftcity$centeredWaypoint=kraftcity$needsCenteredWaypoint();
+        if(kraftcity$centeredWaypoint)maxDistanceToWaypoint=.22F;
     }
 
     // Vanilla compares against (width + 1) / 2 although the small mob is sent to 0.5.
     @ModifyConstant(method="followThePath",constant=@Constant(floatValue=1.0F))
     private float kraftcity$stairWaypointCenter(float offset) {
-        return kraftcity$centeredStairWaypoint?offset-mob.getBbWidth():offset;
+        return kraftcity$centeredWaypoint?offset-mob.getBbWidth():offset;
     }
 
     @Inject(method="shouldTargetNextNodeInDirection",at=@At("HEAD"),cancellable=true)
     private void kraftcity$keepStairWaypoint(Vec3 position,CallbackInfoReturnable<Boolean> callback) {
-        if(kraftcity$centeredStairWaypoint)callback.setReturnValue(false);
+        if(kraftcity$centeredWaypoint)callback.setReturnValue(false);
     }
 
     @Unique
-    private boolean kraftcity$onBakeryStairs() {
+    private boolean kraftcity$needsCenteredWaypoint() {
         if(!(mob instanceof Villager worker)||!(mob.level instanceof ServerLevel level)||path==null||path.isDone())return false;
         int next=path.getNextNodeIndex();
+        if(ResidentialMeals.eating(worker)){
+            if(next>=path.getNodeCount()-1)return true;
+            for(int i=Math.max(0,next-1);i<Math.min(path.getNodeCount(),next+2);i++){
+                var waypoint=path.getNode(i).asBlockPos();
+                if(kraftcity$isDoorway(level,waypoint)||kraftcity$isDoorway(level,waypoint.below()))return true;
+            }
+        }
         boolean nearStairs=false;
         for(int i=Math.max(0,next-1);i<Math.min(path.getNodeCount(),next+2);i++){
             BlockPos node=path.getNode(i).asBlockPos();
@@ -62,12 +72,19 @@ abstract class BakerStairNavigationMixin {
         }
         if(!nearStairs)return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
-        return station!=null&&station.profession==Profession.BAKER&&CommercialWork.ownsNavigation(worker);
+        return station!=null&&(station.profession==Profession.BAKER&&CommercialWork.ownsNavigation(worker)
+                ||station.profession==Profession.FISHERMAN&&br.com.kraftcity.industry.IndustrialWork.ownsNavigation(worker));
     }
     @Unique
     private static boolean kraftcity$isStair(ServerLevel level,BlockPos pos) {
         var state=level.getBlockState(pos);
         return state.is(BlockTags.STAIRS)||state.getBlock() instanceof net.minecraft.world.level.block.StairBlock;
+    }
+
+    @Unique
+    private static boolean kraftcity$isDoorway(ServerLevel level,BlockPos pos) {
+        var block=level.getBlockState(pos).getBlock();
+        return block instanceof DoorBlock||block instanceof FenceGateBlock;
     }
 
 }

@@ -49,7 +49,8 @@ public final class CommercialWork {
     public static boolean beforeHome(ServerLevel level,Villager worker){
         long phase=Math.floorMod(level.getDayTime(),24000);
         if(phase<br.com.residenciasaldeoes.VillagerResidenceEvents.SUNSET||phase>=13000
-                ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker))return false;
+                ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker)
+                ||br.com.residenciasaldeoes.ResidentialMeals.eating(worker))return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID()))return false;
         if(station.profession==Profession.BAKER)BakerWork.migrate(station);

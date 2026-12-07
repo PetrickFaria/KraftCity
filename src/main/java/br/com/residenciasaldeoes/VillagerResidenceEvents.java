@@ -1289,7 +1289,8 @@ public class VillagerResidenceEvents {
             tickEmeraldTransfer(level,villager);
             return;
         }
-        if(!villager.getPersistentData().contains(NIGHT_DOOR_TASK)&&ResidentialMeals.tick(level,villager))return;
+        if((ResidentialMeals.eating(villager)||!villager.getPersistentData().contains(NIGHT_DOOR_TASK))
+                &&ResidentialMeals.tick(level,villager))return;
         if(br.com.kraftcity.employment.Employment.fleeing(villager)
             ||br.com.kraftcity.military.Military.isSoldier(villager)&&!workerRest)return;
         if(villager.tickCount%20==0&&villager.getPersistentData().hasUUID("residenciasaldeoes_resident_identity"))
