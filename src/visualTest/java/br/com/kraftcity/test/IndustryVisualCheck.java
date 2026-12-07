@@ -87,7 +87,7 @@ public final class IndustryVisualCheck {
                 for(BlockPos at:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
                     l.setBlock(at,Blocks.WATER.defaultBlockState(),3);
                 v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.above()));
-                s.industry.putInt("fish_elapsed",br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS);
+                s.industry.putInt("fish_elapsed",br.com.kraftcity.industry.FishermanWork.duration(1)-1);
             }
             case BREEDER->{
                 check(IndustrialRules.size(l,s)==7&&IndustrialRules.husbandryCapacity(l,s)==2,

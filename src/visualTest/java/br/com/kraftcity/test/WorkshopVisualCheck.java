@@ -99,13 +99,13 @@ public final class WorkshopVisualCheck {
             }
             case 5 -> {
                 if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)break;
-                require(menu.profession==Profession.FISHERMAN&&menu.snapshot.duration()==3000
-                        &&menu.snapshot.elapsed()>0&&menu.snapshot.elapsed()<3000,"Synchronized fishing bar");
+                require(menu.profession==Profession.FISHERMAN&&menu.snapshot.duration()==6000
+                        &&menu.snapshot.elapsed()>0&&menu.snapshot.elapsed()<menu.snapshot.duration(),"Synchronized fishing bar");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-progress.png")){
                     mc.player.closeContainer();
                     server(mc,player->{
                         var station=station(player.getLevel(),FISHER);
-                        station.industry.putInt("fish_elapsed",FishermanWork.BITE_START-20);
+                        station.industry.putInt("fish_elapsed",FishermanWork.biteStart(FishermanWork.duration(1))-20);
                         station.setChanged();
                     });
                     next();
@@ -116,12 +116,35 @@ public final class WorkshopVisualCheck {
                     var level=player.getLevel();
                     var station=station(level,FISHER);
                     int elapsed=station.industry.getInt("fish_elapsed");
-                    biting|=FishermanWork.biting(elapsed);
+                    int duration=FishermanWork.duration(1);
+                    biting|=FishermanWork.biting(elapsed,duration);
                     var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
-                    caught=progress.xp()>0&&station.getItem(EmploymentData.TOOL).getDamageValue()==1
-                            &&elapsed<FishermanWork.CYCLE_TICKS-60;
+                    int fish=station.countItem(Items.COD)+station.countItem(Items.SALMON)
+                            +station.countItem(Items.TROPICAL_FISH)+station.countItem(Items.PUFFERFISH);
+                    caught=progress.xp()==1&&fish==1&&station.getItem(EmploymentData.TOOL).getDamageValue()==1
+                            &&elapsed<duration-60;
                 });
                 if(biting&&IndustryVisualCheck.captureReady("visual-fisherman-bite.png")&&caught){
+                    server(mc,player->WorkBlock.open(player,station(player.getLevel(),FISHER)));
+                    next();
+                }
+            }
+            case 7 -> {
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||mc.screen==null)break;
+                require(menu.snapshot.xp()==1&&menu.snapshot.level()==1,"The real catch did not sync to the fishermen's panel");
+                if(IndustryVisualCheck.captureReady("visual-fisherman-capture-progress.png")){
+                    button(mc,"›").onPress();
+                    require(!button(mc,"Aumentar Nível").active,"The promotion button unlocked before 25 fish");
+                    server(mc,player->WorkforceData.get(player.getLevel()).setProgress(fisher,Profession.FISHERMAN.id(),1,25));
+                    next();
+                }
+            }
+            case 8 -> {
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||menu.snapshot.xp()!=25)break;
+                require(button(mc,"Aumentar Nível").active&&menu.snapshot.level()==1,"The capture goal must unlock, not grant, a paid level");
+                if(IndustryVisualCheck.captureReady("visual-fisherman-promotion-unlocked.png")){
+                    mc.player.closeContainer();
+                    System.out.println("FISHERMAN_CAPTURE_COUNTER_AND_PAID_UNLOCK_GRAPHICAL_PASSED");
                     System.out.println("MINER_FISHERMAN_GRAPHICAL_PASSED");
                     next();
                 }
@@ -133,6 +156,11 @@ public final class WorkshopVisualCheck {
     }
 
     private static void next(){phase++;age=0;}
+
+    private static Button button(Minecraft mc,String label){
+        return mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button->button.getMessage().getString().equals(label)).findFirst().orElseThrow();
+    }
 
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){
         return ((WorkBlockEntity)level.getBlockEntity(pos)).station();

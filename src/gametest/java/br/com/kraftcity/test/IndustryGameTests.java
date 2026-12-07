@@ -467,6 +467,56 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=1450,batch="butcher_six_breeders")
+    public static void butcher_keeps_six_regular_cows_and_grown_offspring_can_fill_a_vacancy(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,-12288));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.BUTCHER,4,area.offset,post->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,15),"fixture could not select the six-cow area");
+            configure(f,HerdQuotas.Species.COW,6);
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8))){
+                if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                    f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+                if(Math.max(Math.abs(floor.getX()-f.p.getX()),Math.abs(floor.getZ()-f.p.getZ()))==8)
+                    f.l.setBlockAndUpdate(floor.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var adults=new ArrayList<Cow>();
+            for(int z:new int[]{-5,-2,3})for(int x:new int[]{-2,-1}){
+                var cow=penAnimal(f,EntityType.COW,f.p.offset(x,0,z));
+                cow.setNoAi(true);
+                adults.add(cow);
+            }
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            f.s.setItem(27,new ItemStack(Items.IRON_AXE));
+            var calves=new ArrayList<Cow>();
+            var pen=IndustrialWork.area(f.l,f.s);
+            h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==6,"the original adults were not all admitted"))
+                .thenExecute(()->f.s.setItem(28,new ItemStack(Items.WHEAT,6)))
+                .thenWaitUntil(()->{
+                    var fed=adults.stream().filter(Cow::isInLove).toList();
+                    if(fed.size()>=2)fed.forEach(cow->cow.setNoAi(false));
+                    var young=f.l.getEntitiesOfClass(Cow.class,pen,Cow::isBaby);
+                    check(young.size()==3&&adults.stream().allMatch(Cow::isAlive),"the three pairs must breed before any calf matures");
+                    check(f.s.countItem(Items.WHEAT)==0&&ButcherWork.recordedAnimalCount(f.s)==6,"calves changed the six slots or the food count");
+                    calves.addAll(young);
+                }).thenExecute(()->{
+                    adults.get(0).discard();
+                    calves.get(0).setAge(0);
+                }).thenWaitUntil(()->{
+                    check(ButcherWork.recordedAnimalCount(f.s)==6&&calves.get(0).isAlive(),"grown offspring did not replace a missing breeder");
+                    check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).stream().map(tag->(CompoundTag)tag)
+                        .anyMatch(entry->entry.getUUID("id").equals(calves.get(0).getUUID())),"replacement lacks a persistent adult slot");
+                }).thenExecute(()->calves.get(1).setAge(0))
+                .thenWaitUntil(()->{
+                    check(!calves.get(1).isAlive(),"the surplus descendant was not processed");
+                    check(calves.get(0).isAlive()&&calves.get(2).isBaby()&&adults.subList(1,6).stream().allMatch(Cow::isAlive),
+                            "professional slaughter hit a breeder or a calf");
+                }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1800,batch="butcher_five_descendants")
     public static void butcher_completes_five_independent_descendants_after_serialization(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h, new BlockPos(12288, 0, 4096));
@@ -1574,7 +1624,7 @@ public final class IndustryGameTests {
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
         var center=fishingWater(f);
         check(IndustrialWork.validWater(f.l,center),"water 5x5x3 rejected");
-        int duration=br.com.kraftcity.industry.FishermanWork.CYCLE_TICKS;
+        int duration=FishermanWork.duration(1);
         int interval=EmploymentConfig.ACTION_TICKS.get();
         f.s.industry.putInt("fish_elapsed",duration-2*interval);
         step(f,1);
@@ -1595,23 +1645,31 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="fisher_stock_revision")
-    public static void fisher_levels_share_duration_and_respect_uniform_quantity_bounds(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=240,batch="fisher_stock_revision")
+    public static void fisher_levels_use_five_durations_and_all_seven_rods_land_one_fish(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
-        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
         fishingWater(f);
+        var rods=IndustrialTools.matrix().get(4);
+        var durations=new int[]{6000,4800,3600,2400,1200};
         var sequence=h.startSequence();
-        for(int rank=1;rank<=5;rank++){
-            int level=rank;
+        for(int tier=0;tier<rods.size();tier++){
+            int level=Math.min(5,tier+1);
+            int captures=(level-1)*25;
+            var rod=rods.get(tier);
+            int duration=durations[level-1];
             sequence.thenExecute(()->{
-                level(f,level,(level-1)*25);
+                check(FishermanWork.duration(level)==duration,"incorrect duration at Lv"+level);
+                level(f,level,captures);
+                f.s.setItem(EmploymentData.TOOL,new ItemStack(rod));
                 for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,ItemStack.EMPTY);
-                f.s.industry.putInt("fish_elapsed",3000-EmploymentConfig.ACTION_TICKS.get());
+                f.s.industry.putInt("fish_duration",duration);
+                f.s.industry.putInt("fish_elapsed",duration-EmploymentConfig.ACTION_TICKS.get());
                 step(f,1);
             }).thenWaitUntil(()->{
                 step(f,1);
-                int caught=countFish(f);
-                check(caught>=1&&caught<=level,"catch outside level range: "+caught+" at Lv"+level);
+                check(countFish(f)==1,"expected one fish with "+rod+" at Lv"+level);
+                var result=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.FISHERMAN.id());
+                check(result.xp()==captures+1&&result.level()==level,"a real catch must add exactly one capture");
             });
         }
         sequence.thenSucceed();
@@ -1623,44 +1681,75 @@ public final class IndustryGameTests {
         fishingWater(f);
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
-        var phases=new int[]{0,1000,2799,2800,2900,2999,3000};
-        var expected=new boolean[]{false,false,false,true,true,true,false};
-        for(int i=0;i<phases.length;i++)check(FishermanWork.biting(phases[i])==expected[i],"Wrong bite state at "+phases[i]);
+        var durations=new int[]{6000,4800,3600,2400,1200};
+        for(int level=1;level<=5;level++){
+            int duration=durations[level-1],bite=duration-200;
+            check(FishermanWork.duration(level)==duration&&!FishermanWork.biting(bite-1,duration)
+                &&FishermanWork.biting(bite,duration)&&FishermanWork.biting(duration-1,duration)
+                &&!FishermanWork.biting(duration,duration),"Wrong bite state at level "+level);
+        }
         h.startSequence().thenExecute(()->{
-            f.s.industry.putInt("fish_elapsed",2799);
+            f.s.industry.putInt("fish_elapsed",5799);
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==2799&&countFish(f)==0,"Did not preserve saved progress");
+            check(f.s.industry.getInt("fish_elapsed")==5799&&countFish(f)==0,"Did not preserve saved progress");
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==2800&&countFish(f)==0,"A catch started instead of the bite");
-            f.s.industry.putInt("fish_elapsed",2998);
+            check(f.s.industry.getInt("fish_elapsed")==5800&&countFish(f)==0,"A catch started instead of the bite");
+            f.s.industry.putInt("fish_elapsed",5998);
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==2999&&countFish(f)==0,"Catch was awarded a tick early");
+            check(f.s.industry.getInt("fish_elapsed")==5999&&countFish(f)==0,"Catch was awarded a tick early");
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==0&&countFish(f)==1,"Catch was not stored at exactly 3000 ticks");
+            check(f.s.industry.getInt("fish_elapsed")==0&&countFish(f)==1,"Catch was not stored at exactly 6000 ticks");
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=100,batch="fisher_upgrade_and_pending")
+    public static void fisher_rescales_active_progress_and_retries_an_old_catch_without_duplication(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        fishingWater(f);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        f.s.industry.putInt("fish_elapsed",5900);
+        step(f,1);
+        level(f,2,25);
+        step(f,1);
+        check(f.s.industry.getInt("fish_elapsed")==4720&&countFish(f)==0,"changing level restarted or instantly finished the cast");
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        // The earlier release could persist a multi-fish catch while the output was full.
+        f.s.industry.put("fish_pending",new ItemStack(Items.COD,3).save(new CompoundTag()));
+        step(f,1);
+        check(countFish(f)==0&&ItemStack.of(f.s.industry.getCompound("fish_pending")).getCount()==1,
+                "a blocked legacy catch was lost, duplicated, or not normalized");
+        f.s.setItem(0,ItemStack.EMPTY);
+        step(f,1);
+        step(f,1);
+        check(countFish(f)==1&&!f.s.industry.contains("fish_pending")&&WorkforceData.get(f.l)
+                .progress(f.v.getUUID(),Profession.FISHERMAN.id()).xp()==26,"catch retry or counter applied more than once");
+        h.succeed();
     }
 
     private static int countFish(F f){
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
     public static void fisher_diagram_one_north(GameTestHelper h){fullFishingExample(h,1,Direction.NORTH);}
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
     public static void fisher_diagram_two_east(GameTestHelper h){fullFishingExample(h,2,Direction.EAST);}
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
     public static void fisher_diagram_three_south(GameTestHelper h){fullFishingExample(h,3,Direction.SOUTH);}
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
+    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
     public static void fisher_diagram_four_west(GameTestHelper h){fullFishingExample(h,4,Direction.WEST);}
 
     private static void fullFishingExample(GameTestHelper h,int depth,Direction front){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        int rank=depth+1;
+        level(f,rank,(rank-1)*25);
         var surface=f.p.below(depth);
         f.l.setBlock(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,front),Block.UPDATE_CLIENTS);
         for(var pos:BlockPos.betweenClosed(surface.offset(-3,-3,-3),surface.offset(3,0,3))){
@@ -1684,8 +1773,11 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(countFish(f)==1,"No catch in diagram "+depth);
             check(f.v.position().distanceToSqr(target)<.01,"The fisherman left the casting edge during the cycle");
-            check(f.l.getGameTime()-start[0]>=3000&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
-                    "Cycle was shortened or rod wear was incorrect");
+            long elapsed=f.l.getGameTime()-start[0];
+            int duration=FishermanWork.duration(rank);
+            var rod=f.s.getItem(EmploymentData.TOOL);
+            check(elapsed>=duration&&elapsed<=duration+2&&rod.getDamageValue()*4
+                    +rod.getOrCreateTag().getInt("KraftCityWearQuarters")==7-rank,"Cycle duration or rod wear at Lv"+rank+": "+elapsed);
         }).thenSucceed();
     }
 
@@ -1694,6 +1786,7 @@ public final class IndustryGameTests {
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,16384));
         area.whenReady(h,()->{
             var f=fixture(h,Profession.FISHERMAN,24,area.offset,post->{});
+            level(f,4,75);
             var post=f.p;
             var surface=post.below(4);
             var source=Blocks.WATER.defaultBlockState();
@@ -1731,7 +1824,7 @@ public final class IndustryGameTests {
                 check(f.v.position().distanceToSqr(FishermanWork.workingFeet(post,Direction.NORTH,f.v.getBbWidth()))<.01,
                         "fisherman did not stay over the original post on the open edge");
             }).thenWaitUntil(()->{
-                check(countFish(f)==1&&f.l.getGameTime()-start>=3000,"the intact dock did not yield a real catch");
+                check(countFish(f)==1&&f.l.getGameTime()-start>=FishermanWork.duration(4),"the intact dock did not yield a real catch");
                 check(f.l.getBlockState(post.south()).is(Blocks.OAK_PLANKS)&&f.l.getBlockState(post.offset(0,0,3)).is(Blocks.OAK_STAIRS)
                         &&f.l.getBlockState(post.offset(4,-3,0)).is(Blocks.OAK_FENCE),"the dock or support changed");
             }).thenExecute(area::release).thenSucceed();
@@ -1766,8 +1859,8 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_complete_cycle")
-    public static void fisher_crafts_a_rod_and_fishes_for_three_thousand_active_ticks(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=6500,batch="fisher_complete_cycle")
+    public static void fisher_crafts_a_rod_and_fishes_for_six_thousand_active_ticks(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
         var data=EmploymentData.get(f.l);
         var busyQueue=new ArrayList<EmploymentData.Station>();
@@ -1793,7 +1886,7 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(countFish(f)==1,"first physical catch has not been stored: "+f.s.industry);
             long ticks=f.l.getGameTime()-cast[0];
-            check(ticks>=3000&&ticks<=3020&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
+            check(ticks>=6000&&ticks<=6020&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
                     "incorrect active duration or rod wear: "+ticks);
         }).thenExecute(()->busyQueue.forEach(station->station.active=false)).thenSucceed();
     }

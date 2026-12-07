@@ -77,6 +77,8 @@ public final class ResidentialMealGameTests {
         resident.getPersistentData().putInt("kraftcity_resident_hunger_progress", 17996);
         resident.tickCount = 20;
         ResidentHunger.tick(level, resident);
+        check(data.residentHunger(id) == 16, "legacy fraction triggered an early loss");
+        ResidentHunger.tick(level, resident);
         check(data.residentHunger(id) == 15, "elapsed simulation did not debit hunger");
         ResidentHunger.feed(data, resident, 3);
         check(data.residentHunger(id) == 16, "feeding did not clamp at 16");
@@ -190,6 +192,67 @@ public final class ResidentialMealGameTests {
     @GameTest(template = "empty", batch = "residential_cake_delivery", timeoutTicks = 560)
     public static void confectioner_supplies_full_cake_to_an_iron_plate(GameTestHelper h) {
         regionalDelivery(h, Profession.CONFECTIONER, Food.CAKE, new ItemStack(Items.CAKE));
+    }
+
+    @GameTest(template="empty",batch="residential_cake_fallback",timeoutTicks=1700)
+    public static void five_empty_plates_accept_cakes_from_multiple_professional_chests(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var courier=resident(h,home,0);
+        var plateType=ResidenciasDosAldeoes.IRON_PLATE.get();
+        var plates=new ArrayList<BlockPos>();
+        for(int z=-2;z<=2;z++){
+            var pos=home.offset(-2,1,z);
+            level.setBlockAndUpdate(pos,plateType.defaultBlockState());
+            plates.add(pos);
+        }
+        var partial=home.east(2).north(2).above();
+        level.setBlockAndUpdate(partial,plateType.defaultBlockState());
+        IronPlateBlock.add(level,partial,Food.ROAST,2);
+        var empty=supplier(level,home.east(8),Profession.BAKER);
+        var locked=supplier(level,home.east(20),Profession.BAKER,new ItemStack(Items.BREAD,7));
+        var lockedState=locked.saveWithoutMetadata();
+        lockedState.putString("Lock","KraftCity GameTest key");
+        locked.load(lockedState);
+        var collector=supplier(level,home.east(12),Profession.COLLECTOR,new ItemStack(Items.CAKE),new ItemStack(Items.CAKE));
+        var cake=new ItemStack[8];
+        java.util.Arrays.setAll(cake,index->new ItemStack(Items.CAKE));
+        var confectioner=supplier(level,home.east(16),Profession.CONFECTIONER,cake);
+        h.startSequence().thenWaitUntil(()->{
+            check(ResidenceData.get(level).owner(courier.getUUID()).mealCourier!=null,"courier did not start");
+            check(collector.countItem(Items.CAKE)==2&&confectioner.countItem(Items.CAKE)==8,"cake removed remotely");
+        }).thenWaitUntil(()->{
+            check(plates.stream().allMatch(pos->IronPlateBlock.food(level.getBlockState(pos))==Food.CAKE
+                    &&level.getBlockState(pos).getValue(IronPlateBlock.PORTIONS)==7),"not all empty plates received a cake");
+            check(empty.isEmpty()&&collector.isEmpty()&&confectioner.countItem(Items.CAKE)==5,"incorrect cake balance or first eligible supplier skipped");
+            check(locked.countItem(Items.BREAD)==7,"courier removed bread from a locked supplier");
+            check(IronPlateBlock.food(level.getBlockState(partial))==Food.ROAST
+                    &&level.getBlockState(partial).getValue(IronPlateBlock.PORTIONS)==2,"partly filled plate was overwritten");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_food_priority",timeoutTicks=1250)
+    public static void empty_plates_take_bread_then_roast_then_cake_from_another_profession(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        resident(h,home,0);
+        var plates=List.of(home.west(2).north().above(),home.west(2).above(),home.west(2).south().above());
+        for(var pos:plates)level.setBlockAndUpdate(pos,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var baker=supplier(level,home.east(12),Profession.BAKER,new ItemStack(Items.BREAD,5));
+        var grill=supplier(level,home.east(10),Profession.GRILL_COOK,new ItemStack(Items.COOKED_BEEF,3));
+        var other=supplier(level,home.east(8),Profession.FARMER,new ItemStack(Items.CAKE));
+        h.startSequence().thenWaitUntil(()->{
+            check(IronPlateBlock.food(level.getBlockState(plates.get(0)))==Food.BREAD,"bread was not served first");
+            check(baker.isEmpty()&&grill.countItem(Items.COOKED_BEEF)==3&&other.countItem(Items.CAKE)==1,"lower priority withdrawn before bread served");
+        }).thenWaitUntil(()->{
+            check(IronPlateBlock.food(level.getBlockState(plates.get(1)))==Food.ROAST,"roast was not served second");
+            check(grill.isEmpty()&&other.countItem(Items.CAKE)==1,"cake withdrawn before roast served");
+        }).thenWaitUntil(()->check(IronPlateBlock.food(level.getBlockState(plates.get(2)))==Food.CAKE&&other.isEmpty(),
+                "cake at another profession was not served last")).thenSucceed();
     }
 
     private static void regionalDelivery(GameTestHelper h, Profession profession, Food food, ItemStack... ingredients) {
@@ -576,14 +639,44 @@ public final class ResidentialMealGameTests {
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),Profession.LUMBERJACK).equals("ok"),"worker fixture");
         idle.setSprinting(true);
-        for(int active=1;active<=72000;active++){
+        for(int active=1;active<=96000;active++){
             idle.tickCount=active;
             worker.tickCount=active;
             ResidentHunger.tick(level,idle);
             ResidentHunger.tick(level,worker);
-            check(data.residentHunger(idle.getUUID())==16-active/4500,"idle tick "+active);
-            check(data.residentHunger(worker.getUUID())==Math.max(0,16-active/3600),"employed tick "+active);
+            check(data.residentHunger(idle.getUUID())==16-active/6000,"idle tick "+active);
+            check(data.residentHunger(worker.getUUID())==Math.max(0,16-active/4800),"employed tick "+active);
         }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="resident_hunger_migration",timeoutTicks=40)
+    public static void hunger_progress_survives_migration_hiring_dismissal_and_entity_reload(GameTestHelper h) {
+        var level=h.getLevel();
+        var home=home(h);
+        var worker=resident(h,home,0);
+        var data=ResidenceData.get(level);
+        var id=worker.getUUID();
+        data.setResidentHunger(id,11);
+        worker.getPersistentData().putInt("kraftcity_resident_hunger_progress",9_000);
+        var post=home.east(7);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HungerMigration"));
+        boss.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        worker.setPos(boss.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,id,Profession.LUMBERJACK).equals("ok"),"employment fixture");
+        for(int i=0;i<1600;i++)ResidentHunger.tick(level,worker);
+        check(data.residentHunger(id)==11,"hiring or migrating lost a point early");
+        check(Employment.dismiss(boss,station,Employment.epoch(station)),"could not dismiss hunger fixture");
+        var restored=EntityType.VILLAGER.create(level);
+        restored.load(worker.saveWithoutId(new CompoundTag()));
+        check(restored.getUUID().equals(id)&&data.residentHunger(id)==11,"dismissal or reload changed saved hunger");
+        for(int i=0;i<999;i++)ResidentHunger.tick(level,restored);
+        check(data.residentHunger(id)==11,"post-dismissal rate is too fast or legacy progress was applied twice");
+        ResidentHunger.tick(level,restored);
+        check(data.residentHunger(id)==10,"post-dismissal rate or migrated progress was lost");
         h.succeed();
     }
 

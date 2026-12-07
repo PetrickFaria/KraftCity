@@ -325,6 +325,49 @@ public final class EmploymentGameTests {
         var reconnected=new WorkMenu(43,f.player.getInventory(),f.station,false,null);
         check(reconnected.slots.get(0).getItem().getCount()==7,"Reconnect lost block items");h.succeed();
     }
+    @GameTest(template="empty",timeoutTicks=40,batch="fisher_paid_progress")
+    public static void fisherman_payment_requires_each_capture_goal_and_never_skips_a_level(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        check(attempt(f,Profession.FISHERMAN).equals("ok"),"Fishing fixture hire");
+        var fish=Profession.FISHERMAN;
+        var worker=f.resident.getUUID();
+        var data=WorkforceData.get(f.level);
+        for(int level=1;level<5;level++){
+            int target=25*level;
+            var checkout=fishingCheckout(f,level);
+            data.setProgress(worker,fish.id(),level,target-1);
+            f.station.setItem(0,new ItemStack(Items.COD,64));
+            check(!checkout.stillValid(f.player),"items in the stock skipped the experience requirement");
+            data.setProgress(worker,fish.id(),level,target);
+            check(checkout.stillValid(f.player),"eligible payment refused at "+target);
+        }
+        var checkout=fishingCheckout(f,1);
+        data.setProgress(worker,fish.id(),1,125);
+        f.player.containerMenu=checkout;
+        checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+        check(checkout.clickMenuButton(f.player,0)&&checkout.current()==2&&checkout.getSlot(0).getItem().isEmpty(),
+                "a payment did not advance exactly one level or did not cost ten emeralds");
+        check(!checkout.clickMenuButton(f.player,0)&&data.progress(worker,fish.id()).level()==2
+                &&data.progress(worker,fish.id()).xp()==125,"an extra level skipped payment or consumed catches");
+        data.setProgress(worker,fish.id(),5,125);
+        check(!fishingCheckout(f,5).stillValid(f.player)
+                &&br.com.kraftcity.industry.FishermanWork.captureGoal(5)==125,"maximum proficiency allowed a sixth level");
+        f.player.containerMenu=f.player.inventoryMenu;
+        h.succeed();
+    }
+
+    private static LevelPaymentMenu fishingCheckout(Fixture f,int rank){
+        var payload=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        payload.writeUUID(f.station.id);
+        payload.writeUUID(f.resident.getUUID());
+        payload.writeEnum(Profession.FISHERMAN);
+        payload.writeVarInt(rank);
+        payload.writeLong(Employment.epoch(f.station));
+        payload.writeUtf("Pescador");
+        try{return new LevelPaymentMenu(31,f.player.getInventory(),payload);}
+        finally{payload.release();}
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
     public static void hiring_checkout_limits_payment_to_one_level_and_refunds_on_close(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
