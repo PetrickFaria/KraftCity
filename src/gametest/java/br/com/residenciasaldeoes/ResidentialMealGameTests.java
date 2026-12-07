@@ -411,6 +411,119 @@ public final class ResidentialMealGameTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="meal_queue_single",timeoutTicks=510)
+    public static void three_residents_share_one_plate_in_request_order(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(12100);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var plate=home.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.ROAST,7);
+        var first=resident(h,home,0);
+        var second=resident(h,home,1);
+        var third=resident(h,home,2);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(first.getUUID(),12);
+        var queued=new boolean[1];
+        var observed=new ArrayList<UUID>();
+        h.startSequence().thenWaitUntil(()->{
+            check(plate.equals(reservedPlate(level,first)),"first resident did not reserve the plate");
+        }).thenExecute(()->data.setResidentHunger(second.getUUID(),12)).thenWaitUntil(()->{
+            var ticket=MealReservations.current(level,second);
+            check(ticket!=null&&ticket.plate==null&&ticket.position!=null,"second resident did not reserve a waiting position");
+        }).thenExecute(()->data.setResidentHunger(third.getUUID(),12)).thenWaitUntil(()->{
+            var secondTicket=MealReservations.current(level,second);
+            var thirdTicket=MealReservations.current(level,third);
+            check(secondTicket!=null&&thirdTicket!=null&&secondTicket.plate==null&&thirdTicket.plate==null
+                    &&secondTicket.position!=null&&thirdTicket.position!=null
+                    &&!secondTicket.position.equals(thirdTicket.position),"waiting positions overlap or one resident did not queue");
+            check(plate.equals(reservedPlate(level,first)),"one of the waiting villagers stole the plate");
+            queued[0]=true;
+        }).thenWaitUntil(()->{
+            for(var candidate:List.of(first,second,third))
+                if(data.residentHunger(candidate.getUUID())==16&&!observed.contains(candidate.getUUID()))observed.add(candidate.getUUID());
+            check(observed.size()==3,"waiting for all three real meals: "+observed);
+            check(observed.equals(List.of(first.getUUID(),second.getUUID(),third.getUUID())), "request order was not maintained");
+            check(queued[0]&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==1,
+                    "did not consume exactly two portions per resident");
+            check(MealReservations.diner(level,plate)==null,"full residents still own the plate");
+        }).thenExecute(()->List.of(first,second,third).forEach(Villager::discard)).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="meal_queue_two_plates",timeoutTicks=580)
+    public static void free_plates_feed_in_parallel_and_an_unloaded_resident_releases_its_seat(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1500);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var west=home.west(2).above();
+        var south=home.south(2).above();
+        for(var plate:List.of(west,south)){
+            level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+            IronPlateBlock.add(level,plate,Food.ROAST,7);
+        }
+        var first=resident(h,home,0);
+        var second=resident(h,home,1);
+        var third=resident(h,home,2);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(first.getUUID(),8);
+        h.startSequence().thenWaitUntil(()->check(reservedPlate(level,first)!=null,"first plate unavailable"))
+            .thenExecute(()->data.setResidentHunger(second.getUUID(),8))
+            .thenWaitUntil(()->check(reservedPlate(level,second)!=null&&reservedPlate(level,first)!=null
+                    &&!reservedPlate(level,first).equals(reservedPlate(level,second)),"did not reserve separate plates"))
+            .thenExecute(()->data.setResidentHunger(third.getUUID(),8))
+            .thenWaitUntil(()->{
+                var ticket=MealReservations.current(level,third);
+                check(ticket!=null&&ticket.plate==null&&ticket.position!=null,"third resident did not wait");
+            }).thenExecute(()->{
+                second.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                check(MealReservations.current(level,second)==null,"unloaded diner kept a reservation");
+            }).thenWaitUntil(()->check(reservedPlate(level,third)!=null,"waiting resident did not use released plate"))
+            .thenWaitUntil(()->{
+                check(data.residentHunger(first.getUUID())==16&&data.residentHunger(third.getUUID())==16,
+                        "waiting resident failed to finish the meal");
+                check(level.getBlockState(west).getValue(IronPlateBlock.PORTIONS)+level.getBlockState(south).getValue(IronPlateBlock.PORTIONS)<=6,
+                        "finished meals did not remove servings");
+            }).thenExecute(()->List.of(first,third).forEach(Villager::discard)).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="meal_queue_destroyed_plate",timeoutTicks=330)
+    public static void destroying_the_last_plate_releases_the_diner_and_waiting_resident(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1500);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var plate=home.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.BREAD,7);
+        var diner=resident(h,home,0);
+        var waiting=resident(h,home,1);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(diner.getUUID(),8);
+        h.startSequence().thenWaitUntil(()->check(plate.equals(reservedPlate(level,diner)),"no plate reservation"))
+                .thenExecute(()->data.setResidentHunger(waiting.getUUID(),8))
+                .thenWaitUntil(()->{
+                    var ticket=MealReservations.current(level,waiting);
+                    check(ticket!=null&&ticket.plate==null&&ticket.position!=null&&ResidentialMeals.seated(diner),
+                            "waiting position or settled diner missing");
+                }).thenExecute(()->{
+                    var motion=diner.getDeltaMovement();
+                    diner.push(waiting);
+                    check(diner.getDeltaMovement().equals(motion),"a waiting resident displaced the seated diner");
+                    level.removeBlock(plate,false);
+                }).thenWaitUntil(()->{
+                    check(MealReservations.current(level,diner)==null&&MealReservations.current(level,waiting)==null
+                            &&!ResidentialMeals.eating(diner)&&!ResidentialMeals.eating(waiting),"destroyed plate kept a claim");
+                    check(data.residentHunger(waiting.getUUID())==8,"the waiting resident ate without a serving");
+                }).thenExecute(()->List.of(diner,waiting).forEach(Villager::discard)).thenSucceed();
+    }
+
+    private static BlockPos reservedPlate(ServerLevel level,Villager resident){
+        var ticket=MealReservations.current(level,resident);
+        return ticket==null?null:ticket.plate;
+    }
+
     @GameTest(template="empty", batch="iron_plate_state", timeoutTicks=60)
     public static void iron_plate_craft_servings_and_support_drop_keep_actual_contents(GameTestHelper h) {
         var level = h.getLevel();

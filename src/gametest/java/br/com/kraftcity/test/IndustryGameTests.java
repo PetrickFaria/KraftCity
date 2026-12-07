@@ -714,8 +714,8 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
-    public static void butcher_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
-        var f=butcherPen(h);
+    public static void shepherd_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
+        var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
         for(var floor:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
@@ -755,6 +755,85 @@ public final class IndustryGameTests {
                 "worker gate did not open for passage and close again")).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=200,batch="manual_husbandry_butcher")
+    public static void butcher_preserves_manual_and_formerly_owned_fences(GameTestHelper h){
+        manualHusbandry(h,Profession.BUTCHER);
+    }
+
+    @GameTest(template="empty",timeoutTicks=200,batch="manual_husbandry_breeder")
+    public static void breeder_preserves_manual_and_formerly_owned_fences(GameTestHelper h){
+        manualHusbandry(h,Profession.BREEDER);
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="manual_husbandry_unstaffed")
+    public static void unstaffed_husbandry_post_releases_old_materials_on_load(GameTestHelper h){
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(3,3,3));
+        level.setBlockAndUpdate(pos,WorkModule.PROFESSIONAL.get(Profession.BREEDER).get().defaultBlockState());
+        var block=(WorkBlockEntity)level.getBlockEntity(pos);
+        var station=block.station();
+        station.industry.put("butcher_gate",new ItemStack(Items.SPRUCE_FENCE_GATE,2).save(new CompoundTag()));
+        station.industry.putInt("husbandry_logs_needed",3);
+        station.setChanged();
+        block.onLoad();
+        block.onLoad();
+        check(station.worker==null&&!station.industry.contains("butcher_gate")&&!station.industry.contains("husbandry_logs_needed"),
+                "an unstaffed station retained obsolete fence work");
+        int gates=0;
+        for(int slot=0;slot<EmploymentData.COMMON;slot++){
+            var stack=station.getItem(slot);
+            if(stack.is(Items.SPRUCE_FENCE_GATE))gates+=stack.getCount();
+        }
+        check(gates==2,"loading the station twice lost or duplicated reserved gates");
+        h.succeed();
+    }
+
+    private static void manualHusbandry(GameTestHelper h,Profession profession){
+        var f=fixture(h,profession,24,post->{});
+        var fence=f.p.east(4).above();
+        var gate=f.p.south(4).above();
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8)))
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var owned=new CompoundTag();
+        owned.putString(Long.toString(fence.asLong()),"minecraft:oak_fence");
+        owned.putString(Long.toString(gate.asLong()),"minecraft:oak_fence_gate");
+        f.l.setBlockAndUpdate(fence,Blocks.OAK_FENCE.defaultBlockState());
+        f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+        f.s.industry.put("husbandry_fence_placements",owned);
+        f.s.industry.putInt("husbandry_previous_radius",4);
+        f.s.industry.putInt("husbandry_logs_needed",3);
+        f.s.industry.put("butcher_gate",new ItemStack(Items.SPRUCE_FENCE_GATE,2).save(new CompoundTag()));
+        var reserved=new ListTag();
+        reserved.add(new ItemStack(Items.OAK_FENCE,7).save(new CompoundTag()));
+        f.s.industry.put("husbandry_fence_parts",reserved);
+        f.s.setItem(0,new ItemStack(Items.OAK_LOG,40));
+        for(int slot=1;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        level(f,2,25);
+        check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the work area");
+        step(f,1);
+        var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        check(saved.industry.getList("husbandry_retired_stock",Tag.TAG_COMPOUND).size()==2,
+                "full storage did not retain its existing fence materials");
+        check(!saved.industry.contains("husbandry_logs_needed")&&!saved.industry.contains("husbandry_previous_radius")
+                &&!saved.industry.contains("husbandry_fence_placements")&&!saved.industry.contains("butcher_gate"),
+                "construction tasks survived migration");
+        f.s.setItem(1,ItemStack.EMPTY);
+        f.s.setItem(2,ItemStack.EMPTY);
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(60).thenExecute(()->{
+            check(IndustrialRules.selectSize(f.l,f.s,7),"could not restore the seven-block work area");
+            check(f.l.getBlockState(fence).is(Blocks.OAK_FENCE)&&f.l.getBlockState(gate).is(Blocks.OAK_FENCE_GATE)
+                    &&f.l.isEmptyBlock(f.p.east(5).above()),"profession changed the existing enclosure");
+            check(count(f,Items.SPRUCE_FENCE_GATE)==2&&count(f,Items.OAK_FENCE)==7&&count(f,Items.OAK_LOG)==40,
+                    "migration lost, duplicated or consumed material");
+            check(!f.s.industry.contains("husbandry_retired_stock"),"returned materials remained reserved");
+        }).thenIdle(40).thenExecute(()->{
+            check(f.l.isEmptyBlock(f.p.east(5).above())&&!f.s.industry.contains("husbandry_fence_parts"),"fence work restarted");
+            f.v.setNoAi(true);
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=260,batch="husbandry_gate_admission")
     public static void fully_occupied_pen_blocks_new_animals_at_the_open_gate(GameTestHelper h){
         var f=butcherPen(h);
@@ -783,8 +862,8 @@ public final class IndustryGameTests {
     // Preparing and placing forty pieces alone needs 1,600 ticks. This
     // fixture adds a chest detour and a return through three gates to recover.
     @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
-    public static void butcher_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
-        var f=butcherPen(h);
+    public static void shepherd_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
+        var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7)))
             if(!pos.equals(f.p)&&!f.l.getBlockState(pos).is(ResidenciasDosAldeoes.ANCHOR.get()))
@@ -827,8 +906,8 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="butcher_gate_waypoint")
-    public static void butcher_crosses_opening_from_before_waypoint_to_recover_legacy_piece(GameTestHelper h){
-        var f=butcherPen(h);
+    public static void shepherd_crosses_opening_from_before_waypoint_to_recover_legacy_piece(GameTestHelper h){
+        var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
@@ -854,8 +933,8 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=365,batch="butcher_fence_top_landing")
-    public static void butcher_steps_down_from_existing_fences_to_complete_the_outer_ring(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER);
+    public static void shepherd_steps_down_from_existing_fences_to_complete_the_outer_ring(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD);
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
         for(var at:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8))){
@@ -1302,7 +1381,7 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=50,batch="kc153_front")
     public static void automatic_gate_uses_four_facings_and_moves_an_old_owned_gate(GameTestHelper h){
-        var f=butcherPen(h);
+        var f=animalPen(h,Profession.SHEPHERD);
         for(var at:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
             if(!at.equals(f.p)&&!f.l.getBlockState(at).is(ResidenciasDosAldeoes.ANCHOR.get()))
                 f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
@@ -1538,6 +1617,32 @@ public final class IndustryGameTests {
         sequence.thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=130,batch="fisher_bite_boundaries")
+    public static void fishing_bite_is_limited_to_the_final_two_hundred_active_ticks(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        fishingWater(f);
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        var phases=new int[]{0,1000,2799,2800,2900,2999,3000};
+        var expected=new boolean[]{false,false,false,true,true,true,false};
+        for(int i=0;i<phases.length;i++)check(FishermanWork.biting(phases[i])==expected[i],"Wrong bite state at "+phases[i]);
+        h.startSequence().thenExecute(()->{
+            f.s.industry.putInt("fish_elapsed",2799);
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")==2799&&countFish(f)==0,"Did not preserve saved progress");
+        }).thenIdle(1).thenExecute(()->{
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")==2800&&countFish(f)==0,"A catch started instead of the bite");
+            f.s.industry.putInt("fish_elapsed",2998);
+        }).thenIdle(1).thenExecute(()->{
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")==2999&&countFish(f)==0,"Catch was awarded a tick early");
+        }).thenIdle(1).thenExecute(()->{
+            step(f,1);
+            check(f.s.industry.getInt("fish_elapsed")==0&&countFish(f)==1,"Catch was not stored at exactly 3000 ticks");
+        }).thenSucceed();
+    }
+
     private static int countFish(F f){
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
@@ -1569,14 +1674,16 @@ public final class IndustryGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
         f.v.setNoAi(false);
         var start=new long[]{-1};
-        var target=Vec3.atBottomCenterOf(f.p.above()).add(front.getStepX()*.24,0,front.getStepZ()*.24);
+        var target=FishermanWork.workingFeet(f.p,front,f.v.getBbWidth());
         h.startSequence().thenWaitUntil(()->{
             int elapsed=f.s.industry.getInt("fish_elapsed");
             check(elapsed>0,"The fisherman did not start at depth "+depth+" facing "+front+": "+f.v.position());
-            check(f.v.position().distanceToSqr(target)<.025,"Feet misaligned on "+front+": "+f.v.position());
+            check(f.v.position().distanceToSqr(target)<.01,"Feet misaligned on "+front+": "+f.v.position());
+            check(net.minecraft.util.Mth.wrapDegrees(f.v.getYRot()-front.toYRot())==0,"Wrong body orientation on "+front);
             start[0]=f.l.getGameTime()-elapsed;
         }).thenWaitUntil(()->{
             check(countFish(f)==1,"No catch in diagram "+depth);
+            check(f.v.position().distanceToSqr(target)<.01,"The fisherman left the casting edge during the cycle");
             check(f.l.getGameTime()-start[0]>=3000&&f.s.getItem(EmploymentData.TOOL).getDamageValue()==1,
                     "Cycle was shortened or rod wear was incorrect");
         }).thenSucceed();
@@ -1621,7 +1728,8 @@ public final class IndustryGameTests {
             h.startSequence().thenWaitUntil(()->{
                 check(f.s.industry.getInt("fish_elapsed")>0&&Math.abs(f.v.getYRot())>90,
                         "fisherman did not turn toward the exposed side of the same pool");
-                check(f.v.position().distanceToSqr(feet)<.025,"fisherman moved off the original post");
+                check(f.v.position().distanceToSqr(FishermanWork.workingFeet(post,Direction.NORTH,f.v.getBbWidth()))<.01,
+                        "fisherman did not stay over the original post on the open edge");
             }).thenWaitUntil(()->{
                 check(countFish(f)==1&&f.l.getGameTime()-start>=3000,"the intact dock did not yield a real catch");
                 check(f.l.getBlockState(post.south()).is(Blocks.OAK_PLANKS)&&f.l.getBlockState(post.offset(0,0,3)).is(Blocks.OAK_STAIRS)
@@ -3343,8 +3451,8 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="husbandry_fence_bulk")
-    public static void butcher_starts_only_after_reserving_material_for_all_thirty_two_pieces(GameTestHelper h){
-        var f=fixture(h,Profession.BUTCHER,33,post->{});
+    public static void shepherd_starts_only_after_reserving_material_for_all_thirty_two_pieces(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD,33,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,6)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));

@@ -105,7 +105,7 @@ public final class WorkshopVisualCheck {
                     mc.player.closeContainer();
                     server(mc,player->{
                         var station=station(player.getLevel(),FISHER);
-                        station.industry.putInt("fish_elapsed",FishermanWork.CYCLE_TICKS-60);
+                        station.industry.putInt("fish_elapsed",FishermanWork.BITE_START-20);
                         station.setChanged();
                     });
                     next();
@@ -116,7 +116,7 @@ public final class WorkshopVisualCheck {
                     var level=player.getLevel();
                     var station=station(level,FISHER);
                     int elapsed=station.industry.getInt("fish_elapsed");
-                    biting|=elapsed>=FishermanWork.CYCLE_TICKS-20;
+                    biting|=FishermanWork.biting(elapsed);
                     var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
                     caught=progress.xp()>0&&station.getItem(EmploymentData.TOOL).getDamageValue()==1
                             &&elapsed<FishermanWork.CYCLE_TICKS-60;
