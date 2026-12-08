@@ -36,7 +36,7 @@ public final class IndustryNetwork {
                         return;
                     }
                     if(command==0&&IndustrialRules.selectSize(p.getLevel(),s,size)){
-                        if(FarmerLogistics.fieldWorker(s)&&s.worker!=null
+                        if((FarmerLogistics.fieldWorker(s)||s.profession==Profession.COLLECTOR)&&s.worker!=null
                             &&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager worker)FarmerLogistics.areaChanged(worker);
                         if(s.profession==Profession.LUMBERJACK&&s.worker!=null
                             &&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager worker)LumberjackWork.pause(worker);

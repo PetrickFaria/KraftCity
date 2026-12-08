@@ -74,6 +74,14 @@ public final class FarmerLogistics {
     private static final Map<Villager,Map<UUID,Long>> UNREACHABLE_ITEMS=new WeakHashMap<>();
     private record Jump(BlockPos soil,BlockPos stem,long until){}
 
+    static boolean deferred(Villager worker,BlockPos target,long now){
+        return BLOCKED.getOrDefault(worker,Map.of()).getOrDefault(target,0L)>now;
+    }
+
+    static void defer(Villager worker,BlockPos target,long now){
+        BLOCKED.computeIfAbsent(worker,key->new HashMap<>()).put(target.immutable(),now+40);
+    }
+
     /** 1 arrived, 0 navigating, -1 inaccessible. */
     public static int approachCell(ServerLevel l,Villager v,BlockPos pos,boolean adjacent){
         return approach(l,v,pos,adjacent?1.38:.68,adjacent?1:0);
@@ -261,8 +269,16 @@ public final class FarmerLogistics {
     }
 
     static void stayInField(ServerLevel l,EmploymentData.Station s,Villager v){
-        var bounds=IndustrialWork.area(l,s);
-        stayInField(l,s,v,s.profession==Profession.BEEKEEPER?bounds.expandTowards(0,-1,0):bounds);
+        stayInField(l,s,v,fieldBounds(l,s));
+    }
+
+    static boolean reachedField(ServerLevel level,EmploymentData.Station station,Villager worker){
+        return fieldWorker(station)&&fieldBounds(level,station).contains(worker.position().add(0,.125,0));
+    }
+
+    private static AABB fieldBounds(ServerLevel level,EmploymentData.Station station){
+        var bounds=IndustrialWork.area(level,station);
+        return station.profession==Profession.BEEKEEPER?bounds.expandTowards(0,-1,0):bounds;
     }
 
     static void stayInField(ServerLevel l,EmploymentData.Station s,Villager v,AABB area){
@@ -745,7 +761,9 @@ public final class FarmerLogistics {
         }
 
         long now=level.getGameTime();
-        if(now<NEXT_PRESSURE_DISCARD.getOrDefault(worker,0L))return true;
+        // A rejected discard cannot own the work tick. Tasks that consume stock
+        // may create room while the next delivery attempt is waiting.
+        if(now<NEXT_PRESSURE_DISCARD.getOrDefault(worker,0L))return false;
         var destination=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
         if(destination!=null&&DiscardChests.accepts(level,station,worker,destination,items)){
             br.com.kraftcity.employment.WorkplaceVisits.allowSupplyVisit(worker);
@@ -758,9 +776,12 @@ public final class FarmerLogistics {
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
                 rescan(worker);
                 int deposited=offered-Arrays.stream(items).sum();
-                if(deposited>0)com.mojang.logging.LogUtils.getLogger().debug(
-                    "Worker {} deposited {} items under stock pressure at {}",worker.getUUID(),deposited,destination);
-                else IndustrialWork.alert(level,station,"discard_pressure","O baú vinculado não aceitou o descarte.");
+                if(deposited>0){
+                    com.mojang.logging.LogUtils.getLogger().debug(
+                        "Worker {} deposited {} items under stock pressure at {}",worker.getUUID(),deposited,destination);
+                    return true;
+                }
+                IndustrialWork.alert(level,station,"discard_pressure","O baú vinculado não aceitou o descarte.");
             }else{
                 IndustrialWork.alert(level,station,"discard_pressure","O estoque está cheio. O baú vinculado está inacessível.");
             }
@@ -768,7 +789,7 @@ public final class FarmerLogistics {
             IndustrialWork.alert(level,station,"discard_pressure","O estoque está cheio. Aguarde espaço e acesso ao baú vinculado.");
         }
         NEXT_PRESSURE_DISCARD.put(worker,now+40);
-        return true;
+        return false;
     }
 
     static boolean deliverCollected(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -799,11 +820,28 @@ public final class FarmerLogistics {
 
     static int[] offers(EmploymentData.Station station){
         Map<Item,Integer> remaining=new HashMap<>();
-        int[] amounts=new int[EmploymentData.TOOL];
+        boolean butcher=station.profession==Profession.BUTCHER;
+        int[] amounts=new int[butcher?EmploymentData.PAYMENT:EmploymentData.TOOL];
         for(int slot=0;slot<EmploymentData.COMMON;slot++)amounts[slot]=excess(station,slot,remaining).getCount();
         if(station.sector==Profession.Sector.INDUSTRIAL)
-            for(int slot=EmploymentData.COMMON;slot<amounts.length;slot++)amounts[slot]=station.getItem(slot).getCount();
+            for(int slot=EmploymentData.COMMON;slot<EmploymentData.TOOL;slot++)amounts[slot]=station.getItem(slot).getCount();
+        if(butcher){
+            int[] reserve=new int[EmploymentData.PAYMENT];
+            Arrays.fill(reserve,ButcherFoodSupply.RESERVE);
+            for(int slot=EmploymentData.INPUT_A;slot<EmploymentData.PAYMENT;slot++)
+                amounts[slot]=butcherSurplus(station.getItem(slot),reserve,0);
+            for(int slot=0;slot<EmploymentData.COMMON;slot++)
+                amounts[slot]=butcherSurplus(station.getItem(slot),reserve,amounts[slot]);
+        }
         return amounts;
+    }
+
+    private static int butcherSurplus(ItemStack stack,int[] reserve,int fallback){
+        int input=ButcherFoodSupply.reserveSlot(stack);
+        if(input<0)return fallback;
+        int kept=Math.min(reserve[input],stack.getCount());
+        reserve[input]-=kept;
+        return stack.getCount()-kept;
     }
 
     public static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos){

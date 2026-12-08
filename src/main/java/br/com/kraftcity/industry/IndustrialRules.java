@@ -24,7 +24,7 @@ public final class IndustrialRules {
     public static boolean husbandry(Profession profession){
         return profession==Profession.BUTCHER||profession==Profession.SHEPHERD||profession==Profession.BREEDER||profession==Profession.WOLF_TRAINER;
     }
-    public static int minimumSize(Profession profession){return centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:husbandry(profession)?7:5;}
+    public static int minimumSize(Profession profession){return profession==Profession.COLLECTOR?collectorWidth(0):centeredArea(profession)?15:profession==Profession.BEEKEEPER?11:husbandry(profession)?7:5;}
     public static int maximumSize(Profession profession,int level){
         return profession==Profession.COLLECTOR?collectorWidth(Math.min(5,Math.max(1,level))-1):centeredArea(profession)?lumberjackWidth(Math.min(5,Math.max(1,level))-1):maximumSize(level)+(minimumSize(profession)-5);
     }
@@ -46,8 +46,13 @@ public final class IndustrialRules {
     public static final int COLLECTOR_HEIGHT=15;
     private static final int[] COLLECTOR_WIDTHS={25,55,75,100,125};
     public static int collectorWidth(int option){return COLLECTOR_WIDTHS[option];}
+    public static int collectorOption(int width){
+        for(int option=0;option<COLLECTOR_WIDTHS.length;option++)
+            if(collectorWidth(option)==width)return option;
+        return -1;
+    }
     private static boolean validCollectorWidth(int width,int max){
-        return width<=max&&java.util.Arrays.stream(COLLECTOR_WIDTHS).anyMatch(value->value==width);
+        return width<=max&&collectorOption(width)>=0;
     }
     public static int husbandryCapacity(int width){
         return Math.max(2,Math.min(6,(width-3)/2));
@@ -79,7 +84,8 @@ public final class IndustrialRules {
             return validLumberjackWidth(width,s.worker==null?lumberjackWidth(4):max)?width:lumberjackWidth(0);
         }
         if(s.profession==Profession.COLLECTOR){
-            int width=validCollectorWidth(selected,s.worker==null?125:max)?selected:selected>=55&&(s.worker==null||max>=55)?55:25;
+            int width=collectorOption(selected)>=0?selected:selected>=55?collectorWidth(1):collectorWidth(0);
+            if(s.worker!=null)width=Math.min(width,max);
             if(width!=selected){s.industry.putInt("size",width);s.setChanged();}
             return width;
         }

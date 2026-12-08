@@ -291,7 +291,7 @@ public final class IndustryVisualCheck {
     private static final BlockPos COLLECTOR_BARREL = COLLECTOR_POST.west(4);
     private static UUID collectorStation;
     private static volatile boolean collectorDelivered;
-    private static int collectorFrames;
+    private static int collectorFrames, collectorSelection;
 
     private static boolean collectorScene(Minecraft mc) {
         var server = mc.getSingleplayerServer();
@@ -340,21 +340,57 @@ public final class IndustryVisualCheck {
             WorkBlock.open(player, station);
             collectorDelivered = true;
         });
-        check(collectorFrames < 350, "Collector did not physically transfer the drop");
-        if (!collectorDelivered || !(mc.screen instanceof WorkScreen) || !(mc.player.containerMenu instanceof WorkMenu menu)
+        check(collectorFrames < 550, "Collector delivery or area selection timed out at " + collectorSelection);
+        if (!collectorDelivered || !(mc.screen instanceof WorkScreen screen) || !(mc.player.containerMenu instanceof WorkMenu menu)
                 || menu.snapshot == null) return false;
-        check(menu.profession == Profession.COLLECTOR && menu.slots.size() == EmploymentData.COMMON + 36
-                && menu.snapshot.size() == 25,
-                "Collector menu slots or area");
+        check(menu.profession == Profession.COLLECTOR && menu.slots.size() == EmploymentData.COMMON + 36,
+                "Collector menu slots");
         var choices=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
             .map(net.minecraft.client.gui.components.Button.class::cast)
             .filter(button->button.getMessage().getString().contains("×")).toList();
         check(choices.stream().map(button->button.getMessage().getString()).toList()
-            .equals(List.of("25×25","55×55","75×75","100×100","125×125"))
-            &&choices.get(0).active&&choices.stream().skip(1).noneMatch(button->button.active),
+            .equals(List.of("25×25","55×55","75×75","100×100","125×125")),
             "Collector area buttons are incorrect");
-        if (!captureReady("visual-collector.png")) return false;
+        if (collectorSelection == 0) {
+            check(menu.snapshot.size() == 25 && choices.get(0).active && choices.stream().skip(1).noneMatch(button -> button.active),
+                "Collector started with unlocked higher widths");
+            if (!captureReady("visual-collector.png")) return false;
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(mc.player.getUUID());
+                var level = player.getLevel();
+                var station = EmploymentData.get(level).station(collectorStation);
+                WorkforceData.get(level).setProgress(station.worker, Profession.COLLECTOR.id(), 5, 100);
+                ((WorkMenu) player.containerMenu).sync(player);
+            });
+            collectorSelection++;
+            return false;
+        }
+        if (menu.snapshot.level() < 5 || choices.stream().anyMatch(button -> !button.active)) return false;
+        int width = IndustrialRules.collectorWidth(collectorSelection - 1);
+        if (menu.snapshot.size() != width) return false;
+        if (!captureReady("visual-collector-area-" + width + ".png")) return false;
+        try (var pixels = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            for (int index = 0; index < choices.size(); index++) {
+                var button = choices.get(index);
+                double scale = mc.getWindow().getGuiScale();
+                int x = (int) (screen.screenX(button.x + button.getWidth() / 2.0) * scale);
+                int y = (int) (screen.screenY(button.y - .5) * scale);
+                int argb = pixels.getPixelRGBA(x, y);
+                int rgb = (argb & 255) << 16 | argb & 0x00ff00 | (argb >> 16 & 255);
+                boolean selected = rgb == (br.com.kraftcity.client.gui.KraftGui.ACCENT & 0xffffff);
+                check(selected == (index == collectorSelection - 1), "Incorrect selected border for collector width " + width);
+            }
+        }
+        if (collectorSelection < choices.size()) {
+            var next = choices.get(collectorSelection++);
+            double x = screen.screenX(next.x + next.getWidth() / 2.0);
+            double y = screen.screenY(next.y + next.getHeight() / 2.0);
+            check(screen.mouseClicked(x,y,0), "Collector area button rejected a real click");
+            screen.mouseReleased(x,y,0);
+            return false;
+        }
         mc.player.closeContainer();
+        System.out.println("COLLECTOR_GRAPHICAL_AREA_SELECTION_PASSED");
         System.out.println("COLLECTOR_GRAPHICAL_DELIVERY_PASSED");
         return true;
     }
@@ -586,7 +622,7 @@ public final class IndustryVisualCheck {
         var collector = ((WorkBlockEntity) l.getBlockEntity(COLLECTOR_POST)).station();
         var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) l.getBlockEntity(COLLECTOR_BARREL);
         check(collector.profession == Profession.COLLECTOR && collector.worker != null
-                && IndustrialRules.size(l, collector) == 25
+                && IndustrialRules.size(l, collector) == 125
                 && br.com.kraftcity.logistics.DiscardBinding.linked(l, collector)
                 && barrel.countItem(Items.LEATHER) == 3, "Collector link, worker or delivery lost after restart");
         System.out.println("COLLECTOR_WORLD_RESTART_PASSED");

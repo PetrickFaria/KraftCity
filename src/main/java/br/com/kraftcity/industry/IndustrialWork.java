@@ -99,7 +99,7 @@ public final class IndustrialWork {
             return;
         }
         if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
-            boolean canResumeInArea=s.profession==Profession.LUMBERJACK
+            boolean canResumeInArea=FarmerLogistics.reachedField(l,s,v)||s.profession==Profession.LUMBERJACK
                     &&area(l,s).contains(v.position())
                     &&(LumberjackWork.startedTree(s)||LumberjackWork.hasPlantingStock(s));
             if(!canResumeInArea&&resumeAtPost(l,s,v))return;

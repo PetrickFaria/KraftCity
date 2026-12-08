@@ -332,7 +332,12 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var state=menu.snapshot;
         int minSize=IndustrialRules.minimumSize(menu.profession);
         if(state!=null&&state.size()>=minSize&&state.size()<=IndustrialRules.maximumSize(menu.profession,5)){
-            int index=IndustrialRules.centeredArea(menu.profession)?IndustrialRules.lumberjackOption(state.size()):(state.size()-minSize)/2;
+            int index=switch(menu.profession){
+                case COLLECTOR->IndustrialRules.collectorOption(state.size());
+                case LUMBERJACK->IndustrialRules.lumberjackOption(state.size());
+                default->(state.size()-minSize)/2;
+            };
+            if(index<0)return;
             int x=leftPos+areaButtonX(index);
             fill(pose,x-1,topPos+FARM_AREA_Y-1,x+areaButtonWidth()+1,topPos+FARM_AREA_Y+18,KraftGui.ACCENT);
         }

@@ -164,13 +164,13 @@ public final class FarmerWork {
         if(s.getItem(28).is(Items.BONE_MEAL)){
             for(var base:path)for(int y=0;y<HEIGHT;y++){
                 var pos=base.above(y);
-                if(!l.hasChunkAt(pos))continue;
+                if(!l.hasChunkAt(pos)||FarmerLogistics.deferred(v,pos,l.getGameTime()))continue;
                 var state=l.getBlockState(pos);
                 if(!(state.getBlock() instanceof CropBlock crop)||crop.isMaxAge(state)||seed(l,pos,state)==Items.AIR)continue;
                 int travel=FarmerLogistics.approachCell(l,v,pos,false);
                 if(travel<0)continue;
-                if(travel>0)harvestCrop(l,s,v,pos,state,crop,tool);
-                return true;
+                if(travel==0||harvestCrop(l,s,v,pos,state,crop,tool))return true;
+                FarmerLogistics.defer(v,pos,l.getGameTime());
             }
         }
         return supplySeed(l,s,v,path,size);
@@ -188,14 +188,16 @@ public final class FarmerWork {
             boolean cane=state.is(Blocks.SUGAR_CANE)&&ripeCane(l,s,size,pos);
             boolean fruit=stemForFruit(l,s,size,pos,state);
             if(!crop&&!cane&&!fruit)continue;
+            if(FarmerLogistics.deferred(v,pos,l.getGameTime()))continue;
             int travel=FarmerLogistics.approachCell(l,v,cane?pos.below():pos,cane||fruit);
             if(travel<0)continue;
+            if(travel>0&&!(crop?harvestCrop(l,s,v,pos,state,(CropBlock)state.getBlock(),tool)
+                    :harvestSpecial(l,s,v,pos,state,cane,tool))){
+                FarmerLogistics.defer(v,pos,l.getGameTime());
+                continue;
+            }
             s.industry.putInt("zigzag_harvest",travel==0?index:(index+1)%total);
             s.setChanged();
-            if(travel>0){
-                if(crop)harvestCrop(l,s,v,pos,state,(CropBlock)state.getBlock(),tool);
-                else harvestSpecial(l,s,v,pos,state,cane,tool);
-            }
             return true;
         }
         return false;
@@ -222,21 +224,22 @@ public final class FarmerWork {
         return products.size() == 1 ? products.get(0) : Items.AIR;
     }
 
-    private static void harvestCrop(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,BlockState state,CropBlock crop,ItemStack tool){
+    private static boolean harvestCrop(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,BlockState state,CropBlock crop,ItemStack tool){
         if(!crop.isMaxAge(state)){
             var meal=s.getItem(28);
             if(IndustrialWork.allowed(l,s,v,pos,null,"bonemeal")&&same(l,s,v,pos,state,tool)
                 &&s.getItem(28)==meal&&meal.is(Items.BONE_MEAL)&&crop.isValidBonemealTarget(l,pos,state,false)){
                 if(crop.isBonemealSuccess(l,l.random,pos,state))crop.performBonemeal(l,l.random,pos,state);
                 s.removeItem(28,1);
+                return true;
             }
-            return;
+            return false;
         }
         HarvestTrace.selection(l,s.pos,v,pos,state);
-        if(!IndustrialWork.breakAllowed(l,s,v,pos)||!same(l,s,v,pos,state,tool))return;
+        if(!IndustrialWork.breakAllowed(l,s,v,pos)||!same(l,s,v,pos,state,tool))return false;
         var replanted=crop.getStateForAge(0);
         if(!replanted.canSurvive(l,pos)||!IndustrialWork.placeAllowed(l,s,v,pos,replanted)||!same(l,s,v,pos,state,tool)
-            ||!replanted.canSurvive(l,pos))return;
+            ||!replanted.canSurvive(l,pos))return false;
         var drops=new ArrayList<>(Block.getDrops(state,l,pos,l.getBlockEntity(pos),v,tool));
         Item seed=seed(l,pos,state);
         var naturalSeed=drops.stream().filter(x->x.is(seed)&&!x.isEmpty()).findFirst().orElse(ItemStack.EMPTY);
@@ -257,9 +260,9 @@ public final class FarmerWork {
         boolean replant=fromDrop||input>=0;
         if(!IndustrialWork.exchange(s,input,1,capacity,false)){
             FarmerLogistics.blockedOutput(s,input,1,capacity);
-            IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return;
+            IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return false;
         }
-        if(!l.setBlock(pos,replant?replanted:Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return;
+        if(!l.setBlock(pos,replant?replanted:Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return false;
         if(input>=0)s.removeItem(input,1);
         int multiplier = produce == Items.AIR ? 1 : ProfessionalToolOutput.goldMultiplier(tool, l.random);
         for(var stack : ProfessionalToolOutput.multiplied(drops, item -> item.is(produce), multiplier))
@@ -276,6 +279,7 @@ public final class FarmerWork {
         v.swing(InteractionHand.MAIN_HAND,true);
         IndustrialRules.wear(l,s,tool);
         IndustrialRules.progress(l,s);
+        return true;
     }
 
     private static boolean stemForFruit(ServerLevel l,EmploymentData.Station s,int size,BlockPos pos,BlockState fruit){
@@ -289,12 +293,12 @@ public final class FarmerWork {
         }
         return false;
     }
-    private static void harvestSpecial(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,BlockState state,boolean cane,ItemStack tool){
+    private static boolean harvestSpecial(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,BlockState state,boolean cane,ItemStack tool){
         HarvestTrace.selection(l,s.pos,v,pos,state);
         var upper=l.getBlockState(pos.above());
         if(!IndustrialWork.breakAllowed(l,s,v,pos)||cane&&!IndustrialWork.breakAllowed(l,s,v,pos.above())
             ||!same(l,s,v,pos,state,tool)||cane&&(l.getBlockState(pos.above())!=upper||!ripeCane(l,s,IndustrialRules.size(l,s),pos))
-            ||!cane&&!stemForFruit(l,s,IndustrialRules.size(l,s),pos,state))return;
+            ||!cane&&!stemForFruit(l,s,IndustrialRules.size(l,s),pos,state))return false;
         var drops=cane?List.of(new ItemStack(Items.SUGAR_CANE,2)):Block.getDrops(state,l,pos,null,v,tool);
         Item produce = cane ? Items.SUGAR_CANE : state.is(Blocks.MELON)
             ? (drops.stream().anyMatch(stack -> stack.is(Items.MELON)) ? Items.MELON : Items.MELON_SLICE)
@@ -303,12 +307,12 @@ public final class FarmerWork {
             ProfessionalToolOutput.capacityMultiplier(tool));
         if(!IndustrialWork.outputs(s,capacity,false)){
             FarmerLogistics.blockedOutput(s,-1,0,capacity);
-            IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return;
+            IndustrialWork.alert(l,s,"space","Inventário cheio; colheita preservada no terreno.");return false;
         }
-        if(cane&&!l.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return;
+        if(cane&&!l.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),HARVEST_UPDATE))return false;
         if(!l.setBlock(pos,Blocks.AIR.defaultBlockState(),HARVEST_UPDATE)){
             if(cane)l.setBlock(pos.above(),upper,HARVEST_UPDATE);
-            return;
+            return false;
         }
         int multiplier = drops.stream().anyMatch(stack -> stack.is(produce))
             ? ProfessionalToolOutput.goldMultiplier(tool, l.random) : 1;
@@ -340,6 +344,7 @@ public final class FarmerWork {
         v.swing(InteractionHand.MAIN_HAND,true);
         IndustrialRules.wear(l,s,tool);
         IndustrialRules.progress(l,s);
+        return true;
     }
 
     private static void dropHarvest(ServerLevel level,EmploymentData.Station station,BlockPos pos,ItemStack stack,boolean raised){
@@ -411,14 +416,16 @@ public final class FarmerWork {
             var pos=base.above(y);
             if(!l.hasChunkAt(pos)||!l.getBlockState(pos).isAir()
                 ||l.getBlockState(pos.below()).is(Blocks.SUGAR_CANE)||!cane.canSurvive(l,pos))continue;
-            if(!hasWater(l,s,size,pos))continue;
+            if(!hasWater(l,s,size,pos)||FarmerLogistics.deferred(v,pos,l.getGameTime()))continue;
             int travel=FarmerLogistics.approachCell(l,v,pos,false);
             if(travel<0)continue;
-            if(travel>0&&sowAt(l,s,v,pos,slot,tool)){
+            if(travel==0)return true;
+            if(sowAt(l,s,v,pos,slot,tool)){
                 s.industry.putBoolean("farmer_cane_planted",true);
                 s.setChanged();
+                return true;
             }
-            return true;
+            FarmerLogistics.defer(v,pos,l.getGameTime());
         }
         if(s.industry.getBoolean("farmer_cane_planted")){
             s.industry.remove("farmer_cane_planted");
@@ -469,14 +476,17 @@ public final class FarmerWork {
                     if(repair){pending.remove(key);s.setChanged();}
                     continue;
                 }
-                if(reservedFruitSpace(l,s,size,pos))continue;
+                if(reservedFruitSpace(l,s,size,pos)||FarmerLogistics.deferred(v,pos,l.getGameTime()))continue;
                 int slot=sowingSlot(l,s,size,pos);
                 if(slot<0)continue;
                 int travel=FarmerLogistics.approachCell(l,v,pos,false);
                 if(travel<0)continue;
+                if(travel>0&&!sowAt(l,s,v,pos,slot,tool)){
+                    FarmerLogistics.defer(v,pos,l.getGameTime());
+                    continue;
+                }
                 s.industry.putInt("zigzag_plant",travel==0?index:(index+1)%total);
                 s.setChanged();
-                if(travel>0)sowAt(l,s,v,pos,slot,tool);
                 return true;
             }
         }

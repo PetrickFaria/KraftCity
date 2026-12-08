@@ -665,6 +665,63 @@ public final class IndustryGameTests {
         if (pair.stream().allMatch(Animal::isInLove)) pair.forEach(animal->animal.setNoAi(false));
     }
 
+    @GameTest(template="empty",timeoutTicks=900,batch="kc175_butcher_reserve")
+    public static void butcher_returns_with_exact_deficits_and_refills_after_breeding(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(-49152,0,-49152));
+        isolated.whenReady(h,()->{
+            var f=animalPen(fixture(h,Profession.BUTCHER,30,isolated.offset,post->{}));
+            var sourcePost=f.p.west(7);
+            for(var floor:BlockPos.betweenClosed(sourcePost.offset(-1,0,-2),f.p.offset(-5,0,2)))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(f.p.west(4).above(),Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(FenceGateBlock.FACING,Direction.WEST));
+            f.l.setBlockAndUpdate(sourcePost,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+            var source=((WorkBlockEntity)f.l.getBlockEntity(sourcePost)).station();
+            var other=bindOverlapBarrel(f.l,source,sourcePost.south().above());
+            var own=bindOverlapBarrel(f.l,f.s,f.p.east(3).above());
+            own.setItem(0,new ItemStack(Items.WHEAT,6));
+            other.setItem(0,new ItemStack(Items.WHEAT,12));
+            other.setItem(1,new ItemStack(Items.CARROT,3));
+            other.setItem(2,new ItemStack(Items.WHEAT_SEEDS,16));
+            f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.WHEAT,4));
+            f.s.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.CARROT,5));
+            f.s.setItem(0,new ItemStack(Items.CARROT,2));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(!ButcherWork.reservedFoodInTransit(f.s).isEmpty(),"no physical withdrawal from own barrel");
+                check(own.isEmpty()&&other.countItem(Items.WHEAT)==12&&f.s.countItem(Items.WHEAT)==4,
+                    "wheat was not sourced from own barrel first, or committed before returning");
+                var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                check(ItemStack.matches(ButcherWork.reservedFoodInTransit(saved),new ItemStack(Items.WHEAT,6)),
+                    "saving did not preserve the six items in transit");
+            }).thenWaitUntil(()->{
+                check(f.s.countItem(Items.WHEAT)==10&&f.s.countItem(Items.CARROT)==10
+                    &&f.s.countItem(Items.WHEAT_SEEDS)==10,"partial stocks did not reach ten: "+f.v.position());
+                check(other.countItem(Items.WHEAT)==12&&other.countItem(Items.CARROT)==0
+                    &&other.countItem(Items.WHEAT_SEEDS)==6,"supplies withdrew more than the deficits");
+            }).thenExecute(()->{
+                configure(f,HerdQuotas.Species.COW,2);
+                penAnimal(f,EntityType.COW,f.p.south(2).west()).setNoAi(true);
+                penAnimal(f,EntityType.COW,f.p.south(2)).setNoAi(true);
+            }).thenWaitUntil(()->{
+                var cows=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s));
+                letFedPairMove(cows.stream().filter(cow->!cow.isBaby()).toList());
+                check(cows.stream().filter(Cow::isBaby).count()==1,"no natural calf");
+            }).thenWaitUntil(()->{
+                check(f.s.countItem(Items.WHEAT)==10&&other.countItem(Items.WHEAT)==10,"two used wheat were not replaced exactly");
+                check(f.s.countItem(Items.CARROT)==10&&f.s.countItem(Items.WHEAT_SEEDS)==10,"independent reserves changed");
+            }).thenExecute(()->{
+                f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.WHEAT,13));
+                f.s.setItem(7,new ItemStack(Items.WHEAT,4));
+                f.l.setDayTime(13000);
+            }).thenWaitUntil(()->{
+                check(own.countItem(Items.WHEAT)==7&&f.s.countItem(Items.WHEAT)==10,
+                    "Expected seven surplus in the barrel and ten kept, found "+own.countItem(Items.WHEAT)+"/"+f.s.countItem(Items.WHEAT));
+                check(f.s.countItem(Items.CARROT)==10&&f.s.countItem(Items.WHEAT_SEEDS)==10,"evening discard touched other reserves");
+            }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
     public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
         var f=butcherPen(h);
@@ -1091,6 +1148,57 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=180,batch="kc175_farmer_recovery")
+    public static void farmer_plants_when_stock_cannot_be_discarded(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER,36,post->{});
+        var target=f.p.east().above();
+        var mature=f.p.north().above();
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
+            if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        for(var pos:List.of(target,mature))f.l.setBlockAndUpdate(pos.below(),
+            Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.l.setBlockAndUpdate(mature,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));
+        for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
+        f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.DIAMOND_HOE));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east().north().above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getBlockState(target).is(Blocks.WHEAT),
+                "Farmer with full stock never sowed its seed, worker="+f.v.position()+", seeds="+count(f,Items.WHEAT_SEEDS));
+            check(count(f,Items.WHEAT_SEEDS)==0,"Farmer did not consume the sown seed");
+        }).thenWaitUntil(()->check(f.l.getBlockState(mature).getValue(CropBlock.AGE)==0,
+            "Farmer did not revisit the previously blocked crop"))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=200,batch="kc175_farmer_return")
+    public static void farmer_resumes_inside_field_when_post_approach_is_blocked(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER,36,post->{});
+        level(f,4,75);
+        check(IndustrialRules.selectSize(f.l,f.s,11),"Farmer fixture area");
+        var workCell=f.p.west(5).south(5).above();
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-6,0,3),f.p.offset(-3,0,5)))
+            f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,3,2)))
+            if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(workCell.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.l.setBlockAndUpdate(workCell,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+        f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_HOE));
+        f.v.setPos(Vec3.atBottomCenterOf(workCell).subtract(0,.0625,0));
+        f.v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(!f.v.getPersistentData().getBoolean("KCIndustrialReturnToPost")
+                    &&f.l.getBlockState(workCell).getValue(CropBlock.AGE)==0,
+                "Returning farmer did not produce inside its field: "+f.v.position());
+            check(EmploymentData.get(f.l).assigned(f.v.getUUID())==f.s
+                    &&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.FARMER.id()).xp()==76,
+                "Field recovery changed employment or skipped advancement");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     // Six admissions at twenty-tick decision intervals precede four sequential gate crossings.
     @GameTest(template="empty",timeoutTicks=1300,batch="kc155_herd_reduction")
     public static void butcher_reduces_six_registered_animals_peacefully(GameTestHelper h){
@@ -1184,7 +1292,10 @@ public final class IndustryGameTests {
         for(int n=1;n<=5;n++){
             level(f,n,(n-1)*25L);
             if(n>1)check(IndustrialRules.size(f.l,f.s)==widths[n-2],"level automatically expanded the area");
+            for(int locked=n;locked<widths.length;locked++)
+                check(!IndustrialRules.selectSize(f.l,f.s,widths[locked]),"collector accepted a locked area");
             int width=widths[n-1];
+            check(IndustrialRules.collectorOption(width)==n-1,"screen selection index did not match the configured width");
             check(IndustrialRules.selectSize(f.l,f.s,width),"collector width not selectable");
             var area=IndustrialWork.area(f.l,f.s);
             check(area.getXsize()==width&&area.getZsize()==width&&area.getYsize()==15,"incorrect collector bounds");
@@ -1192,6 +1303,8 @@ public final class IndustryGameTests {
             var copy=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
             check(IndustrialRules.size(f.l,copy)==width,"collector selection failed to persist");
         }
+        check(!IndustrialRules.selectSize(f.l,f.s,101)&&IndustrialRules.size(f.l,f.s)==125,"accepted an unsupported width");
+        check(IndustrialRules.selectSize(f.l,f.s,25)&&IndustrialRules.size(f.l,f.s)==25,"unlocked collector could not select smaller area");
         h.succeed();
     }
 
@@ -4246,6 +4359,47 @@ public final class IndustryGameTests {
             check(!f.v.isSleeping(),"farmer still sleeping at dawn");
             check(f.l.getBlockState(ripe).getValue(CropBlock.AGE)<7,"farmer did not resume work");
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1500,batch="kc175_farmer_multiday")
+    public static void farmer_repeats_discard_sleep_and_harvest_over_three_days(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        buildWalkableFloor(f,home);
+        var bed=placeBed(f.l,home.east(2).above());
+        var barrel=bindOverlapBarrel(f.l,f.s,f.p.east(4).above());
+        var wheat=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+        var hoe=new ItemStack(Items.IRON_HOE);
+        f.s.setItem(EmploymentData.TOOL,hoe);
+        f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));
+        f.v.setNoAi(false);
+        var sequence=h.startSequence();
+        for(int day=0;day<3;day++){
+            int completed=day+1;
+            sequence.thenWaitUntil(()->{
+                check(f.l.getBlockState(wheat).is(Blocks.WHEAT)&&f.l.getBlockState(wheat).getValue(CropBlock.AGE)<7,
+                    "Daily ripe wheat was not harvested and replanted on day "+completed+" at "+f.v.position());
+                check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.FARMER.id()).xp()==completed,
+                    "Harvest XP did not advance exactly once");
+                check(EmploymentData.get(f.l).assigned(f.v.getUUID())==f.s
+                        &&4*hoe.getDamageValue()+hoe.getOrCreateTag().getInt("KraftCityWearQuarters")==6*completed,
+                    "Failed to retain the worker, workstation, or tool history");
+            }).thenExecute(()->{
+                check(IndustrialWork.insert(f.s,new ItemStack(Items.CARROT,15-count(f,Items.CARROT)),true),
+                    "Fixture could not top up carrots for the evening discard");
+                f.l.setDayTime(13000+24000L*(completed-1));
+            }).thenWaitUntil(()->{
+                check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Did not return to bed on day "+completed);
+                check(barrel.countItem(Items.CARROT)==5*completed&&f.s.countItem(Items.CARROT)==10,
+                    "Evening discard on day "+completed+" put "+barrel.countItem(Items.CARROT)+" in the barrel and kept "+count(f,Items.CARROT));
+            }).thenExecute(()->{
+                if(completed<3){
+                    f.l.setBlockAndUpdate(wheat,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+                    f.l.setDayTime(24000L*completed+1000);
+                }
+            });
+        }
+        sequence.thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=550,batch="farmer_blocked_home_recovery")

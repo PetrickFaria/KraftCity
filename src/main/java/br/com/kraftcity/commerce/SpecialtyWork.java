@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -583,13 +584,20 @@ public final class SpecialtyWork {
 
     public static boolean supplyFromProfessions(ServerLevel level, EmploymentData.Station station, Villager worker,
             Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, String action) {
+        return collectIndustrialSupply(level,station,worker,desired,requested,action,
+            (stack,commit)->IndustrialWork.insert(station,stack,commit));
+    }
+
+    public static boolean collectIndustrialSupply(ServerLevel level, EmploymentData.Station station, Villager worker,
+            Predicate<ItemStack> desired, int requested, String action, BiPredicate<ItemStack,Boolean> receive) {
         var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.HashMap<>());
         long now=level.getGameTime();
         if(requested<=0||now<retry.getOrDefault(action,0L))return false;
+        Predicate<ItemStack> available=stack->!stack.isEmpty()&&desired.test(stack)&&receive.test(stack,false);
         for (var source : sources(level,station,profession->true)) {
-            if (!hasContents(level, worker, source, desired)) continue;
+            if (!hasContents(level, worker, source, available)) continue;
             int travel = visit(level, worker, source.pos, () -> FarmerLogistics.approachSupply(level, worker, source.pos,
-                    handler -> first(handler, desired) >= 0, side -> inventory(level, worker, source, side)));
+                    handler -> first(handler, available) >= 0, side -> inventory(level, worker, source, side)));
             if (travel == 0) return true;
             if (travel < 0 || !mayOpen(level, station, worker, source.pos, action) || !validSource(level, source)
                     || !ProfessionalSupply.withinRange(station.pos,source.pos)) continue;
@@ -599,10 +607,10 @@ public final class SpecialtyWork {
             for(int slot=0;slot<inv.getSlots()&&remaining>0;slot++){
                 var expected=inv.extractItem(slot,remaining,true).copy();
                 if(expected.isEmpty()||!desired.test(expected))continue;
-                while(!expected.isEmpty()&&!IndustrialWork.insert(station,expected,false))expected.shrink(1);
+                while(!expected.isEmpty()&&!receive.test(expected,false))expected.shrink(1);
                 if(expected.isEmpty())continue;
                 DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
-                if(acceptExtracted(worker,inv,slot,station,expected))remaining-=expected.getCount();
+                if(acceptExtracted(worker,inv,slot,expected,stack->receive.test(stack,true)))remaining-=expected.getCount();
             }
             if(remaining!=requested){
                 FarmerLogistics.stopRoute(worker);
@@ -637,8 +645,13 @@ public final class SpecialtyWork {
 
     public static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,
                                             EmploymentData.Station station,ItemStack expected) {
+        return acceptExtracted(worker,inventory,slot,expected,stack->IndustrialWork.insert(station,stack,true));
+    }
+
+    private static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,ItemStack expected,
+                                           Predicate<ItemStack> receive) {
         var pulled=inventory.extractItem(slot,expected.getCount(),false);
-        if(ItemStack.matches(pulled,expected)&&IndustrialWork.insert(station,pulled,true))return true;
+        if(ItemStack.matches(pulled,expected)&&receive.test(pulled))return true;
         restoreExtracted(worker,inventory,slot,pulled);
         return false;
     }

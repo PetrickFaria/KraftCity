@@ -1,6 +1,5 @@
 package br.com.kraftcity.industry;
 
-import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -171,6 +170,7 @@ public final class ButcherWork {
         var adults = regularAnimals(level, station);
         boolean resizing = station.industry.contains("husbandry_pending_width");
         if (!resizing && breed(level, station, worker, adults)) return true;
+        if (!resizing && ButcherFoodSupply.returnToPost(level, station, worker)) return true;
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         if (!resizing && finishOffspring(level, station, worker, adults)) return true;
@@ -179,12 +179,19 @@ public final class ButcherWork {
             if(returnBreeders(level,station,worker))return true;
             for (var pair : readyPairs(level, station, adults)) {
                 int missing = 2 - foodCount(station, pair.first(), pair.second());
-                if (missing > 0 && SpecialtyWork.supplyFromProfessions(level, station, worker, Set.of(Profession.FARMER),
-                        stack -> pair.first().isFood(stack) && pair.second().isFood(stack),
-                        missing, "butcher_supply:" + species(pair.first()))) return true;
+                if (missing <= 0) continue;
+                java.util.function.Predicate<ItemStack> feed = stack -> pair.first().isFood(stack) && pair.second().isFood(stack);
+                if (ButcherFoodSupply.replenish(level, station, worker, feed, "butcher_breeding_reserve:" + species(pair.first()))
+                        || ButcherFoodSupply.collectAlternative(level, station, worker, feed, missing,
+                            "butcher_supply:" + species(pair.first()))) return true;
             }
+            if (ButcherFoodSupply.replenish(level, station, worker, stack -> true, "butcher_reserve")) return true;
         }
         return ButcherFence.returnInside(level,station,worker);
+    }
+
+    public static ItemStack reservedFoodInTransit(EmploymentData.Station station) {
+        return ItemStack.of(station.industry.getCompound(ButcherFoodSupply.CARGO));
     }
 
     public static boolean blocksGateEntry(ServerLevel level, BlockPos gate, Animal animal) {
