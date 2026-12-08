@@ -46,8 +46,11 @@ public final class MinerContinuityGameTests {
         area.whenReady(helper,()->{
             var mine=setup(helper,area,post,101);
             var daylight=mine.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+            var weather=mine.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE);
             boolean advancesDay=daylight.get();
+            boolean changesWeather=weather.get();
             daylight.set(false,mine.level.getServer());
+            weather.set(false,mine.level.getServer());
             for(int x=4;x<=101;x++)fillFace(mine,3,x);
             MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
             var sequence=helper.startSequence();
@@ -67,6 +70,7 @@ public final class MinerContinuityGameTests {
                         "missing pairs after nine intervals without material");
             }).thenExecute(()->{
                 daylight.set(advancesDay,mine.level.getServer());
+                weather.set(changesWeather,mine.level.getServer());
                 mine.worker.setNoAi(true);
                 area.release();
             }).thenSucceed();
