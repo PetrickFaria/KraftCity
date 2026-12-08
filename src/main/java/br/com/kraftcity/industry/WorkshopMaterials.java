@@ -77,7 +77,7 @@ public final class WorkshopMaterials {
 
     static boolean prepareSpare(EmploymentData.Station station) {
         var candidate=station.getItem(EmploymentData.EQUIPMENT);
-        if(!tool(station.profession,candidate))return false;
+        if(!WorkerTools.usable(candidate)||!tool(station.profession,candidate))return false;
         var equipped=station.getItem(EmploymentData.TOOL);
         station.setItem(EmploymentData.TOOL,candidate);
         station.setItem(EmploymentData.EQUIPMENT,equipped);

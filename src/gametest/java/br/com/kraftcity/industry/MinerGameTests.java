@@ -106,7 +106,7 @@ public final class MinerGameTests {
             check(worker.position().distanceToSqr(before)>1,"worker did not walk to the face");
         }).thenWaitUntil(()->{
             check(level.getBlockState(protectedBlock).is(Blocks.BEDROCK),"bedrock removed");
-            check(station.industry.getString("mining_status").contains("perigoso"),"did not stop at bedrock");
+            check(station.industry.getString("mining_status").contains("indestrutível"),"did not stop at bedrock");
             var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
             check(clone.countItem(Items.COBBLESTONE)==27&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=27,"loss on save");
         }).thenSucceed();
@@ -216,7 +216,7 @@ public final class MinerGameTests {
         }
         sequence.thenWaitUntil(()->{
             var task=station.industry.getCompound("mining_task");
-            check(task.getInt("depth")>=3||station.industry.getString("mining_status").contains("perigoso"),
+            check(task.getInt("depth")>=3||station.industry.getString("mining_status").contains("indestrutível"),
                     "shaft did not complete three slices: "+direction+" worker="+worker.position()+" status="+station.industry);
             int extracted=direction==Direction.DOWN?25:27;
             int unusedStairs=direction==Direction.UP?1:10;

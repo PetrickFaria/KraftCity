@@ -99,7 +99,7 @@ public final class LumberjackWork {
     }
 
     public static int cutTicks(ItemStack tool) {
-        if (!(tool.getItem() instanceof AxeItem)) return 0;
+        if (!(tool.getItem() instanceof AxeItem)||!WorkerTools.usable(tool)) return 0;
         return switch (IndustrialTools.tier(tool)) {
             case IndustrialTools.STONE -> 600;
             case 1 -> 500;
@@ -148,21 +148,13 @@ public final class LumberjackWork {
             station.industry.remove(fromChest);
             station.setChanged();
         }
-        int slot=IndustrialWork.find(station,stack->stack.is(ItemTags.LOGS),0,EmploymentData.COMMON);
-        if(slot>=0){
-            station.removeItem(slot,1);
-            station.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_AXE));
-            return false;
-        }
-        if(br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level,station,worker,
-                java.util.EnumSet.allOf(Profession.class),stack->stack.is(ItemTags.LOGS),1,"lumberjack_axe_supply")){
+        var result = WorkerTools.obtain(level, station, worker, WorkerTools.Tool.AXE,
+                stack -> cutTicks(stack) > 0, "lumberjack_craft_axe");
+        if (result == WorkerTools.Result.READY) return false;
+        if (result == WorkerTools.Result.WORKING) {
             session.suspendCut(worker);
-            session.path=null;
-            IndustrialWork.displayTool(worker,ItemStack.EMPTY);
-            if(IndustrialWork.find(station,stack->stack.is(ItemTags.LOGS),0,EmploymentData.COMMON)>=0){
-                station.industry.putBoolean(fromChest,true);
-                station.setChanged();
-            }
+            session.path = null;
+            IndustrialWork.displayTool(worker, ItemStack.EMPTY);
             return true;
         }
         IndustrialWork.alert(level,station,"lumberjack_axe","Falta machado ou tronco para fabricar a ferramenta.");

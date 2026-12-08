@@ -77,8 +77,8 @@ final class ButcherFoodSupply {
             if (direct < 0 && ButcherFence.enterSupplyPen(level, station, worker)) return 0;
             return direct;
         });
-        if (travel == 0) return true;
-        if (travel < 0 || !store(station, cargo, true)) return false;
+        if (travel == 0 || travel < 0 && IndustrialWork.resumeAtPost(level, station, worker)) return true;
+        if (!store(station, cargo, true)) return false;
         station.industry.remove(CARGO);
         station.setChanged();
         return true;

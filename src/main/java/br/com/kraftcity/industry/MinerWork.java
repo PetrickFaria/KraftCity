@@ -143,19 +143,57 @@ public final class MinerWork {
                     ||state.is(BlockTags.BASE_STONE_NETHER)||state.is(BlockTags.DIRT));
     }
 
-    private static boolean safe(ServerLevel level,BlockPos pos) {
+    private enum Hazard {
+        CHUNK("A frente depende de um trecho descarregado."),
+        LAVA("Há lava junto à frente de mineração."),
+        FLUID("Há líquido junto à frente de mineração."),
+        FALLING_BLOCK("Há um bloco instável acima da frente de mineração.");
+
+        final String message;
+        Hazard(String message) { this.message=message; }
+    }
+
+    private static Hazard obstacle(ServerLevel level,BlockPos pos) {
         for(var side:Direction.values()){
             var neighbor=pos.relative(side);
-            if(!level.hasChunkAt(neighbor)||!level.getFluidState(neighbor).isEmpty())return false;
+            if(!level.hasChunkAt(neighbor))return Hazard.CHUNK;
+            var fluid=level.getFluidState(neighbor);
+            if(fluid.is(net.minecraft.tags.FluidTags.LAVA))return Hazard.LAVA;
+            if(!fluid.isEmpty())return Hazard.FLUID;
         }
-        return !(level.getBlockState(pos.above()).getBlock() instanceof FallingBlock);
+        return level.getBlockState(pos.above()).getBlock() instanceof FallingBlock
+                ? Hazard.FALLING_BLOCK : null;
     }
 
     private record Approach(BlockPos block,BlockPos feet) {}
     private static final java.util.Map<Villager,Approach> APPROACHES=new java.util.WeakHashMap<>();
+    private static final java.util.Map<Villager,String> ROUTE_OBSTACLES=new java.util.WeakHashMap<>();
+
+    static boolean dryFooting(ServerLevel level, BlockPos feet) {
+        if(!level.hasChunkAt(feet)||!level.getWorldBorder().isWithinBounds(feet))return false;
+        for(var pos:java.util.List.of(feet.below(),feet,feet.above())){
+            var state=level.getBlockState(pos);
+            if(!state.getFluidState().isEmpty()||state.isBurning(level,pos)||state.is(Blocks.MAGMA_BLOCK)
+                    ||state.is(Blocks.POWDER_SNOW))return false;
+        }
+        return true;
+    }
+
+    private static Vec3 standingAt(ServerLevel level, Villager worker, BlockPos feet) {
+        if(!dryFooting(level,feet))return null;
+        var ground=feet.below();
+        var surface=level.getBlockState(ground).getCollisionShape(level, ground);
+        if(surface.isEmpty())return null;
+        // The path cell above a slab or stair is an integer coordinate. The
+        // worker's feet and eye can both be half a block below that coordinate.
+        var stand=Vec3.atBottomCenterOf(feet).add(0,surface.max(Direction.Axis.Y)-1,0);
+        var box=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
+        return level.getBlockCollisions(worker,box).iterator().hasNext()?null:stand;
+    }
 
     private static boolean workReach(ServerLevel level,Villager worker,BlockPos pos) {
-        return worker.isOnGround()&&!worker.blockPosition().equals(pos)&&!worker.blockPosition().below().equals(pos)
+        return worker.isOnGround()&&!worker.isInWaterOrBubble()&&!worker.isInLava()
+                &&!worker.blockPosition().equals(pos)&&!worker.blockPosition().below().equals(pos)
                 &&visibleFace(level,worker,worker.getEyePosition(),pos);
     }
 
@@ -174,49 +212,66 @@ public final class MinerWork {
     static int approach(ServerLevel level,Villager worker,BlockPos target,int size) {
         if(workReach(level,worker,target)){
             APPROACHES.remove(worker);
+            ROUTE_OBSTACLES.remove(worker);
             FarmerLogistics.stopRoute(worker);
             return 1;
         }
         WorkplaceVisits.allowSupplyVisit(worker);
         return br.com.kraftcity.commerce.BakerWork.withLongPathSearch(worker,()->{
             var previous=APPROACHES.remove(worker);
-            if(previous!=null&&previous.block.equals(target)
-                    &&previous.feet.equals(worker.getNavigation().getTargetPos())&&!worker.getNavigation().isDone()){
-                int travel=FarmerLogistics.approachCell(level,worker,previous.feet,false);
+            if(previous!=null&&previous.block.equals(target)&&standingAt(level,worker,previous.feet)!=null){
+                int travel=approachFrom(level,worker,target,previous.feet);
                 if(travel==0){APPROACHES.put(worker,previous);return 0;}
-                if(travel==1&&workReach(level,worker,target))return 1;
+                if(travel==1)return 1;
             }
             var cells=new java.util.ArrayList<BlockPos>();
+            int safeCells=0;
             for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
                 for(int y=-Math.min(5,size/2+3);y<=2;y++){
                     var feet=target.offset(x,y,z);
-                    if(target.equals(feet)||target.equals(feet.below())||previous!=null&&feet.equals(previous.feet)
-                            ||!level.hasChunkAt(feet)||!level.hasChunkAt(feet.above())
-                            ||!level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
-                            ||!level.getBlockState(feet.above()).getCollisionShape(level,feet.above()).isEmpty()
-                            ||!level.getFluidState(feet).isEmpty()
-                            ||level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())continue;
-                    if(visibleFace(level,worker,Vec3.atBottomCenterOf(feet).add(0,worker.getEyeHeight(),0),target))cells.add(feet);
+                    if(target.equals(feet)||target.equals(feet.below())
+                            ||previous!=null&&previous.block.equals(target)&&feet.equals(previous.feet))continue;
+                    var stand=standingAt(level,worker,feet);
+                    if(stand==null)continue;
+                    safeCells++;
+                    if(visibleFace(level,worker,stand.add(0,worker.getEyeHeight(),0),target))cells.add(feet);
                 }
             }
             cells.sort(java.util.Comparator.comparingDouble(pos->pos.distToCenterSqr(worker.position())));
             for(var feet:cells){
-                int travel=FarmerLogistics.approachCell(level,worker,feet,false);
+                int travel=approachFrom(level,worker,target,feet);
                 if(travel==0){APPROACHES.put(worker,new Approach(target,feet));return 0;}
-                if(travel==1&&workReach(level,worker,target))return 1;
+                if(travel==1)return 1;
             }
+            ROUTE_OBSTACLES.put(worker, safeCells==0 ? "Falta piso firme ou altura livre junto à frente."
+                    : cells.isEmpty() ? "A frente ainda não tem uma face visível a partir de um apoio seguro."
+                    : "Não foi encontrada uma rota segura de ida e volta até a frente.");
             return -1;
         });
     }
 
+    private static int approachFrom(ServerLevel level, Villager worker, BlockPos target, BlockPos feet) {
+        int result=FarmerLogistics.approachMiningCell(level,worker,feet);
+        if(result!=1)return result;
+        if(workReach(level,worker,target))return 1;
+        var stand=standingAt(level,worker,feet);
+        if(stand==null||!visibleFace(level,worker,stand.add(0,worker.getEyeHeight(),0),target)
+                ||stand.subtract(worker.position()).horizontalDistanceSqr()<.0009)return -1;
+        // Vanilla may advance past a waypoint as soon as the worker reaches
+        // its edge. At a narrow working ledge the edge can obscure the face.
+        worker.getMoveControl().setWantedPosition(stand.x,stand.y,stand.z,.25);
+        return 0;
+    }
+
     private static boolean equip(ServerLevel level,EmploymentData.Station station,Villager worker,BlockState target) {
+        java.util.function.Predicate<ItemStack> compatible=stack->WorkerTools.usable(stack)
+                &&stack.getItem() instanceof PickaxeItem
+                &&(!target.requiresCorrectToolForDrops()||stack.isCorrectToolForDrops(target));
         var present=station.getItem(EmploymentData.TOOL);
-        if(present.getItem() instanceof PickaxeItem&&(!target.requiresCorrectToolForDrops()||present.isCorrectToolForDrops(target)))return true;
+        if(compatible.test(present))return true;
         var packed=station.getItem(EmploymentData.EQUIPMENT);
-        if(packed.getItem() instanceof PickaxeItem&&(!target.requiresCorrectToolForDrops()||packed.isCorrectToolForDrops(target))
-                &&WorkshopMaterials.prepareSpare(station))return true;
-        int spare=IndustrialWork.find(station,stack->stack.getItem() instanceof PickaxeItem
-                &&(!target.requiresCorrectToolForDrops()||stack.isCorrectToolForDrops(target)),0,EmploymentData.COMMON);
+        if(compatible.test(packed)&&WorkshopMaterials.prepareSpare(station))return true;
+        int spare=IndustrialWork.find(station,compatible,0,EmploymentData.COMMON);
         if(spare>=0){
             var replacement=station.getItem(spare);
             station.setItem(spare,present);
@@ -227,20 +282,10 @@ public final class MinerWork {
             IndustrialWork.alert(level,station,"miner_tier","É necessária uma picareta de nível adequado para este bloco.");
             return false;
         }
-        var stock=WorkshopMaterials.snapshot(station);
-        int planks=WorkshopMaterials.consume(stock,stack->stack.is(ItemTags.PLANKS),3);
-        if(planks<3&&(!WorkshopMaterials.addBoards(level,stock)
-                ||WorkshopMaterials.consume(stock,stack->stack.is(ItemTags.PLANKS),3-planks)!=3-planks)
-                ||!WorkshopMaterials.sticks(level,stock,2)){
-            if(!WorkshopMaterials.supplyWood(level,station,worker,"miner_wood"))
-                IndustrialWork.alert(level,station,"miner_wood","Faltam materiais para fabricar uma picareta.");
-            return false;
-        }
-        if(!WorkshopMaterials.add(stock,present)
-                ||!IndustrialWork.allowed(level,station,worker,station.pos,null,"miner_craft_pickaxe"))return false;
-        WorkshopMaterials.commit(station,stock);
-        station.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_PICKAXE));
-        return true;
+        var result = WorkerTools.obtain(level, station, worker, WorkerTools.Tool.PICKAXE, compatible, "miner_craft_pickaxe");
+        if (result == WorkerTools.Result.UNAVAILABLE)
+            IndustrialWork.alert(level, station, "miner_wood", "Faltam materiais para fabricar uma picareta.");
+        return result == WorkerTools.Result.READY;
     }
 
     private static BlockPos spiral(BlockPos center,int radius,int depth) {
@@ -438,16 +483,29 @@ public final class MinerWork {
             advance(station,task,index,revisiting,pending,distance);
             return true;
         }
-        if(!level.getFluidState(pos).isEmpty()){
-            stop(station,task,"Mineração interrompida por líquido.");
+        var fluid=level.getFluidState(pos);
+        if(!fluid.isEmpty()){
+            stopForHazard(level,station,task,fluid.is(net.minecraft.tags.FluidTags.LAVA)
+                    ? Hazard.LAVA.message : Hazard.FLUID.message);
             return true;
         }
         if(block.isAir()){
             advance(station,task,index,revisiting,pending,distance);
             return true;
         }
-        if(!canMine(level,pos,block)||!safe(level,pos)){
-            stop(station,task,"Mineração interrompida por bloco protegido, indestrutível ou perigoso.");
+        if(!canMine(level,pos,block)){
+            stopForHazard(level,station,task,block.getDestroySpeed(level,pos)<0
+                    ? "Há um bloco indestrutível na frente de mineração."
+                    : "Há um bloco protegido ou incompatível na frente de mineração.");
+            return true;
+        }
+        var danger=obstacle(level,pos);
+        if(danger!=null){
+            if(danger!=Hazard.CHUNK)stopForHazard(level,station,task,danger.message);
+            else if(!danger.message.equals(station.industry.getString("mining_status"))){
+                station.industry.putString("mining_status",danger.message);
+                station.setChanged();
+            }
             return true;
         }
         if(!equip(level,station,worker,block))return true;
@@ -458,26 +516,29 @@ public final class MinerWork {
                 pending.set(index);
                 task.putLongArray("pending",pending.toLongArray());
                 task.putInt("cell",index+1);
+                task.remove("swing");
                 station.setChanged();
                 return true;
             }
             int failures=task.getInt("pending_failures")+1;
-            if(failures>pending.cardinality()*3){
-                if(vertical){
-                    stop(station,task,"Mineração suspensa: a escada precisa de acesso seguro.");
-                    IndustrialWork.alert(level,station,"miner_route","O Minerador parou em um trecho vertical sem acesso seguro.");
-                    return true;
-                }
+            if(failures>=pending.cardinality()){
                 task.putLong("pending_retry",level.getGameTime()+40);
                 failures=0;
+                var reason=ROUTE_OBSTACLES.getOrDefault(worker,"Aguardando uma passagem segura até a frente.");
+                if(!reason.equals(task.getString("route_reason"))){
+                    task.putString("route_reason",reason);
+                    station.industry.putString("mining_status",reason);
+                    com.mojang.logging.LogUtils.getLogger().debug(
+                            "Mining access: worker={} at={} post={} direction={} size={} depth={} cell={} face={} "
+                                    + "navigation={} reason={}",
+                            worker.getUUID(),worker.position(),station.pos,direction,size,depth,index,pos,
+                            worker.getNavigation().getTargetPos(),reason);
+                    IndustrialWork.alert(level,station,"miner_route",reason);
+                }
             }
             task.putInt("pending_cursor",index+1);
             task.putInt("pending_failures",failures);
-            if(!task.contains("route_retry")||task.getLong("route_retry")<=level.getGameTime()){
-                task.putLong("route_retry",level.getGameTime()+80);
-                IndustrialWork.alert(level,station,"miner_route","A frente de mineração precisa de um acesso seguro.");
-                station.setChanged();
-            }
+            station.setChanged();
             return true;
         }
         var tool=station.getItem(EmploymentData.TOOL);
@@ -510,6 +571,11 @@ public final class MinerWork {
         return true;
     }
 
+    private static void stopForHazard(ServerLevel level, EmploymentData.Station station, CompoundTag task, String reason) {
+        stop(station,task,reason);
+        IndustrialWork.alert(level,station,"miner_hazard",reason);
+    }
+
     private static void advance(EmploymentData.Station station,CompoundTag task,int index,boolean revisiting,java.util.BitSet pending,int distance) {
         if(revisiting){
             pending.clear(index);
@@ -522,6 +588,7 @@ public final class MinerWork {
         station.industry.putString("mining_status","Trecho "+(task.getInt("depth")/task.getInt("size")+1)
                 +" · avanço "+distance+"/"+MAX_RANGE);
         task.remove("swing");
+        task.remove("route_reason");
         task.remove("route_retry");
         station.setChanged();
     }

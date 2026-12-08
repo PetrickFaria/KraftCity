@@ -11,8 +11,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.ItemTags;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -58,42 +56,8 @@ public final class FarmerWork {
     }
 
     static boolean obtainHoe(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        var oldTool = station.getItem(EmploymentData.TOOL);
-        int spare = IndustrialWork.find(station, FarmerWork::usableHoe, 0, EmploymentData.COMMON);
-        if (spare >= 0) {
-            station.setItem(EmploymentData.TOOL, station.getItem(spare));
-            station.setItem(spare, oldTool);
-            return true;
-        }
-        int slot = IndustrialWork.find(station, stack -> planksForHoe(level, stack), 0, EmploymentData.COMMON);
-        if (slot >= 0) {
-            if (!IndustrialWork.allowed(level, station, worker, station.pos, null, "farmer_craft_hoe")
-                    || !worker.getUUID().equals(station.worker) || !Employment.valid(level, worker.getUUID())
-                    || station.getItem(EmploymentData.TOOL) != oldTool
-                    || !planksForHoe(level, station.getItem(slot))) return false;
-            var stock = new SimpleContainer(EmploymentData.COMMON);
-            for (int index = 0; index < stock.getContainerSize(); index++)
-                EmploymentData.restoreStack(stock, index, station.getItem(index).copy());
-            stock.removeItem(slot, 1);
-            // Four planks make the hoe and four sticks. The hoe uses two of those sticks.
-            if (!stock.addItem(new ItemStack(Items.STICK, 2)).isEmpty() || !stock.addItem(oldTool.copy()).isEmpty())
-                return false;
-            for (int index = 0; index < stock.getContainerSize(); index++)
-                EmploymentData.restoreStack(station, index, stock.getItem(index));
-            station.setItem(EmploymentData.TOOL, new ItemStack(Items.WOODEN_HOE));
-            return true;
-        }
-        return !worker.isNoAi() && br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level, station, worker,
-            Set.of(Profession.LUMBERJACK, Profession.COLLECTOR), stack -> planksForHoe(level, stack),
-            1, "farmer_hoe_supply");
-    }
-
-    private static boolean planksForHoe(ServerLevel level, ItemStack stack) {
-        if (!stack.is(ItemTags.LOGS)) return false;
-        var log = stack.copy();
-        log.setCount(1);
-        var planks = ButcherFence.craft(level, log);
-        return planks.is(ItemTags.PLANKS) && planks.getCount() == 4;
+        return WorkerTools.obtain(level, station, worker, WorkerTools.Tool.HOE,
+                FarmerWork::usableHoe, "farmer_craft_hoe") != WorkerTools.Result.UNAVAILABLE;
     }
 
     private static final java.util.Map<Villager, Item> SEED_ROUTE=new java.util.WeakHashMap<>();

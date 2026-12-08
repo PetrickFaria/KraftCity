@@ -91,7 +91,16 @@ public final class BuilderWork {
             if(active==0&&j.workers.isEmpty()){j.status=IndustrialWork.day(l)?"Aguardando acesso/trabalhadores elegíveis.":"Pausa noturna; rotinas residenciais preservadas.";alert(l,j,"workers","Faltam Construtores ativos/com acesso.");}
         }
         for(var s:EmploymentData.get(origin).stations())if(s.active&&s.profession==Profession.BUILDER&&s.worker!=null){var l=origin.getServer().getLevel(s.dimension);if(l==null||!(l.getEntity(s.worker) instanceof Villager v)||v.isNoAi()||!Employment.valid(l,s.worker)||!ownsNavigation(v))continue;if(d.assigned(s.worker)!=null&&!d.jobs.get(d.assigned(s.worker)).paused)continue;
-            if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")){if(reach(v,s.pos.above(),.9)){s.industry.remove("builder_return");s.setChanged();}continue;}if(v.distanceToSqr(Vec3.atCenterOf(s.pos))>625){reach(v,s.pos.above(),.9);continue;}if(v.getNavigation().isDone()||v.tickCount%100==0){
+            if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")||v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
+                if(!br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v)){
+                    s.industry.remove("builder_return");
+                    v.getPersistentData().remove("KCIndustrialReturnToPost");
+                    s.setChanged();
+                }
+                continue;
+            }if(v.distanceToSqr(Vec3.atCenterOf(s.pos))>625){
+                br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v);continue;
+            }if(v.getNavigation().isDone()||v.tickCount%100==0){
                 int x=v.getRandom().nextInt(35)-17,z=v.getRandom().nextInt(35)-17;
                 var dest=s.pos.offset(x,1,z);
                 if(x*x+z*z>625||!l.hasChunkAt(dest)||ResidentialRoutes.inside(l,dest))continue;

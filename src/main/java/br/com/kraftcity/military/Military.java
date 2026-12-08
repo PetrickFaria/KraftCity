@@ -384,6 +384,15 @@ public final class Military {
                 s.setChanged();
             }
         }
+        if(s.military.getBoolean("wooden_weapon_trip")){
+            if(!Employment.fleeing(v)&&target(l,s,v)==null){
+                if(br.com.kraftcity.industry.ProfessionalReturn.pending(s,v)
+                        &&br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v))return;
+                if(prepareWeapon(l,s,v))return;
+            }
+            s.military.remove("wooden_weapon_trip");
+            s.setChanged();
+        }
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){
             if(!guardReturning(l,v)||!area.approach(v,Vec3.atBottomCenterOf(s.pos.above()),MilitaryArea.CHASE))
@@ -417,6 +426,7 @@ public final class Military {
             return;
         }
         if(s.military.hasUUID("target"))clearTask(v,s);
+        if(prepareWeapon(l,s,v))return;
         if(rangedWeapon(s.equipment.getItem(0))&&retreat(l,s,v,area))return;
         if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
             if(!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
@@ -471,6 +481,21 @@ public final class Military {
             }
         }
     }
+    private static boolean prepareWeapon(ServerLevel level, EmploymentData.Station station, Villager soldier){
+        if(soldier.isNoAi()||soldier.isTrading()||soldier.isPassenger()||level.isThundering()
+                ||Employment.fleeing(soldier)||SoldierMenu.validGear(0,station.equipment.getItem(0)))return false;
+        var result=br.com.kraftcity.industry.WorkerTools.obtain(level,station,soldier,station.equipment,0,
+                br.com.kraftcity.industry.WorkerTools.Tool.SWORD,stack->SoldierMenu.validGear(0,stack),
+                "soldier_craft_sword");
+        if(result==br.com.kraftcity.industry.WorkerTools.Result.READY)bind(station,soldier);
+        if(result!=br.com.kraftcity.industry.WorkerTools.Result.WORKING)return false;
+        if(!station.military.getBoolean("wooden_weapon_trip")){
+            station.military.putBoolean("wooden_weapon_trip",true);
+            station.setChanged();
+        }
+        return true;
+    }
+
     private static void heal(ServerLevel level,Villager villager){
         if(villager.isSleeping()||br.com.residenciasaldeoes.ResidentHunger.critical(level,villager))return;
         int interval=MilitaryModule.HEAL_TICKS.get();

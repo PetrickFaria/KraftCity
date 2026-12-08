@@ -1,0 +1,148 @@
+package br.com.kraftcity.industry;
+
+import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** A completed trip releases its outward route and records the return to that same job. */
+public final class ProfessionalReturn {
+    private static final String TRIP = "KCProfessionalReturn";
+    private record Route(BlockPos feet, long retryAt) {}
+    private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
+
+    private ProfessionalReturn() {}
+
+    public static void request(ServerLevel level, EmploymentData.Station station, Villager worker, String action) {
+        if (!worker.getUUID().equals(station.worker)
+                || station.sector != Profession.Sector.INDUSTRIAL && station.profession != Profession.SOLDIER) return;
+        var trip = new CompoundTag();
+        trip.putUUID("station", station.id);
+        trip.putString("action", action);
+        trip.putLong("since", level.getGameTime());
+        worker.getPersistentData().put(TRIP, trip);
+    }
+
+    public static boolean pending(EmploymentData.Station station, Villager worker) {
+        var data = worker.getPersistentData();
+        var trip = data.getCompound(TRIP);
+        if (trip.isEmpty()) return false;
+        if (trip.hasUUID("station") && trip.getUUID("station").equals(station.id)) return true;
+        data.remove(TRIP);
+        ROUTES.remove(worker);
+        return false;
+    }
+
+    static boolean afterTrip(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        if (!pending(station, worker)) return false;
+        var trip = worker.getPersistentData().getCompound(TRIP);
+        String action = trip.getString("action");
+        // A distant active mine resumes at the face after a delivery or lighting supply.
+        if (station.profession == Profession.MINER && station.industry.contains("mining_task")
+                && !action.startsWith("miner_craft_pickaxe")) {
+            complete(worker);
+            return false;
+        }
+        return towardArea(level, station, worker, IndustrialWork.area(level, station), action, trip.getLong("since"));
+    }
+
+    public static boolean toPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        var post = Vec3.atCenterOf(station.pos);
+        if (worker.distanceToSqr(post) <= 9) {
+            complete(worker);
+            return false;
+        }
+        return route(level, station, worker, new AABB(station.pos).inflate(2, 2, 2), true, "posto", 0);
+    }
+
+    static boolean recover(ServerLevel level, EmploymentData.Station station, Villager worker, AABB area) {
+        if (!worker.getNavigation().isDone() && !ROUTES.containsKey(worker)) return false;
+        return towardArea(level, station, worker, area, "atividade externa encerrada", 0);
+    }
+
+    private static boolean towardArea(ServerLevel level, EmploymentData.Station station, Villager worker,
+            AABB area, String action, long since) {
+        if (area.contains(worker.position().add(0, .125, 0))) {
+            complete(worker);
+            return false;
+        }
+        return route(level, station, worker, area, false, action, since);
+    }
+
+    private static void complete(Villager worker) {
+        var old = ROUTES.remove(worker);
+        if (old != null && old.feet != null && old.feet.equals(worker.getNavigation().getTargetPos()))
+            FarmerLogistics.stopRoute(worker);
+        worker.getPersistentData().remove(TRIP);
+    }
+
+    private static boolean route(ServerLevel level, EmploymentData.Station station, Villager worker, AABB area,
+            boolean nearPost, String action, long since) {
+        if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
+                || worker.isInWater() || worker.isInLava() || Employment.fleeing(worker)) return true;
+        long now = level.getGameTime();
+        var old = ROUTES.get(worker);
+        return BakerWork.withLongPathSearch(worker, () -> {
+            if (old != null && old.feet != null && area.contains(Vec3.atBottomCenterOf(old.feet))) {
+                int result = FarmerLogistics.approachWalkableCell(level, worker, old.feet);
+                if (result >= 0) return true;
+            } else if (old != null && old.retryAt > now) return true;
+            var candidates = new LinkedHashSet<BlockPos>();
+            var post = station.pos.above();
+            addCandidates(candidates, post, 2, 2);
+            if (!nearPost) {
+                var feet = worker.blockPosition();
+                var entry = new BlockPos(Mth.clamp(feet.getX(), Mth.floor(area.minX), Mth.ceil(area.maxX) - 1),
+                        Mth.clamp(feet.getY(), Mth.floor(area.minY), Mth.ceil(area.maxY) - 1),
+                        Mth.clamp(feet.getZ(), Mth.floor(area.minZ), Mth.ceil(area.maxZ) - 1));
+                addCandidates(candidates, entry, 2, 2);
+            }
+            var position = worker.position();
+            var choices = candidates.stream().filter(feet -> area.contains(Vec3.atBottomCenterOf(feet))
+                    && (!nearPost || Vec3.atBottomCenterOf(feet).distanceToSqr(Vec3.atCenterOf(station.pos)) < 8)
+                    && (old == null || !feet.equals(old.feet)) && workFooting(level, worker, feet))
+                    .sorted(Comparator.comparingDouble(feet -> feet.distToCenterSqr(position))).limit(24).toList();
+            for (var feet : choices)
+                if (FarmerLogistics.approachWalkableCell(level, worker, feet) == 0) {
+                    ROUTES.put(worker, new Route(feet, now));
+                    return true;
+                }
+            ROUTES.put(worker, new Route(null, now + 40));
+            if (old == null || old.feet != null)
+                com.mojang.logging.LogUtils.getLogger().debug(
+                        "KraftCity return: profession={} worker={} post={} state=waiting position={} goal={} "
+                                + "navigation={} lastTrip={} elapsed={} result=no safe path",
+                        station.profession, worker.getUUID(), station.pos, position, worker.getNavigation().getTargetPos(),
+                        worker.getNavigation().isDone() ? "finished" : "active", action, since == 0 ? 0 : now - since);
+            return true;
+        });
+    }
+
+    private static void addCandidates(LinkedHashSet<BlockPos> candidates, BlockPos origin, int radius, int height) {
+        for (var position : BlockPos.betweenClosed(origin.offset(-radius, -height, -radius),
+                origin.offset(radius, height, radius))) candidates.add(position.immutable());
+    }
+
+    private static boolean workFooting(ServerLevel level, Villager worker, BlockPos feet) {
+        if (!level.hasChunkAt(feet) || !level.getWorldBorder().isWithinBounds(feet)) return false;
+        var floor = feet.below();
+        return level.getFluidState(feet).isEmpty() && level.getFluidState(feet.above()).isEmpty()
+                && level.getFluidState(floor).isEmpty() && !level.getBlockState(floor).isBurning(level, floor)
+                && !level.getBlockState(feet).isBurning(level, feet)
+                && !level.getBlockState(floor).getCollisionShape(level, floor).isEmpty()
+                && !level.getBlockCollisions(worker,
+                    worker.getBoundingBox().move(Vec3.atBottomCenterOf(feet).subtract(worker.position())).deflate(.02))
+                    .iterator().hasNext();
+    }
+}

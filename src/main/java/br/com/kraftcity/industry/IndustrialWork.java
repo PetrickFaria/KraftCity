@@ -31,7 +31,6 @@ import net.minecraftforge.event.level.BlockEvent;
 
 /** Server-thread jobs. Scans are bounded and persisted; no chunk is force loaded. */
 public final class IndustrialWork {
-    private static final Map<Villager,Long> POST_ROUTE_RETRY=new WeakHashMap<>();
 
     public static void stationLoaded(ServerLevel level,EmploymentData.Station station){
         ButcherFence.retire(level,station);
@@ -62,9 +61,8 @@ public final class IndustrialWork {
         if(!s.active||!l.hasChunkAt(s.pos))return;
         ButcherFence.retire(l,s);
         if(!industrial(s)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
-        boolean returnsToPost=IndustrialRules.centeredArea(s.profession);
-        if(returnsToPost&&(l.isThundering()||!day(l)||v.isSleeping()
-                ||v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")))
+        boolean returningHome=v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");
+        if(returningHome||IndustrialRules.centeredArea(s.profession)&&(l.isThundering()||!day(l)||v.isSleeping()))
             v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         if(l.isThundering()||Employment.fleeing(v)){
             if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
@@ -98,11 +96,13 @@ public final class IndustrialWork {
             if(s.profession==Profession.BEEKEEPER)ApiaryWork.blocked(l,s,v,"residential_or_safety_route");
             return;
         }
+        if(ProfessionalReturn.afterTrip(l,s,v))return;
         if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
-            boolean canResumeInArea=FarmerLogistics.reachedField(l,s,v)||s.profession==Profession.LUMBERJACK
-                    &&area(l,s).contains(v.position())
-                    &&(LumberjackWork.startedTree(s)||LumberjackWork.hasPlantingStock(s));
-            if(!canResumeInArea&&resumeAtPost(l,s,v))return;
+            boolean resumesOwnRoute=s.profession==Profession.MINER&&s.industry.contains("mining_task")
+                    ||FarmerLogistics.reachedField(l,s,v)
+                    ||s.profession==Profession.LUMBERJACK&&area(l,s).contains(v.position())
+                        &&(LumberjackWork.startedTree(s)||LumberjackWork.hasPlantingStock(s));
+            if(!resumesOwnRoute&&resumeAtPost(l,s,v))return;
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
         if(s.profession==Profession.WOLF_TRAINER&&s.industry.getBoolean("trainer_return_with_bones")){
@@ -139,7 +139,7 @@ public final class IndustrialWork {
                 if(v.distanceToSqr(area(l,s).getCenter())<=400||FarmerWork.supplying(v)){
                     yield FarmerWork.tick(l,s,v)||!v.isNoAi()&&FarmerLogistics.deliverCollected(l,s,v);
                 }
-                FarmerLogistics.stayInField(l,s,v);
+                if(!ProfessionalReturn.recover(l,s,v,area(l,s)))FarmerLogistics.stayInField(l,s,v);
                 yield true;
             }
             case BUTCHER->ButcherDeferredDrops.release(l,s,v)||ButcherWork.resizeHerd(l,s,v)||ButcherWork.tick(l,s,v);
@@ -156,37 +156,7 @@ public final class IndustrialWork {
         else IndustrialIdle.tick(l,s,v);
     }
     static boolean resumeAtPost(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(worker.isNoAi())return true;
-        if(worker.distanceToSqr(Vec3.atCenterOf(station.pos))<=9){
-            POST_ROUTE_RETRY.remove(worker);
-            return false;
-        }
-        var navigation=worker.getNavigation();
-        var active=navigation.getPath();
-        if(active!=null&&!navigation.isDone()&&active.getTarget().distSqr(station.pos)<=9)return true;
-        // Station updates and entity ages have independent phases. A modulo check
-        // can miss every scheduled update when the station interval is divisible by ten.
-        long now=level.getGameTime();
-        if(now<POST_ROUTE_RETRY.getOrDefault(worker,Long.MIN_VALUE))return true;
-        POST_ROUTE_RETRY.put(worker,now+10);
-        navigation.setMaxVisitedNodesMultiplier(5);
-        try{
-            var targets=new java.util.HashSet<BlockPos>();
-            for(var direction:Direction.Plane.HORIZONTAL)
-                for(int y=-1;y<=1;y++) {
-                    var feet=station.pos.relative(direction).above(y);
-                    if(level.hasChunkAt(feet)&&level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
-                            &&level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),Direction.UP))targets.add(feet);
-                }
-            for(var target:targets.stream().sorted(java.util.Comparator.comparingDouble(worker.blockPosition()::distSqr)).toList()){
-                var path=navigation.createPath(target,0,112);
-                if(path!=null&&path.canReach()&&navigation.moveTo(path,professionalSpeed(level,worker)))return true;
-            }
-            FarmerLogistics.stayInField(level,station,worker);
-        }finally{
-            navigation.resetMaxVisitedNodesMultiplier();
-        }
-        return true;
+        return ProfessionalReturn.toPost(level,station,worker);
     }
 
     public static void alert(ServerLevel l,EmploymentData.Station s,String cause,String message){

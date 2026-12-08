@@ -92,6 +92,19 @@ public final class FarmerLogistics {
             &&(!eveningHusbandry(level,worker)||clearOfNearbyLivestock(level,worker,path)));
     }
 
+    static int approachMiningCell(ServerLevel level, Villager worker, BlockPos pos) {
+        return approach(level, worker, pos, .68, 0, path -> {
+            var previous = worker.blockPosition();
+            for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+                var feet = path.getNode(i).asBlockPos();
+                if (previous.getY() - feet.getY() > 1 || !MinerWork.dryFooting(level, feet))
+                    return false;
+                previous = feet;
+            }
+            return true;
+        });
+    }
+
     static int approachLivestock(ServerLevel level,Villager worker,net.minecraft.world.entity.animal.Animal animal){
         var target=animal.blockPosition();
         return approach(level,worker,target,1.38,1,path->!path.getTarget().equals(target)
@@ -777,6 +790,7 @@ public final class FarmerLogistics {
                 rescan(worker);
                 int deposited=offered-Arrays.stream(items).sum();
                 if(deposited>0){
+                    ProfessionalReturn.request(level,station,worker,"discard_pressure");
                     com.mojang.logging.LogUtils.getLogger().debug(
                         "Worker {} deposited {} items under stock pressure at {}",worker.getUUID(),deposited,destination);
                     return true;
@@ -808,7 +822,9 @@ public final class FarmerLogistics {
             if(travel==0)return true;
             if(travel>0){
                 stopRoute(worker);
+                int offered=Arrays.stream(items).sum();
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
+                if(Arrays.stream(items).sum()<offered)ProfessionalReturn.request(level,station,worker,"deposit");
                 NEXT_DISCARD.put(worker,now+40);
                 return true;
             }

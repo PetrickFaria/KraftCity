@@ -278,20 +278,13 @@ public final class FishermanWork {
 
     private static boolean obtainRod(ServerLevel level,EmploymentData.Station station,Villager worker) {
         if(WorkshopMaterials.prepareSpare(station))return true;
-        var stock=WorkshopMaterials.snapshot(station);
-        int thread=WorkshopMaterials.consume(stock,stack->stack.is(Items.STRING),2);
-        if(thread<2)return WorkshopMaterials.supply(level,station,worker,stack->stack.is(Items.STRING),2-thread,"fisher_thread");
-        if(!WorkshopMaterials.sticks(level,stock,3))return WorkshopMaterials.supplyWood(level,station,worker,"fisher_wood");
-        if(!WorkshopMaterials.add(stock,station.getItem(EmploymentData.TOOL))
-                ||!IndustrialWork.allowed(level,station,worker,station.pos,null,"fisher_craft_rod"))return false;
-        WorkshopMaterials.commit(station,stock);
-        station.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
-        return true;
+        return WorkerTools.obtain(level, station, worker, WorkerTools.Tool.ROD,
+                stack -> stack.getItem() instanceof FishingRodItem, "fisher_craft_rod") != WorkerTools.Result.UNAVAILABLE;
     }
 
     static boolean tick(ServerLevel level,EmploymentData.Station station,Villager worker) {
         var rod=station.getItem(EmploymentData.TOOL);
-        if(!(rod.getItem() instanceof FishingRodItem)){
+        if(!(rod.getItem() instanceof FishingRodItem)||!WorkerTools.usable(rod)){
             pause(worker);
             if(obtainRod(level,station,worker))return true;
             IndustrialWork.alert(level,station,"tool","Falta vara de pesca ou materiais para fabricá-la.");

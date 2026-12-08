@@ -169,8 +169,8 @@ public final class ButcherWork {
         if (worker.isNoAi()) return false;
         var adults = regularAnimals(level, station);
         boolean resizing = station.industry.contains("husbandry_pending_width");
-        if (!resizing && breed(level, station, worker, adults)) return true;
         if (!resizing && ButcherFoodSupply.returnToPost(level, station, worker)) return true;
+        if (!resizing && breed(level, station, worker, adults)) return true;
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         if (!resizing && finishOffspring(level, station, worker, adults)) return true;
@@ -931,8 +931,11 @@ public final class ButcherWork {
         for (var entry : records(station, HERD)) {
             if (child.getUUID().equals(((CompoundTag) entry).getUUID("id"))) return false;
         }
-        var tool = station.getItem(27);
-        if (!(tool.getItem() instanceof AxeItem)||!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
+        if (!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
+        var result = WorkerTools.obtain(level, station, worker, WorkerTools.Tool.AXE,
+                stack -> stack.getItem() instanceof AxeItem, "butcher_craft_axe");
+        if (result != WorkerTools.Result.READY) return result == WorkerTools.Result.WORKING;
+        var tool = station.getItem(EmploymentData.TOOL);
         int travel = approach(worker, child);
         if (travel <= 0) return travel == 0;
         if (!slaughter(level, station, worker, child, tool)) return false;

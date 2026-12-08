@@ -585,11 +585,17 @@ public final class SpecialtyWork {
     public static boolean supplyFromProfessions(ServerLevel level, EmploymentData.Station station, Villager worker,
             Set<Profession> suppliers, Predicate<ItemStack> desired, int requested, String action) {
         return collectIndustrialSupply(level,station,worker,desired,requested,action,
-            (stack,commit)->IndustrialWork.insert(station,stack,commit));
+            (stack,commit)->IndustrialWork.insert(station,stack,commit), true);
     }
 
     public static boolean collectIndustrialSupply(ServerLevel level, EmploymentData.Station station, Villager worker,
             Predicate<ItemStack> desired, int requested, String action, BiPredicate<ItemStack,Boolean> receive) {
+        return collectIndustrialSupply(level,station,worker,desired,requested,action,receive,false);
+    }
+
+    private static boolean collectIndustrialSupply(ServerLevel level, EmploymentData.Station station, Villager worker,
+            Predicate<ItemStack> desired, int requested, String action, BiPredicate<ItemStack,Boolean> receive,
+            boolean returnsToJob) {
         var retry=industrialRetry.computeIfAbsent(worker,key->new java.util.HashMap<>());
         long now=level.getGameTime();
         if(requested<=0||now<retry.getOrDefault(action,0L))return false;
@@ -614,6 +620,8 @@ public final class SpecialtyWork {
             }
             if(remaining!=requested){
                 FarmerLogistics.stopRoute(worker);
+                if(returnsToJob&&remaining==0)
+                    br.com.kraftcity.industry.ProfessionalReturn.request(level,station,worker,action);
                 return true;
             }
         }
@@ -675,7 +683,17 @@ public final class SpecialtyWork {
                 && (station.sector==Profession.Sector.INDUSTRIAL
                     ? worker.getUUID().equals(station.worker)&&Employment.valid(level,worker.getUUID())
                         &&IndustrialWork.day(level)&&IndustrialWork.allowed(level,station,worker,pos,null,action)
-                    : allowed(level,station,worker,pos,action));
+                    : station.profession==Profession.SOLDIER
+                        ? soldierMaySupply(level,station,worker,pos,action)
+                        : allowed(level,station,worker,pos,action));
+    }
+
+    private static boolean soldierMaySupply(ServerLevel level,EmploymentData.Station station,Villager worker,
+            BlockPos pos,String action) {
+        return action.startsWith("soldier_craft_sword_")&&worker.getUUID().equals(station.worker)
+                &&Employment.valid(level,worker.getUUID())&&!Employment.fleeing(worker)&&!level.isThundering()
+                &&br.com.kraftcity.military.Military.onDuty(level,station)
+                &&IndustrialWork.allowed(level,station,worker,pos,null,action);
     }
 
     private SpecialtyWork() {}

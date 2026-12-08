@@ -56,7 +56,7 @@ public final class IndustrialIdle {
         long now=level.getGameTime();
         if(!area.contains(worker.position().add(0,.01,0))){
             interrupt(worker);
-            FarmerLogistics.stayInField(level,station,worker,area);
+            ProfessionalReturn.recover(level,station,worker,area);
             return;
         }
         boolean industrial=IndustrialWork.industrial(station)||station.profession==Profession.BAKER||station.profession==Profession.GRILL_COOK;

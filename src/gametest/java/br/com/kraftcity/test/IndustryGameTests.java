@@ -109,6 +109,137 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",batch="kc177_exact_tool_recipes")
+    public static void wooden_tools_use_vanilla_ingredients_and_preserve_intermediates(GameTestHelper h) {
+        var f=fixture(h,Profession.LUMBERJACK);
+        var tool=br.com.kraftcity.industry.WorkerTools.Tool.AXE;
+        var compatible=(java.util.function.Predicate<ItemStack>)(stack->stack.getItem() instanceof AxeItem);
+        f.s.setItem(0,new ItemStack(Items.SPRUCE_LOG));
+        var result=br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,tool,compatible,"lumberjack_craft_axe");
+        check(result==br.com.kraftcity.industry.WorkerTools.Result.UNAVAILABLE
+                &&count(f,Items.SPRUCE_LOG)==1&&f.s.getItem(EmploymentData.TOOL).isEmpty(),
+                "One log cannot make both three boards and two sticks");
+        f.s.setItem(1,new ItemStack(Items.OAK_PLANKS));
+        result=br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,tool,compatible,"lumberjack_craft_axe");
+        check(result==br.com.kraftcity.industry.WorkerTools.Result.READY
+                &&count(f,Items.SPRUCE_LOG)==0&&count(f,Items.OAK_PLANKS)==0
+                &&count(f,Items.SPRUCE_PLANKS)==0&&count(f,Items.STICK)==2
+                &&f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_AXE),"Axe recipe lost or duplicated inputs");
+        f.s.setItem(EmploymentData.TOOL,ItemStack.EMPTY);
+        f.s.setItem(1,new ItemStack(Items.IRON_AXE));
+        f.s.setItem(2,new ItemStack(Items.OAK_LOG,2));
+        br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,tool,compatible,"lumberjack_craft_axe");
+        check(f.s.getItem(EmploymentData.TOOL).is(Items.IRON_AXE)&&count(f,Items.OAK_LOG)==2,
+                "Crafted a wooden tool despite the better spare");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="kc177_rod_and_shovel")
+    public static void shared_rod_and_shovel_respect_thread_and_save_exact_leftovers(GameTestHelper h) {
+        var f=fixture(h,Profession.FISHERMAN);
+        f.s.setItem(0,new ItemStack(Items.OAK_LOG,3));
+        f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.STRING));
+        var rod=br.com.kraftcity.industry.WorkerTools.Tool.ROD;
+        var compatible=(java.util.function.Predicate<ItemStack>)(stack->stack.getItem() instanceof FishingRodItem);
+        br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,rod,compatible,"fisher_craft_rod");
+        check(f.s.getItem(EmploymentData.TOOL).isEmpty()&&count(f,Items.OAK_LOG)==3
+                &&f.s.getItem(EmploymentData.INPUT_B).getCount()==1,"Consumed wood without two strings");
+        f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.STRING,2));
+        br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,rod,compatible,"fisher_craft_rod");
+        var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        check(saved.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)&&saved.countItem(Items.STICK)==1
+                &&saved.countItem(Items.OAK_PLANKS)==2&&saved.countItem(Items.OAK_LOG)==2
+                &&saved.countItem(Items.STRING)==0,"Rod or leftover totals changed across serialization");
+        f.s.setItem(EmploymentData.TOOL,ItemStack.EMPTY);
+        f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.STICK));
+        br.com.kraftcity.industry.WorkerTools.obtain(f.l,f.s,f.v,br.com.kraftcity.industry.WorkerTools.Tool.SHOVEL,
+                stack->stack.getItem() instanceof ShovelItem,"test_shovel");
+        check(f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_SHOVEL)
+                &&f.s.countItem(Items.STICK)==0&&f.s.countItem(Items.OAK_PLANKS)==1
+                &&f.s.countItem(Items.OAK_LOG)==2,"Shovel recipe did not reuse two sticks and a board");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1800,batch="kc177_days_and_tools")
+    public static void farmer_resumes_two_workdays_after_supplier_trips_and_sleep(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(38912,0,32768));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,30,area.offset,post->{});
+            f.l.setRainLevel(0);
+            f.l.setThunderLevel(0);
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            var supply=f.p.east(12);
+            for(var floor:BlockPos.betweenClosed(home.offset(-2,0,-2),supply.offset(2,0,4)))
+                if(!floor.equals(home)&&!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(supply,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+            var source=((WorkBlockEntity)f.l.getBlockEntity(supply)).station();
+            var chest=bindOverlapBarrel(f.l,source,supply.south().above());
+            chest.setItem(0,new ItemStack(Items.SPRUCE_LOG,3));
+            var crop=f.p.east().above();
+            var cropState=Blocks.POTATOES.defaultBlockState().setValue(CropBlock.AGE,7);
+            f.l.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+            f.l.setBlockAndUpdate(crop,cropState);
+            var bed=home.east().above();
+            var foot=Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+            f.l.setBlockAndUpdate(bed,foot);
+            f.l.setBlockAndUpdate(bed.east(),foot.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(chest.countItem(Items.SPRUCE_LOG)==2
+                        &&f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<4,"waiting for first supplier visit");
+            }).thenWaitUntil(()->{
+                check(f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_HOE)
+                        &&!f.l.getBlockState(crop).equals(cropState)
+                        &&IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),
+                        "farmer did not resume harvest after the first trip: "+f.v.position()+" "+f.s.industry);
+            }).thenExecute(()->f.l.setDayTime(14000)).thenWaitUntil(()->{
+                check(f.v.isSleeping(),"farmer did not sleep between workdays: "+f.v.position());
+            }).thenExecute(()->{
+                f.s.setItem(EmploymentData.TOOL,ItemStack.EMPTY);
+                f.l.setBlockAndUpdate(crop,cropState);
+                f.l.setDayTime(25200);
+            }).thenWaitUntil(()->{
+                check(!f.v.isSleeping()&&chest.countItem(Items.SPRUCE_LOG)==1
+                        &&f.s.getItem(EmploymentData.TOOL).is(Items.WOODEN_HOE)
+                        &&!f.l.getBlockState(crop).equals(cropState)
+                        &&IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),
+                        "farmer did not withdraw and resume again after dawn: "+f.v.position()+" "+f.s.industry);
+                check(f.s.worker.equals(f.v.getUUID())&&count(f,Items.STICK)==0&&count(f,Items.SPRUCE_PLANKS)==2,
+                        "employment or leftovers changed across the two trips");
+            }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=1750,batch="kc177_soldier_weapon")
+    public static void soldier_fetches_only_the_wood_needed_and_returns_before_equipping(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(40960,0,32768));
+        var post=h.absolutePos(new BlockPos(8,32,8)).offset(area.offset);
+        for(int x=0;x<=64;x+=16)area.include(post.east(x));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.SOLDIER,30,area.offset,unused->{});
+            var supply=f.p.east(54);
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-2,0,-2),supply.offset(2,0,2)))
+                if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(supply,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+            var source=((WorkBlockEntity)f.l.getBlockEntity(supply)).station();
+            var chest=bindOverlapBarrel(f.l,source,supply.south().above());
+            chest.setItem(0,new ItemStack(Items.SPRUCE_LOG,4));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(chest.countItem(Items.SPRUCE_LOG)==3
+                        &&f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<4
+                        &&f.s.equipment.getItem(0).isEmpty(),"soldier did not physically withdraw one log: "+f.v.position());
+            }).thenWaitUntil(()->{
+                check(f.s.equipment.getItem(0).is(Items.WOODEN_SWORD)&&f.v.getMainHandItem().is(Items.WOODEN_SWORD)
+                        &&f.v.distanceToSqr(Vec3.atCenterOf(f.p))<=9,"soldier did not return and equip: "+f.v.position());
+                check(chest.countItem(Items.SPRUCE_LOG)==3&&count(f,Items.SPRUCE_LOG)==0&&count(f,Items.STICK)==3,
+                        "sword ingredients or leftovers did not balance");
+            }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=200,batch="butcher_unrestricted_pickup")
     public static void butcher_collects_more_than_five_meats_on_the_same_day(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
@@ -6294,6 +6425,7 @@ public final class IndustryGameTests {
         var snapshot=net.minecraftforge.common.util.BlockSnapshot.create(f.l.dimension(),f.l,placed.above(2));
         MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent(
                 snapshot,f.l.getBlockState(placed.below()),actor));
+        f.s.setItem(1,new ItemStack(Items.BIRCH_PLANKS));
         var lastUse=new ItemStack(Items.NETHERITE_AXE);
         lastUse.setDamageValue(lastUse.getMaxDamage()-1);
         f.s.setItem(27,lastUse);
@@ -6304,7 +6436,8 @@ public final class IndustryGameTests {
             check(count(f,Items.BIRCH_LOG)==1,"waiting for first physical pickup");
         }).thenWaitUntil(()->{
             check(f.s.getItem(27).is(Items.WOODEN_AXE),"waiting for the salvaged log to become an axe");
-            check(count(f,Items.BIRCH_LOG)==0,"the wooden axe did not cost exactly the salvaged log");
+            check(count(f,Items.BIRCH_LOG)==0&&count(f,Items.BIRCH_PLANKS)==0&&count(f,Items.STICK)==2,
+                "a log plus one board made the axe without preserving the correct stick remainder");
             check(f.l.getBlockState(placed).is(Blocks.OAK_LOG),"constructed trunk changed");
         }).thenWaitUntil(()->{
             check(f.l.isEmptyBlock(good.above(4)),"waiting for resumed tree");

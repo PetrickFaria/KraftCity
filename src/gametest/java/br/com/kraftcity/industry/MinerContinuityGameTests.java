@@ -38,6 +38,67 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class MinerContinuityGameTests {
     private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,FakePlayer boss) {}
 
+    @GameTest(template="empty",batch="kc177_miner_low_ledge",timeoutTicks=430)
+    public static void miner_reaches_a_low_ledge_and_cuts_beneath_a_solid_overhang(GameTestHelper helper) {
+        var area = new IsolatedGameTestArea(helper, new BlockPos(34816, 0, 32768));
+        var post = helper.absolutePos(new BlockPos(4, 5, 4)).offset(area.offset);
+        area.whenReady(helper, () -> {
+            var mine = setup(helper, area, post, 16);
+            var level = mine.level;
+            var front = mine.origin.east(6);
+            for (var pos : BlockPos.betweenClosed(front.offset(-3, -3, -4), front.offset(3, 3, 4)))
+                level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+            for (int x = 4; x <= 7; x++)
+                level.setBlockAndUpdate(front.west(x).below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(front.west(3).below(), Blocks.SMOOTH_STONE_SLAB.defaultBlockState());
+            var ceiling = front.west(2).above();
+            level.setBlockAndUpdate(ceiling, Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(front, Blocks.STONE.defaultBlockState());
+            var stop = front.east();
+            level.setBlockAndUpdate(stop, Blocks.BEDROCK.defaultBlockState());
+            mine.worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(front.west(6)));
+            MinerGameTests.select(mine.station, mine.boss, front, Direction.EAST, 3);
+            var visitedLedge = new boolean[1];
+            for (int tick = 0; tick < 400; tick++) helper.runAfterDelay(tick, () -> {
+                if (mine.worker.blockPosition().getX() == front.getX()-3
+                        && Math.abs(mine.worker.getY()-front.getY()+.5)<.06) visitedLedge[0] = true;
+            });
+            helper.startSequence().thenWaitUntil(() -> {
+                check(level.isEmptyBlock(front), "stone beyond the low ledge was not mined: "+mine.worker.position()
+                        +" "+mine.station.industry);
+                check(visitedLedge[0],"miner never physically stood on the slab");
+                check(level.getBlockState(ceiling).is(Blocks.STONE)&&level.getBlockState(stop).is(Blocks.BEDROCK),
+                        "destroyed terrain beyond the selected slice");
+                check(mine.station.countItem(Items.COBBLESTONE)==1,"wrong stone accounting");
+            }).thenExecute(() -> { mine.worker.setNoAi(true); area.release(); }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc177_miner_hazard",timeoutTicks=300)
+    public static void miner_leaves_the_stone_seal_in_place_when_there_is_lava_behind_it(GameTestHelper helper) {
+        var area = new IsolatedGameTestArea(helper, new BlockPos(34816, 0, 34816));
+        var post = helper.absolutePos(new BlockPos(4, 5, 4)).offset(area.offset);
+        area.whenReady(helper, () -> {
+            var mine = setup(helper, area, post, 10);
+            var stone = mine.origin;
+            var lava = stone.east();
+            var level = mine.level;
+            for (var side : Direction.values())
+                level.setBlockAndUpdate(lava.relative(side), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(lava, Blocks.LAVA.defaultBlockState());
+            MinerGameTests.select(mine.station, mine.boss, stone, Direction.EAST, 3);
+            helper.startSequence().thenWaitUntil(() -> {
+                check(mine.station.industry.getString("mining_status").contains("lava"),
+                        "lava was not identified: "+mine.station.industry);
+                check(level.getBlockState(stone).is(Blocks.STONE)&&level.getBlockState(lava).is(Blocks.LAVA),
+                        "miner opened the barrier into lava");
+                check(mine.station.countItem(Items.COBBLESTONE)==0
+                        &&mine.station.getItem(EmploymentData.TOOL).getDamageValue()==0,
+                        "waiting safely consumed a tool use or produced drops");
+            }).thenExecute(() -> { mine.worker.setNoAi(true); area.release(); }).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",batch="kc176_miner_limit",timeoutTicks=12000)
     public static void miner_digs_to_the_hundredth_block_without_torches(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,32768));
@@ -252,7 +313,7 @@ public final class MinerContinuityGameTests {
             br.com.kraftcity.workforce.WorkforceData.get(level).setProgress(mine.worker.getUUID(),Profession.MINER.id(),radius,0);
             MinerGameTests.select(mine.station,mine.boss,origin,Direction.EAST,width);
             helper.startSequence().thenWaitUntil(()->{
-                check(mine.station.industry.getString("mining_status").contains("perigoso"),
+                check(mine.station.industry.getString("mining_status").contains("indestrutível"),
                         "wider mine did not reach the protection stop at "+width+": "+mine.station.industry+" worker="+mine.worker.position());
                 for(var at:edges)check(level.isEmptyBlock(at)&&level.isEmptyBlock(at.east()),"incorrect cut at width "+width);
                 check(level.getBlockState(outside).is(Blocks.GOLD_BLOCK),"wider cut removed a block outside the section");

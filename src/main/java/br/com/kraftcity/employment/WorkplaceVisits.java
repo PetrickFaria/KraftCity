@@ -49,8 +49,9 @@ public final class WorkplaceVisits {
             ResidentWorkplaceRoutes.tick(level,villager);
             return;
         }
-        // Industrial tasks own the route while on duty, including routes through other workplaces.
-        if(IndustrialWork.ownsNavigation(villager)){
+        // Professional jobs own their work routes, including authorized visits to other workplaces.
+        if(IndustrialWork.ownsNavigation(villager)
+                ||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(villager)){
             if(leaving(villager))villager.getNavigation().stop();
             EXITS.remove(villager);
             return;
