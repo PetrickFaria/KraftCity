@@ -73,6 +73,8 @@ public final class MinerGameTests {
         var level=h.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,4,4));
         var home=post.west(5);
         var origin=post.relative(direction,4).above(2);
@@ -115,6 +117,8 @@ public final class MinerGameTests {
         var level=h.getLevel();
         level.setDayTime(1100);
         level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,6,4));
         var home=post.west(5);
         var origin=post.east(4).above(2);
@@ -174,6 +178,8 @@ public final class MinerGameTests {
         var level=h.getLevel();
         level.setDayTime(1100);
         level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,8,4));
         var home=post.west(5);
         for(var pos:BlockPos.betweenClosed(post.offset(-6,0,-4),post.offset(10,0,4)))
