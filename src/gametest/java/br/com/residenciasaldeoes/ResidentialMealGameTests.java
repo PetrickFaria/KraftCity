@@ -879,6 +879,43 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="kc177_meal_plate_recovery",timeoutTicks=120)
+    public static void courier_steps_into_reach_of_a_plate_on_a_slab(GameTestHelper h) {
+        var level=h.getLevel();
+        level.setDayTime(1200);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var worker=resident(h,home,0);
+        var pos=home.south(2).above(2);
+        var feet=pos.east().below();
+        level.setBlockAndUpdate(pos.below(), Blocks.OAK_SLAB.defaultBlockState());
+        level.setBlockAndUpdate(pos,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        worker.setPos(Vec3.atBottomCenterOf(feet).add(.53,0,0));
+        var initial=worker.position();
+        var delivery=new CompoundTag();
+        delivery.putLong("anchor",home.asLong());
+        delivery.putLong("table",pos.asLong());
+        delivery.putLong("feet",feet.asLong());
+        delivery.putLong("placement_feet",feet.asLong());
+        delivery.putLong("started", level.getGameTime());
+        delivery.putString("meal","CAKE");
+        delivery.putBoolean("returning",true);
+        var cake=new net.minecraft.nbt.ListTag();
+        cake.add(new ItemStack(Items.CAKE).save(new CompoundTag()));
+        delivery.put("cargo",cake);
+        worker.getPersistentData().put("kraftcity_residential_meal_delivery",delivery);
+        var residence=ResidenceData.get(level).owner(worker.getUUID());
+        residence.mealCourier=worker.getUUID();
+        h.startSequence().thenWaitUntil(()->{
+            var state=level.getBlockState(pos);
+            check(IronPlateBlock.food(state)==Food.CAKE&&state.getValue(IronPlateBlock.PORTIONS)==7,
+                    "courier reached the approach radius but never placed the cake: "+worker.position());
+            check(worker.getX()<initial.x,"courier did not physically approach the plate");
+            check(residence.mealCourier==null&&!worker.getPersistentData().contains("kraftcity_residential_meal_delivery"),
+                    "plate delivery did not finish");
+        }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
+    }
+
     public static final class RefuseCourierPlate {
         private final ServerLevel level;
         private final BlockPos plate;

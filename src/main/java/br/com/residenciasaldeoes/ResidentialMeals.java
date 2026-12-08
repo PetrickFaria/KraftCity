@@ -443,9 +443,13 @@ public final class ResidentialMeals {
                 job.putLong("placement_feet",feet.asLong());
                 job.putLong("feet",feet.asLong());
             }
-            if (walk(level, resident, feet) == 0) return true;
-            deferPlate(level, resident, job);
-            return false;
+            // Navigation can finish at the edge of the cell, still out of reach of a raised plate.
+            int centered=holdPosition(level,resident,feet,false);
+            if(centered==0||centered<0&&walk(level,resident,feet)==0)return true;
+            if(!nearVisible(level,resident,pos)){
+                deferPlate(level,resident,job);
+                return false;
+            }
         }
         var actor = FakePlayerFactory.get(level, new GameProfile(resident.getUUID(), "KraftCityCourier"));
         actor.setPos(resident.position());
@@ -833,11 +837,15 @@ public final class ResidentialMeals {
 
     // -1 requires a path, 0 is centering on arrival, 1 has settled.
     private static int holdPosition(ServerLevel level,Villager resident,BlockPos pos){
+        return holdPosition(level,resident,pos,true);
+    }
+
+    private static int holdPosition(ServerLevel level,Villager resident,BlockPos pos,boolean requireCell){
         if(!eligiblePosition(level,resident,pos))return -1;
         var destination=standingAt(level,pos);
         var delta=destination.subtract(resident.position());
         if(Math.abs(delta.y)>.13||delta.horizontalDistanceSqr()>.35
-                ||!resident.blockPosition().atY(pos.getY()).equals(pos))return -1;
+                ||requireCell&&!resident.blockPosition().atY(pos.getY()).equals(pos))return -1;
         resident.getNavigation().stop();
         if(delta.horizontalDistanceSqr()>.0016){
             var step=delta.multiply(1,0,1);
