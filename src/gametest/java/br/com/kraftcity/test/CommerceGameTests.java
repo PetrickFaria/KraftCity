@@ -872,9 +872,16 @@ public final class CommerceGameTests {
         CommercialWork.step(f.l,f.s,0);
     }
 
-    @GameTest(template="empty",timeoutTicks=65,batch="baker_remainders")
+    // Loading the isolated chunks precedes the normal 40-tick supplier retry.
+    @GameTest(template="empty",timeoutTicks=105,batch="baker_remainders")
     public static void baker_combines_small_supplies_from_two_bound_farmers(GameTestHelper h) {
-        var f=fixture(h,Profession.BAKER);
+        // Universal supply can legitimately use nearby chests left by other batches.
+        var area=new IsolatedGameTestArea(h,new BlockPos(36864,0,24576));
+        area.whenReady(h,()->exerciseBakerRemainders(h,area));
+    }
+
+    private static void exerciseBakerRemainders(GameTestHelper h,IsolatedGameTestArea area) {
+        var f=fixture(h,Profession.BAKER,0,area.offset);
         var first=barrel(f,f.p.east(5));
         var second=barrel(f,f.p.west(5));
         bind(source(f,Profession.FARMER,f.p.east(6)),first);
@@ -895,7 +902,7 @@ public final class CommerceGameTests {
             work(f,1200);
             check(count(f,Items.BREAD)==1&&count(f,Items.WHEAT)==0&&BakerWork.collected(f.l,f.v)==3,
                     "remainders were not conserved: "+f.s.commerce);
-        }).thenSucceed();
+        }).thenExecute(area::release).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="baker_levels")

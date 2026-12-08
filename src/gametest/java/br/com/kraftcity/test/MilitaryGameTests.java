@@ -904,7 +904,12 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",timeoutTicks=180,batch="military_vanilla_mob_drop")
     public static void soldier_collects_ground_drops_from_its_actual_mob_kill(GameTestHelper h) {
-        var f = fixture(h);
+        var area=new IsolatedGameTestArea(h,new BlockPos(40960,0,24576));
+        area.whenReady(h,()->exerciseSoldierMobLoot(h,area));
+    }
+
+    private static void exerciseSoldierMobLoot(GameTestHelper h,IsolatedGameTestArea area){
+        var f = fixture(h,2,area.offset);
         clearTestHostiles(f);
         var cow = mob(f, EntityType.COW, 2);
         cow.setPos(Vec3.atBottomCenterOf(f.p.east(3)));
@@ -913,13 +918,13 @@ public final class MilitaryGameTests {
         cow.setHealth(1);
         Military.select(f.s, EntityType.COW, true);
         check(cow.hurt(DamageSource.mobAttack(f.v), 8), "soldier did not deal the killing blow");
-        h.succeedWhen(() -> {
+        h.startSequence().thenWaitUntil(() -> {
             var drops = f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, f.v.getBoundingBox().inflate(12));
             check(f.s.countItem(Items.BEEF) > 0, "waiting for actual cow loot at " + f.v.position()
                     + "; cow alive=" + cow.isAlive() + "; loot rule=" + f.l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)
                     + "; items=" + drops.stream().map(item -> item.getItem() + "@" + item.position()
                     + " delayed=" + item.hasPickUpDelay() + " data=" + item.getPersistentData()).toList());
-        });
+        }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",batch="military_public_drops")

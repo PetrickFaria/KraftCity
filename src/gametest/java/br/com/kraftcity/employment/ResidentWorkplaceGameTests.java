@@ -1,6 +1,7 @@
 package br.com.kraftcity.employment;
 
 import br.com.kraftcity.industry.IndustrialWork;
+import br.com.kraftcity.test.IsolatedGameTestArea;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -191,7 +192,10 @@ public final class ResidentWorkplaceGameTests {
     }
 
     @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_one")
-    public static void resident_observes_from_one_block_outside(GameTestHelper h) { observation(h,1,false); }
+    public static void resident_observes_from_one_block_outside(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(32768, 0, 24576));
+        area.whenReady(h, () -> observation(h,1,false,area));
+    }
 
     @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_two")
     public static void resident_observes_from_two_blocks_outside(GameTestHelper h) { observation(h,2,false); }
@@ -203,8 +207,13 @@ public final class ResidentWorkplaceGameTests {
     public static void resident_skips_observation_when_only_a_gate_approach_is_available(GameTestHelper h) { observation(h,1,true); }
 
     private static void observation(GameTestHelper h, int distance, boolean gate) {
+        observation(h,distance,gate,null);
+    }
+
+    private static void observation(GameTestHelper h, int distance, boolean gate, IsolatedGameTestArea isolated) {
         var level = h.getLevel();
         var post = center(h);
+        if (isolated != null) post = post.offset(isolated.offset);
         floor(level,post.offset(-2,0,-2),post.offset(2,0,2));
         var job = workplace(level,post,Profession.FARMER);
         var lane = post.west(2+distance);
@@ -232,6 +241,9 @@ public final class ResidentWorkplaceGameTests {
             check(walker.getZ() <= lane.getZ()+3.3 && walker.getNavigation().isDone()
                 && ResidentWorkplaceRoutes.ownsNavigation(walker), "Waiting for the observer to arrive and stop");
         });
-        sequence.thenExecute(() -> walker.setNoAi(true)).thenSucceed();
+        sequence.thenExecute(() -> {
+            walker.setNoAi(true);
+            if (isolated != null) isolated.release();
+        }).thenSucceed();
     }
 }

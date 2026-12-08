@@ -12,12 +12,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
 /** Keeps fixtures which observe autonomous AI away from the active posts and entities of other batches. */
-final class IsolatedGameTestArea {
+public final class IsolatedGameTestArea {
     private final ServerLevel level;
     private final List<ChunkPos> forced = new ArrayList<>();
-    final BlockPos offset;
+    public final BlockPos offset;
 
-    IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
+    public IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
         this.level = helper.getLevel();
         this.offset = offset;
         var center = new ChunkPos(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
@@ -36,7 +36,7 @@ final class IsolatedGameTestArea {
         if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
     }
 
-    void whenReady(GameTestHelper helper, Runnable test) {
+    public void whenReady(GameTestHelper helper, Runnable test) {
         helper.startSequence().thenWaitUntil(() -> {
             for (var chunk : forced) {
                 if (!level.isPositionEntityTicking(chunk.getWorldPosition()) || !level.areEntitiesLoaded(chunk.toLong()))
@@ -45,7 +45,7 @@ final class IsolatedGameTestArea {
         }).thenExecute(test);
     }
 
-    void release() {
+    public void release() {
         for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
     }
 
