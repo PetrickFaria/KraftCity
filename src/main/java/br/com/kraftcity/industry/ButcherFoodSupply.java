@@ -72,8 +72,11 @@ final class ButcherFoodSupply {
     static boolean returnToPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
         var cargo = cargo(station);
         if (cargo.isEmpty() || !store(station, cargo, false)) return false;
-        int travel = BakerWork.withLongPathSearch(worker,
-            () -> FarmerLogistics.approachCell(level, worker, station.pos.above(), true));
+        int travel = BakerWork.withLongPathSearch(worker, () -> {
+            int direct = FarmerLogistics.approachCell(level, worker, station.pos.above(), true);
+            if (direct < 0 && ButcherFence.enterSupplyPen(level, station, worker)) return 0;
+            return direct;
+        });
         if (travel == 0) return true;
         if (travel < 0 || !store(station, cargo, true)) return false;
         station.industry.remove(CARGO);

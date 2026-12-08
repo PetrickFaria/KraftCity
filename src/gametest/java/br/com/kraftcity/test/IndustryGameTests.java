@@ -722,6 +722,36 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=560,batch="kc175_butcher_sole_gate")
+    public static void butcher_finishes_restored_supply_trip_through_a_gate_on_the_far_side(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(-45056,0,-49152));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BUTCHER,34,isolated.offset,post->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,15),"Fifteen-block butcher area");
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-11,0,-18),f.p.offset(11,0,11))){
+                if(!cell.equals(f.p)&&!cell.equals(home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+                if(Math.max(Math.abs(cell.getX()-f.p.getX()),Math.abs(cell.getZ()-f.p.getZ()))==8)
+                    f.l.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var gate=f.p.south(8).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH));
+            f.s.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.CARROT,6));
+            f.s.industry.put("butcher_food_cargo",new ItemStack(Items.CARROT,4).save(new CompoundTag()));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.north(17).west(3).above()));
+            f.v.setNoAi(false);
+            var crossed=new boolean[1];
+            h.startSequence().thenWaitUntil(()->{
+                if(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN))crossed[0]=true;
+                if(!IndustrialWork.area(f.l,f.s).contains(f.v.position()))
+                    check(f.s.countItem(Items.CARROT)==6,"Carrots were deposited before entering the pen");
+                check(f.s.countItem(Items.CARROT)==10,"Food cargo did not arrive from across the pen at "+f.v.position());
+                check(crossed[0]&&ButcherWork.reservedFoodInTransit(f.s).isEmpty(),"Gate traversal or conservation failed");
+            }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
     public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
         var f=butcherPen(h);
@@ -4783,7 +4813,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=380,batch="farmer_three_sleepers")
     public static void three_farmers_share_one_residence_without_sharing_beds(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(12288,0,-8192));
+        area.whenReady(h,()->exerciseThreeSleepers(h,area));
+    }
+
+    private static void exerciseThreeSleepers(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
         var beds=new HashSet<BlockPos>();
@@ -4815,7 +4850,10 @@ public final class IndustryGameTests {
                 check(actual.add(bed)&&ResidenceData.get(f.l).ownsBed(f.l.dimension(),bed,worker.getUUID()),"bed conflict");
             }
             check(actual.equals(beds),"workers did not occupy the three assigned beds");
-        }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
+        }).thenExecute(()->{
+            f.l.setDayTime(1000);
+            area.release();
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=350,batch="farmer_homeward_escape")
@@ -5163,7 +5201,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=260,batch="farmer_residential_escape")
     public static void farmer_evades_zombie_inside_residence_and_then_sleeps(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(24576,0,-12288));
+        area.whenReady(h,()->exerciseResidentialEscape(h,area));
+    }
+
+    private static void exerciseResidentialEscape(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID());
         buildWalkableFloor(f,home.pos);
         var bed=placeBed(f.l,home.pos.east(2).above());
@@ -5192,7 +5235,10 @@ public final class IndustryGameTests {
         }).thenExecuteFor(15,bounds).thenExecute(zombie::discard).thenWaitUntil(()->{
             bounds.run();
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"farmer did not return to its bed");
-        }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
+        }).thenExecute(()->{
+            f.l.setDayTime(1000);
+            area.release();
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=340,batch="farmer_collect_in_current")

@@ -345,15 +345,7 @@ final class ButcherFence {
     static boolean evict(ServerLevel level,EmploymentData.Station station,Villager worker,Animal animal){
         if(EVICTION_RETRY.getOrDefault(animal,Long.MIN_VALUE)>level.getGameTime())return false;
         var area=IndustrialWork.area(level,station);
-        var gates=new ArrayList<BlockPos>();
-        var search=area.inflate(2,0,2);
-        for(var pos:BlockPos.betweenClosed(new BlockPos(search.minX,search.minY,search.minZ),
-                new BlockPos(search.maxX,search.maxY-1,search.maxZ))){
-            if(!level.hasChunkAt(pos))continue;
-            var state=level.getBlockState(pos);
-            if(state.getBlock() instanceof FenceGateBlock&&manualGateInward(station,pos,state,area)!=null)
-                gates.add(pos.immutable());
-        }
+        var gates=manualGates(level,station,area);
         gates.sort(Comparator.comparingDouble(gate->gate.distToCenterSqr(animal.position())));
         for(var gate:gates){
             if(Boolean.TRUE.equals(evictionBlocked(level,gate,animal)))continue;
@@ -418,6 +410,33 @@ final class ButcherFence {
         }
         if(gates.isEmpty()&&area.contains(animal.position())&&guideToOpenExit(level,station,worker,animal,area))return true;
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
+        return false;
+    }
+
+    private static List<BlockPos> manualGates(ServerLevel level,EmploymentData.Station station,AABB area){
+        var gates=new ArrayList<BlockPos>();
+        var search=area.inflate(2,0,2);
+        for(var pos:BlockPos.betweenClosed(new BlockPos(search.minX,search.minY,search.minZ),
+                new BlockPos(search.maxX,search.maxY-1,search.maxZ))){
+            if(!level.hasChunkAt(pos))continue;
+            var state=level.getBlockState(pos);
+            if(state.getBlock() instanceof FenceGateBlock&&manualGateInward(station,pos,state,area)!=null)
+                gates.add(pos.immutable());
+        }
+        return gates;
+    }
+
+    static boolean enterSupplyPen(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var area=IndustrialWork.area(level,station);
+        if(area.contains(worker.position()))return false;
+        var gates=manualGates(level,station,area);
+        gates.sort(Comparator.comparingDouble(gate->gate.distToCenterSqr(worker.position())));
+        for(var gate:gates){
+            var state=level.getBlockState(gate);
+            if(!(state.getBlock() instanceof FenceGateBlock))continue;
+            var direction=manualGateInward(station,gate,state,area);
+            if(direction!=null&&crossGate(level,worker,gate,direction,null)>=0)return true;
+        }
         return false;
     }
 
@@ -629,32 +648,36 @@ final class ButcherFence {
             if(!usableGate(level,center,gate,radius))continue;
             var direction=inward(center,gate,radius);
             if(leaving)direction=direction.getOpposite();
-            var reverse=direction.getOpposite();
-            var start=passageEnd(level,gate.relative(reverse),reverse);
-            var finish=passageEnd(level,gate.relative(direction),direction);
-            var origin=Vec3.atBottomCenterOf(start);
-            var axis=Vec3.atLowerCornerOf(direction.getNormal());
-            var offset=worker.position().subtract(origin);
-            double progress=offset.dot(axis);
-            int length=start.distManhattan(finish);
-            if(workTarget!=null){
-                double projected=Vec3.atBottomCenterOf(workTarget).subtract(origin).dot(axis);
-                length=net.minecraft.util.Mth.clamp((int)Math.round(projected),1,length);
-                finish=start.relative(direction,length);
-                if(finish.distSqr(workTarget)>4)continue;
-            }
-            if(progress<-.55||progress>length+.55||offset.subtract(axis.scale(progress)).lengthSqr()>.36){
-                if(gateLanding(level,worker,start)>=0)return 0;
-                continue;
-            }
-            int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+GATE_LANDING_TOLERANCE)));
-            var next=start.relative(direction,step);
-            boolean gateCell=level.getBlockState(next).getBlock() instanceof FenceGateBlock;
-            if(gateCell&&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))continue;
-            int travel=gateCell&&workTarget!=null?recoveryGateLanding(level,worker,next):gateLanding(level,worker,next);
-            if(travel>=0)return next.equals(finish)?travel:0;
+            int travel=crossGate(level,worker,gate,direction,workTarget);
+            if(travel>=0)return travel;
         }
         return -1;
+    }
+
+    private static int crossGate(ServerLevel level,Villager worker,BlockPos gate,Direction direction,BlockPos workTarget){
+        var reverse=direction.getOpposite();
+        var start=passageEnd(level,gate.relative(reverse),reverse);
+        var finish=passageEnd(level,gate.relative(direction),direction);
+        if(start==null||finish==null)return -1;
+        var origin=Vec3.atBottomCenterOf(start);
+        var axis=Vec3.atLowerCornerOf(direction.getNormal());
+        var offset=worker.position().subtract(origin);
+        double progress=offset.dot(axis);
+        int length=start.distManhattan(finish);
+        if(workTarget!=null){
+            double projected=Vec3.atBottomCenterOf(workTarget).subtract(origin).dot(axis);
+            length=net.minecraft.util.Mth.clamp((int)Math.round(projected),1,length);
+            finish=start.relative(direction,length);
+            if(finish.distSqr(workTarget)>4)return -1;
+        }
+        if(progress<-.55||progress>length+.55||offset.subtract(axis.scale(progress)).lengthSqr()>.36)
+            return gateLanding(level,worker,start)>=0?0:-1;
+        int step=Math.max(1,Math.min(length,1+(int)Math.floor(progress+GATE_LANDING_TOLERANCE)));
+        var next=start.relative(direction,step);
+        boolean gateCell=level.getBlockState(next).getBlock() instanceof FenceGateBlock;
+        if(gateCell&&!br.com.kraftcity.employment.WorkerGates.openFenceGate(level,worker,next))return -1;
+        int travel=gateCell&&workTarget!=null?recoveryGateLanding(level,worker,next):gateLanding(level,worker,next);
+        return travel<0||next.equals(finish)?travel:0;
     }
 
     private static int recoveryGateLanding(ServerLevel level,Villager worker,BlockPos gate){
