@@ -58,6 +58,7 @@ public final class FarmerLogistics {
     private record Pursuit(UUID item,double closest,long lastProgress){}
     private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
     private static final Map<Villager,Long> LAST_FOREST_PICKUP=new WeakHashMap<>();
+    private static final ThreadLocal<Villager> MINING_PATH=new ThreadLocal<>();
     private FarmerLogistics(){}
 
     static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
@@ -115,16 +116,25 @@ public final class FarmerLogistics {
     }
 
     static int approachMiningCell(ServerLevel level, Villager worker, BlockPos pos) {
-        return approach(level, worker, pos, .68, 0, path -> {
-            var previous = worker.blockPosition();
-            for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
-                var feet = path.getNode(i).asBlockPos();
-                if (previous.getY() - feet.getY() > 1 || !MinerWork.dryFooting(level, feet))
-                    return false;
-                previous = feet;
-            }
-            return true;
-        });
+        MINING_PATH.set(worker);
+        try {
+            return approach(level, worker, pos, .68, 0, path -> {
+                var previous = worker.blockPosition();
+                for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+                    var feet = path.getNode(i).asBlockPos();
+                    if (previous.getY() - feet.getY() > 1 || !MinerWork.dryFooting(level, feet))
+                        return false;
+                    previous = feet;
+                }
+                return true;
+            });
+        } finally {
+            MINING_PATH.remove();
+        }
+    }
+
+    public static boolean planningMiningPath(net.minecraft.world.entity.Mob worker) {
+        return MINING_PATH.get()==worker;
     }
 
     static int approachLivestock(ServerLevel level,Villager worker,net.minecraft.world.entity.animal.Animal animal){

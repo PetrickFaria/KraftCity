@@ -459,13 +459,19 @@ public final class MinerWork {
             index=first>=0?first:pending.nextSetBit(0);
         }else if(revisiting){
             if(vertical&&!stairs(level,station,worker,origin.relative(direction,depth),direction,size,depth,task))return true;
-            if((depth+1)%10==0)MinerLighting.plan(level,station,origin,direction,size,depth);
+            boolean lightingCheckpoint=(depth+1)%10==0;
+            if(lightingCheckpoint)MinerLighting.plan(level,station,origin,direction,size,depth);
             task.putInt("depth",depth+1);
             task.putInt("cell",0);
             task.remove("lit");
             task.remove("pending_cursor");
             station.setChanged();
-            return true;
+            if(vertical||lightingCheckpoint)return true;
+            // Advancing the horizontal cursor alone does not consume a cutting action.
+            depth++;
+            index=skipOpenCells(level,station,task,origin,direction,size,depth,0);
+            if(index>=size*size)return true;
+            revisiting=false;
         }
         var pos=cell(origin,direction,size,depth,index);
         int distance=vertical?depth:horizontalDistance(station.pos,pos,direction);
@@ -568,7 +574,29 @@ public final class MinerWork {
         IndustrialRules.wear(level,station,tool);
         IndustrialRules.progress(level,station);
         advance(station,task,index,revisiting,pending,distance);
+        if(!vertical)approachNextHorizontalCell(level,station,worker,task,origin,direction,size,depth,pending);
         return true;
+    }
+
+    private static void approachNextHorizontalCell(ServerLevel level,EmploymentData.Station station,Villager worker,
+            CompoundTag task,BlockPos origin,Direction direction,int size,int depth,java.util.BitSet pending){
+        int index=skipOpenCells(level,station,task,origin,direction,size,depth,task.getInt("cell"));
+        if(index>=size*size){
+            index=pending.nextSetBit(task.getInt("pending_cursor"));
+            if(index<0)index=pending.nextSetBit(0);
+            if(index<0)return;
+        }
+        var target=cell(origin,direction,size,depth,index);
+        if(!level.hasChunkAt(target)||!level.getWorldBorder().isWithinBounds(target)
+                ||horizontalDistance(station.pos,target,direction)>MAX_RANGE)return;
+        var block=level.getBlockState(target);
+        var tool=station.getItem(EmploymentData.TOOL);
+        if(WorkerTools.usable(tool)&&tool.getItem() instanceof PickaxeItem
+                &&(!block.requiresCorrectToolForDrops()||tool.isCorrectToolForDrops(block))
+                &&canMine(level,target,block)&&level.getFluidState(target).isEmpty()&&obstacle(level,target)==null){
+            // Walking can begin before the next scheduled cut without bypassing any cutting checks.
+            approach(level,worker,target,size);
+        }
     }
 
     private static void stopForHazard(ServerLevel level, EmploymentData.Station station, CompoundTag task, String reason) {

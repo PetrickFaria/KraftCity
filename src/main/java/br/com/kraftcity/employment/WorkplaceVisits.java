@@ -49,9 +49,10 @@ public final class WorkplaceVisits {
             ResidentWorkplaceRoutes.tick(level,villager);
             return;
         }
-        // Professional jobs own their work routes, including authorized visits to other workplaces.
+        // An active commercial return may cross another workplace, just like a supply trip.
         if(IndustrialWork.ownsNavigation(villager)
-                ||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(villager)){
+                ||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(villager)
+                    &&br.com.kraftcity.industry.ProfessionalReturn.pending(level,villager)){
             if(leaving(villager))villager.getNavigation().stop();
             EXITS.remove(villager);
             return;

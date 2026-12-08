@@ -23,8 +23,8 @@ public final class IndustrialEvents {
             if(station.profession==Profession.LUMBERJACK){
                 var level=server.getLevel(station.dimension);
                 if(level!=null)IndustrialWork.tick(level,station);
-            }else if(station.profession==Profession.FISHERMAN){
-                // A fishing cycle follows the game clock even when other workshops are busy.
+            }else if(station.profession==Profession.FISHERMAN||station.profession==Profession.MINER){
+                // Clock-driven fishing and mining keep their configured cadence when other workshops are busy.
                 tickWhenDue(server,station,now);
             }else stations.add(station);
         }

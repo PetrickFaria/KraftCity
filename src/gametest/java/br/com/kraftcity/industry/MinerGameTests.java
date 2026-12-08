@@ -10,7 +10,9 @@ import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -69,7 +71,26 @@ public final class MinerGameTests {
     @GameTest(template="empty",batch="miner_walk_south",timeoutTicks=360)
     public static void miner_walks_south_and_returns(GameTestHelper h){horizontal(h,Direction.SOUTH);}
 
+    @GameTest(template="empty",batch="kc177_miner_busy_workshops",timeoutTicks=360)
+    public static void miner_keeps_its_cutting_cadence_with_other_workshops_registered(GameTestHelper h) {
+        var level=h.getLevel();
+        var registry=EmploymentData.get(level);
+        var background=new ArrayList<EmploymentData.Station>();
+        for(int index=0;index<55;index++){
+            var outside=h.absolutePos(new BlockPos(4,4,4)).offset(65536,0,index*16);
+            var station=registry.create(Profession.Sector.INDUSTRIAL,level,outside);
+            station.profession=Profession.FARMER;
+            station.worker=UUID.randomUUID();
+            background.add(station);
+        }
+        horizontal(h,Direction.NORTH,background);
+    }
+
     private static void horizontal(GameTestHelper h,Direction direction){
+        horizontal(h,direction,List.of());
+    }
+
+    private static void horizontal(GameTestHelper h,Direction direction,List<EmploymentData.Station> background){
         var level=h.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(10000,0,false,false);
@@ -109,7 +130,7 @@ public final class MinerGameTests {
             check(station.industry.getString("mining_status").contains("indestrutível"),"did not stop at bedrock");
             var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
             check(clone.countItem(Items.COBBLESTONE)==27&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=27,"loss on save");
-        }).thenSucceed();
+        }).thenExecute(()->background.forEach(stationInBackground->stationInBackground.active=false)).thenSucceed();
     }
 
     @GameTest(template="empty",batch="miner_crafting_and_light",timeoutTicks=1500)
