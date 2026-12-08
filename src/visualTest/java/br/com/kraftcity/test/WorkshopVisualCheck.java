@@ -32,7 +32,7 @@ import net.minecraftforge.common.ForgeHooks;
 
 public final class WorkshopVisualCheck {
     private static final BlockPos MINER=new BlockPos(201,-55,-120);
-    private static final BlockPos FISHER=MINER.east(15);
+    private static final BlockPos FISHER=MINER.east(26);
     private static final BlockPos FACE=MINER.east(4).above(2);
     private static final BlockPos HOME=MINER.west(3);
     private static UUID fisher;
