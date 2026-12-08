@@ -36,6 +36,8 @@ public final class ResidentWorkplaceGameTests {
         var level = helper.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(10000, 0, false, false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
         return helper.absolutePos(new BlockPos(8, 24, 8));
     }
 
