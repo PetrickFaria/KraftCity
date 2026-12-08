@@ -201,6 +201,8 @@ if 'FARMER_THREE_SLEEP_AFTER_RESTART_PASSED' not in restored_text:fail('The thre
 if 'WOLF_REST_LINKS_WORLD_RESTART_PASSED' not in restored_text:fail('Four linked wolves did not survive the second JVM.')
 if 'MINER_FISHERMAN_GRAPHICAL_PASSED' not in text or 'MINER_FISHERMAN_WORLD_RESTART_PASSED' not in restored_text:
     fail('Miner/Fisherman gameplay or persistence scene was incomplete.')
+if 'MINER_CONTINUOUS_CUT_WITHOUT_TORCHES_PASSED' not in text or 'MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED' not in restored_text:
+    fail('The miner did not continue through the dark section or preserve its pending lights on restart.')
 if 'INDUSTRY_SIX_JOBS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Six industrial jobs did not survive process restart.')
 if 'APIARY_STORED_WILD_HARVEST_BLOCKED' not in text or 'APIARY_STORED_WILD_RESTART_PASSED' not in restored_text:

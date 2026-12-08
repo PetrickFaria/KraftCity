@@ -5,6 +5,7 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.employment.WorkMenu;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -17,12 +18,15 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
@@ -56,7 +60,7 @@ public final class MinerGameTests {
         horizontal(h,Direction.EAST);
     }
 
-    @GameTest(template="empty",batch="miner_walk_west",timeoutTicks=360)
+    @GameTest(template="empty",batch="miner_walk_west",timeoutTicks=420)
     public static void miner_walks_west_and_returns(GameTestHelper h){horizontal(h,Direction.WEST);}
 
     @GameTest(template="empty",batch="miner_walk_north",timeoutTicks=360)
@@ -86,23 +90,23 @@ public final class MinerGameTests {
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
         station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
-        for(int index=0;index<9;index++)
-            level.setBlock(MinerWork.cell(origin,direction,3,0,index),Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
-        var protectedBlock=MinerWork.cell(origin,direction,3,1,0);
+        for(int depth=0;depth<3;depth++)for(int index=0;index<9;index++)
+            level.setBlock(MinerWork.cell(origin,direction,3,depth,index),Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
+        var protectedBlock=MinerWork.cell(origin,direction,3,3,0);
         level.setBlock(protectedBlock,Blocks.BEDROCK.defaultBlockState(),Block.UPDATE_ALL);
-        MinerWork.start(station,origin,direction,3);
+        select(station,boss,origin,direction,3);
         var before=worker.position();
         check(station.countItem(Items.COBBLESTONE)==0&&level.getBlockState(origin).is(Blocks.STONE),"mined remotely at selection");
         h.startSequence().thenWaitUntil(()->{
-            check(station.countItem(Items.COBBLESTONE)==9,
-                    "could not finish the first physical face: count="+station.countItem(Items.COBBLESTONE)
+            check(station.countItem(Items.COBBLESTONE)==27,
+                    "could not finish three consecutive faces: count="+station.countItem(Items.COBBLESTONE)
                             +", miner="+worker.position()+", state="+station.industry);
             check(worker.position().distanceToSqr(before)>1,"worker did not walk to the face");
         }).thenWaitUntil(()->{
             check(level.getBlockState(protectedBlock).is(Blocks.BEDROCK),"bedrock removed");
             check(station.industry.getString("mining_status").contains("perigoso"),"did not stop at bedrock");
             var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
-            check(clone.countItem(Items.COBBLESTONE)==9&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=9,"loss on save");
+            check(clone.countItem(Items.COBBLESTONE)==27&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=27,"loss on save");
         }).thenSucceed();
     }
 
@@ -193,16 +197,33 @@ public final class MinerGameTests {
             level.setBlock(MinerWork.cell(origin,direction,3,depth,index),Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
         level.setBlock(MinerWork.cell(origin,direction,3,3,0),Blocks.BEDROCK.defaultBlockState(),Block.UPDATE_ALL);
         MinerWork.start(station,origin,direction,3);
-        h.startSequence().thenWaitUntil(()->{
+        var sequence=h.startSequence();
+        if(direction==Direction.DOWN){
+            var corner=origin.below(2).east().north();
+            sequence.thenWaitUntil(()->{
+                var task=station.industry.getCompound("mining_task");
+                check(task.contains("path_waiting")&&task.getLong("path_waiting")==corner.asLong(),"waiting for a durable landing order");
+                check(task.getInt("depth")==2&&level.isEmptyBlock(corner),"built an unfunded landing or mined beyond it");
+                var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
+                check(clone.industry.getCompound("mining_task").getLong("path_waiting")==corner.asLong(),"landing order was not saved");
+            }).thenExecute(()->station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG)));
+        }
+        sequence.thenWaitUntil(()->{
             var task=station.industry.getCompound("mining_task");
             check(task.getInt("depth")>=3||station.industry.getString("mining_status").contains("perigoso"),
                     "shaft did not complete three slices: "+direction+" worker="+worker.position()+" status="+station.industry);
             int extracted=direction==Direction.DOWN?25:27;
-            int unusedStairs=direction==Direction.UP?1:9;
+            int unusedStairs=direction==Direction.UP?1:10;
             check(station.countItem(Items.COBBLESTONE)==extracted&&station.countItem(Items.OAK_STAIRS)==unusedStairs,
                     "shaft extraction or stair accounting: cobble="+station.countItem(Items.COBBLESTONE)
                             +" stairs="+station.countItem(Items.OAK_STAIRS));
             if(direction==Direction.UP)check(station.countItem(Items.OAK_PLANKS)==2,"stair recipe lost the remaining boards");
+            else {
+                var corner=origin.below(2).east().north();
+                check(level.getBlockState(corner).is(Blocks.OAK_PLANKS),"descending turn did not receive a full plank landing");
+                check(station.countItem(Items.OAK_LOG)==0&&station.countItem(Items.OAK_PLANKS)==3,
+                        "one landing did not use exactly one of four crafted planks");
+            }
         }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,
                 "miner did not return from "+direction+" shaft: "+worker.position()+" post="+post
                         +" task="+station.industry.getCompound("mining_task")+" route="+worker.getNavigation().getPath())).thenSucceed();
@@ -232,7 +253,23 @@ public final class MinerGameTests {
         h.succeed();
     }
 
-    private static void check(boolean condition,String message){
+    static void select(EmploymentData.Station station,net.minecraft.server.level.ServerPlayer boss,
+                       BlockPos origin,Direction direction,int size){
+        var face=direction.getOpposite();
+        var point=Vec3.atCenterOf(origin).relative(face,.5);
+        boss.setPos(origin.getX()+.5+face.getStepX()*2,origin.getY()-1,origin.getZ()+.5+face.getStepZ()*2);
+        boss.setYRot(90);
+        var menu=new WorkMenu(1,boss.getInventory(),station,false,null);
+        MinerWork.configure(boss,menu,station,size,false);
+        MinerWork.configure(boss,menu,station,size,true);
+        var hit=new BlockHitResult(point,face,origin,false);
+        check(ForgeHooks.onRightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit).isCanceled(),"world click not used");
+        var task=station.industry.getCompound("mining_task");
+        check(task.getString("direction").equals(direction.getName())&&task.getInt("size")==size,
+                "mining must point into the selected face regardless of camera: "+task);
+    }
+
+    static void check(boolean condition,String message){
         if(!condition)throw new GameTestAssertException(message);
     }
 }

@@ -64,7 +64,7 @@ public final class WorkshopVisualCheck {
                 if(mc.screen!=null)break;
                 server(mc,player->{
                     var level=player.getLevel();
-                    var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(.5,0,0),Direction.EAST,FACE,false);
+                    var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(-.5,0,0),Direction.WEST,FACE,false);
                     require(ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,FACE,hit).isCanceled()
                             &&station(level,MINER).industry.getCompound("mining_task").getString("direction").equals("east"),
                             "World click does not create the correct direction");
@@ -74,9 +74,12 @@ public final class WorkshopVisualCheck {
             case 3 -> {
                 if(age%10==0)server(mc,player->{
                     var level=player.getLevel();
-                    if(!level.isEmptyBlock(FACE)||station(level,MINER).countItem(Items.COBBLESTONE)!=9)return;
-                    station(level,MINER).industry.putBoolean("visual_miner_face",true);
-                    station(level,MINER).setChanged();
+                    var mine=station(level,MINER);
+                    if(!level.isEmptyBlock(FACE)||!level.isEmptyBlock(FACE.east())||mine.countItem(Items.COBBLESTONE)!=18
+                            ||mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND).size()!=2)return;
+                    mine.industry.putBoolean("visual_miner_face",true);
+                    mine.setChanged();
+                    if(!cut)System.out.println("MINER_CONTINUOUS_CUT_WITHOUT_TORCHES_PASSED");
                     cut=true;
                 });
                 if(cut&&IndustryVisualCheck.captureReady("visual-miner-tunnel.png")){
@@ -171,16 +174,18 @@ public final class WorkshopVisualCheck {
         level.setDayTime(1200);
         level.setWeatherParameters(10000,0,false,false);
         player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5,225,18);
-        for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(10,0,4)))
+        for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(16,0,4)))
             level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(9);
         hire(player,Profession.MINER,MINER,MINER.south().above());
         var station=station(level,MINER);
         station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));
-        for(var pos:BlockPos.betweenClosed(FACE.offset(0,-1,-1),FACE.offset(0,1,1)))
+        for(var pos:BlockPos.betweenClosed(FACE.offset(0,-1,-1),FACE.offset(1,1,1)))
             level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(FACE.east().below().north(),Blocks.BEDROCK.defaultBlockState());
+        level.setBlockAndUpdate(FACE.east(9).north(2),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(FACE.east(9).south(2),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(FACE.east(10).below().north(),Blocks.BEDROCK.defaultBlockState());
         WorkBlock.open(player,station);
     }
 
@@ -220,8 +225,14 @@ public final class WorkshopVisualCheck {
     static void verifyRestore(ServerLevel level){
         var mine=station(level,MINER);
         var fish=station(level,FISHER);
-        require(mine.industry.getBoolean("visual_miner_face")&&mine.countItem(Items.COBBLESTONE)==9
+        require(mine.industry.getBoolean("visual_miner_face")&&mine.countItem(Items.COBBLESTONE)==18
                 &&mine.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE),"Mined stock was not saved");
+        var pending=mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var actual=new java.util.HashSet<BlockPos>();
+        for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompound(index).getLong("position")));
+        require(pending.size()==2&&actual.equals(java.util.Set.of(FACE.east(9).north(),FACE.east(9).south())),
+                "The unlit pair did not survive the client restart");
+        System.out.println("MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED");
         require(fish.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
                 &&(fish.industry.getInt("fish_elapsed")>=1500||WorkforceData.get(level).progress(fish.worker,Profession.FISHERMAN.id()).xp()>0),
                 "Fishing state was not saved");

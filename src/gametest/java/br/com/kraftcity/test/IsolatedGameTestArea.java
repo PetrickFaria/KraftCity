@@ -28,7 +28,7 @@ public final class IsolatedGameTestArea {
         }
     }
 
-    void include(BlockPos position) {
+    public void include(BlockPos position) {
         force(new ChunkPos(position));
     }
 
@@ -49,7 +49,7 @@ public final class IsolatedGameTestArea {
         for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
     }
 
-    static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
+    public static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
         if (offset.equals(BlockPos.ZERO)) return helper.spawn(EntityType.VILLAGER, local);
         var level = helper.getLevel();
         var worker = EntityType.VILLAGER.create(level);

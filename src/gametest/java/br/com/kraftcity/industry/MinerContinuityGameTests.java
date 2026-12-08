@@ -1,0 +1,345 @@
+package br.com.kraftcity.industry;
+
+import static br.com.kraftcity.industry.MinerGameTests.check;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.test.IsolatedGameTestArea;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.ResidentialMeals;
+import br.com.residenciasaldeoes.block.IronPlateBlock;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.WallTorchBlock;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("residenciasaldeoes")
+@PrefixGameTestTemplate(false)
+public final class MinerContinuityGameTests {
+    private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,FakePlayer boss) {}
+
+    @GameTest(template="empty",batch="kc176_miner_limit",timeoutTicks=12000)
+    public static void miner_digs_to_the_hundredth_block_without_torches(GameTestHelper helper){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,32768));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        for(int x=0;x<=112;x+=16)area.include(post.east(x));
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,101);
+            var daylight=mine.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+            boolean advancesDay=daylight.get();
+            daylight.set(false,mine.level.getServer());
+            for(int x=4;x<=101;x++)fillFace(mine,3,x);
+            MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
+            var sequence=helper.startSequence();
+            for(int distance:new int[]{4,10,20,50,100}){
+                sequence.thenWaitUntil(()->{
+                    check(faceIsAir(mine,3,distance),"waiting for physical face "+distance+" task="+mine.station.industry
+                            +" worker="+mine.worker.position()+" cobble="+mine.station.countItem(Items.COBBLESTONE));
+                });
+            }
+            sequence.thenWaitUntil(()->{
+                check(mine.station.industry.getString("mining_status").contains("Limite"),"limit message missing");
+                check(mine.worker.getX()>=mine.post.getX()+95,"worker never physically reached the end");
+                check(mine.station.countItem(Items.COBBLESTONE)==97*9,"missing or duplicated stone drops");
+                for(int index=0;index<9;index++)check(mine.level.getBlockState(MinerWork.cell(mine.origin,Direction.EAST,3,97,index))
+                        .is(Blocks.STONE),"cut beyond block one hundred");
+                check(mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==18,
+                        "missing pairs after nine intervals without material");
+            }).thenExecute(()->{
+                daylight.set(advancesDay,mine.level.getServer());
+                mine.worker.setNoAi(true);
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_lighting",timeoutTicks=1100)
+    public static void miner_relights_saved_points_without_obstructing_excavation(GameTestHelper helper){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,34816));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.include(post.east(32));
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,35);
+            fillFace(mine,3,4);
+            fillFace(mine,3,24);
+            var sentinel=mine.origin.east(23).north().below();
+            mine.level.setBlockAndUpdate(sentinel,Blocks.BEDROCK.defaultBlockState());
+            var first=mine.origin.east(9);
+            var second=mine.origin.east(19);
+            int[] pausedDepth={0};
+            MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
+            helper.startSequence().thenWaitUntil(()->{
+                check(faceIsAir(mine,3,24),"mining did not advance to rock beyond the two dark sections: "+mine.station.industry);
+                var clone=EmploymentData.load(EmploymentData.get(mine.level).save(new CompoundTag())).station(mine.station.id);
+                check(clone.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==4,"dark positions lost or duplicated in saved data");
+                check(clone.industry.getCompound("mining_task").getInt("depth")>=20,"saved progress behind dark sections");
+            }).thenExecute(()->{
+                pausedDepth[0]=mine.station.industry.getCompound("mining_task").getInt("depth");
+                mine.level.setDayTime(14000);
+            }).thenIdle(20).thenExecute(()->{
+                check(mine.station.industry.getCompound("mining_task").getInt("depth")==pausedDepth[0]
+                        &&mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==4,
+                        "night moved the active cut or lost its pending lights");
+                mine.level.setDayTime(1200);
+                mine.station.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.TORCH));
+            })
+              .thenWaitUntil(()->{
+                check(torch(mine,first.north(),Direction.SOUTH),"first available torch was not placed on the left");
+                check(mine.level.isEmptyBlock(first.south()),"second torch placed without material");
+                check(mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==3,"wrong one-torch accounting");
+            }).thenExecute(()->{
+                mine.level.setBlockAndUpdate(second.south(),Blocks.GLASS.defaultBlockState());
+                mine.station.setItem(2,new ItemStack(Items.STICK));
+                mine.station.setItem(EmploymentData.INPUT_B,new ItemStack(Items.CHARCOAL));
+            }).thenWaitUntil(()->{
+                check(torch(mine,first.south(),Direction.NORTH)&&torch(mine,second.north(),Direction.SOUTH),
+                        "earliest reachable checkpoints were not relit: "+mine.station.industry);
+                check(mine.level.getBlockState(second.south()).is(Blocks.GLASS),"destroyed a player's occupied torch position");
+                check(!mine.station.industry.contains(MinerLighting.PENDING)&&mine.station.countItem(Items.TORCH)==2,
+                        "torch accounting or pending removal is incorrect");
+                check(mine.station.countItem(Items.CHARCOAL)==0&&mine.station.countItem(Items.STICK)==0,
+                        "torch recipe copied its inputs");
+                check(mine.station.countItem(Items.COBBLESTONE)==18,"coal/stick resupply altered previous drops");
+            }).thenExecute(()->{
+                MinerLighting.plan(mine.level,mine.station,mine.origin,Direction.EAST,3,9);
+                check(!mine.station.industry.contains(MinerLighting.PENDING)&&mine.station.countItem(Items.TORCH)==2,
+                        "planning a lit pair queued duplicate placement or consumed torches");
+                mine.worker.setNoAi(true);
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_discard",timeoutTicks=720)
+    public static void miner_empties_a_full_inventory_and_resumes_the_same_excavation(GameTestHelper helper){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,43008));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,13);
+            fillFace(mine,3,4);
+            fillFace(mine,3,5);
+            var stop=mine.origin.east(2).north().below();
+            mine.level.setBlockAndUpdate(stop,Blocks.BEDROCK.defaultBlockState());
+            for(int slot=0;slot<EmploymentData.COMMON;slot++)mine.station.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+            var barrelPos=post.west(2).south().above();
+            mine.level.setBlockAndUpdate(barrelPos,Blocks.BARREL.defaultBlockState());
+            var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
+            var identity=UUID.randomUUID();
+            barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+            mine.station.industry.putUUID("discard_binding_id",identity);
+            mine.station.industry.putLong("discard_binding_pos",barrelPos.asLong());
+            MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
+            helper.startSequence().thenWaitUntil(()->{
+                check(!barrel.isEmpty(),"waiting for a physical inventory transfer");
+                check(mine.worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(barrelPos))<3,
+                        "discard did not require arriving at the barrel");
+            }).thenWaitUntil(()->{
+                check(faceIsAir(mine,3,4)&&faceIsAir(mine,3,5),"mine did not resume its two faces after unloading");
+                check(mine.station.countItem(Items.COBBLESTONE)+barrel.countItem(Items.COBBLESTONE)==64*EmploymentData.COMMON+18,
+                        "discard or the resumed excavation lost or copied drops");
+            }).thenExecute(()->{mine.worker.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_meal",timeoutTicks=1000)
+    public static void miner_walks_to_eat_and_continues_its_original_cut(GameTestHelper helper){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,51200));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,15);
+            for(int distance=4;distance<=6;distance++)fillFace(mine,3,distance);
+            mine.level.setBlockAndUpdate(mine.origin.east(3).below().north(),Blocks.BEDROCK.defaultBlockState());
+            var home=post.west(4);
+            var table=home.south(2).above();
+            mine.level.setBlockAndUpdate(table.below(),Blocks.STONE_SLAB.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.SlabBlock.TYPE,net.minecraft.world.level.block.state.properties.SlabType.TOP));
+            mine.level.setBlockAndUpdate(table,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+            IronPlateBlock.add(mine.level,table,IronPlateBlock.Food.CAKE,1);
+            var residents=ResidenceData.get(mine.level);
+            MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
+            helper.startSequence().thenWaitUntil(()->check(mine.station.countItem(Items.COBBLESTONE)>0,"waiting for the active cut"))
+              .thenExecute(()->residents.setResidentHunger(mine.worker.getUUID(),4))
+              .thenWaitUntil(()->{
+                  check(ResidentialMeals.ownsNavigation(mine.worker),"worker did not leave mining to eat");
+                  var task=mine.station.industry.getCompound("mining_task");
+                  check(task.getLong("origin")==mine.origin.asLong()&&task.getString("direction").equals("east"),"meal reset the mining task");
+              }).thenWaitUntil(()->check(residents.residentHunger(mine.worker.getUUID())==16,"worker did not finish eating"))
+              .thenWaitUntil(()->{
+                  for(int distance=4;distance<=6;distance++)check(faceIsAir(mine,3,distance),"original cut did not resume after the meal");
+                  check(mine.station.countItem(Items.COBBLESTONE)==27,"the resumed cut lost or duplicated mined items");
+              }).thenExecute(()->{mine.worker.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_width_5",timeoutTicks=850)
+    public static void miner_cuts_the_edges_of_a_five_wide_section(GameTestHelper helper){
+        widerSection(helper,5,36864);
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_width_7",timeoutTicks=850)
+    public static void miner_cuts_the_edges_of_a_seven_wide_section(GameTestHelper helper){
+        widerSection(helper,7,45056);
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_width_9",timeoutTicks=850)
+    public static void miner_cuts_the_edges_of_a_nine_wide_section(GameTestHelper helper){
+        widerSection(helper,9,47104);
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_width_11",timeoutTicks=850)
+    public static void miner_cuts_the_edges_of_an_eleven_wide_section(GameTestHelper helper){
+        widerSection(helper,11,49152);
+    }
+
+    private static void widerSection(GameTestHelper helper,int width,int offsetZ){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,offsetZ));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.include(post.east(32));
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,35);
+            var level=mine.level;
+            for(int x=4;x<=35;x++)for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})
+                level.removeBlock(post.east(x).above(2).relative(side,2),false);
+            int radius=width/2;
+            var origin=post.east(14).above(radius+1);
+            var edges=new BlockPos[]{origin.north(radius).below(radius),origin.north(radius).above(radius),
+                    origin.south(radius).below(radius),origin.south(radius).above(radius),origin};
+            var outside=origin.south(radius+1).above(radius+1);
+            var stop=origin.east(2).north(radius).below(radius);
+            for(var base:BlockPos.betweenClosed(post.offset(-1,0,-7),post.offset(20,0,7)))
+                if(!base.equals(post))level.setBlockAndUpdate(base,Blocks.STONE.defaultBlockState());
+            // An existing access stairway outside each wall lets the miner reach the high edges.
+            for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})for(int x=5;x<=16;x++){
+                int height=Math.min(width-3,x-4);
+                for(int offset=radius+1;offset<=radius+2;offset++){
+                    var base=post.east(x).relative(side,offset);
+                    for(int y=1;y<height;y++)level.setBlockAndUpdate(base.above(y),Blocks.STONE.defaultBlockState());
+                    var stair=x-4<=width-3?Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST)
+                            :Blocks.STONE.defaultBlockState();
+                    level.setBlockAndUpdate(base.above(height),stair);
+                }
+            }
+            for(var at:edges){
+                level.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(at.east(),Blocks.STONE.defaultBlockState());
+            }
+            level.setBlockAndUpdate(outside,Blocks.GOLD_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(stop,Blocks.BEDROCK.defaultBlockState());
+            br.com.kraftcity.workforce.WorkforceData.get(level).setProgress(mine.worker.getUUID(),Profession.MINER.id(),radius,0);
+            MinerGameTests.select(mine.station,mine.boss,origin,Direction.EAST,width);
+            helper.startSequence().thenWaitUntil(()->{
+                check(mine.station.industry.getString("mining_status").contains("perigoso"),
+                        "wider mine did not reach the protection stop at "+width+": "+mine.station.industry+" worker="+mine.worker.position());
+                for(var at:edges)check(level.isEmptyBlock(at)&&level.isEmptyBlock(at.east()),"incorrect cut at width "+width);
+                check(level.getBlockState(outside).is(Blocks.GOLD_BLOCK),"wider cut removed a block outside the section");
+            }).thenExecute(()->{mine.worker.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_landing_5",timeoutTicks=3200)
+    public static void miner_descends_and_returns_via_a_five_wide_landing(GameTestHelper helper){
+        descending(helper,5,38912);
+    }
+
+    @GameTest(template="empty",batch="kc176_miner_landing_7",timeoutTicks=6100)
+    public static void miner_descends_and_returns_via_a_seven_wide_landing(GameTestHelper helper){
+        descending(helper,7,40960);
+    }
+
+    private static void descending(GameTestHelper helper,int size,int offsetZ){
+        var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,offsetZ));
+        var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.whenReady(helper,()->{
+            var mine=setup(helper,area,post,18);
+            var origin=mine.post.east(10);
+            int radius=size/2;
+            int cornerDepth=size-1;
+            for(var pos:BlockPos.betweenClosed(origin.offset(-radius-1,-cornerDepth-1,-radius-1),
+                    origin.offset(radius+1,0,radius+1)))mine.level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            // Clear the horizontal scene's side supports at the shaft opening.
+            for(int x=4;x<=18;x++)for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})
+                mine.level.removeBlock(post.east(x).above(2).relative(side,2),false);
+            var stop=origin.below(cornerDepth+1).offset(-radius,0,-radius);
+            mine.level.setBlockAndUpdate(stop,Blocks.BEDROCK.defaultBlockState());
+            mine.station.setItem(0,new ItemStack(Items.OAK_STAIRS,64));
+            mine.station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.SPRUCE_LOG));
+            br.com.kraftcity.workforce.WorkforceData.get(mine.level).setProgress(mine.worker.getUUID(),Profession.MINER.id(),radius,0);
+            MinerGameTests.select(mine.station,mine.boss,origin,Direction.DOWN,size);
+            var corner=origin.below(cornerDepth).offset(radius,0,-radius);
+            helper.startSequence().thenWaitUntil(()->{
+                check(mine.worker.getY()<origin.getY()-1,"miner has not physically descended: "+mine.station.industry);
+            }).thenWaitUntil(()->{
+                check(mine.level.getBlockState(corner).is(Blocks.SPRUCE_PLANKS),"no full spruce landing at "+size+": "+mine.station.industry);
+                check(mine.level.getBlockState(corner.west().above()).getBlock() instanceof StairBlock,"lost the step before the corner");
+                check(mine.station.countItem(Items.SPRUCE_LOG)==0&&mine.station.countItem(Items.SPRUCE_PLANKS)==3,
+                        "the landing did not conserve the other three planks");
+                check(mine.level.getBlockState(stop).is(Blocks.BEDROCK),"cut through the protected end of the shaft");
+            }).thenWaitUntil(()->check(mine.worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post))<=9,
+                    "cannot climb out through the landing: "+mine.worker.position()+" task="+mine.station.industry))
+              .thenExecute(()->{mine.worker.setNoAi(true);area.release();}).thenSucceed();
+        });
+    }
+
+    private static Mine setup(GameTestHelper helper,IsolatedGameTestArea area,BlockPos post,int end){
+        var level=helper.getLevel();
+        level.setDayTime(1200);
+        level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+        var origin=post.east(4).above(2);
+        for(var pos:BlockPos.betweenClosed(post.offset(-5,0,-2),post.offset(end,0,2)))
+            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+        for(int x=4;x<=end;x++)for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})
+            level.setBlockAndUpdate(post.east(x).above(2).relative(side,2),Blocks.STONE.defaultBlockState());
+        var home=post.west(4);
+        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState());
+        var worker=IsolatedGameTestArea.spawnVillager(helper,new BlockPos(5,6,4),area.offset);
+        worker.setAge(0);
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"could not link miner to home");
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
+        boss.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"could not hire miner");
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.DIAMOND_PICKAXE));
+        return new Mine(level,post,origin,station,worker,boss);
+    }
+
+    private static void fillFace(Mine mine,int size,int distance){
+        for(int index=0;index<size*size;index++)mine.level.setBlockAndUpdate(
+                MinerWork.cell(mine.origin,Direction.EAST,size,distance-4,index),Blocks.STONE.defaultBlockState());
+    }
+
+    private static boolean faceIsAir(Mine mine,int size,int distance){
+        for(int index=0;index<size*size;index++)if(!mine.level.isEmptyBlock(
+                MinerWork.cell(mine.origin,Direction.EAST,size,distance-4,index)))return false;
+        return true;
+    }
+
+    private static boolean torch(Mine mine,BlockPos pos,Direction direction){
+        var state=mine.level.getBlockState(pos);
+        return state.is(Blocks.WALL_TORCH)&&state.getValue(WallTorchBlock.FACING)==direction;
+    }
+}
