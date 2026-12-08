@@ -88,8 +88,30 @@ public final class FarmerLogistics {
     }
 
     public static int approachWalkableCell(ServerLevel level,Villager worker,BlockPos pos) {
-        return approach(level,worker,pos,.68,0,path->collisionClear(level,worker,path,true)
-            &&(!eveningHusbandry(level,worker)||clearOfNearbyLivestock(level,worker,path)));
+        return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
+    }
+
+    static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {
+        if (choices.isEmpty() || !worker.isOnGround()) return null;
+        var navigation = worker.getNavigation();
+        Path path;
+        // A detour that exhausts the normal node budget can share one search for all eligible positions.
+        navigation.setMaxVisitedNodesMultiplier(5);
+        try {
+            path = navigation.createPath(Set.copyOf(choices),0);
+        } finally {
+            navigation.resetMaxVisitedNodesMultiplier();
+        }
+        if (path == null || !path.canReach() || !walkableRoute(level,worker,path)) return null;
+        var target = path.getTarget();
+        if (!startRoute(level,worker,target,path,0)) return null;
+        BLOCKED.computeIfAbsent(worker,key->new HashMap<>()).remove(target);
+        return target;
+    }
+
+    private static boolean walkableRoute(ServerLevel level, Villager worker, Path path) {
+        return collisionClear(level,worker,path,true)
+            && (!eveningHusbandry(level,worker) || clearOfNearbyLivestock(level,worker,path));
     }
 
     static int approachMiningCell(ServerLevel level, Villager worker, BlockPos pos) {
@@ -187,21 +209,26 @@ public final class FarmerLogistics {
         var path=retries<=2?workPath(l,v,pos,accuracy,avoid,permitted):null;
         if(path==null&&avoid!=null&&retries<=2)path=workPath(l,v,pos,accuracy,null,permitted);
         var station=EmploymentData.get(l).assigned(v.getUUID());
-        // Crop recovery and end-of-shift delivery have bounded movement sequences.
-        boolean workRoute=!IndustrialWork.day(l)||station!=null
-            &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
         boolean baker=station!=null&&station.profession==Profession.BAKER;
-        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)?IndustrialWork.professionalSpeed(l,v):Employment.WALK_SPEED;
         if(path!=null&&(path.canReach()||baker&&accuracy==0&&advancesTowards(v,path,pos))
-                &&permitted.test(path)&&v.getNavigation().moveTo(path,speed)){
-            ROUTES.put(v,new Route(pos.immutable(),path.getTarget(),remaining(v),now,retries));
-            return 0;
-        }
+                &&permitted.test(path)&&startRoute(l,v,pos,path,retries))return 0;
         ROUTES.remove(v);
         blocked.put(pos.immutable(),now+(retries==0?40:100));
         com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} released inaccessible route to {} after {} retries",
             v.getUUID(),v.position(),pos,retries);
         return -1;
+    }
+
+    private static boolean startRoute(ServerLevel level, Villager worker, BlockPos target, Path path, int retries) {
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        // Crop recovery and end-of-shift delivery have bounded movement sequences.
+        boolean workRoute=!IndustrialWork.day(level)||station!=null
+            &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
+        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)
+            ?IndustrialWork.professionalSpeed(level,worker):Employment.WALK_SPEED;
+        if (!worker.getNavigation().moveTo(path,speed)) return false;
+        ROUTES.put(worker,new Route(target.immutable(),path.getTarget(),remaining(worker),level.getGameTime(),retries));
+        return true;
     }
 
     private static boolean advancesTowards(Villager worker,Path path,BlockPos destination){

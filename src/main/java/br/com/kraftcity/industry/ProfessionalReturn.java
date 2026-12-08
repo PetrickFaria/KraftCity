@@ -133,6 +133,11 @@ public final class ProfessionalReturn {
                     ROUTES.put(worker, new Route(feet, now));
                     return true;
                 }
+            var detour = FarmerLogistics.approachDistantReturn(level,worker,choices);
+            if (detour != null) {
+                ROUTES.put(worker,new Route(detour,now));
+                return true;
+            }
             ROUTES.put(worker, new Route(null, now + 40));
             if (old == null || old.feet != null)
                 com.mojang.logging.LogUtils.getLogger().debug(

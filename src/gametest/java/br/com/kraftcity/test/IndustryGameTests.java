@@ -883,6 +883,43 @@ public final class IndustryGameTests {
         });
     }
 
+    @GameTest(template="empty", timeoutTicks=1250, batch="kc177_long_professional_return")
+    public static void butcher_returns_from_the_residence_around_a_fenced_pen(GameTestHelper h) {
+        var isolated = new IsolatedGameTestArea(h,new BlockPos(-53248,0,-57344));
+        var post = h.absolutePos(new BlockPos(8,36,8)).offset(isolated.offset);
+        for (int x=-48;x<=16;x+=16)
+            for (int z=-64;z<=16;z+=16) isolated.include(post.offset(x,0,z));
+        isolated.whenReady(h,()->{
+            var f = fixture(h,Profession.BUTCHER,34,isolated.offset,unused->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,15),"Fifteen-block butcher area");
+            var home = ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            var start = f.p.offset(-34,1,-54);
+            for (var floor : BlockPos.betweenClosed(f.p.offset(-42,0,-61),f.p.offset(11,0,11))) {
+                if (!floor.equals(f.p)&&!floor.equals(home)) f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+                int penEdge = Math.max(Math.abs(floor.getX()-f.p.getX()),Math.abs(floor.getZ()-f.p.getZ()));
+                int homeEdge = Math.max(Math.abs(floor.getX()-start.getX()),Math.abs(floor.getZ()-start.getZ()));
+                if (penEdge==8||homeEdge==5) f.l.setBlockAndUpdate(floor.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var homeGate = start.south(5).east(2);
+            var penGate = f.p.south(8).above();
+            var gate = Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH);
+            f.l.setBlockAndUpdate(homeGate,gate);
+            f.l.setBlockAndUpdate(penGate,gate);
+            f.v.setPos(Vec3.atBottomCenterOf(start));
+            f.v.setNoAi(false);
+            ProfessionalReturn.request(f.l,f.s,f.v,"residential_delivery");
+            var gatesCrossed = new boolean[2];
+            h.startSequence().thenWaitUntil(()->{
+                if (f.l.getBlockState(homeGate).getValue(FenceGateBlock.OPEN)) gatesCrossed[0]=true;
+                if (f.l.getBlockState(penGate).getValue(FenceGateBlock.OPEN)) gatesCrossed[1]=true;
+                check(IndustrialWork.area(f.l,f.s).contains(f.v.position())&&!ProfessionalReturn.pending(f.s,f.v),
+                        "butcher did not finish returning from the residence: "+f.v.position());
+                check(gatesCrossed[0]&&gatesCrossed[1],"butcher did not walk through both gates");
+            }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
     public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
         var f=butcherPen(h);
