@@ -53,6 +53,8 @@ public final class ResidentialMeals {
     private static final String EATING = "kraftcity_residential_meal_eating";
     private static final int SEARCH_INTERVAL = 80;
     private static final int TRIP_TIMEOUT = 2400;
+    private static final int PLATE_RETRY = 1200;
+    private static final String PLATE_RETRIES = "kraftcity_residential_meal_plate_retries";
     private static final int EAT_TICKS = 24;
     private static final String LAST_DUSK_MEAL = "kraftcity_last_dusk_meal";
     private static final String LAST_PARTIAL_MEAL = "kraftcity_partial_meal_hunger";
@@ -120,7 +122,8 @@ public final class ResidentialMeals {
                 FarmerLogistics.stopRoute(resident);
             }
             if (level.getGameTime()-job.getLong("started")>=TRIP_TIMEOUT) {
-                defer(level,resident,job);
+                if(job.getBoolean("returning"))deferPlate(level,resident,job);
+                else defer(level,resident,job);
                 return false;
             }
             return deliver(level,home,resident,job);
@@ -212,8 +215,13 @@ public final class ResidentialMeals {
     }
 
     private static Order plan(ServerLevel level, ResidenceData.Home home, Villager resident) {
+        var retries=resident.getPersistentData().getCompound(PLATE_RETRIES);
+        long now=level.getGameTime();
+        for(var key:List.copyOf(retries.getAllKeys()))if(retries.getLong(key)<=now)retries.remove(key);
+        if(retries.isEmpty())resident.getPersistentData().remove(PLATE_RETRIES);
         var plates = tablePositions(home).stream().filter(pos -> isPlate(level, home, pos))
                 .filter(pos -> militaryAllowed(level, resident, pos))
+                .filter(pos -> !retries.contains(Long.toString(pos.asLong())))
                 .toList();
         for (var food : MENU) {
             var candidates = plates.stream().filter(pos -> IronPlateBlock.needed(level.getBlockState(pos), food) > 0)
@@ -225,7 +233,7 @@ public final class ResidentialMeals {
             if (!carrying && availableSources.isEmpty()) continue;
             Target plate = null;
             for (var pos : candidates) {
-                var feet = VillagerResidenceEvents.findApproach(level, pos, resident, home::contains);
+                var feet = placementApproach(level,home,resident,pos);
                 if (feet != null) {
                     plate = new Target(pos, feet);
                     break;
@@ -404,21 +412,39 @@ public final class ResidentialMeals {
         finish(level,resident);
     }
 
+    private static void deferPlate(ServerLevel level, Villager resident, CompoundTag job) {
+        var tags=resident.getPersistentData();
+        var retries=tags.getCompound(PLATE_RETRIES);
+        retries.putLong(Long.toString(job.getLong("table")),level.getGameTime()+PLATE_RETRY);
+        tags.put(PLATE_RETRIES,retries);
+        defer(level,resident,job);
+    }
+
+    private static BlockPos placementApproach(ServerLevel level, ResidenceData.Home home, Villager resident, BlockPos plate) {
+        return VillagerResidenceEvents.findApproach(level,plate,resident,
+                feet->canPlaceFrom(level,home,resident,plate,feet));
+    }
+
+    private static boolean canPlaceFrom(ServerLevel level, ResidenceData.Home home, Villager resident,
+            BlockPos plate, BlockPos feet) {
+        return home.contains(feet)&&level.hasChunkAt(feet)&&mealVisible(level,resident,standingAt(level,feet),plate);
+    }
+
     private static boolean place(ServerLevel level, ResidenceData.Home home, Villager resident, CompoundTag job, Food food) {
         var pos = BlockPos.of(job.getLong("table"));
-        if (!job.contains("placement_feet")) {
-            var feet = VillagerResidenceEvents.findApproach(level, pos, resident, home::contains);
-            if (feet == null) {
-                defer(level, resident, job);
-                return false;
-            }
-            job.putLong("placement_feet", feet.asLong());
-            job.putLong("feet", feet.asLong());
-        }
-        var feet = BlockPos.of(job.getLong("placement_feet"));
         if (!nearVisible(level, resident, pos)) {
+            var feet=job.contains("placement_feet") ? BlockPos.of(job.getLong("placement_feet")) : null;
+            if(feet==null||!canPlaceFrom(level,home,resident,pos,feet)){
+                feet=placementApproach(level,home,resident,pos);
+                if(feet==null){
+                    deferPlate(level,resident,job);
+                    return false;
+                }
+                job.putLong("placement_feet",feet.asLong());
+                job.putLong("feet",feet.asLong());
+            }
             if (walk(level, resident, feet) == 0) return true;
-            defer(level, resident, job);
+            deferPlate(level, resident, job);
             return false;
         }
         var actor = FakePlayerFactory.get(level, new GameProfile(resident.getUUID(), "KraftCityCourier"));
@@ -427,7 +453,7 @@ public final class ResidentialMeals {
                 new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
         if (interaction.isCanceled() || interaction.getUseBlock() == Event.Result.DENY || !level.mayInteract(actor, pos)
                 || !isPlate(level, home, pos)) {
-            defer(level, resident, job);
+            deferPlate(level, resident, job);
             return false;
         }
         int moved = IronPlateBlock.add(level, pos, food, cargoCount(job));

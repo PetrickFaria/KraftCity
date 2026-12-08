@@ -832,6 +832,74 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="kc177_meal_plate_recovery",timeoutTicks=450)
+    public static void refused_plate_does_not_restart_the_same_courier_trip(GameTestHelper h) {
+        var level=h.getLevel();
+        level.setDayTime(1200);
+        level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+        var home=home(h);
+        var worker=resident(h,home,0);
+        var oldPlate=home.south(2).above();
+        var newPlate=home.south(2).west(2).above();
+        var plate=ResidenciasDosAldeoes.IRON_PLATE.get();
+        level.setBlockAndUpdate(oldPlate,plate.defaultBlockState());
+        var delivery=new CompoundTag();
+        delivery.putLong("anchor",home.asLong());
+        delivery.putLong("table",oldPlate.asLong());
+        delivery.putLong("started",level.getGameTime());
+        delivery.putString("meal","CAKE");
+        delivery.putBoolean("returning",true);
+        var cargo=new net.minecraft.nbt.ListTag();
+        cargo.add(new ItemStack(Items.CAKE).save(new CompoundTag()));
+        delivery.put("cargo",cargo);
+        worker.getPersistentData().put("kraftcity_residential_meal_delivery",delivery);
+        var residence=ResidenceData.get(level).owner(worker.getUUID());
+        residence.mealCourier=worker.getUUID();
+        var blocked=new RefuseCourierPlate(level,oldPlate,worker.getUUID());
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(blocked);
+        try {
+            check(!ResidentialMeals.tick(level,worker)&&blocked.refused&&!ResidentialMeals.ownsNavigation(worker),
+                    "the protection did not defer a physically reachable plate");
+        } finally {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(blocked);
+        }
+        h.startSequence().thenIdle(130).thenExecute(()->{
+            check(residence.mealCourier==null&&IronPlateBlock.food(level.getBlockState(oldPlate))==Food.EMPTY,
+                    "courier was immediately assigned the same refused plate");
+            level.setBlockAndUpdate(newPlate,plate.defaultBlockState());
+        }).thenWaitUntil(()->{
+            check(IronPlateBlock.food(level.getBlockState(newPlate))==Food.CAKE
+                    &&level.getBlockState(newPlate).getValue(IronPlateBlock.PORTIONS)==7
+                    &&level.getBlockState(oldPlate).getValue(IronPlateBlock.PORTIONS)==0,
+                    "courier did not deliver exactly one deferred cake to the alternate plate");
+            var stock=worker.getPersistentData().getCompound("kraftcity_residential_meal_stock");
+            check(stock.getList("CAKE",net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty(),"deferred cake was duplicated");
+        }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
+    }
+
+    public static final class RefuseCourierPlate {
+        private final ServerLevel level;
+        private final BlockPos plate;
+        private final UUID worker;
+        private boolean refused;
+
+        RefuseCourierPlate(ServerLevel level, BlockPos plate, UUID worker) {
+            this.level=level;
+            this.plate=plate;
+            this.worker=worker;
+        }
+
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public void deny(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+            if(event.getLevel()==level&&event.getPos().equals(plate)&&event.getEntity().getUUID().equals(worker)){
+                refused=true;
+                event.setCanceled(true);
+            }
+        }
+    }
+
     private static void completeResidentialRound(GameTestHelper h, boolean allEmployed) {
         var level=h.getLevel();
         level.setDayTime(1000);
