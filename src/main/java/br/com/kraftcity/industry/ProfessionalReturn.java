@@ -25,13 +25,28 @@ public final class ProfessionalReturn {
     private ProfessionalReturn() {}
 
     public static void request(ServerLevel level, EmploymentData.Station station, Villager worker, String action) {
-        if (!worker.getUUID().equals(station.worker)
-                || station.sector != Profession.Sector.INDUSTRIAL && station.profession != Profession.SOLDIER) return;
+        if (!worker.getUUID().equals(station.worker)) return;
         var trip = new CompoundTag();
         trip.putUUID("station", station.id);
         trip.putString("action", action);
         trip.putLong("since", level.getGameTime());
         worker.getPersistentData().put(TRIP, trip);
+    }
+
+    public static void completedResidentialTrip(ServerLevel level, Villager worker) {
+        if (!worker.isAlive()) return;
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        if (station==null||!station.active||station.profession==null) return;
+        if (station.profession==Profession.SOLDIER) {
+            br.com.kraftcity.military.Military.returnFromMeal(level,worker);
+        } else if (!IndustrialWork.area(level,station).contains(worker.position().add(0,.125,0))) {
+            request(level,station,worker,"residential_delivery");
+        }
+    }
+
+    public static boolean pending(ServerLevel level, Villager worker) {
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        return station!=null&&pending(station,worker);
     }
 
     public static boolean pending(EmploymentData.Station station, Villager worker) {
@@ -80,7 +95,7 @@ public final class ProfessionalReturn {
         return route(level, station, worker, area, false, action, since);
     }
 
-    private static void complete(Villager worker) {
+    public static void complete(Villager worker) {
         var old = ROUTES.remove(worker);
         if (old != null && old.feet != null && old.feet.equals(worker.getNavigation().getTargetPos()))
             FarmerLogistics.stopRoute(worker);

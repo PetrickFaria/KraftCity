@@ -82,6 +82,8 @@ public final class BuilderWork {
                     d.setDirty();
                 }
                 var spot=spot(l,b,j,role,v);if(spot==null||!reach(v,spot,1.05))continue;active++;
+                if(br.com.kraftcity.industry.ProfessionalReturn.pending(s,v))
+                    br.com.kraftcity.industry.ProfessionalReturn.complete(v);
                 var task=j.tasks.values().stream().filter(t->t.worker.equals(v.getUUID())).findFirst().orElse(null);
                 if(task==null){boolean fetching=false;for(var blocked:j.tasks.values()){var material=cost(b,j,blocked.index);if(material!=Items.AIR&&!has(d.stock,material)&&supply(l,d,j,s,v,material)){s.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(material).toString());s.setChanged();fetching=true;break;}}if(fetching)continue;}
                 if(task==null&&budget>0){int attempts=Math.min(b.cells.size(),budget);while(attempts-->0){budget--;int i=Math.floorMod(j.cursor++,b.cells.size());if(j.tasks.containsKey(i)||j.done.get(i))continue;var pos=target(b,j,i);if(!l.hasChunkAt(pos)){j.status="Pausa: chunk de destino descarregado.";continue;}if(matches(l.getBlockState(pos),expected(b,j,i))){j.done.set(i);d.setDirty();continue;}task=new BuilderData.Task(i,v.getUUID());j.tasks.put(i,task);break;}}
@@ -91,7 +93,9 @@ public final class BuilderWork {
             if(active==0&&j.workers.isEmpty()){j.status=IndustrialWork.day(l)?"Aguardando acesso/trabalhadores elegíveis.":"Pausa noturna; rotinas residenciais preservadas.";alert(l,j,"workers","Faltam Construtores ativos/com acesso.");}
         }
         for(var s:EmploymentData.get(origin).stations())if(s.active&&s.profession==Profession.BUILDER&&s.worker!=null){var l=origin.getServer().getLevel(s.dimension);if(l==null||!(l.getEntity(s.worker) instanceof Villager v)||v.isNoAi()||!Employment.valid(l,s.worker)||!ownsNavigation(v))continue;if(d.assigned(s.worker)!=null&&!d.jobs.get(d.assigned(s.worker)).paused)continue;
-            if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")||v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
+            if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")
+                    ||v.getPersistentData().getBoolean("KCIndustrialReturnToPost")
+                    ||br.com.kraftcity.industry.ProfessionalReturn.pending(s,v)){
                 if(!br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v)){
                     s.industry.remove("builder_return");
                     v.getPersistentData().remove("KCIndustrialReturnToPost");

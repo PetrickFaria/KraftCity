@@ -177,6 +177,7 @@ public final class ResidentialMeals {
                 entity instanceof Villager worker&&VillagerResidenceEvents.deliveringFragments(worker)))return false;
         var candidates=home.residents.stream().map(level::getEntity).filter(Villager.class::isInstance)
                 .map(Villager.class::cast).filter(candidate->!candidate.isBaby()&&!ownsNavigation(candidate)
+                        &&!br.com.kraftcity.industry.ProfessionalReturn.pending(level,candidate)
                         &&now>=NEXT_COURIER.getOrDefault(candidate,0L)&&allowed(level,candidate))
                 .sorted(Comparator.comparingInt(candidate->EmploymentData.get(level).assigned(candidate.getUUID())==null?0:1))
                 .toList();
@@ -961,6 +962,7 @@ public final class ResidentialMeals {
         tags.remove(DELIVERY);
         WALKS.remove(resident);
         FarmerLogistics.stopRoute(resident);
+        br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level,resident);
     }
 
     private ResidentialMeals() {}

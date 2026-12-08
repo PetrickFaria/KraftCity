@@ -786,6 +786,52 @@ public final class ResidentialMealGameTests {
         completeResidentialRound(h, true);
     }
 
+    @GameTest(template="empty",batch="kc177_resident_courier_return",timeoutTicks=450)
+    public static void breeder_keeps_a_deferred_cake_and_walks_back_to_work(GameTestHelper h) {
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+        var home=home(h);
+        var worker=resident(h,home,0);
+        var post=home.east(12).south(2);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.BREEDER).get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"CourierReturnTest"));
+        worker.setPos(Vec3.atBottomCenterOf(post.above()));
+        player.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+        check(Employment.hire(player,station,worker.getUUID(),Profession.BREEDER).equals("ok"),"hire breeder");
+        worker.setPos(Vec3.atBottomCenterOf(home.west(2).above()));
+        var delivery=new CompoundTag();
+        delivery.putLong("anchor",home.asLong());
+        delivery.putLong("table",home.west(3).above().asLong());
+        delivery.putLong("started",level.getGameTime());
+        delivery.putString("meal","CAKE");
+        delivery.putBoolean("returning",true);
+        var cargo=new net.minecraft.nbt.ListTag();
+        cargo.add(new ItemStack(Items.CAKE).save(new CompoundTag()));
+        delivery.put("cargo",cargo);
+        worker.getPersistentData().put("kraftcity_residential_meal_delivery",delivery);
+        var residence=ResidenceData.get(level).owner(worker.getUUID());
+        residence.mealCourier=worker.getUUID();
+        check(!ResidentialMeals.tick(level,worker)&&!ResidentialMeals.ownsNavigation(worker)
+                &&residence.mealCourier==null,"removed table retained authority over the worker");
+        check(br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker),
+                "cancelled delivery did not register the worker's return");
+        h.startSequence().thenWaitUntil(()->{
+            check(br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(worker.position())
+                    &&!br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker),
+                    "breeder did not walk back to the same post: "+worker.position());
+            var remainder=worker.getPersistentData().getCompound("kraftcity_residential_meal_stock")
+                    .getList("CAKE",net.minecraft.nbt.Tag.TAG_COMPOUND);
+            check(remainder.size()==1&&ItemStack.of(remainder.getCompound(0)).is(Items.CAKE)
+                    &&ItemStack.of(remainder.getCompound(0)).getCount()==1&&station.worker.equals(worker.getUUID()),
+                    "deferred delivery lost the cake or employment");
+        }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
+    }
+
     private static void completeResidentialRound(GameTestHelper h, boolean allEmployed) {
         var level=h.getLevel();
         level.setDayTime(1000);

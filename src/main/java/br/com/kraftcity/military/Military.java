@@ -3,6 +3,7 @@ package br.com.kraftcity.military;
 import br.com.kraftcity.equipment.MaterialBow;
 
 import br.com.kraftcity.employment.*;
+import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.*;
@@ -29,6 +30,7 @@ public final class Military {
     public enum Shift { DAY, NIGHT }
     public static final EquipmentSlot[] GEAR={EquipmentSlot.MAINHAND,EquipmentSlot.OFFHAND,EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET};
     private static final Set<UUID> TRANSFERRING=new HashSet<>();
+    private static final Map<Villager,BlockPos> WEAPON_ROUTES=new WeakHashMap<>();
     public static boolean transferring(UUID id){return TRANSFERRING.contains(id);}
     public static EmploymentData.Station station(LivingEntity v){if(!(v.level instanceof ServerLevel l))return null;var data=EmploymentData.get(l);var active=data.assigned(v.getUUID());if(active!=null)return active;
         return v instanceof SoldierZombie?data.stations().stream().filter(s->s.military.getBoolean("zombie")&&s.military.hasUUID("identity")&&s.military.getUUID("identity").equals(v.getUUID())).findFirst().orElse(null):null;}
@@ -250,6 +252,15 @@ public final class Military {
         var station=station(soldier);
         if(!military(station)||!onDuty(level,station)
                 ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier))return movement;
+        var supply=WEAPON_ROUTES.get(soldier);
+        if(supply!=null&&station.military.getBoolean("wooden_weapon_trip")
+                &&!station.military.hasUUID("target")&&!soldier.getNavigation().isDone()
+                &&supply.equals(soldier.getNavigation().getTargetPos())){
+            // Detection still uses the chest. Its walking position may be just outside that volume.
+            var access=ProfessionalSupply.detectionBounds(station.pos).inflate(1,2,1);
+            if(access.contains(Vec3.atBottomCenterOf(supply))&&access.contains(soldier.position().add(movement)))
+                return MilitaryLoot.limitMovement(soldier,movement);
+        }
         return MilitaryLoot.limitMovement(soldier,new MilitaryArea(station).limit(soldier.position(),movement));
     }
 
@@ -391,6 +402,7 @@ public final class Military {
                 if(prepareWeapon(l,s,v))return;
             }
             s.military.remove("wooden_weapon_trip");
+            WEAPON_ROUTES.remove(v);
             s.setChanged();
         }
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
@@ -489,6 +501,8 @@ public final class Military {
                 "soldier_craft_sword");
         if(result==br.com.kraftcity.industry.WorkerTools.Result.READY)bind(station,soldier);
         if(result!=br.com.kraftcity.industry.WorkerTools.Result.WORKING)return false;
+        if(!soldier.getNavigation().isDone())
+            WEAPON_ROUTES.put(soldier,soldier.getNavigation().getTargetPos());
         if(!station.military.getBoolean("wooden_weapon_trip")){
             station.military.putBoolean("wooden_weapon_trip",true);
             station.setChanged();

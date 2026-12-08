@@ -90,6 +90,10 @@ public final class CommercialWork {
         }
         if(WorkplaceVisits.leaving(v))return;
         if(!ownsNavigation(v)){state(s,v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")?"Pausa para transporte residencial; progresso preservado.":"Pausa por clima/rotina residencial; progresso preservado.");return;}
+        if(ProfessionalReturn.pending(s,v)){
+            if(!BakerWork.atPost(l,s,v))return;
+            ProfessionalReturn.complete(v);
+        }
         if (SpecialtyWork.supports(s.profession)) {
             SpecialtyWork.tick(l,s,v,elapsedTicks);
             return;
