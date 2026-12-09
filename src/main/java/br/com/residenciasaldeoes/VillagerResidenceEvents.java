@@ -68,7 +68,11 @@ public class VillagerResidenceEvents {
     private static final String RETURN_TARGET_Z="residenciasaldeoes_home_return_target_z";
     private record ReturnProgress(String home,Vec3 position,long movedAt,Set<BlockPos> visited) {}
     private static final Map<Villager,ReturnProgress> RETURN_PROGRESS=new java.util.WeakHashMap<>();
-    private record ReturnSearchBudget(long tick, int searches) {}
+    private static final class ReturnSearchBudget {
+        long tick = Long.MIN_VALUE;
+        int searches;
+        final Map<UUID,Long> waiting = new LinkedHashMap<>();
+    }
     private static final Map<ServerLevel, ReturnSearchBudget> RETURN_SEARCH_BUDGET = new WeakHashMap<>();
     private record SleepProgress(BlockPos bed,int ticks) {}
     private static final Map<Villager,SleepProgress> SLEEP_PROGRESS=new java.util.WeakHashMap<>();
@@ -1321,7 +1325,8 @@ public class VillagerResidenceEvents {
         boolean doorResume=entityData.getBoolean(NIGHT_DOOR_RESUME);if(doorResume)entityData.remove(NIGHT_DOOR_RESUME);
         boolean forced=entityData.getBoolean(RETURN_FORCED);
         boolean wandering=entityData.contains(NIGHT_WANDER);
-        if(villager.tickCount%10!=0&&!weather&&!forced&&!doorResume&&!wandering)return;
+        if(villager.tickCount%10!=0&&!weather&&!forced&&!doorResume&&!wandering
+                &&!(entityData.getBoolean(RETURN_ACTIVE)&&waitingForHomeSearch(level,villager.getUUID())))return;
         ResidenceData data=ResidenceData.get(level);ResidenceData.Home home=data.owner(villager.getUUID());if(home==null){entityData.remove(NIGHT_DOOR_BED_RETURN);clearNightWander(villager,true);return;}
         if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos))return;
         if(!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity)){entityData.remove(NIGHT_DOOR_BED_RETURN);clearNightWander(villager,true);data.unlinkAll(level,home.dimension,home.pos);return;}
@@ -1552,7 +1557,7 @@ public class VillagerResidenceEvents {
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         }
 
-        if(alreadyHeadingHome || now-last<RETURN_RETRY_TICKS || !allowReturnSearch(level,now))return;
+        if(alreadyHeadingHome || now-last<RETURN_RETRY_TICKS || !allowReturnSearch(level,villager.getUUID(),now))return;
         tag.putLong(RETURN_LAST_ATTEMPT,now);
         var destinations = new LinkedHashSet<BlockPos>();
         if(target!=null&&isSafeDestination(level,villager,target,home))destinations.add(target);
@@ -1579,11 +1584,28 @@ public class VillagerResidenceEvents {
         return true;
     }
 
-    private static boolean allowReturnSearch(ServerLevel level, long now) {
+    private static boolean waitingForHomeSearch(ServerLevel level, UUID resident) {
         var budget = RETURN_SEARCH_BUDGET.get(level);
-        int spent = budget != null && budget.tick() == now ? budget.searches() : 0;
-        if (spent >= 2) return false;
-        RETURN_SEARCH_BUDGET.put(level, new ReturnSearchBudget(now, spent + 1));
+        if (budget == null) return false;
+        var lastSeen = budget.waiting.get(resident);
+        if (lastSeen == null) return false;
+        if (level.getGameTime() - lastSeen <= 2) return true;
+        budget.waiting.remove(resident);
+        return false;
+    }
+
+    private static boolean allowReturnSearch(ServerLevel level, UUID resident, long now) {
+        var budget = RETURN_SEARCH_BUDGET.computeIfAbsent(level, unused -> new ReturnSearchBudget());
+        if (budget.tick != now) {
+            budget.tick = now;
+            budget.searches = 0;
+            // Waiting residents retry on the next tick. Cancelled and unloaded requests leave the queue.
+            budget.waiting.values().removeIf(lastSeen -> now - lastSeen > 2);
+        }
+        budget.waiting.put(resident, now);
+        if (budget.searches >= 2 || !budget.waiting.keySet().iterator().next().equals(resident)) return false;
+        budget.waiting.remove(resident);
+        budget.searches++;
         return true;
     }
 

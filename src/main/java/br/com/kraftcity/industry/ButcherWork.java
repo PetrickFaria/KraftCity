@@ -267,6 +267,7 @@ public final class ButcherWork {
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
                 var record=list.getCompound(i);
+                if(key.equals(HERD)&&record.getBoolean("excess"))continue;
                 if(!record.hasUUID(identity)||!(level.getEntity(record.getUUID(identity)) instanceof Animal animal)
                         ||!animal.isAlive()||target.contains(animal.position()))continue;
                 int travel=approach(worker,animal);
@@ -612,10 +613,15 @@ public final class ButcherWork {
         var configured=HerdQuotas.species(station.profession);
         var inside=new java.util.EnumMap<HerdQuotas.Species,Integer>(HerdQuotas.Species.class);
         var herd=station.industry.getList(HERD,Tag.TAG_COMPOUND);
+        var excess=new HashSet<UUID>();
         for(var tag:herd){
             var record=(CompoundTag)tag;
             var species=recordSpecies(record);
-            if(species!=null&&!record.getBoolean("excess")&&level.getEntity(record.getUUID("id")) instanceof Animal breeder
+            if(record.getBoolean("excess")){
+                excess.add(record.getUUID("id"));
+                continue;
+            }
+            if(species!=null&&level.getEntity(record.getUUID("id")) instanceof Animal breeder
                     &&breeder.isAlive()&&!breeder.isBaby()&&owns(station,breeder)&&area.contains(breeder.position()))
                 inside.merge(species,1,Integer::sum);
         }
@@ -629,7 +635,7 @@ public final class ButcherWork {
         for(var animal:candidates){
             var species=HerdQuotas.identify(animal);
             if(isCycleChild(station,animal)||species!=null&&HerdQuotas.configured(station,species)>0)continue;
-            if((area.contains(animal.position())||ButcherFence.guiding(level,worker,animal))
+            if((area.contains(animal.position())||excess.contains(animal.getUUID())||ButcherFence.guiding(level,worker,animal))
                     &&ButcherFence.evict(level,station,worker,animal))return true;
         }
         return false;
