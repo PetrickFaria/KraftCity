@@ -23,6 +23,7 @@ public final class VisualClientCheck {
     private static final int[] OPACITY_PERCENTAGES={0,10,25,50,75,90,100};
     private static boolean requested,scene,depositCaptured,overlapVerified,closedCaptured,courierStarted,opacityScenePrepared,opacitySceneCaptured,multiOpacityCaptured;
     private static volatile boolean graphicalDeliveryVerified;
+    private static volatile boolean fencePassageRestored;
     private static volatile String courierState="";
     private static int lastCourierIntegrityCheckTick;
     private static volatile int opacityVillagerEntityId=-1;
@@ -55,7 +56,7 @@ public final class VisualClientCheck {
         }
         br.com.kraftcity.test.BuilderVisualCheck.restoredTick(mc,++builderRestoreTicks);
         if(builderRestoreTicks>=1160&&(Boolean.getBoolean("kraftcity.commerceVisualOnly")
-            ||br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
+            ||fencePassageRestored&&br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
@@ -108,6 +109,12 @@ public final class VisualClientCheck {
                 });
             }
             ticks++;
+            if(!fencePassageRestored&&ticks%10==0){
+                var server=mc.getSingleplayerServer();
+                server.execute(()->{
+                    if(!fencePassageRestored)fencePassageRestored=br.com.kraftcity.test.GateRestartVisualCheck.restore(server.overworld());
+                });
+            }
             if(ticks==120){
                 if(!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen))throw new IllegalStateException("Restored anchor GUI did not open");
                 Screenshot.grab(new File("../build"),"visual-anchor-restored.png",mc.getMainRenderTarget(),message->{});

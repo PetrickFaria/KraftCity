@@ -10,6 +10,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.npc.Villager;
@@ -19,17 +24,67 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.registries.ForgeRegistries;
 
 public final class WorkerGates {
-    private record OpenGate(Block block,UUID worker,long closeAfter,boolean herdPassage){}
-    private static final Map<ServerLevel,Map<BlockPos,OpenGate>> OPENED=new WeakHashMap<>();
+    private record OpenDoor(Block block,UUID worker,long closeAfter){}
+    private record GateLease(ResourceLocation block,Direction facing,UUID worker,long closeAfter){}
+    private static final Map<ServerLevel,Map<BlockPos,OpenDoor>> OPENED_DOORS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_OPEN=new WeakHashMap<>();
+    private static final int CROSSING_GRACE=20;
+
+    private static final class FenceLeases extends SavedData {
+        private final Map<BlockPos,GateLease> gates=new HashMap<>();
+
+        static FenceLeases get(ServerLevel level){
+            return level.getDataStorage().computeIfAbsent(FenceLeases::load,FenceLeases::new,"kraftcity_fence_passages");
+        }
+
+        private static FenceLeases load(CompoundTag tag){
+            var result=new FenceLeases();
+            for(var entry:tag.getList("gates",Tag.TAG_COMPOUND)){
+                var data=(CompoundTag)entry;
+                var block=ResourceLocation.tryParse(data.getString("block"));
+                var facing=Direction.byName(data.getString("facing"));
+                if(block!=null&&facing!=null&&data.hasUUID("worker")){
+                    result.gates.put(BlockPos.of(data.getLong("pos")),
+                        new GateLease(block,facing,data.getUUID("worker"),data.getLong("after")));
+                }
+            }
+            return result;
+        }
+
+        @Override public CompoundTag save(CompoundTag tag){
+            var list=new ListTag();
+            gates.forEach((pos,lease)->{
+                var data=new CompoundTag();
+                data.putLong("pos",pos.asLong());
+                data.putString("block",lease.block().toString());
+                data.putString("facing",lease.facing().getName());
+                data.putUUID("worker",lease.worker());
+                data.putLong("after",lease.closeAfter());
+                list.add(data);
+            });
+            tag.put("gates",list);
+            return tag;
+        }
+
+        void remember(BlockPos pos,BlockState state,UUID worker,long until){
+            var old=gates.get(pos);
+            var block=ForgeRegistries.BLOCKS.getKey(state.getBlock());
+            var facing=state.getValue(FenceGateBlock.FACING);
+            if(block==null||old!=null&&old.closeAfter()>=until&&old.block().equals(block)&&old.facing()==facing)return;
+            gates.put(pos.immutable(),new GateLease(block,facing,worker,until));
+            setDirty();
+        }
+    }
 
     private WorkerGates(){}
 
@@ -39,7 +94,7 @@ public final class WorkerGates {
 
     public static boolean passable(ServerLevel level,Villager worker,BlockPos pos){
         var state=level.getBlockState(pos);
-        if(state.getBlock() instanceof FenceGateBlock)return manages(level,worker);
+        if(state.getBlock() instanceof FenceGateBlock)return state.getValue(FenceGateBlock.OPEN)||manages(level,worker);
         return state.getBlock() instanceof DoorBlock&&state.is(BlockTags.WOODEN_DOORS)
                 &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
                     ||br.com.kraftcity.military.Military.guardReturning(level,worker));
@@ -98,10 +153,10 @@ public final class WorkerGates {
         var state=level.getBlockState(pos);
         if(!(state.getBlock() instanceof FenceGateBlock)||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return false;
-        OPENED.computeIfAbsent(level,key->new HashMap<>()).compute(pos,(gate,existing)->{
-            long deadline=existing==null?level.getGameTime()+15:existing.closeAfter();
-            return new OpenGate(state.getBlock(),worker.getUUID(),Math.max(deadline,crossingUntil),true);
-        });
+        var data=FenceLeases.get(level);
+        var previous=data.gates.get(pos);
+        long earliest=previous==null?level.getGameTime()+CROSSING_GRACE:previous.closeAfter();
+        data.remember(pos,state,worker.getUUID(),Math.max(earliest,crossingUntil));
         return true;
     }
 
@@ -118,7 +173,8 @@ public final class WorkerGates {
         state.use(level,actor,InteractionHand.MAIN_HAND,hit);
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
-        OPENED.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenGate(opened.getBlock(),worker.getUUID(),now+15,false));
+        if(door)OPENED_DOORS.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenDoor(opened.getBlock(),worker.getUUID(),now+15));
+        else FenceLeases.get(level).remember(pos,opened,worker.getUUID(),now+CROSSING_GRACE);
         return true;
     }
 
@@ -131,7 +187,8 @@ public final class WorkerGates {
     }
 
     static void closeVacant(ServerLevel level){
-        var gates=OPENED.get(level);
+        closeFencePassages(level);
+        var gates=OPENED_DOORS.get(level);
         if(gates==null)return;
         long now=level.getGameTime();
         gates.entrySet().removeIf(entry->{
@@ -140,7 +197,8 @@ public final class WorkerGates {
             var state=level.getBlockState(pos);
             if(!state.is(entry.getValue().block())||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return true;
-            if(now<entry.getValue().closeAfter()||!vacant(level,pos,state,entry.getValue().herdPassage()))return false;
+            if(now<entry.getValue().closeAfter()||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+                    new AABB(pos).inflate(.85,1,.85)).isEmpty())return false;
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
@@ -156,11 +214,59 @@ public final class WorkerGates {
         });
     }
 
-    private static boolean vacant(ServerLevel level,BlockPos pos,BlockState state,boolean herdPassage){
-        if(!herdPassage)
-            return level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,new AABB(pos).inflate(.85,1,.85)).isEmpty();
-        // The crossing lease protects approaching animals. Once it ends, keep
-        // the gate open only for entities in the space the closed gate occupies.
+    private static void closeFencePassages(ServerLevel level){
+        var data=FenceLeases.get(level);
+        long now=level.getGameTime();
+        if(data.gates.entrySet().removeIf(entry->{
+            var pos=entry.getKey();
+            if(!level.isPositionEntityTicking(pos)||!level.areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(pos).toLong()))return false;
+            var lease=entry.getValue();
+            var state=level.getBlockState(pos);
+            if(!(state.getBlock() instanceof FenceGateBlock)||!state.is(ForgeRegistries.BLOCKS.getValue(lease.block()))
+                    ||state.getValue(FenceGateBlock.FACING)!=lease.facing()
+                    ||!state.getValue(FenceGateBlock.OPEN)||state.getValue(FenceGateBlock.POWERED))return true;
+            if(now<lease.closeAfter()||!vacantGate(level,pos,state)||crossing(level,pos,state))return false;
+            if(!level.getWorldBorder().isWithinBounds(pos))return true;
+            var worker=level.getEntity(lease.worker()) instanceof Villager villager?villager:null;
+            var station=EmploymentData.get(level).assigned(lease.worker());
+            if(worker!=null&&station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,"close_gate"))return true;
+            var actor=worker==null?FakePlayerFactory.get(level,new GameProfile(lease.worker(),"KCWorker"))
+                :actor(level,station,worker);
+            // A lease may outlive the opener's loaded chunk or employment.
+            var center=Vec3.atCenterOf(pos);
+            if(worker==null){
+                actor.setPos(center.x,center.y,center.z);
+                actor.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
+            }
+            if(!level.mayInteract(actor,pos)||!br.com.kraftcity.logistics.DiscardChests.canOpen(level,pos,actor)
+                    ||level.getBlockState(pos)!=state)return true;
+            var hit=new BlockHitResult(center,lease.facing(),pos,false);
+            var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return true;
+            state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+            return true;
+        }))data.setDirty();
+    }
+
+    private static boolean crossing(ServerLevel level,BlockPos pos,BlockState gate){
+        var axis=Vec3.atLowerCornerOf(gate.getValue(FenceGateBlock.FACING).getNormal());
+        var center=Vec3.atBottomCenterOf(pos);
+        for(var worker:level.getEntitiesOfClass(Villager.class,new AABB(pos).inflate(1,0,1),v->!v.isNoAi()&&!v.isSleeping())){
+            var path=worker.getNavigation().getPath();
+            if(path==null||path.isDone()||worker.horizontalCollision)continue;
+            var motion=worker.getDeltaMovement();
+            if(Math.abs(motion.dot(axis))<.005)continue;
+            var offset=worker.position().subtract(center);
+            if(offset.dot(axis)*motion.dot(axis)>=0)continue;
+            for(int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+3);i++){
+                if(path.getNode(i).asBlockPos().equals(pos))return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean vacantGate(ServerLevel level,BlockPos pos,BlockState state){
+        // The closed collision shape, rather than nearby animals in the pen, determines whether the gate can close.
         var closed=state.setValue(BlockStateProperties.OPEN,false).getCollisionShape(level,pos);
         return closed.toAabbs().stream().noneMatch(box->!level.getEntitiesOfClass(
                 net.minecraft.world.entity.LivingEntity.class,box.move(pos).inflate(.08)).isEmpty());

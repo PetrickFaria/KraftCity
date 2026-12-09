@@ -197,6 +197,8 @@ if 'EMPLOYMENT_WORLD_RESTART_PASSED' not in restored_text:
     fail('Employment inventory/progression did not survive process restart.')
 if 'CONTINUOUS_RESIDENT_REGISTRATION_RESTART_PASSED' not in restored_text:
     fail('Continuous registrations did not survive process restart.')
+if 'FENCE_PASSAGE_OPEN_WITH_OCCUPANT_BEFORE_RESTART' not in text or 'FENCE_PASSAGE_CLOSED_AFTER_WORLD_RESTART' not in restored_text:
+    fail('The pending fence passage did not close after the saved occupant cleared it in a new JVM.')
 if 'SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED' not in restored_text:
     fail('Short stumps and cake tables did not persist in the second Forge process.')
 if 'IRON_PLATES_WORLD_RESTART_PASSED' not in restored_text:

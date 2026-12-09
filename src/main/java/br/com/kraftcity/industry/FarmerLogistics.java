@@ -92,6 +92,11 @@ public final class FarmerLogistics {
         return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
     }
 
+    public static boolean followingWorkRoute(Villager worker){
+        var route=ROUTES.get(worker);
+        return route!=null&&route.endpoint.equals(worker.getNavigation().getTargetPos());
+    }
+
     static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {
         if (choices.isEmpty() || !worker.isOnGround()) return null;
         var navigation = worker.getNavigation();
@@ -948,9 +953,7 @@ public final class FarmerLogistics {
             int result=approach(level,worker,pos,1.65,1,permitted);
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }
-        var current=inventory.apply(DiscardChests.interactionSide(pos,worker));
-        if(current!=null&&accepts.test(current)
-            &&worker.distanceToSqr(Vec3.atCenterOf(pos))<=2.72&&visible(level,worker,Vec3.atCenterOf(pos),pos))return 1;
+        if(canUseInventory(level,worker,pos,inventory,accepts))return 1;
         var access=new ArrayList<BlockPos>();
         for(var side:Direction.Plane.HORIZONTAL){
             var at=pos.relative(side);
@@ -958,27 +961,45 @@ public final class FarmerLogistics {
             if(!level.hasChunkAt(at)||handler==null||!accepts.test(handler))continue;
             for(int y=0;y>=-1;y--){
                 var feet=at.above(y);
-                if(level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
-                    &&!level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())access.add(feet);
+                if(inventoryLanding(level,worker,pos,feet))access.add(feet);
             }
         }
         for(var face:List.of(Direction.UP,Direction.DOWN)){
             var handler=inventory.apply(face);
             if(handler==null||!accepts.test(handler))continue;
             var feet=face==Direction.UP?pos.above():pos.below(2);
-            if(level.hasChunkAt(feet)&&level.getBlockState(feet).getCollisionShape(level,feet).isEmpty()
-                &&level.getBlockState(feet.above()).getCollisionShape(level,feet.above()).isEmpty()
-                &&!level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())access.add(feet);
+            if(inventoryLanding(level,worker,pos,feet))access.add(feet);
         }
-        access.sort(Comparator.comparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
+        var established=ROUTES.get(worker);
+        access.sort(Comparator.<BlockPos>comparingInt(at->established!=null&&at.equals(established.target)?0:1)
+            .thenComparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
         for(var feet:access){
-            int travel=approach(level,worker,feet,.68,0,permitted);
+            int travel=approach(level,worker,feet,.68,0,path->permitted.test(path)&&collisionClear(level,worker,path,true));
             if(travel==0)return 0;
-            var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
-            if(travel==1&&handler!=null&&accepts.test(handler)
-                &&visible(level,worker,Vec3.atCenterOf(pos),pos))return 1;
+            if(travel==1&&canUseInventory(level,worker,pos,inventory,accepts))return 1;
         }
         return -1;
+    }
+
+    private static boolean inventoryLanding(ServerLevel level,Villager worker,BlockPos inventory,BlockPos feet){
+        if(!level.hasChunkAt(feet)||level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())return false;
+        var position=Vec3.atBottomCenterOf(feet);
+        var center=Vec3.atCenterOf(inventory);
+        if(position.distanceToSqr(center)>2.72)return false;
+        var standing=worker.getBoundingBox().move(position.subtract(worker.position())).deflate(.02);
+        if(level.getBlockCollisions(worker,standing).iterator().hasNext())return false;
+        var eye=position.add(0,worker.getEyeHeight(),0);
+        var hit=level.clip(new ClipContext(eye,center,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
+        return hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(inventory);
+    }
+
+    private static boolean canUseInventory(ServerLevel level,Villager worker,BlockPos pos,
+                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
+                                         java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts){
+        var center=Vec3.atCenterOf(pos);
+        if(worker.distanceToSqr(center)>2.72||!visible(level,worker,center,pos))return false;
+        var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
+        return handler!=null&&accepts.test(handler);
     }
 
     private static boolean safeDiscardPath(ServerLevel level,Villager worker,Path path){

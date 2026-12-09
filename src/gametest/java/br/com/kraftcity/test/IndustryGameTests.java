@@ -1537,6 +1537,10 @@ public final class IndustryGameTests {
             var area=IndustrialWork.area(f.l,f.s);
             h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==6,"Six breeders were not admitted"))
                 .thenExecute(()->{
+                    var records=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+                    records.add(0,records.getCompound(0).copy());
+                    escaped.getPersistentData().remove("KCIndustryStation");
+                    escaped.getPersistentData().remove("KCHerdWorker");
                     f.l.setBlockAndUpdate(gate,f.l.getBlockState(gate).setValue(FenceGateBlock.OPEN,true));
                     escaped.setPos(Vec3.atBottomCenterOf(gate.south(3)));
                     for(int i=0;i<4;i++)surplus.add(penAnimal(f,EntityType.COW,f.p.offset(-3+2*i,0,-3)));
@@ -1548,6 +1552,8 @@ public final class IndustryGameTests {
                 }).thenWaitUntil(()->{
                     check(surplus.stream().noneMatch(Entity::isAlive),"Four surplus cows were not slaughtered");
                     check(breeders.stream().allMatch(cow->cow.isAlive()&&area.contains(cow.position())),"A permanent breeder was lost");
+                    check(ButcherWork.recordedAnimalCount(f.s)==6&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
+                        "The restored herd did not have six unique permanent records");
                     check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The initially open gate was left open");
                     check(count(f,Items.BEEF)>0,"The worker did not collect beef");
                 }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
@@ -4557,6 +4563,38 @@ public final class IndustryGameTests {
             check(f.v.getZ()<gate.getZ(),"farmer did not cross the gate");
             check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"gate did not close after passage");
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=220,batch="kc179_shared_gate_interrupt")
+    public static void fence_gate_waits_for_occupants_and_closes_even_if_the_worker_disappears(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(57344,0,45056));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.COLLECTOR,0,area.offset,post->{});
+            var gate=f.p.south(4).above();
+            var manual=gate.east(3);
+            for(var floor:BlockPos.betweenClosed(gate.offset(-2,-1,-2),manual.offset(2,-1,3)))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+            f.l.setBlockAndUpdate(manual,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true));
+            f.v.setPos(Vec3.atBottomCenterOf(gate.south()));
+            f.v.setNoAi(false);
+            check(WorkerGates.openFenceGate(f.l,f.v,gate),"Collector could not open the gate");
+            var other=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,3,12),area.offset);
+            other.setPos(Vec3.atBottomCenterOf(gate));
+            other.setNoAi(true);
+            var nearby=penAnimal(f,EntityType.CHICKEN,gate.south().east().below());
+            nearby.setNoAi(true);
+            f.v.getNavigation().stop();
+            f.v.discard();
+            h.startSequence().thenIdle(35).thenExecute(()->{
+                check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Gate closed on another villager");
+                other.setPos(Vec3.atBottomCenterOf(gate.north(2)));
+            }).thenWaitUntil(()->{
+                check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Interrupted opener left its gate open");
+                check(f.l.getBlockState(manual).getValue(FenceGateBlock.OPEN),"Manually opened gate was modified");
+                check(nearby.isAlive()&&other.isAlive(),"Gate closure harmed an occupant");
+            }).thenExecute(area::release).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="industry")

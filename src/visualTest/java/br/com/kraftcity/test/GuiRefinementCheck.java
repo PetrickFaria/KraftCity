@@ -55,14 +55,26 @@ public final class GuiRefinementCheck {
             for(int[] viewport:new int[][]{{960,720},{320,240}}){
                 screen.resize(mc,viewport[0],viewport[1]);
                 checkIndustries(screen,java.util.List.of("Açougueiro","Adestrador","Apicultor","Coletor","Criador","Fazendeiro","Lenhador"));
-                click(screen,button(screen,"Pág. 1"));
+                var next=professionArrow(screen,">");
+                check(!professionArrow(screen,"<").active&&next.active,"Industrial first page boundaries");
+                click(screen,next);
                 checkIndustries(screen,java.util.List.of("Minerador","Pastoreiro","Pescador"));
-                click(screen,button(screen,"Pág. 2"));
+                var previous=professionArrow(screen,"<");
+                check(previous.active&&!professionArrow(screen,">").active,"Industrial last page boundaries");
+                check(screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .noneMatch(button->button.getMessage().getString().startsWith("Pág.")),"Page indicator is clickable");
+                click(screen,previous);
             }
             screen.resize(mc,width,height);
             System.out.println("INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED");
         }
         System.out.println("GUI_REFINEMENT_HIRING_NO_OVERLAP");
+    }
+
+    static Button professionArrow(WorkScreen screen,String direction){
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .filter(button->button.getMessage().getString().equals(direction))
+            .max(java.util.Comparator.comparingInt(button->button.x)).orElseThrow();
     }
 
     private static void checkIndustries(WorkScreen screen,java.util.List<String> expected){

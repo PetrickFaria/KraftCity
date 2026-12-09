@@ -170,9 +170,9 @@ public final class EmploymentVisualCheck {
             open(player,POST);
         });
         if(ticks==800){selectWorker(mc);click(screen(mc),"Fazendeiro");}
-        if(ticks==801)click(screen(mc),"Pág. 1");
+        if(ticks==801)GuiRefinementCheck.professionArrow(screen(mc),">").onPress();
         if(ticks==803)capture(mc,"visual-industrial-hiring-page-2.png");
-        if(ticks==804)click(screen(mc),"Pág. 2");
+        if(ticks==804)GuiRefinementCheck.professionArrow(screen(mc),"<").onPress();
         if(ticks==806)capture(mc,"visual-industrial-hiring.png");
         if(ticks==810)click(screen(mc),"Contratar");
         if(ticks==815)PaymentVisualCheck.fund(mc,1);

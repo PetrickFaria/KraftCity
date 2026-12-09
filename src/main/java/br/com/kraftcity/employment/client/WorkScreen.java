@@ -54,6 +54,21 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         button.active=menu.getCarried().isEmpty();
         return button;
     }
+    private void addPagination(int x,int width,int current,int count,java.util.function.IntConsumer select){
+        int arrowWidth=48;
+        addRenderableWidget(new KraftButton(leftPos+x,topPos+151,arrowWidth,18,Component.literal("<"),b->{
+            select.accept(current-1);
+            buttons();
+        })).active=current>0;
+        addRenderableWidget(new KraftButton(leftPos+x+width-arrowWidth,topPos+151,arrowWidth,18,Component.literal(">"),b->{
+            select.accept(current+1);
+            buttons();
+        })).active=current+1<count;
+    }
+
+    private void drawPagination(PoseStack pose,int x,int width,int current){
+        drawCenteredString(pose,font,"Pág. "+(current+1),x+width/2,156,0xFFFFFF);
+    }
     private void buttons(){
         clearWidgets();if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
             boolean workshop=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN;
@@ -116,8 +131,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 buttons();
             }));
         }
-        addRenderableWidget(new KraftButton(leftPos+8,topPos+151,48,18,Component.literal("<"),b->{page--;buttons();})).active=page>0;
-        addRenderableWidget(new KraftButton(leftPos+122,topPos+151,48,18,Component.literal(">"),b->{page++;buttons();})).active=(page+1)*6<candidates.size();
+        addPagination(8,162,page,Math.max(1,(candidates.size()+5)/6),value->page=value);
         if(menu.profession!=null)profession=menu.profession;
         boolean industrial=menu.sector==Profession.Sector.INDUSTRIAL;
         var professions=Arrays.stream(Profession.values())
@@ -137,10 +151,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addRenderableWidget(new KraftButton(leftPos+181,topPos+30+row*(industrial?17:20),161,
                 industrial?15:18,Component.literal((profession==option?"> ":"")+option.label),b->{profession=option;buttons();}));
         }
-        if(numberOfPages>1){
-            addRenderableWidget(new KraftButton(leftPos+291,topPos+151,49,18,
-                Component.literal("Pág. "+(professionPage+1)),b->{professionPage=(professionPage+1)%numberOfPages;buttons();}));
-        }
+        if(industrial)addPagination(181,161,professionPage,numberOfPages,value->professionPage=value);
         boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire(profession));
         Button hire=addRenderableWidget(new KraftButton(leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
             if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
@@ -410,7 +421,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(menu.hiring){
             font.draw(pose,"Residentes desempregados",8,19,0xFFFFFF);font.draw(pose,"Profissões",181,19,0xFFFFFF);
             if(s!=null&&s.candidates().isEmpty())font.draw(pose,"Nenhum elegível carregado.",8,35,0xFFE1C6A7);
-            font.draw(pose,"Pág. "+(page+1),66,156,0xFFFFFF);
+            drawPagination(pose,8,162,page);
+            if(menu.sector==Profession.Sector.INDUSTRIAL)drawPagination(pose,181,161,professionPage);
             if(s!=null&&!s.status().isEmpty()){
                 font.draw(pose,KraftGui.fit(font,s.status(),155),184,189,0xFFFFCC66);
             }

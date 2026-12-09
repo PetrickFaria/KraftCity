@@ -389,6 +389,8 @@ public final class MilitaryVisualCheck {
                 check(!soldier.getItemBySlot(slot).isEmpty(),"Sleeping equipment missing "+slot);
             capture(mc,"visual-military-armor-sleep.png");
         }
+        if(tick==48&&!Boolean.getBoolean("kraftcity.militaryVisualOnly"))
+            mc.getSingleplayerServer().execute(()->GateRestartVisualCheck.prepare(mc.getSingleplayerServer().overworld()));
         if(tick==56){
             System.out.println("MILITARY_HEAD_AND_SLEEP_ARMOR_PASSED");
             mc.stop();

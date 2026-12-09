@@ -55,6 +55,16 @@ abstract class WorkerWaypointNavigationMixin {
     private boolean kraftcity$needsCenteredWaypoint() {
         if(!(mob instanceof Villager worker)||!(mob.level instanceof ServerLevel level)||path==null||path.isDone())return false;
         int next=path.getNextNodeIndex();
+        var feet=path.getNode(next).asBlockPos();
+        if(level.getBlockState(feet).getBlock() instanceof FenceGateBlock
+                &&br.com.kraftcity.employment.WorkerGates.manages(level,worker))return true;
+        if(br.com.kraftcity.industry.FarmerLogistics.followingWorkRoute(worker)){
+            for(var direction:net.minecraft.core.Direction.Plane.HORIZONTAL){
+                var side=feet.relative(direction);
+                var block=level.getBlockState(side);
+                if(block.is(BlockTags.FENCES)||block.getBlock() instanceof FenceGateBlock)return true;
+            }
+        }
         if(ResidentialMeals.eating(worker)){
             if(next>=path.getNodeCount()-1)return true;
             for(int i=Math.max(0,next-1);i<Math.min(path.getNodeCount(),next+2);i++){
