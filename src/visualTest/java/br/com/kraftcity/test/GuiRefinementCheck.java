@@ -91,6 +91,7 @@ public final class GuiRefinementCheck {
         var buttons=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
         int left=(screen.width-350)/2,top=(screen.height-280)/2;
         for(var button:buttons)for(var slot:screen.getMenu().slots){
+            if(!slot.isActive())continue;
             int x=left+slot.x,y=top+slot.y;
             check(button.x>=x+16||button.x+button.getWidth()<=x||button.y>=y+16||button.y+button.getHeight()<=y,
                 "Hiring button overlaps active inventory: "+button.getMessage().getString());
