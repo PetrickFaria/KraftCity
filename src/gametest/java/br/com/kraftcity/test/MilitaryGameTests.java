@@ -994,9 +994,16 @@ public final class MilitaryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="military_remote_defense")
+    @GameTest(template="empty",timeoutTicks=180,batch="military_remote_defense")
     public static void patrol_acquires_loaded_threats_far_from_the_soldier(GameTestHelper h){
-        var f=fixture(h,20);
+        var area=new IsolatedGameTestArea(h,new BlockPos(49152,0,24576));
+        var center=h.absolutePos(new BlockPos(8,20,8)).offset(area.offset);
+        for(int offset=-32;offset<=64;offset+=16)area.include(center.east(offset));
+        area.whenReady(h,()->exerciseLoadedRemoteThreats(h,area));
+    }
+
+    private static void exerciseLoadedRemoteThreats(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,20,area.offset);
         clearTestHostiles(f);
         for(var point:BlockPos.betweenClosed(f.p.offset(-20,0,-4),f.p.offset(53,0,4)))
             if(!point.equals(f.p))f.l.setBlock(point,Blocks.STONE.defaultBlockState(),3);
@@ -1023,6 +1030,8 @@ public final class MilitaryGameTests {
             check(Military.authorized(f.l,f.s,f.v,zombie)==(distance<=5),"Protection from the physical edge at "+distance);
         }
         zombie.discard();
+        f.v.discard();
+        area.release();
         h.succeed();
     }
 

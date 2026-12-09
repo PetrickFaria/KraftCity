@@ -5807,7 +5807,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=FARM_YIELD_TIMEOUT,batch="farmer_yield_conservation")
     public static void physical_harvest_conserves_ten_carrots_ten_potatoes_and_wheat_separately(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,49152));
+        area.whenReady(h,()->exercisePhysicalHarvestConservation(h,area));
+    }
+
+    private static void exercisePhysicalHarvestConservation(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
         var plots=new LinkedHashMap<BlockPos,Block>();
@@ -5871,6 +5876,9 @@ public final class IndustryGameTests {
         }).thenExecute(()->{
             MinecraftForge.EVENT_BUS.unregister(audit);
             MinecraftForge.EVENT_BUS.unregister(caneAudit);
+            f.v.setNoAi(true);
+            caneWorker.setNoAi(true);
+            area.release();
         }).thenSucceed();
     }
 

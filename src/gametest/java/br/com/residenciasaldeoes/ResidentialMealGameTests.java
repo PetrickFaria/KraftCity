@@ -743,11 +743,23 @@ public final class ResidentialMealGameTests {
 
     @GameTest(template="empty", batch="garrison_meal", timeoutTicks=500)
     public static void garrison_soldier_eats_at_half_hunger_and_runs_to_the_same_post(GameTestHelper h) {
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(49152,0,49152));
+        var origin=h.absolutePos(new BlockPos(5,2,5)).offset(area.offset);
+        area.include(origin.east(18));
+        area.whenReady(h,()->exerciseGarrisonMeal(h,area,origin));
+    }
+
+    private static void exerciseGarrisonMeal(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area,BlockPos origin){
         var level=h.getLevel();
         level.setDayTime(1000);
-        var home=home(h);
+        level.setWeatherParameters(10000,0,false,false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
+        var home=home(h,origin);
         var data=ResidenceData.get(level);
-        var soldier=resident(h,home,0);
+        var soldier=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(5,3,6),area.offset);
+        soldier.setAge(0);
+        check(data.link(level,home,soldier).equals("ok"),"Garrison residence link");
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.CAKE,1);
@@ -768,12 +780,13 @@ public final class ResidentialMealGameTests {
                 +" path="+VillagerResidenceEvents.findApproach(level,plate,soldier,data.owner(soldier.getUUID())::contains)
                 +" ai="+!soldier.isNoAi()+" onGround="+soldier.isOnGround()+" tags="+soldier.getPersistentData()))
                 .thenWaitUntil(()->check(data.residentHunger(soldier.getUUID())==16
-                        &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==4,"garrison did not eat three cake slices"))
+                        &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==4,"garrison did not eat three cake slices at "+soldier.position()
+                        +" hunger="+data.residentHunger(soldier.getUUID())+" state="+level.getBlockState(plate)+" time="+level.getDayTime()))
                 .thenWaitUntil(()->{
                     check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"soldier did not return to its post");
                     check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
                             &&boss.getUUID().equals(station.military.getUUID("player")),"garrison settings changed");
-                }).thenSucceed();
+                }).thenExecute(()->{soldier.discard();area.release();}).thenSucceed();
     }
 
     @GameTest(template="empty", batch="residential_nine_unemployed", timeoutTicks=1450)
