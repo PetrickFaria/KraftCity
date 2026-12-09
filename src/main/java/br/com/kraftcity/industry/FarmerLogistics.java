@@ -92,11 +92,6 @@ public final class FarmerLogistics {
         return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
     }
 
-    public static boolean followingWorkRoute(Villager worker){
-        var route=ROUTES.get(worker);
-        return route!=null&&route.endpoint.equals(worker.getNavigation().getTargetPos());
-    }
-
     static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {
         if (choices.isEmpty() || !worker.isOnGround()) return null;
         var navigation = worker.getNavigation();
@@ -949,11 +944,13 @@ public final class FarmerLogistics {
                                          java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts,
                                          java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
                                          java.util.function.Predicate<Path> permitted,boolean useAccessCells){
-        if(!useAccessCells&&DiscardChests.capability(level,pos)==null){
+        boolean customInventory=DiscardChests.capability(level,pos)!=null;
+        if(!useAccessCells&&!customInventory){
             int result=approach(level,worker,pos,1.65,1,permitted);
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }
-        if(canUseInventory(level,worker,pos,inventory,accepts))return 1;
+        var center=Vec3.atCenterOf(pos);
+        if(worker.distanceToSqr(center)<=2.72&&canUseInventory(level,worker,pos,inventory,accepts))return 1;
         var access=new ArrayList<BlockPos>();
         for(var side:Direction.Plane.HORIZONTAL){
             var at=pos.relative(side);
@@ -961,31 +958,35 @@ public final class FarmerLogistics {
             if(!level.hasChunkAt(at)||handler==null||!accepts.test(handler))continue;
             for(int y=0;y>=-1;y--){
                 var feet=at.above(y);
-                if(inventoryLanding(level,worker,pos,feet))access.add(feet);
+                if(inventoryLanding(level,worker,pos,feet,customInventory))access.add(feet);
             }
         }
         for(var face:List.of(Direction.UP,Direction.DOWN)){
             var handler=inventory.apply(face);
             if(handler==null||!accepts.test(handler))continue;
             var feet=face==Direction.UP?pos.above():pos.below(2);
-            if(inventoryLanding(level,worker,pos,feet))access.add(feet);
+            if(inventoryLanding(level,worker,pos,feet,customInventory)
+                &&(customInventory||level.getBlockState(feet.above()).getCollisionShape(level,feet.above()).isEmpty()))access.add(feet);
         }
-        var established=ROUTES.get(worker);
+        var established=customInventory?ROUTES.get(worker):null;
         access.sort(Comparator.<BlockPos>comparingInt(at->established!=null&&at.equals(established.target)?0:1)
             .thenComparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
         for(var feet:access){
-            int travel=approach(level,worker,feet,.68,0,path->permitted.test(path)&&collisionClear(level,worker,path,true));
+            int travel=approach(level,worker,feet,.68,0,
+                customInventory?path->permitted.test(path)&&collisionClear(level,worker,path,true):permitted);
             if(travel==0)return 0;
-            if(travel==1&&canUseInventory(level,worker,pos,inventory,accepts))return 1;
+            // Vanilla containers can be reached from an adjacent step below the container center.
+            if(travel==1&&(!customInventory||worker.distanceToSqr(center)<=2.72)
+                &&canUseInventory(level,worker,pos,inventory,accepts))return 1;
         }
         return -1;
     }
 
-    private static boolean inventoryLanding(ServerLevel level,Villager worker,BlockPos inventory,BlockPos feet){
+    private static boolean inventoryLanding(ServerLevel level,Villager worker,BlockPos inventory,BlockPos feet,boolean customInventory){
         if(!level.hasChunkAt(feet)||level.getBlockState(feet.below()).getCollisionShape(level,feet.below()).isEmpty())return false;
+        if(!customInventory)return level.getBlockState(feet).getCollisionShape(level,feet).isEmpty();
         var position=Vec3.atBottomCenterOf(feet);
         var center=Vec3.atCenterOf(inventory);
-        if(position.distanceToSqr(center)>2.72)return false;
         var standing=worker.getBoundingBox().move(position.subtract(worker.position())).deflate(.02);
         if(level.getBlockCollisions(worker,standing).iterator().hasNext())return false;
         var eye=position.add(0,worker.getEyeHeight(),0);
@@ -996,8 +997,7 @@ public final class FarmerLogistics {
     private static boolean canUseInventory(ServerLevel level,Villager worker,BlockPos pos,
                                          java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
                                          java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts){
-        var center=Vec3.atCenterOf(pos);
-        if(worker.distanceToSqr(center)>2.72||!visible(level,worker,center,pos))return false;
+        if(!visible(level,worker,Vec3.atCenterOf(pos),pos))return false;
         var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
         return handler!=null&&accepts.test(handler);
     }
