@@ -478,7 +478,7 @@ public final class IndustryGameTests {
         step(f,1);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7,"lost crop when full");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=390,batch="butcher_herd")
-    public static void butcher_never_slaughters_unlinked_adults_or_babies(GameTestHelper h){
+    public static void butcher_slaughters_unlinked_surplus_adults_and_preserves_babies(GameTestHelper h){
         var f=butcherPen(h);
         configure(f,HerdQuotas.Species.COW,2);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
@@ -490,8 +490,8 @@ public final class IndustryGameTests {
         }
         cows.get(3).setBaby(true);
         h.runAfterDelay(270,()->{
-            check(cows.stream().allMatch(Cow::isAlive),"unrelated cattle culled");
-            check(cows.get(3).isBaby(),"baby was replaced");
+            check(cows.subList(0,3).stream().filter(Cow::isAlive).count()==2,"Expected only the surplus adult to be slaughtered");
+            check(cows.get(3).isAlive()&&cows.get(3).isBaby(),"The calf was slaughtered or replaced");
             check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"wrong Lv1 capacity");
             h.succeed();
         });
@@ -1502,8 +1502,55 @@ public final class IndustryGameTests {
                     "Pet or young animal was disturbed");
                 check(ButcherWork.recordedAnimalCount(f.s)==6,"Permanent count changed");
                 check(count(f,Items.PORKCHOP)>0&&count(f,Items.CHICKEN)>0,"Did not collect slaughter drops");
-            }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Gate left open"))
+            }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),
+                "Gate left open at "+gate+" worker="+f.v.position()+" leases="
+                +java.util.Arrays.toString(f.s.industry.getLongArray("herd_gate_leases"))+" nearby="
+                +f.l.getEntitiesOfClass(LivingEntity.class,new AABB(gate).inflate(1)).stream()
+                    .map(entity->entity.getType()+" "+entity.position()).toList()))
                 .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=1600,batch="kc178_butcher_return_breeder")
+    public static void butcher_recovers_sixth_breeder_before_processing_four_surplus_cows(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(43008,0,45056));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BUTCHER,5,isolated.offset,post->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,15),"Area for six cows");
+            configure(f,HerdQuotas.Species.COW,6);
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,13))){
+                if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                    f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+                if(Math.max(Math.abs(cell.getX()-f.p.getX()),Math.abs(cell.getZ()-f.p.getZ()))==8)
+                    f.l.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var gate=f.p.south(8).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+            var breeders=new ArrayList<Cow>();
+            var surplus=new ArrayList<Cow>();
+            for(int i=0;i<6;i++)breeders.add(penAnimal(f,EntityType.COW,f.p.offset(-4+4*(i%3),0,2+3*(i/3))));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            var escaped=breeders.get(5);
+            var area=IndustrialWork.area(f.l,f.s);
+            h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==6,"Six breeders were not admitted"))
+                .thenExecute(()->{
+                    f.l.setBlockAndUpdate(gate,f.l.getBlockState(gate).setValue(FenceGateBlock.OPEN,true));
+                    escaped.setPos(Vec3.atBottomCenterOf(gate.south(3)));
+                    for(int i=0;i<4;i++)surplus.add(penAnimal(f,EntityType.COW,f.p.offset(-3+2*i,0,-3)));
+                }).thenWaitUntil(()->{
+                    if(!area.contains(escaped.position())){
+                        check(surplus.stream().allMatch(Entity::isAlive),"Slaughter started before recovering the sixth breeder");
+                        check(false,"The sixth breeder has not walked back into the pen: "+escaped.position()+" worker="+f.v.position());
+                    }
+                }).thenWaitUntil(()->{
+                    check(surplus.stream().noneMatch(Entity::isAlive),"Four surplus cows were not slaughtered");
+                    check(breeders.stream().allMatch(cow->cow.isAlive()&&area.contains(cow.position())),"A permanent breeder was lost");
+                    check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The initially open gate was left open");
+                    check(count(f,Items.BEEF)>0,"The worker did not collect beef");
+                }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
         });
     }
 
@@ -1599,7 +1646,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=300,batch="kc153_collector_edges")
     public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
-        var f=fixture(h,Profession.COLLECTOR,220,post->{});
+        var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,43008));
+        area.whenReady(h,()->exerciseCollectorCorners(h,area));
+    }
+
+    private static void exerciseCollectorCorners(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.COLLECTOR,220,area.offset,post->{});
         int[] widths={25,55,75,100,125};
         var directions=List.of(Direction.NORTH,Direction.SOUTH,Direction.WEST,Direction.EAST);
         var cells=new ArrayList<BlockPos>();
@@ -1641,7 +1693,7 @@ public final class IndustryGameTests {
                     }
                 }
                 for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
-            }).thenSucceed();
+            }).thenExecute(area::release).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=650,batch="kc153_collector_travel")
@@ -1853,7 +1905,7 @@ public final class IndustryGameTests {
                 .stream().findFirst().orElse(null);
             check(child[0]!=null,"waiting for the calf");
         }).thenIdle(125).thenExecute(()->{
-            check(fourth.isAlive()&&!fourth.getPersistentData().hasUUID("KCHerdWorker"),"forced adult admitted");
+            check(!fourth.getPersistentData().hasUUID("KCHerdWorker"),"forced adult admitted as a breeder");
             check(f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby).size()==1
                 &&f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
                 &&f.s.getItem(EmploymentData.INPUT_B).getCount()==6,"same species started a second cycle during vanilla cooldown");
@@ -1863,8 +1915,9 @@ public final class IndustryGameTests {
             child[0].setAge(-1);
         }).thenWaitUntil(()->{
             check(first.isAlive()&&second.isAlive()&&third.isAlive()
-                &&fourth.isAlive()&&!child[0].isAlive()&&!child[0].isBaby()
-                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"expected only the adult descendant to be slaughtered");
+                &&!fourth.isAlive()&&!child[0].isAlive()&&!child[0].isBaby()
+                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
+                "expected the forced surplus and adult descendant to be slaughtered while keeping three breeders");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
@@ -4911,7 +4964,9 @@ public final class IndustryGameTests {
         f.l.setDayTime(13001);
         h.startSequence().thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(head::equals).isPresent(),profession+" has not reached bed "+head
-                    +" from "+f.v.position()+" (entityTicks="+f.v.tickCount+", navigation="+f.v.getNavigation().getTargetPos()+")");
+                +" from "+f.v.position()+" (entityTicks="+f.v.tickCount+", navigation="+f.v.getNavigation().getTargetPos()
+                +", time="+f.l.getDayTime()+", rest="+br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v)
+                +", ground="+f.v.isOnGround()+", data="+f.v.getPersistentData()+")");
             check(f.l.getBlockState(head).getValue(BedBlock.OCCUPIED),"registered bed not occupied");
         }).thenExecuteFor(20,()->check(f.v.isSleeping(),profession+" is not staying asleep"))
             .thenExecute(()->f.l.setDayTime(23000))
@@ -5180,7 +5235,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=350,batch="farmer_homeward_escape")
     public static void farmer_heads_home_when_pursued_at_night_and_sleeps_after_safety(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(20480,0,10240));
+        area.whenReady(h,()->exerciseFarmerNightEscape(h,area));
+    }
+
+    private static void exerciseFarmerNightEscape(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
         var bed=placeBed(f.l,home.east(2).above());
@@ -5204,7 +5264,7 @@ public final class IndustryGameTests {
             .thenExecute(pursuer::discard).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"farmer did not sleep after fleeing");
             check(f.l.getEntity(f.v.getUUID())==f.v,"residential return replaced the entity");
-        }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
+        }).thenExecute(()->{f.l.setDayTime(1000);area.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=320,batch="farmer_ground_drop_before_bed")

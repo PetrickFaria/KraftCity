@@ -40,9 +40,9 @@ public final class IndustrialEvents {
         int interval=EmploymentConfig.ACTION_TICKS.get();
         if(station.profession==Profession.MINER)interval=Math.min(interval,10);
         if(station.profession==Profession.FISHERMAN)interval=Math.min(interval,20);
-        if(HerdQuotas.applies(station.profession)&&level.getEntity(station.worker) instanceof Villager worker)
-            ButcherFence.restoreEvictionLeases(level,station,worker);
-        IndustrialWork.tick(level,station);
+        boolean clearingGate=HerdQuotas.applies(station.profession)&&level.getEntity(station.worker) instanceof Villager worker
+            &&ButcherFence.restoreEvictionLeases(level,station,worker);
+        if(!clearingGate)IndustrialWork.tick(level,station);
         if(station.profession==Profession.MINER&&level.getEntity(station.worker) instanceof Villager miner){
             MinerWork.finishTick(level,miner);
             if(MinerWork.cutting(miner))interval=1;

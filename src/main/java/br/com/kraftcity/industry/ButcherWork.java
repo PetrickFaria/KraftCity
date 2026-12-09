@@ -170,9 +170,10 @@ public final class ButcherWork {
         if (FarmerLogistics.collect(level, station, worker)) return true;
         if (FarmerLogistics.relieveStockPressure(level, station, worker)) return true;
         if (!resizing && finishOffspring(level, station, worker, adults)) return true;
+        if (!resizing && station.profession==Profession.BUTCHER && returnBreeders(level,station,worker)) return true;
         if (manageConfigured(level,station,worker)) return true;
         if (!resizing) {
-            if(returnBreeders(level,station,worker))return true;
+            if(station.profession!=Profession.BUTCHER && returnBreeders(level,station,worker))return true;
             for (var pair : readyPairs(level, station, adults)) {
                 int missing = 2 - foodCount(station, pair.first(), pair.second());
                 if (missing <= 0) continue;
@@ -742,6 +743,7 @@ public final class ButcherWork {
             if(breeder.getBoolean("excess")||!(level.getEntity(breeder.getUUID("id")) instanceof Animal adult)
                     ||!adult.isAlive()||adult.isBaby()||!owns(station,adult)||area.contains(adult.position())
                     ||!nearby.contains(adult.position()))continue;
+            if(station.profession==Profession.BUTCHER&&ButcherFence.returnBreeder(level,station,worker,adult))return true;
             int travel=approach(worker,adult);
             if(travel==0)return true;
             if(travel>0&&IndustrialWork.allowed(level,station,worker,adult.blockPosition(),adult,"guide_herd")
