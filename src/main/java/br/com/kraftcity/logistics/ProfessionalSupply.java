@@ -30,10 +30,13 @@ public final class ProfessionalSupply {
     public record Source(EmploymentData.Station station, BlockPos pos) {}
 
     public static boolean valid(ServerLevel level, Source source) {
-        var post=source.station();
-        return post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&level.hasChunkAt(source.pos())
-                &&level.getBlockEntity(post.pos) instanceof WorkBlockEntity block&&post.id.equals(block.identity())
-                &&source.pos().equals(DiscardBinding.boundPosition(level,post));
+        return level.hasChunkAt(source.pos())&&currentPost(level,source.station())
+                &&source.pos().equals(DiscardBinding.boundPosition(level,source.station()));
+    }
+
+    private static boolean currentPost(ServerLevel level, EmploymentData.Station post) {
+        return post.at(level,post.pos)&&level.hasChunkAt(post.pos)
+                &&level.getBlockEntity(post.pos) instanceof WorkBlockEntity block&&post.id.equals(block.identity());
     }
 
     public static List<Source> sources(ServerLevel level, BlockPos origin, EmploymentData.Station requester,
@@ -43,7 +46,7 @@ public final class ProfessionalSupply {
                 .filter(post->post.profession!=null&&post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&eligible.test(post))
                 .map(post->new Source(post,DiscardBinding.boundPosition(level,post)))
                 .filter(source->source.pos()!=null&&!level.isOutsideBuildHeight(source.pos())
-                        &&withinRange(origin,source.pos())&&valid(level,source))
+                        &&withinRange(origin,source.pos())&&level.hasChunkAt(source.pos())&&currentPost(level,source.station()))
                 .sorted(Comparator.comparingInt((Source source)->source.station()==requester?0:1)
                         .thenComparingDouble(source->source.pos().distSqr(origin))
                         .thenComparing(Source::pos).thenComparing(source->source.station().id))

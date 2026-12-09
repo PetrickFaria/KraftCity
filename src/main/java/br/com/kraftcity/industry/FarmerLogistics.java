@@ -92,6 +92,25 @@ public final class FarmerLogistics {
         return approach(level,worker,pos,.68,0,path->walkableRoute(level,worker,path));
     }
 
+    static int approachDockCell(ServerLevel level,Villager worker,BlockPos pos) {
+        var water=net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
+        float old=worker.getPathfindingMalus(water);
+        worker.setPathfindingMalus(water,-1);
+        try {
+            return approach(level,worker,pos,.68,0,path->{
+                var previous=worker.blockPosition();
+                for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
+                    var feet=path.getNode(i).asBlockPos();
+                    if(previous.getY()-feet.getY()>1||!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty())return false;
+                    previous=feet;
+                }
+                return walkableRoute(level,worker,path);
+            });
+        } finally {
+            worker.setPathfindingMalus(water,old);
+        }
+    }
+
     static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {
         if (choices.isEmpty() || !worker.isOnGround()) return null;
         var navigation = worker.getNavigation();
@@ -221,7 +240,7 @@ public final class FarmerLogistics {
         var station=EmploymentData.get(l).assigned(v.getUUID());
         boolean baker=station!=null&&station.profession==Profession.BAKER;
         if(path!=null&&(path.canReach()||baker&&accuracy==0&&advancesTowards(v,path,pos))
-                &&permitted.test(path)&&startRoute(l,v,pos,path,retries))return 0;
+                &&(accuracy!=0||permitted.test(path))&&startRoute(l,v,pos,path,retries))return 0;
         ROUTES.remove(v);
         blocked.put(pos.immutable(),now+(retries==0?40:100));
         com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} released inaccessible route to {} after {} retries",
@@ -258,42 +277,6 @@ public final class FarmerLogistics {
         for(int i=next+1;i<path.getNodeCount();i++)
             distance+=path.getEntityPosAtNode(worker,i).distanceTo(path.getEntityPosAtNode(worker,i-1));
         return distance;
-    }
-
-    /** Keep the ground navigator and jump controller in charge of climbing the bank. */
-    public static boolean leaveWater(ServerLevel level,Villager worker){
-        if(!worker.isInWaterOrBubble()||worker.isPassenger()||worker.isSleeping()||worker.isNoAi())return false;
-        var station=EmploymentData.get(level).assigned(worker.getUUID());
-        if(!fieldWorker(station))return false;
-        worker.getJumpControl().jump();
-        var route=ROUTES.get(worker);
-        if(route!=null&&isBank(level,route.target,worker.blockPosition())&&approachCell(level,worker,route.target,false)==0)return true;
-        if(worker.tickCount%4!=0)return true;
-        var origin=worker.blockPosition();
-        var banks=new ArrayList<BlockPos>();
-        for(var at:BlockPos.betweenClosed(origin.offset(-4,0,-4),origin.offset(4,2,4))){
-            if(!isBank(level,at,origin))continue;
-            banks.add(at.immutable());
-        }
-        banks.sort(Comparator.comparingDouble(at->worker.distanceToSqr(Vec3.atBottomCenterOf(at))));
-        for(var bank:banks.stream().limit(12).toList()){
-            if(approachCell(level,worker,bank,false)==0)return true;
-        }
-        if(!banks.isEmpty()){
-            var bank=Vec3.atBottomCenterOf(banks.get(0));
-            var across=new Vec3(bank.x,worker.getY()+.5,bank.z);
-            if(worker.position().distanceToSqr(bank)<4&&visible(level,worker,across,null)){
-                worker.getMoveControl().setWantedPosition(bank.x,worker.getY(),bank.z,.8);
-            }
-        }
-        return true;
-    }
-
-    private static boolean isBank(ServerLevel level,BlockPos pos,BlockPos origin){
-        return Math.abs(pos.getY()-origin.getY())<=2&&level.hasChunkAt(pos)
-            &&level.getFluidState(pos).isEmpty()&&level.getBlockState(pos).getCollisionShape(level,pos).isEmpty()
-            &&level.getBlockState(pos.above()).getCollisionShape(level,pos.above()).isEmpty()
-            &&level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP);
     }
 
     private static Path workPath(ServerLevel l,Villager v,BlockPos target,int accuracy,BlockPos avoid,java.util.function.Predicate<Path> permitted){
@@ -1096,7 +1079,6 @@ public final class FarmerLogistics {
             finishDiscard(l,s,v);
             return false;
         }
-        if(leaveWater(l,v))return true;
         if(s.industry.contains("farmer_pickup_until")){
             if(now<s.industry.getLong("farmer_pickup_until")&&ForgeEventFactory.getMobGriefingEvent(l,v)){
                 if(collect(l,s,v,true))return true;

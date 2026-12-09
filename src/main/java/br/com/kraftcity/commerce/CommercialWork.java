@@ -40,7 +40,7 @@ public final class CommercialWork {
 
     public static int duration(int level){return BakerWork.RECIPE_TICKS;}
     public static boolean ownsNavigation(Villager v){
-        if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
+        if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
         if(!(v.level instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&commercial(s)&&l.hasChunkAt(s.pos)&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)&&IndustrialWork.day(l)
             &&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
@@ -79,6 +79,7 @@ public final class CommercialWork {
         if(!l.getServer().isSameThread())throw new IllegalStateException("Commercial work off server thread");
         if(elapsedTicks<0||elapsedTicks>20)throw new IllegalArgumentException("Unbounded operation delta");
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
+        if(br.com.kraftcity.employment.ResidentWaterEscape.active(v))return;
         BakerShift.observe(l);
         if(s.profession==Profession.BAKER){
             BakerWork.migrate(s);

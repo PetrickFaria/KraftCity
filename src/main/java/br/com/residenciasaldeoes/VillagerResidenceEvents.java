@@ -1282,6 +1282,7 @@ public class VillagerResidenceEvents {
     @SubscribeEvent public void onVillagerTick(LivingEvent.LivingTickEvent event){
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level instanceof ServerLevel level))return;
         ResidentHunger.tick(level,villager);
+        if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);
         if(villager.tickCount%20==0&&ResidenceData.get(level).owner(villager.getUUID())!=null)
@@ -1306,7 +1307,6 @@ public class VillagerResidenceEvents {
         if(villager.getPersistentData().contains(NIGHT_DOOR_TASK)){tickNightDoorClosure(level,villager);return;}
         if(!farmerNight&&br.com.kraftcity.industry.FarmerLogistics.beforeHome(level,villager))return;
         if(workerRest&&br.com.kraftcity.commerce.CommercialWork.beforeHome(level,villager))return;
-        if(workerRest&&br.com.kraftcity.industry.FarmerLogistics.leaveWater(level,villager))return;
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         boolean employed=station!=null;
         long time=Math.floorMod(level.getDayTime(),DAY_LENGTH);

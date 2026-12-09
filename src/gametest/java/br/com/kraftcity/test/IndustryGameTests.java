@@ -2,11 +2,13 @@ package br.com.kraftcity.test;
 
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
+import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import java.util.*;
+import java.util.function.Supplier;
 import net.minecraft.core.*;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.*;
@@ -2259,9 +2261,20 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=3500,batch="fisher_original_dock")
     public static void fisher_casts_into_open_water_beyond_the_intact_dock(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,16384));
+        testFishingDock(h,area,false);
+    }
+
+    @GameTest(template="empty",timeoutTicks=1800,batch="fisher_dock_after_swimming")
+    public static void fisher_exits_the_pool_returns_up_the_intact_dock_and_catches_one_fish(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,17408));
+        testFishingDock(h,area,true);
+    }
+
+    private static void testFishingDock(GameTestHelper h, IsolatedGameTestArea area, boolean fall){
         area.whenReady(h,()->{
             var f=fixture(h,Profession.FISHERMAN,24,area.offset,post->{});
-            level(f,4,75);
+            int rank=fall?5:4;
+            level(f,rank,fall?100:75);
             var post=f.p;
             var surface=post.below(4);
             var source=Blocks.WATER.defaultBlockState();
@@ -2291,15 +2304,35 @@ public final class IndustryGameTests {
             check(IndustrialWork.validWater(f.l,surface.below()),"the original water volume was rejected");
             f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
             f.v.setPos(Vec3.atBottomCenterOf(post.offset(12,-3,-14)));
+            var bed=post.offset(12,-3,-16);
+            if(fall){
+                placeBed(f.l,bed);
+                f.v.startSleeping(bed);
+            }
             f.v.setNoAi(false);
             long start=f.l.getGameTime();
-            h.startSequence().thenWaitUntil(()->{
+            var sequence=h.startSequence();
+            if(fall){
+                sequence.thenWaitUntil(()->check(!f.v.isSleeping()&&f.v.distanceToSqr(Vec3.atCenterOf(bed))>4
+                        &&f.s.industry.getInt("fish_elapsed")==0,"the rested fisherman did not begin returning toward the dock"))
+                    .thenExecute(()->{
+                        f.v.setPos(Vec3.atBottomCenterOf(surface.offset(1,-2,-1)).add(0,.05,0));
+                        f.v.setAirSupply(100);
+                    }).thenWaitUntil(()->{
+                        check(ResidentWaterEscape.active(f.v)&&f.v.isInWaterOrBubble()
+                                &&f.s.industry.getInt("fish_elapsed")==0,"the swimmer failed to interrupt fishing and take control");
+                    }).thenWaitUntil(()->{
+                        check(!ResidentWaterEscape.active(f.v)&&!f.v.isInWaterOrBubble()&&f.v.isOnGround()
+                                &&f.v.getHealth()==f.v.getMaxHealth(),"no dry exit from the original pool: "+f.v.position());
+                    });
+            }
+            sequence.thenWaitUntil(()->{
                 check(f.s.industry.getInt("fish_elapsed")>0&&Math.abs(f.v.getYRot())>90,
                         "fisherman did not turn toward the exposed side of the same pool");
                 check(f.v.position().distanceToSqr(FishermanWork.workingFeet(post,Direction.NORTH,f.v.getBbWidth()))<.01,
                         "fisherman did not stay over the original post on the open edge");
             }).thenWaitUntil(()->{
-                check(countFish(f)==1&&f.l.getGameTime()-start>=FishermanWork.duration(4),"the intact dock did not yield a real catch");
+                check(countFish(f)==1&&f.l.getGameTime()-start>=FishermanWork.duration(rank),"the intact dock did not yield a real catch");
                 check(f.l.getBlockState(post.south()).is(Blocks.OAK_PLANKS)&&f.l.getBlockState(post.offset(0,0,3)).is(Blocks.OAK_STAIRS)
                         &&f.l.getBlockState(post.offset(4,-3,0)).is(Blocks.OAK_FENCE),"the dock or support changed");
             }).thenExecute(area::release).thenSucceed();
@@ -5590,6 +5623,100 @@ public final class IndustryGameTests {
             check(!f.v.isInWaterOrBubble()&&f.v.getY()>start.y+1.8,"farmer has not surfaced from the deep channel at "+f.v.position());
         }).thenWaitUntil(()->check(f.l.getBlockState(ripe).getValue(CropBlock.AGE)==0,"farmer did not return to work after surfacing"))
             .thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="residents_deep_pool")
+    public static void residents_surface_with_low_air_and_swim_around_walls_to_the_only_bank(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,18432));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,28,area.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            var second=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,30,10),area.offset);
+            check(ResidenceData.get(f.l).link(f.l,home,second).equals("ok"),"second resident not linked");
+            Employment.release(f.l,f.v.getUUID());
+            check(!Employment.active(f.v)&&!Employment.active(second),"pool tests two unemployed residents");
+            var surface=f.p.offset(4,0,0);
+            for(var pos:BlockPos.betweenClosed(surface.offset(-1,-10,-1),surface.offset(10,0,10))){
+                int x=pos.getX()-surface.getX(), z=pos.getZ()-surface.getZ();
+                boolean wall=x<0||x>9||z<0||z>9||pos.getY()<surface.getY()-9;
+                f.l.setBlock(pos,(wall?Blocks.STONE:Blocks.WATER).defaultBlockState(),Block.UPDATE_CLIENTS);
+            }
+            for(var pos:BlockPos.betweenClosed(surface.offset(-1,1,-1),surface.offset(10,2,10))){
+                int x=pos.getX()-surface.getX(), z=pos.getZ()-surface.getZ();
+                if(x<0||x>9||z<0||z>9){
+                    boolean bank=z==10&&x>=2&&x<=7;
+                    f.l.setBlock(pos,bank?Blocks.AIR.defaultBlockState():
+                        (pos.getY()==surface.getY()+1&&x!=3?Blocks.OAK_FENCE:Blocks.STONE).defaultBlockState(),Block.UPDATE_CLIENTS);
+                }
+            }
+            var workers=List.of(f.v,second);
+            for(int i=0;i<workers.size();i++){
+                var worker=workers.get(i);
+                worker.setPos(Vec3.atBottomCenterOf(surface.offset(3+i*3,-9,2+i*2)).add(0,.05,0));
+                worker.setAirSupply(120);
+                worker.setNoAi(false);
+            }
+            var climbed=new HashSet<UUID>();
+            h.startSequence().thenWaitUntil(()->{
+                check(workers.stream().allMatch(ResidentWaterEscape::active),"both residents must swim");
+            }).thenWaitUntil(()->{
+                for(var worker:workers){
+                    if(!worker.isInWaterOrBubble()&&worker.isOnGround()&&worker.getZ()>surface.getZ()+10.2
+                            &&worker.getHealth()==worker.getMaxHealth()&&worker.getAirSupply()>120) climbed.add(worker.getUUID());
+                }
+                check(climbed.size()==2,"both residents must climb the only bank unharmed: "+workers.stream().map(Villager::position).toList());
+            }).thenExecute(area::release).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=140,batch="resident_vanilla_air")
+    public static void sealed_water_preserves_vanilla_drowning_and_ignores_unregistered_villagers(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER,14,post->{});
+        var chamber=f.p.offset(0,-6,3);
+        for(var pos:BlockPos.betweenClosed(chamber.offset(-1,-1,-1),chamber.offset(2,3,1))){
+            boolean water=pos.getZ()==chamber.getZ()&&pos.getX()>=chamber.getX()&&pos.getX()<=chamber.getX()+1
+                &&pos.getY()>=chamber.getY()&&pos.getY()<chamber.getY()+3;
+            f.l.setBlock(pos,(water?Blocks.WATER:Blocks.STONE).defaultBlockState(),Block.UPDATE_CLIENTS);
+        }
+        var vanilla=h.spawn(EntityType.VILLAGER,h.relativePos(chamber.east()));
+        f.v.setPos(Vec3.atBottomCenterOf(chamber).add(0,.05,0));
+        vanilla.setPos(Vec3.atBottomCenterOf(chamber.east()).add(0,.05,0));
+        f.v.setAirSupply(5);
+        vanilla.setAirSupply(5);
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(ResidentWaterEscape.active(f.v),"employed resident did not attempt to escape");
+            check(!ResidentWaterEscape.active(vanilla),"vanilla villager unexpectedly controlled by KraftCity");
+        }).thenWaitUntil(()->{
+            check(f.v.getHealth()<f.v.getMaxHealth()&&vanilla.getHealth()<vanilla.getMaxHealth(),"sealed pool must cause vanilla damage");
+            check(f.v.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)&&f.v.getAirSupply()<=0,"air restored under a sealed roof");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="supplier_live_membership")
+    public static void supplier_lookup_observes_post_destruction_and_chest_rebinding(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        var data=EmploymentData.get(f.l);
+        var post=f.p.east(3);
+        var first=post.south();
+        var second=post.north();
+        var membership=data.stations();
+        f.l.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+        var supplier=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        supplier.profession=Profession.COLLECTOR;
+        bindOverlapBarrel(f.l,supplier,first);
+        Supplier<List<ProfessionalSupply.Source>> sources=()->ProfessionalSupply.sources(f.l,f.p,f.s,s->s==supplier);
+        check(!membership.contains(supplier)&&data.stations().contains(supplier),"station creation did not update membership");
+        check(sources.get().size()==1&&sources.get().get(0).pos().equals(first),"initial source unavailable");
+        var stale=sources.get().get(0);
+        bindOverlapBarrel(f.l,supplier,second);
+        check(!ProfessionalSupply.valid(f.l,stale),"rebound source retained the old chest");
+        check(sources.get().size()==1&&sources.get().get(0).pos().equals(second),"the search did not see the new chest");
+        f.l.removeBlock(second,false);
+        check(sources.get().isEmpty(),"destroyed chest was still offered");
+        f.l.destroyBlock(post,true);
+        check(!data.stations().contains(supplier),"destroyed source remained registered");
+        h.succeed();
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="farmer_pickup_by_fence")

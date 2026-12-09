@@ -61,6 +61,10 @@ public final class IndustrialWork {
         if(!s.active||!l.hasChunkAt(s.pos))return;
         ButcherFence.retire(l,s);
         if(!industrial(s)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
+        if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)){
+            if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
+            return;
+        }
         boolean returningHome=v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");
         if(returningHome||IndustrialRules.centeredArea(s.profession)&&(l.isThundering()||!day(l)||v.isSleeping()))
             v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
@@ -95,6 +99,12 @@ public final class IndustrialWork {
             IndustrialIdle.interrupt(v);
             if(s.profession==Profession.BEEKEEPER)ApiaryWork.blocked(l,s,v,"residential_or_safety_route");
             return;
+        }
+        if(s.profession==Profession.FISHERMAN&&(ProfessionalReturn.pending(s,v)
+                ||v.getPersistentData().getBoolean("KCIndustrialReturnToPost"))){
+            if(!FishermanWork.returnToDock(l,s,v))return;
+            ProfessionalReturn.complete(v);
+            v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
         if(ProfessionalReturn.afterTrip(l,s,v))return;
         if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
@@ -135,7 +145,7 @@ public final class IndustrialWork {
                     ||s.profession==Profession.COLLECTOR&&CollectorFreight.tick(l,s,v)))busy=true;
         else busy=switch(s.profession){
             case FARMER->{
-                if(FarmerLogistics.isJumping(v)||FarmerLogistics.leaveWater(l,v)||FarmerLogistics.collect(l,s,v))yield true;
+                if(FarmerLogistics.isJumping(v)||FarmerLogistics.collect(l,s,v))yield true;
                 if(!FarmerWork.usableHoe(s.getItem(EmploymentData.TOOL))&&FarmerWork.obtainHoe(l,s,v))yield true;
                 if(v.distanceToSqr(area(l,s).getCenter())<=400||FarmerWork.supplying(v)){
                     yield FarmerWork.tick(l,s,v)||!v.isNoAi()&&FarmerLogistics.deliverCollected(l,s,v);

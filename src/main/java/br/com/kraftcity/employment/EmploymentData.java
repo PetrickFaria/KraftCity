@@ -19,6 +19,7 @@ public final class EmploymentData extends SavedData {
     private long revision;
     public long revision(){return revision;}
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
+    private List<Station> stationSnapshot;
     public static EmploymentData get(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(EmploymentData::load,EmploymentData::new,NAME);
     }
@@ -40,12 +41,18 @@ public final class EmploymentData extends SavedData {
         if(worker!=null)setDirty();
         return worker;
     }
-    public Collection<Station> stations(){return List.copyOf(stations.values());}
-    void remove(UUID id){if(stations.remove(id)!=null){revision++;setDirty();}}
+    public Collection<Station> stations(){
+        if(stationSnapshot==null)stationSnapshot=List.copyOf(stations.values());
+        return stationSnapshot;
+    }
+    void remove(UUID id){if(stations.remove(id)!=null){stationSnapshot=null;revision++;setDirty();}}
     public Station station(UUID id){return stations.get(id);}
-    public Station assigned(UUID worker){return stations.values().stream().filter(s->s.active&&worker.equals(s.worker)).findFirst().orElse(null);}
+    public Station assigned(UUID worker){
+        for(var station:stations())if(station.active&&worker.equals(station.worker))return station;
+        return null;
+    }
     public Station create(Profession.Sector sector,ServerLevel level,BlockPos pos){
-        Station s=new Station(this,UUID.randomUUID(),sector);s.active=true;s.dimension=level.dimension();s.pos=pos.immutable();stations.put(s.id,s);setDirty();return s;
+        Station s=new Station(this,UUID.randomUUID(),sector);s.active=true;s.dimension=level.dimension();s.pos=pos.immutable();stations.put(s.id,s);stationSnapshot=null;setDirty();return s;
     }
     public static final class Station extends SimpleContainer {
         private final EmploymentData owner;

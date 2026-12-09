@@ -258,14 +258,14 @@ public final class FishermanWork {
         var target=post.above();
         if(worker.blockPosition().equals(target)){
             ACCESS.remove(worker);
-            return FarmerLogistics.approachWalkableCell(level,worker,target);
+            return FarmerLogistics.approachDockCell(level,worker,target);
         }
         return br.com.kraftcity.commerce.BakerWork.withLongPathSearch(worker,()->{
             var access=ACCESS.get(worker);
             if(access!=null&&access.post.equals(post)
-                    &&FarmerLogistics.approachWalkableCell(level,worker,access.landing)==0)return 0;
+                    &&FarmerLogistics.approachDockCell(level,worker,access.landing)==0)return 0;
             ACCESS.remove(worker);
-            int direct=FarmerLogistics.approachWalkableCell(level,worker,target);
+            int direct=FarmerLogistics.approachDockCell(level,worker,target);
             if(direct>=0)return direct;
 
             // Prefer the dry landing at the foot of stairs that ascend toward the post.
@@ -281,7 +281,7 @@ public final class FishermanWork {
                             ||!level.getFluidState(landing).isEmpty()
                             ||!Block.canSupportCenter(level,landing.below(),Direction.UP)
                             ||worker.blockPosition().equals(landing))continue;
-                    if(FarmerLogistics.approachWalkableCell(level,worker,landing)==0){
+                    if(FarmerLogistics.approachDockCell(level,worker,landing)==0){
                         ACCESS.put(worker,new Access(post.immutable(),landing));
                         return 0;
                     }
@@ -289,6 +289,13 @@ public final class FishermanWork {
             }
             return -1;
         });
+    }
+
+    static boolean returnToDock(ServerLevel level,EmploymentData.Station station,Villager worker) {
+        var facing=level.getBlockState(station.pos).getValue(WorkBlock.FACING);
+        if(approachDock(level,worker,station.pos,facing)==1)return true;
+        pause(worker);
+        return false;
     }
 
     private static boolean obtainRod(ServerLevel level,EmploymentData.Station station,Villager worker) {

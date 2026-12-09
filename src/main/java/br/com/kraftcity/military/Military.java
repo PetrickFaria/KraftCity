@@ -91,7 +91,7 @@ public final class Military {
             v.setItemSlot(GEAR[i],s.equipment.getItem(i));
         }v.setDropChance(GEAR[i],0);}v.setCanPickUpLoot(false);v.setLeftHanded(false);}
     public static void release(ServerLevel l,UUID worker){var s=EmploymentData.get(l).assigned(worker);if(!military(s))return;s.military.remove("target");
-        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){MilitaryWater.clear(v);v.stopUsingItem();for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");}
+        for(var world:l.getServer().getAllLevels())if(world.getEntity(worker) instanceof SoldierZombie z){for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);}else if(world.getEntity(worker) instanceof Villager v){v.stopUsingItem();for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");}
         s.setChanged();
     }
     public static boolean selected(EmploymentData.Station s,EntityType<?> type){
@@ -364,7 +364,8 @@ public final class Military {
         bind(s,v);
         stats(l,v);
         var area=new MilitaryArea(s);
-        if (MilitaryWater.handle(l,s,v,area,onDuty(l,s)&&mode(s)==Mode.FOLLOW ? linkedPlayer(l,s) : null)) {
+        if (br.com.kraftcity.employment.ResidentWaterEscape.active(v)) {
+            if(s.military.contains("drawAt")){s.military.remove("drawAt");s.setChanged();}
             heal(l,v);
             return;
         }

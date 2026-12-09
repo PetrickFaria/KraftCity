@@ -45,8 +45,8 @@ public final class EmploymentEvents {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel level){
+            if(ResidentWaterEscape.tick(level,v))return;
             Employment.flee(level,v);
-            if(!Employment.fleeing(v)&&br.com.kraftcity.industry.FarmerLogistics.leaveWater(level,v))return;
             WorkplaceVisits.tick(level,v);
             WorkerGates.openAlongPath(level,v);
         }
@@ -61,7 +61,7 @@ public final class EmploymentEvents {
             var level=server.getLevel(s.dimension);
             if(level==null||!(level.getEntity(s.worker) instanceof Villager worker))continue;
             boolean soldier=s.sector==Profession.Sector.MILITARY;
-            boolean interrupted=worker.isSleeping()||Employment.fleeing(worker)
+            boolean interrupted=worker.isSleeping()||ResidentWaterEscape.active(worker)||Employment.fleeing(worker)
                     ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)
                     ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
             boolean working=soldier
