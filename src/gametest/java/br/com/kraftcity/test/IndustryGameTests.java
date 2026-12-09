@@ -501,7 +501,12 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=620,batch="butcher_herd")
     public static void butcher_keeps_an_absent_member_and_preserves_mixed_species(GameTestHelper h){
-        var f=butcherPen(h);
+        var area=new IsolatedGameTestArea(h,new BlockPos(34816,0,20480));
+        area.whenReady(h,()->exerciseMixedHerd(h,area));
+    }
+
+    private static void exerciseMixedHerd(GameTestHelper h, IsolatedGameTestArea area){
+        var f=animalPen(fixture(h,Profession.BUTCHER,0,area.offset,post->{}));
         configure(f,HerdQuotas.Species.COW,1);
         configure(f,HerdQuotas.Species.CHICKEN,1);
         var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
@@ -526,6 +531,7 @@ public final class IndustryGameTests {
             check(chicken.isAlive()&&f.v.getUUID().equals(chicken.getPersistentData().getUUID("KCHerdWorker")),
                     "A live animal lost its reserved space outside the pen");
             check(!replacement[0].getPersistentData().hasUUID("KCHerdWorker"),"Another cow filled a reserved or different species slot");
+            area.release();
             h.succeed();
         });
     }
@@ -4028,7 +4034,9 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=280,batch="kc178_wolf_flight")
     public static void three_wolves_claim_different_animals_and_drive_one_past_the_border(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(43008,0,45056));
-        for(int x=16;x<70;x+=12)isolated.include(h.absolutePos(new BlockPos(8+x,0,8)).offset(isolated.offset));
+        // The far side of the pasture can straddle a chunk border on either Z edge.
+        for(int x=16;x<70;x+=12)for(int z=-8;z<=8;z+=8)
+            isolated.include(h.absolutePos(new BlockPos(8+x,0,8+z)).offset(isolated.offset));
         isolated.whenReady(h,()->exercisePack(h,isolated));
     }
 
@@ -5671,14 +5679,19 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=140,batch="resident_vanilla_air")
     public static void sealed_water_preserves_vanilla_drowning_and_ignores_unregistered_villagers(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER,14,post->{});
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,19456));
+        area.whenReady(h,()->testSealedWater(h,area));
+    }
+
+    private static void testSealedWater(GameTestHelper h, IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,14,area.offset,post->{});
         var chamber=f.p.offset(0,-6,3);
         for(var pos:BlockPos.betweenClosed(chamber.offset(-1,-1,-1),chamber.offset(2,3,1))){
             boolean water=pos.getZ()==chamber.getZ()&&pos.getX()>=chamber.getX()&&pos.getX()<=chamber.getX()+1
                 &&pos.getY()>=chamber.getY()&&pos.getY()<chamber.getY()+3;
             f.l.setBlock(pos,(water?Blocks.WATER:Blocks.STONE).defaultBlockState(),Block.UPDATE_CLIENTS);
         }
-        var vanilla=h.spawn(EntityType.VILLAGER,h.relativePos(chamber.east()));
+        var vanilla=IsolatedGameTestArea.spawnVillager(h,h.relativePos(chamber.east().subtract(area.offset)),area.offset);
         f.v.setPos(Vec3.atBottomCenterOf(chamber).add(0,.05,0));
         vanilla.setPos(Vec3.atBottomCenterOf(chamber.east()).add(0,.05,0));
         f.v.setAirSupply(5);
@@ -5690,12 +5703,17 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(f.v.getHealth()<f.v.getMaxHealth()&&vanilla.getHealth()<vanilla.getMaxHealth(),"sealed pool must cause vanilla damage");
             check(f.v.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)&&f.v.getAirSupply()<=0,"air restored under a sealed roof");
-        }).thenSucceed();
+        }).thenExecute(area::release).thenSucceed();
     }
 
     @GameTest(template="empty",batch="supplier_live_membership")
     public static void supplier_lookup_observes_post_destruction_and_chest_rebinding(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,20480));
+        area.whenReady(h,()->testLiveSupplier(h,area));
+    }
+
+    private static void testLiveSupplier(GameTestHelper h, IsolatedGameTestArea area){
+        var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         var data=EmploymentData.get(f.l);
         var post=f.p.east(3);
         var first=post.south();
@@ -5716,6 +5734,7 @@ public final class IndustryGameTests {
         check(sources.get().isEmpty(),"destroyed chest was still offered");
         f.l.destroyBlock(post,true);
         check(!data.stations().contains(supplier),"destroyed source remained registered");
+        area.release();
         h.succeed();
     }
 
