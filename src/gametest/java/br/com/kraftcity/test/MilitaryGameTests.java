@@ -1074,6 +1074,34 @@ public final class MilitaryGameTests {
             "daylight guard did not reach its saved post")).thenExecute(f.v::discard).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=520,batch="kc178_guard_sunset")
+    public static void daytime_guard_leaves_at_sunset_sleeps_and_returns_without_losing_mode(GameTestHelper h){
+        var f=fixture(h,22);
+        clearTestHostiles(f);
+        for(var cell:BlockPos.betweenClosed(f.home.offset(-3,0,-3),f.p.offset(3,0,3)))
+            if(!cell.equals(f.home)&&!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        var bed=f.home.east(2).above();
+        var head=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        f.l.setBlockAndUpdate(bed.west(),head);
+        f.l.setBlockAndUpdate(bed,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        mode(f,Military.Mode.GUARD);
+        f.s.military.putString("shift",Military.Shift.DAY.name());
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+        f.l.setDayTime(11990);
+        f.v.setNoAi(false);
+        check(Military.onDuty(f.l,f.s),"Daytime guard ended before sunset");
+        h.startSequence().thenWaitUntil(()->{
+            check(f.l.getDayTime()>=12000&&!Military.onDuty(f.l,f.s),"Guard did not go off-duty at sunset");
+            check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))>1,"Guard remained at the station");
+        }).thenWaitUntil(()->check(f.v.isSleeping(),"Guard never reached a residential bed: "+f.v.position()))
+            .thenExecute(()->{
+                check(Military.mode(f.s)==Military.Mode.GUARD,"Sunset changed assignment");
+                f.l.setDayTime(22999);
+            }).thenWaitUntil(()->check(!f.v.isSleeping()&&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
+                    "Guard did not wake and return to the saved post"))
+            .thenExecute(f.v::discard).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=420,batch="military_guard_rainy_dawn")
     public static void guard_leaves_a_rain_closed_residence_and_reaches_post_on_two_shifts(GameTestHelper h) {
         var f=fixture(h,24);

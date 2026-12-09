@@ -107,8 +107,12 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     private boolean hasLevelExperience(ServerPlayer player,int level){
-        return profession!=Profession.FISHERMAN||WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp()
-                >=br.com.kraftcity.industry.FishermanWork.captureGoal(level);
+        int goal=switch(profession){
+            case FISHERMAN->br.com.kraftcity.industry.FishermanWork.captureGoal(level);
+            case MINER->br.com.kraftcity.industry.MinerWork.blockGoal(level);
+            default->0;
+        };
+        return goal==0||WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp()>=goal;
     }
 
     static int level(EmploymentData.Station post,ServerPlayer player){

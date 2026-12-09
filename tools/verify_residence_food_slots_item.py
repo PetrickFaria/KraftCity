@@ -49,7 +49,7 @@ recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipes").gl
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
 assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION="15"' in network and 'b.writeByte(e.hunger())' in network
+assert 'VERSION="16"' in network and 'b.writeByte(e.hunger())' in network
 assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
 assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fartura: %s/16"
 assert 'IronPlateBlock.food(s)' in menu

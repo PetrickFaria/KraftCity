@@ -15,6 +15,7 @@ public final class IndustrialTools {
         @Override public ItemStack makeIcon(){return new ItemStack(Items.EMERALD);}
         @Override public void fillItemList(net.minecraft.core.NonNullList<ItemStack> items){
             matrix().forEach(row->row.forEach(item->items.add(new ItemStack(item))));
+            items.add(new ItemStack(PICKAXE.get()));
             MaterialEquipment.bows().forEach(item -> items.add(new ItemStack(item)));
             MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
             MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
@@ -29,6 +30,8 @@ public final class IndustrialTools {
     static {net.minecraftforge.common.TierSortingRegistry.registerTier(EMERALD,new net.minecraft.resources.ResourceLocation(KraftCity.MOD_ID,"emerald"),List.of(Tiers.IRON),List.of(Tiers.DIAMOND));}
     public static final RegistryObject<Item> HOE=ITEMS.register("emerald_hoe",()->new HoeItem(EMERALD,-2,-1,new Item.Properties().tab(TAB)));
     public static final RegistryObject<Item> AXE=ITEMS.register("emerald_axe",()->new AxeItem(EMERALD,6,-3.1F,new Item.Properties().tab(TAB)));
+    public static final RegistryObject<Item> PICKAXE=ITEMS.register("emerald_pickaxe",
+        ()->new PickaxeItem(EMERALD,1,-2.8F,new Item.Properties().tab(TAB)));
     public static final RegistryObject<Item> SWORD=ITEMS.register("emerald_sword",()->new SwordItem(EMERALD,3,-2.4F,new Item.Properties().tab(TAB)));
     public static final Map<Integer,RegistryObject<Item>> SHEARS=new LinkedHashMap<>(),RODS=new LinkedHashMap<>();
     public static final int STONE=6; // Keep the legacy numeric tiers stable.

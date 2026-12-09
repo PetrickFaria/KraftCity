@@ -1,0 +1,33 @@
+package br.com.residenciasaldeoes.client;
+
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.network.ModNetwork;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid=ResidenciasDosAldeoes.MODID,value=Dist.CLIENT)
+public final class ResidentRegistrationInput {
+    private static boolean active;
+
+    private ResidentRegistrationInput(){}
+
+    public static void active(boolean enabled){active=enabled;}
+
+    @SubscribeEvent public static void use(InputEvent.InteractionKeyMappingTriggered event){
+        if(!active||!event.isUseItem())return;
+        if(Minecraft.getInstance().hitResult instanceof EntityHitResult hit&&hit.getEntity() instanceof Villager)return;
+        // A use in empty space with an empty hand has no vanilla packet.
+        event.setCanceled(true);
+        event.setSwingHand(false);
+        active=false;
+        ModNetwork.CHANNEL.sendToServer(new ModNetwork.CancelRegistration());
+    }
+
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){active=false;}
+}

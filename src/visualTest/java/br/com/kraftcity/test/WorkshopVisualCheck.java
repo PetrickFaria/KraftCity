@@ -88,9 +88,15 @@ public final class WorkshopVisualCheck {
                 }
             }
             case 4 -> {
-                if(age<60||!mc.level.getEntitiesOfClass(Villager.class,new net.minecraft.world.phys.AABB(FISHER).inflate(6),
-                        villager->villager.getUUID().equals(fisher)).stream().findAny().isPresent())break;
+                if(age<60)break;
+                var worker=mc.level.getEntitiesOfClass(Villager.class,new net.minecraft.world.phys.AABB(FISHER).inflate(6),
+                        villager->villager.getUUID().equals(fisher)).stream().findAny().orElse(null);
+                if(worker==null||!br.com.kraftcity.industry.client.FishingLines.casting(worker))break;
+                var model=mc.getItemRenderer().getModel(worker.getMainHandItem(),mc.level,worker,worker.getId());
+                require(model.getParticleIcon().getName().getPath().equals("item/fishing_rod_cast"),
+                    "The cast displayed the stowed line and hook sprite");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-line.png")){
+                    System.out.println("FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED");
                     server(mc,player->{
                         require(player.distanceToSqr(Vec3.atCenterOf(FISHER))<64,
                                 "Fishing visual camera is outside menu range: "+player.position());
@@ -152,6 +158,7 @@ public final class WorkshopVisualCheck {
                     next();
                 }
             }
+            case 9 -> {if(RegistrationVisualCheck.tick(mc))return true;}
             default -> {return true;}
         }
         require(age<430,"Workshop visual phase "+phase+" timed out");
@@ -227,6 +234,9 @@ public final class WorkshopVisualCheck {
         var fish=station(level,FISHER);
         require(mine.industry.getBoolean("visual_miner_face")&&mine.countItem(Items.COBBLESTONE)==18
                 &&mine.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE),"Mined stock was not saved");
+        var mineProgress=WorkforceData.get(level).progress(mine.worker,Profession.MINER.id());
+        require(mineProgress.level()==1&&mineProgress.xp()==18,"Completed mining count or paid level changed on restart");
+        System.out.println("MINER_BLOCK_COUNT_WORLD_RESTART_PASSED");
         var pending=mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND);
         var actual=new java.util.HashSet<BlockPos>();
         for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompound(index).getLong("position")));
@@ -237,6 +247,7 @@ public final class WorkshopVisualCheck {
                 &&(fish.industry.getInt("fish_elapsed")>=1500||WorkforceData.get(level).progress(fish.worker,Profession.FISHERMAN.id()).xp()>0),
                 "Fishing state was not saved");
         System.out.println("MINER_FISHERMAN_WORLD_RESTART_PASSED");
+        RegistrationVisualCheck.restore(level);
     }
 
     private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){

@@ -1,0 +1,146 @@
+package br.com.kraftcity.test;
+
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
+import br.com.residenciasaldeoes.client.AnchorScreen;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+final class RegistrationVisualCheck {
+    private static final BlockPos HOME=new BlockPos(244,-55,-120);
+    private static final String ACTIVE="residenciasaldeoes_register";
+    private static final int[] TARGETS={0,0,1,2,3,4,5};
+    private static final ArrayList<UUID> VILLAGERS=new ArrayList<>();
+    private static volatile UUID pig;
+    private record Status(boolean active,int residents){}
+    private static volatile Status status=new Status(false,0);
+    private static int phase,click,cancel,ticks;
+
+    static boolean tick(Minecraft mc){
+        if(ticks++%3==0)server(mc,player->{
+            var home=ResidenceData.get(player.getLevel()).home(player.getLevel(),HOME);
+            status=new Status(player.getPersistentData().getBoolean(ACTIVE),home.residents.size());
+        });
+        switch(phase){
+            case 0 -> {server(mc,RegistrationVisualCheck::setup);phase++;}
+            case 1 -> {
+                if(!(mc.screen instanceof AnchorScreen screen))break;
+                var label=Component.translatable("gui.residenciasaldeoes.register").getString();
+                var button=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    .filter(candidate->candidate.active&&candidate.getMessage().getString().equals(label)).findFirst().orElse(null);
+                if(button==null||!IndustryVisualCheck.captureReady("visual-resident-registration-button.png"))break;
+                button.onPress();
+                phase++;
+            }
+            case 2 -> {
+                if(mc.screen!=null||!status.active())break;
+                if(click<TARGETS.length){
+                    int expected=click==0?0:Math.min(5,Math.max(1,click-1));
+                    if(status.residents()!=expected||ticks%8!=0)break;
+                    var entity=entity(mc,VILLAGERS.get(TARGETS[click]));
+                    if(entity==null)break;
+                    use(mc,new EntityHitResult(entity));
+                    click++;
+                }else if(status.residents()==5){
+                    if(!IndustryVisualCheck.captureReady("visual-resident-registration-continuous.png"))break;
+                    phase++;
+                }
+            }
+            case 3 -> {
+                if(!status.active()||ticks%8!=0)break;
+                var target=switch(cancel){
+                    case 0 -> BlockHitResult.miss(mc.player.getEyePosition().add(0,2,0),Direction.UP,HOME.above(3));
+                    case 1 -> new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false);
+                    default -> entity(mc,pig)==null?null:new EntityHitResult(entity(mc,pig));
+                };
+                if(target==null)break;
+                use(mc,target);
+                phase++;
+            }
+            case 4 -> {
+                if(status.active())break;
+                if(mc.screen!=null||status.residents()!=5)throw new IllegalStateException("Registration cancellation changed the screen or residents");
+                if(++cancel==3){
+                    System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED");
+                    return true;
+                }
+                server(mc,RegistrationVisualCheck::open);
+                phase=1;
+            }
+            default -> throw new IllegalStateException("Invalid registration visual phase");
+        }
+        return false;
+    }
+
+    private static net.minecraft.world.entity.Entity entity(Minecraft mc,UUID id){
+        for(var actor:mc.level.entitiesForRendering())if(actor.getUUID().equals(id))return actor;
+        return null;
+    }
+
+    private static void use(Minecraft mc,HitResult target){
+        var original=mc.hitResult;
+        try{
+            mc.hitResult=target;
+            var method=Minecraft.class.getDeclaredMethod("startUseItem");
+            method.setAccessible(true);
+            method.invoke(mc);
+        }catch(ReflectiveOperationException error){
+            throw new IllegalStateException("Could not exercise Minecraft's right-click handling",error);
+        }finally{mc.hitResult=original;}
+    }
+
+    private static void setup(ServerPlayer player){
+        var level=player.getLevel();
+        for(var cell:BlockPos.betweenClosed(HOME.offset(-4,0,-4),HOME.offset(4,0,4)))
+            level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(7);
+        for(int index=0;index<6;index++){
+            var villager=EntityType.VILLAGER.create(level);
+            villager.setAge(0);villager.setNoAi(true);villager.setInvulnerable(true);
+            villager.setPos(Vec3.atBottomCenterOf(HOME.offset(1+index%3,1,-1+index/3)));
+            level.addFreshEntity(villager);
+            VILLAGERS.add(villager.getUUID());
+        }
+        var other=EntityType.PIG.create(level);
+        other.setNoAi(true);other.setPos(Vec3.atBottomCenterOf(HOME.west(2).above()));
+        level.addFreshEntity(other);
+        pig=other.getUUID();
+        player.teleportTo(level,HOME.getX()+1.5,HOME.getY()+1,HOME.getZ()+1.5,180,10);
+        player.getInventory().setItem(player.getInventory().selected,net.minecraft.world.item.ItemStack.EMPTY);
+        open(player);
+    }
+
+    private static void open(ServerPlayer player){
+        var level=player.getLevel();
+        var block=level.getBlockState(HOME);
+        block.use(level,player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
+    }
+
+    private static void server(Minecraft mc,Consumer<ServerPlayer> action){
+        var server=mc.getSingleplayerServer();
+        var identity=mc.player.getUUID();
+        server.execute(()->action.accept(server.getPlayerList().getPlayer(identity)));
+    }
+
+    static void restore(net.minecraft.server.level.ServerLevel level){
+        if(ResidenceData.get(level).home(level,HOME).residents.size()!=5)
+            throw new IllegalStateException("Continuous registrations did not survive the second JVM");
+        System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_RESTART_PASSED");
+    }
+}

@@ -827,6 +827,7 @@ public final class FarmerLogistics {
                 rescan(worker);
                 int deposited=offered-Arrays.stream(items).sum();
                 if(deposited>0){
+                    FishermanWork.discarded(station,items);
                     ProfessionalReturn.request(level,station,worker,"discard_pressure");
                     com.mojang.logging.LogUtils.getLogger().debug(
                         "Worker {} deposited {} items under stock pressure at {}",worker.getUUID(),deposited,destination);
@@ -850,7 +851,7 @@ public final class FarmerLogistics {
         var items=offers(station);
         if(!DiscardChests.hasOffers(items))return false;
         var binding=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
-        var destinations=station.profession==Profession.LUMBERJACK
+        var destinations=station.profession==Profession.LUMBERJACK||station.profession==Profession.FISHERMAN
             ?binding==null?List.<BlockPos>of():List.of(binding)
             :br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station));
         for(var destination:destinations){
@@ -861,7 +862,10 @@ public final class FarmerLogistics {
                 stopRoute(worker);
                 int offered=Arrays.stream(items).sum();
                 DiscardChests.deposit(level,station,worker,destination,items,"deposit");
-                if(Arrays.stream(items).sum()<offered)ProfessionalReturn.request(level,station,worker,"deposit");
+                if(Arrays.stream(items).sum()<offered){
+                    FishermanWork.discarded(station,items);
+                    ProfessionalReturn.request(level,station,worker,"deposit");
+                }
                 NEXT_DISCARD.put(worker,now+40);
                 return true;
             }
@@ -877,7 +881,9 @@ public final class FarmerLogistics {
         int[] amounts=new int[butcher?EmploymentData.PAYMENT:EmploymentData.TOOL];
         for(int slot=0;slot<EmploymentData.COMMON;slot++)amounts[slot]=excess(station,slot,remaining).getCount();
         if(station.sector==Profession.Sector.INDUSTRIAL)
-            for(int slot=EmploymentData.COMMON;slot<EmploymentData.TOOL;slot++)amounts[slot]=station.getItem(slot).getCount();
+            for(int slot=EmploymentData.COMMON;slot<EmploymentData.TOOL;slot++)
+                amounts[slot]=station.profession==Profession.FISHERMAN
+                    ?excess(station,slot,remaining).getCount():station.getItem(slot).getCount();
         if(butcher){
             int[] reserve=new int[EmploymentData.PAYMENT];
             Arrays.fill(reserve,ButcherFoodSupply.RESERVE);
@@ -1099,7 +1105,7 @@ public final class FarmerLogistics {
         var items=offers(station);
         if(!DiscardChests.hasOffers(items))return false;
         var destinations=new ArrayList<>(br.com.kraftcity.logistics.DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)));
-        if(husbandry){
+        if(husbandry||station.profession==Profession.FISHERMAN){
             var bound=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
             destinations.removeIf(pos->!pos.equals(bound));
         }
@@ -1122,6 +1128,7 @@ public final class FarmerLogistics {
                 DiscardChests.deposit(level,station,worker,pos,items,"deposit");
             }
             int left=Arrays.stream(items).sum();
+            if(left<offered)FishermanWork.discarded(station,items);
             com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} finished discard at {}, arrival={}, inserted={}",
                 worker.getUUID(),worker.position(),pos,result,offered-left);
             if(result<0&&husbandry){

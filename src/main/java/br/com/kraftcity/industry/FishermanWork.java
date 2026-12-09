@@ -37,6 +37,8 @@ public final class FishermanWork {
     private static final String DURATION="fish_duration";
     private static final String PENDING="fish_pending";
     private static final String OWNER="fish_worker";
+    private static final String DISCARD_COUNT="fish_since_discard";
+    private static final int DISCARD_INTERVAL=5;
     public static final float STEADY_ARM_PITCH=-.30F;
     private static final int WATER_RADIUS=2;
     private static final int[] LATERAL_CELLS={0,-1,1,-2,2};
@@ -53,6 +55,19 @@ public final class FishermanWork {
 
     static boolean casting(Villager worker) {
         return CASTS.containsKey(worker);
+    }
+
+    static boolean discardDue(EmploymentData.Station station){
+        return station.industry.getInt(DISCARD_COUNT)>=DISCARD_INTERVAL;
+    }
+
+    static void discarded(EmploymentData.Station station,int[] remaining){
+        if(station.profession==br.com.kraftcity.employment.Profession.FISHERMAN
+                &&station.industry.contains(DISCARD_COUNT)
+                &&!br.com.kraftcity.logistics.DiscardChests.hasOffers(remaining)){
+            station.industry.remove(DISCARD_COUNT);
+            station.setChanged();
+        }
     }
 
     public static net.minecraft.world.phys.AABB bounds(BlockPos post) {
@@ -370,6 +385,8 @@ public final class FishermanWork {
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
         var progress=workforce.progress(catcher,station.profession.id());
         workforce.setProgress(catcher,station.profession.id(),Math.max(1,progress.level()),progress.xp()+1);
+        station.industry.putInt(DISCARD_COUNT,Math.min(DISCARD_INTERVAL,
+                Math.max(0,station.industry.getInt(DISCARD_COUNT))+1));
         station.industry.remove(PENDING);
         station.industry.remove(ELAPSED);
         station.industry.remove(OWNER);

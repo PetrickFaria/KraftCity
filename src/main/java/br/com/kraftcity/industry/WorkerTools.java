@@ -75,10 +75,17 @@ public final class WorkerTools {
         int neededPlanks = tool.count('P') + (count(stock, STICKS) < tool.count('S') ? 2 : 0);
         int neededLogs = Math.max(0, neededPlanks - count(stock, PLANKS) + 3) / 4;
         int toFetch = neededLogs - count(stock, stack -> !WorkshopMaterials.boards(level, stack).isEmpty());
-        if (toFetch > 0)
-            return WorkshopMaterials.supply(level, station, worker,
-                    stack -> !WorkshopMaterials.boards(level, stack).isEmpty(), toFetch, action + "_wood")
-                    ? Result.WORKING : Result.UNAVAILABLE;
+        if (toFetch > 0) {
+            if(WorkshopMaterials.supply(level, station, worker,
+                    stack -> !WorkshopMaterials.boards(level, stack).isEmpty(), toFetch, action + "_wood"))
+                return Result.WORKING;
+            if(station.profession==br.com.kraftcity.employment.Profession.MINER&&tool==Tool.PICKAXE
+                    &&MinerWork.stagePickaxeSupply(level,station,worker)){
+                // Recover through the post if a distant face has no direct route to a supplier.
+                return Result.WORKING;
+            }
+            return Result.UNAVAILABLE;
+        }
 
         if (!IndustrialWork.allowed(level, station, worker, station.pos, null, action)
                 || !worker.getUUID().equals(station.worker) || !Employment.valid(level, station.worker)

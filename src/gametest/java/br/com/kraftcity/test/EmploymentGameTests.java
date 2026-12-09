@@ -334,14 +334,14 @@ public final class EmploymentGameTests {
         var data=WorkforceData.get(f.level);
         for(int level=1;level<5;level++){
             int target=25*level;
-            var checkout=fishingCheckout(f,level);
+            var checkout=captureCheckout(f,fish,level);
             data.setProgress(worker,fish.id(),level,target-1);
             f.station.setItem(0,new ItemStack(Items.COD,64));
             check(!checkout.stillValid(f.player),"items in the stock skipped the experience requirement");
             data.setProgress(worker,fish.id(),level,target);
             check(checkout.stillValid(f.player),"eligible payment refused at "+target);
         }
-        var checkout=fishingCheckout(f,1);
+        var checkout=captureCheckout(f,fish,1);
         data.setProgress(worker,fish.id(),1,125);
         f.player.containerMenu=checkout;
         checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
@@ -350,20 +350,48 @@ public final class EmploymentGameTests {
         check(!checkout.clickMenuButton(f.player,0)&&data.progress(worker,fish.id()).level()==2
                 &&data.progress(worker,fish.id()).xp()==125,"an extra level skipped payment or consumed catches");
         data.setProgress(worker,fish.id(),5,125);
-        check(!fishingCheckout(f,5).stillValid(f.player)
+        check(!captureCheckout(f,fish,5).stillValid(f.player)
                 &&br.com.kraftcity.industry.FishermanWork.captureGoal(5)==125,"maximum proficiency allowed a sixth level");
         f.player.containerMenu=f.player.inventoryMenu;
         h.succeed();
     }
 
-    private static LevelPaymentMenu fishingCheckout(Fixture f,int rank){
+    @GameTest(template="empty",timeoutTicks=40,batch="kc178_miner_payment")
+    public static void mined_blocks_unlock_paid_levels_at_each_hundred(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        var miner=Profession.MINER;
+        check(attempt(f,miner).equals("ok"),"Miner fixture hire");
+        var worker=f.resident.getUUID();
+        var data=WorkforceData.get(f.level);
+        for(int rank=1;rank<=5;rank++){
+            int goal=100*rank;
+            check(br.com.kraftcity.industry.MinerWork.blockGoal(rank)==goal,"Wrong mining milestone");
+            var checkout=captureCheckout(f,miner,rank);
+            data.setProgress(worker,miner.id(),rank,goal-1);
+            check(!checkout.stillValid(f.player),"Payment available below "+goal);
+            data.setProgress(worker,miner.id(),rank,goal);
+            check(checkout.stillValid(f.player)==(rank<5),"Payment availability at "+goal);
+        }
+        data.setProgress(worker,miner.id(),1,501);
+        var checkout=captureCheckout(f,miner,1);
+        f.player.containerMenu=checkout;
+        checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+        check(checkout.clickMenuButton(f.player,0)&&checkout.current()==2&&checkout.getSlot(0).getItem().isEmpty(),
+            "Payment did not consume ten emeralds for exactly one level");
+        check(!checkout.clickMenuButton(f.player,0)&&data.progress(worker,miner.id()).xp()==501,
+            "Level skipped payment or consumed mined blocks");
+        f.player.containerMenu=f.player.inventoryMenu;
+        h.succeed();
+    }
+
+    private static LevelPaymentMenu captureCheckout(Fixture f,Profession profession,int rank){
         var payload=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
         payload.writeUUID(f.station.id);
         payload.writeUUID(f.resident.getUUID());
-        payload.writeEnum(Profession.FISHERMAN);
+        payload.writeEnum(profession);
         payload.writeVarInt(rank);
         payload.writeLong(Employment.epoch(f.station));
-        payload.writeUtf("Pescador");
+        payload.writeUtf(profession.label);
         try{return new LevelPaymentMenu(31,f.player.getInventory(),payload);}
         finally{payload.release();}
     }

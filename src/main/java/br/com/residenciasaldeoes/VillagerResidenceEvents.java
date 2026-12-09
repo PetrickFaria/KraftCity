@@ -4,6 +4,7 @@ import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.menu.AnchorMenu;
+import br.com.residenciasaldeoes.network.ModNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
@@ -54,6 +55,7 @@ public class VillagerResidenceEvents {
     private static final long DAWN_COMMAND_WINDOW_TICKS=1_200L;
     private static final String UNLINK="residenciasaldeoes_unlink";
     private static final String REG="residenciasaldeoes_register", POS="residenciasaldeoes_anchor", DIM="residenciasaldeoes_dimension";
+    private static final Map<ServerPlayer,ResidentialAnchorBlockEntity> REGISTRATION_ANCHORS=new WeakHashMap<>();
     private static final String RETURN_ACTIVE="residenciasaldeoes_home_return_active";
     private static final String RETURN_FORCED="residenciasaldeoes_home_return_forced";
     private static final String RETURN_STARTED="residenciasaldeoes_home_return_started";
@@ -1221,7 +1223,8 @@ public class VillagerResidenceEvents {
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         if(station==null)return false;
         if(br.com.kraftcity.military.Military.military(station)){
-            if(br.com.kraftcity.military.Military.onDuty(level,station))return false;
+            if(br.com.kraftcity.military.Military.onDuty(level,station)
+                    ||br.com.kraftcity.military.Military.defendingDuringRest(level,station,villager))return false;
         }else if(civilianWorkHours(phase)&&!level.isThundering())return false;
         var home=ResidenceData.get(level).owner(villager.getUUID());
         return home!=null&&home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)
@@ -2045,15 +2048,78 @@ public class VillagerResidenceEvents {
         }
         return null;
     }
+    public static void startRegistration(ServerPlayer player, BlockPos pos){
+        var level=player.getLevel();
+        if(!player.mayBuild()||player.isSpectator()||!level.hasChunkAt(pos)||!level.mayInteract(player,pos)
+                ||!(level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity anchor))return;
+        var tag=player.getPersistentData();
+        tag.putLong(POS,pos.asLong());
+        tag.putString(DIM,level.dimension().location().toString());
+        tag.putBoolean(UNLINK,false);
+        tag.putBoolean(REG,true);
+        REGISTRATION_ANCHORS.put(player,anchor);
+        ModNetwork.registrationMode(player,true);
+        player.closeContainer();
+        player.displayClientMessage(Component.translatable("message.residenciasaldeoes.register_on"),true);
+    }
+
+    public static void cancelRegistration(ServerPlayer player){
+        if(!player.getPersistentData().getBoolean(REG))return;
+        player.getPersistentData().remove(REG);
+        REGISTRATION_ANCHORS.remove(player);
+        ModNetwork.registrationMode(player,false);
+        player.displayClientMessage(Component.translatable("message.residenciasaldeoes.register_off"),true);
+    }
+
+    private static boolean validRegistration(ServerPlayer player){
+        var tag=player.getPersistentData();
+        var level=player.getLevel();
+        var pos=BlockPos.of(tag.getLong(POS));
+        var anchor=REGISTRATION_ANCHORS.get(player);
+        return anchor!=null&&player.isAlive()&&player.mayBuild()&&!player.isSpectator()
+            &&tag.getString(DIM).equals(level.dimension().location().toString())
+            &&level.hasChunkAt(pos)&&level.getBlockEntity(pos)==anchor
+            &&level.mayInteract(player,pos);
+    }
+
+    @SubscribeEvent public void validateRegistration(TickEvent.PlayerTickEvent event){
+        if(event.phase==TickEvent.Phase.END&&event.player instanceof ServerPlayer player
+                &&player.getPersistentData().getBoolean(REG)&&!validRegistration(player))cancelRegistration(player);
+    }
+
+    @SubscribeEvent public void resetRegistration(PlayerEvent.PlayerLoggedInEvent event){
+        event.getEntity().getPersistentData().remove(REG);
+        if(event.getEntity() instanceof ServerPlayer player)REGISTRATION_ANCHORS.remove(player);
+    }
+
+    @SubscribeEvent public void cancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event){
+        if(event.getEntity() instanceof ServerPlayer player&&player.getPersistentData().getBoolean(REG)){
+            event.setCanceled(true);
+            event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            cancelRegistration(player);
+        }
+    }
+
     @SubscribeEvent public void onRegister(PlayerInteractEvent.EntityInteract event){
-        if(!(event.getTarget() instanceof Villager villager)||event.getLevel().isClientSide)return;
-        var tag=event.getEntity().getPersistentData();if(!tag.getBoolean(REG) && !tag.getBoolean(UNLINK))return;
+        if(!(event.getEntity() instanceof ServerPlayer player))return;
+        var tag=player.getPersistentData();
+        boolean registering=tag.getBoolean(REG);
+        if(!(event.getTarget() instanceof Villager villager)){
+            if(registering){
+                event.setCanceled(true);
+                event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                cancelRegistration(player);
+            }
+            return;
+        }
+        if(!registering&&!tag.getBoolean(UNLINK))return;
         // A linking/unlinking click is a mod action. Always consume it so a failed
         // link (already linked/full/wrong anchor) cannot continue into vanilla
         // villager breeding or another entity interaction.
         event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
-        if(!(event.getLevel() instanceof ServerLevel level))return;
+        var level=player.getLevel();
+        if(registering&&!validRegistration(player)){cancelRegistration(player);return;}
         if(!tag.getString(DIM).equals(level.dimension().location().toString())){event.getEntity().displayClientMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.wrong_dimension"),true);return;}
         BlockPos pos=BlockPos.of(tag.getLong(POS));if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity)){tag.putBoolean(REG,false);return;}
         if(tag.getBoolean(UNLINK)){
@@ -2064,10 +2130,13 @@ public class VillagerResidenceEvents {
             }else event.getEntity().displayClientMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.not_resident"),true);
             return;
         }
+        if(!villager.isAlive()||!level.mayInteract(player,villager.blockPosition())){
+            player.displayClientMessage(Component.translatable("message.residenciasaldeoes.register_denied"),true);
+            return;
+        }
         String result=ResidenceData.get(level).link(level,pos,villager);
         String key=switch(result){case "ok"->"message.residenciasaldeoes.linked";case "full"->"message.residenciasaldeoes.full";default->"message.residenciasaldeoes.already";};
         event.getEntity().displayClientMessage(net.minecraft.network.chat.Component.translatable(key),true);
-        if(result.equals("ok"))tag.putBoolean(REG,false);
     }
     private static void broadcastResidentNotice(ServerLevel level,Villager villager,ResidenceData data,String marker,Component message){
         if(data.owner(villager.getUUID())==null||villager.getPersistentData().getBoolean(marker))return;

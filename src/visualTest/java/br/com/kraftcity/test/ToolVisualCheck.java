@@ -68,6 +68,7 @@ public final class ToolVisualCheck extends Screen {
             }
         }
         for(String tool:new String[]{"sword","axe","hoe"})compare(mc,"iron_"+tool,"emerald_"+tool,true);
+        compare(mc,"iron_pickaxe","emerald_pickaxe",true);
         for(var entry:IndustrialTools.SHEARS.entrySet())
             compare(mc,"shears",IndustrialTools.NAMES[entry.getKey()]+"_shears",true);
         for(var entry:IndustrialTools.RODS.entrySet()){
@@ -82,6 +83,7 @@ public final class ToolVisualCheck extends Screen {
         var creative=net.minecraft.core.NonNullList.<ItemStack>create();
         IndustrialTools.TAB.fillItemList(creative);
         var expected=new ArrayList<>(IndustrialTools.matrix().stream().flatMap(List::stream).toList());
+        expected.add(IndustrialTools.PICKAXE.get());
         expected.addAll(MaterialEquipment.bows());
         MaterialEquipment.WOOD_ARMOR.forEach(item -> expected.add(item.get()));
         MaterialEquipment.STONE_ARMOR.forEach(item -> expected.add(item.get()));

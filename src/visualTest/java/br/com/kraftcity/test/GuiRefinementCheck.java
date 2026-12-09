@@ -47,14 +47,67 @@ public final class GuiRefinementCheck {
 
     public static void hiring(WorkScreen screen) {
         if (!screen.getMenu().hiring) return;
+        checkHiringOverlap(screen);
+        if(screen.getMenu().sector==br.com.kraftcity.employment.Profession.Sector.INDUSTRIAL
+                &&screen.getMenu().profession==null){
+            var mc=Minecraft.getInstance();
+            int width=screen.width,height=screen.height;
+            for(int[] viewport:new int[][]{{960,720},{320,240}}){
+                screen.resize(mc,viewport[0],viewport[1]);
+                checkIndustries(screen,java.util.List.of("Açougueiro","Adestrador","Apicultor","Coletor","Criador","Fazendeiro","Lenhador"));
+                click(screen,button(screen,"Pág. 1"));
+                checkIndustries(screen,java.util.List.of("Minerador","Pastoreiro","Pescador"));
+                click(screen,button(screen,"Pág. 2"));
+            }
+            screen.resize(mc,width,height);
+            System.out.println("INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED");
+        }
+        System.out.println("GUI_REFINEMENT_HIRING_NO_OVERLAP");
+    }
+
+    private static void checkIndustries(WorkScreen screen,java.util.List<String> expected){
+        var labels=java.util.Arrays.stream(br.com.kraftcity.employment.Profession.values())
+            .filter(profession->profession.sector==br.com.kraftcity.employment.Profession.Sector.INDUSTRIAL)
+            .map(profession->profession.label).toList();
+        var visible=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .map(widget->widget.getMessage().getString().replaceFirst("^> ", "")).filter(labels::contains).toList();
+        check(visible.equals(expected),"Industrial profession page order "+visible);
+        checkHiringOverlap(screen);
+    }
+
+    private static void checkHiringOverlap(WorkScreen screen){
         var buttons=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
+        int left=(screen.width-350)/2,top=(screen.height-280)/2;
+        for(var button:buttons)for(var slot:screen.getMenu().slots){
+            int x=left+slot.x,y=top+slot.y;
+            check(button.x>=x+16||button.x+button.getWidth()<=x||button.y>=y+16||button.y+button.getHeight()<=y,
+                "Hiring button overlaps active inventory: "+button.getMessage().getString());
+        }
         for(int i=0;i<buttons.size();i++)for(int j=i+1;j<buttons.size();j++){
             var a=buttons.get(i);
             var b=buttons.get(j);
             boolean overlaps=a.x<b.x+b.getWidth()&&a.x+a.getWidth()>b.x&&a.y<b.y+b.getHeight()&&a.y+a.getHeight()>b.y;
             check(!overlaps,"hiring buttons overlap "+a.getMessage().getString()+" and "+b.getMessage().getString());
         }
-        System.out.println("GUI_REFINEMENT_HIRING_NO_OVERLAP");
+    }
+
+    static void secondary(Screen screen,String chestLabel){
+        var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .sorted(java.util.Comparator.comparingInt(widget->widget.y)).toList();
+        var expected=java.util.List.of("Nível","Aparência","Limites",chestLabel,"Demitir");
+        int top=-1,x=-1,width=-1;
+        for(String label:expected){
+            var control=controls.stream().filter(widget->widget.getMessage().getString().contains(label))
+                .findFirst().orElseThrow(()->new IllegalStateException("Secondary screen missing "+label));
+            if(top>=0)check(control.y-top==26&&control.x==x&&control.getWidth()==width,
+                "Secondary controls are not in the required order: "+label);
+            top=control.y;x=control.x;width=control.getWidth();
+        }
+        for(var control:controls){
+            String label=control.getMessage().getString();
+            if(label.equals("Baú de Coleta")||label.equals("Lobos")||label.equals("Blacklist")||label.equals("Saldo"))
+                check(control.y>top&&control.x==x&&control.getWidth()==width,"Profession button above Dismiss: "+label);
+        }
     }
 
     public static void builder(Minecraft mc, BuilderScreen screen) {
@@ -72,6 +125,7 @@ public final class GuiRefinementCheck {
             }
             click(screen,button(screen,"›"));
             check(button(screen,"Aparência").active&&button(screen,"Demitir").active,"Builder settings actions");
+            secondary(screen,screen.getMenu().snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú");
             click(screen,button(screen,"‹"));
             check(button(screen,"Materiais").active,"Builder did not return to the inventory");
         }

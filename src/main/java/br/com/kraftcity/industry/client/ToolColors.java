@@ -30,7 +30,11 @@ public final class ToolColors {
 
     @SubscribeEvent public static void clientSetup(FMLClientSetupEvent event){
         event.enqueueWork(()->{
-            var cast=ItemProperties.getProperty(Items.FISHING_ROD,CAST);
+            var vanilla=ItemProperties.getProperty(Items.FISHING_ROD,CAST);
+            net.minecraft.client.renderer.item.ItemPropertyFunction cast=(stack,level,entity,seed)->
+                entity instanceof net.minecraft.world.entity.npc.Villager worker&&FishingLines.casting(worker)
+                    ?1:vanilla.call(stack,level,entity,seed);
+            ItemProperties.register(Items.FISHING_ROD,CAST,cast);
             IndustrialTools.RODS.values().forEach(item->ItemProperties.register(item.get(),CAST,cast));
         });
     }

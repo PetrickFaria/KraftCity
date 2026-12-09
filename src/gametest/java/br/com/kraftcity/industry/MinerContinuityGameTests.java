@@ -38,6 +38,121 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class MinerContinuityGameTests {
     private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,FakePlayer boss) {}
 
+    @GameTest(template="empty",batch="kc178_miner_vanilla_rate",timeoutTicks=200)
+    public static void miner_uses_vanilla_hardness_and_counts_exactly_one_completed_block(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(47104,0,49152));
+        var post=h.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        area.whenReady(h,()->{
+            var mine=setup(h,area,post,10);
+            var reference=mine.boss;
+            reference.setOnGround(true);
+            var tools=java.util.List.of(Items.WOODEN_PICKAXE,Items.STONE_PICKAXE,Items.IRON_PICKAXE,Items.GOLDEN_PICKAXE,
+                IndustrialTools.PICKAXE.get(),Items.DIAMOND_PICKAXE,Items.NETHERITE_PICKAXE);
+            var blocks=java.util.List.of(Blocks.STONE,Blocks.DEEPSLATE,Blocks.COAL_ORE,Blocks.IRON_ORE,
+                Blocks.GOLD_ORE,Blocks.DIAMOND_ORE,Blocks.OBSIDIAN);
+            for(var item:tools){
+                reference.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(item));
+                for(var block:blocks){
+                    var state=block.defaultBlockState();
+                    int playerTicks=(int)Math.ceil(1.0F/state.getDestroyProgress(reference,mine.level,mine.origin));
+                    check(MinerWork.miningTicks(state,reference,mine.origin)==(3*playerTicks+1)/2,
+                        "Wrong vanilla-derived duration for "+item+" and "+block);
+                }
+            }
+            var target=post.east(4).above(2);
+            mine.level.setBlockAndUpdate(target,Blocks.STONE.defaultBlockState());
+            mine.level.setBlockAndUpdate(target.east(),Blocks.BEDROCK.defaultBlockState());
+            mine.worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.west(2).below()));
+            var pickaxe=new ItemStack(Items.WOODEN_PICKAXE);
+            mine.station.setItem(EmploymentData.TOOL,pickaxe);
+            reference.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,pickaxe.copy());
+            int ticks=MinerWork.miningTicks(Blocks.STONE.defaultBlockState(),reference,target);
+            var data=br.com.kraftcity.workforce.WorkforceData.get(mine.level);
+            var worker=mine.worker.getUUID();
+            data.setProgress(worker,Profession.MINER.id(),1,99);
+            long[] cutTimes={-1,-1};
+            java.util.function.Consumer<WorkActionEvent> record=event->{
+                if(event.worker!=mine.worker||!event.position.equals(target)||!event.action.equals("harvest"))return;
+                long time=mine.level.getGameTime();
+                if(cutTimes[0]<0)cutTimes[0]=time;
+                cutTimes[1]=time;
+            };
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(record);
+            h.runAfterDelay(190,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record));
+            MinerWork.start(mine.station,target,Direction.EAST,3);
+            h.startSequence().thenWaitUntil(()->check(mine.station.industry.getCompound("mining_task").contains("cut"),"Cut not started"))
+                .thenExecute(()->check(data.progress(worker,Profession.MINER.id()).xp()==99,"Partial break earned credit"))
+                .thenWaitUntil(()->check(mine.level.isEmptyBlock(target),"Mining physical stone"))
+                .thenExecute(()->{
+                    long measured=cutTimes[1]-cutTimes[0]+1;
+                    check(cutTimes[0]>=0&&measured==ticks,"Physical cut took "+measured+" active ticks, expected "+ticks);
+                    check(data.progress(worker,Profession.MINER.id()).equals(new br.com.kraftcity.workforce.WorkforceData.Progress(1,100)),
+                        "Stone did not count once or upgraded without payment");
+                    check(pickaxe.getDamageValue()>0&&mine.station.countItem(Items.COBBLESTONE)==1,
+                        "Durability or stone output incorrect");
+                    net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record);
+                    mine.worker.setNoAi(true);
+                    area.release();
+                }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",batch="kc178_miner_distant_supply",timeoutTicks=1900)
+    public static void miner_with_broken_pickaxe_at_ninety_walks_to_a_post_relative_supplier_and_back(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(47104,0,51200));
+        var post=h.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
+        for(int x=-32;x<=100;x+=12)area.include(post.east(x));
+        area.whenReady(h,()->{
+            var mine=setup(h,area,post,99);
+            for(var cell:BlockPos.betweenClosed(post.offset(-24,0,-2),post.offset(-6,0,2)))
+                mine.level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            var supplierPos=post.offset(-22,0,1);
+            mine.level.setBlockAndUpdate(supplierPos,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+            var supplier=((WorkBlockEntity)mine.level.getBlockEntity(supplierPos)).station();
+            var barrelPos=post.offset(-20,1,1);
+            mine.level.setBlockAndUpdate(barrelPos,Blocks.BARREL.defaultBlockState());
+            var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
+            var identity=UUID.randomUUID();
+            barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+            supplier.industry.putUUID("discard_binding_id",identity);
+            supplier.industry.putLong("discard_binding_pos",barrelPos.asLong());
+            barrel.setItem(0,new ItemStack(Items.OAK_LOG,3));
+            var front=post.east(92).above(2);
+            mine.level.setBlockAndUpdate(front,Blocks.STONE.defaultBlockState());
+            mine.level.setBlockAndUpdate(front.east(),Blocks.STONE.defaultBlockState());
+            mine.level.setBlockAndUpdate(front.east(2),Blocks.BEDROCK.defaultBlockState());
+            var worn=new ItemStack(Items.IRON_PICKAXE);
+            worn.setDamageValue(worn.getMaxDamage()-1);
+            mine.station.setItem(EmploymentData.TOOL,worn);
+            mine.worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(post.east(90).above()));
+            check(mine.worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(barrelPos))>10000
+                    &&br.com.kraftcity.logistics.ProfessionalSupply.withinRange(post,barrelPos),"Supplier fixture range");
+            var supplierAccess=new java.util.concurrent.atomic.AtomicReference<net.minecraft.world.phys.Vec3>();
+            java.util.function.Consumer<WorkActionEvent> observe=event->{
+                if(event.worker==mine.worker&&event.position.equals(barrelPos)&&event.action.equals("miner_craft_pickaxe_wood"))
+                    supplierAccess.set(event.worker.position());
+            };
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(observe);
+            h.runAfterDelay(1700,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(observe));
+            MinerWork.start(mine.station,front,Direction.EAST,3);
+            h.startSequence().thenWaitUntil(()->check(mine.level.isEmptyBlock(front)&&worn.isEmpty(),"First cut did not break the worn pickaxe"))
+                .thenWaitUntil(()->{
+                    check(barrel.countItem(Items.OAK_LOG)==1,"Waiting for two logs from the post-relative supplier: "+mine.worker.position());
+                    var feet=supplierAccess.get();
+                    check(feet!=null&&feet.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(barrelPos))<9,
+                        "Transfer did not pass through a physical interaction at the source: "+feet+" / "+barrelPos);
+                }).thenWaitUntil(()->{
+                    check(mine.level.isEmptyBlock(front.east())&&mine.station.getItem(EmploymentData.TOOL).is(Items.WOODEN_PICKAXE),
+                        "Worker did not resume the same tunnel after crafting: "+mine.worker.position()+" "+mine.station.industry);
+                    check(mine.station.countItem(Items.COBBLESTONE)==2&&mine.level.getBlockState(front.east(2)).is(Blocks.BEDROCK),
+                        "Broken tool recovery changed mining output or hazards");
+                }).thenExecute(()->{
+                    net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(observe);
+                    mine.worker.setNoAi(true);area.release();
+                }).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",batch="kc177_miner_low_ledge",timeoutTicks=430)
     public static void miner_reaches_a_low_ledge_and_cuts_beneath_a_solid_overhang(GameTestHelper helper) {
         var area = new IsolatedGameTestArea(helper, new BlockPos(34816, 0, 32768));

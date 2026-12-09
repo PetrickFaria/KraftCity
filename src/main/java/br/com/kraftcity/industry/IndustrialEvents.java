@@ -43,6 +43,11 @@ public final class IndustrialEvents {
         if(HerdQuotas.applies(station.profession)&&level.getEntity(station.worker) instanceof Villager worker)
             ButcherFence.restoreEvictionLeases(level,station,worker);
         IndustrialWork.tick(level,station);
+        if(station.profession==Profession.MINER&&level.getEntity(station.worker) instanceof Villager miner){
+            MinerWork.finishTick(level,miner);
+            if(MinerWork.cutting(miner))interval=1;
+            else if(MinerWork.nearingFace(miner))interval=Math.min(interval,2);
+        }
         if(station.profession==Profession.FISHERMAN&&level.getEntity(station.worker) instanceof Villager fisher
                 &&FishermanWork.casting(fisher)){
             int elapsed=station.industry.getInt("fish_elapsed");
@@ -99,10 +104,10 @@ public final class IndustrialEvents {
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
-        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level){
+        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level)
             ButcherWork.observeMovement(level,animal);
-            WolfTrainerWork.endFlight(animal,false);
-        }
+        if(event.getEntity() instanceof net.minecraft.world.entity.Mob mob&&mob.level instanceof ServerLevel)
+            WolfTrainerWork.endFlight(mob,false);
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
@@ -140,11 +145,11 @@ public final class IndustrialEvents {
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void butcherDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event){
         if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level
-            && event.getSource().getEntity() instanceof Villager worker
-            && worker.getUUID().equals(animal.getPersistentData().hasUUID("KCHerdWorker")
-                ? animal.getPersistentData().getUUID("KCHerdWorker") : null)) {
+            && event.getSource().getEntity() instanceof Villager worker) {
+            var station=ButcherWork.slaughterStation(level,animal,worker);
+            if(station==null)return;
             var drops = event.getDrops();
-            drops.forEach(drop -> ButcherWork.markDrop(level, animal, drop));
+            drops.forEach(drop -> drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id));
             var data = animal.getPersistentData();
             if (!data.getBoolean(ButcherWork.GOLD_SLAUGHTER)) return;
             data.remove(ButcherWork.GOLD_SLAUGHTER);
@@ -156,7 +161,7 @@ public final class IndustrialEvents {
                     original.getZ(), original.getItem().copy());
                 extra.setDeltaMovement(original.getDeltaMovement());
                 extra.setDefaultPickUpDelay();
-                ButcherWork.markDrop(level, animal, extra);
+                extra.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id);
                 drops.add(extra);
             }
         }
@@ -169,9 +174,13 @@ public final class IndustrialEvents {
     @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
             ButcherWork.removed(level,animal);
-            WolfTrainerWork.endFlight(animal,true);
         }
-        if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel)LumberjackWork.unloaded(v);
+        if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel)
+            WolfTrainerWork.endFlight(mob,true);
+        if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel){
+            LumberjackWork.unloaded(v);
+            MinerWork.pause(v);
+        }
     }
     @SubscribeEvent public void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}
 }

@@ -39,6 +39,52 @@ import java.util.zip.ZipOutputStream;
 public final class ResidenceGameTests {
     private static final String JOB="residenciasaldeoes_emerald_transfer";
     private static void check(boolean condition,String message){if(!condition)throw new net.minecraft.gametest.framework.GameTestAssertException(message);}
+
+    @GameTest(template="empty",timeoutTicks=40,batch="kc178_registration")
+    public static void continuous_registration_survives_five_clicks_duplicate_and_capacity(GameTestHelper h){
+        var level=h.getLevel();
+        var relative=new BlockPos(5,2,5);
+        var absolute=h.absolutePos(relative);
+        h.setBlock(relative,ResidenciasDosAldeoes.ANCHOR.get());
+        var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(relative);
+        check(anchor.setSize(7),"Five-resident capacity");
+        var player=net.minecraftforge.common.util.FakePlayerFactory.get(level,
+            new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"RegistrationTest"));
+        player.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(absolute.south()));
+        var state=player.getPersistentData();
+        var data=ResidenceData.get(level);
+        var villagers=new java.util.ArrayList<Villager>();
+        for(int i=0;i<6;i++)villagers.add(h.spawn(EntityType.VILLAGER,new BlockPos(4+i%3,2,6+i/3)));
+        VillagerResidenceEvents.startRegistration(player,absolute);
+        for(int index=0;index<6;index++){
+            var resident=villagers.get(index);
+            for(int attempts=0;attempts<(index==0?2:1);attempts++){
+                var click=new net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract(player,
+                    net.minecraft.world.InteractionHand.MAIN_HAND,resident);
+                check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(click),"Registration reached normal villager interaction");
+                check(state.getBoolean("residenciasaldeoes_register"),"Registration ended after a villager click");
+            }
+            check((data.owner(resident.getUUID())!=null)==(index<5),"Duplicate or capacity rule broken");
+        }
+        var restored=ResidenceData.load(data.save(new net.minecraft.nbt.CompoundTag()));
+        check(restored.owner(villagers.get(0).getUUID()).residents.size()==5,"Five residents did not persist");
+        var block=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(absolute),
+            Direction.UP,absolute,false);
+        check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent
+            .RightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,absolute,block))
+            &&!state.getBoolean("residenciasaldeoes_register"),"Block click did not cancel");
+        VillagerResidenceEvents.startRegistration(player,absolute);
+        var pig=h.spawn(EntityType.PIG,new BlockPos(6,2,5));
+        check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent
+            .EntityInteract(player,net.minecraft.world.InteractionHand.MAIN_HAND,pig))
+            &&!state.getBoolean("residenciasaldeoes_register"),"Non-villager click did not cancel");
+        VillagerResidenceEvents.startRegistration(player,absolute);
+        level.removeBlock(absolute,false);
+        var tick=new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END,player);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(tick);
+        check(!state.getBoolean("residenciasaldeoes_register"),"Breaking the residence did not invalidate registration");
+        h.succeed();
+    }
     private static Object invoke(String name,Class<?>[] types,Object... args){
         try{Method m=VillagerResidenceEvents.class.getDeclaredMethod(name,types);m.setAccessible(true);return m.invoke(new VillagerResidenceEvents(),args);}
         catch(Exception e){throw new RuntimeException(e);}

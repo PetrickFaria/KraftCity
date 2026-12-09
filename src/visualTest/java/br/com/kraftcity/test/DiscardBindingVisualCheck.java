@@ -300,8 +300,8 @@ final class DiscardBindingVisualCheck {
         int index=job;
         check(++waited<180,"Discard screen/packet timeout "+JOBS.get(index)+" phase "+phase);
         boolean collector=JOBS.get(index)==Profession.COLLECTOR;
-        String bindLabel=collector?"Baú de Depósito":"Vincular Baú";
-        String unlinkLabel=collector?"Baú de Depósito ✓":"Desvincular Baú";
+        String bindLabel="Vincular Baú";
+        String unlinkLabel="Desvincular Baú";
         switch(phase) {
             case 0 -> {
                 if(!setupPreloaded){
@@ -325,6 +325,7 @@ final class DiscardBindingVisualCheck {
                 if(checkArea(JOBS.get(index))&&!verifyAreaControls(mc,JOBS.get(index)))return false;
                 var bind=discardButton(mc,bindLabel);
                 if(bind==null)return false;
+                GuiRefinementCheck.secondary(mc.screen,bindLabel);
                 if(collector)check(button(mc,"Baú de Coleta")!=null,"Independent collector source button missing");
                 if(JOBS.get(index)==Profession.WOLF_TRAINER)check(button(mc,"Lobos")!=null,"Trainer policy button missing");
                 bind.onPress();

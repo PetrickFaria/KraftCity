@@ -1460,6 +1460,53 @@ public final class IndustryGameTests {
             .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=1600,batch="kc178_butcher_surplus")
+    public static void butcher_slaughters_selected_surplus_and_guides_unselected_animals_out(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(40960,0,45056));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BUTCHER,5,isolated.offset,post->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,15),"Area with six permanent slots");
+            configure(f,HerdQuotas.Species.PIG,4);
+            configure(f,HerdQuotas.Species.CHICKEN,2);
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,10))){
+                if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                    f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+                if(Math.max(Math.abs(cell.getX()-f.p.getX()),Math.abs(cell.getZ()-f.p.getZ()))==8)
+                    f.l.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var gate=f.p.south(8).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
+            var pigs=new ArrayList<Pig>();
+            var chickens=new ArrayList<Chicken>();
+            for(int i=0;i<5;i++){
+                pigs.add(penAnimal(f,EntityType.PIG,f.p.offset(-4+i*2,0,2)));
+                chickens.add(penAnimal(f,EntityType.CHICKEN,f.p.offset(-4+i*2,0,4)));
+            }
+            var outsider=penAnimal(f,EntityType.COW,f.p.south(7));
+            var sheep=penAnimal(f,EntityType.SHEEP,f.p.south(6).east());
+            var pet=penAnimal(f,EntityType.WOLF,f.p.north(3));
+            pet.setOwnerUUID(UUID.randomUUID());pet.setTame(true);pet.setOrderedToSit(true);
+            var baby=penAnimal(f,EntityType.PIG,f.p.north(5));
+            baby.setAge(-24000);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                var area=IndustrialWork.area(f.l,f.s);
+                check(pigs.stream().filter(Entity::isAlive).count()==4&&chickens.stream().filter(Entity::isAlive).count()==2,
+                    "Did not process the selected surplus while keeping permanent breeders");
+                check(outsider.isAlive()&&!area.contains(outsider.position())&&sheep.isAlive()&&!area.contains(sheep.position()),
+                    "Unselected species were not guided out alive");
+                check(pet.isAlive()&&area.contains(pet.position())&&baby.isAlive()&&area.contains(baby.position()),
+                    "Pet or young animal was disturbed");
+                check(ButcherWork.recordedAnimalCount(f.s)==6,"Permanent count changed");
+                check(count(f,Items.PORKCHOP)>0&&count(f,Items.CHICKEN)>0,"Did not collect slaughter drops");
+            }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Gate left open"))
+                .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=140,batch="herd_gate_lease")
     public static void eviction_gate_waits_for_crossing_and_closes_with_animals_clear(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
@@ -1984,6 +2031,64 @@ public final class IndustryGameTests {
             });
         }
         sequence.thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=280,batch="kc178_fisher_discard")
+    public static void fisher_stores_four_catches_and_walks_to_discard_the_fifth(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        fishingWater(f);
+        for(int x=1;x<=5;x++)f.l.setBlockAndUpdate(f.p.east(x),Blocks.OAK_PLANKS.defaultBlockState());
+        var chest=bindOverlapBarrel(f.l,f.s,f.p.east(4).above());
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.STRING,3));
+        for(int i=1;i<=4;i++){
+            f.s.industry.put("fish_pending",new ItemStack(Items.COD).save(new CompoundTag()));
+            step(f,1);
+            check(countFish(f)==i&&f.s.industry.getInt("fish_since_discard")==i,"Expected one stored catch");
+        }
+        var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+        check(restored.industry.getInt("fish_since_discard")==4,"Saved station lost its discard counter");
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(25).thenExecute(()->{
+            check(chest.countItem(Items.COD)==0&&countFish(f)==4,"Discard happened before five catches");
+            f.s.industry.put("fish_pending",new ItemStack(Items.COD).save(new CompoundTag()));
+            step(f,1);
+        }).thenWaitUntil(()->{
+            check(chest.countItem(Items.COD)==5&&countFish(f)==0,"Waiting for five catches in the bound chest");
+            check(f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<3,"Deposited remotely");
+            check(f.s.industry.getInt("fish_since_discard")==0&&f.s.countItem(Items.STRING)==3
+                    &&f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD),"Discard lost equipment or counter");
+        }).thenWaitUntil(()->check(f.p.above().distToCenterSqr(f.v.position())<2.5,"Fisher did not return to the dock"))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=360,batch="kc178_fisher_early_discard")
+    public static void fisher_discards_when_full_or_at_sunset_and_preserves_stock_if_blocked(GameTestHelper h){
+        var f=fixture(h,Profession.FISHERMAN,8,post->{});
+        fishingWater(f);
+        for(int x=1;x<=5;x++)f.l.setBlockAndUpdate(f.p.east(x),Blocks.OAK_PLANKS.defaultBlockState());
+        var chest=bindOverlapBarrel(f.l,f.s,f.p.east(4).above());
+        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.COD,64));
+        for(int i=0;i<chest.getContainerSize();i++)chest.setItem(i,new ItemStack(Items.COBBLESTONE,64));
+        f.s.industry.putInt("fish_since_discard",1);
+        f.v.setNoAi(false);
+        int total=64*EmploymentData.COMMON;
+        h.startSequence().thenIdle(25).thenExecute(()->{
+            check(countFish(f)==total&&f.s.industry.getInt("fish_since_discard")==1,"Blocked discard lost stock or progress");
+            chest.clearContent();
+        }).thenWaitUntil(()->{
+            check(chest.countItem(Items.COD)==total&&countFish(f)==0,"Stock pressure failed to bypass the five catches");
+            check(f.s.industry.getInt("fish_since_discard")==0,"Successful early discard left the counter unchanged");
+        }).thenExecute(()->{
+            chest.clearContent();
+            f.s.setItem(0,new ItemStack(Items.SALMON));
+            f.s.industry.putInt("fish_since_discard",1);
+            f.l.setDayTime(12000);
+        }).thenWaitUntil(()->check(chest.countItem(Items.SALMON)==1&&countFish(f)==0
+                    &&f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
+                    &&f.s.industry.getInt("fish_since_discard")==0,"Sunset did not safely deliver the remaining fish"))
+            .thenExecute(()->{f.l.setDayTime(1000);f.v.setNoAi(true);}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=130,batch="fisher_bite_boundaries")
@@ -3799,26 +3904,75 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.WOLF_TRAINER);
         var first=animal(f,EntityType.WOLF,false);
         var second=animal(f,EntityType.WOLF,false);
-        for(var wolf:List.of(first,second)){
+        var third=animal(f,EntityType.WOLF,false);
+        third.setPos(first.position().add(0,0,5));
+        for(var wolf:List.of(first,second,third)){
             wolf.setTame(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
         }
         var target=animal(f,EntityType.COW,false);
         target.setPos(first.position().add(1,0,0));
+        second.setPos(first.position().add(-4,0,0));
         check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
         float max=target.getHealth();
+        check(!second.doHurtTarget(target)&&first.getTarget()==target&&second.getTarget()!=target&&third.getTarget()!=target,
+                "the single target was not reserved by the closest wolf");
         check(first.doHurtTarget(target)&&target.getHealth()==max-1,"first territorial bite was not half a heart");
         check(!second.doHurtTarget(target),"a second wolf bypassed the shared wait");
         h.startSequence().thenIdle(185).thenExecute(()->check(!second.doHurtTarget(target)&&target.getHealth()==max-1,
                 "a bite occurred before ten seconds")).thenIdle(20).thenExecute(()->{
-            check(second.doHurtTarget(target)&&target.getHealth()==max-3,"second bite did not cause one heart");
-            check(second.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(target),1),"retaliation failed");
+            check(!second.doHurtTarget(target)&&first.doHurtTarget(target)&&target.getHealth()==max-3,
+                "the original claimant did not retain its target for the second bite");
+            check(first.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(target),1),"retaliation failed");
             var retaliation=WolfTrainerWork.territorialBite(second,target);
-            check(retaliation==null&&second.getTarget()==target,"real incoming damage did not cancel intimidation");
+            check(retaliation==null&&List.of(first,second,third).stream().allMatch(wolf->wolf.getTarget()==target),
+                "real incoming damage did not trigger collective defense");
             target.invulnerableTime=0;
             float defense=(float)second.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
             check(second.doHurtTarget(target)&&target.getHealth()==max-3-defense,"defensive strike did not use normal damage");
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=280,batch="kc178_wolf_flight")
+    public static void three_wolves_claim_different_animals_and_drive_one_past_the_border(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(43008,0,45056));
+        for(int x=16;x<70;x+=12)isolated.include(h.absolutePos(new BlockPos(8+x,0,8)).offset(isolated.offset));
+        isolated.whenReady(h,()->exercisePack(h,isolated));
+    }
+
+    private static void exercisePack(GameTestHelper h,IsolatedGameTestArea isolated){
+        var f=fixture(h,Profession.WOLF_TRAINER,8,isolated.offset,post->{});
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-8),f.p.offset(59,0,8)))
+            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var wolves=new ArrayList<Wolf>();
+        var cows=new ArrayList<Cow>();
+        for(int i=0;i<3;i++){
+            var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(i==0?44:4,0,-4+i*4));
+            wolf.setTame(true);
+            wolf.setNoAi(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            wolves.add(wolf);
+        }
+        var outward=penAnimal(f,EntityType.COW,f.p.offset(46,0,-4));
+        cows.add(outward);
+        for(int i=0;i<9;i++){
+            var cow=penAnimal(f,EntityType.COW,f.p.offset(9+i,0,i%4+1));
+            cow.setNoAi(true);
+            cows.add(cow);
+        }
+        check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
+        var leading=wolves.get(0);
+        var center=Vec3.atCenterOf(f.p);
+        h.startSequence().thenIdle(3).thenExecute(()->{
+            check(leading.doHurtTarget(outward)&&outward.getHealth()==outward.getMaxHealth()-1,
+                "near-border cow was not frightened: "+leading.getTarget()+" / "+leading.position()+" / "+outward.position()
+                    +" line of sight="+leading.hasLineOfSight(outward));
+            check(wolves.stream().map(Wolf::getTarget).filter(Objects::nonNull).distinct().count()==3,
+                "three wolves did not claim distinct animals");
+        }).thenWaitUntil(()->check(outward.distanceToSqr(center)>2500&&outward.isAlive(),
+            "frightened animal did not cross the territorial border: "+outward.position()))
+            .thenWaitUntil(()->check(leading.getTarget()!=outward,"wolf retained a target outside the territory"))
+            .thenExecute(()->{cows.forEach(Entity::discard);wolves.forEach(Entity::discard);isolated.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=250,batch="butcher_egg_pickup")

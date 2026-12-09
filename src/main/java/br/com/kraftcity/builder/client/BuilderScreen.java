@@ -7,6 +7,7 @@ import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
 import br.com.kraftcity.employment.WorkNetwork;
+import br.com.kraftcity.employment.client.DiscardBindingButton;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
@@ -45,6 +46,11 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(menu.containerId, menu.stationId, op, value));
     }
 
+    private void addDiscard(int x,int y,int width) {
+        addRenderableWidget(DiscardBindingButton.create(leftPos+x,topPos+y,width,this,
+            menu.snapshot.getBoolean("discard"),()->command(10,""),()->command(12,"")));
+    }
+
     private Button button(int x, int y, int width, String label, Runnable action) {
         return button(x, y, width, 18, Component.literal(label), action);
     }
@@ -80,8 +86,9 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId)));
                 addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+144,topPos+94,
                         152,18,menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
+                addDiscard(144,120,152);
                 long epoch = menu.snapshot.getLong("employment_epoch");
-                button(144, 120, 152, 18, Component.translatable("gui.kraftcity.dismiss"),
+                button(144, 146, 152, 18, Component.translatable("gui.kraftcity.dismiss"),
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,epoch)));
             }
             return;
@@ -103,7 +110,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(menu.snapshot.getBoolean("overflow")||menu.recovery)
             button(258,83,164,menu.recovery?"Ocultar estoque anterior":"Recuperar estoque anterior",()->command(11,""));
         if(menu.snapshot.getBoolean("employed"))
-            button(8,192,170,menu.snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú",()->command(10,""));
+            addDiscard(8,192,170);
         var schema=selectedSchema();
         int required=schema==null?1000:Math.min(1000,schema.getInt("blocks"));
         button(270,126,116,"Gravar (5 s)",()->command(1,"")).active=menu.selectedSchema!=null

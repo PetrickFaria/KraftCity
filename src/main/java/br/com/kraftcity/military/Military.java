@@ -62,7 +62,12 @@ public final class Military {
         if(v instanceof Villager&&!v.getPersistentData().contains("KraftCityOriginalHealth"))
             v.getPersistentData().putDouble("KraftCityOriginalHealth",20);
         var a=v.getAttribute(Attributes.MAX_HEALTH);if(a!=null)a.setBaseValue(health(level(l,v.getUUID())));if(v.getHealth()>v.getMaxHealth())v.setHealth(v.getMaxHealth());}
-    public static boolean onDuty(ServerLevel l,EmploymentData.Station s){long t=Math.floorMod(l.getDayTime(),24000);boolean night=t>=13000&&t<23000;return shift(s)==Shift.NIGHT?night:!night;}
+    public static boolean onDuty(ServerLevel l,EmploymentData.Station s){
+        long t=Math.floorMod(l.getDayTime(),24000);
+        if(shift(s)==Shift.NIGHT)return t>=13000&&t<23000;
+        long end=mode(s)==Mode.GUARD?br.com.residenciasaldeoes.VillagerResidenceEvents.SUNSET:13000;
+        return t<end||t>=23000;
+    }
     public static void residentHealth(ServerLevel level,Villager villager){
         if(isSoldier(villager)){
             stats(level,villager);
@@ -286,7 +291,8 @@ public final class Military {
     public static boolean discardBeforeRest(ServerLevel level,Villager worker){
         var station=station(worker);
         if(!military(station)||onDuty(level,station)||worker.isSleeping()||worker.isTrading()
-                ||worker.isNoAi()||worker.isPassenger()||Employment.fleeing(worker))return false;
+                ||worker.isNoAi()||worker.isPassenger()||Employment.fleeing(worker)
+                ||guardThreatAtRest(level,station,worker)!=null)return false;
         var state=station.military;
         if(!state.getBoolean("resting")){
             clearTask(worker,station);
@@ -316,6 +322,20 @@ public final class Military {
         var station=station(soldier);
         return military(station)&&onDuty(level,station)&&mode(station)==Mode.GUARD
                 &&station.military.getBoolean("guard_order")&&!soldier.isSleeping();
+    }
+
+    public static boolean defendingDuringRest(ServerLevel level,EmploymentData.Station station,Villager soldier){
+        return guardThreatAtRest(level,station,soldier)!=null;
+    }
+
+    private static LivingEntity guardThreatAtRest(ServerLevel level,EmploymentData.Station station,Villager soldier){
+        if(mode(station)!=Mode.GUARD||soldier.isSleeping()||onDuty(level,station))return null;
+        var area=new MilitaryArea(station);
+        return level.getEntitiesOfClass(Mob.class,soldier.getBoundingBox().inflate(8),candidate->
+                eligible(level,station,soldier,candidate,area)
+                    &&soldier.distanceToSqr(candidate)<=64
+                    &&priority(level,station,soldier,candidate,area)<=2&&soldier.hasLineOfSight(candidate))
+            .stream().min(java.util.Comparator.comparingDouble(soldier::distanceToSqr)).orElse(null);
     }
 
     public static boolean mealIsSafe(ServerLevel level, EmploymentData.Station station, Villager soldier) {
@@ -359,6 +379,18 @@ public final class Military {
             br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(l,v);
         }
         if(!onDuty(l,s)){
+            var immediateThreat=guardThreatAtRest(l,s,v);
+            if(immediateThreat!=null){
+                s.military.remove("resting");
+                if(!s.military.hasUUID("target")||!s.military.getUUID("target").equals(immediateThreat.getUUID())){
+                    clearTask(v,s);
+                    s.military.putUUID("target",immediateThreat.getUUID());
+                    s.setChanged();
+                }
+                MilitaryPursuit.observe(v,immediateThreat,true);
+                combat(l,s,v,immediateThreat);
+                return;
+            }
             if(!s.military.getBoolean("offDuty")){
                 s.military.putBoolean("offDuty",true);
                 s.setChanged();

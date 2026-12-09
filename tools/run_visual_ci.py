@@ -97,6 +97,14 @@ for marker in ['SHORT_STUMPS_AND_REDUCED_CAKE_RENDERED','WORKER_MENU_DISTANCE_AN
 for marker in ('GUI_REFINEMENT_HIRING_NO_OVERLAP', 'GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED',
                'GUI_REFINEMENT_BUILDER_REAL_SCALES_PASSED', 'GUI_REFINEMENT_GALLERY_MODELS_AND_SLIDER_PASSED'):
     if marker not in text:fail('GUI refinement check missing '+marker)
+for marker in ('INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED',
+               'CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED',
+               'FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED'):
+    if marker not in text:fail('New client evidence missing '+marker)
+for name in ('visual-industrial-hiring-page-2.png','visual-resident-registration-button.png',
+             'visual-resident-registration-continuous.png'):
+    path=Path('build/screenshots')/name
+    if not path.is_file() or path.stat().st_mtime < started:fail('Missing fresh PNG '+name)
 for view in ('personalization','rename','skin','model'):
     path=Path('build/screenshots')/f'visual-gui-refinement-{view}.png'
     if not path.is_file() or path.stat().st_mtime<started:
@@ -187,6 +195,8 @@ if 'TEN_SLOTS_WORLD_RESTART_PASSED' not in restored_text:
 if 'EMPLOYMENT_DISMISS_WORLD_RESTART_PASSED' not in restored_text:fail('Dismissed resident history or fee did not survive process restart.')
 if 'EMPLOYMENT_WORLD_RESTART_PASSED' not in restored_text:
     fail('Employment inventory/progression did not survive process restart.')
+if 'CONTINUOUS_RESIDENT_REGISTRATION_RESTART_PASSED' not in restored_text:
+    fail('Continuous registrations did not survive process restart.')
 if 'SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED' not in restored_text:
     fail('Short stumps and cake tables did not persist in the second Forge process.')
 if 'IRON_PLATES_WORLD_RESTART_PASSED' not in restored_text:
@@ -203,6 +213,8 @@ if 'MINER_FISHERMAN_GRAPHICAL_PASSED' not in text or 'MINER_FISHERMAN_WORLD_REST
     fail('Miner/Fisherman gameplay or persistence scene was incomplete.')
 if 'MINER_CONTINUOUS_CUT_WITHOUT_TORCHES_PASSED' not in text or 'MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED' not in restored_text:
     fail('The miner did not continue through the dark section or preserve its pending lights on restart.')
+if 'MINER_BLOCK_COUNT_WORLD_RESTART_PASSED' not in restored_text:
+    fail('Completed mining count did not survive restarting the world.')
 if 'INDUSTRY_SIX_JOBS_WORLD_RESTART_PASSED' not in restored_text:
     fail('Six industrial jobs did not survive process restart.')
 if 'APIARY_STORED_WILD_HARVEST_BLOCKED' not in text or 'APIARY_STORED_WILD_RESTART_PASSED' not in restored_text:

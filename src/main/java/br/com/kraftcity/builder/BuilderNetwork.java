@@ -43,6 +43,7 @@ public final class BuilderNetwork {
         case 9->{sendMaterials(p,m,value.equals("job"));return;}
         case 10->{br.com.kraftcity.logistics.DiscardBinding.begin(p,m.station());return;}
         case 11->m.recovery=!m.recovery;
+        case 12->br.com.kraftcity.logistics.DiscardBinding.unlink(p,m.station());
         default->{return;}}
     }catch(IllegalArgumentException ignored){}m.sync(p);}
     public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.getLevel());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putBoolean("replace",m.replace);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().worker!=null);t.putBoolean("recovery",m.recovery);

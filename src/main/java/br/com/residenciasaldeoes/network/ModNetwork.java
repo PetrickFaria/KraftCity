@@ -26,7 +26,7 @@ import javax.imageio.ImageIO;
 import java.util.function.Supplier;
 
 public final class ModNetwork {
- private static final String VERSION="15";
+ private static final String VERSION="16";
  public static final int MAX_SKIN_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
  public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ResidenciasDosAldeoes.MODID,"main"),()->VERSION,VERSION::equals,VERSION::equals);
  private static int id; private ModNetwork(){}
@@ -44,6 +44,29 @@ public final class ModNetwork {
   CHANNEL.messageBuilder(br.com.kraftcity.logistics.LimitViews.Snapshot.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
       .encoder(br.com.kraftcity.logistics.LimitViews.Snapshot::encode).decoder(br.com.kraftcity.logistics.LimitViews.Snapshot::decode)
       .consumerMainThread(br.com.kraftcity.logistics.LimitViews.Snapshot::handle).add();
+  CHANNEL.messageBuilder(RegistrationMode.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+      .encoder(RegistrationMode::encode).decoder(RegistrationMode::decode).consumerMainThread(RegistrationMode::handle).add();
+  CHANNEL.messageBuilder(CancelRegistration.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+      .encoder((message,buffer)->{}).decoder(buffer->new CancelRegistration())
+      .consumerMainThread(CancelRegistration::handle).add();
+ }
+ public static void registrationMode(ServerPlayer player,boolean enabled){
+  CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new RegistrationMode(enabled));
+ }
+ public record RegistrationMode(boolean enabled){
+  void encode(FriendlyByteBuf buffer){buffer.writeBoolean(enabled);}
+  static RegistrationMode decode(FriendlyByteBuf buffer){return new RegistrationMode(buffer.readBoolean());}
+  void handle(Supplier<NetworkEvent.Context> context){
+   DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.residenciasaldeoes.client.ResidentRegistrationInput.active(enabled));
+   context.get().setPacketHandled(true);
+  }
+ }
+ public record CancelRegistration(){
+  void handle(Supplier<NetworkEvent.Context> context){
+   var player=context.get().getSender();
+   if(player!=null)br.com.residenciasaldeoes.VillagerResidenceEvents.cancelRegistration(player);
+   context.get().setPacketHandled(true);
+  }
  }
  public static void action(BlockPos p,int a,int v){CHANNEL.sendToServer(new Action(p,a,v,null,""));}
  public static void reorderResident(BlockPos p,UUID resident,int destinationIndex){CHANNEL.sendToServer(new Action(p,12,destinationIndex,resident,""));}
@@ -98,8 +121,8 @@ public final class ModNetwork {
    ResidentialAnchorBlockEntity be=(ResidentialAnchorBlockEntity)p.level.getBlockEntity(pos);ServerLevel sl=(ServerLevel)p.level;ResidenceData d=ResidenceData.get(sl);
    switch(action){
     case 0->{if(be.setSize(value))p.displayClientMessage(Component.translatable("message.residenciasaldeoes.size_set",value,value,value),true);else p.displayClientMessage(Component.translatable("message.residenciasaldeoes.size_blocked"),true);}
-    case 1->{var t=p.getPersistentData();boolean on=t.getBoolean("residenciasaldeoes_register");t.putBoolean("residenciasaldeoes_register",!on);t.putBoolean("residenciasaldeoes_unlink",false);t.putLong("residenciasaldeoes_anchor",pos.asLong());t.putString("residenciasaldeoes_dimension",p.level.dimension().location().toString());p.displayClientMessage(Component.translatable(!on?"message.residenciasaldeoes.register_on":"message.residenciasaldeoes.register_off"),true);}
-    case 2->{var t=p.getPersistentData();boolean on=t.getBoolean("residenciasaldeoes_unlink");t.putBoolean("residenciasaldeoes_unlink",!on);t.putBoolean("residenciasaldeoes_register",false);t.putLong("residenciasaldeoes_anchor",pos.asLong());t.putString("residenciasaldeoes_dimension",p.level.dimension().location().toString());p.displayClientMessage(Component.translatable(!on?"message.residenciasaldeoes.unlink_on":"message.residenciasaldeoes.unlink_off"),true);}
+    case 1->br.com.residenciasaldeoes.VillagerResidenceEvents.startRegistration(p,pos);
+    case 2->{br.com.residenciasaldeoes.VillagerResidenceEvents.cancelRegistration(p);var t=p.getPersistentData();boolean on=t.getBoolean("residenciasaldeoes_unlink");t.putBoolean("residenciasaldeoes_unlink",!on);t.putLong("residenciasaldeoes_anchor",pos.asLong());t.putString("residenciasaldeoes_dimension",p.level.dimension().location().toString());p.displayClientMessage(Component.translatable(!on?"message.residenciasaldeoes.unlink_on":"message.residenciasaldeoes.unlink_off"),true);}
     case 4->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){d.unlink(sl,resident);p.displayClientMessage(Component.translatable("message.residenciasaldeoes.unlinked_one"),true);}}}
     case 5->{if(resident!=null){ResidenceData.Home h=d.owner(resident);if(h!=null&&h.dimension.equals(sl.dimension())&&h.pos.equals(pos)){String n=text.trim();if(!n.isEmpty()){d.renameResident(resident,n);if(sl.getEntity(resident) instanceof Villager v){v.setCustomName(Component.literal(n));v.setCustomNameVisible(true);}}}}}
     case 6->{d.unlinkResidents(sl,sl.dimension(),pos);p.displayClientMessage(Component.translatable("message.residenciasaldeoes.unlinked_all"),true);}
