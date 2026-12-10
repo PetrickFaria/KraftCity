@@ -357,7 +357,12 @@ public final class BuilderWork {
             return;
         }
         var targets=positions(level,blueprint,job,index);
-        int travel=BuilderAccess.approach(level,job,task,worker,targets);
+        // Close an elevated roof from the floor underneath. Walking across finished
+        // roof cells can leave a worker with no way down after the last opening closes.
+        int aboveBase=pos.getY()-job.origin.getY();
+        int highestFooting=aboveBase<=3?Integer.MAX_VALUE:pos.getY();
+        if(aboveBase>=4&&aboveBase==blueprint.size.getY()-1)highestFooting--;
+        int travel=BuilderAccess.approach(level,job,task,worker,targets,highestFooting);
         if(travel<0)defer(level,data,job,task,"Aguardando acesso seguro a "+pos.toShortString()+".");
         if(travel!=1){
             task.flightAt=-1;
