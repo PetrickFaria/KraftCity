@@ -43,6 +43,7 @@ public final class BuilderData extends SavedData {
         transient int reconcileCursor=-1,completionCursor;
         final Map<Integer,Integer> suspended=new LinkedHashMap<>();
         final Map<Integer,Long> retry=new HashMap<>();
+        final Map<UUID,Long> passages=new HashMap<>();
         final Set<Item> shortage=new LinkedHashSet<>();
         boolean needsCharge;
         long nextRecruit,nextMaterialCheck;

@@ -195,6 +195,24 @@ final class BuilderAccess {
         return true;
     }
 
+    static boolean stepAside(ServerLevel level,Villager worker,List<BlockPos> targets){
+        var start=worker.blockPosition();
+        var candidates=new LinkedHashSet<BlockPos>();
+        for(var feet:BlockPos.betweenClosed(start.offset(-2,-1,-2),start.offset(2,1,2))){
+            var stand=standingAt(level,worker,feet);
+            if(stand==null)continue;
+            var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
+            if(targets.stream().anyMatch(target->body.intersects(new AABB(target).inflate(.4,.05,.4)))
+                    ||!level.getEntities(worker,body,entity->entity.isAlive()&&entity.isPickable()).isEmpty())continue;
+            candidates.add(feet.immutable());
+        }
+        if(candidates.isEmpty())return false;
+        WorkplaceVisits.allowSupplyVisit(worker);
+        var navigation=worker.getNavigation();
+        var path=navigation.createPath(candidates,0);
+        return path!=null&&path.canReach()&&safe(level,worker,path,start.getY()+1)&&navigation.moveTo(path,.85);
+    }
+
     static boolean leavesExit(ServerLevel level,Villager worker,List<BlockPos> filled){
         var start=workCell(level,worker);
         if(start==null)return filled.stream().noneMatch(pos->pos.distSqr(worker.blockPosition())<=16);
