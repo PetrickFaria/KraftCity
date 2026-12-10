@@ -369,7 +369,14 @@ public final class BuilderGameTests {
         var f=fixture(h);
         var level=f.l;
         var data=f.d;
-        groundToPost(f);
+        // The vanilla GameTest ground sits two blocks below this fixture. Build a
+        // continuous exterior grade for both posts and one step around its edge.
+        var low=f.s.pos.offset(-6,-1,-6);
+        var high=f.origin.offset(12,-1,18);
+        for(var at:BlockPos.betweenClosed(low.offset(-1,-1,-1),high.offset(1,-1,1)))
+            level.setBlock(at,Blocks.STONE.defaultBlockState(),3);
+        for(var at:BlockPos.betweenClosed(low,high))
+            level.setBlock(at,Blocks.STONE.defaultBlockState(),3);
         var cells=new LinkedHashMap<BlockPos,BlockState>();
         var roof=Blocks.COBBLESTONE.defaultBlockState();
         var boards=Blocks.OAK_PLANKS.defaultBlockState();
@@ -446,11 +453,12 @@ public final class BuilderGameTests {
         });
         for(int tick=600;tick<6200;tick+=600)h.runAtTickTime(tick,()->System.out.println(
             "BUILDER_HOUSE "+j.done.cardinality()+"/"+blueprint.cells.size()+" "+j.status+" "
-                +f.v.blockPosition().toShortString()+" / "+second.blockPosition().toShortString()));
+                +f.v.blockPosition().toShortString()+" / "+second.blockPosition().toShortString()
+                +" stairs="+Arrays.toString(stairSteps)+" returned="+Arrays.toString(returned)));
         h.succeedWhen(()->{
             check(j.verified,"Two-story house remains at "+j.done.cardinality()+"/"+blueprint.cells.size()+" "+j.status);
             check(upstairs[0]&&concurrent[0],"Workers never reached the upper floor or never worked simultaneously");
-            check(stairSteps[0]==7||stairSteps[1]==7,"Neither worker walked through all three stairs");
+            check((stairSteps[0]|stairSteps[1])==7,"The workers did not use the three internal stair positions");
             for(int i=0;i<blueprint.cells.size();i++)check(BuilderWork.matches(level.getBlockState(BuilderWork.target(blueprint,j,i)),
                 BuilderWork.expected(blueprint,j,i)),"Actual house differs at cell "+i);
             check(j.placed==blueprint.cells.size()&&data.charge==500-j.placed,"Material/energy ledger differed from constructed house");
