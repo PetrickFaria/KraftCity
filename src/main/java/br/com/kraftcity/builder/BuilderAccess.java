@@ -212,7 +212,7 @@ final class BuilderAccess {
             if(from==null)continue;
             for(var direction:Direction.Plane.HORIZONTAL)for(int dy=-1;dy<=1;dy++){
                 var to=here.relative(direction).offset(0,dy,0);
-                if(!visited.add(to))continue;
+                if(visited.contains(to))continue;
                 var stand=standingAt(level,worker,to);
                 boolean gate=stand==null&&level.hasChunkAt(to)&&WorkerGates.passable(level,worker,to);
                 if(stand==null&&!gate)continue;
@@ -221,6 +221,7 @@ final class BuilderAccess {
                 var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
                 if(filled.stream().anyMatch(pos->body.intersects(new AABB(pos))))continue;
                 if(gate)return true;
+                visited.add(to);
                 queue.add(to);
             }
         }
