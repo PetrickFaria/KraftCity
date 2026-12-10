@@ -239,6 +239,11 @@ final class BuilderAccess {
                 var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
                 if(filled.stream().anyMatch(pos->body.intersects(new AABB(pos))))continue;
                 if(gate)return true;
+                // A landing can have room to stand while a ceiling blocks the actual step.
+                var crossing=new Vec3((from.x+stand.x)*.5,Math.max(from.y,stand.y),(from.z+stand.z)*.5);
+                var swept=worker.getBoundingBox().move(crossing.subtract(worker.position())).deflate(.02);
+                if(level.getBlockCollisions(worker,swept).iterator().hasNext()
+                        ||filled.stream().anyMatch(pos->swept.intersects(new AABB(pos))))continue;
                 visited.add(to);
                 queue.add(to);
             }

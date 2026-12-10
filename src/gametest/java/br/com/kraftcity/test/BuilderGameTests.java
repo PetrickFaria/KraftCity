@@ -374,24 +374,25 @@ public final class BuilderGameTests {
         var roof=Blocks.COBBLESTONE.defaultBlockState();
         var boards=Blocks.OAK_PLANKS.defaultBlockState();
         var base=Blocks.STONE.defaultBlockState();
-        for(int x=0;x<6;x++)for(int z=0;z<6;z++){
+        for(int x=0;x<6;x++)for(int z=0;z<7;z++){
             cells.put(new BlockPos(x,0,z),base);
-            if(x!=2||z<1||z>3)cells.put(new BlockPos(x,3,z),boards);
+            // Leave headroom over both the stairs and the lower landing.
+            if(x!=2||z<1||z>4)cells.put(new BlockPos(x,3,z),boards);
             cells.put(new BlockPos(x,6,z),roof);
-            if(x==0||x==5||z==0||z==5)for(int y=1;y<=5;y++){
+            if(x==0||x==5||z==0||z==6)for(int y=1;y<=5;y++){
                 cells.put(new BlockPos(x,y,z),y==3?boards:Blocks.COBBLESTONE.defaultBlockState());
             }
         }
         var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.SOUTH);
         cells.put(new BlockPos(1,1,0),door);
         cells.put(new BlockPos(1,2,0),door.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER));
-        for(int y:new int[]{2,5})for(int x:new int[]{2,3})cells.put(new BlockPos(x,y,5),Blocks.GLASS.defaultBlockState());
+        for(int y:new int[]{2,5})for(int x:new int[]{2,3})cells.put(new BlockPos(x,y,6),Blocks.GLASS.defaultBlockState());
         var stair=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
-        for(int n=1;n<=3;n++)cells.put(new BlockPos(2,n,n),stair);
-        cells.put(new BlockPos(2,1,2),boards);
+        for(int n=1;n<=3;n++)cells.put(new BlockPos(2,n,n+1),stair);
         cells.put(new BlockPos(2,1,3),boards);
-        cells.put(new BlockPos(2,2,3),boards);
-        var schema=new Blueprint(UUID.randomUUID(),"Casa com escada interna",new BlockPos(6,7,6),
+        cells.put(new BlockPos(2,1,4),boards);
+        cells.put(new BlockPos(2,2,4),boards);
+        var schema=new Blueprint(UUID.randomUUID(),"Casa com escada interna",new BlockPos(6,7,7),
             cells.entrySet().stream().map(e->new Blueprint.Cell(e.getKey(),e.getValue())).toList(),"");
         schema=Blueprint.read(schema.save(),schema.name,"");
         var blueprint=schema;
@@ -422,6 +423,9 @@ public final class BuilderGameTests {
         progress.setProgress(f.v.getUUID(),Profession.BUILDER.id(),5,500);
         progress.setProgress(second.getUUID(),Profession.BUILDER.id(),5,500);
         boolean[] upstairs={false},concurrent={false};
+        boolean[] returned={false,false};
+        int[] stairSteps={0,0};
+        var posts=List.of(f.s.pos,post);
         var previous=new Vec3[]{f.v.position(),second.position()};
         h.onEachTick(()->{
             var workers=List.of(f.v,second);
@@ -430,7 +434,13 @@ public final class BuilderGameTests {
                 check(worker.position().distanceToSqr(previous[i])<4,"Builder teleported between tasks");
                 previous[i]=worker.position();
                 if(worker.getY()>=f.origin.getY()+3.6&&worker.isOnGround())upstairs[0]=true;
+                var relative=worker.blockPosition().subtract(f.origin);
+                if(relative.getX()==2&&relative.getZ()>=2&&relative.getZ()<=4
+                        &&relative.getY()>=relative.getZ()-1&&relative.getY()<=relative.getZ()){
+                    stairSteps[i]|=1<<(relative.getZ()-2);
+                }
                 check(worker.getY()>f.origin.getY()-2,"Builder fell through the footing");
+                if(j.verified&&worker.distanceToSqr(Vec3.atCenterOf(posts.get(i)))<=9)returned[i]=true;
             }
             if(j.tasks.values().stream().filter(task->task.lastActive>=level.getGameTime()-4).count()==2)concurrent[0]=true;
         });
@@ -440,14 +450,17 @@ public final class BuilderGameTests {
         h.succeedWhen(()->{
             check(j.verified,"Two-story house remains at "+j.done.cardinality()+"/"+blueprint.cells.size()+" "+j.status);
             check(upstairs[0]&&concurrent[0],"Workers never reached the upper floor or never worked simultaneously");
+            check(stairSteps[0]==7||stairSteps[1]==7,"Neither worker walked through all three stairs");
             for(int i=0;i<blueprint.cells.size();i++)check(BuilderWork.matches(level.getBlockState(BuilderWork.target(blueprint,j,i)),
                 BuilderWork.expected(blueprint,j,i)),"Actual house differs at cell "+i);
             check(j.placed==blueprint.cells.size()&&data.charge==500-j.placed,"Material/energy ledger differed from constructed house");
             for(var item:blueprint.materials.keySet())check(data.stock.countItem(item)==0,"Builder duplicated "+item);
             check(progress.progress(f.v.getUUID(),Profession.BUILDER.id()).xp()>500
                 &&progress.progress(second.getUUID(),Profession.BUILDER.id()).xp()>500,"One worker did not place anything");
-            check(f.v.distanceToSqr(Vec3.atCenterOf(f.s.pos))<=9&&second.distanceToSqr(Vec3.atCenterOf(post))<=9,
+            check(returned[0]&&returned[1],
                 "A worker has not walked out of the house and returned to the post");
+            f.v.setNoAi(true);
+            second.setNoAi(true);
             System.out.println("BUILDER_TWO_STORY_HOUSE_COMPLETED "+j.placed+" blocks with two workers");
         });
     }
@@ -456,6 +469,7 @@ public final class BuilderGameTests {
     public static void one_worker_builds_imported_house_and_collects_its_missing_windows(GameTestHelper h) throws Exception{
         var f=fixture(h);
         groundToPost(f);
+        f.l.setBlock(f.origin.offset(1,0,-1),Blocks.STONE.defaultBlockState(),3);
         var cells=new LinkedHashMap<BlockPos,BlockState>();
         for(int x=0;x<4;x++)for(int z=0;z<4;z++){
             cells.put(new BlockPos(x,0,z),Blocks.STONE.defaultBlockState());
@@ -510,6 +524,7 @@ public final class BuilderGameTests {
                     &&f.d.charge==500-j.placed&&f.d.stock.countItem(Items.GLASS)==0,"Wrong house material or fuel ledger");
                 for(int i=0;i<b.cells.size();i++)check(BuilderWork.matches(f.l.getBlockState(BuilderWork.target(b,j,i)),
                     BuilderWork.expected(b,j,i)),"Imported house differs at cell "+i);
+                f.v.setNoAi(true);
                 System.out.println("BUILDER_IMPORTED_HOUSE_COMPLETED "+j.placed+" blocks with one worker");
             })
             .thenSucceed();
@@ -578,6 +593,7 @@ public final class BuilderGameTests {
             }
             check(sum==108&&job.placed==108&&f.d.charge==392&&f.d.stock.countItem(Items.STONE)==0,"Collective accounting mismatch");
             for(int i=0;i<b.cells.size();i++)check(f.l.getBlockState(BuilderWork.target(b,job,i)).is(Blocks.STONE),"Foundation hole at "+i);
+            workers.forEach(worker->worker.setNoAi(true));
             System.out.println("BUILDER_FOUR_WORKERS_FOUNDATION_COMPLETED "+job.placed+" blocks");
         });
     }
@@ -642,6 +658,7 @@ public final class BuilderGameTests {
             .thenExecute(()->{
                 check(j.placed==10&&data.charge==490&&chest.getItem(1).getCount()==7&&data.stock.countItem(Items.OAK_PLANKS)==0,
                     "Resumed job withdrew the wrong quantity or duplicated materials");
+                f.v.setNoAi(true);
                 System.out.println("BUILDER_SINGLE_WORKER_SUPPLY_MEAL_SLEEP_RESUME_PASSED");
             })
             .thenSucceed();
