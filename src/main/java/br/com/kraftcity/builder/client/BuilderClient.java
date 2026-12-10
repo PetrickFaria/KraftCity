@@ -25,7 +25,7 @@ import net.minecraftforge.fml.common.Mod;
 public final class BuilderClient {
     static final KeyMapping EDIT_PLACEMENT = new KeyMapping("key.residenciasaldeoes.builder_placement",
         net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,
-        GLFW.GLFW_KEY_P,KeyMapping.CATEGORY_MISC);
+        GLFW.GLFW_KEY_O,KeyMapping.CATEGORY_MISC);
     private static UUID draft;
     private static boolean observing;
     static CompoundTag preview = new CompoundTag();

@@ -136,7 +136,7 @@ public final class BuilderVisualCheck {
             check(mc.screen==null&&BuilderClient.hasProjectionMesh(),"observe mode obscures the world");
             capture(mc,"planning-world");
             net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM
-                .getOrCreate(org.lwjgl.glfw.GLFW.GLFW_KEY_P));
+                .getOrCreate(org.lwjgl.glfw.GLFW.GLFW_KEY_O));
         }
         if(age==118){
             check(mc.screen instanceof BlueprintEditorScreen,"planning key did not reopen the editor");
