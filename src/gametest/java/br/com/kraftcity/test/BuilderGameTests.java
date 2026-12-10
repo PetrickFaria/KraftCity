@@ -439,7 +439,7 @@ public final class BuilderGameTests {
                         &&relative.getY()>=relative.getZ()-1&&relative.getY()<=relative.getZ()){
                     stairSteps[i]|=1<<(relative.getZ()-2);
                 }
-                check(worker.getY()>f.origin.getY()-2,"Builder fell through the footing");
+                check(worker.fallDistance<=3,"Builder was routed into a dangerous drop");
                 if(j.verified&&worker.distanceToSqr(Vec3.atCenterOf(posts.get(i)))<=9)returned[i]=true;
             }
             if(j.tasks.values().stream().filter(task->task.lastActive>=level.getGameTime()-4).count()==2)concurrent[0]=true;
