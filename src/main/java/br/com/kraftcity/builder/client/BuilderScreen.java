@@ -189,7 +189,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         font.draw(p,"Biblioteca",8,20,KraftGui.TEXT);
         font.draw(p,"Materiais globais (2×9)",258,16,KraftGui.TEXT);
-        font.draw(p,KraftGui.fit(font,"Obras globais",68),184,201,KraftGui.TEXT);
+        font.draw(p,"Obras",184,201,KraftGui.TEXT);
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
         drawCenteredString(p,font,"Vazio",212,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Tinta",248,96,KraftGui.SECONDARY);
@@ -200,14 +200,14 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         font.draw(p,"Gravação "+menu.snapshot.getInt("print")+"%",270,145,KraftGui.SECONDARY);
         font.draw(p,"Carga "+menu.snapshot.getInt("charge")+"/500",270,163,KraftGui.SECONDARY);
         font.draw(p,"Taxa",8,263,KraftGui.SECONDARY);
-        font.draw(p,KraftGui.fit(font,menu.snapshot.getString("status"),246),184,81,0xFFFFD68A);
         var schema=selectedSchema();
+        String problem=schema==null?"":schema.getString("problem");
+        String status=problem.isEmpty()?menu.snapshot.getString("status"):problem;
+        font.draw(p,KraftGui.fit(font,status,246),184,81,problem.isEmpty()?0xFFFFD68A:0xFFFFAD80);
         if(schema!=null){
             var size=BlockPos.of(schema.getLong("size"));
             font.draw(p,KraftGui.fit(font,size.getX()+"×"+size.getY()+"×"+size.getZ()+" · "+schema.getInt("blocks")+" blocos",218),
                 184,70,KraftGui.SECONDARY);
-            if(!schema.getString("problem").isEmpty())
-                font.draw(p,KraftGui.fit(font,schema.getString("problem"),222),184,91,0xFFFFAD80);
         }
         var job=selectedJob();
         if(job!=null){
@@ -227,8 +227,8 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             super.renderPanel(p,x,y,partial);
             renderTooltip(p,x,y);
             var schema=selectedSchema();
-            if(schema!=null&&!schema.getString("problem").isEmpty()&&x>=leftPos+184&&x<leftPos+406
-                    &&y>=topPos+90&&y<topPos+101)
+            if(schema!=null&&!schema.getString("problem").isEmpty()&&x>=leftPos+184&&x<leftPos+430
+                    &&y>=topPos+80&&y<topPos+91)
                 renderTooltip(p,Component.literal(schema.getString("problem")),x,y);
             var job=selectedJob();
             if(job!=null&&x>=leftPos+8&&x<leftPos+236&&y>=topPos+251&&y<topPos+263)
