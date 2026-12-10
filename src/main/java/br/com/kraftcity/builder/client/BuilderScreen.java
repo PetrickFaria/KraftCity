@@ -189,7 +189,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         font.draw(p,"Biblioteca",8,20,KraftGui.TEXT);
         font.draw(p,"Materiais globais (2×9)",258,16,KraftGui.TEXT);
-        font.draw(p,"Obras globais",8,201,KraftGui.TEXT);
+        font.draw(p,KraftGui.fit(font,"Obras globais",68),184,201,KraftGui.TEXT);
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
         drawCenteredString(p,font,"Vazio",212,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Tinta",248,96,KraftGui.SECONDARY);
