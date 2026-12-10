@@ -515,7 +515,8 @@ public final class BuilderGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(start));
         boolean[] opened={false};
         h.onEachTick(()->opened[0]|=f.l.getBlockState(barrelPos).getValue(BarrelBlock.OPEN));
-        h.startSequence().thenWaitUntil(()->check(j.placed>=42&&j.status.startsWith("Aguardando material")
+        h.startSequence().thenWaitUntil(()->check(j.placed>=42&&(j.status.startsWith("Aguardando material:")
+                ||j.status.equals("Aguardando materiais."))
                 &&f.d.stock.countItem(Items.GLASS)==0,"Builder didn't continue the available house work"))
             .thenExecute(()->barrel.setItem(0,new ItemStack(Items.GLASS,9)))
             .thenWaitUntil(()->check(j.verified,"House unfinished "+j.placed+" "+j.status))
