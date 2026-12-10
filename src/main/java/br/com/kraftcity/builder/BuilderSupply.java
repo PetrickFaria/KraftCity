@@ -104,6 +104,14 @@ final class BuilderSupply {
         return -1;
     }
 
+    static boolean fetching(Villager worker){
+        return PICKUPS.containsKey(worker);
+    }
+
+    static void stopFetching(Villager worker){
+        if(PICKUPS.remove(worker)!=null)FarmerLogistics.stopRoute(worker);
+    }
+
     static boolean coolingDown(ServerLevel level,Villager worker,Item item){
         return RETRY.getOrDefault(worker,Map.of()).getOrDefault(item,0L)>level.getGameTime();
     }

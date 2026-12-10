@@ -105,6 +105,10 @@ public final class BuilderWork {
                 }
                 job.passages.remove(worker.getUUID());
                 var task=current(job,worker);
+                if(task==null&&BuilderSupply.fetching(worker)){
+                    if(resupply(level,data,job,blueprint,station,worker))continue;
+                    BuilderSupply.stopFetching(worker);
+                }
                 if(task==null&&BuilderSupply.clearStock(level,data,station,worker)){
                     job.status="Depositando excedentes.";
                     continue;
@@ -343,7 +347,14 @@ public final class BuilderWork {
         return north!=south&&east!=west;
     }
 
-    private static void returnToPost(ServerLevel l,UUID worker){var s=EmploymentData.get(l).assigned(worker);if(builder(s)){s.industry.putBoolean("builder_return",true);s.setChanged();}}
+    private static void returnToPost(ServerLevel level,UUID worker){
+        if(level.getEntity(worker) instanceof Villager villager)BuilderSupply.stopFetching(villager);
+        var station=EmploymentData.get(level).assigned(worker);
+        if(builder(station)){
+            station.industry.putBoolean("builder_return",true);
+            station.setChanged();
+        }
+    }
     private static void reconcile(ServerLevel level,BuilderData data,BuilderData.Job job){
         for(UUID id:List.copyOf(job.workers.keySet())){
             var station=EmploymentData.get(level).assigned(id);
@@ -690,12 +701,12 @@ public final class BuilderWork {
         return stock;
     }
     public static boolean insert(Container c,ItemStack incoming,boolean commit){var stack=incoming.copy();for(int pass=0;pass<2;pass++)for(int i=0;i<BuilderData.STORAGE&&!stack.isEmpty();i++){var at=c.getItem(i);if(pass==0&&ItemStack.isSameItemSameTags(at,stack)&&!at.isEmpty()){int n=Math.min(stack.getCount(),Math.min(c.getMaxStackSize(),at.getMaxStackSize())-at.getCount());if(n>0){if(commit){at.grow(n);c.setChanged();}stack.shrink(n);}}else if(pass==1&&at.isEmpty()){int n=Math.min(stack.getCount(),stack.getMaxStackSize());if(commit){var copy=stack.copy();copy.setCount(n);c.setItem(i,copy);}stack.shrink(n);}}return stack.isEmpty();}
-    private static void resupply(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,
-                                 EmploymentData.Station station,Villager worker){
+    private static boolean resupply(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,
+                                    EmploymentData.Station station,Villager worker){
         if(job.needsCharge&&data.charge>400)job.needsCharge=false;
         if(job.needsCharge&&BuilderSupply.refuel(level,data,station,worker)){
             job.status="Repondo energia.";
-            return;
+            return true;
         }
         String remembered=station.industry.getString("builder_fetch");
         var key=net.minecraft.resources.ResourceLocation.tryParse(remembered);
@@ -715,7 +726,7 @@ public final class BuilderWork {
                 station.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString());
                 station.setChanged();
                 job.status="Buscando "+item.getDescription().getString()+".";
-                return;
+                return true;
             }
             BuilderSupply.defer(level,worker,item);
         }
@@ -724,6 +735,7 @@ public final class BuilderWork {
             station.setChanged();
         }
         if(!job.shortage.isEmpty())job.status="Aguardando materiais.";
+        return false;
     }
     static boolean needsWater(ServerLevel l,BlockPos pos,BlockState state){
         var waterlogged=net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
