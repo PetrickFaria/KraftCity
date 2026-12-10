@@ -134,7 +134,7 @@ public final class BuilderClient {
         var text=Component.translatable("gui.residenciasaldeoes.builder_placement_hint",EDIT_PLACEMENT.getTranslatedKeyMessage());
         var pose=event.getPoseStack();
         int x=(event.getWindow().getGuiScaledWidth()-mc.font.width(text))/2;
-        int y=event.getWindow().getGuiScaledHeight()-54;
+        int y=12;
         net.minecraft.client.gui.GuiComponent.fill(pose,x-4,y-3,x+mc.font.width(text)+4,y+10,0xA0292118);
         mc.font.drawShadow(pose,text,x,y,0xFFF6E2B8);
     }
@@ -223,7 +223,10 @@ public final class BuilderClient {
     private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(new net.minecraft.resources.ResourceLocation("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
     private static boolean shadows(){if(!net.minecraftforge.fml.ModList.get().isLoaded("oculus"))return false;try{return (Boolean)Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered").invoke(null);}catch(ReflectiveOperationException|LinkageError e){return true;}}
     @SubscribeEvent public static void render(RenderLevelStageEvent event){if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||shadows())return;var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;var pose=event.getPoseStack();var cam=event.getCamera().getPosition();
-        if(schema!=null&&showProjection&&mc.level.dimension().location().toString().equals(previewDimension)){bake();HOLOGRAM.setupRenderState();RenderSystem.depthMask(false);pose.pushPose();pose.translate(origin.getX()-cam.x,origin.getY()-cam.y,origin.getZ()-cam.z);for(var mesh:MESHES)if(event.getFrustum().isVisible(mesh.bounds.move(origin))){mesh.vbo.bind();mesh.vbo.drawWithShader(pose.last().pose(),RenderSystem.getProjectionMatrix(),GameRenderer.getRendertypeEntityTranslucentShader());}VertexBuffer.unbind();pose.popPose();HOLOGRAM.clearRenderState();RenderSystem.depthMask(true);var ts=rotation%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX());box(event,new AABB(origin,origin.offset(ts)),.3F,.65F,1F);renderMarks(event);}
+        if(schema!=null&&showProjection&&mc.level.dimension().location().toString().equals(previewDimension)){
+            bake();
+            drawProjection(event,pose,cam);
+        }
         if(cornerA!=null&&cornerB!=null&&selectionDimension.equals(mc.level.dimension().location().toString())){var min=new BlockPos(Math.min(cornerA.getX(),cornerB.getX()),Math.min(cornerA.getY(),cornerB.getY()),Math.min(cornerA.getZ(),cornerB.getZ()));var max=new BlockPos(Math.max(cornerA.getX(),cornerB.getX())+1,Math.max(cornerA.getY(),cornerB.getY())+1,Math.max(cornerA.getZ(),cornerB.getZ())+1);box(event,new AABB(min,max),.85F,.55F,1F);}
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));long now=mc.level.getGameTime();FLIGHTS.removeIf(f->now-f.start>f.duration+2);for(var f:FLIGHTS){float p=Math.max(0,Math.min(1,(now+event.getPartialTick()-f.start)/f.duration));var at=f.from.lerp(f.to,p).add(0,Math.sin(p*Math.PI)*Math.min(4,f.from.distanceTo(f.to)/4),0);pose.pushPose();pose.translate(at.x-cam.x,at.y-cam.y,at.z-cam.z);pose.scale(.3F,.3F,.3F);pose.translate(-.5,-.5,-.5);if(f.state.getBlock() instanceof LiquidBlock)fluid(f.state,pose,buffers.getBuffer(HOLOGRAM));else mc.getBlockRenderer().renderSingleBlock(f.state,pose,buffers,15728880,OverlayTexture.NO_OVERLAY);pose.popPose();}buffers.endBatch();
         for(var j:jobs){
@@ -236,6 +239,32 @@ public final class BuilderClient {
             var p=BlockPos.of(j.getLong("origin"));if(cam.distanceToSqr(Vec3.atCenterOf(p))>4096)continue;int total=Math.max(1,j.getInt("total")),percent=Math.min(100,j.getInt("done")*100/total);pose.pushPose();pose.translate(p.getX()+.5-cam.x,p.getY()-cam.y,p.getZ()+.5-cam.z);pose.mulPose(event.getCamera().rotation());pose.scale(-.025F,-.025F,.025F);String label=j.getString("name")+" · "+percent+"%";mc.font.drawInBatch(label,-mc.font.width(label)/2F,0,0xC8FFFFFF,false,pose.last().pose(),buffers,false,0x50203040,15728880);String bar="█".repeat(percent/10)+"░".repeat(10-percent/10);mc.font.drawInBatch(bar,-mc.font.width(bar)/2F,11,0xC8A0EEA0,false,pose.last().pose(),buffers,false,0,15728880);pose.popPose();}buffers.endBatch();
     }
     private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();var buffers=MultiBufferSource.immediate(new BufferBuilder(1024));pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,buffers.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();buffers.endBatch();}
+    private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam){
+        HOLOGRAM.setupRenderState();
+        RenderSystem.depthMask(false);
+        // Keep coincident faces behind the terrain so existing and conflicting blocks stay legible.
+        RenderSystem.enablePolygonOffset();
+        RenderSystem.polygonOffset(1F,4F);
+        pose.pushPose();
+        try{
+            pose.translate(origin.getX()-cam.x,origin.getY()-cam.y,origin.getZ()-cam.z);
+            for(var mesh:MESHES)if(event.getFrustum().isVisible(mesh.bounds.move(origin))){
+                mesh.vbo.bind();
+                mesh.vbo.drawWithShader(pose.last().pose(),RenderSystem.getProjectionMatrix(),GameRenderer.getRendertypeEntityTranslucentShader());
+            }
+        }finally{
+            VertexBuffer.unbind();
+            pose.popPose();
+            RenderSystem.polygonOffset(0F,0F);
+            RenderSystem.disablePolygonOffset();
+            HOLOGRAM.clearRenderState();
+            RenderSystem.depthMask(true);
+        }
+        var extent=rotation%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX());
+        box(event,new AABB(origin,origin.offset(extent)),.3F,.65F,1F);
+        renderMarks(event);
+    }
+
     private static void renderMarks(RenderLevelStageEvent event){
         var marks=planning.getList("marks",Tag.TAG_COMPOUND);
         if(marks.isEmpty()&&SPECIAL.isEmpty())return;
