@@ -4,7 +4,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.nio.file.*;
 import java.io.*;
-import java.security.MessageDigest;
+import com.google.common.io.ByteStreams;
 import java.util.zip.GZIPInputStream;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
@@ -16,14 +16,84 @@ public final class BlueprintLibrary {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"KraftCity-schematics");t.setDaemon(true);return t;});
     private static final Set<net.minecraft.server.MinecraftServer> REFRESHING=Collections.newSetFromMap(new WeakHashMap<>());
     public static Path root() throws IOException{var path=FMLPaths.CONFIGDIR.get().resolve("kraftcity/schematics");if(Files.isSymbolicLink(path.getParent()))throw new IOException("Pasta kraftcity não pode ser link simbólico");Files.createDirectories(path);if(Files.isSymbolicLink(path))throw new IOException("Pasta de esquemas não pode ser link simbólico");return path.toRealPath();}
-    public static Blueprint readFile(Path root,Path path) throws Exception{
-        if(Files.isSymbolicLink(path)||!path.toRealPath().startsWith(root.toRealPath())||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>BuilderModule.MAX_FILE.get())throw new IOException("Arquivo fora da pasta/limite");
-        byte[] compressed=Files.readAllBytes(path);CompoundTag data;try(var in=new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(compressed)))){data=NbtIo.read(in,new NbtAccounter(BuilderModule.MAX_RAW.get()));}
-        String digest=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(compressed));data.remove("id");return Blueprint.read(data,path.getFileName().toString().replaceFirst("\\.nbt$",""),digest);
+    public static Blueprint readFile(Path root,Path path) throws IOException{
+        int limit=BuilderModule.MAX_FILE.get();
+        if(Files.isSymbolicLink(path)||!path.toRealPath().startsWith(root.toRealPath())||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)>limit)
+            throw new IOException("Arquivo fora da pasta/limite");
+        int rawLimit=BuilderModule.MAX_RAW.get();
+        CompoundTag data;
+        try(var file=Files.newInputStream(path,LinkOption.NOFOLLOW_LINKS);
+            var compressed=ByteStreams.limit(file,limit+1L);
+            var gzip=new GZIPInputStream(compressed);
+            var in=new DataInputStream(ByteStreams.limit(gzip,rawLimit+1L))){
+            data=NbtIo.read(in,new NbtAccounter(rawLimit));
+            if(in.read()!=-1||file.read()!=-1||Files.size(path)>limit)throw new IOException("Dados adicionais ou limite do NBT excedido");
+        }
+        String name=path.getFileName().toString().replaceFirst("\\.nbt$","");
+        UUID id=null;
+        if(data.hasUUID("id")&&name.equals("kc-"+data.getUUID("id"))){
+            id=data.getUUID("id");
+            if(data.contains("name",Tag.TAG_STRING))name=data.getString("name");
+        }
+        if(name.isBlank())name="Esquema";
+        return Blueprint.readImport(data,name.substring(0,Math.min(80,name.length())),id);
     }
-    public static void refresh(ServerLevel l){var server=l.getServer();if(!REFRESHING.add(server))return;var d=BuilderData.get(l);d.libraryStatus="Lendo esquemas em segundo plano...";
-        IO.submit(()->{var found=new ArrayList<Blueprint>();var errors=new ArrayList<String>();try{var dir=root();try(var paths=Files.list(dir)){for(var p:paths.filter(p->p.getFileName().toString().endsWith(".nbt")).sorted().limit(BuilderModule.MAX_FILES.get()).toList())try{found.add(readFile(dir,p));}catch(Exception e){errors.add(p.getFileName()+": "+e.getMessage());}}}catch(Exception e){errors.add(e.getMessage());}
-            server.execute(()->{REFRESHING.remove(server);if(server.isStopped())return;var store=BuilderData.get(server.overworld());int added=0;for(var b:found)if(store.library.values().stream().noneMatch(old->old.digest.equals(b.digest))&&store.library.size()<BuilderModule.MAX_FILES.get()&&store.library.values().stream().mapToLong(x->x.cells.size()).sum()+b.cells.size()<=BuilderModule.LIBRARY_BLOCKS.get()){store.library.put(b.id,b);added++;}store.libraryStatus=errors.isEmpty()?"Biblioteca atualizada: "+added+" novos.":"Arquivo rejeitado: "+errors.get(0);store.setDirty();});});
+
+    public static void refresh(ServerLevel level){
+        var server=level.getServer();
+        if(!REFRESHING.add(server))return;
+        var store=BuilderData.get(level);
+        store.libraryStatus="Lendo esquemas em segundo plano...";
+        int files=BuilderModule.MAX_FILES.get(),blocks=BuilderModule.LIBRARY_BLOCKS.get();
+        var existing=store.library.values().stream().map(b->b.digest).collect(java.util.stream.Collectors.toSet());
+        IO.submit(()->{
+            var found=new ArrayList<Blueprint>();
+            var errors=new ArrayList<String>();
+            int remaining=blocks;
+            try{
+                var dir=root();
+                var selected=new TreeSet<Path>();
+                boolean overflow=false;
+                try(var paths=Files.newDirectoryStream(dir,"*.nbt")){
+                    for(var path:paths){
+                        selected.add(path);
+                        if(selected.size()>files){
+                            selected.pollLast();
+                            overflow=true;
+                        }
+                    }
+                }
+                for(var path:selected){
+                    try{
+                        var blueprint=readFile(dir,path);
+                        if(existing.contains(blueprint.digest))continue;
+                        if(blueprint.cells.size()>remaining){
+                            if(errors.isEmpty())errors.add(path.getFileName()+": limite total da biblioteca");
+                            continue;
+                        }
+                        existing.add(blueprint.digest);
+                        remaining-=blueprint.cells.size();
+                        found.add(blueprint);
+                    }catch(Exception e){
+                        if(errors.isEmpty())errors.add(path.getFileName()+": "+e.getMessage());
+                    }
+                }
+                if(overflow&&errors.isEmpty())errors.add("limite de arquivos na pasta de esquemas");
+            }catch(IOException|DirectoryIteratorException e){errors.add(e.getMessage());}
+            server.execute(()->{
+                REFRESHING.remove(server);
+                if(server.isStopped())return;
+                var library=BuilderData.get(server.overworld());
+                int added=0,incompatible=0;
+                for(var blueprint:found){
+                    if(!library.addBlueprint(blueprint))continue;
+                    added++;
+                    if(!blueprint.problems.isEmpty())incompatible++;
+                }
+                library.libraryStatus=added+" novos, "+incompatible+" com impedimentos."
+                    +(errors.isEmpty()?"":" Aviso: "+errors.get(0));
+            });
+        });
     }
     private static final Map<UUID,Capture> CAPTURES=new LinkedHashMap<>();
     private static final class Capture {final UUID player;final ServerLevel level;final BlockPos min,max,size;final String name;final List<Blueprint.Cell> cells=new ArrayList<>();long cursor;Capture(ServerPlayer p,BlockPos a,BlockPos b,String name){player=p.getUUID();level=p.getLevel();min=new BlockPos(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()));max=new BlockPos(Math.max(a.getX(),b.getX()),Math.max(a.getY(),b.getY()),Math.max(a.getZ(),b.getZ()));size=max.subtract(min).offset(1,1,1);this.name=name;}}
@@ -32,13 +102,38 @@ public final class BlueprintLibrary {
         CAPTURES.put(p.getUUID(),c);return "Capturando blocos; NBT privado e entidades serão omitidos.";
     }
     public static void tickCaptures(net.minecraft.server.MinecraftServer server){int budget=BuilderModule.SCAN_BUDGET.get();for(var c:List.copyOf(CAPTURES.values())){if(budget<=0)break;var p=server.getPlayerList().getPlayer(c.player);if(p==null||p.level!=c.level){CAPTURES.remove(c.player);continue;}long volume=(long)c.size.getX()*c.size.getY()*c.size.getZ();boolean rejected=false;
-            while(c.cursor<volume&&budget-->0){long i=c.cursor++;int x=(int)(i%c.size.getX()),z=(int)(i/c.size.getX()%c.size.getZ()),y=(int)(i/(c.size.getX()*c.size.getZ()));var at=c.min.offset(x,y,z);if(!c.level.hasChunkAt(at)||!c.level.mayInteract(p,at)||!p.mayBuild()||!captureAllowed(p,at)){BuilderNetwork.notice(p,"Captura recusada por chunk/permissão.");rejected=true;break;}var state=c.level.getBlockState(at);if(!state.isAir()&&!state.is(Blocks.STRUCTURE_VOID))c.cells.add(new Blueprint.Cell(new BlockPos(x,y,z),state));}
+            while(c.cursor<volume&&budget-->0){long i=c.cursor++;int x=(int)(i%c.size.getX()),z=(int)(i/c.size.getX()%c.size.getZ()),y=(int)(i/(c.size.getX()*c.size.getZ()));var at=c.min.offset(x,y,z);if(!c.level.hasChunkAt(at)||!BuilderPlanning.mayInspect(c.level,p,at,BuilderPlanning.Access.CAPTURE)){BuilderNetwork.notice(p,"Captura recusada por chunk/permissão.");rejected=true;break;}var state=c.level.getBlockState(at);if(!state.isAir()&&!state.is(Blocks.STRUCTURE_VOID))c.cells.add(new Blueprint.Cell(new BlockPos(x,y,z),state));}
             if(rejected){CAPTURES.remove(c.player);continue;}if(c.cursor<volume)continue;CAPTURES.remove(c.player);if(c.cells.isEmpty()){BuilderNetwork.notice(p,"Seleção sem blocos.");continue;}
             p.getPersistentData().remove("KCEngineerA");p.getPersistentData().remove("KCEngineerB");var clear=new CompoundTag();clear.putString("type","selection_clear");BuilderNetwork.message(p,clear);var captured=List.copyOf(c.cells);
-            IO.submit(()->{var schema=new Blueprint(UUID.randomUUID(),c.name,c.size,captured,"");String error="";try{var dir=root();var file=dir.resolve("kc-"+schema.id+".nbt");var tmp=Files.createTempFile(dir,"capture-",".tmp");NbtIo.writeCompressed(schema.save(),tmp.toFile());Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}catch(Exception e){error=e.getMessage();}String exportError=error;
-                server.execute(()->{if(server.isStopped())return;var store=BuilderData.get(server.overworld());if(store.library.size()>=BuilderModule.MAX_FILES.get()||store.library.values().stream().mapToLong(x->x.cells.size()).sum()+schema.cells.size()>BuilderModule.LIBRARY_BLOCKS.get()){var player=server.getPlayerList().getPlayer(c.player);if(player!=null)BuilderNetwork.notice(player,"Biblioteca no limite; arquivo exportado sem ativação.");return;}var old=store.library.values().stream().filter(x->x.digest.equals(schema.digest)).findFirst().orElse(null);if(old==null){store.library.put(schema.id,schema);store.setDirty();}var player=server.getPlayerList().getPlayer(c.player);if(player!=null)BuilderNetwork.notice(player,exportError.isEmpty()?"Esquema salvo: "+c.name+" ("+schema.cells.size()+" blocos). NBT privado removido.":"Esquema preservado no mundo; exportação: "+exportError);});});
+            var schema=new Blueprint(UUID.randomUUID(),c.name,c.size,captured,"");
+            var store=BuilderData.get(c.level);
+            if(!store.addBlueprint(schema)){
+                BuilderNetwork.notice(p,store.library.values().stream().anyMatch(b->b.digest.equals(schema.digest))
+                    ?"Este projeto já está na biblioteca.":"Biblioteca no limite.");
+                continue;
+            }
+            IO.submit(()->{
+                String error="";
+                Path temp=null;
+                try{
+                    var dir=root();
+                    var file=dir.resolve("kc-"+schema.id+".nbt");
+                    temp=Files.createTempFile(dir,"capture-",".tmp");
+                    NbtIo.writeCompressed(schema.save(),temp.toFile());
+                    Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE);
+                }catch(IOException e){
+                    error=e.getMessage();
+                    if(temp!=null)try{Files.deleteIfExists(temp);}catch(IOException ignored){}
+                }
+                String exportError=error;
+                server.execute(()->{
+                    var player=server.getPlayerList().getPlayer(c.player);
+                    if(player!=null)BuilderNetwork.notice(player,exportError.isEmpty()
+                        ?"Esquema salvo: "+c.name+" ("+schema.cells.size()+" blocos). NBT privado removido."
+                        :"Esquema salvo no mundo. Exportação: "+exportError);
+                });
+            });
         }}
-    private static boolean captureAllowed(ServerPlayer p,BlockPos at){var e=new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(p,net.minecraft.world.InteractionHand.MAIN_HAND,at,new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(at),Direction.UP,at,false));return !net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(e)&&e.getUseBlock()!=net.minecraftforge.eventbus.api.Event.Result.DENY;}
     public static void cancel(UUID player){CAPTURES.remove(player);}
     public static void stop(){CAPTURES.clear();REFRESHING.clear();}
 }

@@ -1,4 +1,6 @@
 {
+  "key.residenciasaldeoes.builder_placement": "Editar projeção do Construtor",
+  "gui.residenciasaldeoes.builder_placement_hint": "%s · Voltar ao planejamento",
   "gui.kraftcity.limits_off": "Mostrar Limites (Não)",
   "gui.kraftcity.limits_area": "Mostrar Limites (Sim)",
   "gui.kraftcity.limits_detection": "Mostrar Limites (Detecção)",

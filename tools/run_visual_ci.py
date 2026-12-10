@@ -74,6 +74,14 @@ for name in ['visual-professional-appearance.png','visual-tool-materials.png','v
     data=path.read_bytes()
     if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(1600,900):
         fail('Invalid Minecraft screenshot: '+name)
+for scene in ("conflicts","materials","scale-0","scale-2","scale-4","world"):
+    name=f"visual-builder-planning-{scene}.png"
+    path=Path("build/screenshots")/name
+    if not path.exists() or path.stat().st_mtime<started:
+        fail("Minecraft did not capture a fresh "+name)
+for marker in ("BUILDER_PLANNING_PREVIEW_CONFLICTS_SCALES_CANCEL_PASSED","BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED"):
+    if marker not in text:
+        fail("Builder planning check missing "+marker)
 tools=('materials','first-person','third-person','worker-hand','worker-animation','worker-back','worker-back-side','worker-back-running','worker-back-front')
 if len({(Path('build/screenshots')/f'visual-tool-{name}.png').read_bytes() for name in tools})!=len(tools):
     fail('Tool comparisons must capture a distinct rendered frame for each phase.')

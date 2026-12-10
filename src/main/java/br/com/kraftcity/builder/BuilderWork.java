@@ -15,6 +15,7 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.common.*;
@@ -36,11 +37,19 @@ public final class BuilderWork {
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
     private static final Set<String> DERIVED=Set.of("powered","power","lit","distance","shape","north","south","east","west","up","down");
-    private static boolean available(BlockState old,BlockState desired){return old.isAir()||old.is(Blocks.WATER)&&desired.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&desired.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);}
-    public static boolean matches(BlockState actual,BlockState desired){if(actual.getBlock()!=desired.getBlock())return false;for(var property:desired.getProperties())if(!DERIVED.contains(property.getName())&&!Objects.equals(actual.getValue(property),desired.getValue(property)))return false;return true;}
+    static boolean available(BlockState old,BlockState desired){return old.isAir()||old.is(Blocks.WATER)&&desired.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&desired.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);}
+    public static boolean matches(BlockState actual,BlockState desired){
+        if(actual.getBlock()!=desired.getBlock())return false;
+        for(var property:desired.getProperties()){
+            if(DERIVED.contains(property.getName())&&property!=BlockStateProperties.STAIRS_SHAPE
+                    &&property!=BlockStateProperties.RAIL_SHAPE&&property!=BlockStateProperties.RAIL_SHAPE_STRAIGHT)continue;
+            if(!Objects.equals(actual.getValue(property),desired.getValue(property)))return false;
+        }
+        return true;
+    }
     public static void tick(ServerLevel origin){var d=BuilderData.get(origin);EmploymentData.recoverOldStock(d.stock);d.printTick();if(origin.getGameTime()%20==0&&!ProfessionalInventoryOrder.isBeingViewed(origin.getServer(),d.stock))d.organizeStorage();int budget=BuilderModule.SCAN_BUDGET.get();
         for(var j:d.jobs.values()){
-            var p=d.papers.get(j.paper);var b=p==null?null:d.library.get(p.schema);var l=origin.getServer().getLevel(j.dimension);if(b==null||l==null||j.cancelled){j.workers.clear();j.tasks.clear();continue;}if(j.paused){for(UUID id:j.workers.keySet())CLOCKS.remove(id);continue;}
+            var p=d.papers.get(j.paper);var b=p==null?null:d.library.get(p.schema);var l=origin.getServer().getLevel(j.dimension);if(b==null||l==null||j.cancelled){j.workers.clear();j.tasks.clear();continue;}if(!b.problems.isEmpty()){j.status=b.problems.get(0);continue;}if(j.paused){for(UUID id:j.workers.keySet())CLOCKS.remove(id);continue;}
             if(j.done.cardinality()>=b.cells.size()){
                 j.status="Concluída.";
                 if(!j.workers.isEmpty()||!j.tasks.isEmpty()){
@@ -129,7 +138,7 @@ public final class BuilderWork {
         if(matches(l.getBlockState(pos),state)){j.done.set(i);j.tasks.remove(i);d.setDirty();return;}
         var old=l.getBlockState(pos);if(l.getBlockEntity(pos)!=null||old.getDestroySpeed(l,pos)<0||!j.replace&&!available(old,state)){j.status="Conflito: posição preservada "+pos.toShortString();alert(l,j,"conflict",j.status);return;}
         if(!ready(l,pos,state)){j.status="Aguardando suporte/parte anterior em "+pos.toShortString();return;}
-        var wanted=cost(b,j,i);boolean waterNeeded=needsWater(l,pos,state);if(waterNeeded&&!has(d.stock,Items.WATER_BUCKET)){s.industry.putString("builder_fetch","minecraft:water_bucket");s.setChanged();if(supply(l,d,j,s,v,Items.WATER_BUCKET))return;j.status="Falta balde de água para bloco alagado.";alert(l,j,"material",j.status);return;}if(!has(d.stock,wanted)){s.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(wanted).toString());s.setChanged();if(supply(l,d,j,s,v,wanted))return;j.status="Faltam materiais: "+wanted.getDescription().getString();if(l.getGameTime()-j.alertAt>=300)alert(l,j,"material",missing(l,d,j,b,wanted));return;}
+        var wanted=cost(b,j,i);boolean waterNeeded=needsWater(l,pos,state);if(waterNeeded&&!has(d.stock,Items.WATER_BUCKET)){s.industry.putString("builder_fetch","minecraft:water_bucket");s.setChanged();if(supply(l,d,j,s,v,Items.WATER_BUCKET))return;j.status="Falta balde de água para bloco alagado.";alert(l,j,"material",j.status);return;}if(!has(d.stock,wanted,Blueprint.materialAmount(state))){s.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(wanted).toString());s.setChanged();if(supply(l,d,j,s,v,wanted))return;j.status="Faltam materiais: "+wanted.getDescription().getString();if(l.getGameTime()-j.alertAt>=300)alert(l,j,"material",missing(l,d,j,b,wanted));return;}
         if(d.charge<=0){j.status="Faltam esmeraldas/carga de construção.";alert(l,j,"charge",j.status);return;}
         v.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,30F,30F);var progress=WorkforceData.get(l).progress(v.getUUID(),Profession.BUILDER.id());int duration=(6-Math.max(progress.level(),level(progress.xp())))*20;if(ticks>0)task.lastActive=l.getGameTime();task.elapsed=Math.min(duration,task.elapsed+ticks);j.status="Construindo "+b.name+".";d.setDirty();
         if(task.elapsed>=Math.max(0,duration-20)&&(task.flightAt<0||l.getGameTime()-task.flightAt>40)){task.flightAt=l.getGameTime();BuilderNetwork.flight(l,v,pos,state,Math.max(1,duration-task.elapsed));}
@@ -139,6 +148,19 @@ public final class BuilderWork {
     }
     public static Item cost(Blueprint b,BuilderData.Job j,int index){return j.credits.get(index)?Items.AIR:Blueprint.material(b.cells.get(index).state());}
     public static boolean has(Container stock,Item item){if(item==Items.AIR)return true;for(int i=0;i<BuilderData.STORAGE;i++)if(stock.getItem(i).is(item))return true;return false;}
+    private static boolean has(Container stock,Item item,int amount){
+        if(item==Items.AIR)return true;
+        for(int i=0;i<BuilderData.STORAGE;i++)if(stock.getItem(i).is(item)){
+            amount-=stock.getItem(i).getCount();
+            if(amount<=0)return true;
+        }
+        return false;
+    }
+    private static void consume(Container stock,Item item,int amount){
+        if(item==Items.AIR)return;
+        for(int i=0;i<BuilderData.STORAGE&&amount>0;i++)
+            if(stock.getItem(i).is(item))amount-=stock.removeItem(i,amount).getCount();
+    }
     private static int slot(Container stock,Item item){for(int i=0;i<BuilderData.STORAGE;i++)if(stock.getItem(i).is(item))return i;return -1;}
     private static boolean ready(ServerLevel l,BlockPos p,BlockState state){if(state.getBlock() instanceof FallingBlock&&!l.getBlockState(p.below()).isFaceSturdy(l,p.below(),Direction.UP))return false;for(var side:Direction.values())if(!l.hasChunkAt(p.relative(side)))return false;
         if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER)return l.getBlockState(p.below()).getBlock()==state.getBlock();
@@ -149,16 +171,17 @@ public final class BuilderWork {
         var pos=target(b,j,task.index);var state=expected(b,j,task.index);var realOwner=l.getServer().getPlayerList().getPlayer(j.owner);var owner=realOwner!=null?realOwner:net.minecraftforge.common.util.FakePlayerFactory.get(l,new com.mojang.authlib.GameProfile(j.owner,"KCBuilder"));
         if(!owner.mayBuild()||!l.mayInteract(owner,pos)||!ForgeEventFactory.getMobGriefingEvent(l,v)||!IndustrialWork.allowed(l,s,v,pos,null,"builder_place"))return false;
         var old=l.getBlockState(pos);if(l.getBlockEntity(pos)!=null||!j.replace&&!available(old,state))return false;
+        int quantity=Blueprint.materialAmount(state);
         var actor=net.minecraftforge.common.util.FakePlayerFactory.get(l,owner.getGameProfile());actor.setPos(v.position());
         if(!old.isAir()&&MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(l,pos,old,actor)))return false;
-        if(!Employment.valid(l,v.getUUID())||!v.getUUID().equals(s.worker)||!has(d.stock,material)||d.charge<=0)return false;
+        if(!Employment.valid(l,v.getUUID())||!v.getUUID().equals(s.worker)||!has(d.stock,material,quantity)||d.charge<=0)return false;
         boolean water=needsWater(l,pos,state);
-        var simulated=new SimpleContainer(32);for(int k=0;k<32;k++)simulated.setItem(k,d.stock.getItem(k).copy());if(material!=Items.AIR)simulated.removeItem(slot(simulated,material),1);if(water){int waterSlot=slot(simulated,Items.WATER_BUCKET);if(waterSlot<0){j.status="Falta balde de água para bloco alagado.";return false;}simulated.removeItem(waterSlot,1);if(!insert(simulated,new ItemStack(Items.BUCKET),true))return false;}
+        var simulated=new SimpleContainer(32);for(int k=0;k<32;k++)simulated.setItem(k,d.stock.getItem(k).copy());consume(simulated,material,quantity);if(water){int waterSlot=slot(simulated,Items.WATER_BUCKET);if(waterSlot<0){j.status="Falta balde de água para bloco alagado.";return false;}simulated.removeItem(waterSlot,1);if(!insert(simulated,new ItemStack(Items.BUCKET),true))return false;}
         if((material==Items.WATER_BUCKET||material==Items.LAVA_BUCKET)&&!insert(simulated,new ItemStack(Items.BUCKET),true))return false;
         var snapshot=BlockSnapshot.create(l.dimension(),l,pos);if(!l.setBlock(pos,state,2))return false;
-        boolean denied=ForgeEventFactory.onBlockPlace(actor,snapshot,Direction.UP)||!Employment.valid(l,v.getUUID())||!v.getUUID().equals(s.worker)||!matches(l.getBlockState(pos),state)||!has(d.stock,material)||d.charge<=0;
+        boolean denied=ForgeEventFactory.onBlockPlace(actor,snapshot,Direction.UP)||!Employment.valid(l,v.getUUID())||!v.getUUID().equals(s.worker)||!matches(l.getBlockState(pos),state)||!has(d.stock,material,quantity)||d.charge<=0;
         if(denied){snapshot.restore(true,false);j.status="Colocação recusada; recursos preservados.";return false;}
-        var finalStock=new SimpleContainer(32);for(int k=0;k<32;k++)finalStock.setItem(k,d.stock.getItem(k).copy());if(material!=Items.AIR)finalStock.removeItem(slot(finalStock,material),1);
+        var finalStock=new SimpleContainer(32);for(int k=0;k<32;k++)finalStock.setItem(k,d.stock.getItem(k).copy());consume(finalStock,material,quantity);
         boolean room=true;if(water){int n=slot(finalStock,Items.WATER_BUCKET);if(n<0)room=false;else{finalStock.removeItem(n,1);room=insert(finalStock,new ItemStack(Items.BUCKET),true);}}if(material==Items.WATER_BUCKET||material==Items.LAVA_BUCKET)room&=insert(finalStock,new ItemStack(Items.BUCKET),true);
         if(!room){snapshot.restore(true,false);j.status="Sem espaço para remanescente; recursos preservados.";return false;}for(int k=0;k<32;k++)d.stock.setItem(k,finalStock.getItem(k));
         d.charge--;d.refill();l.sendBlockUpdated(pos,old,state,3);l.updateNeighborsAt(pos,state.getBlock());return true;
@@ -176,7 +199,7 @@ public final class BuilderWork {
         }
         if(l.hasChunkAt(s.pos)&&v.distanceToSqr(Vec3.atBottomCenterOf(s.pos.above()))>2.25)reach(v,s.pos.above(),.9);
     }
-    private static boolean needsWater(ServerLevel l,BlockPos pos,BlockState state){
+    static boolean needsWater(ServerLevel l,BlockPos pos,BlockState state){
         var waterlogged=net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
         var fluid=l.getFluidState(pos);
         return state.hasProperty(waterlogged)&&state.getValue(waterlogged)&&!(fluid.is(Fluids.WATER)&&fluid.isSource());
@@ -197,7 +220,7 @@ public final class BuilderWork {
     }
     private static int slotAny(Container c,Item item){for(int i=0;i<c.getContainerSize();i++)if(c.getItem(i).is(item))return i;return -1;}
     public static String missing(ServerLevel l,BuilderData d,BuilderData.Job j,Blueprint b,Item item){int total=requirements(l,j,b).getOrDefault(item,0),have=0;for(int i=0;i<BuilderData.STORAGE;i++)if(d.stock.getItem(i).is(item))have+=d.stock.getItem(i).getCount();return "faltam "+Math.max(1,total-have)+" × "+item.getDescription().getString();}
-    public static Map<Item,Integer> requirements(ServerLevel l,BuilderData.Job j,Blueprint b){var result=new LinkedHashMap<Item,Integer>();var groups=new HashSet<Integer>();for(int i=0;i<b.cells.size();i++)if(!j.done.get(i)){var state=expected(b,j,i);var target=target(b,j,i);if(l!=null&&l.hasChunkAt(target)&&matches(l.getBlockState(target),state))continue;if(!j.credits.get(i)){int peer=b.peer(i);if(peer<0||groups.add(Math.min(i,peer))){var item=Blueprint.material(state);if(item!=Items.AIR)result.merge(item,1,Integer::sum);}}if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)){var pos=target(b,j,i);if(l==null||!l.hasChunkAt(pos)||!l.getFluidState(pos).is(Fluids.WATER)||!l.getFluidState(pos).isSource())result.merge(Items.WATER_BUCKET,1,Integer::sum);}}return result;}
+    public static Map<Item,Integer> requirements(ServerLevel l,BuilderData.Job j,Blueprint b){var result=new LinkedHashMap<Item,Integer>();var groups=new HashSet<Integer>();for(int i=0;i<b.cells.size();i++)if(!j.done.get(i)){var state=expected(b,j,i);var target=target(b,j,i);if(l!=null&&l.hasChunkAt(target)&&matches(l.getBlockState(target),state))continue;if(!j.credits.get(i)){int peer=b.peer(i);if(peer<0||groups.add(Math.min(i,peer))){var item=Blueprint.material(state);if(item!=Items.AIR)result.merge(item,Blueprint.materialAmount(state),Integer::sum);}}if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)){var pos=target(b,j,i);if(l==null||!l.hasChunkAt(pos)||!l.getFluidState(pos).is(Fluids.WATER)||!l.getFluidState(pos).isSource())result.merge(Items.WATER_BUCKET,1,Integer::sum);}}return result;}
     private static void alert(ServerLevel l,BuilderData.Job j,String kind,String message){long now=l.getGameTime();if(now>=j.alertAt&&now-j.alertAt<300)return;j.alertAt=now;j.alert=kind;var p=l.getServer().getPlayerList().getPlayer(j.owner);if(p!=null){var d=BuilderData.get(l);var b=d.library.get(d.papers.get(j.paper).schema);p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] Construção "+b.name+": "+message));}}
     public static void stop(){CLOCKS.clear();MISSING.clear();STALLED.clear();}
 }

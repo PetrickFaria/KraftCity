@@ -85,4 +85,201 @@ public final class BuilderGameTests {
 
     @GameTest(template="empty",timeoutTicks=160,batch="builder_clock") public static void cancelled_idle_time_never_becomes_construction_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;BuilderWork.tick(f.l);int initialAge=f.v.tickCount;j.cancelled=true;j.workers.clear();h.runAtTickTime(40,()->{check(f.v.tickCount>initialAge,"Idle fixture entity did not tick");j.cancelled=false;j.workers.put(f.v.getUUID(),0);f.v.setNoAi(false);BuilderWork.tick(f.l);check(j.tasks.size()==1&&j.tasks.get(0).elapsed==0&&j.placed==0&&f.d.charge==5,"Idle time credited to a resumed task");f.v.setNoAi(true);j.cancelled=true;j.workers.clear();h.succeed();});}
 
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void planning_native_files_have_stable_ids_and_preserve_incompatible_cells(GameTestHelper h) throws Exception {
+        var f=fixture(h);
+        var dir=Files.createTempDirectory("kraftcity-planning");
+        var a=dir.resolve("Casa A.nbt");
+        var b=dir.resolve("Casa B.nbt");
+        try{
+            for(int edge:new int[]{3,14,32}){
+                var cells=new ArrayList<Blueprint.Cell>();
+                for(var pos:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(edge-1,edge-1,edge-1)))
+                    cells.add(new Blueprint.Cell(pos.immutable(),Blocks.STONE.defaultBlockState()));
+                var schema=new Blueprint(UUID.randomUUID(),"Casa",new BlockPos(edge,edge,edge),cells,"");
+                NbtIo.writeCompressed(schema.save(),a.toFile());
+                var loaded=BlueprintLibrary.readFile(dir,a);
+                check(loaded.size.equals(schema.size)&&loaded.cells.size()==edge*edge*edge,"Native size/count "+edge);
+            }
+            var source=new Blueprint(UUID.randomUUID(),"Casa",new BlockPos(3,1,1),List.of(
+                new Blueprint.Cell(BlockPos.ZERO,Blocks.STONE.defaultBlockState()),
+                new Blueprint.Cell(new BlockPos(1,0,0),Blocks.DIRT.defaultBlockState()),
+                new Blueprint.Cell(new BlockPos(2,0,0),Blocks.CHEST.defaultBlockState())),"");
+            var tag=source.save();
+            tag.getList("palette",Tag.TAG_COMPOUND).getCompound(1).putString("Name","create:missing_gearbox");
+            var privateData=new CompoundTag();privateData.putString("Command","private");
+            tag.getList("blocks",Tag.TAG_COMPOUND).getCompound(2).put("nbt",privateData);
+            var entities=new ListTag();entities.add(privateData);tag.put("entities",entities);
+            NbtIo.writeCompressed(tag,a.toFile());NbtIo.writeCompressed(tag,b.toFile());
+            var loaded=BlueprintLibrary.readFile(dir,a);
+            check(loaded.id.equals(BlueprintLibrary.readFile(dir,b).id)&&loaded.name.equals("Casa A"),"Content identity changed on rename");
+            check(loaded.unresolved(new BlockPos(1,0,0))&&loaded.problems.get(0).contains("create:missing_gearbox"),"Missing mod was not reported");
+            check(loaded.cells.size()==3&&loaded.materials.get(Items.STONE)==1&&!loaded.materials.containsKey(Items.DIRT),"Compatible cells were lost or substituted");
+            check(!loaded.save().toString().contains("private"),"Entity/block NBT leaked");
+            f.d.library.put(loaded.id,loaded);
+            var reopened=BuilderData.load(f.d.save(new CompoundTag()));
+            check(reopened.library.get(loaded.id).save().equals(loaded.save()),"Incompatible scheme not persisted");
+            check(!f.d.start(paper(f,loaded).id,false).equals("Obra iniciada."),"Incompatible scheme started");
+            Files.write(b,new byte[]{0,1,2,3});
+            boolean denied=false;
+            try{BlueprintLibrary.readFile(dir,b);}catch(java.io.IOException expected){denied=true;}
+            check(denied,"Broken gzip accepted");
+        }finally{
+            Files.deleteIfExists(a);Files.deleteIfExists(b);Files.deleteIfExists(dir);
+        }
+        h.succeed();
+    }
+
+    public static final class PlanningVeto {
+        private final BlockPos pos;
+        PlanningVeto(BlockPos pos){this.pos=pos;}
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public void reject(BuilderPlanning.AccessCheck event){
+            if(event.access==BuilderPlanning.Access.TERRAIN&&event.pos.equals(pos))event.setCanceled(true);
+        }
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void planning_scans_protection_footprint_and_live_support(GameTestHelper h){
+        var f=fixture(h);
+        var top=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER);
+        var blueprint=new Blueprint(UUID.randomUUID(),"Porta",new BlockPos(5,3,1),List.of(
+            new Blueprint.Cell(BlockPos.ZERO,Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(1,0,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,0,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(3,0,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(4,0,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(4,1,0),top.setValue(DoorBlock.HALF,DoubleBlockHalf.LOWER)),
+            new Blueprint.Cell(new BlockPos(4,2,0),top)),"");
+        f.l.setBlock(f.origin,Blocks.STONE.defaultBlockState(),3);
+        f.l.setBlock(f.origin.east(),Blocks.DIRT.defaultBlockState(),3);
+        f.l.setBlock(f.origin.east(2),Blocks.CHEST.defaultBlockState(),3);
+        var chest=(ChestBlockEntity)f.l.getBlockEntity(f.origin.east(2));
+        chest.setItem(0,new ItemStack(Items.DIAMOND,7));
+        f.l.setBlock(f.origin.east(3),WorkModule.BUILDER.get().defaultBlockState(),3);
+        var placement=new BuilderPlanning.Placement(f.origin,0,0);
+        var scan=new BuilderPlanning.Scan(blueprint,placement);
+        check(scan.advance(f.l,f.p,3)==3&&!scan.complete(),"Scan ignored per-tick budget");
+        scan.advance(f.l,f.p,99);
+        check(scan.count(BuilderPlanning.Status.SATISFIED)==1&&scan.count(BuilderPlanning.Status.CONFLICT)==1
+            &&scan.count(BuilderPlanning.Status.PROTECTED)==2&&scan.count(BuilderPlanning.Status.READY)==3,"Terrain categories or planned door support");
+        check(scan.remaining().get(Items.STONE)==4&&scan.remaining().get(Items.OAK_DOOR)==1,"Door counted twice or matched block charged");
+        check(chest.getItem(0).getCount()==7&&f.l.getBlockState(f.origin.east(4)).isAir()&&f.d.charge==0,"Planning changed the world or stock");
+        f.l.removeBlock(f.origin.east(),false);
+        f.l.removeBlock(f.origin.east(2),false);
+        f.l.removeBlock(f.origin.east(3),false);
+        var changed=new BuilderPlanning.Scan(blueprint,placement);
+        changed.advance(f.l,f.p,99);
+        check(changed.error().isEmpty()&&changed.count(BuilderPlanning.Status.READY)==6,"Live terrain correction not visible");
+        var veto=new PlanningVeto(f.origin.east(4));
+        MinecraftForge.EVENT_BUS.register(veto);
+        var denied=new BuilderPlanning.Scan(blueprint,placement);
+        try{denied.advance(f.l,f.p,99);}finally{MinecraftForge.EVENT_BUS.unregister(veto);}
+        check(denied.count(BuilderPlanning.Status.PROTECTED)==1&&!denied.error().isEmpty(),"Claim planning hook not enforced");
+        var voidSite=new BuilderPlanning.Placement(f.origin.atY(f.l.getMaxBuildHeight()-1),0,0);
+        var out=new BuilderPlanning.Scan(blueprint,voidSite);
+        out.advance(f.l,f.p,99);
+        check(!out.error().isEmpty()&&out.count(BuilderPlanning.Status.OUTSIDE)==2,"Upper footprint accepted outside world");
+        var remote=new BlockPos(1000000,f.origin.getY(),1000000);
+        var unloaded=new BuilderPlanning.Scan(blueprint,new BuilderPlanning.Placement(remote,0,0));
+        unloaded.advance(f.l,f.p,99);
+        check(unloaded.count(BuilderPlanning.Status.UNLOADED)==7&&f.l.getChunkSource().getChunkNow(remote.getX()>>4,remote.getZ()>>4)==null,"Preview loaded a chunk");
+        var unsupported=new Blueprint(UUID.randomUUID(),"Solto",new BlockPos(1,1,1),
+            List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.TORCH.defaultBlockState())),"");
+        var noFloor=new BuilderPlanning.Scan(unsupported,new BuilderPlanning.Placement(f.origin.above(5),0,0));
+        noFloor.advance(f.l,f.p,1);
+        check(noFloor.count(BuilderPlanning.Status.UNSUPPORTED)==1,"Unsupported torch accepted");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void planning_specific_orientations_and_nonsquare_coordinates(GameTestHelper h){
+        var f=fixture(h);
+        var position=new BlockPos(3,1,0);
+        var size=new BlockPos(5,2,3);
+        var fence=Blocks.OAK_FENCE.defaultBlockState().setValue(FenceBlock.NORTH,true);
+        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.NORTH).setValue(DoorBlock.HINGE,DoorHingeSide.LEFT);
+        var gate=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.NORTH);
+        var trapdoor=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.NORTH);
+        var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
+        var bed=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+        var sign=Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING,Direction.NORTH);
+        for(var block:List.of(stairs,door,gate,trapdoor,chest,bed,sign)){
+            check(Blueprint.transform(block,1,0).getValue(BlockStateProperties.HORIZONTAL_FACING)==Direction.EAST,"90° "+block);
+            check(Blueprint.transform(block,2,0).getValue(BlockStateProperties.HORIZONTAL_FACING)==Direction.SOUTH,"180° "+block);
+            check(Blueprint.transform(block,3,0).getValue(BlockStateProperties.HORIZONTAL_FACING)==Direction.WEST,"270° "+block);
+            check(Blueprint.transform(block,1,2).getValue(BlockStateProperties.HORIZONTAL_FACING)==Direction.WEST,"Mirror followed by 90° "+block);
+        }
+        check(Blueprint.transform(door,0,1).getValue(DoorBlock.HINGE)==DoorHingeSide.RIGHT,"Door hinge unmirrored");
+        check(Blueprint.transform(fence,1,0).getValue(FenceBlock.EAST),"Fence directions lost");
+        var corner=stairs.setValue(StairBlock.SHAPE,StairsShape.INNER_LEFT);
+        check(Blueprint.transform(corner,0,1).getValue(StairBlock.SHAPE)==StairsShape.INNER_RIGHT,"Corner stairs did not reflect");
+        check(Blueprint.transform(chest.setValue(ChestBlock.TYPE,ChestType.LEFT),0,1)
+            .getValue(ChestBlock.TYPE)==ChestType.RIGHT,"Double chest handedness");
+        check(!BuilderWork.matches(stairs,corner),"Incorrect stair shape counted as present");
+        var b=new Blueprint(UUID.randomUUID(),"Assimétrico",size,List.of(new Blueprint.Cell(position,stairs)),"");
+        var absolute=new BuilderPlanning.Placement(f.origin.offset(1,2,3),1,1).target(b,0);
+        check(absolute.equals(f.origin.offset(3,3,4))&&b.transformedSize(1).equals(new BlockPos(3,2,5)),"Projection origin or dimensions");
+        for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
+            check(b.untransform(Blueprint.transform(position,size,rotation,mirror),rotation,mirror).equals(position),"Transform inverse");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void planning_material_receipt_and_stock_are_read_only(GameTestHelper h){
+        var f=fixture(h);
+        var b=blueprint(f,5);
+        f.l.setBlock(f.origin,Blocks.STONE.defaultBlockState(),3);
+        fill(f,Items.STONE,1);
+        var post=f.s.pos.north(7);
+        var at=post.east(2);
+        f.l.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState(),3);
+        var supplier=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        f.l.setBlock(at,Blocks.BARREL.defaultBlockState(),3);
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);
+        var id=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        supplier.industry.putUUID("discard_binding_id",id);
+        supplier.industry.putLong("discard_binding_pos",at.asLong());
+        barrel.setItem(0,new ItemStack(Items.STONE,2));
+        var scan=new BuilderPlanning.Scan(b,new BuilderPlanning.Placement(f.origin,0,0));
+        scan.advance(f.l,f.p,99);
+        var row=scan.report(f.l,f.p,f.d,f.s).getList("rows",Tag.TAG_COMPOUND).getCompound(0);
+        check(row.getInt("total")==5&&row.getInt("satisfied")==1&&row.getInt("remaining")==4
+            &&row.getInt("stock")==1&&row.getInt("linked")==2&&row.getInt("missing")==1,"Incorrect material ledger or linked stock");
+        barrel.getItem(0).grow(4);
+        check(scan.report(f.l,f.p,f.d,f.s).getList("rows",Tag.TAG_COMPOUND).getCompound(0).getInt("missing")==0,"Sufficient stock reported as missing");
+        check(barrel.getItem(0).getCount()==6&&f.d.stock.getItem(0).getCount()==1&&f.d.jobs.isEmpty(),"Preview reserved or consumed stock");
+        var p=paper(f,b);
+        p.sourceStation=f.s.id;
+        scan.save(p);
+        var reopened=BuilderData.load(f.d.save(new CompoundTag())).papers.get(p.id);
+        check(reopened.sourceStation.equals(f.s.id)&&reopened.plan.equals(p.plan)
+            &&reopened.plan.getCompound("remaining").getInt("minecraft:stone")==4,"Planning receipt lost after save/load");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void planning_and_execution_require_two_items_for_double_slabs(GameTestHelper h){
+        var f=fixture(h);
+        var state=Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.DOUBLE);
+        var b=new Blueprint(UUID.randomUUID(),"Laje dupla",new BlockPos(1,1,1),
+            List.of(new Blueprint.Cell(BlockPos.ZERO,state)),"");
+        f.d.library.put(b.id,b);
+        var scan=new BuilderPlanning.Scan(b,new BuilderPlanning.Placement(f.origin,0,0));
+        scan.advance(f.l,f.p,10);
+        check(scan.error().isEmpty()&&b.materials.get(Items.OAK_SLAB)==2&&scan.remaining().get(Items.OAK_SLAB)==2,"Double slab counted once");
+        var j=job(f,b,false);
+        fill(f,Items.OAK_SLAB,1);
+        f.d.charge=5;
+        action(f,b,j,0);
+        check(f.l.getBlockState(f.origin).isAir()&&f.d.stock.getItem(0).getCount()==1,"Built double slab with one item");
+        fill(f,Items.OAK_SLAB,1);
+        action(f,b,j,0);
+        check(BuilderWork.matches(f.l.getBlockState(f.origin),state)&&!BuilderWork.has(f.d.stock,Items.OAK_SLAB)&&j.placed==1&&f.d.charge==4,"Double slab consumed incorrect stock");
+        h.succeed();
+    }
 }

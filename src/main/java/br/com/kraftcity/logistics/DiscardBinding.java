@@ -164,6 +164,10 @@ public final class DiscardBinding {
         return linked(level,station)?BlockPos.of(station.industry.getLong(TARGET)):null;
     }
 
+    static BlockPos peekBoundPosition(ServerLevel level,EmploymentData.Station station){
+        return linked(level,station,false,false)?BlockPos.of(station.industry.getLong(TARGET)):null;
+    }
+
     private static boolean inRange(ServerLevel level, EmploymentData.Station station, BlockPos pos, boolean source) {
         return source ? IndustrialWork.area(level,station).contains(net.minecraft.world.phys.Vec3.atCenterOf(pos))
             : inRange(level,station,pos);
@@ -182,11 +186,15 @@ public final class DiscardBinding {
     }
 
     private static boolean linked(ServerLevel level, EmploymentData.Station station, boolean source) {
+        return linked(level,station,source,true);
+    }
+
+    private static boolean linked(ServerLevel level,EmploymentData.Station station,boolean source,boolean clearInvalid){
         String identifier=source?SOURCE_ID:ID;
         if (!station.industry.hasUUID(identifier)) return false;
         var pos = BlockPos.of(station.industry.getLong(source?SOURCE_TARGET:TARGET));
         if (!inRange(level,station,pos,source)) {
-            clear(station,source);
+            if(clearInvalid)clear(station,source);
             return false;
         }
         if (level.hasChunkAt(pos)) {
@@ -194,7 +202,7 @@ public final class DiscardBinding {
             if (tile==null || !tile.getPersistentData().hasUUID(TILE_ID)
                 || !station.industry.getUUID(identifier).equals(tile.getPersistentData().getUUID(TILE_ID))
                 || ArcaneDiscard.isEnder(tile) && !ArcaneDiscard.channelMatches(tile, station,source)) {
-                clear(station,source);
+                if(clearInvalid)clear(station,source);
                 return false;
             }
         }

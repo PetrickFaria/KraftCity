@@ -5,6 +5,7 @@ import br.com.kraftcity.employment.WorkBlockEntity;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -41,10 +42,19 @@ public final class ProfessionalSupply {
 
     public static List<Source> sources(ServerLevel level, BlockPos origin, EmploymentData.Station requester,
             Predicate<EmploymentData.Station> eligible) {
+        return sources(level,origin,requester,eligible,DiscardBinding::boundPosition);
+    }
+
+    public static List<Source> snapshotSources(ServerLevel level,EmploymentData.Station requester) {
+        return sources(level,requester.pos,requester,post->true,DiscardBinding::peekBoundPosition);
+    }
+
+    private static List<Source> sources(ServerLevel level,BlockPos origin,EmploymentData.Station requester,
+            Predicate<EmploymentData.Station> eligible,BiFunction<ServerLevel,EmploymentData.Station,BlockPos> target) {
         var seen=new HashSet<BlockPos>();
         return EmploymentData.get(level).stations().stream()
                 .filter(post->post.profession!=null&&post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&eligible.test(post))
-                .map(post->new Source(post,DiscardBinding.boundPosition(level,post)))
+                .map(post->new Source(post,target.apply(level,post)))
                 .filter(source->source.pos()!=null&&!level.isOutsideBuildHeight(source.pos())
                         &&withinRange(origin,source.pos())&&level.hasChunkAt(source.pos())&&currentPost(level,source.station()))
                 .sorted(Comparator.comparingInt((Source source)->source.station()==requester?0:1)

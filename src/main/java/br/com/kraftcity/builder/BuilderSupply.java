@@ -11,12 +11,21 @@ import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.LockCode;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Item;
@@ -36,6 +45,50 @@ final class BuilderSupply {
         if(vanilla!=null)return new InvWrapper(vanilla);
         var tile=DiscardChests.capability(level,source.pos());
         return tile==null?null:DiscardChests.supplyHandler(level,tile,worker,source.station(),side);
+    }
+
+    static Map<Item,Integer> available(ServerLevel level,EmploymentData.Station station,ServerPlayer player,Map<Item,Integer> wanted){
+        if(wanted.isEmpty())return Map.of();
+        var counts=new HashMap<Item,Integer>();
+        var seen=new HashSet<BlockPos>();
+        var handlers=Collections.newSetFromMap(new IdentityHashMap<IItemHandler,Boolean>());
+        var worker=station.worker==null?null:level.getEntity(station.worker) instanceof Villager v?v:null;
+        for(var source:ProfessionalSupply.snapshotSources(level,station)){
+            var pos=source.pos();
+            var tile=level.getBlockEntity(pos);
+            if(!visible(level,player,pos,tile))continue;
+            var state=tile.getBlockState();
+            BlockPos key=pos;
+            if(state.getBlock() instanceof ChestBlock&&state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE){
+                var peer=pos.relative(ChestBlock.getConnectedDirection(state));
+                if(!level.hasChunkAt(peer)||!visible(level,player,peer,level.getBlockEntity(peer)))continue;
+                if(peer.compareTo(pos)<0)key=peer;
+            }
+            if(!seen.add(key))continue;
+            var container=DiscardChests.at(level,pos);
+            if(container!=null){
+                for(int i=0;i<container.getContainerSize();i++)count(wanted,counts,container.getItem(i));
+            }else if(worker!=null&&DiscardChests.capability(level,pos)!=null){
+                var handler=DiscardChests.supplyHandler(level,tile,worker,source.station(),DiscardChests.interactionSide(pos,worker));
+                if(handler!=null&&handlers.add(handler)){
+                    for(int i=0;i<handler.getSlots();i++)count(wanted,counts,handler.getStackInSlot(i));
+                }
+            }
+        }
+        return counts;
+    }
+
+    private static boolean visible(ServerLevel level,ServerPlayer player,BlockPos pos,BlockEntity tile){
+        if(tile==null||!level.mayInteract(player,pos)||DiscardChests.privateInventory(tile))return false;
+        if(tile instanceof RandomizableContainerBlockEntity){
+            var metadata=tile.saveWithoutMetadata();
+            if(metadata.contains("LootTable")||!LockCode.fromTag(metadata).unlocksWith(ItemStack.EMPTY))return false;
+        }
+        return BuilderPlanning.mayInspect(level,player,pos,BuilderPlanning.Access.STOCK);
+    }
+
+    private static void count(Map<Item,Integer> wanted,Map<Item,Integer> counts,ItemStack stack){
+        if(!stack.isEmpty()&&wanted.containsKey(stack.getItem()))counts.merge(stack.getItem(),stack.getCount(),Integer::sum);
     }
 
     private static int itemSlot(IItemHandler handler,Item wanted){

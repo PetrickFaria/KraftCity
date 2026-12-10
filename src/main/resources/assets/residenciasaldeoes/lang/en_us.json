@@ -1,4 +1,6 @@
 {
+  "key.residenciasaldeoes.builder_placement": "Edit Builder projection",
+  "gui.residenciasaldeoes.builder_placement_hint": "%s · Return to planning",
   "gui.kraftcity.limits_off": "Show Limits (Off)",
   "gui.kraftcity.limits_area": "Show Limits (On)",
   "gui.kraftcity.limits_detection": "Show Limits (Detection)",

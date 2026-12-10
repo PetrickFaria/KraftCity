@@ -1,23 +1,169 @@
 package br.com.kraftcity.builder.client;
 
 import br.com.kraftcity.builder.BuilderNetwork;
+import br.com.kraftcity.builder.BuilderPlanning.Status;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import java.util.UUID;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.UUID;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 
 public final class BlueprintEditorScreen extends Screen {
-    public final boolean engineer;private EditBox name;
-    public BlueprintEditorScreen(boolean engineer){super(Component.literal(engineer?"Papel do Engenheiro":"Posicionar esquema"));this.engineer=engineer;}
-    private void send(int op,String value){BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,new UUID(0,0),op,value));}
-    private void button(int x,int y,int w,String label,Runnable action){addRenderableWidget(new KraftButton(x,y,w,18,Component.literal(label),b->action.run()));}
-    @Override protected void init(){int x=width/2-136,y=height-100;if(engineer){String previous=name==null?"Minha construção":name.getValue();name=addRenderableWidget(new EditBox(font,x,y,272,18,Component.literal("Nome do esquema")));name.setMaxLength(80);name.setValue(previous);button(x,y+24,132,"Salvar seleção",()->{send(100,name.getValue());minecraft.setScreen(null);});button(x+140,y+24,132,"Cancelar seleção",()->{send(101,"");minecraft.setScreen(null);});}else{
-        String[] values={"x-","x+","z-","z+","y-","y+"};String[] labels={"X−","X+","Z−","Z+","Alt.−","Alt.+"};for(int i=0;i<6;i++){final int n=i;button(x+i*46,y,44,labels[i],()->send(110,values[n]));}
-        button(x,y+24,132,"Girar 90°",()->send(111,""));button(x+140,y+24,132,"Espelhar",()->send(112,""));button(x,y+48,132,"Confirmar posição",()->{send(113,"");minecraft.setScreen(null);});button(x+140,y+48,132,"Cancelar",()->{send(114,"");minecraft.setScreen(null);});}}
+    private static final int PANEL = 304;
+    private static final int LABEL = 145;
+    private static final int MATERIAL_SPACING = 27;
+    private static final UUID NO_STATION = new UUID(0,0);
+    public final boolean engineer;
+    private EditBox name;
+    private boolean materials;
+    private Button confirm, previous, next;
+    private int left, top;
+
+    public BlueprintEditorScreen(boolean engineer){
+        super(Component.literal(engineer?"Papel do Engenheiro":"Planejar construção"));
+        this.engineer=engineer;
+    }
+
+    private void send(int op,String value){
+        BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,NO_STATION,op,value));
+    }
+
+    private Button button(int x,int y,int w,String label,Runnable action){
+        return addRenderableWidget(new KraftButton(left+x,top+y,w,18,Component.literal(label),b->action.run()));
+    }
+
+    @Override protected void init(){
+        left=width/2-PANEL/2;
+        top=height-(engineer?95:149);
+        if(engineer){
+            String previousName=name==null?"Minha construção":name.getValue();
+            name=addRenderableWidget(new EditBox(font,left+8,top+27,288,18,Component.literal("Nome do esquema")));
+            name.setMaxLength(80);
+            name.setValue(previousName);
+            button(8,52,142,"Salvar seleção",()->{send(100,name.getValue());minecraft.setScreen(null);});
+            button(154,52,142,"Cancelar seleção",this::onClose);
+            return;
+        }
+        if(materials){
+            previous=button(8,105,35,"‹",()->page(-1));
+            next=button(46,105,35,"›",()->page(1));
+            button(159,105,137,"Voltar",()->{materials=false;rebuildWidgets();});
+            return;
+        }
+        String[] labels={"X−","X+","Alt.−","Alt.+","Z−","Z+"};
+        String[] values={"x-","x+","y-","y+","z-","z+"};
+        for(int i=0;i<values.length;i++){
+            String value=values[i];
+            button(8+i*48,52,46,labels[i],()->send(110,value));
+        }
+        button(8,73,94,"Girar 90°",()->send(111,""));
+        button(105,73,94,"Espelhar",()->send(112,""));
+        button(202,73,94,"Materiais",()->{materials=true;rebuildWidgets();});
+        button(8,94,94,"Observar",BuilderClient::observe);
+        var visibility=button(105,94,94,BuilderClient.showProjection?"Ocultar":"Mostrar",()->{
+            BuilderClient.showProjection=!BuilderClient.showProjection;
+            rebuildWidgets();
+        });
+        visibility.active=BuilderClient.preview.contains("draft");
+        button(202,94,94,"Revalidar",()->send(116,""));
+        confirm=button(8,115,142,"Confirmar posição",()->send(113,""));
+        button(154,115,142,"Cancelar",this::onClose);
+    }
+
+    private void page(int change){
+        send(115,Integer.toString(BuilderClient.planning.getInt("page")+change));
+    }
+
+    @Override public void onClose(){
+        send(engineer?101:114,"");
+        minecraft.setScreen(null);
+    }
+
     @Override public boolean isPauseScreen(){return false;}
-    @Override public void render(PoseStack p,int x,int y,float partial){KraftGui.panel(p,width/2-145,height-123,290,109);KraftGui.header(p,width/2-145,height-123,290,20);drawCenteredString(p,font,title,width/2,height-114,KraftGui.TEXT);super.render(p,x,y,partial);}
-    @Override public boolean keyPressed(int key,int scan,int modifiers){if(key==256&&!engineer){minecraft.setScreen(null);return true;}return super.keyPressed(key,scan,modifiers);}
+
+    @Override public void render(PoseStack pose,int mouseX,int mouseY,float partial){
+        KraftGui.panel(pose,left,top,PANEL,engineer?81:140);
+        KraftGui.header(pose,left,top,PANEL,17);
+        String project=BuilderClient.preview.getString("name");
+        String heading=engineer?title.getString():(materials?"Materiais · ":"")+project;
+        drawCenteredString(pose,font,KraftGui.fit(font,heading,PANEL-16),width/2,top+5,KraftGui.TEXT);
+        if(!engineer){
+            if(materials)renderMaterials(pose);
+            else renderPlacement(pose);
+        }
+        super.render(pose,mouseX,mouseY,partial);
+        if(engineer||mouseX<left+8||mouseX>=left+296)return;
+        if(!materials&&mouseY>=top+39&&mouseY<top+50){
+            String error=BuilderClient.planning.getString("error");
+            if(!error.isEmpty())renderTooltip(pose,font.split(Component.literal(error),230),mouseX,mouseY);
+        }
+        if(materials&&mouseY>=top+37&&mouseY<top+92){
+            var rows=BuilderClient.planning.getList("rows",Tag.TAG_COMPOUND);
+            int index=(mouseY-top-37)/11;
+            if(index>=rows.size())return;
+            var row=rows.getCompound(index);
+            var details=Component.translatable(row.getString("item")).append(Component.literal("\nTotal "+row.getInt("total")
+                +" · Já presente "+row.getInt("satisfied")+" · A colocar "+row.getInt("remaining")
+                +"\nEstoque global "+row.getInt("stock")+" · Baús vinculados "
+                +(row.getBoolean("sourcesKnown")?row.getInt("linked"):"—")+" · Déficit "+row.getInt("missing")));
+            renderTooltip(pose,font.split(details,246),mouseX,mouseY);
+        }
+    }
+
+    private void renderPlacement(PoseStack pose){
+        var preview=BuilderClient.preview;
+        var report=BuilderClient.planning;
+        var size=BlockPos.of(preview.getLong("size"));
+        int rotation=preview.getInt("rotation");
+        int dx=rotation%2==0?size.getX():size.getZ(),dz=rotation%2==0?size.getZ():size.getX();
+        String mirror=switch(preview.getInt("mirror")){case 1->"X";case 2->"Z";default->"—";};
+        var origin=BlockPos.of(preview.getLong("origin"));
+        line(pose,dx+"×"+size.getY()+"×"+dz+" · "+preview.getInt("total")+" blocos · "+origin.toShortString(),19,KraftGui.TEXT);
+        var counts=report.getIntArray("counts");
+        String summary=rotation*90+"° · Espelho "+mirror;
+        if(counts.length==Status.values().length){
+            summary+=" · "+counts[Status.READY.ordinal()]+" livres · "+counts[Status.SATISFIED.ordinal()]+" corretos";
+        }
+        line(pose,summary,29,KraftGui.SECONDARY);
+        String error=report.getString("error");
+        String status=report.isEmpty()?"Analisando terreno...":!error.isEmpty()?error
+            :preview.getBoolean("hasPaper")?"Terreno válido":"Terreno válido · grave o esquema para confirmar";
+        line(pose,status,39,error.isEmpty()?KraftGui.TEXT:0xFFFFAD80);
+        boolean paper=preview.getBoolean("hasPaper");
+        confirm.setMessage(Component.literal(paper?"Confirmar posição":"Requer esquema gravado"));
+        confirm.active=paper&&!report.isEmpty()&&error.isEmpty();
+    }
+
+    private void renderMaterials(PoseStack pose){
+        var report=BuilderClient.planning;
+        var rows=report.getList("rows",Tag.TAG_COMPOUND);
+        KraftGui.well(pose,left+7,top+20,PANEL-14,80);
+        font.draw(pose,"Material",left+11,top+24,KraftGui.TEXT);
+        String[] headings={"Total","Feito","Falta","Base","Baús","Déf."};
+        for(int c=0;c<headings.length;c++)drawCenteredString(pose,font,headings[c],left+LABEL+MATERIAL_SPACING*c,top+24,KraftGui.SECONDARY);
+        for(int r=0;r<rows.size();r++){
+            var row=rows.getCompound(r);
+            int y=top+37+r*11;
+            font.draw(pose,KraftGui.fit(font,Component.translatable(row.getString("item")).getString(),117),
+                left+11,y,KraftGui.TEXT);
+            String[] values={row.getInt("total")+"",row.getInt("satisfied")+"",row.getInt("remaining")+"",
+                row.getInt("stock")+"",row.getBoolean("sourcesKnown")?row.getInt("linked")+"":"—",row.getInt("missing")+""};
+            for(int c=0;c<values.length;c++)drawCenteredString(pose,font,KraftGui.fit(font,values[c],MATERIAL_SPACING-2),left+LABEL+MATERIAL_SPACING*c,y,KraftGui.TEXT);
+        }
+        if(report.isEmpty())line(pose,"Analisando terreno...",44,KraftGui.SECONDARY);
+        else if(rows.isEmpty())line(pose,"Sem materiais compatíveis.",44,KraftGui.SECONDARY);
+        int page=report.getInt("page"), pages=Math.max(1,report.getInt("pages"));
+        drawCenteredString(pose,font,(page+1)+"/"+pages,left+112,top+110,KraftGui.SECONDARY);
+        previous.active=page>0;
+        next.active=page+1<pages;
+    }
+
+    private void line(PoseStack pose,String text,int y,int color){
+        font.draw(pose,KraftGui.fit(font,text,PANEL-16),left+8,top+y,color);
+    }
 }

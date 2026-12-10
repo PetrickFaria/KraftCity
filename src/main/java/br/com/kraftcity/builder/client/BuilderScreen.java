@@ -106,6 +106,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         button(52,174,40,">",()->{page++;buttons();}).active=page<last;
         button(96,174,82,"Atualizar",()->command(2,""));
         button(184,26,68,"Materiais",()->command(9,"schema"));
+        button(184,48,68,"Projetar",()->command(13,"")).active=menu.selectedSchema!=null;
 
         if(menu.snapshot.getBoolean("overflow")||menu.recovery)
             button(258,83,164,menu.recovery?"Ocultar estoque anterior":"Recuperar estoque anterior",()->command(11,""));
@@ -113,11 +114,12 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             addDiscard(8,192,170);
         var schema=selectedSchema();
         int required=schema==null?1000:Math.min(1000,schema.getInt("blocks"));
-        button(270,126,116,"Gravar (5 s)",()->command(1,"")).active=menu.selectedSchema!=null
+        button(270,126,116,"Gravar (5 s)",()->command(1,"")).active=schema!=null&&schema.getString("problem").isEmpty()
             &&!menu.snapshot.getBoolean("printing")&&menu.stock.getItem(29).is(BuilderModule.BLANK.get())
             &&menu.stock.getItem(30).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
         button(270,184,76,"Construir",()->command(3,"")).active=menu.snapshot.getBoolean("planValid");
-        button(350,184,80,menu.snapshot.getBoolean("replace")?"Substituir":"Preservar",()->command(7,""));
+        boolean checked=menu.snapshot.getBoolean("checkedPlan");
+        button(350,184,80,!checked&&menu.snapshot.getBoolean("replace")?"Substituir":"Preservar",()->command(7,"")).active=!checked;
 
         var jobs=menu.snapshot.getList("jobs",Tag.TAG_COMPOUND);
         jobPage=Math.max(0,Math.min(jobPage,Math.max(0,jobs.size()-1)));
@@ -202,8 +204,10 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         var schema=selectedSchema();
         if(schema!=null){
             var size=BlockPos.of(schema.getLong("size"));
-            font.draw(p,KraftGui.fit(font,size.getX()+"×"+size.getY()+"×"+size.getZ()+" · "+schema.getInt("blocks")+" blocos",176),
-                8,193,KraftGui.SECONDARY);
+            font.draw(p,KraftGui.fit(font,size.getX()+"×"+size.getY()+"×"+size.getZ()+" · "+schema.getInt("blocks")+" blocos",218),
+                184,70,KraftGui.SECONDARY);
+            if(!schema.getString("problem").isEmpty())
+                font.draw(p,KraftGui.fit(font,schema.getString("problem"),222),184,91,0xFFFFAD80);
         }
         var job=selectedJob();
         if(job!=null){
@@ -222,6 +226,10 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(!isOverlay()){
             super.renderPanel(p,x,y,partial);
             renderTooltip(p,x,y);
+            var schema=selectedSchema();
+            if(schema!=null&&!schema.getString("problem").isEmpty()&&x>=leftPos+184&&x<leftPos+406
+                    &&y>=topPos+90&&y<topPos+101)
+                renderTooltip(p,Component.literal(schema.getString("problem")),x,y);
             var job=selectedJob();
             if(job!=null&&x>=leftPos+8&&x<leftPos+236&&y>=topPos+251&&y<topPos+263)
                 renderTooltip(p,Component.literal(jobMode(job)+" · "+job.getString("status")),x,y);
