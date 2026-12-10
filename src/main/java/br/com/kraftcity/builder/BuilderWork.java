@@ -49,6 +49,16 @@ public final class BuilderWork {
         }
         return true;
     }
+    public static boolean installed(BlockState actual,BlockState desired){
+        if(actual.getBlock()!=desired.getBlock())return false;
+        var block=desired.getBlock();
+        // Walking through an installed door must not invalidate it or block
+        // the work supported by its frame. Preserve placement orientation.
+        if(block instanceof DoorBlock||block instanceof TrapDoorBlock||block instanceof FenceGateBlock)
+            desired=desired.setValue(BlockStateProperties.OPEN,actual.getValue(BlockStateProperties.OPEN));
+        if(block instanceof BedBlock)desired=desired.setValue(BedBlock.OCCUPIED,actual.getValue(BedBlock.OCCUPIED));
+        return matches(actual,desired);
+    }
     public static void tick(ServerLevel origin){
         var data=BuilderData.get(origin);
         EmploymentData.recoverOldStock(data.stock);
@@ -188,7 +198,7 @@ public final class BuilderWork {
                 }
                 continue;
             }
-            if(!matches(level.getBlockState(pos),expected(blueprint,job,i))){
+            if(!worldMatches(level,job,blueprint,i)){
                 job.done.clear(i);
                 job.completionCursor=0;
                 data.setDirty();
@@ -253,7 +263,7 @@ public final class BuilderWork {
                 continue;
             }
             var state=expected(blueprint,job,i);
-            if(matches(level.getBlockState(pos),state)){
+            if(installed(level.getBlockState(pos),state)){
                 job.done.set(i);
                 job.suspended.remove(i);
                 data.setDirty();
@@ -394,7 +404,7 @@ public final class BuilderWork {
             defer(level,data,job,task,"Destino indisponível em "+pos.toShortString()+".");
             return;
         }
-        if(matches(level.getBlockState(pos),state)){
+        if(installed(level.getBlockState(pos),state)){
             job.done.set(index);
             job.tasks.remove(index);
             job.nextMaterialCheck=0;
@@ -498,7 +508,7 @@ public final class BuilderWork {
 
     private static boolean worldMatches(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
         var at=target(blueprint,job,index);
-        return level.hasChunkAt(at)&&matches(level.getBlockState(at),expected(blueprint,job,index));
+        return level.hasChunkAt(at)&&installed(level.getBlockState(at),expected(blueprint,job,index));
     }
 
     private static List<Integer> group(ServerLevel level,Blueprint blueprint,BuilderData.Job job,int index){
@@ -747,7 +757,7 @@ public final class BuilderWork {
     private static boolean supply(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,Item item,int amount){
         return BuilderSupply.get(level,data,station,worker,item,amount);
     }
-    public static Map<Item,Integer> requirements(ServerLevel l,BuilderData.Job j,Blueprint b){var result=new LinkedHashMap<Item,Integer>();var groups=new HashSet<Integer>();for(int i=0;i<b.cells.size();i++)if(!j.done.get(i)){var state=expected(b,j,i);var target=target(b,j,i);if(l!=null&&l.hasChunkAt(target)&&matches(l.getBlockState(target),state))continue;if(!j.credits.get(i)){int peer=b.peer(i);if(peer<0||groups.add(Math.min(i,peer))){var item=Blueprint.material(state);if(item!=Items.AIR)result.merge(item,Blueprint.materialAmount(state),Integer::sum);}}if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)){var pos=target(b,j,i);if(l==null||!l.hasChunkAt(pos)||!l.getFluidState(pos).is(Fluids.WATER)||!l.getFluidState(pos).isSource())result.merge(Items.WATER_BUCKET,1,Integer::sum);}}return result;}
+    public static Map<Item,Integer> requirements(ServerLevel l,BuilderData.Job j,Blueprint b){var result=new LinkedHashMap<Item,Integer>();var groups=new HashSet<Integer>();for(int i=0;i<b.cells.size();i++)if(!j.done.get(i)){var state=expected(b,j,i);if(l!=null&&worldMatches(l,j,b,i))continue;if(!j.credits.get(i)){int peer=b.peer(i);if(peer<0||groups.add(Math.min(i,peer))){var item=Blueprint.material(state);if(item!=Items.AIR)result.merge(item,Blueprint.materialAmount(state),Integer::sum);}}if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)){var pos=target(b,j,i);if(l==null||!l.hasChunkAt(pos)||!l.getFluidState(pos).is(Fluids.WATER)||!l.getFluidState(pos).isSource())result.merge(Items.WATER_BUCKET,1,Integer::sum);}}return result;}
     private static void alert(ServerLevel l,BuilderData.Job j,String kind,String message){long now=l.getGameTime();if(now>=j.alertAt&&now-j.alertAt<300)return;j.alertAt=now;j.alert=kind;var p=l.getServer().getPlayerList().getPlayer(j.owner);if(p!=null){var d=BuilderData.get(l);var b=d.library.get(d.papers.get(j.paper).schema);p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] Construção "+b.name+": "+message));}}
     public static void stop(){CLOCKS.clear();MISSING.clear();STALLED.clear();}
 }
