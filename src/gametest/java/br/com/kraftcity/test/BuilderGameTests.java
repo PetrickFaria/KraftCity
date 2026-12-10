@@ -477,7 +477,10 @@ public final class BuilderGameTests {
     public static void one_worker_builds_imported_house_and_collects_its_missing_windows(GameTestHelper h) throws Exception{
         var f=fixture(h);
         groundToPost(f);
+        // The entrance is two blocks above the surrounding test terrain.
+        f.l.setBlock(f.origin.offset(1,0,-2),Blocks.STONE.defaultBlockState(),3);
         f.l.setBlock(f.origin.offset(1,0,-1),Blocks.STONE.defaultBlockState(),3);
+        f.l.setBlock(f.origin.offset(1,1,-1),Blocks.STONE.defaultBlockState(),3);
         var cells=new LinkedHashMap<BlockPos,BlockState>();
         for(int x=0;x<4;x++)for(int z=0;z<4;z++){
             cells.put(new BlockPos(x,0,z),Blocks.STONE.defaultBlockState());
