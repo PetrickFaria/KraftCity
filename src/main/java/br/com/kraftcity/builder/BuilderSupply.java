@@ -30,6 +30,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
@@ -38,6 +40,9 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 
 final class BuilderSupply {
+    private static final Map<Villager,Map<Item,Long>> RETRY=new WeakHashMap<>();
+    private static final Map<Villager,Pickup> PICKUPS=new WeakHashMap<>();
+    private record Pickup(ProfessionalSupply.Source source,boolean local,Item item){}
     private static final Map<Villager,Long> DISCARD_RETRY=new WeakHashMap<>();
 
     private static IItemHandler inventory(ServerLevel level,Villager worker,ProfessionalSupply.Source source,Direction side){
@@ -99,47 +104,112 @@ final class BuilderSupply {
         return -1;
     }
 
+    static boolean coolingDown(ServerLevel level,Villager worker,Item item){
+        return RETRY.getOrDefault(worker,Map.of()).getOrDefault(item,0L)>level.getGameTime();
+    }
+
+    static void defer(ServerLevel level,Villager worker,Item item){
+        RETRY.computeIfAbsent(worker,ignored->new HashMap<>()).put(item,level.getGameTime()+60);
+    }
+
+    static boolean refuel(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker){
+        data.refill();
+        int wanted=(500-data.charge)/100;
+        if(wanted<=0||coolingDown(level,worker,Items.EMERALD))return false;
+        if(get(level,data,station,worker,Items.EMERALD,wanted,true))return true;
+        defer(level,worker,Items.EMERALD);
+        return false;
+    }
+
     static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,Item wanted,int amount){
-        if(amount<=0||!BuilderWork.insert(data.stock,new ItemStack(wanted),false))return false;
+        return get(level,data,station,worker,wanted,amount,false);
+    }
+
+    private static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
+                               Item wanted,int amount,boolean fuel){
+        if(amount<=0||!accepts(data,new ItemStack(wanted),fuel))return false;
+        var pending=PICKUPS.remove(worker);
+        if(pending!=null&&pending.item==wanted&&visit(level,data,station,worker,pending,amount,fuel))return true;
+        var seen=new HashSet<BlockPos>();
         for(var source:ProfessionalSupply.sources(level,station.pos,station,post->true)){
-            if(!DiscardChests.canOpen(level,source.pos(),IndustrialWork.actor(level,station,worker)))continue;
-            Predicate<IItemHandler> accepts=handler->itemSlot(handler,wanted)>=0;
-            if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))continue;
-            WorkplaceVisits.allowSupplyVisit(worker);
-            int travel=BakerWork.withLongPathSearch(worker,()->BakerWork.approachTarget(level,worker,source.pos(),
-                    ()->FarmerLogistics.approachSupply(level,worker,source.pos(),accepts,side->inventory(level,worker,source,side))));
-            if(travel==0)return true;
-            if(travel<0||!authorize(level,station,worker,source))continue;
-            var handler=inventory(level,worker,source,DiscardChests.interactionSide(source.pos(),worker));
-            int slot=itemSlot(handler,wanted);
-            if(slot<0)continue;
-            var stack=handler.extractItem(slot,amount,true).copy();
-            while(!stack.isEmpty()&&!BuilderWork.insert(data.stock,stack,false))stack.shrink(1);
-            if(stack.isEmpty())continue;
-            DiscardLids.afterApproval(level,level.getBlockEntity(source.pos()),worker);
-            var extracted=handler.extractItem(slot,stack.getCount(),false);
-            if(ItemStack.matches(stack,extracted)&&BuilderWork.insert(data.stock,extracted,true)){
-                FarmerLogistics.stopRoute(worker);
-                return true;
-            }
-            if(!extracted.isEmpty()){
-                var rest=handler.insertItem(slot,extracted,false);
-                if(!rest.isEmpty())worker.spawnAtLocation(rest);
-            }
+            seen.add(source.pos());
+            if(pending!=null&&pending.source.pos().equals(source.pos()))continue;
+            if(visit(level,data,station,worker,new Pickup(source,false,wanted),amount,fuel))return true;
+        }
+        for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
+            if(nearby.pos().distSqr(station.pos)>25||!seen.add(nearby.pos())
+                    ||pending!=null&&pending.source.pos().equals(nearby.pos()))continue;
+            var source=new ProfessionalSupply.Source(station,nearby.pos());
+            if(visit(level,data,station,worker,new Pickup(source,true,wanted),amount,fuel))return true;
         }
         return false;
     }
 
-    private static boolean authorize(ServerLevel level,EmploymentData.Station station,Villager worker,ProfessionalSupply.Source source){
+    private static boolean visit(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
+                                 Pickup pickup,int amount,boolean fuel){
+        var source=pickup.source;
         var pos=source.pos();
+        var wanted=pickup.item;
+        if(!level.hasChunkAt(pos)||!valid(level,station,pickup)
+                ||!DiscardChests.canOpen(level,pos,IndustrialWork.actor(level,station,worker)))return false;
+        Predicate<IItemHandler> accepts=handler->itemSlot(handler,wanted)>=0;
+        if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))return false;
+        WorkplaceVisits.allowSupplyVisit(worker);
+        int travel=BakerWork.withLongPathSearch(worker,()->BakerWork.approachTarget(level,worker,pos,
+                    ()->FarmerLogistics.approachSupply(level,worker,pos,accepts,side->inventory(level,worker,source,side))));
+        if(travel==0){
+            PICKUPS.put(worker,pickup);
+            return true;
+        }
+        if(travel<0||!authorize(level,station,worker,pickup))return false;
+        var handler=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
+        int slot=itemSlot(handler,wanted);
+        if(slot<0)return false;
+        var stack=handler.extractItem(slot,amount,true).copy();
+        while(!stack.isEmpty()&&!accepts(data,stack,fuel))stack.shrink(1);
+        if(stack.isEmpty())return false;
+        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
+        var extracted=handler.extractItem(slot,stack.getCount(),false);
+        if(ItemStack.matches(stack,extracted)&&accepts(data,stack,fuel)){
+            if(fuel){
+                var reserve=data.stock.getItem(BuilderData.EMERALDS);
+                if(reserve.isEmpty())data.stock.setItem(BuilderData.EMERALDS,extracted);
+                else{reserve.grow(extracted.getCount());data.stock.setChanged();}
+                data.refill();
+            }else BuilderWork.insert(data.stock,extracted,true);
+            FarmerLogistics.stopRoute(worker);
+            return true;
+        }
+        if(!extracted.isEmpty()){
+            var rest=handler.insertItem(slot,extracted,false);
+            if(!rest.isEmpty())worker.spawnAtLocation(rest);
+        }
+        return false;
+    }
+
+    private static boolean accepts(BuilderData data,ItemStack item,boolean fuel){
+        if(!fuel)return BuilderWork.insert(data.stock,item,false);
+        var reserve=data.stock.getItem(BuilderData.EMERALDS);
+        return item.is(Items.EMERALD)&&(reserve.isEmpty()||ItemStack.isSameItemSameTags(reserve,item))
+                &&reserve.getCount()+item.getCount()<=item.getMaxStackSize();
+    }
+
+    private static boolean valid(ServerLevel level,EmploymentData.Station station,Pickup pickup){
+        var pos=pickup.source.pos();
+        return ProfessionalSupply.withinRange(station.pos,pos)
+                &&(pickup.local?pos.distSqr(station.pos)<=25&&DiscardChests.at(level,pos)!=null
+                    :ProfessionalSupply.valid(level,pickup.source));
+    }
+
+    private static boolean authorize(ServerLevel level,EmploymentData.Station station,Villager worker,Pickup pickup){
+        var pos=pickup.source.pos();
         var actor=IndustrialWork.actor(level,station,worker);
         if(!DiscardLids.accessible(level,worker,pos)||!level.mayInteract(actor,pos)
                 ||!IndustrialWork.allowed(level,station,worker,pos,null,"builder_supply"))return false;
         var event=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,
                 new BlockHitResult(Vec3.atCenterOf(pos),DiscardChests.interactionSide(pos,worker),pos,false));
         return !event.isCanceled()&&event.getUseBlock()!=Event.Result.DENY&&Employment.valid(level,worker.getUUID())
-                &&DiscardLids.accessible(level,worker,pos)&&ProfessionalSupply.valid(level,source)
-                &&ProfessionalSupply.withinRange(station.pos,pos);
+                &&DiscardLids.accessible(level,worker,pos)&&valid(level,station,pickup);
     }
 
     static boolean clearStock(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker){

@@ -490,8 +490,6 @@ public final class Employment {
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
         var previous=workforce.worker(worker).orElse(null);
         int starting=rehire?Math.max(1,progress.level()):1;
-        if(rehire&&profession==Profession.BUILDER)
-            starting=Math.max(starting,br.com.kraftcity.builder.BuilderWork.level(progress.xp()));
         workforce.setProgress(worker,profession.id(),starting,progress.xp());
         workforce.put(new WorkerRecord(worker,Optional.of(profession.id()),starting,
                 Optional.of(new Workstation(profession.id(),level.dimension(),s.pos)),previous==null?Optional.empty():previous.area(),List.of()));

@@ -135,8 +135,8 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(employed){
             var job=selectedJob();
             String action=job!=null&&(job.getBoolean("paused")||job.getBoolean("cancelled"))?"Retomar":"Pausar";
-            button(40,271,88,action,()->command(5,"")).active=job!=null;
-            button(132,271,104,"Cancelar obra",()->command(6,"")).active=job!=null;
+            button(40,271,88,action,()->command(5,"")).active=job!=null&&!job.getBoolean("verified");
+            button(132,271,104,"Cancelar obra",()->command(6,"")).active=job!=null&&!job.getBoolean("verified")&&!job.getBoolean("cancelled");
         }else button(40,271,196,"Contratar residente",()->command(8,""));
     }
 
@@ -212,7 +212,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         var job=selectedJob();
         if(job!=null){
             int percent=job.getInt("done")*100/Math.max(1,job.getInt("total"));
-            font.draw(p,KraftGui.fit(font,percent+"% · ativos "+job.getInt("workers"),154),82,235,0xFFB8F0BB);
+            font.draw(p,KraftGui.fit(font,percent+"% · "+job.getInt("workers")+"/"+job.getInt("assigned")+" ativos",154),82,235,0xFFB8F0BB);
             font.draw(p,KraftGui.fit(font,job.getInt("placed")+" colocados · "+jobMode(job)+" · "+job.getString("status"),224),
                 12,253,0xFFFFD68A);
         }
@@ -232,7 +232,11 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
                 renderTooltip(p,Component.literal(schema.getString("problem")),x,y);
             var job=selectedJob();
             if(job!=null&&x>=leftPos+8&&x<leftPos+236&&y>=topPos+251&&y<topPos+263)
-                renderTooltip(p,Component.literal(jobMode(job)+" · "+job.getString("status")),x,y);
+                renderTooltip(p,java.util.List.of(
+                    Component.literal(job.getString("status")),
+                    Component.literal(job.getInt("placed")+" colocados · "+job.getInt("pending")+" pendentes"),
+                    Component.literal(job.getInt("workers")+" trabalhando · "+job.getInt("assigned")+" atribuídos")
+                ),java.util.Optional.empty(),x,y);
             return;
         }
         renderBg(p,partial,x,y);
