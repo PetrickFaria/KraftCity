@@ -285,27 +285,29 @@ public final class BuilderVisualCheck {
             mc.options.guiScale().set(2);
             mc.resizeDisplay();
         }
-        if(age==195||age==202){
+        if(age==195||age==207){
             int scale=age==195?2:4;
-            check(mc.screen instanceof EngineerSaveScreen&&mc.getWindow().getGuiScale()==scale,"wrong naming screen scale");
+            check(mc.screen instanceof EngineerSaveScreen&&mc.getWindow().getGuiScale()==scale,
+                "naming screen expected scale "+scale+", actual "+mc.getWindow().getGuiScale());
             for(var child:mc.screen.children())if(child instanceof net.minecraft.client.gui.components.AbstractWidget widget)
                 check(widget.x>=0&&widget.y>=0&&widget.x+widget.getWidth()<=mc.screen.width
                     &&widget.y+widget.getHeight()<=mc.screen.height,"naming controls outside GUI at scale "+scale);
             capture(mc,"engineer-naming-scale-"+scale);
-            if(scale==2){
-                mc.getWindow().setWindowed(1600,1000);
-                mc.options.guiScale().set(4);
-                mc.resizeDisplay();
-            }
+            if(scale==2)mc.getWindow().setWindowed(1600,1000);
         }
-        if(age==206){
+        if(age==201){
+            if(mc.getWindow().getHeight()<960){age=200;return;}
+            mc.options.guiScale().set(4);
+            mc.resizeDisplay();
+        }
+        if(age==212){
             mc.getWindow().setWindowed(engineerWindowWidth,engineerWindowHeight);
             mc.options.guiScale().set(engineerScale);
             mc.resizeDisplay();
             capture(mc,"capture");
             click(mc,"Salvar");
         }
-        if(age>206&&age%10==0)server(mc,p->{
+        if(age>212&&age%10==0)server(mc,p->{
             var data=BuilderData.get(p.getLevel());
             var blueprint=data.library.values().stream().filter(b->b.name.equals("Casa Cooperativa")).findFirst().orElse(null);
             if(blueprint==null)return;
