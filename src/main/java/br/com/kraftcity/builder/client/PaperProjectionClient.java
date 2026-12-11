@@ -220,7 +220,7 @@ public final class PaperProjectionClient {
 
     @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Post event) {
         var mc = Minecraft.getInstance();
-        if (!active(mc) || mc.screen != null || mc.options.hideGui
+        if (!active(mc) || mc.screen != null || mc.options.hideGui || mc.options.renderDebug
                 || !event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id())) return;
         var display = displayed(mc);
         String state = heldPreviewLabel();

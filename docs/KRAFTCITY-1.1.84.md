@@ -14,6 +14,6 @@ Minecraft Java 1.19.2, Forge 43.5.0 e Java 17. Base aprovada 1.1.83, commit `1da
 
 O papel guarda o esquema, a dimensão, a origem e as transformações aceitas. Reposicionar um papel já confirmado exige confirmar o novo plano. Um holograma fixado pode ser recuperado ao reabrir o mundo. A instalação de uma obra ainda depende do fluxo do posto.
 
-A projeção usa as texturas e os estados usados na construção. Mover ou acompanhar a mira reaproveita a malha, que é montada em lotes quando o esquema ou a transformação muda. Modelos de blocos animados sem malha convencional recebem um marcador de contorno. Os relatórios de terreno são processados pelo servidor em lotes e associados à posição examinada.
+A projeção usa as texturas e os estados usados na construção. Mover ou acompanhar a mira reaproveita a malha, que é montada em lotes quando o esquema ou a transformação muda. As faces ocultas entre blocos ficam fora da malha. Modelos de blocos animados sem malha convencional recebem um marcador de contorno. Os relatórios de terreno são processados pelo servidor em lotes e associados à posição examinada.
 
 O fluxo usa a biblioteca e o formato NBT do KraftCity. O mod funciona sem o Create instalado. [Referência funcional do Create](https://github.com/Creators-of-Create/Create/wiki/Loading-a-Schematic)

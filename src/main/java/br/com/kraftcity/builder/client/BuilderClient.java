@@ -6,18 +6,23 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.*;
 import net.minecraft.client.renderer.*;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.*;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.*;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.nbt.*;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.*;
+import net.minecraftforge.client.model.BakedModelWrapper;
+import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -33,7 +38,7 @@ public final class BuilderClient {
     static boolean showProjection = true;
     private static final int PREPARE_BUDGET=2048;
     private static final Map<BlockPos,BlockState> SURROUNDINGS=new HashMap<>();
-    private static final Map<BlockPos,List<Blueprint.Cell>> SECTIONS=new LinkedHashMap<>();
+    private static final Map<BlockPos,List<ProjectionCell>> SECTIONS=new LinkedHashMap<>();
     private static final List<BlockPos> SPECIAL=new ArrayList<>();
     private static int mapped,sectioned;
     private static boolean preparing;
@@ -43,10 +48,12 @@ public final class BuilderClient {
     private static UUID schema;private static BlockPos size=BlockPos.ZERO,origin=BlockPos.ZERO;private static int rotation,mirror,total;private static String previewDimension="";
     private static int meshRotation, meshMirror;
     private static final List<Blueprint.Cell> CELLS=new ArrayList<>();
+    private record ProjectionCell(BlockPos pos,BlockState state,int hiddenFaces){}
     private record Mesh(VertexBuffer vbo,AABB bounds){}
-    private static final List<Mesh> MESHES=new ArrayList<>();private static final Deque<List<Blueprint.Cell>> BAKE=new ArrayDeque<>();
-    private static BufferBuilder building;private static List<Blueprint.Cell> group;private static int groupCursor;private static AABB groupBounds;
+    private static final List<Mesh> MESHES=new ArrayList<>();private static final Deque<List<ProjectionCell>> BAKE=new ArrayDeque<>();
+    private static BufferBuilder building;private static List<ProjectionCell> group;private static int groupCursor;private static AABB groupBounds;
     private static final RenderType HOLOGRAM=RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
+    private static final RenderType PROJECTION=RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
     private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
@@ -191,16 +198,21 @@ public final class BuilderClient {
             budget--;
         }
         var empty=net.minecraft.world.level.EmptyBlockGetter.INSTANCE;
+        var sides=Direction.values();
+        var reflect=switch(meshMirror){case 1->Mirror.FRONT_BACK;case 2->Mirror.LEFT_RIGHT;default->Mirror.NONE;};
+        var turn=Rotation.values()[meshRotation];
         while(sectioned<CELLS.size()&&budget>0){
             var cell=CELLS.get(sectioned++);
             budget--;
             if(cell.state().is(Blocks.STRUCTURE_VOID))continue;
-            boolean enclosed=cell.state().isSolidRender(empty,WORLD_ZERO);
-            if(enclosed)for(var dir:Direction.values()){
+            int hidden=0;
+            for(var dir:sides){
                 var neighbor=SURROUNDINGS.get(cell.pos().relative(dir));
-                if(neighbor==null||!neighbor.isSolidRender(empty,WORLD_ZERO)){enclosed=false;break;}
+                if(neighbor==null||!(neighbor.isSolidRender(empty,WORLD_ZERO)||cell.state().skipRendering(neighbor,dir)))continue;
+                var transformed=turn.rotate(reflect.mirror(dir));
+                hidden|=1<<transformed.ordinal();
             }
-            if(enclosed)continue;
+            if(hidden==0x3f&&cell.state().isSolidRender(empty,WORLD_ZERO))continue;
             var at=Blueprint.transform(cell.pos(),size,meshRotation,meshMirror);
             BlockState state;
             try {
@@ -212,7 +224,7 @@ public final class BuilderClient {
                 if(SPECIAL.size()<BuilderPlanning.MARK_LIMIT)SPECIAL.add(at);
                 continue;
             }
-            var transformed=new Blueprint.Cell(at,state);
+            var transformed=new ProjectionCell(at,state,hidden);
             SECTIONS.computeIfAbsent(new BlockPos(at.getX()>>4,at.getY()>>4,at.getZ()>>4),key->new ArrayList<>()).add(transformed);
         }
         if(sectioned==CELLS.size()){
@@ -243,7 +255,7 @@ public final class BuilderClient {
             var state=c.state();
             if(state.getBlock() instanceof LiquidBlock)fluid(state,pose,out);
             else if(state.getRenderShape()==RenderShape.MODEL)
-                mc.getBlockRenderer().renderSingleBlock(state,pose,type->out,15728880,OverlayTexture.NO_OVERLAY);
+                renderProjectionCell(mc,c,pose,out);
             var box=new AABB(c.pos());
             groupBounds=groupBounds==null?box:groupBounds.minmax(box);
             if(groupCursor>=group.size()){
@@ -256,6 +268,26 @@ public final class BuilderClient {
                 group=null;
             }
         }
+    }
+
+    private static void renderProjectionCell(Minecraft mc,ProjectionCell cell,PoseStack pose,VertexConsumer out){
+        var dispatcher=mc.getBlockRenderer();
+        if(cell.hiddenFaces()==0){
+            dispatcher.renderSingleBlock(cell.state(),pose,type->out,15728880,OverlayTexture.NO_OVERLAY);
+            return;
+        }
+        var state=cell.state();
+        var model=new BakedModelWrapper<BakedModel>(dispatcher.getBlockModel(state)){
+            @Override public List<BakedQuad> getQuads(BlockState block,Direction side,RandomSource random,ModelData data,RenderType layer){
+                return side!=null&&(cell.hiddenFaces()&(1<<side.ordinal()))!=0
+                    ?List.of():super.getQuads(block,side,random,data,layer);
+            }
+        };
+        int color=mc.getBlockColors().getColor(state,null,null,0);
+        float red=((color>>16)&255)/255f,green=((color>>8)&255)/255f,blue=(color&255)/255f;
+        for(var layer:model.getRenderTypes(state,RandomSource.create(42),ModelData.EMPTY))
+            dispatcher.getModelRenderer().renderModel(pose.last(),out,state,model,red,green,blue,
+                15728880,OverlayTexture.NO_OVERLAY,ModelData.EMPTY,layer);
     }
     private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(new net.minecraft.resources.ResourceLocation("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
     private static boolean shadows(){if(!net.minecraftforge.fml.ModList.get().isLoaded("oculus"))return false;try{return (Boolean)Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered").invoke(null);}catch(ReflectiveOperationException|LinkageError e){return true;}}
@@ -282,7 +314,7 @@ public final class BuilderClient {
     private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,OUTLINES.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();OUTLINES.endBatch();}
     private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam,BuilderPlanning.Placement display){
         var at=display.origin();
-        HOLOGRAM.setupRenderState();
+        PROJECTION.setupRenderState();
         RenderSystem.depthMask(false);
         // Keep coincident faces behind the terrain so existing and conflicting blocks stay legible.
         RenderSystem.enablePolygonOffset();
@@ -292,14 +324,14 @@ public final class BuilderClient {
             pose.translate(at.getX()-cam.x,at.getY()-cam.y,at.getZ()-cam.z);
             for(var mesh:MESHES)if(event.getFrustum().isVisible(mesh.bounds.move(at))){
                 mesh.vbo.bind();
-                mesh.vbo.drawWithShader(pose.last().pose(),RenderSystem.getProjectionMatrix(),GameRenderer.getRendertypeEntityTranslucentShader());
+                mesh.vbo.drawWithShader(pose.last().pose(),RenderSystem.getProjectionMatrix(),GameRenderer.getRendertypeEntityTranslucentCullShader());
             }
         }finally{
             VertexBuffer.unbind();
             pose.popPose();
             RenderSystem.polygonOffset(0F,0F);
             RenderSystem.disablePolygonOffset();
-            HOLOGRAM.clearRenderState();
+            PROJECTION.clearRenderState();
             RenderSystem.depthMask(true);
         }
         var bounds=new AABB(at,at.offset(SchematicPlacement.extent(size,display.rotation())));
