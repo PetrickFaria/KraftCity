@@ -31,7 +31,6 @@ public final class BuilderClient {
     static CompoundTag preview = new CompoundTag();
     static CompoundTag planning = new CompoundTag();
     static boolean showProjection = true;
-    private static String selectionDimension="";
     private static final int PREPARE_BUDGET=2048;
     private static final Map<BlockPos,BlockState> SURROUNDINGS=new HashMap<>();
     private static final Map<BlockPos,List<Blueprint.Cell>> SECTIONS=new LinkedHashMap<>();
@@ -41,7 +40,7 @@ public final class BuilderClient {
 
     private static int revision;
     private static final BlockPos WORLD_ZERO=BlockPos.ZERO;
-    private static UUID schema;private static BlockPos size=BlockPos.ZERO,origin=BlockPos.ZERO,cornerA,cornerB;private static int rotation,mirror,total;private static String previewDimension="";
+    private static UUID schema;private static BlockPos size=BlockPos.ZERO,origin=BlockPos.ZERO;private static int rotation,mirror,total;private static String previewDimension="";
     private static final List<Blueprint.Cell> CELLS=new ArrayList<>();
     private record Mesh(VertexBuffer vbo,AABB bounds){}
     private static final List<Mesh> MESHES=new ArrayList<>();private static final Deque<List<Blueprint.Cell>> BAKE=new ArrayDeque<>();
@@ -53,9 +52,8 @@ public final class BuilderClient {
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
         case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.recovery=t.getBoolean("recovery");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");if(t.hasUUID("selectedJob"))m.selectedJob=t.getUUID("selectedJob");if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.buttons();}}
         case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen s)s.materials(t);}
-        case "editor"->mc.setScreen(new BlueprintEditorScreen(t.getString("mode").equals("engineer")));
-        case "selection_clear"->{cornerA=null;cornerB=null;}
-        case "selection"->{selectionDimension=mc.level==null?"":mc.level.dimension().location().toString();cornerA=BlockPos.of(t.getLong("a"));cornerB=BlockPos.of(t.getLong("b"));}
+        case "editor"->mc.setScreen(new BlueprintEditorScreen());
+        case "engineer_selection","engineer_name","engineer_result"->EngineerPaperClient.receive(mc,t);
         case "preview"->{
             UUID next=t.getUUID("draft");
             boolean different=!next.equals(draft);
@@ -88,7 +86,7 @@ public final class BuilderClient {
         case "clear_preview"->{
             if(draft!=null&&draft.equals(t.getUUID("draft"))){
                 clearPreview();
-                if(mc.screen instanceof BlueprintEditorScreen editor&&!editor.engineer)mc.setScreen(null);
+                if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
             }
         }
         case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z")),Vec3.atCenterOf(BlockPos.of(t.getLong("target"))),Block.stateById(t.getInt("state")),t.getLong("time"),Math.max(1,t.getInt("duration"))));WORKING.put(t.getInt("entity"),mc.level.getGameTime()+25);}}
@@ -118,11 +116,12 @@ public final class BuilderClient {
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
+        EngineerPaperClient.tick(Minecraft.getInstance());
         while(EDIT_PLACEMENT.consumeClick()){
             var mc=Minecraft.getInstance();
             if(observing&&draft!=null&&mc.screen==null){
                 observing=false;
-                mc.setScreen(new BlueprintEditorScreen(false));
+                mc.setScreen(new BlueprintEditorScreen());
             }
         }
     }
@@ -227,7 +226,7 @@ public final class BuilderClient {
             bake();
             drawProjection(event,pose,cam);
         }
-        if(cornerA!=null&&cornerB!=null&&selectionDimension.equals(mc.level.dimension().location().toString())){var min=new BlockPos(Math.min(cornerA.getX(),cornerB.getX()),Math.min(cornerA.getY(),cornerB.getY()),Math.min(cornerA.getZ(),cornerB.getZ()));var max=new BlockPos(Math.max(cornerA.getX(),cornerB.getX())+1,Math.max(cornerA.getY(),cornerB.getY())+1,Math.max(cornerA.getZ(),cornerB.getZ())+1);box(event,new AABB(min,max),.85F,.55F,1F);}
+        EngineerPaperClient.render(mc,event);
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));long now=mc.level.getGameTime();FLIGHTS.removeIf(f->now-f.start>f.duration+2);for(var f:FLIGHTS){float p=Math.max(0,Math.min(1,(now+event.getPartialTick()-f.start)/f.duration));var at=f.from.lerp(f.to,p).add(0,Math.sin(p*Math.PI)*Math.min(4,f.from.distanceTo(f.to)/4),0);pose.pushPose();pose.translate(at.x-cam.x,at.y-cam.y,at.z-cam.z);pose.scale(.3F,.3F,.3F);pose.translate(-.5,-.5,-.5);if(f.state.getBlock() instanceof LiquidBlock)fluid(f.state,pose,buffers.getBuffer(HOLOGRAM));else mc.getBlockRenderer().renderSingleBlock(f.state,pose,buffers,15728880,OverlayTexture.NO_OVERLAY);pose.popPose();}buffers.endBatch();
         for(var j:jobs){
             for(long post:j.getLongArray("posts")){
@@ -295,7 +294,7 @@ public final class BuilderClient {
         pose.popPose();
         buffers.endBatch();
     }
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();jobs=List.of();cornerA=null;cornerB=null;}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();jobs=List.of();EngineerPaperClient.clear();}
     private static final class Alpha implements VertexConsumer {
         private final VertexConsumer out;private final float alpha;Alpha(VertexConsumer out,float alpha){this.out=out;this.alpha=alpha;}
         public VertexConsumer vertex(double x,double y,double z){out.vertex(x,y,z);return this;}public VertexConsumer color(int r,int g,int b,int a){out.color(r,g,b,(int)(a*alpha));return this;}public VertexConsumer uv(float u,float v){out.uv(u,v);return this;}public VertexConsumer overlayCoords(int u,int v){out.overlayCoords(u,v);return this;}public VertexConsumer uv2(int u,int v){out.uv2(u,v);return this;}public VertexConsumer normal(float x,float y,float z){out.normal(x,y,z);return this;}public void endVertex(){out.endVertex();}public void defaultColor(int r,int g,int b,int a){out.defaultColor(r,g,b,(int)(a*alpha));}public void unsetDefaultColor(){out.unsetDefaultColor();}

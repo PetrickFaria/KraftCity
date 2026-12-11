@@ -1,8 +1,10 @@
 package br.com.kraftcity.builder;
 
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraft.server.level.ServerPlayer;
 
 public final class BuilderEvents {
     @SubscribeEvent public void tick(TickEvent.ServerTickEvent event){
@@ -20,5 +22,9 @@ public final class BuilderEvents {
         BuilderWork.stop();
         BuilderNetwork.stop();
         BlueprintLibrary.stop();
+    }
+
+    @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent event){
+        if(event.getEntity() instanceof ServerPlayer player)EngineerPaper.cancel(player);
     }
 }

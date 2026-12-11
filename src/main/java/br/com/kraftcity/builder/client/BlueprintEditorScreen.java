@@ -7,7 +7,6 @@ import br.com.kraftcity.client.gui.KraftGui;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.UUID;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.Tag;
@@ -18,15 +17,12 @@ public final class BlueprintEditorScreen extends Screen {
     private static final int LABEL = 145;
     private static final int MATERIAL_SPACING = 27;
     private static final UUID NO_STATION = new UUID(0,0);
-    public final boolean engineer;
-    private EditBox name;
     private boolean materials;
     private Button confirm, previous, next;
     private int left, top;
 
-    public BlueprintEditorScreen(boolean engineer){
-        super(Component.literal(engineer?"Papel do Engenheiro":"Planejar construção"));
-        this.engineer=engineer;
+    public BlueprintEditorScreen(){
+        super(Component.literal("Planejar construção"));
     }
 
     private void send(int op,String value){
@@ -39,16 +35,7 @@ public final class BlueprintEditorScreen extends Screen {
 
     @Override protected void init(){
         left=width/2-PANEL/2;
-        top=height-(engineer?95:149);
-        if(engineer){
-            String previousName=name==null?"Minha construção":name.getValue();
-            name=addRenderableWidget(new EditBox(font,left+8,top+27,288,18,Component.literal("Nome do esquema")));
-            name.setMaxLength(80);
-            name.setValue(previousName);
-            button(8,52,142,"Salvar seleção",()->{send(100,name.getValue());minecraft.setScreen(null);});
-            button(154,52,142,"Cancelar seleção",this::onClose);
-            return;
-        }
+        top=height-149;
         if(materials){
             previous=button(8,105,35,"‹",()->page(-1));
             next=button(46,105,35,"›",()->page(1));
@@ -80,24 +67,22 @@ public final class BlueprintEditorScreen extends Screen {
     }
 
     @Override public void onClose(){
-        send(engineer?101:114,"");
+        send(114,"");
         minecraft.setScreen(null);
     }
 
     @Override public boolean isPauseScreen(){return false;}
 
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float partial){
-        KraftGui.panel(pose,left,top,PANEL,engineer?81:140);
+        KraftGui.panel(pose,left,top,PANEL,140);
         KraftGui.header(pose,left,top,PANEL,17);
         String project=BuilderClient.preview.getString("name");
-        String heading=engineer?title.getString():(materials?"Materiais · ":"")+project;
+        String heading=(materials?"Materiais · ":"")+project;
         drawCenteredString(pose,font,KraftGui.fit(font,heading,PANEL-16),width/2,top+5,KraftGui.TEXT);
-        if(!engineer){
-            if(materials)renderMaterials(pose);
-            else renderPlacement(pose);
-        }
+        if(materials)renderMaterials(pose);
+        else renderPlacement(pose);
         super.render(pose,mouseX,mouseY,partial);
-        if(engineer||mouseX<left+8||mouseX>=left+296)return;
+        if(mouseX<left+8||mouseX>=left+296)return;
         if(!materials&&mouseY>=top+39&&mouseY<top+50){
             String error=BuilderClient.planning.getString("error");
             if(!error.isEmpty())renderTooltip(pose,font.split(Component.literal(error),230),mouseX,mouseY);

@@ -33,6 +33,7 @@ public final class BuilderVisualCheck {
     private static volatile RuntimeException setupFailure;
     private static boolean setupStarted;
     private static boolean finished,flightCaptured;private static int flightSeen=-1;private static int phase,age,total;private static int paperSlot, hireScreenWait;
+    private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     public static boolean done(){return finished;}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException("Builder visual: "+m);}
     private static ServerPlayer player(Minecraft mc){return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());}
@@ -205,7 +206,7 @@ public final class BuilderVisualCheck {
                 age=84;return;
             }
             server(mc,p->WorkBlock.open(p,station(p.getLevel(),5)));
-        }if(age==100){if(!(mc.player.containerMenu instanceof BuilderMenu m)||!m.pos.equals(BASE.east(50))||m.snapshot.isEmpty()||m.stock.getItem(0).isEmpty()){age=99;return;}check(m.stock.getItem(0).getCount()==64&&m.snapshot.getInt("ink")==1000&&m.snapshot.getInt("charge")==500,"50 blocks global sharing");capture(mc,"global-fifty");mc.player.closeContainer();server(mc,p->{p.teleportTo(p.getLevel(),220.5,-57,124.5,180,25);p.getInventory().setItem(0,new ItemStack(BuilderModule.ENGINEER.get()));p.getInventory().selected=0;});}if(age==120){mc.player.getInventory().selected=0;use(mc,SOURCE);}if(age==130)use(mc,SOURCE.offset(2,1,2));if(age==145){check(mc.screen instanceof BlueprintEditorScreen,"engineer editor");for(var w:mc.screen.children())if(w instanceof EditBox e)e.setValue("Casa Cooperativa");capture(mc,"capture");click(mc,"Salvar seleção");}if(age>150&&age%10==0)server(mc,p->{var d=BuilderData.get(p.getLevel());var b=d.library.values().stream().filter(x->x.name.equals("Casa Cooperativa")).findFirst().orElse(null);if(b!=null){check(b.cells.size()==14&&!b.save().toString().contains("diamond"),"capture size/privacy");schema=b.id;captured=true;}});if(captured){server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});System.out.println("BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED");next();}}
+        }if(age==100){if(!(mc.player.containerMenu instanceof BuilderMenu m)||!m.pos.equals(BASE.east(50))||m.snapshot.isEmpty()||m.stock.getItem(0).isEmpty()){age=99;return;}check(m.stock.getItem(0).getCount()==64&&m.snapshot.getInt("ink")==1000&&m.snapshot.getInt("charge")==500,"50 blocks global sharing");capture(mc,"global-fifty");mc.player.closeContainer();server(mc,p->{p.teleportTo(p.getLevel(),220.5,-57,124.5,180,25);p.getInventory().setItem(0,new ItemStack(BuilderModule.ENGINEER.get()));p.getInventory().selected=0;});}engineerFlow(mc);if(captured){server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});System.out.println("BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED");next();}}
         case 1->inspectionPreview(mc);
         case 2->{if(age==25)click(mc,"Casa Cooperativa");if(age==35)click(mc,"Materiais");if(age==45){capture(mc,"materials");click(mc,"Voltar");}if(age==55)click(mc,"Gravar");if(age==95)capture(mc,"print");if(age==175){
             check(mc.player.containerMenu instanceof BuilderMenu,"print menu closed early");
@@ -232,6 +233,100 @@ public final class BuilderVisualCheck {
         case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);if(j.workers.values().stream().filter(x->x>=0).count()==4&&j.done.cardinality()>=4&&j.done.cardinality()<14&&j.tasks.size()>=4&&j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
         default->{}
     }}
+    private static void engineerFlow(Minecraft mc){
+        if(age==120){
+            mc.player.getInventory().selected=0;
+            use(mc,SOURCE.offset(2,1,2));
+        }
+        if(age==127){
+            check(mc.screen==null,"the first corner opened a screen");
+            server(mc,p->{
+                var selection=p.getPersistentData();
+                check(selection.contains("KCEngineerA")&&!selection.contains("KCEngineerB"),"first corner not stored");
+            });
+            capture(mc,"engineer-first-corner");
+        }
+        if(age==130)use(mc,SOURCE);
+        if(age==138){
+            check(mc.screen==null,"the second corner opened a screen");
+            capture(mc,"engineer-box");
+            engineerScroll(1,1);
+        }
+        if(age==145){
+            server(mc,p->{
+                var selection=p.getPersistentData();
+                check(BlockPos.of(selection.getLong("KCEngineerA")).equals(SOURCE)
+                    &&BlockPos.of(selection.getLong("KCEngineerB")).equals(SOURCE.offset(3,1,2)),
+                    "moving the east face had the wrong inclusive bounds");
+            });
+            capture(mc,"engineer-face");
+            engineerScroll(2,-1);
+        }
+        if(age==155)use(mc,SOURCE);
+        if(age==163){
+            check(mc.screen instanceof EngineerSaveScreen,"the third click did not open naming");
+            mc.screen.onClose();
+        }
+        if(age==171){
+            check(mc.screen==null,"cancel did not return to the world");
+            use(mc,SOURCE);
+        }
+        if(age==181){
+            check(mc.screen instanceof EngineerSaveScreen,"cancel discarded the selection");
+            engineerName(mc,"../inválido");
+            click(mc,"Salvar");
+        }
+        if(age==191){
+            check(mc.screen instanceof EngineerSaveScreen,"invalid name closed the editor");
+            engineerName(mc,"Casa Cooperativa");
+            engineerWindowWidth=mc.getWindow().getScreenWidth();
+            engineerWindowHeight=mc.getWindow().getScreenHeight();
+            engineerScale=mc.options.guiScale().get();
+            mc.options.guiScale().set(2);
+            mc.resizeDisplay();
+        }
+        if(age==195||age==202){
+            int scale=age==195?2:4;
+            check(mc.screen instanceof EngineerSaveScreen&&mc.getWindow().getGuiScale()==scale,"wrong naming screen scale");
+            for(var child:mc.screen.children())if(child instanceof net.minecraft.client.gui.components.AbstractWidget widget)
+                check(widget.x>=0&&widget.y>=0&&widget.x+widget.getWidth()<=mc.screen.width
+                    &&widget.y+widget.getHeight()<=mc.screen.height,"naming controls outside GUI at scale "+scale);
+            capture(mc,"engineer-naming-scale-"+scale);
+            if(scale==2){
+                mc.getWindow().setWindowed(1600,1000);
+                mc.options.guiScale().set(4);
+                mc.resizeDisplay();
+            }
+        }
+        if(age==206){
+            mc.getWindow().setWindowed(engineerWindowWidth,engineerWindowHeight);
+            mc.options.guiScale().set(engineerScale);
+            mc.resizeDisplay();
+            capture(mc,"capture");
+            click(mc,"Salvar");
+        }
+        if(age>206&&age%10==0)server(mc,p->{
+            var data=BuilderData.get(p.getLevel());
+            var blueprint=data.library.values().stream().filter(b->b.name.equals("Casa Cooperativa")).findFirst().orElse(null);
+            if(blueprint==null)return;
+            check(blueprint.cells.size()==14&&blueprint.size.equals(new BlockPos(3,2,3))
+                &&!blueprint.save().toString().contains("diamond"),"capture size, orientation or privacy");
+            check(!p.getPersistentData().contains("KCEngineerA"),"successful capture left a draft");
+            schema=blueprint.id;
+            captured=true;
+            System.out.println("BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED");
+        });
+    }
+
+    private static void engineerScroll(int sequence,int steps){
+        BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
+            sequence+","+Direction.EAST.ordinal()+","+steps));
+    }
+
+    private static void engineerName(Minecraft mc,String value){
+        for(var widget:mc.screen.children())if(widget instanceof EditBox edit)edit.setValue(value);
+    }
+
     private static void observeFlight(Minecraft mc,int tick){if(flightCaptured)return;if(BuilderClient.flyingBlocks()==0){flightSeen=-1;return;}if(flightSeen<0)flightSeen=tick;if(tick-flightSeen>=6){capture(mc,"flight");flightCaptured=true;}}
     private static long xp(ServerLevel l){long n=0;for(int i=0;i<6;i++)n+=WorkforceData.get(l).progress(station(l,i).worker,Profession.BUILDER.id()).xp();return n;}
     private static void clearHostiles(ServerLevel l){l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(200,-64,75,330,-40,155),e->e instanceof net.minecraft.world.entity.monster.Enemy).forEach(net.minecraft.world.entity.Entity::discard);}

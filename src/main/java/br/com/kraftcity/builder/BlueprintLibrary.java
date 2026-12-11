@@ -95,45 +95,130 @@ public final class BlueprintLibrary {
             });
         });
     }
-    private static final Map<UUID,Capture> CAPTURES=new LinkedHashMap<>();
-    private static final class Capture {final UUID player;final ServerLevel level;final BlockPos min,max,size;final String name;final List<Blueprint.Cell> cells=new ArrayList<>();long cursor;Capture(ServerPlayer p,BlockPos a,BlockPos b,String name){player=p.getUUID();level=p.getLevel();min=new BlockPos(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()));max=new BlockPos(Math.max(a.getX(),b.getX()),Math.max(a.getY(),b.getY()),Math.max(a.getZ(),b.getZ()));size=max.subtract(min).offset(1,1,1);this.name=name;}}
-    public static String capture(ServerPlayer p,BlockPos a,BlockPos b,String name){if(CAPTURES.containsKey(p.getUUID()))return "Captura já em andamento.";var c=new Capture(p,a,b,name.strip());long volume=(long)c.size.getX()*c.size.getY()*c.size.getZ();if(c.name.isEmpty()||c.name.length()>80||volume>BuilderModule.MAX_VOLUME.get()||c.size.getX()>BuilderModule.MAX_EDGE.get()||c.size.getY()>BuilderModule.MAX_EDGE.get()||c.size.getZ()>BuilderModule.MAX_EDGE.get())return "Nome/dimensões fora dos limites.";
-        for(int x=c.min.getX()>>4;x<=c.max.getX()>>4;x++)for(int z=c.min.getZ()>>4;z<=c.max.getZ()>>4;z++)if(c.level.getChunkSource().getChunkNow(x,z)==null)return "Seleção contém chunks descarregados.";
-        CAPTURES.put(p.getUUID(),c);return "Capturando blocos; NBT privado e entidades serão omitidos.";
+    private static final Map<UUID,Capture> CAPTURES = new LinkedHashMap<>();
+
+    private static final class Capture {
+        final UUID player, token;
+        final ServerLevel level;
+        final EngineerSelection.Bounds bounds;
+        final BlockPos size;
+        final String name;
+        final List<Blueprint.Cell> cells = new ArrayList<>();
+        long cursor;
+
+        Capture(ServerPlayer player, EngineerSelection.Bounds bounds, String name, UUID token) {
+            this.player = player.getUUID();
+            this.token = token;
+            this.level = player.getLevel();
+            this.bounds = bounds;
+            this.size = bounds.size();
+            this.name = name;
+        }
     }
-    public static void tickCaptures(net.minecraft.server.MinecraftServer server){int budget=BuilderModule.SCAN_BUDGET.get();for(var c:List.copyOf(CAPTURES.values())){if(budget<=0)break;var p=server.getPlayerList().getPlayer(c.player);if(p==null||p.level!=c.level){CAPTURES.remove(c.player);continue;}long volume=(long)c.size.getX()*c.size.getY()*c.size.getZ();boolean rejected=false;
-            while(c.cursor<volume&&budget-->0){long i=c.cursor++;int x=(int)(i%c.size.getX()),z=(int)(i/c.size.getX()%c.size.getZ()),y=(int)(i/(c.size.getX()*c.size.getZ()));var at=c.min.offset(x,y,z);if(!c.level.hasChunkAt(at)||!BuilderPlanning.mayInspect(c.level,p,at,BuilderPlanning.Access.CAPTURE)){BuilderNetwork.notice(p,"Captura recusada por chunk/permissão.");rejected=true;break;}var state=c.level.getBlockState(at);if(!state.isAir()&&!state.is(Blocks.STRUCTURE_VOID))c.cells.add(new Blueprint.Cell(new BlockPos(x,y,z),state));}
-            if(rejected){CAPTURES.remove(c.player);continue;}if(c.cursor<volume)continue;CAPTURES.remove(c.player);if(c.cells.isEmpty()){BuilderNetwork.notice(p,"Seleção sem blocos.");continue;}
-            p.getPersistentData().remove("KCEngineerA");p.getPersistentData().remove("KCEngineerB");var clear=new CompoundTag();clear.putString("type","selection_clear");BuilderNetwork.message(p,clear);var captured=List.copyOf(c.cells);
-            var schema=new Blueprint(UUID.randomUUID(),c.name,c.size,captured,"");
-            var store=BuilderData.get(c.level);
-            if(!store.addBlueprint(schema)){
-                BuilderNetwork.notice(p,store.library.values().stream().anyMatch(b->b.digest.equals(schema.digest))
-                    ?"Este projeto já está na biblioteca.":"Biblioteca no limite.");
+
+    public static boolean validCaptureName(String name) {
+        return !name.isBlank() && name.length() <= 80 && !name.equals(".") && !name.equals("..")
+            && name.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
+                || "<>:\"/\\|?*".indexOf(c) >= 0);
+    }
+
+    static String capture(ServerPlayer player, EngineerSelection.Bounds bounds, String name, UUID token) {
+        if (CAPTURES.containsKey(player.getUUID())) return "Captura já em andamento.";
+        String error = EngineerPaper.validate(player, bounds);
+        if (!error.isEmpty()) return error;
+        if (nameInUse(BuilderData.get(player.getLevel()), name)) return "Já existe um esquema com esse nome.";
+        CAPTURES.put(player.getUUID(), new Capture(player, bounds, name, token));
+        return "";
+    }
+
+    private static boolean nameInUse(BuilderData data, String name) {
+        return data.library.values().stream().anyMatch(schema -> schema.name.equalsIgnoreCase(name));
+    }
+
+    public static void tickCaptures(net.minecraft.server.MinecraftServer server) {
+        if (CAPTURES.isEmpty()) return;
+        var captures = List.copyOf(CAPTURES.values());
+        int budget = BuilderModule.SCAN_BUDGET.get();
+        int start = Math.floorMod(server.getTickCount(), captures.size());
+        for (int offset = 0; offset < captures.size() && budget > 0; offset++) {
+            var capture = captures.get((start + offset) % captures.size());
+            var player = server.getPlayerList().getPlayer(capture.player);
+            if (player == null || player.level != capture.level || !EngineerPaper.validCapture(player, capture.token)) {
+                CAPTURES.remove(capture.player);
+                if (player != null) EngineerPaper.result(player, capture.token, "A captura foi interrompida.", false);
                 continue;
             }
-            IO.submit(()->{
-                String error="";
-                Path temp=null;
-                try{
-                    var dir=root();
-                    var file=dir.resolve("kc-"+schema.id+".nbt");
-                    temp=Files.createTempFile(dir,"capture-",".tmp");
-                    NbtIo.writeCompressed(schema.save(),temp.toFile());
-                    Files.move(temp,file,StandardCopyOption.ATOMIC_MOVE);
-                }catch(IOException e){
-                    error=e.getMessage();
-                    if(temp!=null)try{Files.deleteIfExists(temp);}catch(IOException ignored){}
-                }
-                String exportError=error;
-                server.execute(()->{
-                    var player=server.getPlayerList().getPlayer(c.player);
-                    if(player!=null)BuilderNetwork.notice(player,exportError.isEmpty()
-                        ?"Esquema salvo: "+c.name+" ("+schema.cells.size()+" blocos). NBT privado removido."
-                        :"Esquema salvo no mundo. Exportação: "+exportError);
-                });
+            int count = (int) Math.min(budget, capture.bounds.volume() - capture.cursor);
+            String error = EngineerSelection.geometryError(capture.level, capture.bounds, player.position());
+            if (error.isEmpty()) error = scan(player, capture, count);
+            budget -= count;
+            if (error.isEmpty() && capture.cursor < capture.bounds.volume()) continue;
+            CAPTURES.remove(capture.player);
+            if (error.isEmpty()) error = save(player, capture);
+            if (!error.isEmpty()) EngineerPaper.result(player, capture.token, error, false);
+        }
+    }
+
+    private static String scan(ServerPlayer player, Capture capture, int count) {
+        for (int n = 0; n < count; n++) {
+            long index = capture.cursor++;
+            int x = (int) (index % capture.size.getX());
+            int z = (int) (index / capture.size.getX() % capture.size.getZ());
+            int y = (int) (index / (capture.size.getX() * capture.size.getZ()));
+            var at = capture.bounds.min().offset(x, y, z);
+            if (!capture.level.hasChunkAt(at)) return "Chunk descarregado em " + at.toShortString() + ".";
+            if (!BuilderPlanning.mayInspect(capture.level, player, at, BuilderPlanning.Access.CAPTURE))
+                return "Sem permissão para capturar o bloco em " + at.toShortString() + ".";
+            var state = capture.level.getBlockState(at);
+            if (state.isAir() || state.is(Blocks.STRUCTURE_VOID)) continue;
+            if (Blueprint.unsafe(state)) return "Bloco não autorizado: " + Blueprint.key(state) + ".";
+            capture.cells.add(new Blueprint.Cell(new BlockPos(x, y, z), state));
+        }
+        return "";
+    }
+
+    private static String save(ServerPlayer player, Capture capture) {
+        if (capture.cells.isEmpty()) return "Seleção sem blocos.";
+        var schema = new Blueprint(UUID.randomUUID(), capture.name, capture.size, capture.cells, "");
+        if (!schema.problems.isEmpty()) return schema.problems.get(0);
+        var data = BuilderData.get(capture.level);
+        if (nameInUse(data, capture.name)) return "Já existe um esquema com esse nome.";
+        if (!data.addBlueprint(schema))
+            return data.library.values().stream().anyMatch(b -> b.digest.equals(schema.digest))
+                ? "Este projeto já está na biblioteca." : "Biblioteca no limite.";
+        EngineerPaper.complete(player, capture.token, schema);
+        export(player, schema);
+        return "";
+    }
+
+    private static void export(ServerPlayer player, Blueprint schema) {
+        var server = player.getServer();
+        UUID owner = player.getUUID();
+        int limit = BuilderModule.MAX_FILE.get();
+        IO.submit(() -> {
+            String notice;
+            Path temp = null;
+            try {
+                var dir = root();
+                var file = dir.resolve("kc-" + schema.id + ".nbt");
+                temp = Files.createTempFile(dir, "capture-", ".tmp");
+                NbtIo.writeCompressed(schema.save(), temp.toFile());
+                if (Files.size(temp) > limit) throw new IOException("Arquivo comprimido acima do limite.");
+                Files.move(temp, file);
+                notice = "NBT exportado na instância do servidor: config/kraftcity/schematics/" + file.getFileName();
+            } catch (IOException error) {
+                notice = "O esquema está na biblioteca. Exportação NBT indisponível: " + error.getMessage();
+            } finally {
+                if (temp != null) try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
+            }
+            String message = notice;
+            if (!server.isStopped()) server.execute(() -> {
+                var online = server.getPlayerList().getPlayer(owner);
+                if (online != null) BuilderNetwork.notice(online, message);
             });
-        }}
-    public static void cancel(UUID player){CAPTURES.remove(player);}
-    public static void stop(){CAPTURES.clear();REFRESHING.clear();}
+        });
+    }
+
+    public static void cancel(UUID player) { CAPTURES.remove(player); }
+    public static void stop() { CAPTURES.clear(); REFRESHING.clear(); }
 }
