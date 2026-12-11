@@ -318,7 +318,15 @@ public final class BuilderGameTests {
         check(task.elapsed==20&&f.d.charge==5&&f.l.getBlockState(f.origin).isAir(),"Work progressed away from the stand");
         f.v.setPos(front);
         f.v.setOnGround(true);
+        var occupant=EntityType.VILLAGER.create(f.l);
+        occupant.setNoAi(true);
+        occupant.setPos(Vec3.atBottomCenterOf(f.origin));
+        f.l.addFreshEntity(occupant);
         for(int i=0;i<4;i++)BuilderWork.step(f.l,f.d,job,b,f.s,f.v,task,20);
+        check(f.l.getBlockState(f.origin).isAir()&&job.placed==0&&f.d.charge==5
+                &&f.d.stock.countItem(Items.STONE)==1,"A villager on the target was enclosed or charged");
+        occupant.discard();
+        action(f,b,job,0);
         check(f.l.getBlockState(f.origin).is(Blocks.STONE)&&job.placed==1&&f.d.charge==4
                 &&f.d.stock.countItem(Items.STONE)==0,"Remote placement did not commit exactly once");
         h.succeed();
@@ -564,6 +572,10 @@ public final class BuilderGameTests {
         var f=fixture(h);
         groundToPost(f);
         var size=new BlockPos(12,1,9);
+        // Earlier batches can leave test residents outside their empty template bounds.
+        // Start this cooperation fixture with the planned footprint clear of those residents.
+        var footprint=new AABB(f.origin,f.origin.offset(size).above());
+        f.l.getEntitiesOfClass(Villager.class,footprint,worker->worker!=f.v).forEach(Villager::discard);
         var cells=new ArrayList<Blueprint.Cell>();
         for(int z=0;z<size.getZ();z++)for(int x=0;x<size.getX();x++)
             cells.add(new Blueprint.Cell(new BlockPos(x,0,z),Blocks.STONE.defaultBlockState()));
