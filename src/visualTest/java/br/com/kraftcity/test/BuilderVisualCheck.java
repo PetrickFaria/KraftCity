@@ -12,6 +12,7 @@ import java.io.File;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.core.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
@@ -32,6 +33,7 @@ public final class BuilderVisualCheck {
     private static volatile boolean captured,partial,setupReady,setupInFlight;
     private static volatile RuntimeException setupFailure;
     private static boolean setupStarted;
+    private static final Map<UUID,BlockPos> ACTIVE_STANDS=new HashMap<>();
     private static boolean finished,flightCaptured;private static int flightSeen=-1;private static int phase,age,total;private static int paperSlot, hireScreenWait;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     public static boolean done(){return finished;}
@@ -230,7 +232,7 @@ public final class BuilderVisualCheck {
             check(paper.plan!=null&&paper.rotation==1&&paper.mirror==1&&paper.origin.equals(DEST.east()),"Confirmed transform/receipt");
             System.out.println("BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED");
             for(int i=0;i<6;i++)((Villager)l.getEntity(station(l,i).worker)).setNoAi(false);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,242.5,-53,129.5,180,32);});System.out.println("BUILDER_PRINT_AND_POSITION_PASSED");next();}}
-        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);if(j.workers.values().stream().filter(x->x>=0).count()==4&&j.done.cardinality()>=4&&j.done.cardinality()<14&&j.tasks.size()>=4&&j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
+        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);if(j.workers.values().stream().filter(x->x>=0).count()==4&&j.done.cardinality()>=4&&j.done.cardinality()<14&&j.tasks.size()>=4&&j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
         default->{}
     }}
     private static void paperPlacement(Minecraft mc){
@@ -412,17 +414,53 @@ public final class BuilderVisualCheck {
         for(var widget:mc.screen.children())if(widget instanceof EditBox edit)edit.setValue(value);
     }
 
-    private static void observeFlight(Minecraft mc,int tick){if(flightCaptured)return;if(BuilderClient.flyingBlocks()==0){flightSeen=-1;return;}if(flightSeen<0)flightSeen=tick;if(tick-flightSeen>=6){capture(mc,"flight");flightCaptured=true;}}
+    private static void verifyStationaryWorkers(ServerLevel level,BuilderData.Job job){
+        var reserved=new HashSet<BlockPos>();
+        for(var id:job.workers.keySet()){
+            var stand=job.standingPosition(id);
+            if(stand!=null)check(reserved.add(stand),"Workers shared a fixed position");
+        }
+        for(var task:job.tasks.values()){
+            if(task.presentAt<level.getGameTime()-1 || !(level.getEntity(task.worker) instanceof Villager worker))continue;
+            var stand=job.standingPosition(task.worker);
+            check(stand!=null&&stand.equals(worker.blockPosition())&&worker.getNavigation().isDone(),"Builder was walking during a placement");
+            var previous=ACTIVE_STANDS.putIfAbsent(task.worker,stand);
+            check(previous==null||previous.equals(stand),"Builder changed its stand between placements");
+        }
+    }
+
+    private static void observeFlight(Minecraft mc,int tick){
+        if(flightCaptured)return;
+        if(BuilderClient.flyingBlocks()==0){flightSeen=-1;return;}
+        if(flightSeen<0)flightSeen=tick;
+        if(tick-flightSeen<6)return;
+        for(var entity:mc.level.entitiesForRendering()){
+            if(!(entity instanceof Villager worker)||!BuilderClient.working(worker))continue;
+            var right=new net.minecraft.client.model.geom.ModelPart(List.of(),Map.of());
+            var left=new net.minecraft.client.model.geom.ModelPart(List.of(),Map.of());
+            br.com.kraftcity.builder.client.BuilderArmsLayer.poseArms(worker,right,left,0,0,worker.tickCount,true);
+            check(right.xRot<-.05F&&left.xRot<-.05F,"The firing worker did not raise its arms");
+            capture(mc,"flight");
+            flightCaptured=true;
+            System.out.println("BUILDER_STATIONARY_ARM_AND_FLIGHT_PASSED");
+            return;
+        }
+    }
     private static long xp(ServerLevel l){long n=0;for(int i=0;i<6;i++)n+=WorkforceData.get(l).progress(station(l,i).worker,Profession.BUILDER.id()).xp();return n;}
     private static void clearHostiles(ServerLevel l){l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(200,-64,75,330,-40,155),e->e instanceof net.minecraft.world.entity.monster.Enemy).forEach(net.minecraft.world.entity.Entity::discard);}
     public static void verifyRestore(ServerLevel l){clearHostiles(l);var d=BuilderData.get(l);var s=station(l,0);job=s.industry.getUUID("visual_builder_job");var j=d.jobs.get(job);check(j!=null&&d.papers.get(j.paper).plan!=null
         &&d.papers.get(j.paper).plan.getCompound("remaining").getInt("minecraft:stone")==9
         &&j.origin.equals(DEST.east())&&j.rotation==1&&j.mirror==1,"planning receipt and transformed origin reloaded");
+        var stands=s.industry.getCompound("visual_builder_stands");
+        check(stands.size()==4,"save had no fixed stands");
+        stands.getAllKeys().forEach(key->{var worker=UUID.fromString(key);var at=j.standingPosition(worker);check(at!=null&&at.asLong()==stands.getLong(key),"Fixed stand changed on JVM restart");});
+        System.out.println("BUILDER_STATIONARY_STANDS_RESTORED");
         check(j.paused&&j.done.cardinality()==s.industry.getInt("visual_builder_done")&&d.charge==s.industry.getInt("visual_builder_charge")&&xp(l)==s.industry.getLong("visual_builder_xp"),"partial receipt/timer/global/XP reloaded");check(d.ink==986&&d.stock.getItem(27).getCount()==5&&d.stock.getItem(28).getCount()==10&&d.stock.getItem(29).getCount()==2,"persistent print resources");System.out.println("BUILDER_WORLD_RESTART_PASSED");}
     public static void restoredTick(Minecraft mc,int tick){if(tick>170&&tick<1000)observeFlight(mc,tick);if(tick==160){mc.player.closeContainer();server(mc,p->{var l=p.getLevel();l.setDayTime(1000);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,252.5,-53,122.5,180,32);var d=BuilderData.get(l);d.jobs.get(job).paused=false;d.setDirty();});}if(tick>160&&tick%10==0&&!reserveStocked)server(mc,p->{
         if(reserveStocked)return;
         var l=p.getLevel();
         var j=BuilderData.get(l).jobs.get(job);
+        verifyStationaryWorkers(l,j);
         if(j.done.cardinality()!=13)return;
         var at=BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel"));
         var barrel=(BarrelBlockEntity)l.getBlockEntity(at);

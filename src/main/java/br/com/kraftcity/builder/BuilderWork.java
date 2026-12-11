@@ -28,14 +28,13 @@ import net.minecraftforge.event.ForgeEventFactory;
 public final class BuilderWork {
     private record Sample(long time,int age){}
     private static final Map<UUID,Sample> CLOCKS=new HashMap<>();
-    private static final Map<UUID,Integer> STALLED=new HashMap<>();
     private static final Map<UUID,Integer> MISSING=new HashMap<>();
     public static boolean builder(EmploymentData.Station s){return s!=null&&s.profession==Profession.BUILDER;}
     public static boolean ownsNavigation(Villager v){return !br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");}
     public static int level(long xp){return xp>=500?5:xp>=300?4:xp>=150?3:xp>=50?2:1;}
     public static int levelGoal(int level){return switch(level){case 1->50;case 2->150;case 3->300;case 4->500;default->0;};}
     public static int duration(long xp){return (6-level(xp))*20;}
-    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.passages.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);STALLED.remove(worker);d.setDirty();}
+    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.standRetry.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
     private static final Set<String> DERIVED=Set.of("powered","power","lit","distance","shape","north","south","east","west","up","down");
@@ -109,11 +108,6 @@ public final class BuilderWork {
                     continue;
                 }
                 var now=level.getGameTime();
-                if(now<job.passages.getOrDefault(worker.getUUID(),0L)){
-                    job.status="Liberando espaço para outro Construtor.";
-                    continue;
-                }
-                job.passages.remove(worker.getUUID());
                 var task=current(job,worker);
                 if(task==null&&BuilderSupply.fetching(worker)){
                     if(resupply(level,data,job,blueprint,station,worker))continue;
@@ -123,26 +117,17 @@ public final class BuilderWork {
                     job.status="Depositando excedentes.";
                     continue;
                 }
-                if(entry.getValue()<0){
-                    int role=0;
+                int role=entry.getValue();
+                if(role<0){
+                    role=0;
                     while(role<4&&job.workers.containsValue(role))role++;
                     if(role==4){if(task==null)resupply(level,data,job,blueprint,station,worker);continue;}
-                    var front=spot(level,blueprint,job,role,worker);
-                    // Login or chunk recovery can leave a worker already inside the footprint.
-                    boolean atSite=worker.blockPosition().distSqr(job.origin)<=16;
-                    if(!atSite&&(front==null||!reach(worker,front,1.12))){
-                        job.status="Aguardando acesso à obra.";
-                        if(worker.getNavigation().isDone()&&STALLED.merge(worker.getUUID(),1,Integer::sum)>=40){
-                            job.workers.remove(worker.getUUID());
-                            station.industry.putLong("builder_retry",now+200);
-                            station.setChanged();
-                            STALLED.remove(worker.getUUID());
-                            data.setDirty();
-                        }
+                    BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
+                    if(job.standingPosition(worker.getUUID())==null){
+                        job.status="Procurando uma posição segura fora da obra.";
                         continue;
                     }
                     job.workers.put(worker.getUUID(),role);
-                    STALLED.remove(worker.getUUID());
                     data.setDirty();
                 }
                 if(task==null&&budget>0){
@@ -152,7 +137,8 @@ public final class BuilderWork {
                 }
                 if(task==null){
                     if(data.charge<=100)job.needsCharge=true;
-                    resupply(level,data,job,blueprint,station,worker);
+                    if(!resupply(level,data,job,blueprint,station,worker))
+                        BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                     continue;
                 }
                 int delta=previous==null||now-previous.time!=1?0:Math.max(0,Math.min(1,worker.tickCount-previous.age));
@@ -213,7 +199,8 @@ public final class BuilderWork {
                 job.workers.keySet().forEach(id->returnToPost(level,id));
                 job.workers.clear();
                 job.tasks.clear();
-                job.passages.clear();
+                job.stands.clear();
+                job.standRetry.clear();
                 job.suspended.clear();
                 data.setDirty();
             }
@@ -288,7 +275,7 @@ public final class BuilderWork {
                 job.status="Aguardando esmeraldas.";
                 continue;
             }
-            // Within a tier, prefer stair access and nearby supported work.
+            // Prefer the lower structural tiers and retain stair priority.
             double distance=(double)(pos.getY()-job.origin.getY())*4096
                     +(state.getBlock() instanceof StairBlock?0:256)+pos.distToCenterSqr(worker.position());
             if(distance<nearest){nearest=distance;selected=i;}
@@ -308,53 +295,7 @@ public final class BuilderWork {
         var cell=blueprint.cells.get(index);
         if(cell.pos().getY()==0||!cell.state().getMaterial().blocksMotion())return true;
         Integer below=blueprint.indices.get(cell.pos().below());
-        if(below!=null&&!worldMatches(level,job,blueprint,below))return false;
-        if(cell.pos().getY()<4)return true;
-        boolean roof=cell.pos().getY()==blueprint.highestSolidLayer;
-        boolean corner=convexCorner(blueprint,cell.pos());
-        boolean innerRoof=roof&&interior(blueprint,cell.pos());
-        for(var direction:Direction.Plane.HORIZONTAL){
-            var adjacent=cell.pos().relative(direction);
-            var neighbor=blueprint.indices.get(adjacent);
-            // A wall corner must stay exposed until an adjoining wall can cover its face.
-            if(!corner&&neighbor!=null&&plannedSolid(blueprint,adjacent)&&convexCorner(blueprint,adjacent)
-                    &&anchored(level,job,blueprint,adjacent)&&!worldMatches(level,job,blueprint,neighbor))return false;
-            if(!roof)continue;
-            if(!plannedSolidMatches(level,job,blueprint,adjacent.below()))return false;
-            if(!innerRoof)continue;
-            // Build the supported rim while the ceiling is open for line of sight.
-            for(int distance=1;distance<=2;distance++){
-                var rim=cell.pos().relative(direction,distance);
-                if(!interior(blueprint,rim)&&plannedSolid(blueprint,rim)&&anchored(level,job,blueprint,rim)
-                        &&!plannedSolidMatches(level,job,blueprint,rim))return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean anchored(ServerLevel level,BuilderData.Job job,Blueprint blueprint,BlockPos cell){
-        var below=blueprint.indices.get(cell.below());
-        return below!=null&&worldMatches(level,job,blueprint,below);
-    }
-
-    private static boolean plannedSolidMatches(ServerLevel level,BuilderData.Job job,Blueprint blueprint,BlockPos cell){
-        return !plannedSolid(blueprint,cell)||worldMatches(level,job,blueprint,blueprint.indices.get(cell));
-    }
-
-    private static boolean plannedSolid(Blueprint blueprint,BlockPos cell){
-        var index=blueprint.indices.get(cell);
-        return index!=null&&blueprint.cells.get(index).state().getMaterial().blocksMotion();
-    }
-
-    private static boolean interior(Blueprint blueprint,BlockPos cell){
-        for(var direction:Direction.Plane.HORIZONTAL)if(!plannedSolid(blueprint,cell.relative(direction)))return false;
-        return true;
-    }
-
-    private static boolean convexCorner(Blueprint blueprint,BlockPos cell){
-        boolean north=plannedSolid(blueprint,cell.north()),south=plannedSolid(blueprint,cell.south());
-        boolean east=plannedSolid(blueprint,cell.east()),west=plannedSolid(blueprint,cell.west());
-        return north!=south&&east!=west;
+        return below==null||worldMatches(level,job,blueprint,below);
     }
 
     private static void returnToPost(ServerLevel level,UUID worker){
@@ -374,11 +315,11 @@ public final class BuilderWork {
             if(entity!=null)MISSING.remove(id);
             if(!valid||missing>=200||entity!=null&&!entity.isAlive()){
                 job.workers.remove(id);
-                job.passages.remove(id);
+                job.stands.remove(id);
+                job.standRetry.remove(id);
                 suspend(job,id);
                 CLOCKS.remove(id);
                 MISSING.remove(id);
-                STALLED.remove(id);
                 data.setDirty();
             }else if(entity==null)suspend(job,id);
         }
@@ -386,10 +327,10 @@ public final class BuilderWork {
     public static void recruit(ServerLevel l,BuilderData d,BuilderData.Job j,Blueprint b){if(j.workers.size()>=6||!IndustrialWork.day(l))return;
         EmploymentData.get(l).stations().stream().filter(s->s.active&&s.profession==Profession.BUILDER&&s.worker!=null&&s.dimension.equals(l.dimension())&&s.pos.distSqr(j.origin)<=22500&&s.industry.getLong("builder_retry")<=l.getGameTime()&&d.assigned(s.worker)==null&&l.getEntity(s.worker) instanceof Villager v&&v.isAlive()&&!v.isSleeping()&&!v.isNoAi()&&Employment.valid(l,s.worker)).sorted(Comparator.<EmploymentData.Station>comparingDouble(s->s.pos.distSqr(j.origin)).thenComparing(s->s.id.toString())).limit(6-j.workers.size()).forEach(s->{j.workers.put(s.worker,-1);d.setDirty();});
     }
-    public static BlockPos spot(ServerLevel l,Blueprint b,BuilderData.Job j,int role,Villager v){var size=b.transformedSize(j.rotation);int front=Math.floorMod(j.rotation,4);int[][] directions={{0,-1},{-1,0},{1,0},{0,1}};int dx=directions[role][0],dz=directions[role][1];if(j.mirror==1)dx=-dx;if(j.mirror==2)dz=-dz;for(int i=0;i<front;i++){int old=dx;dx=-dz;dz=old;}int x=dx<0?-2:dx>0?size.getX()+1:size.getX()/2,z=dz<0?-2:dz>0?size.getZ()+1:size.getZ()/2;
-        var base=j.origin.offset(x,0,z);for(int y=2;y>=-3;y--){var at=base.offset(0,y,0);if(l.hasChunkAt(at)&&l.getBlockState(at).getCollisionShape(l,at).isEmpty()&&l.getBlockState(at.above()).getCollisionShape(l,at.above()).isEmpty()&&l.getBlockState(at.below()).isFaceSturdy(l,at.below(),Direction.UP))return at;}return null;
+    public static BlockPos spot(ServerLevel level,Blueprint blueprint,BuilderData.Job job,int role,Villager worker){
+        return BuilderAccess.spot(level,blueprint,job,role,worker);
     }
-    private static boolean reach(Villager v,BlockPos p,double speed){if(v.distanceToSqr(Vec3.atBottomCenterOf(p))<=2.25){v.getNavigation().stop();return true;}v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,speed);return false;}
+
     public static void step(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,EmploymentData.Station station,
                             Villager worker,BuilderData.Task task,int ticks){
         if(!level.getServer().isSameThread()||ticks<0||ticks>20)throw new IllegalArgumentException("Invalid builder tick");
@@ -431,21 +372,19 @@ public final class BuilderWork {
             return;
         }
         var targets=positions(level,blueprint,job,index);
-        // Close an elevated roof from the floor underneath. Walking across finished
-        // roof cells can leave a worker with no way down after the last opening closes.
-        int aboveBase=pos.getY()-job.origin.getY();
-        int highestFooting=aboveBase<=3?Integer.MAX_VALUE:pos.getY();
-        if(aboveBase>=4&&aboveBase==blueprint.highestSolidLayer&&state.getMaterial().blocksMotion())highestFooting--;
-        int travel=BuilderAccess.approach(level,job,task,worker,targets,highestFooting);
-        if(travel<0)defer(level,data,job,task,"Aguardando acesso seguro a "+pos.toShortString()+".");
-        if(travel!=1){
+        if(!BuilderAccess.takeStand(level,data,job,blueprint,job.workers.get(worker.getUUID()),worker)){
             task.flightAt=-1;
-            if(travel==0)job.status="Caminhando até "+pos.toShortString()+".";
+            job.status="Aguardando acesso à posição fixa.";
             return;
         }
         task.presentAt=level.getGameTime();
         if(br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker))
             br.com.kraftcity.industry.ProfessionalReturn.complete(worker);
+        var direction=Vec3.atCenterOf(pos).subtract(worker.getEyePosition());
+        float yaw=(float)Math.toDegrees(Math.atan2(direction.z,direction.x))-90F;
+        float turn=net.minecraft.util.Mth.approachDegrees(worker.getYRot(),yaw,25F);
+        worker.setYRot(turn);
+        worker.setYBodyRot(turn);
         worker.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,30F,30F);
         var progress=WorkforceData.get(level).progress(worker.getUUID(),Profession.BUILDER.id());
         int duration=(6-progress.level())*20;
@@ -459,8 +398,8 @@ public final class BuilderWork {
             BuilderNetwork.flight(level,worker,pos,state,Math.max(1,duration-task.elapsed));
         }
         if(task.elapsed<duration)return;
-        if(!BuilderAccess.canWork(level,worker,targets)||!safePlacement(level,job,worker,targets,state)){
-            defer(level,data,job,task,"A saída precisa ficar livre em "+pos.toShortString()+".");
+        if(!safePlacement(level,job,worker,targets,state)){
+            defer(level,data,job,task,"Aguardando área livre em "+pos.toShortString()+".");
             return;
         }
         int placed=place(level,data,job,blueprint,station,worker,task);
@@ -478,27 +417,14 @@ public final class BuilderWork {
     private static boolean safePlacement(ServerLevel level,BuilderData.Job job,Villager worker,List<BlockPos> targets,BlockState state){
         if(state.getCollisionShape(level,targets.get(0)).isEmpty())return true;
         for(var target:targets){
-            var blockers=level.getEntities(worker,new AABB(target),entity->entity.isAlive()&&entity.isPickable());
-            if(blockers.isEmpty())continue;
-            for(var blocker:blockers)if(blocker instanceof Villager colleague&&job.workers.containsKey(colleague.getUUID()))
-                makeRoom(level,job,colleague,targets);
-            return false;
+            if(!level.getEntities(worker,new AABB(target),entity->entity.isAlive()&&entity.isPickable()).isEmpty())
+                return false;
         }
-        if(!BuilderAccess.leavesExit(level,worker,targets))return false;
         for(var id:job.workers.keySet()){
             if(id.equals(worker.getUUID())||!(level.getEntity(id) instanceof Villager colleague))continue;
-            if(!BuilderAccess.leavesExit(level,colleague,targets))return false;
+            if(!BuilderAccess.atStand(level,job,colleague)&&!BuilderAccess.leavesExit(level,colleague,targets))return false;
         }
         return true;
-    }
-
-    private static void makeRoom(ServerLevel level,BuilderData.Job job,Villager colleague,List<BlockPos> targets){
-        var id=colleague.getUUID();
-        if(level.getGameTime()<job.passages.getOrDefault(id,0L)||!ownsNavigation(colleague)||colleague.isNoAi())return;
-        if(BuilderAccess.stepAside(level,colleague,targets)){
-            suspend(job,id);
-            job.passages.put(id,level.getGameTime()+35);
-        }
     }
 
     private static int primary(Blueprint blueprint,int index){
@@ -579,7 +505,7 @@ public final class BuilderWork {
         job.paused=!job.paused;
         job.reconcileCursor=0;
         job.retry.clear();
-        job.passages.clear();
+        job.standRetry.clear();
         job.nextMaterialCheck=0;
         for(var id:job.workers.keySet()){
             CLOCKS.remove(id);
@@ -599,7 +525,8 @@ public final class BuilderWork {
         }
         job.workers.clear();
         job.tasks.clear();
-        job.passages.clear();
+        job.stands.clear();
+        job.standRetry.clear();
         data.setDirty();
     }
     public static Item cost(Blueprint b,BuilderData.Job j,int index){return j.credits.get(index)?Items.AIR:Blueprint.material(b.cells.get(index).state());}
@@ -660,7 +587,7 @@ public final class BuilderWork {
                     :ForgeEventFactory.onMultiBlockPlace(actor,snapshots,Direction.UP);
             if(veto||job.paused||job.cancelled||job.tasks.get(task.index)!=task
                     ||!Employment.valid(level,worker.getUUID())||!worker.getUUID().equals(station.worker)
-                    ||parts.stream().anyMatch(part->!worldMatches(level,job,blueprint,part)))return 0;
+                    ||!BuilderAccess.atStand(level,job,worker)||parts.stream().anyMatch(part->!worldMatches(level,job,blueprint,part)))return 0;
             var finalStock=debitedStock(data,costs);
             if(finalStock==null||data.charge<costs.blocks())return 0;
             for(int k=0;k<BuilderData.STORAGE;k++)data.stock.setItem(k,finalStock.getItem(k));
@@ -696,7 +623,8 @@ public final class BuilderWork {
         return !job.paused&&!job.cancelled&&job.tasks.get(task.index)==task
                 &&Employment.valid(level,worker.getUUID())&&worker.getUUID().equals(station.worker)
                 &&positions(level,blueprint,job,task.index).equals(original)
-                &&canPlaceGroup(level,job,blueprint,task.index)&&BuilderAccess.canWork(level,worker,original);
+                &&canPlaceGroup(level,job,blueprint,task.index)&&BuilderAccess.atStand(level,job,worker)
+                &&safePlacement(level,job,worker,original,expected(blueprint,job,task.index));
     }
 
     private static SimpleContainer debitedStock(BuilderData data,Materials costs){
@@ -759,5 +687,5 @@ public final class BuilderWork {
     }
     public static Map<Item,Integer> requirements(ServerLevel l,BuilderData.Job j,Blueprint b){var result=new LinkedHashMap<Item,Integer>();var groups=new HashSet<Integer>();for(int i=0;i<b.cells.size();i++)if(!j.done.get(i)){var state=expected(b,j,i);if(l!=null&&worldMatches(l,j,b,i))continue;if(!j.credits.get(i)){int peer=b.peer(i);if(peer<0||groups.add(Math.min(i,peer))){var item=Blueprint.material(state);if(item!=Items.AIR)result.merge(item,Blueprint.materialAmount(state),Integer::sum);}}if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)){var pos=target(b,j,i);if(l==null||!l.hasChunkAt(pos)||!l.getFluidState(pos).is(Fluids.WATER)||!l.getFluidState(pos).isSource())result.merge(Items.WATER_BUCKET,1,Integer::sum);}}return result;}
     private static void alert(ServerLevel l,BuilderData.Job j,String kind,String message){long now=l.getGameTime();if(now>=j.alertAt&&now-j.alertAt<300)return;j.alertAt=now;j.alert=kind;var p=l.getServer().getPlayerList().getPlayer(j.owner);if(p!=null){var d=BuilderData.get(l);var b=d.library.get(d.papers.get(j.paper).schema);p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] Construção "+b.name+": "+message));}}
-    public static void stop(){CLOCKS.clear();MISSING.clear();STALLED.clear();}
+    public static void stop(){CLOCKS.clear();MISSING.clear();}
 }

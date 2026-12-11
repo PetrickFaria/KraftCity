@@ -8,214 +8,171 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class BuilderAccess {
-    private static final double REACH_SQUARED=4.5*4.5;
-    private static final int MAX_ROUTE_CHECK_AGE=24;
     private static final int EXIT_BUDGET=160;
+    private static final double ARRIVAL_SQUARED=.16;
+    private static final Direction[] SIDES={Direction.NORTH,Direction.WEST,Direction.EAST};
+    private static final int[] GRADE={0,1,-1,2,-2,-3};
 
-    static boolean canWork(ServerLevel level,Villager worker,List<BlockPos> targets){
-        if(worker.isInWaterOrBubble()||worker.isInLava()||!worker.isOnGround())return false;
-        var feet=workCell(level,worker);
-        if(feet==null||feet.getX()!=worker.blockPosition().getX()||feet.getZ()!=worker.blockPosition().getZ())return false;
-        return exposed(level,worker,worker.getEyePosition(),worker.getBoundingBox(),targets);
+    static boolean atStand(ServerLevel level, BuilderData.Job job, Villager worker) {
+        var feet=job.stands.get(worker.getUUID());
+        if (feet==null || !worker.isOnGround() || worker.isInWaterOrBubble() || worker.isInLava()) return false;
+        var center=Vec3.atBottomCenterOf(feet);
+        return worker.blockPosition().equals(feet) && worker.distanceToSqr(center)<=ARRIVAL_SQUARED
+                && standingAt(level,worker,feet)!=null;
     }
 
-    private static boolean exposed(ServerLevel level,Villager worker,Vec3 eye,AABB body,List<BlockPos> targets){
-        for(var target:targets){
-            if(body.inflate(.06,0,.06).intersects(new AABB(target))||body.minY<=target.getY()+1.01
-                    &&body.maxY>=target.getY()+1&&body.maxX>target.getX()&&body.minX<target.getX()+1
-                    &&body.maxZ>target.getZ()&&body.minZ<target.getZ()+1)return false;
-            if(!visible(level,worker,eye,target))return false;
-        }
-        return true;
+    static BlockPos spot(ServerLevel level, Blueprint blueprint, BuilderData.Job job, int role, Villager worker) {
+        return candidates(level,blueprint,job,role,worker).stream().findFirst().orElse(null);
     }
 
-    private static boolean visible(ServerLevel level,Villager worker,Vec3 eye,BlockPos target){
-        var center=Vec3.atCenterOf(target);
-        if(eye.distanceToSqr(center)>REACH_SQUARED)return false;
-        int minX=Math.min(new BlockPos(eye).getX(),target.getX())>>4;
-        int maxX=Math.max(new BlockPos(eye).getX(),target.getX())>>4;
-        int minZ=Math.min(new BlockPos(eye).getZ(),target.getZ())>>4;
-        int maxZ=Math.max(new BlockPos(eye).getZ(),target.getZ())>>4;
-        for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++){
-            if(level.getChunkSource().getChunkNow(x,z)==null)return false;
+    /** Only approaches the role's stand. An obstruction can replace it, never the next build target. */
+    static boolean takeStand(ServerLevel level, BuilderData data, BuilderData.Job job, Blueprint blueprint,
+                             int role, Villager worker) {
+        var id=worker.getUUID();
+        if (atStand(level,job,worker)) {
+            job.standRetry.remove(id);
+            if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
+                FarmerLogistics.stopRoute(worker);
+            return true;
         }
-        for(var face:Direction.values()){
-            var point=center.add(face.getStepX()*.49,face.getStepY()*.49,face.getStepZ()*.49);
-            var hit=level.clip(new ClipContext(eye,point,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
-            if(hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(target))return true;
+        var feet=job.stands.get(id);
+        if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
+        if (feet!=null && standingAt(level,worker,feet)!=null) {
+            int result=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,feet));
+            if (result==1) {
+                var center=Vec3.atBottomCenterOf(feet);
+                worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,.45);
+            }
+            if (result>=0) return false;
+        }
+        long now=level.getGameTime();
+        if (job.standRetry.getOrDefault(id,0L)>now) return false;
+        job.standRetry.put(id,now+20);
+        var choices=candidates(level,blueprint,job,role,worker);
+        choices.removeIf(pos->claimed(data,job,id,pos));
+        if (choices.isEmpty()) return false;
+        // For an existing but obstructed approach, retain the saved cell until an alternative is reachable.
+        if (feet!=null) choices.remove(feet);
+        if (choices.isEmpty()) return false;
+        var preferred=choices.iterator().next();
+        var selected=preferred;
+        if (!worker.blockPosition().equals(preferred)) {
+            WorkplaceVisits.allowSupplyVisit(worker);
+            var navigation=worker.getNavigation();
+            var path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(preferred,0));
+            if (path==null || !path.canReach() || !preferred.equals(path.getTarget()))
+                path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(choices,0));
+            if (path==null || !path.canReach() || !choices.contains(path.getTarget())) return false;
+            selected=path.getTarget();
+            navigation.moveTo(path,1.12);
+        }
+        job.stands.put(id,selected);
+        data.setDirty();
+        return atStand(level,job,worker);
+    }
+
+    private static boolean claimed(BuilderData data, BuilderData.Job job, UUID worker, BlockPos candidate) {
+        return data.jobs.values().stream().filter(other->!other.cancelled&&!other.verified&&job.dimension.equals(other.dimension))
+                .anyMatch(other->other.stands.entrySet().stream()
+                    .anyMatch(entry->!(job==other&&worker.equals(entry.getKey()))&&candidate.equals(entry.getValue())));
+    }
+
+    private static LinkedHashSet<BlockPos> candidates(ServerLevel level, Blueprint blueprint, BuilderData.Job job,
+                                                       int role, Villager worker) {
+        var result=new LinkedHashSet<BlockPos>();
+        var size=blueprint.transformedSize(job.rotation);
+        var front=direction(Direction.NORTH,job);
+        var first=role==3?front:direction(SIDES[role],job);
+        addSide(result,level,worker,job,size,first,role==3?1:0,first==front);
+        for (var side:SIDES) {
+            var oriented=direction(side,job);
+            addSide(result,level,worker,job,size,oriented,0,oriented==front);
+        }
+        return result;
+    }
+
+    static boolean inShell(BuilderData.Job job, Blueprint blueprint, BlockPos feet) {
+        var size=blueprint.transformedSize(job.rotation);
+        int x=feet.getX()-job.origin.getX(), y=feet.getY()-job.origin.getY(), z=feet.getZ()-job.origin.getZ();
+        if (y<-3 || y>2) return false;
+        var front=direction(Direction.NORTH,job);
+        for (var side:SIDES) {
+            var oriented=direction(side,job);
+            boolean eastWest=oriented.getAxis()==Direction.Axis.X;
+            int along=eastWest?z:x;
+            int across=eastWest?x:z;
+            int length=eastWest?size.getZ():size.getX();
+            int extra=oriented==front?1:0;
+            if (across==outside(size,oriented) && along>=-extra && along<length+extra) return true;
         }
         return false;
     }
 
+    private static Direction direction(Direction side, BuilderData.Job job) {
+        if ((job.mirror==1&&side.getAxis()==Direction.Axis.X)||(job.mirror==2&&side.getAxis()==Direction.Axis.Z))
+            side=side.getOpposite();
+        for (int i=0;i<job.rotation;i++) side=side.getClockWise();
+        return side;
+    }
+
+    private static void addSide(LinkedHashSet<BlockPos> result, ServerLevel level, Villager worker, BuilderData.Job job,
+                                BlockPos size, Direction side, int lane, boolean front) {
+        boolean eastWest=side.getAxis()==Direction.Axis.X;
+        int length=eastWest?size.getZ():size.getX();
+        int center=(length-1)/2+lane;
+        int outside=outside(size,side);
+        int extra=front?1:0;
+        for (int offset=0;offset<2*(length+extra);offset++) {
+            int along=center+(offset%2==0?-(offset/2):(offset+1)/2);
+            if (along<-extra || along>=length+extra) continue;
+            var base=job.origin.offset(eastWest?outside:along,0,eastWest?along:outside);
+            for (int y:GRADE) {
+                var feet=base.offset(0,y,0);
+                if (standingAt(level,worker,feet)!=null) {
+                    result.add(feet);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static int outside(BlockPos size, Direction side) {
+        if (side==Direction.NORTH || side==Direction.WEST) return -2;
+        return (side.getAxis()==Direction.Axis.X?size.getX():size.getZ())+1;
+    }
+
     static Vec3 standingAt(ServerLevel level,Villager worker,BlockPos feet){
-        if(!level.hasChunkAt(feet)||level.isOutsideBuildHeight(feet)||!level.getWorldBorder().isWithinBounds(feet))return null;
+        if(!level.hasChunkAt(feet)||level.isOutsideBuildHeight(feet.below())||level.isOutsideBuildHeight(feet.above())
+                ||!level.getWorldBorder().isWithinBounds(feet))return null;
         for(var at:List.of(feet.below(),feet,feet.above())){
             var state=level.getBlockState(at);
             if(!state.getFluidState().isEmpty()||state.isBurning(level,at)||state.is(Blocks.MAGMA_BLOCK)
                     ||state.is(Blocks.POWDER_SNOW)||state.is(Blocks.CACTUS))return null;
         }
         var below=feet.below();
-        var shape=level.getBlockState(below).getCollisionShape(level,below);
-        if(shape.isEmpty())return null;
-        var stand=Vec3.atBottomCenterOf(feet).add(0,shape.max(Direction.Axis.Y)-1,0);
+        var floor=level.getBlockState(below);
+        if(floor.getBlock() instanceof FenceBlock||floor.getBlock() instanceof WallBlock
+                ||!floor.isFaceSturdy(level,below,Direction.UP))return null;
+        var stand=Vec3.atBottomCenterOf(feet);
         var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.01);
         return level.getBlockCollisions(worker,body).iterator().hasNext()?null:stand;
     }
 
-    /** 1 in range, 0 walking or yielding to another worker, -1 no usable position. */
-    static int approach(ServerLevel level,BuilderData.Job job,BuilderData.Task task,Villager worker,
-                        List<BlockPos> targets,int highestFooting){
-        int highestNode=Math.max(worker.blockPosition().getY(),highestFooting);
-        if(worker.getY()<=highestFooting+.55&&canWork(level,worker,targets)){
-            var feet=workCell(level,worker);
-            if(!claimed(job,task,feet)){
-                task.workplace=feet;
-                FarmerLogistics.stopRoute(worker);
-                return 1;
-            }
-        }
-        var navigation=worker.getNavigation();
-        long now=level.getGameTime();
-        if(navigation.isDone()){
-            var support=workCell(level,worker);
-            if(support!=null&&(support.getX()!=worker.blockPosition().getX()||support.getZ()!=worker.blockPosition().getZ())
-                    &&settle(level,worker,support))return 0;
-            if(task.workplace!=null&&now-task.routeProgress<60&&settle(level,worker,task.workplace))return 0;
-        }
-        if(task.workplace!=null&&!navigation.isDone()&&navigation.getPath()!=null
-                &&task.workplace.equals(navigation.getPath().getTarget())){
-            double remaining=task.workplace.distToCenterSqr(worker.position());
-            if(remaining<task.remainingDistance-.04){
-                task.remainingDistance=remaining;
-                task.routeProgress=now;
-            }
-            if(now-task.routeProgress<60){
-                if(now-task.routeChecked<MAX_ROUTE_CHECK_AGE)return 0;
-                if(safe(level,worker,navigation.getPath(),highestNode)){
-                    task.routeChecked=now;
-                    return 0;
-                }
-            }
-            task.avoided=task.workplace;
-            navigation.stop();
-        }
-        if(now<task.nextRoute)return 0;
-        task.nextRoute=now+10;
-        var target=targets.get(0);
-        Set<BlockPos> candidates=new LinkedHashSet<>();
-        for(int y=-4;y<=2;y++)for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++){
-            var feet=target.offset(x,y,z);
-            if(feet.getY()>highestFooting)continue;
-            if(claimed(job,task,feet)||feet.equals(task.avoided))continue;
-            var stand=standingAt(level,worker,feet);
-            if(stand==null)continue;
-            var body=worker.getBoundingBox().move(stand.subtract(worker.position()));
-            if(exposed(level,worker,stand.add(0,worker.getEyeHeight(),0),body,targets))candidates.add(feet);
-        }
-        if(candidates.isEmpty())return -1;
-        WorkplaceVisits.allowSupplyVisit(worker);
-        Path path=null;
-        int attempts=0;
-        while(!candidates.isEmpty()&&attempts++<3){
-            path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(candidates,0));
-            if(path==null||!path.canReach())return -1;
-            if(safe(level,worker,path,highestNode))break;
-            candidates.remove(path.getTarget());
-            path=null;
-        }
-        if(path==null)return -1;
-        task.workplace=path.getTarget();
-        task.routeChecked=now;
-        task.routeProgress=now;
-        task.remainingDistance=task.workplace.distToCenterSqr(worker.position());
-        return settle(level,worker,task.workplace)||navigation.moveTo(path,1.07)?0:-1;
-    }
-
-    private static boolean settle(ServerLevel level,Villager worker,BlockPos feet){
-        var stand=standingAt(level,worker,feet);
-        if(stand==null||Math.abs(stand.y-worker.getY())>.1)return false;
-        double distance=stand.distanceToSqr(worker.position());
-        if(distance>=1||distance<=.04)return false;
-        worker.getMoveControl().setWantedPosition(stand.x,stand.y,stand.z,.45);
-        return true;
-    }
-
-    private static boolean claimed(BuilderData.Job job,BuilderData.Task task,BlockPos feet){
-        for(var other:job.tasks.values())if(other!=task&&feet.equals(other.workplace))return true;
-        return false;
-    }
-
-    private static BlockPos workCell(ServerLevel level,Villager worker){
-        var feet=worker.blockPosition();
-        var under=standingAt(level,worker,feet);
-        if(under!=null&&Math.abs(under.y-worker.getY())<=.55)return feet;
-        var raised=feet.above();
-        var onStep=standingAt(level,worker,raised);
-        if(onStep!=null&&Math.abs(onStep.y-worker.getY())<=.55)return raised;
-        BlockPos nearest=null;
-        double distance=Double.MAX_VALUE;
-        for(var candidate:BlockPos.betweenClosed(feet.offset(-1,0,-1),feet.offset(1,1,1))){
-            if(candidate.getX()==feet.getX()&&candidate.getZ()==feet.getZ())continue;
-            // Vanilla can rest with the centre of a villager just outside a platform.
-            // The supporting cell must still intersect its footprint at floor height.
-            var floor=new AABB(candidate.below()).inflate(.01,0,.01);
-            var box=worker.getBoundingBox();
-            if(box.minX>=floor.maxX||box.maxX<=floor.minX||box.minZ>=floor.maxZ||box.maxZ<=floor.minZ)continue;
-            var stand=standingAt(level,worker,candidate);
-            if(stand==null||Math.abs(stand.y-worker.getY())>.55)continue;
-            double separation=stand.distanceToSqr(worker.position());
-            if(separation>=distance)continue;
-            distance=separation;
-            nearest=candidate.immutable();
-        }
-        return nearest;
-    }
-
-    private static boolean safe(ServerLevel level,Villager worker,Path path,int highestNode){
-        var previous=worker.blockPosition();
-        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
-            var next=path.getNode(i).asBlockPos();
-            if(next.getY()>highestNode||!level.hasChunkAt(next)||Math.abs(previous.getY()-next.getY())>1)return false;
-            if(standingAt(level,worker,next)==null&&!WorkerGates.passable(level,worker,next))return false;
-            previous=next;
-        }
-        return true;
-    }
-
-    static boolean stepAside(ServerLevel level,Villager worker,List<BlockPos> targets){
-        var start=worker.blockPosition();
-        var candidates=new LinkedHashSet<BlockPos>();
-        for(var feet:BlockPos.betweenClosed(start.offset(-2,-1,-2),start.offset(2,1,2))){
-            var stand=standingAt(level,worker,feet);
-            if(stand==null)continue;
-            var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
-            if(targets.stream().anyMatch(target->body.intersects(new AABB(target).inflate(.4,.05,.4)))
-                    ||!level.getEntities(worker,body,entity->entity.isAlive()&&entity.isPickable()).isEmpty())continue;
-            candidates.add(feet.immutable());
-        }
-        if(candidates.isEmpty())return false;
-        WorkplaceVisits.allowSupplyVisit(worker);
-        var navigation=worker.getNavigation();
-        var path=navigation.createPath(candidates,0);
-        return path!=null&&path.canReach()&&safe(level,worker,path,start.getY()+1)&&navigation.moveTo(path,.85);
-    }
-
     static boolean leavesExit(ServerLevel level,Villager worker,List<BlockPos> filled){
-        var start=workCell(level,worker);
-        if(start==null)return filled.stream().noneMatch(pos->pos.distSqr(worker.blockPosition())<=16);
+        var start=worker.blockPosition();
         // An isolated change cannot enclose a worker when it leaves the nearby corridors untouched.
         if(filled.stream().noneMatch(pos->pos.distSqr(start)<=16))return true;
         var queue=new ArrayDeque<BlockPos>();
@@ -251,5 +208,5 @@ final class BuilderAccess {
         return false;
     }
 
-    private BuilderAccess(){}
+    private BuilderAccess() {}
 }

@@ -15,7 +15,6 @@ public final class Blueprint {
     public record Cell(BlockPos pos,BlockState state){}
     public final UUID id;public final String name;public final BlockPos size;public final List<Cell> cells;public final String digest;
     public final Map<BlockPos,Integer> indices;public final Map<Item,Integer> materials;public final List<String> problems;
-    final int highestSolidLayer;
     private final Map<BlockPos,CompoundTag> unresolved;
     public Blueprint(UUID id,String name,BlockPos size,List<Cell> cells,String digest){
         this(id,name,size,cells,Map.of());
@@ -23,8 +22,6 @@ public final class Blueprint {
     private Blueprint(UUID id,String name,BlockPos size,List<Cell> cells,Map<BlockPos,CompoundTag> unresolved){
         this.unresolved=Map.copyOf(unresolved);
         this.id=id;this.name=name;this.size=size;this.cells=cells.stream().map(c->c.state().getBlock() instanceof BedBlock?new Cell(c.pos(),c.state().setValue(BedBlock.OCCUPIED,false)):c).toList();cells=this.cells;this.digest=fingerprint(size,this.cells,this.unresolved);
-        highestSolidLayer=cells.stream().filter(cell->cell.state().getMaterial().blocksMotion())
-            .mapToInt(cell->cell.pos().getY()).max().orElse(-1);
         var byPos=new HashMap<BlockPos,Integer>();for(int i=0;i<cells.size();i++)byPos.put(cells.get(i).pos,i);indices=Map.copyOf(byPos);
         var counts=new LinkedHashMap<Item,Integer>();var errors=new LinkedHashSet<String>();for(int i=0;i<cells.size();i++){
             var c=cells.get(i);
