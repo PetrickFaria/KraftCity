@@ -41,6 +41,7 @@ public final class BuilderData extends SavedData {
         final Map<Integer,Long> retry=new HashMap<>();
         final Map<UUID,BlockPos> stands=new LinkedHashMap<>();
         final Map<UUID,Long> standRetry=new HashMap<>();
+        final Map<UUID,Long> standBlockedSince=new HashMap<>();
         final Set<Item> shortage=new LinkedHashSet<>();
         boolean needsCharge;
         long nextRecruit,nextMaterialCheck;

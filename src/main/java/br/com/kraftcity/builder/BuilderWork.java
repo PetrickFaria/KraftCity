@@ -6,7 +6,6 @@ import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.industry.FarmerLogistics;
-import br.com.kraftcity.logistics.DiscardChests;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.*;
 import net.minecraft.core.*;
@@ -34,7 +33,7 @@ public final class BuilderWork {
     public static int level(long xp){return xp>=500?5:xp>=300?4:xp>=150?3:xp>=50?2:1;}
     public static int levelGoal(int level){return switch(level){case 1->50;case 2->150;case 3->300;case 4->500;default->0;};}
     public static int duration(long xp){return (6-level(xp))*20;}
-    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.standRetry.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
+    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.standRetry.remove(worker);j.standBlockedSince.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
     private static final Set<String> DERIVED=Set.of("powered","power","lit","distance","shape","north","south","east","west","up","down");
@@ -201,6 +200,7 @@ public final class BuilderWork {
                 job.tasks.clear();
                 job.stands.clear();
                 job.standRetry.clear();
+                job.standBlockedSince.clear();
                 job.suspended.clear();
                 data.setDirty();
             }
@@ -317,6 +317,7 @@ public final class BuilderWork {
                 job.workers.remove(id);
                 job.stands.remove(id);
                 job.standRetry.remove(id);
+                job.standBlockedSince.remove(id);
                 suspend(job,id);
                 CLOCKS.remove(id);
                 MISSING.remove(id);
@@ -506,6 +507,7 @@ public final class BuilderWork {
         job.reconcileCursor=0;
         job.retry.clear();
         job.standRetry.clear();
+        job.standBlockedSince.clear();
         job.nextMaterialCheck=0;
         for(var id:job.workers.keySet()){
             CLOCKS.remove(id);
@@ -527,6 +529,7 @@ public final class BuilderWork {
         job.tasks.clear();
         job.stands.clear();
         job.standRetry.clear();
+        job.standBlockedSince.clear();
         data.setDirty();
     }
     public static Item cost(Blueprint b,BuilderData.Job j,int index){return j.credits.get(index)?Items.AIR:Blueprint.material(b.cells.get(index).state());}

@@ -610,7 +610,7 @@ public final class BuilderGameTests {
                 var stand=job.standingPosition(task.worker);
                 check(stand!=null&&worker.blockPosition().equals(stand),"Active foundation worker walked between blocks");
                 var previous=stands.putIfAbsent(task.worker,stand);
-                check(previous==null||previous.equals(stand),"Foundation stand changed without an obstruction");
+                check(previous==null||previous.equals(stand),"Foundation stand changed without an obstruction: "+previous+" -> "+stand);
             }
             simultaneous[0]|=job.tasks.values().stream().filter(task->task.lastActive>=f.l.getGameTime()-3).count()==4;
         });

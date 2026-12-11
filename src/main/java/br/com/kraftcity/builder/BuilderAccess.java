@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 final class BuilderAccess {
     private static final int EXIT_BUDGET=160;
     private static final double ARRIVAL_SQUARED=.16;
+    private static final int LOST_ROUTE_GRACE=100;
     private static final Direction[] SIDES={Direction.NORTH,Direction.WEST,Direction.EAST};
     private static final int[] GRADE={0,1,-1,2,-2,-3};
 
@@ -44,21 +45,31 @@ final class BuilderAccess {
         var id=worker.getUUID();
         if (atStand(level,job,worker)) {
             job.standRetry.remove(id);
+            job.standBlockedSince.remove(id);
             if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
                 FarmerLogistics.stopRoute(worker);
             return true;
         }
         var feet=job.stands.get(id);
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
-        if (feet!=null && standingAt(level,worker,feet)!=null) {
-            int result=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,feet));
-            if (result==1) {
-                var center=Vec3.atBottomCenterOf(feet);
-                worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,.45);
-            }
-            if (result>=0) return false;
-        }
         long now=level.getGameTime();
+        if (feet!=null && standingAt(level,worker,feet)!=null) {
+            if (worker.blockPosition().equals(feet)) {
+                centerWorker(worker,feet);
+                job.standBlockedSince.remove(id);
+                return false;
+            }
+            int travel=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,feet));
+            if (travel==1) {
+                centerWorker(worker,feet);
+                job.standBlockedSince.remove(id);
+            }
+            if (travel>=0) return false;
+            // Navigation may briefly reject a path when another villager crosses it.
+            // Keep the same stand across those misses and the route's retry delay.
+            long blocked=job.standBlockedSince.computeIfAbsent(id,ignored->now);
+            if (now-blocked<LOST_ROUTE_GRACE) return false;
+        }
         if (job.standRetry.getOrDefault(id,0L)>now) return false;
         job.standRetry.put(id,now+20);
         var choices=candidates(level,blueprint,job,role,worker);
@@ -80,8 +91,15 @@ final class BuilderAccess {
             navigation.moveTo(path,1.12);
         }
         job.stands.put(id,selected);
+        job.standBlockedSince.remove(id);
         data.setDirty();
         return atStand(level,job,worker);
+    }
+
+    private static void centerWorker(Villager worker, BlockPos feet) {
+        var center=Vec3.atBottomCenterOf(feet);
+        worker.getNavigation().stop();
+        worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,.35);
     }
 
     private static boolean claimed(BuilderData data, BuilderData.Job job, UUID worker, BlockPos candidate) {
