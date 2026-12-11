@@ -232,23 +232,26 @@ public final class PaperProjectionClient {
         String hint = switch (mode) {
             case DEPLOY -> Screen.hasControlDown() ? "Ctrl + rolagem · "+distance+" blocos · Clique direito para fixar"
                 : "Mire e clique para fixar · Ctrl para posicionar no ar";
-            case HORIZONTAL -> "Mire numa lateral · Ctrl + rolagem · Shift + rolagem move 4 blocos";
+            case HORIZONTAL -> "Mire na lateral · Ctrl + roda move 1 bloco · Shift + roda move 4";
             case VERTICAL -> "Ctrl + rolagem · Subir ou descer";
             case ROTATE -> "Mire no esquema · Ctrl + rolagem gira 90°";
             case MIRROR -> "Mire numa lateral · Ctrl + rolagem espelha o eixo";
         };
         draw(event,mode.label+" · "+state,10,KraftGui.TEXT);
         draw(event,hint,22,KraftGui.SECONDARY);
-        String controls = fixed ? "Alt + rolagem troca o modo · Shift + clique direito: coordenadas · "
-            +BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" abre o planejamento"
-            : "Shift + clique direito: coordenadas";
+        String controls = fixed ? "Alt + roda muda o modo · Shift + clique direito abre XYZ · "
+            +BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" abre o plano"
+            : "Shift + clique direito abre XYZ";
         if (display != null) {
             var report = BuilderClient.planning;
             if (report.contains("origin") && display.origin().asLong()==report.getLong("origin")) {
                 var counts = report.getIntArray("counts");
                 String error = report.getString("error");
                 if (!error.isEmpty()) controls=error;
-                else if (counts.length>1) controls=counts[0]+" livres · "+counts[1]+" corretos · "+controls;
+                else if (counts.length>1) {
+                    String detailed=counts[0]+" livres · "+counts[1]+" corretos · "+controls;
+                    if(mc.font.width(detailed)<=event.getWindow().getGuiScaledWidth()-16)controls=detailed;
+                }
             }
         }
         draw(event,controls,34,KraftGui.SECONDARY);
