@@ -132,11 +132,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           run=$(git log -1 --format='%(trailers:key=GameTest-Run,valueonly,unfold)' | tr -d '\n')
+          shards=$(git log -1 --format='%(trailers:key=GameTest-Shards-Run,valueonly,unfold)' | tr -d '\n')
           if [[ -n "$run" && ! "$run" =~ ^[0-9]+$ ]]; then
             echo 'Invalid GameTest-Run commit trailer' >&2
             exit 1
           fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [[ -n "$shards" && ( ! "$shards" =~ ^[0-9]+$ || -n "$run" ) ]]; then
+            echo 'Invalid or conflicting GameTest-Shards-Run commit trailer' >&2
+            exit 1
+          fi
+          printf 'run=%s\nshards=%s\n' "$run" "$shards" >> "$GITHUB_OUTPUT"
       - name: Restore the JAR and completed GameTest evidence
         if: steps.saved-tests.outputs.run != ''
         env:
@@ -188,18 +193,53 @@ jobs:
         timeout-minutes: 45
         run: bash gradlew --no-daemon clean build
       - name: Run actual Forge GameTest server
-        if: steps.saved-tests.outputs.run == '' && !inputs.parallel_tests
+        if: steps.saved-tests.outputs.run == '' && steps.saved-tests.outputs.shards == '' && !inputs.parallel_tests
         # The 502-test run took about 66 minutes, including physical mining
         # routes and a full 3,000-active-tick fishing cycle.
         timeout-minutes: 80
         run: python3 tools/run_gametest_ci.py
-      - uses: actions/download-artifact@v4
-        if: inputs.parallel_tests
-        with:
-          pattern: kraftcity-gametest-part-*
-          path: gametest-results
+      - name: Download the latest successful evidence for each GameTest group
+        if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ steps.saved-tests.outputs.shards }}
+        run: |
+          set -euo pipefail
+          run=${SOURCE_RUN:-$GITHUB_RUN_ID}
+          if [[ -n "$SOURCE_RUN" ]]; then
+            metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+            jq -e --arg branch "$GITHUB_REF_NAME" '
+              .status == "completed" and .head_branch == $branch and .path == ".github/workflows/build.yml"
+            ' <<< "$metadata"
+            revision=$(jq -r .head_sha <<< "$metadata")
+            [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+            git fetch --no-tags origin "$revision"
+            git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml'
+            printf 'GameTest group source run %s, commit %s\n' "$run" "$revision" > game-test-source.txt
+          fi
+          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
+          artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          for part in {0..7}; do
+            read -r started finished < <(jq -er --arg job "gametests ($part)" '
+              map(select(.name == $job and .conclusion == "success")) | last | [.started_at, .completed_at] | @tsv
+            ' <<< "$jobs")
+            name=kraftcity-gametest-part-$part
+            read -r id digest < <(jq -er --arg name "$name" --arg started "$started" --arg finished "$finished" '
+              map(select(.name == $name and (.expired | not) and .created_at >= $started and .created_at <= $finished))
+              | sort_by(.created_at) | last | [.id, .digest] | @tsv
+            ' <<< "$artifacts")
+            [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            archive="$scratch/$name.zip"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+            printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
+            mkdir -p "gametest-results/$name"
+            unzip -q "$archive" -d "gametest-results/$name"
+            echo "Verified $name from artifact $id"
+          done
       - name: Verify complete GameTest coverage
-        if: inputs.parallel_tests
+        if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
         run: python3 tools/run_gametest_shards.py collect gametest-results
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20
