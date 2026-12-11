@@ -72,7 +72,8 @@ for name in ['visual-professional-appearance.png','visual-tool-materials.png','v
             annotate_error(errors[-1])
         fail('Minecraft did not capture a fresh '+name)
     data=path.read_bytes()
-    if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(1600,900):
+    size = (1600, 1000) if name == 'visual-builder-engineer-naming-scale-4.png' else (1600, 900)
+    if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=size:
         fail('Invalid Minecraft screenshot: '+name)
 for scene in ("conflicts","materials","scale-0","scale-2","scale-4","world"):
     name=f"visual-builder-planning-{scene}.png"

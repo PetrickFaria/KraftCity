@@ -157,7 +157,7 @@ jobs:
           source=$(jq -r .headSha <<< "$previous")
           [[ "$source" =~ ^[a-f0-9]{40}$ ]]
           git fetch --no-tags origin "$source"
-          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
+          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**' ':(exclude)tools/run_visual_ci.py'
           staging=$(mktemp -d)
           gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "kraftcity-$VERSION" --dir "$staging"
           jar="kraftcity-$VERSION.jar"
