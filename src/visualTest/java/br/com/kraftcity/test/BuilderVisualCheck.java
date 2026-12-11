@@ -216,7 +216,7 @@ public final class BuilderVisualCheck {
             if(!menu.stock.getItem(30).is(BuilderModule.PAPER.get())){age=174;return;}
             check(!menu.stock.getItem(30).hasFoil(),"printed paper");
             mc.gameMode.handleInventoryMouseClick(menu.containerId,30,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
-        }if(age==190){mc.player.closeContainer();paperSlot=-1;for(int i=0;i<9;i++)if(mc.player.getInventory().getItem(i).is(BuilderModule.PAPER.get()))paperSlot=i;check(paperSlot>=0,"paper in hotbar");mc.player.getInventory().selected=paperSlot;server(mc,p->p.teleportTo(p.getLevel(),238.5,-57,125.5,200,25));}if(age==205)use(mc,DEST.below());if(age==220){check(mc.screen instanceof BlueprintEditorScreen&&BuilderClient.previewCells()==14,"native block hologram");click(mc,"X+");click(mc,"Alt.+");click(mc,"Alt.−");click(mc,"Girar");click(mc,"Espelhar");}if(age==240)capture(mc,"hologram");if(age==245)click(mc,"Confirmar posição");if(age==260){check(mc.player.getMainHandItem().hasFoil(),"confirmed paper foil");server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});}if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleInventoryMouseClick(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.getLevel().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
+        }paperPlacement(mc);if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleInventoryMouseClick(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.getLevel().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
         if(age==300){check(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("planValid"),"confirmed plan sync");click(mc,"Construir");}
         if(age==311)server(mc,p->{
             var l=p.getLevel();var d=BuilderData.get(l);
@@ -233,6 +233,80 @@ public final class BuilderVisualCheck {
         case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);if(j.workers.values().stream().filter(x->x>=0).count()==4&&j.done.cardinality()>=4&&j.done.cardinality()<14&&j.tasks.size()>=4&&j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
         default->{}
     }}
+    private static void paperPlacement(Minecraft mc){
+        if(age==190){
+            mc.player.closeContainer();
+            paperSlot=-1;
+            for(int i=0;i<9;i++)if(mc.player.getInventory().getItem(i).is(BuilderModule.PAPER.get()))paperSlot=i;
+            check(paperSlot>=0,"paper in hotbar");
+            mc.player.getInventory().selected=paperSlot;
+            aimAtPaperGround(mc,0);
+        }
+        if(age==198){
+            if(BuilderClient.previewCells()!=14||!BuilderClient.hasProjectionMesh()
+                    ||!BuilderClient.previewOrigin().equals(DEST)){age=197;return;}
+            check(mc.screen==null&&!BuilderClient.paperFixed(),"the unplaced paper opened or fixed itself");
+            if(!IndustryVisualCheck.captureReady("visual-builder-paper-following.png")){age=197;return;}
+            aimAtPaperGround(mc,2);
+        }
+        if(age==208){
+            if(!BuilderClient.previewOrigin().equals(DEST.east(2))){age=207;return;}
+            aimAtPaperGround(mc,0);
+        }
+        if(age==216){
+            if(!BuilderClient.previewOrigin().equals(DEST)){age=215;return;}
+            use(mc,DEST.offset(1,-1,1));
+        }
+        if(age==222){
+            if(!BuilderClient.paperFixed()){age=221;return;}
+            check(mc.screen==null&&BuilderClient.previewOrigin().equals(DEST),"the first click did not fix the centered hologram");
+            server(mc,p->{
+                var data=BuilderData.get(p.getLevel());
+                var paper=data.papers.get(p.getMainHandItem().getTag().getUUID("KraftCityPaper"));
+                check(paper.positioned&&!paper.confirmed&&paper.origin.equals(DEST)&&data.jobs.isEmpty()
+                    &&p.getLevel().getBlockState(DEST).isAir(),"preview placed blocks or authorized construction");
+                p.teleportTo(p.getLevel(),238.5,-55,125.5,200,25);
+            });
+        }
+        if(age==230){
+            check(BuilderClient.previewOrigin().equals(DEST),"a fixed hologram followed the camera");
+            if(!IndustryVisualCheck.captureReady("visual-builder-paper-fixed.png")){age=229;return;}
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM
+                .getOrCreate(org.lwjgl.glfw.GLFW.GLFW_KEY_O));
+        }
+        if(age==235){
+            if(!(mc.screen instanceof BlueprintEditorScreen)||BuilderClient.planningReport().isEmpty()){age=234;return;}
+            click(mc,"X+");
+            click(mc,"Alt.+");
+            click(mc,"Alt.−");
+            click(mc,"Girar");
+            click(mc,"Espelhar");
+        }
+        if(age==245){
+            if(!IndustryVisualCheck.captureReady("visual-builder-hologram.png")){age=244;return;}
+        }
+        if(age==250){
+            if(BuilderClient.planningReport().isEmpty()){age=249;return;}
+            click(mc,"Confirmar posição");
+        }
+        if(age==260){
+            if(!mc.player.getMainHandItem().hasFoil()){age=259;return;}
+            server(mc,p->{
+                p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
+                WorkBlock.open(p,station(p.getLevel(),0));
+            });
+            System.out.println("BUILDER_PAPER_FOLLOW_AND_FIX_PASSED");
+        }
+    }
+
+    private static void aimAtPaperGround(Minecraft mc,int east){
+        server(mc,p->{
+            p.getAbilities().flying=true;
+            p.onUpdateAbilities();
+            p.teleportTo(p.getLevel(),DEST.getX()+1.5+east,DEST.getY()+2,DEST.getZ()+1.5,0,90);
+        });
+    }
+
     private static void engineerFlow(Minecraft mc){
         if(age==120){
             mc.player.getInventory().selected=0;

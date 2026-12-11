@@ -18,12 +18,13 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"4","4"::equals,"4"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"5","5"::equals,"5"::equals);
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103;
+    public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121;
     public record Command(int menu,UUID station,int op,String value){
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(op);b.writeUtf(value,256);}
         static Command decode(FriendlyByteBuf b){return new Command(b.readInt(),b.readUUID(),b.readInt(),b.readUtf(256));}
-        void handle(Supplier<NetworkEvent.Context> c){var p=c.get().getSender();if(p!=null){if(op>=100)editorCommand(p,op,value);else if(p.containerMenu instanceof BuilderMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))menuCommand(p,m,op,value);}c.get().setPacketHandled(true);}
+        void handle(Supplier<NetworkEvent.Context> c){var p=c.get().getSender();if(p!=null){if(op>=100)editorCommand(p,station,op,value);else if(p.containerMenu instanceof BuilderMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))menuCommand(p,m,op,value);}c.get().setPacketHandled(true);}
     }
     public record Message(CompoundTag data){void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyByteBuf b){var t=b.readNbt();if(t==null)throw new IllegalArgumentException("Empty builder packet");return new Message(t);}void handle(Supplier<NetworkEvent.Context> c){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.builder.client.BuilderClient.receive(data));c.get().setPacketHandled(true);}}
     public static void register(){CHANNEL.messageBuilder(Command.class,0,NetworkDirection.PLAY_TO_SERVER).encoder(Command::encode).decoder(Command::decode).consumerMainThread(Command::handle).add();CHANNEL.messageBuilder(Message.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(Message::encode).decoder(Message::decode).consumerMainThread(Message::handle).add();}
@@ -97,8 +98,9 @@ public final class BuilderNetwork {
         var rows=new ListTag();for(var e:counts.entrySet()){int have=0;for(int i=0;i<BuilderData.STORAGE;i++)if(d.stock.getItem(i).is(e.getKey()))have+=d.stock.getItem(i).getCount();var row=new CompoundTag();row.putString("item",e.getKey().getDescriptionId());row.putInt("total",e.getValue());row.putInt("stock",have);row.putInt("missing",Math.max(0,e.getValue()-have));rows.add(row);}t.put("rows",rows);message(p,t);
     }
     public static void editor(ServerPlayer p,String mode,UUID paper){var t=new CompoundTag();t.putString("type","editor");t.putString("mode",mode);if(paper!=null)t.putUUID("paper",paper);message(p,t);}
-    public static void editorCommand(ServerPlayer player,int op,String value){
+    public static void editorCommand(ServerPlayer player,UUID token,int op,String value){
         if(op>=ENGINEER_SAVE&&op<=ENGINEER_SYNC)EngineerPaper.command(player,op,value);
+        else if(op>=PAPER_SYNC&&op<=PAPER_COORDINATES)BuilderDrafts.paperCommand(player,token,op,value);
         else BuilderDrafts.command(player,op,value);
     }
     public static void flight(ServerLevel l,net.minecraft.world.entity.npc.Villager v,BlockPos to,net.minecraft.world.level.block.state.BlockState state,int duration){var direction=new Vec3(to.getX()+.5-v.getX(),0,to.getZ()+.5-v.getZ()).normalize();double hand=Math.sin(v.tickCount*.55)>.0?.28:-.28;var from=v.position().add(direction.scale(.35)).add(direction.z*hand,1.2,-direction.x*hand);var t=new CompoundTag();t.putString("type","flight");t.putInt("entity",v.getId());t.putInt("state",Block.getId(state));t.putLong("target",to.asLong());t.putDouble("x",from.x);t.putDouble("y",from.y);t.putDouble("z",from.z);t.putInt("duration",Math.max(1,duration));t.putLong("time",l.getGameTime());for(var p:l.players())if(p.distanceToSqr(v)<=16384)message(p,t);}

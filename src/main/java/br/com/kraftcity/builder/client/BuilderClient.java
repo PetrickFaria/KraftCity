@@ -41,23 +41,30 @@ public final class BuilderClient {
     private static int revision;
     private static final BlockPos WORLD_ZERO=BlockPos.ZERO;
     private static UUID schema;private static BlockPos size=BlockPos.ZERO,origin=BlockPos.ZERO;private static int rotation,mirror,total;private static String previewDimension="";
+    private static int meshRotation, meshMirror;
     private static final List<Blueprint.Cell> CELLS=new ArrayList<>();
     private record Mesh(VertexBuffer vbo,AABB bounds){}
     private static final List<Mesh> MESHES=new ArrayList<>();private static final Deque<List<Blueprint.Cell>> BAKE=new ArrayDeque<>();
     private static BufferBuilder building;private static List<Blueprint.Cell> group;private static int groupCursor;private static AABB groupBounds;
     private static final RenderType HOLOGRAM=RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
+    private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
         case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.recovery=t.getBoolean("recovery");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");if(t.hasUUID("selectedJob"))m.selectedJob=t.getUUID("selectedJob");if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.buttons();}}
         case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen s)s.materials(t);}
-        case "editor"->mc.setScreen(new BlueprintEditorScreen());
+        case "editor"->{
+            if(t.getString("mode").equals("close_placement")){
+                if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
+            }else mc.setScreen(new BlueprintEditorScreen());
+        }
         case "engineer_selection","engineer_name","engineer_result"->EngineerPaperClient.receive(mc,t);
+        case "paper_unavailable"->PaperProjectionClient.unavailable(mc,t);
         case "preview"->{
+            if(t.getBoolean("hasPaper")&&!PaperProjectionClient.matchesHeld(mc,t))break;
             UUID next=t.getUUID("draft");
             boolean different=!next.equals(draft);
-            boolean transformed=rotation!=t.getInt("rotation")||mirror!=t.getInt("mirror");
             draft=next;
             preview=t;
             planning=new CompoundTag();
@@ -70,7 +77,7 @@ public final class BuilderClient {
             mirror=t.getInt("mirror");
             total=t.getInt("total");
             if(different){CELLS.clear();clearMeshes();showProjection=true;observing=false;}
-            else if(transformed)prepareMeshes();
+            PaperProjectionClient.preview(mc,t);
         }
         case "cells"->{
             if(draft==null||!draft.equals(t.getUUID("draft"))||t.getInt("start")!=CELLS.size())break;
@@ -78,7 +85,21 @@ public final class BuilderClient {
             var states=t.getIntArray("states");
             if(positions.length!=states.length||positions.length>512||CELLS.size()+positions.length>total||total>1048576)break;
             for(int i=0;i<positions.length;i++)CELLS.add(new Blueprint.Cell(BlockPos.of(positions[i]),Block.stateById(states[i])));
-            if(CELLS.size()==total)prepareMeshes();
+            if(CELLS.size()==total)prepareMeshes(rotation,mirror);
+        }
+        case "paper_checking"->{
+            if(draft!=null&&draft.equals(t.getUUID("draft"))){revision=t.getInt("revision");planning=new CompoundTag();}
+        }
+        case "paper_deployed"->{
+            if(draft!=null&&draft.equals(t.getUUID("draft")))PaperProjectionClient.deployed();
+        }
+        case "paper_coordinates"->{
+            if(draft!=null&&draft.equals(t.getUUID("draft"))&&PaperProjectionClient.active(mc))
+                mc.setScreen(new BlueprintCoordinatesScreen(t));
+        }
+        case "paper_coordinates_applied"->{
+            if(draft!=null&&draft.equals(t.getUUID("draft"))&&mc.screen instanceof BlueprintCoordinatesScreen coordinates)
+                coordinates.result(t.getString("error"));
         }
         case "planning"->{
             if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision"))planning=t;
@@ -86,7 +107,8 @@ public final class BuilderClient {
         case "clear_preview"->{
             if(draft!=null&&draft.equals(t.getUUID("draft"))){
                 clearPreview();
-                if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
+                PaperProjectionClient.logout();
+                if(mc.screen instanceof BlueprintEditorScreen||mc.screen instanceof BlueprintCoordinatesScreen)mc.setScreen(null);
             }
         }
         case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z")),Vec3.atCenterOf(BlockPos.of(t.getLong("target"))),Block.stateById(t.getInt("state")),t.getLong("time"),Math.max(1,t.getInt("duration"))));WORKING.put(t.getInt("entity"),mc.level.getGameTime()+25);}}
@@ -94,12 +116,15 @@ public final class BuilderClient {
     }}
     public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide&&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level.getGameTime();}
     public static int previewCells(){return CELLS.size();}
-    public static BlockPos previewOrigin(){return origin;}
+    public static BlockPos previewOrigin(){var display=PaperProjectionClient.displayed(Minecraft.getInstance());return display==null?origin:display.origin();}
+    public static boolean paperFixed(){return preview.getBoolean("fixed");}
+    static BlockPos previewSize(){return size;}
+    static BuilderPlanning.Placement placement(){return new BuilderPlanning.Placement(origin,rotation,mirror);}
     public static CompoundTag planningReport(){return planning.copy();}
     public static boolean hasProjectionMesh(){return !MESHES.isEmpty();}
     public static int flyingBlocks(){return FLIGHTS.size();}
     private static void clearMeshes(){for(var m:MESHES)m.vbo.close();MESHES.clear();BAKE.clear();if(building!=null){building.discard();building=null;}group=null;SURROUNDINGS.clear();SECTIONS.clear();SPECIAL.clear();preparing=false;}
-    private static void clearPreview(){
+    static void clearPreview(){
         draft=null;
         observing=false;
         schema=null;
@@ -114,11 +139,22 @@ public final class BuilderClient {
         Minecraft.getInstance().setScreen(null);
     }
 
+    static void openPaperPlanning(){
+        var mc=Minecraft.getInstance();
+        if(!PaperProjectionClient.editable(mc))return;
+        PaperProjectionClient.deployed();
+        PaperProjectionClient.send(BuilderNetwork.PAPER_PROBE,"-1");
+        showProjection=true;
+        mc.setScreen(new BlueprintEditorScreen());
+    }
+
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
         if(event.phase!=TickEvent.Phase.END)return;
         EngineerPaperClient.tick(Minecraft.getInstance());
+        PaperProjectionClient.tick(Minecraft.getInstance());
         while(EDIT_PLACEMENT.consumeClick()){
             var mc=Minecraft.getInstance();
+            if(PaperProjectionClient.editable(mc)&&mc.screen==null){openPaperPlanning();continue;}
             if(observing&&draft!=null&&mc.screen==null){
                 observing=false;
                 mc.setScreen(new BlueprintEditorScreen());
@@ -127,7 +163,7 @@ public final class BuilderClient {
     }
 
     @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Post event){
-        if(!observing||draft==null||!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()))return;
+        if(!observing||draft==null||preview.getBoolean("hasPaper")||!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()))return;
         var mc=Minecraft.getInstance();
         if(mc.screen!=null||mc.options.hideGui)return;
         var text=Component.translatable("gui.residenciasaldeoes.builder_placement_hint",EDIT_PLACEMENT.getTranslatedKeyMessage());
@@ -138,8 +174,10 @@ public final class BuilderClient {
         mc.font.drawShadow(pose,text,x,y,0xFFF6E2B8);
     }
 
-    private static void prepareMeshes(){
+    private static void prepareMeshes(int rotation, int mirror){
         clearMeshes();
+        meshRotation=rotation;
+        meshMirror=mirror;
         if(CELLS.size()!=total)return;
         mapped=sectioned=0;
         preparing=true;
@@ -163,10 +201,10 @@ public final class BuilderClient {
                 if(neighbor==null||!neighbor.isSolidRender(empty,WORLD_ZERO)){enclosed=false;break;}
             }
             if(enclosed)continue;
-            var at=Blueprint.transform(cell.pos(),size,rotation,mirror);
+            var at=Blueprint.transform(cell.pos(),size,meshRotation,meshMirror);
             BlockState state;
             try {
-                state=Blueprint.transform(cell.state(),rotation,mirror);
+                state=Blueprint.transform(cell.state(),meshRotation,meshMirror);
             } catch(RuntimeException incompatible) {
                 state=null;
             }
@@ -223,8 +261,12 @@ public final class BuilderClient {
     private static boolean shadows(){if(!net.minecraftforge.fml.ModList.get().isLoaded("oculus"))return false;try{return (Boolean)Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered").invoke(null);}catch(ReflectiveOperationException|LinkageError e){return true;}}
     @SubscribeEvent public static void render(RenderLevelStageEvent event){if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||shadows())return;var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;var pose=event.getPoseStack();var cam=event.getCamera().getPosition();
         if(schema!=null&&showProjection&&mc.level.dimension().location().toString().equals(previewDimension)){
-            bake();
-            drawProjection(event,pose,cam);
+            var display=preview.getBoolean("hasPaper")?PaperProjectionClient.displayed(mc):placement();
+            if(display!=null){
+                if(display.rotation()!=meshRotation||display.mirror()!=meshMirror)prepareMeshes(display.rotation(),display.mirror());
+                bake();
+                drawProjection(event,pose,cam,display);
+            }
         }
         EngineerPaperClient.render(mc,event);
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));long now=mc.level.getGameTime();FLIGHTS.removeIf(f->now-f.start>f.duration+2);for(var f:FLIGHTS){float p=Math.max(0,Math.min(1,(now+event.getPartialTick()-f.start)/f.duration));var at=f.from.lerp(f.to,p).add(0,Math.sin(p*Math.PI)*Math.min(4,f.from.distanceTo(f.to)/4),0);pose.pushPose();pose.translate(at.x-cam.x,at.y-cam.y,at.z-cam.z);pose.scale(.3F,.3F,.3F);pose.translate(-.5,-.5,-.5);if(f.state.getBlock() instanceof LiquidBlock)fluid(f.state,pose,buffers.getBuffer(HOLOGRAM));else mc.getBlockRenderer().renderSingleBlock(f.state,pose,buffers,15728880,OverlayTexture.NO_OVERLAY);pose.popPose();}buffers.endBatch();
@@ -237,8 +279,9 @@ public final class BuilderClient {
             }
             var p=BlockPos.of(j.getLong("origin"));if(cam.distanceToSqr(Vec3.atCenterOf(p))>4096)continue;int total=Math.max(1,j.getInt("total")),percent=Math.min(100,j.getInt("done")*100/total);pose.pushPose();pose.translate(p.getX()+.5-cam.x,p.getY()-cam.y,p.getZ()+.5-cam.z);pose.mulPose(event.getCamera().rotation());pose.scale(-.025F,-.025F,.025F);String label=j.getString("name")+" · "+percent+"%";mc.font.drawInBatch(label,-mc.font.width(label)/2F,0,0xC8FFFFFF,false,pose.last().pose(),buffers,false,0x50203040,15728880);String bar="█".repeat(percent/10)+"░".repeat(10-percent/10);mc.font.drawInBatch(bar,-mc.font.width(bar)/2F,11,0xC8A0EEA0,false,pose.last().pose(),buffers,false,0,15728880);pose.popPose();}buffers.endBatch();
     }
-    private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();var buffers=MultiBufferSource.immediate(new BufferBuilder(1024));pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,buffers.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();buffers.endBatch();}
-    private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam){
+    private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,OUTLINES.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();OUTLINES.endBatch();}
+    private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam,BuilderPlanning.Placement display){
+        var at=display.origin();
         HOLOGRAM.setupRenderState();
         RenderSystem.depthMask(false);
         // Keep coincident faces behind the terrain so existing and conflicting blocks stay legible.
@@ -246,8 +289,8 @@ public final class BuilderClient {
         RenderSystem.polygonOffset(1F,4F);
         pose.pushPose();
         try{
-            pose.translate(origin.getX()-cam.x,origin.getY()-cam.y,origin.getZ()-cam.z);
-            for(var mesh:MESHES)if(event.getFrustum().isVisible(mesh.bounds.move(origin))){
+            pose.translate(at.getX()-cam.x,at.getY()-cam.y,at.getZ()-cam.z);
+            for(var mesh:MESHES)if(event.getFrustum().isVisible(mesh.bounds.move(at))){
                 mesh.vbo.bind();
                 mesh.vbo.drawWithShader(pose.last().pose(),RenderSystem.getProjectionMatrix(),GameRenderer.getRendertypeEntityTranslucentShader());
             }
@@ -259,13 +302,23 @@ public final class BuilderClient {
             HOLOGRAM.clearRenderState();
             RenderSystem.depthMask(true);
         }
-        var extent=rotation%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX());
-        box(event,new AABB(origin,origin.offset(extent)),.3F,.65F,1F);
-        renderMarks(event);
+        var bounds=new AABB(at,at.offset(SchematicPlacement.extent(size,display.rotation())));
+        box(event,bounds,.3F,.65F,1F);
+        var face=PaperProjectionClient.highlight(Minecraft.getInstance(),display);
+        if(face!=null){
+            var outline=switch(face){
+                case WEST->bounds.setMaxX(bounds.minX);case EAST->bounds.setMinX(bounds.maxX);
+                case DOWN->bounds.setMaxY(bounds.minY);case UP->bounds.setMinY(bounds.maxY);
+                case NORTH->bounds.setMaxZ(bounds.minZ);case SOUTH->bounds.setMinZ(bounds.maxZ);
+            };
+            box(event,outline.inflate(.008),.98F,.72F,.29F);
+        }
+        renderMarks(event,at,display.rotation()==rotation&&display.mirror()==mirror);
     }
 
-    private static void renderMarks(RenderLevelStageEvent event){
-        var marks=planning.getList("marks",Tag.TAG_COMPOUND);
+    private static void renderMarks(RenderLevelStageEvent event,BlockPos origin,boolean settled){
+        var marks=settled&&planning.contains("origin")&&planning.getLong("origin")==origin.asLong()
+            ?planning.getList("marks",Tag.TAG_COMPOUND):new ListTag();
         if(marks.isEmpty()&&SPECIAL.isEmpty())return;
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));
         var lines=buffers.getBuffer(RenderType.lines());
@@ -294,7 +347,7 @@ public final class BuilderClient {
         pose.popPose();
         buffers.endBatch();
     }
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();jobs=List.of();EngineerPaperClient.clear();}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();jobs=List.of();EngineerPaperClient.clear();PaperProjectionClient.logout();}
     private static final class Alpha implements VertexConsumer {
         private final VertexConsumer out;private final float alpha;Alpha(VertexConsumer out,float alpha){this.out=out;this.alpha=alpha;}
         public VertexConsumer vertex(double x,double y,double z){out.vertex(x,y,z);return this;}public VertexConsumer color(int r,int g,int b,int a){out.color(r,g,b,(int)(a*alpha));return this;}public VertexConsumer uv(float u,float v){out.uv(u,v);return this;}public VertexConsumer overlayCoords(int u,int v){out.overlayCoords(u,v);return this;}public VertexConsumer uv2(int u,int v){out.uv2(u,v);return this;}public VertexConsumer normal(float x,float y,float z){out.normal(x,y,z);return this;}public void endVertex(){out.endVertex();}public void defaultColor(int r,int g,int b,int a){out.defaultColor(r,g,b,(int)(a*alpha));}public void unsetDefaultColor(){out.unsetDefaultColor();}

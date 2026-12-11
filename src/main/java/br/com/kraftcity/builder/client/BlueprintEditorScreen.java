@@ -67,7 +67,7 @@ public final class BlueprintEditorScreen extends Screen {
     }
 
     @Override public void onClose(){
-        send(114,"");
+        if(!BuilderClient.preview.getBoolean("hasPaper"))send(114,"");
         minecraft.setScreen(null);
     }
 
@@ -121,7 +121,8 @@ public final class BlueprintEditorScreen extends Screen {
         line(pose,status,39,error.isEmpty()?KraftGui.TEXT:0xFFFFAD80);
         boolean paper=preview.getBoolean("hasPaper");
         confirm.setMessage(Component.literal(paper?"Confirmar posição":"Requer esquema gravado"));
-        confirm.active=paper&&!report.isEmpty()&&error.isEmpty();
+        confirm.active=paper&&preview.getBoolean("fixed")&&!preview.getBoolean("confirming")
+            &&report.contains("origin")&&report.getLong("origin")==origin.asLong()&&error.isEmpty();
     }
 
     private void renderMaterials(PoseStack pose){

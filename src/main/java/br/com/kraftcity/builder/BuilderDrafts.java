@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -15,9 +16,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 final class BuilderDrafts {
-    private static final int RANGE_SQUARED = 128 * 128;
+    private static final int RANGE_SQUARED = SchematicPlacement.RANGE_SQUARED;
     private static final int ROWS_PER_PAGE = 5;
     private static final Map<UUID,Draft> DRAFTS = new LinkedHashMap<>();
     private static final Map<UUID,Activation> ACTIVATIONS = new LinkedHashMap<>();
@@ -29,10 +32,12 @@ final class BuilderDrafts {
         final UUID station;
         final ResourceKey<Level> dimension;
         BuilderPlanning.Placement placement;
+        BuilderPlanning.Placement probe;
         BuilderPlanning.Scan scan;
         CompoundTag report;
         int revision, sentCells;
-        boolean confirming;
+        boolean confirming, fixed;
+        long nextProbe;
 
         Draft(ServerPlayer player, Blueprint blueprint, BuilderData.Paper paper, UUID station, BlockPos origin) {
             this.blueprint = blueprint;
@@ -40,6 +45,7 @@ final class BuilderDrafts {
             this.station = station;
             dimension = player.level.dimension();
             placement = new BuilderPlanning.Placement(origin,paper==null?0:paper.rotation,paper==null?0:paper.mirror);
+            fixed = paper != null && paper.positioned && paper.dimension.equals(dimension);
         }
 
         boolean valid(ServerPlayer player) {
@@ -56,6 +62,173 @@ final class BuilderDrafts {
         BuilderNetwork.editor(player,"placement",paper==null?null:paper.id);
     }
 
+    private static Draft held(ServerPlayer player) { return held(player,false); }
+
+    private static Draft held(ServerPlayer player, boolean refresh) {
+        var stack = player.getMainHandItem();
+        if (!player.isAlive() || player.isSpectator() || !stack.is(BuilderModule.PAPER.get())
+                || !stack.hasTag() || !stack.getTag().hasUUID("KraftCityPaper")) return null;
+        var data = BuilderData.get(player.getLevel());
+        var paper = data.papers.get(stack.getTag().getUUID("KraftCityPaper"));
+        if (paper == null || !ownsPaper(player,paper)) return null;
+        var blueprint = data.library.get(paper.schema);
+        if (blueprint == null || !blueprint.problems.isEmpty()) return null;
+        var current = DRAFTS.get(player.getUUID());
+        if (!refresh && current != null && current.paper == paper && current.valid(player)) return current;
+        boolean fixed = paper.positioned && paper.dimension.equals(player.level.dimension());
+        var origin = fixed ? paper.origin : SchematicPlacement.centered(player.blockPosition(), blueprint.size,
+            paper.rotation, paper.mirror).origin();
+        var draft = new Draft(player,blueprint,paper,paper.sourceStation,origin);
+        DRAFTS.put(player.getUUID(),draft);
+        update(player,draft,false);
+        return draft;
+    }
+
+    static boolean usePaper(ServerPlayer player, BlockPos surface) {
+        var draft = held(player);
+        if (draft == null) {
+            BuilderNetwork.notice(player,"Papel sem referência válida ou já utilizado.");
+            return false;
+        }
+        if (player.isShiftKeyDown()) {
+            var position = draft.fixed || surface == null ? draft.placement : pointed(draft,surface);
+            var tag = packet("paper_coordinates",draft);
+            tag.putLong("origin",position.origin().asLong());
+            tag.putInt("rotation",position.rotation());
+            tag.putInt("mirror",position.mirror());
+            BuilderNetwork.message(player,tag);
+            return true;
+        }
+        if (surface == null) {
+            if (draft.fixed) BuilderNetwork.editor(player,"placement",draft.paper.id);
+            else BuilderNetwork.notice(player,"Aponte para uma superfície ou use Ctrl para posicionar no ar.");
+            return true;
+        }
+        deploy(player,draft,pointed(draft,surface));
+        return true;
+    }
+
+    private static BuilderPlanning.Placement pointed(Draft draft, BlockPos surface) {
+        return SchematicPlacement.centered(surface,draft.blueprint.size,draft.placement.rotation(),draft.placement.mirror());
+    }
+
+    private static BlockPos target(ServerPlayer player, int distance) {
+        if (distance > 0) return EngineerSelection.inAir(player.getEyePosition(),player.getViewVector(1),distance);
+        var hit = player.pick(player.getReachDistance(),1,false);
+        return hit instanceof BlockHitResult block && hit.getType()==HitResult.Type.BLOCK
+            ? block.getBlockPos().relative(block.getDirection()) : null;
+    }
+
+    static void paperCommand(ServerPlayer player, UUID token, int operation, String value) {
+        if (operation == BuilderNetwork.PAPER_SYNC) {
+            var stack = player.getMainHandItem();
+            if (!stack.is(BuilderModule.PAPER.get()) || !stack.hasTag() || !stack.getTag().hasUUID("KraftCityPaper")) return;
+            var asked = stack.getTag().getUUID("KraftCityPaper");
+            if (!asked.toString().equals(value) || held(player,true)!=null) return;
+            var unavailable = new CompoundTag();
+            unavailable.putString("type","paper_unavailable");
+            unavailable.putUUID("paper",asked);
+            BuilderNetwork.message(player,unavailable);
+            return;
+        }
+        var draft = DRAFTS.get(player.getUUID());
+        if (draft == null || draft.paper == null || !draft.token.equals(token) || !draft.valid(player) || draft.confirming) return;
+        try {
+            switch (operation) {
+                case BuilderNetwork.PAPER_PROBE -> probe(player,draft,Integer.parseInt(value));
+                case BuilderNetwork.PAPER_DEPLOY_AIR -> {
+                    int distance = Integer.parseInt(value);
+                    if (distance > 0 && distance <= EngineerSelection.MAX_AIR_DISTANCE)
+                        deploy(player,draft,pointed(draft,target(player,distance)));
+                }
+                case BuilderNetwork.PAPER_ADJUST -> nudge(player,draft,value);
+                case BuilderNetwork.PAPER_COORDINATES -> coordinates(player,draft,value);
+                default -> { }
+            }
+        } catch (IllegalArgumentException ignored) { }
+    }
+
+    private static void probe(ServerPlayer player, Draft draft, int distance) {
+        if (distance == -1) {
+            if (draft.probe != null) update(player,draft,false);
+            return;
+        }
+        if (distance < 0 || distance > EngineerSelection.MAX_AIR_DISTANCE || player.level.getGameTime() < draft.nextProbe) return;
+        draft.nextProbe = player.level.getGameTime() + 4;
+        var surface = target(player,distance);
+        if (surface == null) return;
+        var placement = pointed(draft,surface);
+        if (placement.equals(draft.probe)
+                || !SchematicPlacement.positionError(player.level,placement,draft.blueprint.size,player.blockPosition()).isEmpty()) return;
+        draft.probe = placement;
+        draft.revision++;
+        draft.report = null;
+        draft.scan = new BuilderPlanning.Scan(draft.blueprint,placement);
+        var pending = packet("paper_checking",draft);
+        pending.putLong("origin",placement.origin().asLong());
+        BuilderNetwork.message(player,pending);
+    }
+
+    private static void nudge(ServerPlayer player, Draft draft, String value) {
+        var parts = value.split(",",-1);
+        if (!draft.fixed || parts.length != 3) return;
+        int index = Integer.parseInt(parts[0]), steps = Integer.parseInt(parts[1]);
+        var modes = SchematicPlacement.Mode.values();
+        if (index <= 0 || index >= modes.length || steps == 0 || steps < -8 || steps > 8) return;
+        boolean quick = parts[2].equals("1");
+        var mode = quick ? SchematicPlacement.Mode.HORIZONTAL : modes[index];
+        var face = SchematicPlacement.aimedFace(draft.placement,draft.blueprint.size,player.getEyePosition(),player.getViewVector(1));
+        if (quick && (face == null || !face.getAxis().isHorizontal())) face = player.getDirection();
+        var next = SchematicPlacement.adjust(draft.placement,draft.blueprint.size,mode,face,quick ? 4*steps : steps);
+        if (!next.equals(draft.placement)) place(player,draft,next);
+    }
+
+    private static void coordinates(ServerPlayer player, Draft draft, String value) {
+        var parts = value.split(",",-1);
+        if (parts.length != 5) return;
+        int x = Integer.parseInt(parts[0]), y = Integer.parseInt(parts[1]), z = Integer.parseInt(parts[2]);
+        int rotation = Integer.parseInt(parts[3]), mirror = Integer.parseInt(parts[4]);
+        if (rotation < 0 || rotation > 3 || mirror < 0 || mirror > 2
+                || Math.abs((long)x) >= 30_000_000 || Math.abs((long)z) >= 30_000_000
+                || y < player.level.getMinBuildHeight() || y >= player.level.getMaxBuildHeight()) {
+            BuilderNetwork.notice(player,"Coordenadas ou transformação fora dos limites.");
+            return;
+        }
+        var placement = new BuilderPlanning.Placement(new BlockPos(x,y,z),rotation,mirror);
+        boolean saved = place(player,draft,placement);
+        var applied = packet("paper_coordinates_applied",draft);
+        if (!saved) applied.putString("error","O servidor recusou estas coordenadas ou permissões.");
+        BuilderNetwork.message(player,applied);
+    }
+
+    private static void deploy(ServerPlayer player, Draft draft, BuilderPlanning.Placement placement) {
+        if (place(player,draft,placement)) BuilderNetwork.message(player,packet("paper_deployed",draft));
+    }
+
+    private static boolean place(ServerPlayer player, Draft draft, BuilderPlanning.Placement placement) {
+        String error = SchematicPlacement.positionError(player.level,placement,draft.blueprint.size,player.blockPosition());
+        if (!error.isEmpty() || !player.mayBuild()) {
+            BuilderNetwork.notice(player,error.isEmpty()?"Sem permissão para posicionar o esquema.":error);
+            return false;
+        }
+        if (!draft.fixed || !draft.placement.equals(placement)) {
+            var paper = draft.paper;
+            paper.positioned = true;
+            paper.dimension = draft.dimension;
+            paper.origin = placement.origin();
+            paper.rotation = placement.rotation();
+            paper.mirror = placement.mirror();
+            paper.confirmed = false;
+            paper.plan = null;
+            player.getMainHandItem().getOrCreateTag().remove("Confirmed");
+            BuilderData.get(player.getLevel()).setDirty();
+        }
+        draft.fixed = true;
+        draft.placement = placement;
+        update(player,draft,false);
+        return true;
+    }
+
     static void command(ServerPlayer player,int operation,String value) {
         var draft = DRAFTS.get(player.getUUID());
         if (draft == null) return;
@@ -63,6 +236,7 @@ final class BuilderDrafts {
             clear(player);
             return;
         }
+        if (draft.confirming) return;
         var before = draft.placement;
         var origin = before.origin();
         int rotation = before.rotation(), mirror = before.mirror();
@@ -82,10 +256,17 @@ final class BuilderDrafts {
                     return;
                 }
             }
-            case 111 -> rotation = (rotation + 1) % 4;
+            case 111 -> {
+                if (draft.paper != null) {
+                    place(player,draft,SchematicPlacement.adjust(before,draft.blueprint.size,
+                        SchematicPlacement.Mode.ROTATE,Direction.UP,1));
+                    return;
+                }
+                rotation = (rotation + 1) % 4;
+            }
             case 112 -> mirror = (mirror + 1) % 3;
             case 113 -> {
-                if (draft.paper != null && !draft.confirming && origin.distSqr(player.blockPosition()) <= RANGE_SQUARED)
+                if (draft.fixed && !draft.confirming && origin.distSqr(player.blockPosition()) <= RANGE_SQUARED)
                     update(player,draft,true);
                 return;
             }
@@ -99,14 +280,20 @@ final class BuilderDrafts {
             case 116 -> { if (!draft.confirming) update(player,draft,false); return; }
             default -> { return; }
         }
-        draft.placement = new BuilderPlanning.Placement(origin,rotation,mirror);
+        var placement = new BuilderPlanning.Placement(origin,rotation,mirror);
+        if (draft.paper != null) {
+            place(player,draft,placement);
+            return;
+        }
+        draft.placement = placement;
         update(player,draft,false);
     }
 
     private static void update(ServerPlayer player,Draft draft,boolean confirm) {
         draft.revision++;
+        draft.probe = null;
         draft.report = null;
-        draft.scan = new BuilderPlanning.Scan(draft.blueprint,draft.placement);
+        draft.scan = draft.paper == null || draft.fixed ? new BuilderPlanning.Scan(draft.blueprint,draft.placement) : null;
         draft.confirming = confirm;
         var tag = packet("preview",draft);
         tag.putUUID("schema",draft.blueprint.id);
@@ -118,6 +305,11 @@ final class BuilderDrafts {
         tag.putInt("rotation",draft.placement.rotation());
         tag.putInt("mirror",draft.placement.mirror());
         tag.putBoolean("hasPaper",draft.paper!=null);
+        if (draft.paper != null) {
+            tag.putUUID("paper",draft.paper.id);
+            tag.putBoolean("fixed",draft.fixed);
+            tag.putBoolean("confirmed",draft.fixed && draft.paper.confirmed);
+        }
         tag.putBoolean("confirming",confirm);
         BuilderNetwork.message(player,tag);
     }
@@ -134,6 +326,7 @@ final class BuilderDrafts {
         var result = packet("planning",draft);
         var report = draft.report;
         result.putString("error",report.getString("error"));
+        result.putLong("origin",report.getLong("origin"));
         result.putIntArray("counts",report.getIntArray("counts"));
         result.put("marks",report.getList("marks",Tag.TAG_COMPOUND));
         var rows = report.getList("rows",Tag.TAG_COMPOUND);
@@ -183,13 +376,15 @@ final class BuilderDrafts {
             player.getMainHandItem().getOrCreateTag().putBoolean("Confirmed",true);
             data.setDirty();
             BuilderNetwork.notice(player,"Planejamento salvo. Coloque o esquema no posto e selecione Construir para iniciar.");
-            clear(player);
+            update(player,draft,false);
+            BuilderNetwork.editor(player,"close_placement",paper.id);
             return;
         }
         draft.confirming = false;
         var post = draft.station == null ? null : EmploymentData.get(level).station(draft.station);
         if (post != null && !post.at(level,post.pos)) post = null;
         draft.report = scan.report(level,player,data,post);
+        draft.report.putLong("origin",scan.placement.origin().asLong());
         sendReport(player,draft,0);
     }
 
@@ -251,7 +446,7 @@ final class BuilderDrafts {
                 DRAFTS.remove(id);
                 continue;
             }
-            if (!draft.valid(player) || draft.placement.origin().distSqr(player.blockPosition())>RANGE_SQUARED) {
+            if (!draft.valid(player) || draft.paper == null && draft.placement.origin().distSqr(player.blockPosition())>RANGE_SQUARED) {
                 clear(player);
                 continue;
             }
@@ -267,7 +462,7 @@ final class BuilderDrafts {
     }
 
     private static boolean ownsPaper(ServerPlayer player,BuilderData.Paper paper) {
-        return paper.issued && paper.job==null && paper.owner.equals(player.getUUID())
+        return player.isAlive() && !player.isSpectator() && paper.issued && paper.job==null && paper.owner.equals(player.getUUID())
             && isPaper(player.getMainHandItem(),paper);
     }
 
