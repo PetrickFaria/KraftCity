@@ -292,7 +292,10 @@ public final class BuilderVisualCheck {
             for(var child:mc.screen.children())if(child instanceof net.minecraft.client.gui.components.AbstractWidget widget)
                 check(widget.x>=0&&widget.y>=0&&widget.x+widget.getWidth()<=mc.screen.width
                     &&widget.y+widget.getHeight()<=mc.screen.height,"naming controls outside GUI at scale "+scale);
-            capture(mc,"engineer-naming-scale-"+scale);
+            if(!IndustryVisualCheck.captureReady("visual-builder-engineer-naming-scale-"+scale+".png")){
+                age--;
+                return;
+            }
             if(scale==2)mc.getWindow().setWindowed(1600,1000);
         }
         if(age==201){
@@ -304,10 +307,16 @@ public final class BuilderVisualCheck {
             mc.getWindow().setWindowed(engineerWindowWidth,engineerWindowHeight);
             mc.options.guiScale().set(engineerScale);
             mc.resizeDisplay();
-            capture(mc,"capture");
+        }
+        if(age==218){
+            if(mc.getWindow().getScreenWidth()!=engineerWindowWidth||mc.getWindow().getScreenHeight()!=engineerWindowHeight
+                    ||!IndustryVisualCheck.captureReady("visual-builder-capture.png")){
+                age=217;
+                return;
+            }
             click(mc,"Salvar");
         }
-        if(age>212&&age%10==0)server(mc,p->{
+        if(age>218&&age%10==0)server(mc,p->{
             var data=BuilderData.get(p.getLevel());
             var blueprint=data.library.values().stream().filter(b->b.name.equals("Casa Cooperativa")).findFirst().orElse(null);
             if(blueprint==null)return;
