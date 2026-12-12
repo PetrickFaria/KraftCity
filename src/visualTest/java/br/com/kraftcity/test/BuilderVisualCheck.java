@@ -52,12 +52,19 @@ public final class BuilderVisualCheck {
     private static volatile UUID aimCow;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     private static int paymentStage;
+    private static int recipeBookFrames;
+    private static boolean capturedRecipeBook;
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
                 instanceof net.minecraft.network.chat.contents.TranslatableContents contents
                 &&contents.getKey().equals("message.kraftcity.builder_missing"))
                 &&event.getMessage().getString().toLowerCase(Locale.ROOT).contains("baú"))chestNotices++;
+    }
+    @net.minecraftforge.eventbus.api.SubscribeEvent
+    public static void onRecipeBookRender(net.minecraftforge.client.event.ScreenEvent.Render.Post event){
+        if(setupReady&&!capturedRecipeBook&&event.getScreen() instanceof CraftingScreen screen
+                &&screen.getRecipeBookComponent().isVisible())recipeBookFrames++;
     }
     public static boolean done(){return finished;}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException("Builder visual: "+m);}
@@ -95,6 +102,7 @@ public final class BuilderVisualCheck {
             if(!mc.player.getRecipeBook().contains(id))return false;
         }
         if(!screen.getRecipeBookComponent().isVisible()){
+            recipeBookFrames=0;
             screen.children().stream().filter(ImageButton.class::isInstance).map(ImageButton.class::cast)
                 .findFirst().orElseThrow().onPress();
         }
@@ -103,6 +111,7 @@ public final class BuilderVisualCheck {
 
     private static void closeRecipeBookFixture(Minecraft mc){
         capture(mc,"recipe-book");
+        capturedRecipeBook=true;
         mc.player.closeContainer();
         server(mc,p->{
             for(int slot=18;slot<=23;slot++)p.getInventory().setItem(slot,ItemStack.EMPTY);
@@ -289,7 +298,10 @@ public final class BuilderVisualCheck {
         if(phase==0&&!setupReady){prepare(mc);return;}
         age++;
         if(phase==0&&age==8&&!checkRecipeBook(mc)){age=7;return;}
-        if(phase==0&&age==12)closeRecipeBookFixture(mc);
+        if(phase==0&&age==12){
+            if(!checkRecipeBook(mc)||recipeBookFrames<2){age=11;return;}
+            closeRecipeBookFixture(mc);
+        }
         if(phase==0&&age==67&&!paymentFlow(mc)){age=66;return;}
         if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
                 ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
