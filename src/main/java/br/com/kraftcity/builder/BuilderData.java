@@ -107,7 +107,7 @@ public final class BuilderData extends SavedData {
             blocked.putInt("amount",j.blocked.amount());
             t.put("blockingMaterial",blocked);
         }
-        t.putInt("cursor",j.cursor);t.putInt("placed",j.placed);t.putLongArray("done",j.done.toLongArray());t.putLongArray("credits",j.credits.toLongArray());t.putString("status",j.status);var ws=new ListTag();for(var w:j.workers.entrySet()){var e=new CompoundTag();e.putUUID("id",w.getKey());e.putInt("role",w.getValue());var stand=j.standingPosition(w.getKey());if(stand!=null)e.putLong("stand",stand.asLong());ws.add(e);}t.put("workers",ws);var ts=new ListTag();for(var task:j.tasks.values()){var e=new CompoundTag();e.putInt("index",task.index);e.putUUID("worker",task.worker);e.putInt("elapsed",task.elapsed);ts.add(e);}t.put("tasks",ts);js.add(t);}root.put("jobs",js);return root;
+        t.putInt("phaseCursor",j.cursor);t.putInt("placed",j.placed);t.putLongArray("done",j.done.toLongArray());t.putLongArray("credits",j.credits.toLongArray());t.putString("status",j.status);var ws=new ListTag();for(var w:j.workers.entrySet()){var e=new CompoundTag();e.putUUID("id",w.getKey());e.putInt("role",w.getValue());var stand=j.standingPosition(w.getKey());if(stand!=null)e.putLong("stand",stand.asLong());ws.add(e);}t.put("workers",ws);var ts=new ListTag();for(var task:j.tasks.values()){var e=new CompoundTag();e.putInt("index",task.index);e.putUUID("worker",task.worker);e.putInt("elapsed",task.elapsed);ts.add(e);}t.put("tasks",ts);js.add(t);}root.put("jobs",js);return root;
     }
     public static ListTag items(Container c){var list=new ListTag();for(int i=0;i<c.getContainerSize();i++)if(!c.getItem(i).isEmpty()){var e=c.getItem(i).save(new CompoundTag());e.putInt("slot",i);list.add(e);}return list;}
     public static BuilderData load(CompoundTag root){if(root.getInt("schema")!=1)throw new IllegalArgumentException("Unknown builder schema");var d=new BuilderData();d.ink=root.getInt("ink");d.charge=root.getInt("charge");if(d.ink<0||d.ink>1000||d.charge<0||d.charge>500)throw new IllegalArgumentException("Invalid builder charge");for(var raw:root.getList("stock",Tag.TAG_COMPOUND)){var e=(CompoundTag)raw;int slot=e.getInt("slot");if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
@@ -120,8 +120,9 @@ public final class BuilderData extends SavedData {
         if(t.contains("lastPlacementAt",Tag.TAG_LONG))j.lastPlacementAt=t.getLong("lastPlacementAt");
         int size=d.library.get(p.schema).cells.size();
         boolean migrated=t.getInt("sequentialWork")>=1;
-        // The cursor indexed the old placement order. Rebuild from the saved
-        // completion bits, which still refer to the original schematic cells.
+        // Expose progress from the two-phase order. The scheduler always rebuilds
+        // from the completion bits, including when an old save supplies only "cursor".
+        j.cursor=Math.max(0,Math.min(size,t.getInt("phaseCursor")));
         if(migrated){
             var blocked=t.getCompound("blockingMaterial");
             var key=ResourceLocation.tryParse(blocked.getString("item"));

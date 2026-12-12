@@ -1291,6 +1291,7 @@ public final class BuilderGameTests {
             var save=f.d.save(new CompoundTag());
             var old=save.getList("jobs",Tag.TAG_COMPOUND).getCompound(0);
             old.remove("southernStands");
+            old.remove("phaseCursor");
             old.putInt("cursor",2);
             var reloaded=BuilderData.load(save).jobs.get(initial.id);
             f.d.jobs.put(reloaded.id,reloaded);
