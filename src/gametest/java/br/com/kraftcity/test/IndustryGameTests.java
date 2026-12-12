@@ -1525,12 +1525,21 @@ public final class IndustryGameTests {
             baby.setAge(-24000);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
             f.v.setNoAi(false);
+            for(var animal:List.of(outsider,sheep)){
+                // Keep the crossing controlled by the butcher once an animal reaches the gate.
+                // A vanilla stroll can send it straight back into the opening after it exits.
+                var goals=((br.com.residenciasaldeoes.mixin.MobGoalsAccessor)animal).kraftcity$goals();
+                for(var goal:List.copyOf(goals.getAvailableGoals()))
+                    if(goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal)
+                        goals.removeGoal(goal.getGoal());
+            }
             h.startSequence().thenWaitUntil(()->{
                 var area=IndustrialWork.area(f.l,f.s);
                 check(pigs.stream().filter(Entity::isAlive).count()==4&&chickens.stream().filter(Entity::isAlive).count()==2,
                     "Did not process the selected surplus while keeping permanent breeders");
                 check(outsider.isAlive()&&!area.contains(outsider.position())&&sheep.isAlive()&&!area.contains(sheep.position()),
-                    "Unselected species were not guided out alive");
+                    "Unselected species were not guided out alive: cow="+outsider.position()+" sheep="+sheep.position()
+                        +" gate="+gate+" worker="+f.v.position());
                 check(pet.isAlive()&&area.contains(pet.position())&&baby.isAlive()&&area.contains(baby.position()),
                     "Pet or young animal was disturbed");
                 check(ButcherWork.recordedAnimalCount(f.s)==6,"Permanent count changed");

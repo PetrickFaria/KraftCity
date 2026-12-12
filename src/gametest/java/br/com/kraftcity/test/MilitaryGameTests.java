@@ -482,33 +482,44 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",batch="military_loot_range")
     public static void guard_and_patrol_scan_distinct_radii_and_skip_residences(GameTestHelper h){
-        // The 30-block loot corridor extends into neighboring GameTest plots.
-        // Keep it above their terrain so the loot and line of sight stay unobstructed.
-        var f=fixture(h,80);
-        clearTestHostiles(f);
-        for(var pos:BlockPos.betweenClosed(f.p.offset(0,-1,-2),f.p.offset(30,-1,2)))
-            f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
-        f.v.setPos(Vec3.atBottomCenterOf(f.p.east()));
-        f.v.setOnGround(true);
-        mode(f,Military.Mode.GUARD);
-        var protectedItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.home.getX()+1.5,
-            f.home.getY()+1,f.home.getZ()+.5,new ItemStack(Items.BREAD));
-        var boundaryItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+25.5,
-            f.p.getY()+.5,f.p.getZ()+.5,new ItemStack(Items.IRON_NUGGET));
-        var patrolItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+28.5,
-            f.p.getY()+.5,f.p.getZ()+.5,new ItemStack(Items.GOLD_NUGGET));
-        recordMobDrops(f.v, protectedItem, boundaryItem, patrolItem);
-        f.l.addFreshEntity(protectedItem);f.l.addFreshEntity(boundaryItem);f.l.addFreshEntity(patrolItem);
-        f.v.setPos(f.p.getX()+24.8,f.p.getY(),f.p.getZ()+.5);
-        Military.tick(f.l,f.s,f.v);
-        check(!boundaryItem.isAlive()&&protectedItem.isAlive(),"Guard did not collect at 25 blocks or touched protected loot");
-        f.v.setPos(f.p.getX()+27.8,f.p.getY(),f.p.getZ()+.5);
-        Military.tick(f.l,f.s,f.v);
-        check(patrolItem.isAlive(),"Guard collected outside 25 blocks");
-        mode(f,Military.Mode.FREE);
-        Military.tick(f.l,f.s,f.v);
-        check(!patrolItem.isAlive()&&protectedItem.isAlive(),"Patrol did not collect distant loot or touched a residence");
-        h.succeed();
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(28672,0,24576));
+        var post=h.absolutePos(new BlockPos(8,80,8)).offset(isolated.offset);
+        isolated.include(post.east(30));
+        isolated.include(post.east(30).south(2));
+        isolated.include(post.east(30).north(2));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,80,isolated.offset);
+            clearTestHostiles(f);
+            for(var pos:BlockPos.betweenClosed(f.p.offset(0,-1,-2),f.p.offset(30,-1,2)))
+                f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east()));
+            f.v.setOnGround(true);
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            mode(f,Military.Mode.GUARD);
+            var protectedItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.home.getX()+1.5,
+                f.home.getY()+1,f.home.getZ()+.5,new ItemStack(Items.BREAD));
+            var boundaryItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+25.5,
+                f.p.getY()+.5,f.p.getZ()+.5,new ItemStack(Items.IRON_NUGGET));
+            var patrolItem=new net.minecraft.world.entity.item.ItemEntity(f.l,f.p.getX()+28.5,
+                f.p.getY()+.5,f.p.getZ()+.5,new ItemStack(Items.GOLD_NUGGET));
+            recordMobDrops(f.v, protectedItem, boundaryItem, patrolItem);
+            check(f.l.addFreshEntity(protectedItem)&&f.l.addFreshEntity(boundaryItem)&&f.l.addFreshEntity(patrolItem),
+                "Could not register the three loot entities");
+            f.v.setPos(f.p.getX()+24.8,f.p.getY(),f.p.getZ()+.5);
+            Military.tick(f.l,f.s,f.v);
+            check(!boundaryItem.isAlive()&&f.s.countItem(Items.IRON_NUGGET)==1&&protectedItem.isAlive(),
+                "Guard did not collect at 25 blocks or touched protected loot");
+            f.v.setPos(f.p.getX()+27.8,f.p.getY(),f.p.getZ()+.5);
+            Military.tick(f.l,f.s,f.v);
+            check(patrolItem.isAlive(),"Guard collected outside 25 blocks");
+            mode(f,Military.Mode.FREE);
+            Military.tick(f.l,f.s,f.v);
+            check(!patrolItem.isAlive()&&f.s.countItem(Items.GOLD_NUGGET)==1&&protectedItem.isAlive(),
+                "Patrol did not collect distant loot or touched a residence");
+            f.v.discard();
+            isolated.release();
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",batch="military_ranged_threats")
