@@ -20,7 +20,7 @@ public abstract class IndustrialNavigationMixin {
     private void kraftcity$workNavigation(CallbackInfo ci){
         var worker=(Villager)(Object)this;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(worker)||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)||VillagerResidenceEvents.deliveringFragments(worker)||Employment.fleeing(worker)||VillagerResidenceEvents.ownsWorkerRest(worker)||WorkplaceVisits.leaving(worker)
-            ||ResidentWorkplaceRoutes.ownsNavigation(worker)
+            ||ResidentWorkplaceRoutes.ownsNavigation(worker)||br.com.kraftcity.builder.BuilderSafety.evacuating(worker)
             ||BuilderWork.ownsNavigation(worker)||Military.isSoldier(worker)||IndustrialWork.ownsNavigation(worker)
             ||CommercialWork.ownsNavigation(worker))ci.cancel();
     }

@@ -52,12 +52,16 @@ public final class EngineerPaperClient {
     private static String error = "";
     private static long errorUntil;
 
+    public static BlockPos firstCorner() { return first; }
+    public static Bounds selectionBounds() { return bounds; }
+
     private static boolean holdsPaper(Minecraft mc) {
         return mc.player != null && !mc.player.isSpectator() && mc.player.getMainHandItem().is(BuilderModule.ENGINEER.get());
     }
 
     static void tick(Minecraft mc) {
         if (level != mc.level) {
+            if (mc.screen instanceof EngineerSaveScreen) mc.setScreen(null);
             clear();
             level = mc.level;
         }
@@ -103,7 +107,8 @@ public final class EngineerPaperClient {
                 predict(mc);
             }
             case "engineer_name" -> {
-                if (mc.screen == null && holdsPaper(mc))
+                if (mc.screen == null && holdsPaper(mc)
+                        && mc.level.dimension().location().toString().equals(message.getString("dimension")))
                     mc.setScreen(new EngineerSaveScreen(message.getUUID("token"),
                         BlockPos.of(message.getLong("size")), message.getLong("volume")));
             }
@@ -130,8 +135,21 @@ public final class EngineerPaperClient {
     }
 
     private static BlockPos aimedBlock(Minecraft mc) {
-        return mc.hitResult instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK
+        HitResult hit = mc.hitResult;
+        if (hit != null && hit.getType() == HitResult.Type.ENTITY)
+            hit = mc.player.pick(mc.player.getReachDistance(), 1, false);
+        return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
             ? block.getBlockPos() : null;
+    }
+
+    @SubscribeEvent public static void useOverEntity(InputEvent.InteractionKeyMappingTriggered event) {
+        var mc = Minecraft.getInstance();
+        if (!event.isUseItem() || event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND
+                || !holdsPaper(mc) || mc.screen != null || mc.hitResult == null
+                || mc.hitResult.getType() != HitResult.Type.ENTITY) return;
+        event.setCanceled(true);
+        event.setSwingHand(false);
+        send(BuilderNetwork.ENGINEER_USE, "");
     }
 
     private static Direction aimedFace(Minecraft mc, float partialTick) {

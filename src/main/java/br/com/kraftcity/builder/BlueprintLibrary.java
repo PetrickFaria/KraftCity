@@ -105,6 +105,7 @@ public final class BlueprintLibrary {
         final String name;
         final List<Blueprint.Cell> cells = new ArrayList<>();
         long cursor;
+        boolean exporting;
 
         Capture(ServerPlayer player, EngineerSelection.Bounds bounds, String name, UUID token) {
             this.player = player.getUUID();
@@ -148,14 +149,17 @@ public final class BlueprintLibrary {
                 if (player != null) EngineerPaper.result(player, capture.token, "A captura foi interrompida.", false);
                 continue;
             }
+            if (capture.exporting) continue;
             int count = (int) Math.min(budget, capture.bounds.volume() - capture.cursor);
             String error = EngineerSelection.geometryError(capture.level, capture.bounds, player.position());
             if (error.isEmpty()) error = scan(player, capture, count);
             budget -= count;
             if (error.isEmpty() && capture.cursor < capture.bounds.volume()) continue;
-            CAPTURES.remove(capture.player);
-            if (error.isEmpty()) error = save(player, capture);
-            if (!error.isEmpty()) EngineerPaper.result(player, capture.token, error, false);
+            if (error.isEmpty()) error = save(capture);
+            if (!error.isEmpty()) {
+                CAPTURES.remove(capture.player);
+                EngineerPaper.result(player, capture.token, error, false);
+            }
         }
     }
 
@@ -177,46 +181,64 @@ public final class BlueprintLibrary {
         return "";
     }
 
-    private static String save(ServerPlayer player, Capture capture) {
+    private static String save(Capture capture) {
         if (capture.cells.isEmpty()) return "Seleção sem blocos.";
         var schema = new Blueprint(UUID.randomUUID(), capture.name, capture.size, capture.cells, "");
         if (!schema.problems.isEmpty()) return schema.problems.get(0);
-        var data = BuilderData.get(capture.level);
-        if (nameInUse(data, capture.name)) return "Já existe um esquema com esse nome.";
-        if (!data.addBlueprint(schema))
-            return data.library.values().stream().anyMatch(b -> b.digest.equals(schema.digest))
-                ? "Este projeto já está na biblioteca." : "Biblioteca no limite.";
-        EngineerPaper.complete(player, capture.token, schema);
-        export(player, schema);
+        capture.exporting = true;
+        int limit = BuilderModule.MAX_FILE.get();
+        var server = capture.level.getServer();
+        IO.submit(() -> {
+            Path temp = null;
+            String error = "";
+            try {
+                temp = Files.createTempFile(root(), "capture-", ".tmp");
+                // The native format is written from block states only.
+                NbtIo.writeCompressed(schema.save(), temp.toFile());
+                if (Files.size(temp) > limit) throw new IOException("Arquivo comprimido acima do limite.");
+            } catch (IOException failure) {
+                deleteTemporary(temp);
+                temp = null;
+                error = "Não foi possível salvar o esquema NBT: " + failure.getMessage();
+            }
+            var prepared = temp;
+            var problem = error;
+            if (server.isStopped()) deleteTemporary(prepared);
+            else server.execute(() -> finishExport(capture,schema,prepared,problem));
+        });
         return "";
     }
 
-    private static void export(ServerPlayer player, Blueprint schema) {
-        var server = player.getServer();
-        UUID owner = player.getUUID();
-        int limit = BuilderModule.MAX_FILE.get();
-        IO.submit(() -> {
-            String notice;
-            Path temp = null;
-            try {
-                var dir = root();
-                var file = dir.resolve("kc-" + schema.id + ".nbt");
-                temp = Files.createTempFile(dir, "capture-", ".tmp");
-                NbtIo.writeCompressed(schema.save(), temp.toFile());
-                if (Files.size(temp) > limit) throw new IOException("Arquivo comprimido acima do limite.");
-                Files.move(temp, file);
-                notice = "NBT exportado na instância do servidor: config/kraftcity/schematics/" + file.getFileName();
-            } catch (IOException error) {
-                notice = "O esquema está na biblioteca. Exportação NBT indisponível: " + error.getMessage();
-            } finally {
-                if (temp != null) try { Files.deleteIfExists(temp); } catch (IOException ignored) {}
+    private static void finishExport(Capture capture, Blueprint schema, Path prepared, String error) {
+        try {
+            if (!CAPTURES.remove(capture.player,capture)) return;
+            var player = capture.level.getServer().getPlayerList().getPlayer(capture.player);
+            if (player == null || !EngineerPaper.validCapture(player,capture.token)) return;
+            var data = BuilderData.get(capture.level);
+            if (error.isEmpty()) {
+                if (nameInUse(data,capture.name)) error = "Já existe um esquema com esse nome.";
+                else if (!data.addBlueprint(schema)) {
+                    error = data.library.values().stream().anyMatch(b -> b.digest.equals(schema.digest))
+                        ? "Este projeto já está na biblioteca." : "Biblioteca no limite.";
+                } else {
+                    try {
+                        Files.move(prepared,prepared.resolveSibling("kc-" + schema.id + ".nbt"));
+                        EngineerPaper.complete(player,capture.token,schema);
+                        return;
+                    } catch (IOException failure) {
+                        data.library.remove(schema.id);
+                        error = "Não foi possível salvar o esquema NBT: " + failure.getMessage();
+                    }
+                }
             }
-            String message = notice;
-            if (!server.isStopped()) server.execute(() -> {
-                var online = server.getPlayerList().getPlayer(owner);
-                if (online != null) BuilderNetwork.notice(online, message);
-            });
-        });
+            EngineerPaper.result(player,capture.token,error,false);
+        } finally {
+            deleteTemporary(prepared);
+        }
+    }
+
+    private static void deleteTemporary(Path file) {
+        if (file != null) try { Files.deleteIfExists(file); } catch (IOException ignored) {}
     }
 
     public static void cancel(UUID player) { CAPTURES.remove(player); }

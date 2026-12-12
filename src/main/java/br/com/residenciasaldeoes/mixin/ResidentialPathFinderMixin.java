@@ -1,7 +1,9 @@
 package br.com.residenciasaldeoes.mixin;
 
+import br.com.kraftcity.builder.BuilderSafety;
 import br.com.kraftcity.employment.ResidentialRoutes;
 import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -39,14 +41,17 @@ public abstract class ResidentialPathFinderMixin {
             float range, int accuracy, float visitLimit, CallbackInfoReturnable<Path> callback) {
         if (kraftcity$planningForResident || !(mob instanceof Villager resident)
                 || !(resident.level instanceof ServerLevel level)) return;
+        var search = new AABB(resident.blockPosition()).inflate(range + 2);
+        var sites = BuilderSafety.routingAreas(level, resident, search);
         var exclusions = ResidentWorkplaceRoutes.exclusions(level, resident);
-        if (exclusions.isEmpty()) return;
+        if (sites.isEmpty() && exclusions.isEmpty()) return;
         var allowed = new LinkedHashSet<BlockPos>();
         for (var target : targets) {
-            if (ResidentWorkplaceRoutes.canPlan(level, resident, target, exclusions)) allowed.add(target);
+            if (!ResidentWorkplaceRoutes.blocked(sites,target)
+                    && ResidentWorkplaceRoutes.canPlan(level, resident, target, exclusions)) allowed.add(target);
         }
-        var search = new AABB(resident.blockPosition()).inflate(range + 2);
-        var nearby = exclusions.stream().filter(search::intersects).toList();
+        var nearby = new ArrayList<>(sites);
+        exclusions.stream().filter(search::intersects).forEach(nearby::add);
         if (nearby.isEmpty() && allowed.size() == targets.size()) return;
         kraftcity$planningForResident = true;
         try {
@@ -58,9 +63,10 @@ public abstract class ResidentialPathFinderMixin {
             }
             var home = new LinkedHashSet<BlockPos>();
             for (var target : targets) {
-                if (ResidentWorkplaceRoutes.residentialDestination(level, resident, target)) home.add(target);
+                if (!ResidentWorkplaceRoutes.blocked(sites,target)
+                        && ResidentWorkplaceRoutes.residentialDestination(level, resident, target)) home.add(target);
             }
-            kraftcity$restrictedAreas = List.of();
+            kraftcity$restrictedAreas = sites;
             path = home.isEmpty() ? null : findPath(region, mob, home, range, accuracy, visitLimit);
             if (path != null) {
                 ResidentWorkplaceRoutes.authorizeResidentialTransit(path);

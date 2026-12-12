@@ -680,7 +680,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="resident_fullness_regeneration",timeoutTicks=150)
+    @GameTest(template="empty",batch="resident_fullness_regeneration",timeoutTicks=340)
     public static void meal_applies_regeneration_only_on_crossing_fullness(GameTestHelper h) {
         var level=h.getLevel();
         var anchor=home(h);
@@ -695,11 +695,11 @@ public final class ResidentialMealGameTests {
         data.setResidentHunger(id,14);
         ResidentHunger.feed(data,resident,2);
         var effect=resident.getEffect(regeneration);
-        check(effect!=null&&effect.getDuration()==100&&effect.getAmplifier()==0,"Expected exactly 100 ticks of Regeneration I");
+        check(effect!=null&&effect.getDuration()==300&&effect.getAmplifier()==0,"Expected exactly 300 ticks of Regeneration I");
         var saved=EntityType.VILLAGER.create(level);
         saved.load(resident.saveWithoutId(new CompoundTag()));
-        check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==100,"Effect lost in entity save");
-        h.startSequence().thenExecuteAfter(90,()->{
+        check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
+        h.startSequence().thenExecuteAfter(290,()->{
             var remaining=resident.getEffect(regeneration);
             check(remaining!=null&&remaining.getDuration()<15,"Effect did not tick down");
             check(resident.getHealth()>12,"A wounded resident did not heal");
@@ -709,7 +709,7 @@ public final class ResidentialMealGameTests {
             check(!resident.hasEffect(regeneration)&&data.residentHunger(id)==16,"Effect did not expire at full hunger");
             data.setResidentHunger(id,15);
             ResidentHunger.feed(data,resident,1);
-            check(resident.getEffect(regeneration).getDuration()==100,"New transition failed");
+            check(resident.getEffect(regeneration).getDuration()==300,"New transition failed");
         }).thenSucceed();
     }
 

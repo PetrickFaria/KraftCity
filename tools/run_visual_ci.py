@@ -153,8 +153,11 @@ for job in ('BAKER','CONFECTIONER','GRILL_COOK'):
     if f'COMMERCE_{job}_CHAIN_AND_TIMER_PASSED' not in text:fail('Commercial client chain missing '+job)
 for marker in ('MILITARY_RANGED_GRAPHICS_AND_AMMO_PASSED','MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED','MILITARY_GUARD_RETURN_PASSED','MILITARY_TRANSFORMATION_CHAT_PASSED','MILITARY_DEATH_CHAT_PASSED','MILITARY_GUI_SCALE_MATRIX_PASSED','MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED','MILITARY_FREE_FOLLOW_AND_TRANSFORM_PASSED','MILITARY_VANILLA_CURE_PASSED','MILITARY_HEAD_AND_SLEEP_ARMOR_PASSED'):
     if marker not in text:fail('Military client check missing '+marker)
-for marker in ('BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED','BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_PAPER_FOLLOW_AND_FIX_PASSED','BUILDER_REPLACEMENT_DIALOG_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED','BUILDER_STATIONARY_ARM_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
+for marker in ('BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED','BUILDER_ENGINEER_BACK_CANCEL_ESCAPE_AND_ENTITY_FREE_NBT_PASSED','BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_PAPER_FOLLOW_AND_FIX_PASSED','BUILDER_REPLACEMENT_DIALOG_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED','BUILDER_STATIONARY_ARM_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
     if marker not in text:fail('Builder client check missing '+marker)
+for scene in ("three-buttons", "selection-cleared"):
+    picture=Path(f"build/screenshots/visual-builder-engineer-{scene}.png")
+    if not picture.is_file() or picture.stat().st_mtime<started:fail("Fresh Engineer screen evidence missing "+scene)
 warning=Path('build/screenshots/visual-builder-replacement-warning.png')
 if not warning.is_file() or warning.stat().st_mtime<started:fail('Fresh builder replacement warning screenshot missing.')
 if "BAKER_DYNAMIC_DISCARD_GUI_PASSED" not in text:fail("Bakery binding state did not update after unlink, rebind and destruction.")

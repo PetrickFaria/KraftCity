@@ -19,7 +19,7 @@ public final class EngineerSaveScreen extends Screen {
     private EditBox name;
     private Button save;
     private int left, top, panel;
-    private boolean saving;
+    private boolean saving, closed;
     private String error = "";
 
     EngineerSaveScreen(UUID token, BlockPos size, long volume) {
@@ -40,16 +40,22 @@ public final class EngineerSaveScreen extends Screen {
         name.setValue(previous);
         name.setEditable(!saving);
         setInitialFocus(name);
-        int half = (panel - 20) / 2;
-        save = addRenderableWidget(new KraftButton(left + 8, top + 87, half, 18,
+        int buttons = panel - 24;
+        int buttonWidth = buttons / 3;
+        save = addRenderableWidget(new KraftButton(left + 8, top + 87, buttonWidth, 18,
             Component.literal("Salvar"), button -> submit()));
         save.active = !saving && !previous.isBlank();
         name.setResponder(text -> {
             error = "";
             save.active = !saving && !text.isBlank();
         });
-        addRenderableWidget(new KraftButton(left + 12 + half, top + 87, panel - 20 - half, 18,
-            Component.literal("Cancelar"), button -> onClose()));
+        addRenderableWidget(new KraftButton(left + 12 + buttonWidth, top + 87, buttonWidth, 18,
+            Component.literal("Voltar"), button -> onClose()));
+        addRenderableWidget(new KraftButton(left + 16 + 2 * buttonWidth, top + 87, buttons - 2 * buttonWidth, 18,
+            Component.literal("Cancelar"), button -> {
+                closeSelection(BuilderNetwork.ENGINEER_CANCEL);
+                super.onClose();
+            }));
     }
 
     private void submit() {
@@ -64,6 +70,7 @@ public final class EngineerSaveScreen extends Screen {
     void result(UUID request, boolean saved, String error) {
         if (!token.equals(request)) return;
         if (saved) {
+            closed = true;
             minecraft.setScreen(null);
             return;
         }
@@ -78,12 +85,28 @@ public final class EngineerSaveScreen extends Screen {
             submit();
             return true;
         }
+        if (minecraft.options.keyInventory.matches(key, scanCode)
+                && (!name.isFocused() || key == GLFW.GLFW_KEY_ESCAPE)) {
+            onClose();
+            return true;
+        }
         return super.keyPressed(key, scanCode, modifiers);
     }
 
     @Override public void onClose() {
-        EngineerPaperClient.send(BuilderNetwork.ENGINEER_CANCEL, token.toString());
+        closeSelection(BuilderNetwork.ENGINEER_BACK);
         super.onClose();
+    }
+
+    @Override public void removed() {
+        closeSelection(BuilderNetwork.ENGINEER_BACK);
+        super.removed();
+    }
+
+    private void closeSelection(int operation) {
+        if (closed) return;
+        closed = true;
+        EngineerPaperClient.send(operation, token.toString());
     }
 
     @Override public boolean isPauseScreen() { return false; }

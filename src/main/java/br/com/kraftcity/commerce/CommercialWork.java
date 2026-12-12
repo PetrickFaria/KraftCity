@@ -69,6 +69,7 @@ public final class CommercialWork {
 
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!(l.getEntity(s.worker) instanceof Villager v)){SAMPLES.remove(s.id);return;}
+        if(br.com.kraftcity.builder.BuilderSafety.evacuating(v)){SAMPLES.remove(s.id);return;}
         long now=l.getGameTime(),epoch=s.commerce.getLong("epoch");var old=SAMPLES.put(s.id,new Sample(now,v.tickCount,s.worker,epoch,s.pos));
         int delta=old!=null&&old.worker.equals(s.worker)&&old.epoch==epoch&&old.pos.equals(s.pos)&&v.tickCount>=old.workerAge?
             (int)Math.min(20,Math.max(0,Math.min(now-old.at,v.tickCount-old.workerAge))):0;
@@ -79,7 +80,7 @@ public final class CommercialWork {
         if(!l.getServer().isSameThread())throw new IllegalStateException("Commercial work off server thread");
         if(elapsedTicks<0||elapsedTicks>20)throw new IllegalArgumentException("Unbounded operation delta");
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!Employment.valid(l,s.worker)||!(l.getEntity(s.worker) instanceof Villager v))return;
-        if(br.com.kraftcity.employment.ResidentWaterEscape.active(v))return;
+        if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)||br.com.kraftcity.builder.BuilderSafety.evacuating(v))return;
         BakerShift.observe(l);
         if(s.profession==Profession.BAKER){
             BakerWork.migrate(s);

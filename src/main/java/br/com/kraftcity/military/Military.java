@@ -360,6 +360,7 @@ public final class Military {
     }
 
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
+        if(br.com.kraftcity.builder.BuilderSafety.evacuating(v))return;
         if(!Employment.valid(l,v.getUUID()))return;
         bind(s,v);
         stats(l,v);

@@ -53,6 +53,7 @@
     "WorkerGatePathMixin",
     "ResidentialPathFinderMixin",
     "ResidentPathNavigationMixin",
+    "ConstructionCollisionMixin",
     "ResidentialNavigationInvoker",
     "WorkerLandStrollMixin",
     "HusbandryGateCollisionMixin",

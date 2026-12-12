@@ -39,6 +39,8 @@ public final class BuilderVisualCheck {
     private static boolean setupStarted;
     private static final Map<UUID,BlockPos> ACTIVE_STANDS=new HashMap<>();
     private static boolean finished,flightCaptured;private static int flightSeen=-1;private static int phase,age,total;private static int paperSlot, hireScreenWait;
+    private static final Map<UUID,Vec3> CAPTURE_ACTORS=new LinkedHashMap<>();
+    private static volatile UUID aimCow;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
@@ -345,45 +347,106 @@ public final class BuilderVisualCheck {
     }
 
     private static void engineerFlow(Minecraft mc){
+        if(age==110)server(mc,p->{
+            var level=p.getLevel();
+            var kinds=List.of(EntityType.COW,EntityType.PIG,EntityType.CHICKEN,EntityType.SHEEP,EntityType.WOLF,EntityType.VILLAGER);
+            var positions=List.of(new Vec3(220.5,-57,123.65),new Vec3(218.5,-56,121.5),
+                new Vec3(219.5,-55.9,121.5),new Vec3(220.5,-56,121.5),
+                new Vec3(219.5,-56,122.5),new Vec3(218.5,-55.4,120.5));
+            for(int i=0;i<kinds.size();i++){
+                var mob=kinds.get(i).create(level);
+                var at=positions.get(i);
+                mob.setPos(at);
+                mob.setNoAi(true);
+                mob.setNoGravity(true);
+                mob.setInvulnerable(true);
+                mob.setSilent(true);
+                level.addFreshEntity(mob);
+                CAPTURE_ACTORS.put(mob.getUUID(),at);
+                if(i==0)aimCow=mob.getUUID();
+            }
+            var item=new net.minecraft.world.entity.item.ItemEntity(level,218.5,-55.7,121.5,new ItemStack(Items.APPLE));
+            item.setDeltaMovement(Vec3.ZERO);
+            item.setNoGravity(true);
+            item.setNeverPickUp();
+            level.addFreshEntity(item);
+            CAPTURE_ACTORS.put(item.getUUID(),item.position());
+            p.teleportTo(level,220.5,-57,124.6,180,18);
+        });
         if(age==120){
             mc.player.getInventory().selected=0;
-            use(mc,SOURCE.offset(2,1,2));
+            if(!(mc.hitResult instanceof EntityHitResult hit)||!hit.getEntity().getUUID().equals(aimCow)){
+                age=119;
+                return;
+            }
+            var event=new net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered(
+                1,mc.options.keyUse,InteractionHand.MAIN_HAND);
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event);
+            check(event.isCanceled(),"Engineer click interacted with the animal");
         }
         if(age==127){
-            check(mc.screen==null,"the first corner opened a screen");
-            server(mc,p->{
-                var selection=p.getPersistentData();
-                check(selection.contains("KCEngineerA")&&!selection.contains("KCEngineerB"),"first corner not stored");
-            });
+            check(mc.screen==null&&SOURCE.offset(2,1,2).equals(EngineerPaperClient.firstCorner())
+                &&EngineerPaperClient.selectionBounds()==null,"the ray through the cow did not select the glass block");
             capture(mc,"engineer-first-corner");
+            server(mc,p->{
+                var cow=p.getLevel().getEntity(aimCow);
+                var at=new Vec3(218.5,-56,122.5);
+                cow.setPos(at);
+                CAPTURE_ACTORS.put(aimCow,at);
+            });
         }
         if(age==130)use(mc,SOURCE);
         if(age==138){
             check(mc.screen==null,"the second corner opened a screen");
             capture(mc,"engineer-box");
-            engineerScroll(1,1);
+            int sequence=0;
+            for(var face:Direction.values())engineerScroll(++sequence,face,1);
         }
         if(age==145){
-            server(mc,p->{
-                var selection=p.getPersistentData();
-                check(BlockPos.of(selection.getLong("KCEngineerA")).equals(SOURCE)
-                    &&BlockPos.of(selection.getLong("KCEngineerB")).equals(SOURCE.offset(3,1,2)),
-                    "moving the east face had the wrong inclusive bounds");
-            });
+            var adjusted=EngineerPaperClient.selectionBounds();
+            if(adjusted==null||!adjusted.size().equals(new BlockPos(5,4,5))){age=144;return;}
             capture(mc,"engineer-face");
-            engineerScroll(2,-1);
-        }
-        if(age==155)use(mc,SOURCE);
-        if(age==163){
-            check(mc.screen instanceof EngineerSaveScreen,"the third click did not open naming");
-            mc.screen.onClose();
-        }
-        if(age==171){
-            check(mc.screen==null,"cancel did not return to the world");
             use(mc,SOURCE);
         }
+        if(age==155){
+            if(!(mc.screen instanceof EngineerSaveScreen)){age=154;return;}
+            if(!IndustryVisualCheck.captureReady("visual-builder-engineer-three-buttons.png")){age=154;return;}
+            click(mc,"Voltar");
+        }
+        if(age==158){
+            check(mc.screen==null&&EngineerPaperClient.selectionBounds().min().equals(SOURCE.offset(-1,-1,-1)),
+                "Voltar changed the adjusted corners");
+            engineerScroll(7,Direction.EAST,1);
+        }
+        if(age==162){
+            if(!EngineerPaperClient.selectionBounds().size().equals(new BlockPos(6,4,5))){age=161;return;}
+            use(mc,SOURCE);
+        }
+        if(age==166){
+            if(!(mc.screen instanceof EngineerSaveScreen)){age=165;return;}
+            mc.screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE,0,0);
+            check(mc.screen==null&&EngineerPaperClient.selectionBounds().size().equals(new BlockPos(6,4,5)),
+                "Escape changed the selection");
+            use(mc,SOURCE);
+        }
+        if(age==172){
+            if(!(mc.screen instanceof EngineerSaveScreen)){age=171;return;}
+            click(mc,"Cancelar");
+        }
+        if(age==175){
+            if(EngineerPaperClient.firstCorner()!=null||EngineerPaperClient.selectionBounds()!=null){age=174;return;}
+            check(mc.screen==null,"Cancelar did not close");
+            if(!IndustryVisualCheck.captureReady("visual-builder-engineer-selection-cleared.png")){age=174;return;}
+            use(mc,SOURCE.offset(2,1,2));
+        }
+        if(age==177){
+            if(!SOURCE.offset(2,1,2).equals(EngineerPaperClient.firstCorner())){age=176;return;}
+            check(EngineerPaperClient.selectionBounds()==null,"new click did not start a new selection");
+            use(mc,SOURCE);
+        }
+        if(age==179)use(mc,SOURCE);
         if(age==181){
-            check(mc.screen instanceof EngineerSaveScreen,"cancel discarded the selection");
+            if(!(mc.screen instanceof EngineerSaveScreen)){age=180;return;}
             engineerName(mc,"../inválido");
             click(mc,"Salvar");
         }
@@ -433,16 +496,33 @@ public final class BuilderVisualCheck {
             if(blueprint==null)return;
             check(blueprint.cells.size()==14&&blueprint.size.equals(new BlockPos(3,2,3))
                 &&!blueprint.save().toString().contains("diamond"),"capture size, orientation or privacy");
-            check(!p.getPersistentData().contains("KCEngineerA"),"successful capture left a draft");
+            try {
+                var directory=BlueprintLibrary.root();
+                var exported=directory.resolve("kc-"+blueprint.id+".nbt");
+                var tag=net.minecraft.nbt.NbtIo.readCompressed(exported.toFile());
+                check(tag.contains("entities",net.minecraft.nbt.Tag.TAG_LIST)
+                        &&tag.getList("entities",net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty(),"export captured entities");
+                check(BlueprintLibrary.readFile(directory,exported).cells.size()==14,"export could not be reimported");
+            } catch(java.io.IOException error){throw new IllegalStateException("Builder visual export",error);}
+            check(data.library.values().stream().filter(b->b.name.equals(blueprint.name)).count()==1,
+                "capture duplicated the project");
+            check(EngineerPaperClient.firstCorner()==null&&EngineerPaperClient.selectionBounds()==null,
+                "successful capture left a draft");
+            CAPTURE_ACTORS.forEach((id,at)->{
+                var actor=p.getLevel().getEntity(id);
+                check(actor!=null&&actor.isAlive()&&actor.position().distanceToSqr(at)<16,
+                    "capture removed or relocated an actor "+id+" from "+at+" to "+(actor==null?null:actor.position()));
+            });
+            System.out.println("BUILDER_ENGINEER_BACK_CANCEL_ESCAPE_AND_ENTITY_FREE_NBT_PASSED");
             schema=blueprint.id;
             captured=true;
             System.out.println("BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED");
         });
     }
 
-    private static void engineerScroll(int sequence,int steps){
+    private static void engineerScroll(int sequence,Direction face,int steps){
         BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
-            sequence+","+Direction.EAST.ordinal()+","+steps));
+            sequence+","+face.ordinal()+","+steps));
     }
 
     private static void engineerName(Minecraft mc,String value){
@@ -528,5 +608,10 @@ public final class BuilderVisualCheck {
         barrel.setItem(0,new ItemStack(Items.CHEST));
         reserveStocked=true;
         System.out.println("BUILDER_13_BLOCKS_RESERVE_RESUPPLY_PASSED");
-    });if(tick==1100)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==486&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.player.containerMenu instanceof BuilderMenu,"restored global menu");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&job.equals(m.selectedJob),"restored job selection packet");capture(mc,"progress-restored");System.out.println("BUILDER_PROGRESS_SCREEN_PASSED");}}
+    });if(tick==1100)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==486&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");
+        var reproduced=new AABB(j.origin,j.origin.offset(b.transformedSize(j.rotation)));
+        check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
+            &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
+            "saved structure recreated a creature or the captured item");
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.player.containerMenu instanceof BuilderMenu,"restored global menu");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&job.equals(m.selectedJob),"restored job selection packet");capture(mc,"progress-restored");System.out.println("BUILDER_PROGRESS_SCREEN_PASSED");}}
 }

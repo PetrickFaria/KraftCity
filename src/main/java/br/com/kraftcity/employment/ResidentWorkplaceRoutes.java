@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.builder.BuilderSafety;
 import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
@@ -199,10 +200,23 @@ public final class ResidentWorkplaceRoutes {
     }
 
     public static boolean canFollow(ServerLevel level, Villager resident, Path path, boolean skipNode) {
+        int next = path.getNextNodeIndex() + 1;
+        var from = resident.position();
+        if (BuilderSafety.hasProtectedSites(level)) {
+            if (skipNode && next < path.getNodeCount()) {
+                var to = path.getEntityPosAtNode(resident,next);
+                if (!canStep(BuilderSafety.routingAreas(level,resident,new AABB(from,to).inflate(2)),from,to)) return false;
+            } else if (!skipNode) {
+                var span = new AABB(resident.blockPosition());
+                for (int i=path.getNextNodeIndex(); i<path.getNodeCount(); i++)
+                    span=span.minmax(new AABB(path.getNode(i).asBlockPos()));
+                var sites=BuilderSafety.routingAreas(level,resident,span.inflate(2));
+                if (!sites.isEmpty() && !validPath(resident,path,sites)) return false;
+            }
+        }
         var areas = exclusions(level, resident);
         if (areas.isEmpty() || HOME_TRANSITS.containsKey(path) && residentialDestination(level, resident, path.getTarget())) return true;
         if (!skipNode) return validPath(resident, path, areas);
-        int next = path.getNextNodeIndex() + 1;
         return next >= path.getNodeCount() || canStep(areas, resident.position().add(0,.125,0),
             path.getEntityPosAtNode(resident, next).add(0,.125,0));
     }

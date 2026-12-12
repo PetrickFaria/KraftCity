@@ -951,4 +951,131 @@ public final class BuilderGameTests {
             System.out.println("BUILDER_TEN_BLOCKS_PER_LEVEL_100_80_60_40_20_AND_ZIGZAG_PASSED");
         });
     }
+    @GameTest(template="empty",timeoutTicks=700,batch="builder_active_site_evacuation")
+    public static void active_rotated_site_evacuates_three_residents_and_resumes_around_an_occupied_cell(GameTestHelper h){
+        var f=fixture(h);
+        var cells=List.of(new Blueprint.Cell(new BlockPos(0,0,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(0,1,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(0,2,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(0,3,0),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,0,2),Blocks.STONE.defaultBlockState()));
+        var blueprint=new Blueprint(UUID.randomUUID(),"Casa rotacionada com residentes",new BlockPos(7,4,5),cells,"");
+        f.d.library.put(blueprint.id,blueprint);
+        var paper=paper(f,blueprint);
+        paper.rotation=1;
+        paper.mirror=1;
+        var bounds=new AABB(f.origin,f.origin.offset(5,4,7));
+        var residents=new ArrayList<Villager>();
+        for(int i=0;i<3;i++){
+            var home=f.origin.offset(2+4*i,0,10);
+            f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
+            var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home);
+            anchor.setSize(11);
+            var villager=EntityType.VILLAGER.create(f.l);
+            villager.setNoAi(true);
+            villager.setPos(Vec3.atBottomCenterOf(home.south()));
+            f.l.addFreshEntity(villager);
+            check(ResidenceData.get(f.l).link(f.l,home,villager).equals("ok"),"evacuation residence");
+            villager.setPos(Vec3.atBottomCenterOf(f.origin.offset(1+i,0,3)));
+            villager.setOnGround(true);
+            check(!BuilderSafety.evacuating(villager),"planning alone restricted a resident");
+            residents.add(villager);
+        }
+        check(f.d.start(paper.id,false).equals("Obra iniciada."),"evacuation job start");
+        var job=f.d.jobs.get(paper.job);
+        check(residents.stream().allMatch(BuilderSafety::evacuating),"rotated bounds did not cover the residents");
+        fill(f,Items.STONE,5);
+        f.d.charge=20;
+        var stand=BuilderWork.spot(f.l,blueprint,job,0,f.v);
+        check(stand!=null&&!bounds.intersects(new AABB(stand)),"allocator chose a stand inside the site");
+        f.v.setPos(Vec3.atBottomCenterOf(stand));
+        f.v.setOnGround(true);
+        job.workers.put(f.v.getUUID(),0);
+        WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),5,500);
+        f.v.setNoAi(false);
+        var animal=EntityType.CHICKEN.create(f.l);
+        animal.setNoAi(true);
+        var pending=BuilderWork.target(blueprint,job,4);
+        animal.setPos(Vec3.atBottomCenterOf(pending));
+        f.l.addFreshEntity(animal);
+        var previous=residents.stream().map(Villager::position).toArray(Vec3[]::new);
+        var left=new HashSet<UUID>();
+        h.onEachTick(()->{
+            for(int i=0;i<residents.size();i++){
+                var resident=residents.get(i);
+                check(resident.isAlive()&&resident.getHealth()==resident.getMaxHealth(),"evacuation harmed a resident");
+                check(resident.position().distanceToSqr(previous[i])<4,"evacuation teleported a resident");
+                previous[i]=resident.position();
+                if(!bounds.intersects(resident.getBoundingBox()))left.add(resident.getUUID());
+                else if(!job.verified)check(!left.contains(resident.getUUID())&&job.placed==0,"re-entry or placement around an occupant");
+            }
+        });
+        h.startSequence().thenIdle(35).thenExecute(()->{
+            check(job.placed==0&&f.d.charge==20&&job.status.contains("saída segura"),
+                "trapped residents did not suspend construction");
+            residents.forEach(v->v.setNoAi(false));
+        }).thenWaitUntil(()->{
+            check(left.size()==3&&job.placed==4&&f.l.getBlockState(pending).isAir(),
+                "evacuation or independent placements pending "+left.size()+"/"+job.placed+" "+job.status+" "
+                    +residents.stream().map(v->v.position()+"/"+v.getNavigation().getTargetPos()).toList());
+            check(f.v.blockPosition().equals(stand)&&f.d.charge==16&&animal.isAlive(),"stationary safety or material debit");
+        }).thenExecute(animal::discard).thenWaitUntil(()->{
+            check(job.verified&&job.placed==5&&f.d.charge==15&&f.l.getBlockState(pending).is(Blocks.STONE),
+                "the released cell was not completed");
+            check(BuilderSafety.routingAreas(f.l,f.v,bounds.inflate(4)).isEmpty(),"completed site kept its barrier");
+        }).thenExecute(()->{
+            f.v.setNoAi(true);
+            residents.forEach(v->v.setNoAi(true));
+            System.out.println("BUILDER_THREE_RESIDENTS_EVACUATED_AND_SAFE_CELLS_CONTINUED");
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=90,batch="builder_active_site_routes")
+    public static void construction_routes_and_collision_apply_only_to_residents_and_survive_saved_jobs(GameTestHelper h){
+        var f=fixture(h);
+        var blueprint=new Blueprint(UUID.randomUUID(),"Rota temporária",new BlockPos(5,3,5),
+            List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.STONE.defaultBlockState())),"");
+        f.d.library.put(blueprint.id,blueprint);
+        var paper=paper(f,blueprint);
+        var west=f.origin.offset(-3,0,2);
+        var east=f.origin.offset(7,0,2);
+        var bounds=new AABB(f.origin,f.origin.offset(5,3,5));
+        f.v.setPos(Vec3.atBottomCenterOf(west));
+        f.v.setOnGround(true);
+        var navigation=f.v.getNavigation();
+        var before=navigation.createPath(east,0);
+        check(before!=null&&before.canReach()&&pathEnters(before,bounds),"baseline route did not cross the projected site");
+        check(f.d.start(paper.id,false).equals("Obra iniciada."),"route job start");
+        var job=f.d.jobs.get(paper.job);
+        job.paused=true;
+        var restored=BuilderData.load(f.d.save(new CompoundTag()));
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        var detour=navigation.createPath(east,0);
+        check(detour!=null&&detour.canReach()&&!pathEnters(detour,bounds)&&east.equals(detour.getTarget()),
+            "resident failed to detour to the same destination after reopening");
+        f.v.move(MoverType.SELF,new Vec3(4,0,0));
+        check(!bounds.intersects(f.v.getBoundingBox()),"non-navigation movement crossed the site boundary");
+        var vanilla=EntityType.VILLAGER.create(f.l);
+        vanilla.setPos(Vec3.atBottomCenterOf(west.south()));
+        f.l.addFreshEntity(vanilla);
+        vanilla.move(MoverType.SELF,new Vec3(4,0,0));
+        check(bounds.intersects(vanilla.getBoundingBox()),"construction blocked a vanilla villager");
+        vanilla.discard();
+        restored.jobs.get(job.id).cancelled=true;
+        h.runAfterDelay(2,()->{
+            f.v.setPos(Vec3.atBottomCenterOf(west));
+            f.v.setOnGround(true);
+            var route=navigation.createPath(east,0);
+            check(route!=null&&route.canReach()&&pathEnters(route,bounds),"cancelled site still blocked the route");
+            System.out.println("BUILDER_ACTIVE_SITE_DETOUR_COLLISION_AND_RELOAD_PASSED");
+            h.succeed();
+        });
+    }
+
+    private static boolean pathEnters(net.minecraft.world.level.pathfinder.Path path,AABB bounds){
+        for(int i=0;i<path.getNodeCount();i++)
+            if(bounds.contains(Vec3.atBottomCenterOf(path.getNode(i).asBlockPos())))return true;
+        return false;
+    }
+
 }

@@ -24,7 +24,11 @@ public final class BuilderEvents {
         BlueprintLibrary.stop();
     }
 
+    @SubscribeEvent public void changeDimension(PlayerEvent.PlayerChangedDimensionEvent event){
+        if(event.getEntity() instanceof ServerPlayer player)EngineerPaper.endSession(player);
+    }
+
     @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent event){
-        if(event.getEntity() instanceof ServerPlayer player)EngineerPaper.cancel(player);
+        if(event.getEntity() instanceof ServerPlayer player)EngineerPaper.endSession(player);
     }
 }

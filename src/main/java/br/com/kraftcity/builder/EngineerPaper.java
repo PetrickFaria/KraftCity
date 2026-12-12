@@ -19,6 +19,7 @@ final class EngineerPaper {
     private static final String SECOND = "KCEngineerB";
     private static final String DIMENSION = "KCEngineerDim";
     private static final String DISTANCE = "KCEngineerDistance";
+    private static final Map<ServerPlayer, CompoundTag> SELECTIONS = new WeakHashMap<>();
     private record Confirmation(UUID token, ResourceKey<Level> dimension, Bounds bounds) {}
     private static final Map<ServerPlayer, Confirmation> CONFIRMATIONS = new WeakHashMap<>();
 
@@ -27,7 +28,11 @@ final class EngineerPaper {
     }
 
     private static CompoundTag selection(ServerPlayer player) {
-        var data = player.getPersistentData();
+        // The selection is an editing session. Discard any corners left by older versions.
+        var legacy = player.getPersistentData();
+        resetCorners(legacy);
+        legacy.remove(DIMENSION);
+        var data = SELECTIONS.computeIfAbsent(player, ignored -> new CompoundTag());
         String dimension = player.level.dimension().location().toString();
         if (!dimension.equals(data.getString(DIMENSION))) {
             cancel(player);
@@ -72,6 +77,7 @@ final class EngineerPaper {
             var confirmation = new Confirmation(UUID.randomUUID(), player.level.dimension(), bounds);
             CONFIRMATIONS.put(player, confirmation);
             var tag = packet("engineer_name", confirmation.token());
+            tag.putString("dimension", player.level.dimension().location().toString());
             tag.putLong("size", bounds.size().asLong());
             tag.putLong("volume", bounds.volume());
             BuilderNetwork.message(player, tag);
@@ -86,7 +92,7 @@ final class EngineerPaper {
         sync(player, data, 0, error);
     }
 
-    private static BlockPos pointAtCursor(ServerPlayer player, int distance) {
+    static BlockPos pointAtCursor(ServerPlayer player, int distance) {
         var hit = player.pick(player.getReachDistance(), 1, false);
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) return block.getBlockPos();
         return EngineerSelection.inAir(player.getEyePosition(), player.getViewVector(1), distance);
@@ -105,13 +111,18 @@ final class EngineerPaper {
     }
 
     static void command(ServerPlayer player, int op, String value) {
-        if (op == BuilderNetwork.ENGINEER_CANCEL) {
+        if (op == BuilderNetwork.ENGINEER_CANCEL || op == BuilderNetwork.ENGINEER_BACK) {
             var confirmation = CONFIRMATIONS.get(player);
-            if (confirmation != null && confirmation.token().toString().equals(value)) cancel(player);
+            if (confirmation == null || !confirmation.token().toString().equals(value)) return;
+            cancel(player);
+            var data = selection(player);
+            if (op == BuilderNetwork.ENGINEER_CANCEL) resetCorners(data);
+            sync(player, data, 0, "");
             return;
         }
         if (!holding(player)) return;
         var data = selection(player);
+        if (op == BuilderNetwork.ENGINEER_USE) use(player, null);
         if (op == BuilderNetwork.ENGINEER_SYNC) sync(player, data, 0, "");
         if (op == BuilderNetwork.ENGINEER_SCROLL) scroll(player, data, value);
         if (op == BuilderNetwork.ENGINEER_SAVE) save(player, value);
@@ -182,6 +193,7 @@ final class EngineerPaper {
         resetCorners(data);
         sync(player, data, 0, "");
         BuilderNetwork.notice(player, "Esquema salvo na biblioteca: " + blueprint.name + " (" + blueprint.cells.size() + " blocos).");
+        BuilderNetwork.notice(player, "NBT salvo em config/kraftcity/schematics/kc-" + blueprint.id + ".nbt");
         result(player, token, "", true);
     }
 
@@ -216,7 +228,15 @@ final class EngineerPaper {
         BlueprintLibrary.cancel(player.getUUID());
     }
 
-    static void stop() { CONFIRMATIONS.clear(); }
+    static void endSession(ServerPlayer player) {
+        cancel(player);
+        SELECTIONS.remove(player);
+    }
+
+    static void stop() {
+        CONFIRMATIONS.clear();
+        SELECTIONS.clear();
+    }
 
     private EngineerPaper() {}
 }

@@ -57,7 +57,7 @@ public final class ResidentHunger {
         int before = data.residentHunger(id);
         data.setResidentHunger(id, before + points);
         if (before < MAX && data.residentHunger(id) == MAX) {
-            resident.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100));
+            resident.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 300));
         }
     }
 

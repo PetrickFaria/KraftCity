@@ -1286,6 +1286,7 @@ public class VillagerResidenceEvents {
     @SubscribeEvent public void onVillagerTick(LivingEvent.LivingTickEvent event){
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level instanceof ServerLevel level))return;
         ResidentHunger.tick(level,villager);
+        if(br.com.kraftcity.builder.BuilderSafety.evacuating(villager))return;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);

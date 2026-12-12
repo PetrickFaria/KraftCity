@@ -65,6 +65,7 @@ public final class IndustrialWork {
             if(s.profession==Profession.FISHERMAN)FishermanWork.pause(v);
             return;
         }
+        if(br.com.kraftcity.builder.BuilderSafety.evacuating(v))return;
         boolean returningHome=v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");
         if(returningHome||IndustrialRules.centeredArea(s.profession)&&(l.isThundering()||!day(l)||v.isSleeping()))
             v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);

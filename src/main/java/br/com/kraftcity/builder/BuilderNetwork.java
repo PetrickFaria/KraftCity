@@ -18,8 +18,8 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"6","6"::equals,"6"::equals);
-    public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103;
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"7","7"::equals,"7"::equals);
+    public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
     public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121;
     public record Command(int menu,UUID station,int op,String value){
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(op);b.writeUtf(value,256);}
@@ -72,7 +72,8 @@ public final class BuilderNetwork {
             var summary=new CompoundTag();
             summary.putUUID("id",j.id);
             summary.putString("name",blueprint.name);
-            summary.putString("status",j.cancelled?"Cancelada":j.paused?"Pausada":j.status);
+            summary.putString("status",j.cancelled?"Cancelada"
+                :j.paused&&!j.status.equals(BuilderSafety.EVACUATION_STATUS)?"Pausada":j.status);
             summary.putBoolean("replace",j.replace);
             summary.putInt("done",j.done.cardinality());
             summary.putInt("placed",j.placed);
@@ -98,7 +99,7 @@ public final class BuilderNetwork {
     }
     public static void editor(ServerPlayer p,String mode,UUID paper){var t=new CompoundTag();t.putString("type","editor");t.putString("mode",mode);if(paper!=null)t.putUUID("paper",paper);message(p,t);}
     public static void editorCommand(ServerPlayer player,UUID token,int op,String value){
-        if(op>=ENGINEER_SAVE&&op<=ENGINEER_SYNC)EngineerPaper.command(player,op,value);
+        if(op>=ENGINEER_SAVE&&op<=ENGINEER_USE)EngineerPaper.command(player,op,value);
         else if(op>=PAPER_SYNC&&op<=PAPER_COORDINATES)BuilderDrafts.paperCommand(player,token,op,value);
         else BuilderDrafts.command(player,op,value);
     }
