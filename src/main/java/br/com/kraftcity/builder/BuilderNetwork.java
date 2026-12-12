@@ -41,7 +41,7 @@ public final class BuilderNetwork {
         }
         case 2->BlueprintLibrary.refresh(p.getLevel());
         case 3->{var stack=d.stock.getItem(BuilderData.PLAN);if(stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")){var id=stack.getTag().getUUID("KraftCityPaper");var paper=d.papers.get(id);if(paper!=null&&paper.owner.equals(p.getUUID())){BuilderDrafts.activate(p,m,paper);}}}
-        case 4->{var id=UUID.fromString(value);if(d.jobs.containsKey(id))m.selectedJob=id;}
+        case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
         case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
         case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
         case 8->{var s=m.station();if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
@@ -62,11 +62,14 @@ public final class BuilderNetwork {
         default->{return;}}
     }catch(IllegalArgumentException ignored){}m.sync(p);}
     public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.getLevel());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().worker!=null);t.putBoolean("recovery",m.recovery);
+        var selected=d.jobs.get(m.selectedJob);
+        if(selected!=null&&selected.verified)m.selectedJob=null;
         t.putBoolean("overflow",java.util.stream.IntStream.range(BuilderData.STORAGE,BuilderData.INK).anyMatch(slot->!d.stock.getItem(slot).isEmpty()));
         t.putBoolean("discard",br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),m.station()));if(m.station().worker!=null)t.putInt("level",br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),m.station()));t.putLong("employment_epoch",Employment.epoch(m.station()));t.putString("status",d.libraryStatus);if(m.selectedSchema!=null)t.putUUID("selectedSchema",m.selectedSchema);if(m.selectedJob!=null)t.putUUID("selectedJob",m.selectedJob);
         if(library){var list=new ListTag();for(var b:d.library.values()){var e=new CompoundTag();e.putUUID("id",b.id);e.putString("name",b.name);e.putLong("size",b.size.asLong());e.putInt("blocks",b.cells.size());e.putString("problem",b.problems.isEmpty()?"":b.problems.get(0));list.add(e);}t.put("library",list);}
         var jobs=new ListTag();
         for(var j:d.jobs.values()){
+            if(j.verified)continue;
             var paper=d.papers.get(j.paper);
             var blueprint=d.library.get(paper.schema);
             var summary=new CompoundTag();
@@ -93,6 +96,8 @@ public final class BuilderNetwork {
             jobs.add(summary);
         }
         t.put("jobs",jobs);
+        if(t.equals(m.sentSnapshot))return;
+        m.sentSnapshot=t;
         message(p,t);
     }
     public static void sendMaterials(ServerPlayer p,BuilderMenu m,boolean pending){var d=BuilderData.get(p.getLevel());var j=pending?d.jobs.get(m.selectedJob):null;var b=j!=null?d.library.get(d.papers.get(j.paper).schema):d.library.get(m.selectedSchema);var t=new CompoundTag();t.putString("type","materials");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putString("name",b==null?"Selecione um esquema":b.name);var counts=new LinkedHashMap<net.minecraft.world.item.Item,Integer>();

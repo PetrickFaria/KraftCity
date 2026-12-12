@@ -44,6 +44,8 @@ final class BuilderSupply {
     private static final Map<Villager,Pickup> PICKUPS=new WeakHashMap<>();
     private record Pickup(ProfessionalSupply.Source source,boolean local,Item item){}
     private static final Map<Villager,Long> DISCARD_RETRY=new WeakHashMap<>();
+    private static final Map<Villager,DiscardPlan> DISCARD_PLANS=new WeakHashMap<>();
+    private record DiscardPlan(BlockPos destination,long expires,int[] offers){}
 
     private static IItemHandler inventory(ServerLevel level,Villager worker,ProfessionalSupply.Source source,Direction side){
         var vanilla=DiscardChests.at(level,source.pos());
@@ -220,12 +222,13 @@ final class BuilderSupply {
                 &&DiscardLids.accessible(level,worker,pos)&&valid(level,station,pickup);
     }
 
-    static boolean clearStock(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker){
+    static boolean clearStock(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
+                              boolean needsSpace){
         var destination=DiscardBinding.boundPosition(level,station);
         if(destination==null)return false;
         var stock=data.stock;
         boolean overflow=EmploymentData.recoverOldStock(stock);
-        if(!overflow){
+        if(!overflow&&!needsSpace){
             for(int index=0;index<BuilderData.STORAGE;index++){
                 var stack=stock.getItem(index);
                 if(stack.isEmpty()||stack.getCount()<Math.min(stock.getMaxStackSize(),stack.getMaxStackSize()))return false;
@@ -233,17 +236,12 @@ final class BuilderSupply {
         }
         long now=level.getGameTime();
         if(now<DISCARD_RETRY.getOrDefault(worker,0L))return false;
-        var required=new HashMap<Item,Integer>();
-        for(var job:data.jobs.values()){
-            if(job.cancelled)continue;
-            var paper=data.papers.get(job.paper);
-            if(paper==null)continue;
-            var blueprint=data.library.get(paper.schema);
-            if(blueprint==null)continue;
-            var dimension=level.getServer().getLevel(job.dimension);
-            BuilderWork.requirements(dimension,job,blueprint).forEach((item,count)->required.merge(item,count,Integer::sum));
+        var plan=DISCARD_PLANS.get(worker);
+        if(plan==null||plan.expires()<=now||!destination.equals(plan.destination())){
+            plan=new DiscardPlan(destination,now+20,offers(level,data));
+            DISCARD_PLANS.put(worker,plan);
         }
-        var offers=surplus(data,required);
+        var offers=plan.offers();
         if(!DiscardChests.accepts(level,station,worker,destination,stock,offers)){
             DISCARD_RETRY.put(worker,now+40);
             return false;
@@ -253,10 +251,27 @@ final class BuilderSupply {
                 ()->FarmerLogistics.approachBakeryDiscard(level,worker,station,destination,stock,offers)));
         if(travel==0)return true;
         DISCARD_RETRY.put(worker,now+40);
+        DISCARD_PLANS.remove(worker);
         if(travel<0)return false;
         FarmerLogistics.stopRoute(worker);
-        DiscardChests.deposit(level,station,worker,destination,stock,offers,"builder_discard");
+        // Recheck quantities on arrival so another worker or a player can
+        // change the shared stock while this builder is walking.
+        DiscardChests.deposit(level,station,worker,destination,stock,offers(level,data),"builder_discard");
         return true;
+    }
+
+    private static int[] offers(ServerLevel level,BuilderData data){
+        var required=new HashMap<Item,Integer>();
+        for(var job:data.jobs.values()){
+            if(job.cancelled||job.verified)continue;
+            var paper=data.papers.get(job.paper);
+            if(paper==null)continue;
+            var blueprint=data.library.get(paper.schema);
+            if(blueprint==null)continue;
+            var dimension=level.getServer().getLevel(job.dimension);
+            BuilderWork.requirements(dimension,job,blueprint).forEach((item,count)->required.merge(item,count,Integer::sum));
+        }
+        return surplus(data,required);
     }
 
     private static int[] surplus(BuilderData data,Map<Item,Integer> required){

@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 /** A completed trip releases its outward route and records the return to that same job. */
 public final class ProfessionalReturn {
     private static final String TRIP = "KCProfessionalReturn";
-    private record Route(BlockPos feet, long retryAt) {}
+    private record Route(BlockPos feet, long retryAt, int nextCandidate) {}
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
 
     private ProfessionalReturn() {}
@@ -128,17 +128,25 @@ public final class ProfessionalReturn {
                     && (!nearPost || Vec3.atBottomCenterOf(feet).distanceToSqr(Vec3.atCenterOf(station.pos)) < 8)
                     && (old == null || !feet.equals(old.feet)) && workFooting(level, worker, feet))
                     .sorted(Comparator.comparingDouble(feet -> feet.distToCenterSqr(position))).limit(24).toList();
-            for (var feet : choices)
-                if (FarmerLogistics.approachWalkableCell(level, worker, feet) == 0) {
-                    ROUTES.put(worker, new Route(feet, now));
+            int first=old==null?0:Math.min(old.nextCandidate,choices.size());
+            if(first==0&&choices.size()>1){
+                var detour=FarmerLogistics.approachDistantReturn(level,worker,choices);
+                if(detour!=null){
+                    ROUTES.put(worker,new Route(detour,now,0));
                     return true;
                 }
-            var detour = FarmerLogistics.approachDistantReturn(level,worker,choices);
-            if (detour != null) {
-                ROUTES.put(worker,new Route(detour,now));
+            }
+            // A combined search can reject the selected route after validation.
+            // Try the individual entries in bounded batches instead of blocking one tick.
+            int end=Math.min(first+4,choices.size());
+            for(int index=first;index<end;index++){
+                var feet=choices.get(index);
+                if(FarmerLogistics.approachWalkableCell(level,worker,feet)!=0)continue;
+                ROUTES.put(worker,new Route(feet,now,0));
                 return true;
             }
-            ROUTES.put(worker, new Route(null, now + 40));
+            boolean more=end<choices.size();
+            ROUTES.put(worker,new Route(null,now+(more?8:40),more?end:0));
             if (old == null || old.feet != null)
                 com.mojang.logging.LogUtils.getLogger().debug(
                         "KraftCity return: profession={} worker={} post={} state=waiting position={} goal={} "

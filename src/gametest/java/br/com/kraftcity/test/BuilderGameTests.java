@@ -177,12 +177,15 @@ public final class BuilderGameTests {
         MinecraftForge.EVENT_BUS.register(denied);
         try{action(f,b,j,0);}finally{MinecraftForge.EVENT_BUS.unregister(denied);}
         var area=new AABB(f.origin).inflate(1);
-        check(f.l.getBlockState(f.origin)==dirt&&dropped(f.l,area,Items.DIRT)==0&&f.d.charge==5,"Vetoed replacement emitted drops or charged");
+        check(f.l.getBlockState(f.origin)==dirt&&dropped(f.l,area,Items.DIRT)==0
+            &&f.d.stock.countItem(Items.DIRT)==0&&f.d.charge==5,"Vetoed replacement emitted, credited or charged");
         action(f,b,j,0);
         check(f.l.getBlockState(f.origin).is(Blocks.STONE)&&f.l.getBlockState(f.origin.east())==dirt
-            &&dropped(f.l,area,Items.DIRT)==1&&f.d.charge==4,"Progressive replacement or normal drops incorrect");
+            &&dropped(f.l,area,Items.DIRT)==0&&f.d.stock.countItem(Items.DIRT)==1&&f.d.charge==4,
+            "Replacement did not collect exactly one drop");
         action(f,b,j,0);
-        check(dropped(f.l,area,Items.DIRT)==1&&f.d.charge==4,"Replacement duplicated drops");
+        check(dropped(f.l,area,Items.DIRT)==0&&f.d.stock.countItem(Items.DIRT)==1&&f.d.charge==4,
+            "Replacement duplicated drops");
         f.l.setBlock(f.origin.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3);
         var updated=new BuilderPlanning.Scan(b,placement);
         updated.advance(f.l,f.p,99);
@@ -197,6 +200,73 @@ public final class BuilderGameTests {
         check(chest.getItem(0).getCount()==9&&f.d.charge==4&&f.d.stock.countItem(Items.STONE)==2,"Protected chest lost items");
         System.out.println("BUILDER_APPROVED_REPLACEMENT_DROP_AND_REVALIDATION_PASSED");
         h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=100,batch="builder_collect_replacements")
+    public static void replacement_recovers_grown_dirt_and_respects_loot_and_space(GameTestHelper h){
+        var f=fixture(h);
+        var b=blueprint(f,4);
+        var wood=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+            new net.minecraft.resources.ResourceLocation("quark","azalea_planks"));
+        if(wood==null||wood==Blocks.AIR)wood=Blocks.OAK_PLANKS;
+        f.l.setBlock(f.origin,Blocks.DIRT.defaultBlockState(),3);
+        f.l.setBlock(f.origin.east(),wood.defaultBlockState(),3);
+        f.l.setBlock(f.origin.east(2),Blocks.GLASS.defaultBlockState(),3);
+        f.l.setBlock(f.origin.east(3),Blocks.IRON_ORE.defaultBlockState(),3);
+        var j=job(f,b,true);
+        f.l.setBlock(f.origin,Blocks.GRASS_BLOCK.defaultBlockState(),3);
+        f.d.charge=8;
+        f.d.stock.setItem(0,new ItemStack(Items.STONE,5));
+        for(int i=1;i<BuilderData.STORAGE;i++)f.d.stock.setItem(i,new ItemStack(Items.SAND,64));
+        action(f,b,j,0);
+        check(f.l.getBlockState(f.origin).is(Blocks.GRASS_BLOCK)&&f.d.charge==8&&j.placed==0
+            &&f.d.stock.countItem(Items.STONE)==5&&j.status.contains("espaço"),"Stock pressure lost terrain or payment");
+        f.d.stock.removeItemNoUpdate(1);
+        f.d.stock.removeItemNoUpdate(2);
+        for(int index=0;index<4;index++)action(f,b,j,index);
+        var placed=BuilderData.load(f.d.save(new CompoundTag()));
+        var area=new AABB(f.origin,f.origin.east(4).above()).inflate(1);
+        check(j.placed==4&&f.d.charge==4&&placed.stock.countItem(Items.STONE)==1
+            &&placed.stock.countItem(Items.DIRT)==1&&placed.stock.countItem(wood.asItem())==1
+            &&placed.stock.countItem(Items.GLASS)==0&&placed.stock.countItem(Items.RAW_IRON)==0
+            &&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area).isEmpty(),
+            "Replacement did not collect legitimate drops exactly once across reload");
+        System.out.println("BUILDER_GRASS_REPLACEMENT_STORAGE_AND_LOOT_PASSED wood="+wood);
+        f.v.discard();
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=850,batch="builder_collect_storage")
+    public static void replacement_waits_for_professional_discard_to_make_space(GameTestHelper h){
+        var f=fixture(h);
+        groundToPost(f);
+        f.l.setBlock(f.origin,Blocks.DIRT.defaultBlockState(),3);
+        var j=job(f,blueprint(f,1),true);
+        var chestPos=f.s.pos.south(3);
+        f.l.setBlock(chestPos,Blocks.BARREL.defaultBlockState(),3);
+        var chest=(BarrelBlockEntity)f.l.getBlockEntity(chestPos);
+        var binding=UUID.randomUUID();
+        chest.getPersistentData().putUUID("KraftCityDiscardIdentity",binding);
+        f.s.industry.putUUID("discard_binding_id",binding);
+        f.s.industry.putLong("discard_binding_pos",chestPos.asLong());
+        f.d.stock.setItem(0,new ItemStack(Items.STONE,3));
+        for(int i=1;i<BuilderData.STORAGE;i++)f.d.stock.setItem(i,new ItemStack(Items.SAND,64));
+        startSupportFixture(f);
+        h.onEachTick(()->{
+            if(chest.countItem(Items.SAND)==0){
+                check(j.placed==0&&f.d.charge==30&&f.l.getBlockState(f.origin).is(Blocks.DIRT),
+                    "Full storage changed the site before the discard trip");
+            }
+        });
+        h.succeedWhen(()->{
+            check(j.verified&&j.placed==1,"The verified project did not recover from full storage: "+j.status);
+            check(f.d.charge==29&&f.d.stock.countItem(Items.DIRT)==1&&chest.countItem(Items.DIRT)==0
+                    &&chest.countItem(Items.SAND)==(BuilderData.STORAGE-1)*64
+                    &&f.d.stock.countItem(Items.SAND)==0&&dropped(f.l,new AABB(f.origin).inflate(2),Items.DIRT)==0,
+                "Professional discard or replacement duplicated or lost items");
+            System.out.println("BUILDER_REPLACEMENT_FULL_STORAGE_RESUMED_PASSED");
+            f.v.discard();
+        });
     }
 
     private static int dropped(ServerLevel level,AABB area,Item item){
@@ -926,6 +996,61 @@ public final class BuilderGameTests {
             .thenSucceed();
     }
 
+
+    @GameTest(template="empty",timeoutTicks=2100,batch="builder_repeated_meals")
+    public static void builder_returns_after_two_daytime_meals_and_reloads_the_same_project(GameTestHelper h){
+        var f=fixture(h);
+        var l=f.l;
+        for(var at:BlockPos.betweenClosed(f.home.offset(-2,-1,-2),f.origin.offset(10,-1,9)))
+            l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
+        for(var at:BlockPos.betweenClosed(f.home.offset(-4,0,-4),f.home.offset(4,0,4)))
+            if(!at.equals(f.home))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
+        var plate=f.home.offset(2,1,-1);
+        l.setBlock(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState(),3);
+        var food=br.com.residenciasaldeoes.block.IronPlateBlock.Food.ROAST;
+        br.com.residenciasaldeoes.block.IronPlateBlock.add(l,plate,food,7);
+        var b=blueprint(f,30);
+        var job=new BuilderData.Job[]{job(f,b,false)};
+        var id=f.v.getUUID();
+        WorkforceData.get(l).setProgress(id,Profession.BUILDER.id(),3,150);
+        var home=ResidenceData.get(l);
+        var stand=f.v.blockPosition();
+        fill(f,Items.STONE,30);
+        f.d.charge=40;
+        f.v.setNoAi(false);
+        var actions=h.startSequence();
+        for(int trip=0;trip<2;trip++){
+            int cycle=trip;
+            var departed=new int[]{0};
+            actions.thenWaitUntil(()->check(job[0].placed>=2+cycle*5&&stand.equals(f.v.blockPosition()),
+                "The builder did not work from its original stand: "+job[0].status))
+              .thenExecute(()->home.setResidentHunger(id,8))
+              .thenWaitUntil(()->check(!stand.equals(f.v.blockPosition())
+                    &&br.com.residenciasaldeoes.ResidentialMeals.eating(f.v),"The daytime trip did not start"))
+              .thenExecute(()->departed[0]=job[0].placed)
+              .thenWaitUntil(()->check(home.residentHunger(id)>8&&job[0].placed==departed[0],
+                    "A portion was not consumed or the builder placed a block away from the stand"))
+              .thenWaitUntil(()->check(job[0].placed>departed[0]&&stand.equals(f.v.blockPosition())
+                    &&f.v.getDirection()==Direction.NORTH&&!br.com.residenciasaldeoes.ResidentialMeals.eating(f.v)
+                    &&!f.v.getPersistentData().getBoolean("KCIndustrialReturnToPost"),"The builder did not resume after eating"))
+              .thenExecute(()->{
+                  br.com.residenciasaldeoes.block.IronPlateBlock.add(l,plate,food,7);
+                  var restored=BuilderData.load(f.d.save(new CompoundTag())).jobs.get(job[0].id);
+                  check(restored.placed==job[0].placed&&stand.equals(restored.standingPosition(id))
+                          &&restored.tasks.size()==job[0].tasks.size(),"Saved placement or stand was lost");
+                  f.d.jobs.put(restored.id,restored);
+                  job[0]=restored;
+              });
+        }
+        actions.thenWaitUntil(()->check(job[0].verified&&job[0].placed==30
+                &&f.d.charge==10&&f.d.stock.countItem(Items.STONE)==0,
+            "Builder failed to finish the original work after two meals: "+job[0].placed+" / "+job[0].status))
+            .thenExecute(()->{
+                f.v.discard();
+                System.out.println("BUILDER_TWO_DAYTIME_MEALS_AND_RELOAD_PASSED");
+            })
+            .thenSucceed();
+    }
 
     @GameTest(template="empty",timeoutTicks=2300,batch="builder_stationary_distance")
     public static void one_builder_finishes_far_and_high_targets_without_leaving_the_front(GameTestHelper h){

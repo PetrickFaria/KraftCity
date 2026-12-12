@@ -20,7 +20,7 @@ import net.minecraft.world.entity.player.Inventory;
 public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     private static final int LIBRARY_PAGE = 7, MATERIAL_PAGE = 16;
     private int page, jobPage, materialPage;
-    private boolean materialView, professionalSettings;
+    private boolean materialView, professionalSettings, cancelledView;
     private CompoundTag materialData = new CompoundTag();
 
     public BuilderScreen(BuilderMenu menu, Inventory inv, Component title) {
@@ -120,10 +120,18 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             &&menu.stock.getItem(30).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
         button(270,184,76,"Construir",()->command(3,"")).active=menu.snapshot.getBoolean("planValid");
 
-        var jobs=menu.snapshot.getList("jobs",Tag.TAG_COMPOUND);
+        boolean hasCancelled=menu.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream()
+            .map(CompoundTag.class::cast).anyMatch(job->job.getBoolean("cancelled"));
+        if(!hasCancelled)cancelledView=false;
+        else button(176,72,76,cancelledView?"Ativas":"Canceladas",()->{
+            cancelledView=!cancelledView;
+            jobPage=0;
+            buttons();
+        });
+        var jobs=listedJobs();
         jobPage=Math.max(0,Math.min(jobPage,Math.max(0,jobs.size()-1)));
         if(!jobs.isEmpty()){
-            var entry=jobs.getCompound(jobPage);
+            var entry=jobs.get(jobPage);
             var id=entry.getUUID("id");
             String progress=" "+entry.getInt("done")+"/"+entry.getInt("total");
             String name=KraftGui.fit(font,entry.getString("name"),205-font.width(progress));
@@ -144,9 +152,13 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         return null;
     }
 
+    private java.util.List<CompoundTag> listedJobs(){
+        return menu.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
+            .filter(job->job.getBoolean("cancelled")==cancelledView&&!job.getBoolean("verified")).toList();
+    }
+
     private CompoundTag selectedJob() {
-        for(var raw:menu.snapshot.getList("jobs",Tag.TAG_COMPOUND)){
-            var entry=(CompoundTag)raw;
+        for(var entry:listedJobs()){
             if(entry.getUUID("id").equals(menu.selectedJob))return entry;
         }
         return null;

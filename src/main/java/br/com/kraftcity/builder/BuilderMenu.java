@@ -18,6 +18,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     private final long workerEpoch;
     public UUID viaWorker(){return via;}
     public boolean recovery;
+    CompoundTag sentSnapshot=new CompoundTag();
     public CompoundTag snapshot=new CompoundTag();public List<CompoundTag> library=List.of();public UUID selectedSchema,selectedJob;private int lastLibrary=-1;
     public BuilderMenu(int id,Inventory inv,FriendlyByteBuf b){this(id,inv,b.readUUID(),b.readBlockPos(),b.readBoolean()?b.readUUID():null,null);}
     public BuilderMenu(int id,Inventory inv,EmploymentData.Station s,UUID via){this(id,inv,s.id,s.pos,via,s);}

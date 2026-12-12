@@ -53,6 +53,7 @@ public final class BuilderData extends SavedData {
         int[] order;
         int orderStart;
         int nextCell=-1;
+        transient int storageBlocked=-1;
         transient List<Integer> sequence;
         transient BuilderSupport.Search support;
         Missing blocked;
