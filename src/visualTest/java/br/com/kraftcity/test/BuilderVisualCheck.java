@@ -52,8 +52,10 @@ public final class BuilderVisualCheck {
     private static volatile UUID aimCow;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     private static int paymentStage;
-    private static int recipeBookFrames;
-    private static boolean capturedRecipeBook;
+    private static int recipeBookFrames,hirePaymentWait;
+    private static boolean recipeSceneStarted,capturedRecipeBook;
+    private static volatile boolean recipeFixtureClosed;
+    private static List<ItemStack> previousRecipeSlots;
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
@@ -82,10 +84,13 @@ public final class BuilderVisualCheck {
             var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
         for(var at:BlockPos.betweenClosed(SOURCE,SOURCE.offset(2,0,2)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);l.setBlock(SOURCE.above(),Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST),3);l.setBlock(SOURCE.offset(1,1,0),Blocks.OAK_PLANKS.defaultBlockState(),3);l.setBlock(SOURCE.offset(2,1,0),Blocks.GLASS.defaultBlockState(),3);l.setBlock(SOURCE.offset(1,1,1),Blocks.CHEST.defaultBlockState(),3);((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).setItem(0,new ItemStack(Items.DIAMOND,7));l.setBlock(SOURCE.offset(2,1,2),Blocks.GLASS.defaultBlockState(),3);
 
-        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);openRecipeBookFixture(p);setupReady=true;
+        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
     }
     private static void openRecipeBookFixture(ServerPlayer p){
         var level=p.getLevel();
+        p.teleportTo(level,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);
+        previousRecipeSlots=new ArrayList<>();
+        for(int slot=18;slot<=23;slot++)previousRecipeSlots.add(p.getInventory().getItem(slot).copy());
         for(int slot=0;slot<RECIPE_CENTERS.size();slot++)
             p.getInventory().setItem(18+slot,new ItemStack(RECIPE_CENTERS.get(slot)));
         p.getInventory().setItem(23,new ItemStack(Items.SPRUCE_PLANKS,8));
@@ -114,11 +119,25 @@ public final class BuilderVisualCheck {
         capturedRecipeBook=true;
         mc.player.closeContainer();
         server(mc,p->{
-            for(int slot=18;slot<=23;slot++)p.getInventory().setItem(slot,ItemStack.EMPTY);
+            for(int slot=18;slot<=23;slot++)p.getInventory().setItem(slot,previousRecipeSlots.get(slot-18));
             p.getLevel().removeBlock(RECIPE_TABLE,false);
-            WorkBlock.open(p,station(p.getLevel(),0));
+            recipeFixtureClosed=true;
         });
         System.out.println("FIVE_MAIN_RECIPES_REAL_CLIENT_BOOK_PASSED");
+    }
+
+    private static void finishInitialSession(Minecraft mc){
+        check(flightCaptured,"no visible block flight");
+        if(!recipeSceneStarted){
+            recipeSceneStarted=true;
+            server(mc,BuilderVisualCheck::openRecipeBookFixture);
+        }else if(!capturedRecipeBook){
+            if(checkRecipeBook(mc)&&recipeBookFrames>=2)closeRecipeBookFixture(mc);
+        }else if(recipeFixtureClosed){
+            System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");
+            finished=true;
+            next();
+        }
     }
 
     private static void setupProgressHistory(ServerPlayer p,BuilderData data){
@@ -297,14 +316,14 @@ public final class BuilderVisualCheck {
         check(total<2400,"fixture timed out phase "+phase+" at "+age+" with "+mc.screen);
         if(phase==0&&!setupReady){prepare(mc);return;}
         age++;
-        if(phase==0&&age==8&&!checkRecipeBook(mc)){age=7;return;}
-        if(phase==0&&age==12){
-            if(!checkRecipeBook(mc)||recipeBookFrames<2){age=11;return;}
-            closeRecipeBookFixture(mc);
-        }
         if(phase==0&&age==67&&!paymentFlow(mc)){age=66;return;}
-        if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
-                ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
+        if(phase==0&&age==48&&!PaymentVisualCheck.ready(mc,9)){
+            check(++hirePaymentWait<200,"Hiring payment did not synchronize: "+mc.screen);
+            if(hirePaymentWait%20==0&&mc.screen instanceof WorkScreen)click(mc,"Contratar");
+            age=47;
+            return;
+        }
+        if(phase==0&&(age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
                 ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed"))
                 ||age==66&&!GuiRefinementCheck.builderWindow(mc))){age--;return;}switch(phase){
         case 0->{if(age==20)server(mc,p->clearHostiles(p.getLevel()));if(age==30){check(mc.screen instanceof WorkScreen,"hiring screen");String id=resident.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Construtor");}if(age==35)capture(mc,"hiring");if(age==40){server(mc,p->p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10)));click(mc,"Contratar");}if(age==48)PaymentVisualCheck.fund(mc,9);if(age==54)PaymentVisualCheck.confirm(mc,10,1);if(age==65){
@@ -346,7 +365,7 @@ public final class BuilderVisualCheck {
             for(int i=0;i<6;i++)((Villager)l.getEntity(station(l,i).worker)).setNoAi(false);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,242.5,-53,129.5,180,32);});System.out.println("BUILDER_PRINT_AND_POSITION_PASSED");next();}}
         case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);cooperativeObserved|=j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4;
             if(cooperativeObserved&&j.workers.values().stream().filter(x->x>=0).count()==4
-                    &&j.done.cardinality()>=4&&j.done.cardinality()<12&&!j.tasks.isEmpty()){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
+                    &&j.done.cardinality()>=4&&j.done.cardinality()<12&&!j.tasks.isEmpty()){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0&&!partial)capture(mc,"cooperative");if(partial)finishInitialSession(mc);}
         default->{}
     }}
 
