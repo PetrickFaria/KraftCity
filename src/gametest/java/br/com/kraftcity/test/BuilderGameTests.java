@@ -79,6 +79,83 @@ public final class BuilderGameTests {
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void real_placement_material_charge_and_xp_once(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,2);f.d.charge=10;action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.STONE)&&f.d.stock.getItem(0).getCount()==1&&f.d.charge==9&&j.placed==1&&j.done.cardinality()==1,"Placement transaction");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==1,"Placement XP");action(f,b,j,0);check(f.d.charge==9&&j.placed==1,"Duplicate placement debit");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void correct_existing_block_costs_nothing_and_gives_no_xp(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);f.l.setBlock(f.origin,Blocks.STONE.defaultBlockState(),3);f.d.charge=5;action(f,b,j,0);check(j.done.get(0)&&j.placed==0&&f.d.charge==5&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==0,"Existing block charged/rewarded");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void preserve_conflict_never_destroys_or_charges(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setBlock(f.origin,Blocks.GOLD_BLOCK.defaultBlockState(),3);action(f,b,j,0);check(f.l.getBlockState(f.origin).is(Blocks.GOLD_BLOCK)&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Preserve destroyed/charged");h.succeed();}
+
+    @GameTest(template="empty",timeoutTicks=300,batch="builder_terrain")
+    public static void recovered_terrain_keeps_existing_blocks_and_resumes_at_the_missing_item(GameTestHelper h){
+        var f=fixture(h);
+        var grass=Blocks.GRASS_BLOCK.defaultBlockState();
+        var dirt=Blocks.DIRT.defaultBlockState();
+        var log=Blocks.OAK_LOG.defaultBlockState();
+        var glass=Blocks.GLASS.defaultBlockState();
+        var b=new Blueprint(UUID.randomUUID(),"Terreno em recuperação",new BlockPos(1,2,3),List.of(
+            new Blueprint.Cell(BlockPos.ZERO,grass),new Blueprint.Cell(BlockPos.ZERO.above(),log),
+            new Blueprint.Cell(BlockPos.ZERO.south(),dirt),new Blueprint.Cell(BlockPos.ZERO.south(2),glass)),"");
+        f.d.library.put(b.id,b);
+        var job=job(f,b,false);
+        f.l.setBlockAndUpdate(f.origin,dirt);
+        f.l.setBlockAndUpdate(f.origin.above(),log);
+        f.l.setBlockAndUpdate(f.origin.south(),grass);
+        var scan=new BuilderPlanning.Scan(b,new BuilderPlanning.Placement(f.origin,0,0));
+        scan.advance(f.l,f.p,4);
+        check(scan.conflicts().isEmpty(),"Naturally changed soil appeared as a replacement conflict");
+        f.l.removeBlock(f.origin.above(),false);
+        var exposed=new BuilderPlanning.Scan(b,new BuilderPlanning.Placement(f.origin,0,0));
+        exposed.advance(f.l,f.p,4);
+        check(exposed.conflicts().containsKey(f.origin),"Exposed dirt was accepted as grass");
+        f.l.setBlockAndUpdate(f.origin.above(),log);
+        f.d.charge=20;
+        fill(f,Items.DIRT,3);
+        fill(f,Items.GRASS_BLOCK,2);
+        var history=WorkforceData.get(f.l);
+        history.setProgress(f.v.getUUID(),Profession.BUILDER.id(),1,12);
+        var restored=BuilderData.load(f.d.save(new CompoundTag())).jobs.get(job.id);
+        f.d.jobs.put(restored.id,restored);
+        h.startSequence().thenWaitUntil(()->{
+            check(restored.status.contains("material"),"Job did not reach the actual missing material: "+restored.status);
+            check(restored.done.cardinality()==2&&restored.placed==0&&f.d.charge==20
+                &&f.d.stock.countItem(Items.DIRT)==3&&f.d.stock.countItem(Items.GRASS_BLOCK)==2,
+                "Terrain recovery consumed stock, advanced after a shortage or changed progress");
+            check(BuilderWork.requirements(f.l,restored,b).equals(Map.of(Items.GLASS,1)),"Wrong material after soil reconciliation");
+        }).thenExecute(()->{
+            fill(f,Items.GLASS,1);
+            f.v.setNoAi(false);
+        }).thenWaitUntil(()->check(restored.verified,"Recovered job did not finish: "+restored.status))
+          .thenExecute(()->{
+              check(f.l.getBlockState(f.origin)==dirt&&f.l.getBlockState(f.origin.above())==log
+                  &&f.l.getBlockState(f.origin.south())==grass&&f.l.getBlockState(f.origin.south(2))==glass,
+                  "Recovery modified existing terrain");
+              check(restored.done.cardinality()==4&&restored.placed==1&&f.d.charge==19
+                  &&f.d.stock.countItem(Items.GLASS)==0&&history.progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==13,
+                  "Recovery rebuilt a completed cell or duplicated its receipt");
+              f.v.discard();
+              System.out.println("BUILDER_NATURAL_TERRAIN_RECOVERY_AND_EXACT_DEBIT_PASSED");
+          }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder_canopy")
+    public static void persisted_canopy_accepts_only_a_matching_diagonal_leaf_as_support(GameTestHelper h){
+        var f=fixture(h);
+        var anchor=new BlockPos(1,1,0);
+        var corner=new BlockPos(0,2,0);
+        var leaf=Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT,true);
+        var b=new Blueprint(UUID.randomUUID(),"Copa existente",new BlockPos(2,3,1),List.of(
+            new Blueprint.Cell(anchor,leaf),new Blueprint.Cell(corner,leaf)),"");
+        f.d.library.put(b.id,b);
+        var job=job(f,b,false);
+        f.d.charge=3;
+        fill(f,Items.OAK_LEAVES,1);
+        action(f,b,job,1);
+        check(job.status.contains("suporte")&&job.done.isEmpty()&&f.d.charge==3,"Accepted a floating leaf without a canopy");
+        f.l.setBlockAndUpdate(f.origin.offset(anchor),Blocks.BIRCH_LEAVES.defaultBlockState());
+        action(f,b,job,1);
+        check(job.done.isEmpty()&&f.d.charge==3,"Accepted an unrelated leaf as support");
+        f.l.setBlockAndUpdate(f.origin.offset(anchor),leaf);
+        action(f,b,job,1);
+        check(f.l.getBlockState(f.origin.offset(corner)).is(Blocks.OAK_LEAVES)
+            &&job.placed==1&&f.d.charge==2&&f.d.stock.countItem(Items.OAK_LEAVES)==0,
+            "Legitimate canopy corner did not commit exactly once");
+        h.succeed();
+    }
     @GameTest(template="empty",timeoutTicks=80,batch="builder")
     public static void replace_safe_block_and_refuse_container_contents(GameTestHelper h){
         var f=fixture(h);
@@ -923,6 +1000,19 @@ public final class BuilderGameTests {
     }
     @GameTest(template="empty",timeoutTicks=1450,batch="builder_cadence")
     public static void ten_placements_per_level_use_exact_tick_intervals_and_alternate_rows(GameTestHelper h){
+        // Five sites extend past the template's entity-ticking area.
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var start=h.absolutePos(new BlockPos(20,2,8));
+        for(int level=0;level<5;level++){
+            var site=start.south(level*14);
+            area.include(site);
+            area.include(site.north(2));
+            area.include(site.west(16));
+        }
+        area.whenReady(h,()->exerciseBuilderCadence(h,area));
+    }
+
+    private static void exerciseBuilderCadence(GameTestHelper h,IsolatedGameTestArea area){
         var f=fixture(h);
         var cells=new ArrayList<Blueprint.Cell>();
         for(int z=0;z<2;z++)for(int x=0;x<5;x++)
@@ -936,8 +1026,11 @@ public final class BuilderGameTests {
         f.s.industry.putLong("builder_retry",Long.MAX_VALUE);
         for(int level=1;level<=5;level++){
             var origin=f.origin.south((level-1)*14);
-            for(var at:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(8,-1,6)))
+            for(var at:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(8,-1,6))){
                 f.l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
+                f.l.setBlock(at.above(),Blocks.AIR.defaultBlockState(),3);
+                f.l.setBlock(at.above(2),Blocks.AIR.defaultBlockState(),3);
+            }
             var paper=paper(f,b);
             paper.origin=origin;
             check(f.d.start(paper.id,false).equals("Obra iniciada."),"Cadence job did not start");
@@ -992,9 +1085,11 @@ public final class BuilderGameTests {
             }
         });
         h.succeedWhen(()->{
-            check(jobs.stream().allMatch(job->job.verified),"Ten placements per level incomplete "+Arrays.toString(placed));
+            check(jobs.stream().allMatch(job->job.verified),"Ten placements per level incomplete "+Arrays.toString(placed)
+                +" "+jobs.stream().map(job->job.status).toList());
             check(Arrays.stream(placed).sum()==50&&f.d.charge==450&&f.d.stock.countItem(Items.STONE)==0,"Cadence ledger mismatch");
             workers.forEach(worker->worker.setNoAi(true));
+            area.release();
             System.out.println("BUILDER_TEN_BLOCKS_PER_LEVEL_50_40_30_20_10_AND_ZIGZAG_PASSED");
         });
     }

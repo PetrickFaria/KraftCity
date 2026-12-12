@@ -262,3 +262,5 @@ if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24
 if 'BUILDER_PROGRESS_SCREEN_PASSED' not in restored_text:fail('Builder progress selection did not pass.')
 missing=Path('build/screenshots/visual-builder-missing.png')
 if not missing.is_file() or missing.stat().st_mtime<restore_started:fail('Fresh builder material shortage screenshot missing.')
+complete=Path('build/screenshots/visual-builder-complete-world.png')
+if not complete.is_file() or complete.stat().st_mtime<restore_started:fail('Fresh completed builder world screenshot missing.')

@@ -54,8 +54,19 @@ public final class BuilderClient {
     private static BufferBuilder building;private static List<ProjectionCell> group;private static int groupCursor;private static AABB groupBounds;
     private static final RenderType HOLOGRAM=RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
     private static final RenderType PROJECTION=RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
+    private static final RenderType PROGRESS=RenderType.create("residenciasaldeoes:builder_progress",
+        DefaultVertexFormat.POSITION_COLOR,VertexFormat.Mode.QUADS,256,false,false,ProgressState.create());
+    private static final class ProgressState extends RenderStateShard {
+        private ProgressState(){super("builder_progress",()->{},()->{});}
+        private static RenderType.CompositeState create(){
+            return RenderType.CompositeState.builder().setShaderState(POSITION_COLOR_SHADER)
+                .setDepthTestState(LEQUAL_DEPTH_TEST).setCullState(NO_CULL)
+                .setWriteMaskState(COLOR_WRITE).createCompositeState(false);
+        }
+    }
     private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
+    private static String jobsDimension="";
     private static final Map<Integer,String> MISSING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
@@ -125,6 +136,8 @@ public final class BuilderClient {
         }
         case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z")),Vec3.atCenterOf(BlockPos.of(t.getLong("target"))),Block.stateById(t.getInt("state")),t.getLong("time"),Math.max(1,t.getInt("duration"))));WORKING.put(t.getInt("entity"),mc.level.getGameTime()+25);}}
         case "works"->{
+            if(mc.level==null||!mc.level.dimension().location().toString().equals(t.getString("dimension")))break;
+            jobsDimension=t.getString("dimension");
             jobs=t.getList("jobs",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();
             WORKING.clear();
             MISSING.clear();
@@ -137,11 +150,14 @@ public final class BuilderClient {
         }
     }}
     public static Component missing(net.minecraft.world.entity.Entity entity){
+        if(!entity.level.dimension().location().toString().equals(jobsDimension))return null;
         var key=MISSING.get(entity.getId());
         return key==null?null:Component.translatable("gui.kraftcity.builder_missing",Component.translatable(key));
     }
 
-    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide&&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level.getGameTime();}
+    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide
+        &&e.level.dimension().location().toString().equals(jobsDimension)
+        &&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level.getGameTime();}
     public static int previewCells(){return CELLS.size();}
     public static BlockPos previewOrigin(){var display=PaperProjectionClient.displayed(Minecraft.getInstance());return display==null?origin:display.origin();}
     public static boolean paperFixed(){return preview.getBoolean("fixed");}
@@ -322,6 +338,7 @@ public final class BuilderClient {
         }
         EngineerPaperClient.render(mc,event);
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));long now=mc.level.getGameTime();FLIGHTS.removeIf(f->now-f.start>f.duration+2);for(var f:FLIGHTS){float p=Math.max(0,Math.min(1,(now+event.getPartialTick()-f.start)/f.duration));var at=f.from.lerp(f.to,p).add(0,Math.sin(p*Math.PI)*Math.min(4,f.from.distanceTo(f.to)/4),0);pose.pushPose();pose.translate(at.x-cam.x,at.y-cam.y,at.z-cam.z);pose.scale(.3F,.3F,.3F);pose.translate(-.5,-.5,-.5);if(f.state.getBlock() instanceof LiquidBlock)fluid(f.state,pose,buffers.getBuffer(HOLOGRAM));else mc.getBlockRenderer().renderSingleBlock(f.state,pose,buffers,15728880,OverlayTexture.NO_OVERLAY);pose.popPose();}buffers.endBatch();
+        if(!mc.level.dimension().location().toString().equals(jobsDimension))return;
         for(var j:jobs){
             for(long post:j.getLongArray("posts")){
                 if(br.com.kraftcity.employment.client.LimitRenderer.mode(BlockPos.of(post))!=br.com.kraftcity.logistics.LimitViews.Mode.AREA)continue;
@@ -330,20 +347,41 @@ public final class BuilderClient {
                 break;
             }
             var size=BlockPos.of(j.getLong("extent"));
-            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size.atY(j.getInt("height")));
+            var front=Direction.from2DDataValue(j.getInt("front"));
+            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size,j.getInt("height"),front);
             if(cam.distanceToSqr(center)>4096)continue;
-            int percent=Math.min(100,j.getInt("done")*100/Math.max(1,j.getInt("total")));
+            int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),j.getBoolean("complete"));
             pose.pushPose();
             pose.translate(center.x-cam.x,center.y-cam.y,center.z-cam.z);
             pose.mulPose(event.getCamera().rotation());
             pose.scale(-.025F,-.025F,.025F);
             var name=Component.literal(j.getString("name"));
-            var progress=Component.translatable("gui.kraftcity.builder_progress",percent);
-            mc.font.drawInBatch(name,-mc.font.width(name)/2F,-11,0xFFFFFFFF,false,pose.last().pose(),buffers,false,0x70203040,15728880);
-            mc.font.drawInBatch(progress,-mc.font.width(progress)/2F,0,0xFFA0EEA0,false,pose.last().pose(),buffers,false,0x70203040,15728880);
+            var progress=Component.literal(percent+"%");
+            int progressWidth=mc.font.width(progress);
+            int barWidth=54;
+            float left=-(progressWidth+4+barWidth)/2F;
+            mc.font.drawInBatch(name,-mc.font.width(name)/2F,-12,0xFFFFFFFF,false,pose.last().pose(),buffers,false,0x70203040,15728880);
+            mc.font.drawInBatch(progress,left,0,0xFFA0EEA0,false,pose.last().pose(),buffers,false,0x70203040,15728880);
+            float barLeft=left+progressWidth+4;
+            var bar=buffers.getBuffer(PROGRESS);
+            progressRect(pose,bar,barLeft,1,barLeft+barWidth,8,0xFF5E7D57);
+            progressRect(pose,bar,barLeft+1,2,barLeft+barWidth-1,7,0xFF212820);
+            if(percent>0)progressRect(pose,bar,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF78CA86);
+            var status=j.contains("missing",Tag.TAG_STRING)
+                ?Component.translatable("gui.kraftcity.builder_missing",Component.translatable(j.getString("missing")))
+                :Component.literal(j.getString("status"));
+            if(mc.font.width(status)>0)
+                mc.font.drawInBatch(status,-mc.font.width(status)/2F,11,0xFFFFDD99,false,pose.last().pose(),buffers,false,0x70203040,15728880);
             pose.popPose();
         }
         buffers.endBatch();
+    }
+    private static void progressRect(PoseStack pose,VertexConsumer out,float x,float y,float right,float bottom,int color){
+        var matrix=pose.last().pose();
+        out.vertex(matrix,x,bottom,0).color(color).endVertex();
+        out.vertex(matrix,right,bottom,0).color(color).endVertex();
+        out.vertex(matrix,right,y,0).color(color).endVertex();
+        out.vertex(matrix,x,y,0).color(color).endVertex();
     }
     private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,OUTLINES.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();OUTLINES.endBatch();}
     private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam,BuilderPlanning.Placement display){

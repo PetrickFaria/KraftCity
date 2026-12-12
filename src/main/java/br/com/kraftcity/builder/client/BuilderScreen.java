@@ -3,6 +3,7 @@ package br.com.kraftcity.builder.client;
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
+import br.com.kraftcity.builder.SchematicPlacement;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
@@ -168,7 +169,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         font.draw(p,menu.snapshot.getBoolean("approvedReplacement")?"Substituir":"Preservar",
             leftPos+352,topPos+189,KraftGui.SECONDARY);
         var job=selectedJob();
-        if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,job.getInt("done"),job.getInt("total"));
+        if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,percent(job),100);
     }
 
     @Override protected void renderLabels(PoseStack p,int x,int y){
@@ -211,14 +212,20 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         var job=selectedJob();
         if(job!=null){
-            int percent=job.getInt("done")*100/Math.max(1,job.getInt("total"));
-            font.draw(p,KraftGui.fit(font,percent+"% · "+job.getInt("workers")+"/"+job.getInt("assigned")+" ativos",154),82,235,0xFFB8F0BB);
-            font.draw(p,KraftGui.fit(font,job.getInt("placed")+" colocados · "+jobMode(job)+" · "+job.getString("status"),224),
+            font.draw(p,KraftGui.fit(font,percent(job)+"% · "+job.getInt("workers")+"/"+job.getInt("assigned")+" ativos",154),82,235,0xFFB8F0BB);
+            var jobStatus=job.contains("missing",Tag.TAG_STRING)
+                ?Component.translatable("gui.kraftcity.builder_missing",Component.translatable(job.getString("missing"))).getString()
+                :job.getString("status");
+            font.draw(p,KraftGui.fit(font,job.getInt("placed")+" colocados · "+jobMode(job)+" · "+jobStatus,224),
                 12,253,0xFFFFD68A);
         }
     }
 
     private static String jobMode(CompoundTag job){return job.getBoolean("replace")?"Substituir":"Preservar";}
+
+    private static int percent(CompoundTag job){
+        return SchematicPlacement.percent(job.getInt("done"),job.getInt("total"),job.getBoolean("verified"));
+    }
 
     private boolean isOverlay(){return materialView||professionalSettings;}
 

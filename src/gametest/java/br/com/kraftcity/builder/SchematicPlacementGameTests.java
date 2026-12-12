@@ -2,6 +2,7 @@ package br.com.kraftcity.builder;
 
 import br.com.kraftcity.builder.BuilderPlanning.Placement;
 import br.com.kraftcity.builder.SchematicPlacement.Mode;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -117,13 +118,23 @@ public final class SchematicPlacementGameTests {
     @GameTest(template="empty",batch="builder_schematic")
     public static void ranks_start_at_the_left_corner_and_labels_use_the_transformed_dimensions(GameTestHelper h) {
         var origin=h.absolutePos(new BlockPos(7,2,3));
-        for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
-            var size=new BlockPos(4,7,3);
+        var sizes=List.of(new BlockPos(4,7,3),new BlockPos(1,1,1),new BlockPos(17,4,6),
+            new BlockPos(6,18,29),new BlockPos(11,11,12),new BlockPos(7,5,9));
+        for(var size:sizes)for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
             var extent=SchematicPlacement.extent(size,rotation);
             var front=SchematicPlacement.orient(Direction.NORTH,rotation,mirror);
-            var center=SchematicPlacement.labelCenter(origin,extent);
-            check(center.equals(new Vec3(origin.getX()+extent.getX()*.5,origin.getY()+7.65,
-                origin.getZ()+extent.getZ()*.5)),"Progress label was anchored to a corner");
+            int height=Math.max(1,size.getY()-1);
+            var center=SchematicPlacement.labelCenter(origin,extent,height,front);
+            double x=origin.getX()+extent.getX()*.5;
+            double z=origin.getZ()+extent.getZ()*.5;
+            var expected=switch(front){
+                case NORTH -> new Vec3(x,origin.getY()+height+.65,origin.getZ()-.65);
+                case SOUTH -> new Vec3(x,origin.getY()+height+.65,origin.getZ()+extent.getZ()+.65);
+                case WEST -> new Vec3(origin.getX()-.65,origin.getY()+height+.65,z);
+                case EAST -> new Vec3(origin.getX()+extent.getX()+.65,origin.getY()+height+.65,z);
+                default -> throw new AssertionError(front);
+            };
+            check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the facade");
             var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
             for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){
                 int rank=SchematicPlacement.rowOrder(at,extent,front);

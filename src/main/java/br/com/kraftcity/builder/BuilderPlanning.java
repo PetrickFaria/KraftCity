@@ -252,7 +252,7 @@ public final class BuilderPlanning {
         if (unknown || Blueprint.unsafe(desired) || Blueprint.material(desired) == Items.AIR) return Status.UNKNOWN;
         if (!player.mayBuild() || !level.mayInteract(player,at)) return Status.PROTECTED;
         var previous = level.getBlockState(at);
-        if (BuilderWork.installed(previous,desired)) return Status.SATISFIED;
+        if (BuilderWork.installed(level,at,previous,desired)) return Status.SATISFIED;
         if(!replaceable(level,at,previous)||!mayInspect(level,player,at,Access.TERRAIN))return Status.PROTECTED;
         terrain.unloaded = false;
         try {

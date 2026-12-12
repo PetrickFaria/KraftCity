@@ -634,13 +634,14 @@ public final class BuilderVisualCheck {
         if(tick>160&&!missingObserved&&missingLabels(mc)>0&&chestNotices>0){
             if(missingAt<0)missingAt=tick;
             if(tick>=missingAt+20){
-                check(chestNotices==1&&missingLabels(mc)==1,"one blocked task added repeated chat or labels");
+                check(chestNotices==1&&missingLabels(mc)==4,"global shortage must show once in chat and on all four active builders");
                 capture(mc,"missing");
                 missingObserved=true;
             }
         }
         if(tick==1100){
             check(missingObserved&&chestNotices==1&&missingLabels(mc)==0,"shortage notification did not clear on restock");
+            capture(mc,"complete-world");
             System.out.println("BUILDER_MISSING_MATERIAL_CLIENT_PASSED");
         }
         if(tick>160&&tick%10==0&&!reserveStocked)server(mc,p->{

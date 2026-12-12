@@ -49,14 +49,17 @@ public final class BuilderData extends SavedData {
         final Map<UUID,Long> standRetry=new HashMap<>();
         final Map<UUID,Long> standBlockedSince=new HashMap<>();
         final Set<Item> shortage=new LinkedHashSet<>();
-        final Map<UUID,Missing> workerNeeds=new HashMap<>();
         final Map<Item,Integer> notified=new LinkedHashMap<>();
         int[] order;
         int orderStart;
+        int nextCell=-1;
         transient List<Integer> sequence;
         Missing blocked;
+        boolean materialBlocked;
         boolean needsCharge;
         long nextRecruit,nextMaterialCheck;
+        long lastPlacementAt=-1;
+        String diagnostic="";
         Map<Item,Integer> materialNeeds=Map.of();public final BitSet done=new BitSet(),credits=new BitSet();
         final BitSet creditedPlacements=new BitSet();
         public final Map<UUID,Integer> workers=new LinkedHashMap<>();public final Map<Integer,Task> tasks=new LinkedHashMap<>();
@@ -94,6 +97,7 @@ public final class BuilderData extends SavedData {
         t.putInt("sequentialWork",1);
         t.putLongArray("creditedPlacements",j.creditedPlacements.toLongArray());
         t.putBoolean("awaitingFront",j.awaitingFront);
+        if(j.lastPlacementAt>=0)t.putLong("lastPlacementAt",j.lastPlacementAt);
         if(j.blocked!=null){
             var blocked=new CompoundTag();
             blocked.putInt("cell",j.blocked.cell());
@@ -111,6 +115,7 @@ public final class BuilderData extends SavedData {
             :Direction.NORTH;p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
         for(var raw:root.getList("jobs",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=d.papers.get(t.getUUID("paper"));if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.getUUID("id"),p,t.getBoolean("replace"));j.paused=t.getBoolean("paused");j.cancelled=t.getBoolean("cancelled");j.verified=t.getBoolean("verified");
         j.awaitingFront=t.getBoolean("awaitingFront");
+        if(t.contains("lastPlacementAt",Tag.TAG_LONG))j.lastPlacementAt=t.getLong("lastPlacementAt");
         int size=d.library.get(p.schema).cells.size();
         boolean migrated=t.getInt("sequentialWork")>=1;
         if(migrated){

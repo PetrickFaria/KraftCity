@@ -18,7 +18,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"7","7"::equals,"7"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"8","8"::equals,"8"::equals);
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
     public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121;
     public record Command(int menu,UUID station,int op,String value){
@@ -74,6 +74,8 @@ public final class BuilderNetwork {
             summary.putString("name",blueprint.name);
             summary.putString("status",j.cancelled?"Cancelada"
                 :j.paused&&!j.status.equals(BuilderSafety.EVACUATION_STATUS)?"Pausada":j.status);
+            var missing=BuilderWork.materialWaiting(d,j);
+            if(missing!=null)summary.putString("missing",missing.item().getDescriptionId());
             summary.putBoolean("replace",j.replace);
             summary.putInt("done",j.done.cardinality());
             summary.putInt("placed",j.placed);
@@ -110,12 +112,14 @@ public final class BuilderNetwork {
         for(var player:level.players()){
             var packet=new CompoundTag();
             packet.putString("type","works");
+            packet.putString("dimension",level.dimension().location().toString());
             var jobs=new ListTag();
             for(var job:data.jobs.values()){
                 if(!job.dimension.equals(level.dimension())||job.cancelled)continue;
                 var blueprint=data.library.get(data.papers.get(job.paper).schema);
                 var extent=blueprint.transformedSize(job.rotation);
-                var center=SchematicPlacement.labelCenter(job.origin,extent);
+                var front=BuilderAccess.front(job);
+                var center=SchematicPlacement.labelCenter(job.origin,extent,blueprint.heightOfContent,front);
                 if(player.distanceToSqr(center)>16384&&player.distanceToSqr(Vec3.atCenterOf(job.origin))>16384)continue;
                 var row=new CompoundTag();
                 row.putUUID("id",job.id);
@@ -123,10 +127,16 @@ public final class BuilderNetwork {
                 row.putLong("site",job.origin.asLong());
                 row.putLong("extent",extent.asLong());
                 row.putInt("height",blueprint.heightOfContent);
+                row.putInt("front",front.get2DDataValue());
                 row.putLongArray("posts",job.workers.keySet().stream().map(workforce::assigned)
                     .filter(java.util.Objects::nonNull).mapToLong(post->post.pos.asLong()).distinct().toArray());
                 row.putInt("done",job.done.cardinality());
                 row.putInt("total",blueprint.cells.size());
+                row.putBoolean("complete",job.verified);
+                var missing=BuilderWork.materialWaiting(data,job);
+                if(missing!=null)row.putString("missing",missing.item().getDescriptionId());
+                else if(job.verified||!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento."))
+                    row.putString("status",job.status);
                 var workers=new ListTag();
                 if(!job.paused){
                     for(var id:job.workers.keySet()){
@@ -135,8 +145,9 @@ public final class BuilderNetwork {
                         worker.putInt("entity",villager.getId());
                         worker.putBoolean("working",BuilderWork.ownsNavigation(villager)&&job.tasks.values().stream()
                             .anyMatch(task->task.worker.equals(id)&&task.lastActive>=level.getGameTime()-12));
-                        var missing=job.workerNeeds.get(id);
-                        if(missing!=null)worker.putString("missing",missing.item().getDescriptionId());
+                        if(missing!=null&&job.workers.get(id)>=0&&!villager.isNoAi()&&BuilderWork.ownsNavigation(villager)
+                                &&job.tasks.values().stream().noneMatch(task->task.worker.equals(id)))
+                            worker.putString("missing",missing.item().getDescriptionId());
                         workers.add(worker);
                     }
                 }
