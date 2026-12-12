@@ -1154,10 +1154,11 @@ public final class MilitaryGameTests {
     @GameTest(template="empty",timeoutTicks=400,batch="military_guard_far_side_gate")
     public static void guard_leaves_the_bed_through_the_far_side_gate_and_returns_to_post(GameTestHelper h){
         var level=h.getLevel();
-        var home=h.absolutePos(new BlockPos(20,22,20));
+        var offset=new BlockPos(4096,0,24576);
+        var home=h.absolutePos(new BlockPos(20,22,20)).offset(offset);
         var post=home.offset(-16,0,-20);
-        // The house and the far gate can straddle the GameTest structure's ticking chunks.
-        var yard=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        // The fenced yard extends beyond the template and can overlap neighbouring fixtures.
+        var yard=new IsolatedGameTestArea(h,offset);
         var minChunk=new net.minecraft.world.level.ChunkPos(home.offset(-20,0,-23));
         var maxChunk=new net.minecraft.world.level.ChunkPos(home.offset(9,0,10));
         for(int x=minChunk.x;x<=maxChunk.x;x++)
@@ -1188,7 +1189,7 @@ public final class MilitaryGameTests {
             }
             level.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-            var soldier=IsolatedGameTestArea.spawnVillager(h,new BlockPos(4,23,0),BlockPos.ZERO);
+            var soldier=IsolatedGameTestArea.spawnVillager(h,new BlockPos(4,23,0),offset);
             soldier.setAge(0);
             soldier.setNoAi(true);
             check("ok".equals(ResidenceData.get(level).link(level,home,soldier)),"Fenced-yard residence");
@@ -1206,8 +1207,10 @@ public final class MilitaryGameTests {
             });
             h.startSequence().thenIdle(6).thenExecute(()->{
                 check(soldier.isSleeping(),"Fenced-yard guard did not start asleep");
-                level.setDayTime(22999);
-            }).thenWaitUntil(()->check(usedGate[0]&&soldier.getZ()>=gate.getZ()+1,"Guard did not cross the far-side gate: "+soldier.position()))
+                level.setDayTime(23000);
+            }).thenWaitUntil(()->check(usedGate[0]&&soldier.getZ()>=gate.getZ()+1,"Guard did not cross the far-side gate: "
+                +soldier.position()+", sleeping="+soldier.isSleeping()+", day="+level.getDayTime()
+                +", path="+soldier.getNavigation().getTargetPos()+", entityTicks="+soldier.tickCount))
               .thenWaitUntil(()->check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.01,
                   "Guard did not reach the post beyond the opposite fence: "+soldier.position()))
               .thenExecute(()->{soldier.discard();yard.release();}).thenSucceed();
