@@ -1519,6 +1519,8 @@ public final class IndustryGameTests {
             }
             var outsider=penAnimal(f,EntityType.COW,f.p.south(7));
             var sheep=penAnimal(f,EntityType.SHEEP,f.p.south(6).east());
+            // Reproduce a wide animal arriving off-center beside the gate frame.
+            outsider.setPos(gate.getX()+1.03,gate.getY(),gate.getZ()-.075);
             var pet=penAnimal(f,EntityType.WOLF,f.p.north(3));
             pet.setOwnerUUID(UUID.randomUUID());pet.setTame(true);pet.setOrderedToSit(true);
             var baby=penAnimal(f,EntityType.PIG,f.p.north(5));

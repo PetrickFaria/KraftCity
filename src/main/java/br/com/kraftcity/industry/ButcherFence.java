@@ -601,6 +601,12 @@ final class ButcherFence {
         double clearance=Math.max(.025,(1-animal.getBbWidth())*.5-.015);
         boolean align=lateralDistance>clearance;
         var destination=align?centered:progress<.7?gate.add(axis.scale(.95)):exit;
+        if(align&&lateralDistance>.2&&Math.abs(progress)<.85){
+            // Align clear of the fence posts instead of turning across their collision shapes.
+            double clearSide=progress<0?-.95:.95;
+            var setback=start.add(axis.scale(clearSide-progress));
+            if(directLanding(level,animal,start,setback,start.distanceTo(setback)))destination=setback;
+        }
         double distance=start.distanceTo(destination);
         if(distance>2.8||!directLanding(level,animal,start,destination,distance))return false;
         animal.getNavigation().stop();
