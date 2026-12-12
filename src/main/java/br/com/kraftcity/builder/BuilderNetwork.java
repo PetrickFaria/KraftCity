@@ -134,8 +134,7 @@ public final class BuilderNetwork {
                 row.putInt("total",blueprint.cells.size());
                 row.putBoolean("complete",job.verified);
                 var missing=BuilderWork.materialWaiting(data,job);
-                if(missing!=null)row.putString("missing",missing.item().getDescriptionId());
-                else if(job.verified||!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento."))
+                if(missing==null&&(job.verified||!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento.")))
                     row.putString("status",job.status);
                 var workers=new ListTag();
                 if(!job.paused){
