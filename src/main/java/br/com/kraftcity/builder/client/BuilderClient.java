@@ -348,8 +348,7 @@ public final class BuilderClient {
             }
             if(j.getBoolean("complete"))continue;
             var size=BlockPos.of(j.getLong("extent"));
-            var front=Direction.from2DDataValue(j.getInt("front"));
-            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size,j.getInt("height"),front);
+            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size,j.getInt("height"));
             if(cam.distanceToSqr(center)>4096)continue;
             int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),false);
             pose.pushPose();

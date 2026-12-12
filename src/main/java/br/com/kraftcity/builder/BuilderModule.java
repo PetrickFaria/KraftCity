@@ -1,7 +1,11 @@
 package br.com.kraftcity.builder;
 
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.block.Block;
 import net.minecraftforge.common.*;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -10,6 +14,8 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.registries.*;
 
 public final class BuilderModule {
+    static final TagKey<Block> FINISHING_BLOCKS=TagKey.create(Registry.BLOCK_REGISTRY,
+        new ResourceLocation("residenciasaldeoes","builder_finishing_blocks"));
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,"residenciasaldeoes");
     private static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(ForgeRegistries.MENU_TYPES,"residenciasaldeoes");
     public static final RegistryObject<Item> BLANK=ITEMS.register("empty_blueprint",()->new Item(new Item.Properties()));

@@ -693,6 +693,10 @@ public final class BuilderVisualCheck {
 
     private static void verifyStationaryWorkers(ServerLevel level,BuilderData.Job job){
         var reserved=new HashSet<BlockPos>();
+        var data=BuilderData.get(level);
+        var blueprint=data.library.get(data.papers.get(job.paper).schema);
+        var extent=blueprint.transformedSize(job.rotation);
+        int south=job.origin.getZ()+extent.getZ()+1;
         for(var id:job.workers.keySet()){
             var stand=job.standingPosition(id);
             if(stand!=null)check(reserved.add(stand),"Workers shared a fixed position");
@@ -701,6 +705,8 @@ public final class BuilderVisualCheck {
             if(task.presentAt<level.getGameTime()-1 || !(level.getEntity(task.worker) instanceof Villager worker))continue;
             var stand=job.standingPosition(task.worker);
             check(stand!=null&&stand.equals(worker.blockPosition())&&worker.getNavigation().isDone(),"Builder was walking during a placement");
+            if(job.workers.get(task.worker)==0)
+                check(stand.getZ()==south&&worker.getDirection()==Direction.NORTH,"Primary builder did not face north from the south stand");
             var previous=ACTIVE_STANDS.putIfAbsent(task.worker,stand);
             check(previous==null||previous.equals(stand),"Builder changed its stand between placements");
         }
@@ -771,7 +777,21 @@ public final class BuilderVisualCheck {
 
     public static void restoredTick(Minecraft mc,int tick){
         if(tick>170&&tick<1000)observeFlight(mc,tick);
-        if(tick==160){mc.player.closeContainer();server(mc,p->{var l=p.getLevel();l.setDayTime(1000);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,248.8,-54.25,126.9,134,26);});}
+        if(tick==160){
+            mc.player.closeContainer();
+            server(mc,p->{
+                var l=p.getLevel();
+                var data=BuilderData.get(l);
+                var restored=data.jobs.get(job);
+                var blueprint=data.library.get(data.papers.get(restored.paper).schema);
+                var extent=blueprint.transformedSize(restored.rotation);
+                var label=SchematicPlacement.labelCenter(restored.origin,extent,blueprint.heightOfContent);
+                l.setDayTime(1000);
+                p.getAbilities().flying=true;
+                p.onUpdateAbilities();
+                p.teleportTo(l,label.x,restored.origin.getY()+2.75,label.z+8,180,16);
+            });
+        }
         if(tick==180){
             check(clientHasWorldProgress(job)&&!clientHasWorldProgress(completedHistory)&&!clientHasWorldProgress(cancelledHistory),
                 "The reopened snapshot hid a paused job or displayed an archived job");
@@ -782,9 +802,10 @@ public final class BuilderVisualCheck {
             if(missingAt<0)missingAt=tick;
             if(tick>=missingAt+20){
                 check(chestNotices==1&&missingLabels(mc)==4,"global shortage must show once in chat and on all four active builders");
-                check(hasRenderedProgress(mc),"Active project did not draw the green bar");
+                check(hasRenderedProgress(mc),"Active project did not draw the green bar when observed from the south");
                 capture(mc,"missing");
                 missingObserved=true;
+                System.out.println("BUILDER_SOUTH_PROGRESS_RENDERED_AFTER_REOPEN");
             }
         }
         if(tick==1100){

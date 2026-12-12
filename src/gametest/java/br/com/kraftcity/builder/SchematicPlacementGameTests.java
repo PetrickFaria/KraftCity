@@ -133,17 +133,10 @@ public final class SchematicPlacementGameTests {
             var extent=SchematicPlacement.extent(size,rotation);
             var front=SchematicPlacement.orient(Direction.NORTH,rotation,mirror);
             int height=Math.max(1,size.getY()-1);
-            var center=SchematicPlacement.labelCenter(origin,extent,height,front);
+            var center=SchematicPlacement.labelCenter(origin,extent,height);
             double x=origin.getX()+extent.getX()*.5;
-            double z=origin.getZ()+extent.getZ()*.5;
-            var expected=switch(front){
-                case NORTH -> new Vec3(x,origin.getY()+height+.65,origin.getZ()-.65);
-                case SOUTH -> new Vec3(x,origin.getY()+height+.65,origin.getZ()+extent.getZ()+.65);
-                case WEST -> new Vec3(origin.getX()-.65,origin.getY()+height+.65,z);
-                case EAST -> new Vec3(origin.getX()+extent.getX()+.65,origin.getY()+height+.65,z);
-                default -> throw new AssertionError(front);
-            };
-            check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the facade");
+            var expected=new Vec3(x,origin.getY()+height+.65,origin.getZ()+extent.getZ()+.65);
+            check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the geographical south face");
             var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
             for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){
                 int rank=SchematicPlacement.rowOrder(at,extent,front);

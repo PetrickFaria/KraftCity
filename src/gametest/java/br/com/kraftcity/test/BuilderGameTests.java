@@ -580,6 +580,9 @@ public final class BuilderGameTests {
         cells.put(new BlockPos(2,1,3),boards);
         cells.put(new BlockPos(2,1,4),boards);
         cells.put(new BlockPos(2,2,4),boards);
+        var lantern=Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true);
+        var lanternCell=new BlockPos(3,5,3);
+        cells.put(lanternCell,lantern);
         var schema=new Blueprint(UUID.randomUUID(),"Casa com escada interna",new BlockPos(6,7,7),
             cells.entrySet().stream().map(e->new Blueprint.Cell(e.getKey(),e.getValue())).toList(),"");
         schema=Blueprint.read(schema.save(),schema.name,"");
@@ -616,6 +619,9 @@ public final class BuilderGameTests {
         var posts=List.of(f.s.pos,post);
         var previous=new Vec3[]{f.v.position(),second.position()};
         h.onEachTick(()->{
+            var lamp=f.origin.offset(lanternCell);
+            check(!level.getBlockState(lamp).is(Blocks.LANTERN)||j.done.cardinality()==blueprint.cells.size(),
+                "The cooperative window crossed from the structure into finishing");
             var workers=List.of(f.v,second);
             for(int i=0;i<workers.size();i++){
                 var worker=workers.get(i);
@@ -942,7 +948,7 @@ public final class BuilderGameTests {
         f.d.charge=500;
         WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),5,500);
         f.v.setNoAi(false);
-        var expected=f.origin.offset(6,0,-2);
+        var expected=f.origin.offset(6,0,12);
         var workingAt=new Vec3[1];
         h.onEachTick(()->{
             if(job.tasks.values().stream().noneMatch(task->task.lastActive>=f.l.getGameTime()-1))return;
@@ -1006,7 +1012,7 @@ public final class BuilderGameTests {
         for(int level=0;level<5;level++){
             var site=start.south(level*14);
             area.include(site);
-            area.include(site.north(2));
+            area.include(site.south(3));
             area.include(site.west(16));
         }
         area.whenReady(h,()->exerciseBuilderCadence(h,area));
@@ -1222,7 +1228,7 @@ public final class BuilderGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=200,batch="builder_sequence_support")
-    public static void wall_torch_waits_for_its_material_then_promotes_only_the_required_support(GameTestHelper h){
+    public static void wall_torch_material_is_requested_after_the_structure(GameTestHelper h){
         var f=fixture(h);
         var torch=Blocks.WALL_TORCH.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,Direction.EAST);
         var b=new Blueprint(UUID.randomUUID(),"Tocha no início da fileira",new BlockPos(3,1,1),List.of(
@@ -1241,11 +1247,15 @@ public final class BuilderGameTests {
             var support=f.l.getBlockState(f.origin.east()).is(Blocks.STONE);
             var lamp=f.l.getBlockState(f.origin.east(2)).is(Blocks.WALL_TORCH);
             check(!lamp||support,"A wall torch was placed without its planned support");
-            check(!f.l.getBlockState(f.origin).is(Blocks.OAK_PLANKS)||lamp,"Unrelated block passed the torch");
+            check(!lamp||f.l.getBlockState(f.origin).is(Blocks.OAK_PLANKS),"Torch passed an unfinished structural block");
             if(j.placed>0)stage[0]=Math.max(stage[0],j.placed);
         });
-        h.startSequence().thenIdle(30).thenExecute(()->{
-            check(j.placed==0&&f.d.stock.countItem(Items.STONE)==1&&f.d.charge==10,"Support passed a missing wall torch");
+        var shortage="Aguardando material: "+Items.TORCH.getDescription().getString();
+        h.startSequence().thenWaitUntil(()->{
+            check(j.status.equals(shortage)&&j.placed==2&&f.d.stock.isEmpty()&&f.d.charge==8,
+                "Missing torch did not wait for both structural blocks: "+j.status);
+        }).thenIdle(20).thenExecute(()->{
+            check(j.status.equals(shortage)&&j.placed==2&&j.tasks.isEmpty()&&f.d.charge==8,"Missing torch did not stop finishing");
             fill(f,Items.TORCH,1);
         }).thenWaitUntil(()->check(j.verified&&stage[0]==3&&f.d.charge==7,"Wall torch support did not resume "+j.status))
             .thenSucceed();
@@ -1271,18 +1281,22 @@ public final class BuilderGameTests {
         h.onEachTick(()->{
             boolean hung=f.l.getBlockState(pos).is(Blocks.LANTERN);
             check(!hung||f.l.getBlockState(ceiling).is(Blocks.STONE),"Lantern was placed before its ceiling");
-            check(!f.l.getBlockState(f.origin).is(Blocks.OAK_PLANKS)||hung,"An unrelated cell passed the lantern");
+            check(!hung||f.l.getBlockState(f.origin).is(Blocks.OAK_PLANKS),"Lantern passed an unfinished structural block");
         });
         var shortage="Aguardando material: "+Items.STONE.getDescription().getString();
         h.startSequence().thenWaitUntil(()->check(initial.status.equals(shortage),"Waiting for support shortage: "+initial.status))
           .thenIdle(24).thenExecute(()->{
-            check(initial.status.equals(shortage)&&initial.placed==0&&initial.tasks.isEmpty()&&f.d.charge==30,
-                "Missing ceiling material did not block the whole job");
-            var reloaded=BuilderData.load(f.d.save(new CompoundTag())).jobs.get(initial.id);
+            check(initial.status.equals(shortage)&&initial.placed==1&&initial.tasks.isEmpty()&&f.d.charge==29,
+                "Missing ceiling material did not block finishing after the lower layer");
+            var save=f.d.save(new CompoundTag());
+            var old=save.getList("jobs",Tag.TAG_COMPOUND).getCompound(0);
+            old.remove("southernStands");
+            old.putInt("cursor",2);
+            var reloaded=BuilderData.load(save).jobs.get(initial.id);
             f.d.jobs.put(reloaded.id,reloaded);
             saved[0]=reloaded;
           }).thenWaitUntil(()->{
-              check(saved[0].status.equals(shortage)&&saved[0].placed==0,"Support shortage was lost after reload");
+              check(saved[0].status.equals(shortage)&&saved[0].placed==1,"Structural shortage was lost after reload");
           }).thenExecute(()->fill(f,Items.STONE,1))
           .thenWaitUntil(()->check(saved[0].verified,"The ceiling did not unblock the lantern: "+saved[0].status))
           .thenExecute(()->{
@@ -1305,7 +1319,9 @@ public final class BuilderGameTests {
         var j=job(f,b,false);
         fill(f,Items.LANTERN,1);
         startSupportFixture(f);
-        h.startSequence().thenWaitUntil(()->check(j.status.contains("Suporte inválido"),"Unclear external obstruction: "+j.status))
+        h.startSequence().thenWaitUntil(()->check(j.status.contains("Suporte inválido")
+                &&j.status.contains(lamp.toShortString())&&j.status.contains(external.toShortString())
+                &&j.status.contains("fora do esquema"),"Unclear external obstruction: "+j.status))
           .thenIdle(30).thenExecute(()->{
               check(j.tasks.isEmpty()&&f.l.isEmptyBlock(lamp)&&f.l.isEmptyBlock(external)&&f.d.charge==30,
                   "Builder placed a floating block or manufactured external support");
@@ -1316,6 +1332,39 @@ public final class BuilderGameTests {
                   &&j.placed==1&&f.d.charge==29,"External support was modified or charged");
               System.out.println("BUILDER_EXTERNAL_SUPPORT_REJECTS_FLOATING_AND_RESUMES_PASSED");
           }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="builder_finishing_dependency")
+    public static void finishing_promotes_a_supported_upper_vine_before_its_lower_vine(GameTestHelper h){
+        var f=fixture(h);
+        var upper=f.origin.above(2);
+        var lower=upper.below();
+        var wall=upper.north();
+        var vine=Blocks.VINE.defaultBlockState().setValue(VineBlock.NORTH,true);
+        var b=supportBlueprint(f,new BlockPos(2,3,2),List.of(
+            new Blueprint.Cell(new BlockPos(0,1,1),vine),
+            new Blueprint.Cell(new BlockPos(0,2,1),vine),
+            cell(new BlockPos(0,2,0),Blocks.STONE),
+            cell(new BlockPos(1,0,1),Blocks.STONE)));
+        // Shift the two vines away from the northern edge of the schematic.
+        var jobOrigin=f.origin.north();
+        var paper=paper(f,b);
+        paper.origin=jobOrigin;
+        f.l.setBlockAndUpdate(wall.above(),Blocks.COBBLESTONE.defaultBlockState());
+        check(f.d.start(paper.id,false).equals("Obra iniciada."),"Vine job setup");
+        var j=f.d.jobs.get(paper.job);
+        j.workers.put(f.v.getUUID(),0);
+        f.v.setPos(Vec3.atBottomCenterOf(BuilderWork.spot(f.l,b,j,0,f.v)));
+        f.v.setOnGround(true);
+        b.materials.forEach((item,count)->fill(f,item,count));
+        startSupportFixture(f);
+        var observed=new boolean[1];
+        h.onEachTick(()->{
+            if(f.l.getBlockState(upper).is(Blocks.VINE)&&f.l.isEmptyBlock(lower))observed[0]=true;
+            check(f.l.isEmptyBlock(lower)||f.l.getBlockState(upper).is(Blocks.VINE),"The lower vine preceded its actual support");
+        });
+        h.succeedWhen(()->check(j.verified&&observed[0]&&j.placed==4&&f.d.charge==26&&f.d.stock.isEmpty(),
+            "The finishing support chain did not resolve: "+j.status));
     }
 
     @GameTest(template="empty",timeoutTicks=260,batch="builder_circular_support")
@@ -1346,8 +1395,17 @@ public final class BuilderGameTests {
         var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.WEST);
         var trap=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.EAST);
         var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
-        var ladder=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.EAST);
-        var b=supportBlueprint(f,new BlockPos(10,2,1),List.of(
+        var ladderBlock=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+            new net.minecraft.resources.ResourceLocation("quark","spruce_ladder"));
+        if(!(ladderBlock instanceof LadderBlock))ladderBlock=Blocks.LADDER;
+        var ladder=ladderBlock.defaultBlockState().setValue(LadderBlock.FACING,Direction.EAST);
+        var wallSign=Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING,Direction.SOUTH);
+        var button=Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE,AttachFace.FLOOR);
+        var lever=Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE,AttachFace.WALL)
+            .setValue(LeverBlock.FACING,Direction.SOUTH);
+        var bed=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var slab=Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.DOUBLE);
+        var cells=List.of(
             cell(BlockPos.ZERO,Blocks.STONE),cell(BlockPos.ZERO.above(),Blocks.TORCH),
             cell(new BlockPos(1,0,0),Blocks.STONE),cell(new BlockPos(1,1,0),Blocks.LANTERN),
             new Blueprint.Cell(new BlockPos(2,0,0),door),
@@ -1357,10 +1415,25 @@ public final class BuilderGameTests {
             cell(new BlockPos(5,0,0),Blocks.OAK_FENCE),cell(new BlockPos(6,0,0),Blocks.OAK_FENCE_GATE),
             cell(new BlockPos(7,0,0),Blocks.STONE),cell(new BlockPos(7,1,0),Blocks.SAND),
             cell(new BlockPos(8,0,0),Blocks.STONE),cell(new BlockPos(8,1,0),Blocks.GRAVEL),
-            new Blueprint.Cell(new BlockPos(9,0,0),ladder)));
+            new Blueprint.Cell(new BlockPos(9,0,0),ladder),
+            new Blueprint.Cell(new BlockPos(0,0,1),wallSign),
+            new Blueprint.Cell(new BlockPos(1,0,1),lever),
+            new Blueprint.Cell(new BlockPos(4,0,1),button),
+            new Blueprint.Cell(new BlockPos(5,0,1),bed),
+            new Blueprint.Cell(new BlockPos(6,0,1),bed.setValue(BedBlock.PART,BedPart.HEAD)),
+            new Blueprint.Cell(new BlockPos(7,0,1),slab));
+        var b=supportBlueprint(f,new BlockPos(10,2,2),cells);
         var j=job(f,b,false);
         for(var material:b.materials.entrySet())fill(f,material.getKey(),material.getValue());
         startSupportFixture(f);
+        var finish=Set.of(Blocks.TORCH,Blocks.LANTERN,ladderBlock,Blocks.OAK_WALL_SIGN,Blocks.STONE_BUTTON,Blocks.LEVER);
+        h.onEachTick(()->{
+            if(cells.stream().filter(cell->finish.contains(cell.state().getBlock()))
+                    .noneMatch(cell->!f.l.isEmptyBlock(f.origin.offset(cell.pos()))))return;
+            check(cells.stream().filter(cell->!finish.contains(cell.state().getBlock()))
+                    .allMatch(cell->f.l.getBlockState(f.origin.offset(cell.pos())).is(cell.state().getBlock())),
+                "Finishing was placed before all structural cells");
+        });
         h.startSequence().thenWaitUntil(()->check(j.verified,"Vanilla block support did not complete: "+j.status))
           .thenIdle(20).thenExecute(()->{
               for(int i=0;i<b.cells.size();i++){
@@ -1368,9 +1441,67 @@ public final class BuilderGameTests {
                   check(BuilderWork.installed(f.l.getBlockState(at),BuilderWork.expected(b,j,i)),
                       "Placement lost its support or orientation at "+at);
               }
-              check(j.placed==15&&f.d.charge==15&&f.d.stock.isEmpty(),"Vanilla support matrix used the wrong amounts");
-              System.out.println("BUILDER_TORCH_LANTERN_DOOR_TRAPDOOR_STAIRS_FENCE_GATE_SAND_GRAVEL_LADDER_PASSED");
+              check(j.placed==cells.size()&&f.d.charge==30-cells.size()&&f.d.stock.isEmpty(),
+                  "Two-phase support matrix used the wrong amounts");
+              System.out.println("BUILDER_PHASE_MATRIX_PASSED ladder="+b.cells.stream()
+                  .map(Blueprint.Cell::state).filter(state->state.getBlock() instanceof LadderBlock).findFirst().orElseThrow());
           }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="builder_south_0")
+    public static void primary_builds_facing_north_from_south_at_zero_degrees(GameTestHelper h){
+        verifySouthernStand(h,0);
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="builder_south_90")
+    public static void primary_builds_facing_north_from_south_at_ninety_degrees(GameTestHelper h){
+        verifySouthernStand(h,1);
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="builder_south_180")
+    public static void primary_builds_facing_north_from_south_at_one_hundred_eighty_degrees(GameTestHelper h){
+        verifySouthernStand(h,2);
+    }
+
+    @GameTest(template="empty",timeoutTicks=250,batch="builder_south_270")
+    public static void primary_builds_facing_north_from_south_at_two_hundred_seventy_degrees(GameTestHelper h){
+        verifySouthernStand(h,3);
+    }
+
+    private static void verifySouthernStand(GameTestHelper h,int rotation){
+        var f=fixture(h);
+        var b=supportBlueprint(f,new BlockPos(5,2,2),List.of(
+            cell(new BlockPos(0,0,0),Blocks.STONE),
+            cell(new BlockPos(4,0,1),Blocks.STONE),
+            cell(new BlockPos(4,1,1),Blocks.TORCH)));
+        var paper=paper(f,b);
+        paper.front=Direction.NORTH;
+        paper.rotation=rotation;
+        paper.mirror=rotation%3;
+        check(f.d.start(paper.id,false).equals("Obra iniciada."),"Rotated job setup");
+        var j=f.d.jobs.get(paper.job);
+        var size=b.transformedSize(rotation);
+        var south=f.origin.offset((size.getX()-1)/2,0,size.getZ()+1);
+        var start=south.west(3);
+        f.v.setPos(Vec3.atBottomCenterOf(start));
+        f.v.setOnGround(true);
+        j.workers.put(f.v.getUUID(),0);
+        b.materials.forEach((item,count)->fill(f,item,count));
+        startSupportFixture(f);
+        var previous=new Vec3[]{f.v.position()};
+        var atWork=new Vec3[1];
+        h.onEachTick(()->{
+            check(previous[0].distanceToSqr(f.v.position())<4,"South approach teleported the builder");
+            previous[0]=f.v.position();
+            if(j.tasks.values().stream().noneMatch(task->task.lastActive>=f.l.getGameTime()-1))return;
+            check(south.equals(j.standingPosition(f.v.getUUID()))&&south.equals(f.v.blockPosition())
+                    &&f.v.getDirection()==Direction.NORTH&&Direction.fromYRot(f.v.getYHeadRot())==Direction.NORTH,
+                "Working outside the centered south stand or facing the wrong way: "+f.v.blockPosition());
+            if(atWork[0]==null)atWork[0]=f.v.position();
+            check(atWork[0].distanceToSqr(f.v.position())<=.16,"Builder followed the targets during construction");
+        });
+        h.succeedWhen(()->check(j.verified&&atWork[0]!=null&&j.placed==3&&f.d.charge==27,
+            "Rotated project did not finish from the southern stand "+rotation+": "+j.status));
     }
 
     private static Blueprint supportBlueprint(F f,BlockPos size,List<Blueprint.Cell> cells){
@@ -1422,8 +1553,8 @@ public final class BuilderGameTests {
         f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
         var migrated=restored.jobs.get(old.id);
         check(migrated.standingPosition(f.v.getUUID())==null&&migrated.tasks.get(1).elapsed==11,"Legacy stand/timer validation");
-        var front=f.origin.offset(2,0,1);
-        check(front.equals(BuilderWork.spot(f.l,b,migrated,0,f.v)),"Legacy facade was not recovered from the saved reference");
+        var front=f.origin.south(4);
+        check(front.equals(BuilderWork.spot(f.l,b,migrated,0,f.v)),"Legacy job did not select the geographical south");
         f.v.setNoAi(false);
         var previous=new Vec3[]{f.v.position()};
         var reached=new boolean[]{false};

@@ -354,7 +354,8 @@ public final class BuilderWork {
                 data.setDirty();
                 continue;
             }
-            if(window.size()>0&&pos.getY()!=layer)break;
+            if(!window.isEmpty()&&(pos.getY()!=layer
+                    ||finishing(blueprint,original)!=finishing(blueprint,window.get(0))))break;
             int index=primary(blueprint,original);
             if(worldMatches(level,job,blueprint,index))index=original;
             if(window.contains(index))continue;
@@ -367,8 +368,8 @@ public final class BuilderWork {
                 break;
             }
             var intended=materials(level,job,blueprint,index);
-            // The row order already places lower layers first. Only a real placement
-            // dependency may promote a later cell, including a ceiling above a hanging block.
+            // A real prerequisite can move ahead within its phase. An installed
+            // structural support removed during finishing may reopen the first phase.
             int next=index;
             if(!ready(level,job,blueprint,index)){
                 if(!window.isEmpty())break;
@@ -385,16 +386,18 @@ public final class BuilderWork {
                 }
                 if(job.done.get(next)){
                     job.done.clear(next);
+                    job.orderStart=0;
                     data.setDirty();
                 }
             }else if(window.isEmpty())job.support=null;
-            if(blockedMaterial(data,job,index,intended,reserved))break;
+            boolean repairingStructure=next!=index&&finishing(blueprint,index)&&!finishing(blueprint,next);
+            if(!repairingStructure&&blockedMaterial(data,job,index,intended,reserved))break;
             if(job.retry.getOrDefault(next,0L)>level.getGameTime())break;
             if(next!=index&&!canPlaceGroup(level,job,blueprint,next)){
                 job.status="Conflito preservado em "+target(blueprint,job,next).toShortString()+".";
                 break;
             }
-            if(next!=index)reserved.add(intended);
+            if(next!=index&&!repairingStructure)reserved.add(intended);
             var cost=materials(level,job,blueprint,next);
             if(blockedMaterial(data,job,next,cost,reserved))break;
             if(data.charge<cost.blocks()+reserved.stream().mapToInt(Materials::blocks).sum()){
@@ -453,15 +456,33 @@ public final class BuilderWork {
 
     static int[] constructionOrder(Blueprint blueprint,BuilderData.Job job){
         var order=new long[blueprint.cells.size()];
-        var front=BuilderAccess.front(job);
+        var front=SchematicPlacement.orient(job.front,job.rotation,job.mirror);
         var extent=blueprint.transformedSize(job.rotation);
+        int volume=extent.getX()*extent.getY()*extent.getZ();
         for(int i=0;i<order.length;i++){
             var offset=Blueprint.transform(blueprint.cells.get(i).pos(),blueprint.size,job.rotation,job.mirror);
             int rank=SchematicPlacement.rowOrder(offset,extent,front);
+            if(finishing(blueprint,i))rank+=volume;
             order[i]=((long)rank<<32)|i;
         }
         Arrays.sort(order);
         return Arrays.stream(order).mapToInt(value->(int)value).toArray();
+    }
+
+    static boolean finishing(Blueprint blueprint,int index){
+        var state=blueprint.cells.get(primary(blueprint,index)).state();
+        var block=state.getBlock();
+        // Classify by mounting behavior. These types and the shared attachment
+        // property also cover Forge blocks using the same vanilla behavior.
+        return state.hasProperty(BlockStateProperties.ATTACH_FACE)
+            || block instanceof TorchBlock || block instanceof RedstoneWallTorchBlock
+            || block instanceof LanternBlock || block instanceof LadderBlock
+            || block instanceof SignBlock || block instanceof AbstractBannerBlock
+            || block instanceof BasePressurePlateBlock || block instanceof TripWireHookBlock
+            || block instanceof AbstractSkullBlock
+            || block instanceof BaseRailBlock || block instanceof RedStoneWireBlock
+            || block instanceof VineBlock || block instanceof GlowLichenBlock
+            || state.is(BuilderModule.FINISHING_BLOCKS);
     }
 
     private static BuilderData.Missing unstocked(ServerLevel level,BuilderData data,BuilderData.Job job,
@@ -584,12 +605,14 @@ public final class BuilderWork {
         task.presentAt=level.getGameTime();
         if(br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker))
             br.com.kraftcity.industry.ProfessionalReturn.complete(worker);
-        var direction=Vec3.atCenterOf(pos).subtract(worker.getEyePosition());
-        float yaw=(float)Math.toDegrees(Math.atan2(direction.z,direction.x))-90F;
-        float turn=net.minecraft.util.Mth.approachDegrees(worker.getYRot(),yaw,25F);
-        worker.setYRot(turn);
-        worker.setYBodyRot(turn);
-        worker.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,30F,30F);
+        if(job.workers.get(worker.getUUID())!=0){
+            var direction=Vec3.atCenterOf(pos).subtract(worker.getEyePosition());
+            float yaw=(float)Math.toDegrees(Math.atan2(direction.z,direction.x))-90F;
+            float turn=net.minecraft.util.Mth.approachDegrees(worker.getYRot(),yaw,25F);
+            worker.setYRot(turn);
+            worker.setYBodyRot(turn);
+            worker.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,30F,30F);
+        }
         var progress=WorkforceData.get(level).progress(worker.getUUID(),Profession.BUILDER.id());
         int duration=ticksPerBlock(progress.level())*targets.size();
         if(ticks==0)return;

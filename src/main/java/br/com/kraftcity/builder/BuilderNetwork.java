@@ -118,8 +118,7 @@ public final class BuilderNetwork {
                 if(!job.dimension.equals(level.dimension())||job.cancelled||job.verified)continue;
                 var blueprint=data.library.get(data.papers.get(job.paper).schema);
                 var extent=blueprint.transformedSize(job.rotation);
-                var front=BuilderAccess.front(job);
-                var center=SchematicPlacement.labelCenter(job.origin,extent,blueprint.heightOfContent,front);
+                var center=SchematicPlacement.labelCenter(job.origin,extent,blueprint.heightOfContent);
                 if(player.distanceToSqr(center)>16384&&player.distanceToSqr(Vec3.atCenterOf(job.origin))>16384)continue;
                 var row=new CompoundTag();
                 row.putUUID("id",job.id);
@@ -127,7 +126,6 @@ public final class BuilderNetwork {
                 row.putLong("site",job.origin.asLong());
                 row.putLong("extent",extent.asLong());
                 row.putInt("height",blueprint.heightOfContent);
-                row.putInt("front",front.get2DDataValue());
                 row.putLongArray("posts",job.workers.keySet().stream().map(workforce::assigned)
                     .filter(java.util.Objects::nonNull).mapToLong(post->post.pos.asLong()).distinct().toArray());
                 row.putInt("done",job.done.cardinality());

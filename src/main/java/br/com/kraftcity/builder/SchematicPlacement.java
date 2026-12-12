@@ -101,10 +101,9 @@ public final class SchematicPlacement {
         };
     }
 
-    public static Vec3 labelCenter(BlockPos origin,BlockPos extent,int height,Direction front) {
-        double distance=(front.getAxis()==Direction.Axis.X?extent.getX():extent.getZ())/2.0+.65;
-        return new Vec3(origin.getX()+extent.getX()/2.0+distance*front.getStepX(),
-                origin.getY()+height+.65,origin.getZ()+extent.getZ()/2.0+distance*front.getStepZ());
+    public static Vec3 labelCenter(BlockPos origin,BlockPos extent,int height) {
+        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+height+.65,
+                origin.getZ()+extent.getZ()+.65);
     }
 
     public static int percent(int done,int total,boolean verified) {

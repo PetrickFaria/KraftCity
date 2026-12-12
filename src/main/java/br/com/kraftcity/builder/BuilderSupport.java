@@ -18,6 +18,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import static br.com.kraftcity.builder.BuilderWork.canPlaceGroup;
 import static br.com.kraftcity.builder.BuilderWork.expected;
+import static br.com.kraftcity.builder.BuilderWork.finishing;
 import static br.com.kraftcity.builder.BuilderWork.primary;
 import static br.com.kraftcity.builder.BuilderWork.ready;
 import static br.com.kraftcity.builder.BuilderWork.target;
@@ -170,7 +171,20 @@ final class BuilderSupport {
                 reads.clear();
             }
         }
-        String location=reads.size()==1?" em "+reads.iterator().next().toShortString():"";
+        String location="";
+        if(reads.size()==1){
+            var support=reads.iterator().next();
+            var local=blueprint.untransform(support.subtract(job.origin),job.rotation,job.mirror);
+            var planned=blueprint.indices.get(local);
+            var actual=liveState(level,support);
+            String detail=planned==null?"fora do esquema"
+                :worldMatches(level,job,blueprint,planned)?"previsto e instalado"
+                :!finishing(blueprint,cell)&&finishing(blueprint,planned)?"previsto como acabamento"
+                :"previsto e ainda não instalado";
+            location=" em "+support.toShortString()+" ("+detail;
+            if(actual!=null)location+=", encontrado "+ForgeRegistries.BLOCKS.getKey(actual.getBlock());
+            location+=")";
+        }
         return "Suporte inválido em "+pos.toShortString()+": "+ForgeRegistries.BLOCKS.getKey(state.getBlock())
             +" precisa de apoio válido"+location+" no mundo ou no esquema.";
     }
@@ -218,6 +232,8 @@ final class BuilderSupport {
         }
         int first=primary(blueprint,index);
         int candidate=worldMatches(level,job,blueprint,first)?index:first;
+        if(finishing(blueprint,cell)!=finishing(blueprint,candidate)
+                &&!(finishing(blueprint,cell)&&job.done.get(candidate)))return;
         if(!supports.contains(candidate))supports.add(candidate);
     }
 }
