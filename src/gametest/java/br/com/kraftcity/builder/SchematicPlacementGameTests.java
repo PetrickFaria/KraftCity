@@ -135,7 +135,7 @@ public final class SchematicPlacementGameTests {
             int height=Math.max(1,size.getY()-1);
             var center=SchematicPlacement.labelCenter(origin,extent,height);
             double x=origin.getX()+extent.getX()*.5;
-            var expected=new Vec3(x,origin.getY()+height+.65,origin.getZ()+extent.getZ()+.65);
+            var expected=new Vec3(x,origin.getY()+Math.max(4.0,height+.65),origin.getZ()+extent.getZ()+.65);
             check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the geographical south face");
             var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
             for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){

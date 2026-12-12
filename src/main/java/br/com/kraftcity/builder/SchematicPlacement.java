@@ -102,7 +102,8 @@ public final class SchematicPlacement {
     }
 
     public static Vec3 labelCenter(BlockPos origin,BlockPos extent,int height) {
-        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+height+.65,
+        // Leave room for the nearby workers' name and material notices on low builds.
+        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+Math.max(4.0,height+.65),
                 origin.getZ()+extent.getZ()+.65);
     }
 
