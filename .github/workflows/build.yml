@@ -9,9 +9,31 @@ on:
         description: Run the complete GameTest suite in isolated groups
         type: boolean
         default: false
+      retry_run:
+        description: Completed run to reuse when retrying specific GameTest groups
+        type: string
+      parts:
+        description: JSON array of GameTest groups to run
+        type: string
+        default: '[0,1,2,3,4,5,6,7]'
 permissions:
   actions: read
   contents: read
+env:
+  FORGE_DEPENDENCIES_INIT: |
+    gradle.beforeProject { project ->
+        project.buildscript.repositories.maven {
+            url = project.uri('https://maven.minecraftforge.net')
+            content { includeModule('org.spongepowered', 'mixingradle') }
+        }
+        project.repositories.exclusiveContent {
+            forRepository { project.repositories.maven { url = project.uri('https://maven.minecraftforge.net') } }
+            filter {
+                includeModule('cpw.mods', 'modlauncher')
+                includeModule('org.spongepowered', 'mixin')
+            }
+        }
+    }
 jobs:
   gametests:
     if: inputs.parallel_tests
@@ -20,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7]
+        part: ${{ fromJSON(inputs.parts || '[0,1,2,3,4,5,6,7]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,6 +50,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Resolve Forge dependencies through Forge Maven
+        run: |
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          printf '%s\n' "$FORGE_DEPENDENCIES_INIT" > "$init_dir/kraftcity-forge.gradle"
       - name: Run Forge GameTests for this group
         env:
           PART: ${{ matrix.part }}
@@ -57,6 +84,11 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Resolve Forge dependencies through Forge Maven
+        run: |
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$init_dir"
+          printf '%s\n' "$FORGE_DEPENDENCIES_INIT" > "$init_dir/kraftcity-forge.gradle"
       - name: Enforce sequential release versioning
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -202,11 +234,13 @@ jobs:
         if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ steps.saved-tests.outputs.shards }}
+          SOURCE_RUN: ${{ inputs.retry_run || steps.saved-tests.outputs.shards }}
+          RETRY_RUN: ${{ inputs.retry_run }}
         run: |
           set -euo pipefail
           run=${SOURCE_RUN:-$GITHUB_RUN_ID}
           if [[ -n "$SOURCE_RUN" ]]; then
+            [[ "$run" =~ ^[0-9]+$ ]]
             metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
             jq -e --arg branch "$GITHUB_REF_NAME" '
               .status == "completed" and .head_branch == $branch and .path == ".github/workflows/build.yml"
@@ -219,6 +253,12 @@ jobs:
           fi
           jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
           artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
+          if [[ -n "$RETRY_RUN" ]]; then
+            retried_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
+            retried_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
+            jobs=$(jq -cs 'add' <<< "$jobs"$'\n'"$retried_jobs")
+            artifacts=$(jq -cs 'add' <<< "$artifacts"$'\n'"$retried_artifacts")
+          fi
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
           for part in {0..7}; do
