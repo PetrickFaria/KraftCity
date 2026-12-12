@@ -35,6 +35,7 @@ public final class BuilderVisualCheck {
     private static volatile boolean missingObserved;
     private static int chestNotices, missingAt=-1;
     private static volatile boolean captured,partial,setupReady,setupInFlight;
+    private static boolean cooperativeObserved;
     private static volatile RuntimeException setupFailure;
     private static boolean setupStarted;
     private static final Map<UUID,BlockPos> ACTIVE_STANDS=new HashMap<>();
@@ -42,6 +43,7 @@ public final class BuilderVisualCheck {
     private static final Map<UUID,Vec3> CAPTURE_ACTORS=new LinkedHashMap<>();
     private static volatile UUID aimCow;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
+    private static int paymentStage;
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
@@ -206,6 +208,7 @@ public final class BuilderVisualCheck {
         check(total<2400,"fixture timed out phase "+phase+" at "+age+" with "+mc.screen);
         if(phase==0&&!setupReady){prepare(mc);return;}
         age++;
+        if(phase==0&&age==67&&!paymentFlow(mc)){age=66;return;}
         if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
                 ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
                 ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed"))
@@ -246,9 +249,54 @@ public final class BuilderVisualCheck {
             check(BuilderPlanning.approved(paper.plan).get(DEST.east())==Blocks.DIRT.defaultBlockState(),"the accepted block was not recorded");
             System.out.println("BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED");
             for(int i=0;i<6;i++)((Villager)l.getEntity(station(l,i).worker)).setNoAi(false);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,242.5,-53,129.5,180,32);});System.out.println("BUILDER_PRINT_AND_POSITION_PASSED");next();}}
-        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);if(j.workers.values().stream().filter(x->x>=0).count()==4&&j.done.cardinality()>=4&&j.done.cardinality()<14&&j.tasks.size()>=4&&j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
+        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);cooperativeObserved|=j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4;
+            if(cooperativeObserved&&j.workers.values().stream().filter(x->x>=0).count()==4
+                    &&j.done.cardinality()>=4&&j.done.cardinality()<12&&!j.tasks.isEmpty()){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0)capture(mc,"cooperative");if(partial){check(flightCaptured,"no visible block flight");System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");finished=true;next();}}
         default->{}
     }}
+
+    private static boolean paymentFlow(Minecraft mc){
+        if(paymentStage==0){
+            if(!(mc.screen instanceof BuilderScreen))return false;
+            GuiRefinementCheck.click(mc.screen,"›");
+            GuiRefinementCheck.click(mc.screen,"Aumentar Nível");
+            paymentStage++;
+            return false;
+        }
+        if(paymentStage==4){
+            if(!(mc.screen instanceof BuilderScreen))return false;
+            server(mc,p->WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,0));
+            System.out.println("BUILDER_PAYMENT_OPENS_BELOW_GOAL_AND_CONFIRMS_ONE_LEVEL_PASSED");
+            return true;
+        }
+        if(!(mc.player.containerMenu instanceof LevelPaymentMenu menu)||!menu.builderLevel())return false;
+        if(paymentStage==1){
+            check(menu.current()==1&&menu.builtBlocks()==0&&!menu.canConfirm(),"Builder checkout below goal");
+            if(!IndustryVisualCheck.captureReady("visual-builder-payment-below-goal.png"))return false;
+            server(mc,p->{
+                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,100);
+                p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
+            });
+            paymentStage++;
+        }else if(paymentStage==2){
+            if(menu.builtBlocks()!=100)return false;
+            if(menu.deposited()==0){
+                if(PaymentVisualCheck.ready(mc,9))PaymentVisualCheck.fund(mc,9);
+                return false;
+            }
+            if(!menu.canConfirm()||!IndustryVisualCheck.captureReady("visual-builder-payment-ready.png"))return false;
+            GuiRefinementCheck.click(mc.screen,"Confirmar");
+            paymentStage++;
+        }else{
+            if(menu.current()!=2)return false;
+            check(menu.builtBlocks()==100&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
+            if(!IndustryVisualCheck.captureReady("visual-builder-payment-next-goal.png"))return false;
+            GuiRefinementCheck.click(mc.screen,"Cancelar");
+            paymentStage++;
+        }
+        return false;
+    }
+
     private static void paperPlacement(Minecraft mc){
         if(age==190){
             mc.player.closeContainer();
@@ -600,14 +648,16 @@ public final class BuilderVisualCheck {
         var l=p.getLevel();
         var j=BuilderData.get(l).jobs.get(job);
         verifyStationaryWorkers(l,j);
-        if(j.done.cardinality()!=13||!missingObserved)return;
+        if(!missingObserved)return;
+        check(j.done.cardinality()==12&&j.placed==12&&BuilderData.get(l).charge==488,
+            "The sequence passed the unavailable chest to place the next glass: "+j.status);
         var at=BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel"));
         var barrel=(BarrelBlockEntity)l.getBlockEntity(at);
         check(j.workers.values().stream().filter(role->role>=0).count()==4,"four active building slots at resupply");
         check(j.workers.entrySet().stream().anyMatch(e->e.getValue()<0&&EmploymentData.get(l).assigned(e.getKey()).pos.south(3).equals(at)),"material belongs to an excess worker");
         barrel.setItem(0,new ItemStack(Items.CHEST));
         reserveStocked=true;
-        System.out.println("BUILDER_13_BLOCKS_RESERVE_RESUPPLY_PASSED");
+        System.out.println("BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED");
     });if(tick==1100)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==486&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");
         var reproduced=new AABB(j.origin,j.origin.offset(b.transformedSize(j.rotation)));
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()

@@ -81,7 +81,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             if (employed) {
                 int level = menu.snapshot.getInt("level");
                 button(144, 42, 152, level >= 5 ? "Nível máximo" : "Aumentar Nível",
-                    () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))).active = level < 5;
+                    () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)));
                 button(144, 68, 152, "Aparência",
                     () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId)));
                 addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+144,topPos+94,

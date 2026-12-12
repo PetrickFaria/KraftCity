@@ -30,10 +30,10 @@ public final class BuilderWork {
     private static final Map<UUID,Integer> MISSING=new HashMap<>();
     public static boolean builder(EmploymentData.Station s){return s!=null&&s.profession==Profession.BUILDER;}
     public static boolean ownsNavigation(Villager v){return !BuilderSafety.evacuating(v)&&!br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");}
-    public static int level(long xp){return xp>=500?5:xp>=300?4:xp>=150?3:xp>=50?2:1;}
-    public static int levelGoal(int level){return switch(level){case 1->50;case 2->150;case 3->300;case 4->500;default->0;};}
+    public static int level(long xp){return xp>=250?5:xp>=200?4:xp>=150?3:xp>=100?2:1;}
+    public static int levelGoal(int level){return switch(level){case 1->100;case 2->150;case 3->200;case 4->250;default->0;};}
     public static int duration(long xp){return ticksPerBlock(level(xp));}
-    public static int ticksPerBlock(int level){return (6-level)*20;}
+    public static int ticksPerBlock(int level){return (6-net.minecraft.util.Mth.clamp(level,1,5))*10;}
     public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.workerNeeds.remove(worker);j.standRetry.remove(worker);j.standBlockedSince.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
@@ -87,6 +87,7 @@ public final class BuilderWork {
                 job.status="Chunk da obra indisponível.";
                 continue;
             }
+            if(budget<=0)continue;
             if(job.reconcileCursor>=0){
                 budget-=audit(level,data,job,blueprint,budget,false);
                 if(job.reconcileCursor>=0)continue;
@@ -107,7 +108,21 @@ public final class BuilderWork {
                 for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
                 continue;
             }
+            if(job.awaitingFront&&!restoreFront(level,data,job,blueprint)){
+                job.status="Aguardando o Construtor retornar à posição frontal.";
+                job.workers.keySet().forEach(CLOCKS::remove);
+                continue;
+            }
+            if(budget<=0)continue;
             if(job.workers.isEmpty()||job.status.startsWith("Construindo"))job.status="Aguardando trabalhadores disponíveis.";
+            budget-=planSequence(level,data,job,blueprint,Math.min(budget,32));
+            // Keep reservations that are still in the consecutive window. Legacy jobs could save
+            // tasks beyond a missing cell; preserve their earned ticks for when that cell comes up.
+            for(var task:List.copyOf(job.tasks.values()))if(!job.sequence.contains(task.index)){
+                suspend(job,task.worker);
+                CLOCKS.remove(task.worker);
+                data.setDirty();
+            }
             for(var entry:List.copyOf(job.workers.entrySet())){
                 var station=EmploymentData.get(level).assigned(entry.getKey());
                 if(!builder(station)||!(level.getEntity(entry.getKey()) instanceof Villager worker))continue;
@@ -139,14 +154,16 @@ public final class BuilderWork {
                     job.workers.put(worker.getUUID(),role);
                     data.setDirty();
                 }
-                if(task==null&&budget>0){
-                    int inspected=assign(level,data,job,blueprint,worker,Math.min(budget,32));
-                    budget-=inspected;
-                    task=current(job,worker);
-                }
+                if(task==null)task=reserve(data,job,worker);
                 if(task==null){
                     if(data.charge<=100)job.needsCharge=true;
-                    if(!resupply(level,data,job,blueprint,station,worker))
+                    if(job.blocked!=null&&job.sequence.isEmpty()&&job.workerNeeds.isEmpty())
+                        noteMissing(level,data,job,worker,job.blocked);
+                    if(role==0&&!BuilderAccess.inShell(job,blueprint,job.standingPosition(worker.getUUID()),role)){
+                        BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
+                        if(job.standingPosition(worker.getUUID())==null)
+                            job.status="Aguardando uma posição segura na frente da obra.";
+                    }else if(!resupply(level,data,job,blueprint,station,worker))
                         BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                     continue;
                 }
@@ -155,7 +172,10 @@ public final class BuilderWork {
                 if(task.presentAt==now)
                     CLOCKS.put(worker.getUUID(),new Sample(now,worker.tickCount));
             }
-            if(job.tasks.values().stream().anyMatch(task->task.lastActive>=level.getGameTime()-1))job.status="Construindo "+blueprint.name+".";
+            if(job.blocked==null&&job.tasks.values().stream().anyMatch(task->task.lastActive>=level.getGameTime()-1))
+                job.status="Construindo "+blueprint.name+".";
+            while(job.orderStart<job.order.length&&job.done.get(job.order[job.orderStart]))job.orderStart++;
+            job.cursor=job.orderStart;
         }
         for(var s:EmploymentData.get(origin).stations())if(s.active&&s.profession==Profession.BUILDER&&s.worker!=null){var l=origin.getServer().getLevel(s.dimension);if(l==null||!(l.getEntity(s.worker) instanceof Villager v)||v.isNoAi()||!Employment.valid(l,s.worker)||!ownsNavigation(v))continue;var active=data.assigned(s.worker);if(active!=null&&!data.jobs.get(active).paused)continue;
             if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")
@@ -179,6 +199,19 @@ public final class BuilderWork {
             }
         }
     }
+    private static boolean restoreFront(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint){
+        for(var entry:job.workers.entrySet())if(entry.getValue()==0){
+            if(!(level.getEntity(entry.getKey()) instanceof Villager worker)||worker.isNoAi()||!ownsNavigation(worker))
+                return false;
+            if(BuilderSupply.fetching(worker))BuilderSupply.stopFetching(worker);
+            if(!BuilderAccess.takeStand(level,data,job,blueprint,0,worker))return false;
+            break;
+        }
+        job.awaitingFront=false;
+        data.setDirty();
+        return true;
+    }
+
     private static int audit(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,int budget,boolean closing){
         int start=closing?job.completionCursor:job.reconcileCursor;
         int stop=Math.min(blueprint.cells.size(),start+budget);
@@ -243,77 +276,154 @@ public final class BuilderWork {
         data.setDirty();
     }
 
-    private static int assign(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,Villager worker,int budget){
-        int selected=-1,inspected=0;
+    private static int planSequence(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,int budget){
         if(job.order==null)job.order=constructionOrder(blueprint,job);
-        int size=job.order.length;
-        // An audit can reopen earlier cells. Keep this pointer aligned with confirmed world progress.
-        while(job.orderStart<size&&job.done.get(job.order[job.orderStart]))job.orderStart++;
-        if(job.cursor<job.orderStart||job.cursor>=size)job.cursor=job.orderStart;
-        BuilderData.Missing blocked=null;
-        int workingLayer=job.tasks.values().stream().mapToInt(task->blueprint.cells.get(task.index).pos().getY())
-            .min().orElse(Integer.MAX_VALUE);
-        while(inspected<Math.min(size-job.orderStart,budget)){
-            if(job.cursor>=size)job.cursor=job.orderStart;
-            int i=job.order[job.cursor++];
+        var window=new ArrayList<Integer>(4);
+        job.sequence=window;
+        int availableWorkers=0;
+        for(var id:job.workers.keySet())
+            if(level.getEntity(id) instanceof Villager worker&&!worker.isNoAi()&&ownsNavigation(worker))availableWorkers++;
+        int capacity=Math.max(1,Math.min(4,availableWorkers));
+        var reserved=priorReservations(data,job,-1,level,false);
+        var previousBlock=job.blocked;
+        job.blocked=null;
+        int inspected=0;
+        int layer=-1;
+        for(int offset=job.orderStart;offset<job.order.length&&window.size()<capacity&&inspected<budget;offset++){
+            int original=job.order[offset];
+            if(job.done.get(original))continue;
             inspected++;
-            if(job.done.get(i)||job.tasks.containsKey(i)||job.retry.getOrDefault(i,0L)>level.getGameTime())continue;
-            if(blueprint.cells.get(i).pos().getY()>workingLayer){
-                job.cursor=job.orderStart;
-                break;
-            }
-            int primary=primary(blueprint,i);
-            if(primary!=i&&!job.done.get(primary)&&!worldMatches(level,job,blueprint,primary))continue;
-            int peer=blueprint.peer(i);
-            if(peer>=0&&job.tasks.containsKey(peer))continue;
-            var pos=target(blueprint,job,i);
-            if(!level.hasChunkAt(pos)){
-                job.status="Aguardando chunk do bloco "+pos.toShortString()+".";
-                continue;
-            }
-            var state=expected(blueprint,job,i);
-            if(installed(level.getBlockState(pos),state)){
-                job.done.set(i);
-                job.suspended.remove(i);
+            var pos=target(blueprint,job,original);
+            if(worldMatches(level,job,blueprint,original)){
+                job.done.set(original);
+                job.suspended.remove(original);
                 data.setDirty();
                 continue;
             }
-            if(!canPlaceGroup(level,job,blueprint,i)){
-                job.status="Conflito preservado em "+pos.toShortString()+".";
-                continue;
+            if(window.size()>0&&pos.getY()!=layer)break;
+            int index=primary(blueprint,original);
+            if(worldMatches(level,job,blueprint,index))index=original;
+            if(window.contains(index))continue;
+            if(!level.hasChunkAt(pos)){
+                job.status="Aguardando chunk do bloco "+pos.toShortString()+".";
+                break;
             }
-            if(!ready(level,pos,state)||!structureReady(level,job,blueprint,i)){
-                job.status="Aguardando suporte em "+pos.toShortString()+".";
-                continue;
+            var intended=materials(level,job,blueprint,index);
+            if(blockedMaterial(data,job,index,intended,reserved))break;
+            int next=ready(level,target(blueprint,job,index),expected(blueprint,job,index))
+                    &&structureReady(level,job,blueprint,index)?index:-1;
+            if(next<0&&window.isEmpty())next=nextSupport(level,job,blueprint,index);
+            if(next<0){
+                if(window.isEmpty())job.status="Aguardando suporte em "+pos.toShortString()+".";
+                break;
             }
-            var missing=unavailable(level,data,job,blueprint,i);
-            if(missing!=Items.AIR){
-                job.shortage.add(missing);
-                if(blocked==null&&job.workerNeeds.entrySet().stream().noneMatch(entry->
-                        !entry.getKey().equals(worker.getUUID())&&entry.getValue().cell()==i))
-                    blocked=unstocked(level,data,job,blueprint,i,missing);
-                job.status="Aguardando material: "+missing.getDescription().getString();
-                continue;
+            if(job.retry.getOrDefault(next,0L)>level.getGameTime())break;
+            if(!canPlaceGroup(level,job,blueprint,next)){
+                job.status="Conflito preservado em "+target(blueprint,job,next).toShortString()+".";
+                break;
             }
-            if(data.charge<reservedCharge(level,data,job,i)+group(level,blueprint,job,i).size()){
+            if(next!=index)reserved.add(intended);
+            var cost=materials(level,job,blueprint,next);
+            if(blockedMaterial(data,job,next,cost,reserved))break;
+            if(data.charge<cost.blocks()+reserved.stream().mapToInt(Materials::blocks).sum()){
                 job.needsCharge=true;
-                job.status="Aguardando esmeraldas.";
-                continue;
+                if(window.isEmpty())job.status="Aguardando esmeraldas.";
+                break;
             }
-            selected=i;
-            break;
+            window.add(next);
+            reserved.add(cost);
+            layer=pos.getY();
+            if(next!=index)break;
         }
-        if(selected>=0){
-            job.cursor=job.orderStart;
-            job.workerNeeds.remove(worker.getUUID());
-            var task=new BuilderData.Task(selected,worker.getUUID());
-            var elapsed=job.suspended.remove(selected);
-            task.elapsed=elapsed==null?0:elapsed;
-            job.tasks.put(selected,task);
+        if(!Objects.equals(previousBlock,job.blocked)){
+            job.workerNeeds.clear();
+            job.nextMaterialCheck=0;
             data.setDirty();
-        }else if(blocked!=null)noteMissing(level,data,job,worker,blocked);
-        else if(inspected>=size-job.orderStart)job.workerNeeds.remove(worker.getUUID());
+        }
+        job.shortage.clear();
+        if(job.blocked!=null)job.shortage.add(job.blocked.item());
         return inspected;
+    }
+
+    private static boolean blockedMaterial(BuilderData data,BuilderData.Job job,int index,Materials cost,List<Materials> reserved){
+        for(var item:List.of(cost.item(),Items.WATER_BUCKET)){
+            if(item==Items.AIR||cost.of(item)==0)continue;
+            int amount=cost.of(item)+reserved.stream().mapToInt(material->material.of(item)).sum();
+            if(has(data.stock,item,amount))continue;
+            job.blocked=new BuilderData.Missing(index,item,amount);
+            job.status="Aguardando material: "+item.getDescription().getString();
+            return true;
+        }
+        return false;
+    }
+
+    /** Find a real prerequisite of the first cell, including attached blocks that precede their support. */
+    private static int nextSupport(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
+        var visited=new HashSet<Integer>();
+        while(visited.add(index)){
+            var pos=target(blueprint,job,index);
+            var state=expected(blueprint,job,index);
+            if(!level.hasChunkAt(pos))return -1;
+            if(ready(level,pos,state)&&structureReady(level,job,blueprint,index))return index;
+            var supporting=supportingCell(level,job,blueprint,index,pos,state);
+            if(supporting==null)return -1;
+            index=supporting;
+        }
+        return -1;
+    }
+
+    private static Integer supportingCell(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index,
+                                           BlockPos pos,BlockState state){
+        var blk=state.getBlock();
+        if(state.hasProperty(BlockStateProperties.ATTACH_FACE)){
+            var support=switch(state.getValue(BlockStateProperties.ATTACH_FACE)){
+                case FLOOR->Direction.DOWN;
+                case CEILING->Direction.UP;
+                case WALL->state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
+            };
+            return pendingSupport(level,job,blueprint,pos,support);
+        }
+        if(blk instanceof WallTorchBlock||blk instanceof LadderBlock||blk instanceof WallSignBlock
+                ||blk instanceof WallBannerBlock||blk instanceof TripWireHookBlock||blk instanceof WallSkullBlock)
+            return pendingSupport(level,job,blueprint,pos,state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite());
+        if(blk instanceof LanternBlock)
+            return pendingSupport(level,job,blueprint,pos,state.getValue(BlockStateProperties.HANGING)?Direction.UP:Direction.DOWN);
+        var below=pendingSupport(level,job,blueprint,pos,Direction.DOWN);
+        if(below!=null||!state.canSurvive(level,pos)||blk instanceof FallingBlock)return below;
+        for(var side:List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST,Direction.UP)){
+            var candidate=pendingSupport(level,job,blueprint,pos,side);
+            if(candidate!=null&&candidate!=index&&ready(level,target(blueprint,job,candidate),expected(blueprint,job,candidate)))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static Integer pendingSupport(ServerLevel level,BuilderData.Job job,Blueprint blueprint,BlockPos pos,Direction side){
+        var support=pos.relative(side);
+        if(!level.hasChunkAt(support))return null;
+        var local=blueprint.untransform(support.subtract(job.origin),job.rotation,job.mirror);
+        var candidate=blueprint.indices.get(local);
+        if(candidate==null||job.done.get(candidate)||worldMatches(level,job,blueprint,candidate))return null;
+        return primary(blueprint,candidate);
+    }
+
+    private static BuilderData.Task reserve(BuilderData data,BuilderData.Job job,Villager worker){
+        for(int index:job.sequence){
+            if(job.done.get(index)||job.tasks.containsKey(index))continue;
+            var task=new BuilderData.Task(index,worker.getUUID());
+            var elapsed=job.suspended.remove(index);
+            task.elapsed=elapsed==null?0:elapsed;
+            job.tasks.put(index,task);
+            data.setDirty();
+            return task;
+        }
+        return null;
+    }
+
+    private static boolean atHead(BuilderData.Job job,int index){
+        if(job.sequence==null)return true;
+        for(int cell:job.sequence)if(!job.done.get(cell))return cell==index;
+        return false;
     }
 
     static int[] constructionOrder(Blueprint blueprint,BuilderData.Job job){
@@ -459,17 +569,18 @@ public final class BuilderWork {
         int duration=ticksPerBlock(progress.level())*targets.size();
         if(ticks==0)return;
         task.lastActive=level.getGameTime();
-        task.elapsed=Math.min(duration,Math.min(task.elapsed,duration-1)+ticks);
+        task.elapsed=Math.min(duration,task.elapsed+ticks);
         data.setDirty();
-        if(task.elapsed>=duration-20&&task.flightAt<0){
+        if(atHead(job,index)&&task.elapsed>=duration-20&&task.flightAt<0){
             task.flightAt=level.getGameTime();
             BuilderNetwork.flight(level,worker,pos,state,Math.max(1,duration-task.elapsed));
         }
-        if(task.elapsed<duration)return;
+        if(task.elapsed<duration||!atHead(job,index))return;
         if(!safePlacement(level,job,blueprint,worker,index)){
             defer(level,data,job,task,"Aguardando área livre em "+pos.toShortString()+".");
             return;
         }
+        var parts=group(level,blueprint,job,index);
         int placed=place(level,data,job,blueprint,station,worker,task);
         if(placed==0){
             defer(level,data,job,task,"Colocação impedida em "+pos.toShortString()+".");
@@ -478,7 +589,13 @@ public final class BuilderWork {
         job.tasks.remove(index);
         job.placed+=placed;
         job.nextMaterialCheck=0;
-        WorkforceData.get(level).setProgress(worker.getUUID(),Profession.BUILDER.id(),progress.level(),progress.xp()+placed);
+        int earned=0;
+        for(int part:parts)if(!job.creditedPlacements.get(part)){
+            job.creditedPlacements.set(part);
+            earned++;
+        }
+        if(earned>0)
+            WorkforceData.get(level).setProgress(worker.getUUID(),Profession.BUILDER.id(),progress.level(),progress.xp()+earned);
         data.setDirty();
     }
 
@@ -553,9 +670,13 @@ public final class BuilderWork {
     }
 
     private static List<Materials> priorReservations(BuilderData data,BuilderData.Job job,int index,ServerLevel fallback){
+        return priorReservations(data,job,index,fallback,true);
+    }
+
+    private static List<Materials> priorReservations(BuilderData data,BuilderData.Job job,int index,ServerLevel fallback,boolean includeJob){
         var result=new ArrayList<Materials>();
         for(var other:data.jobs.values()){
-            if(other.cancelled||other.paused||other.verified)continue;
+            if(other.cancelled||other.paused||other.verified||other==job&&!includeJob)continue;
             var paper=data.papers.get(other.paper);
             var blueprint=paper==null?null:data.library.get(paper.schema);
             var level=fallback==null?null:fallback.getServer().getLevel(other.dimension);
@@ -770,7 +891,7 @@ public final class BuilderWork {
             station.industry.remove("builder_fetch");
             station.setChanged();
         }
-        if(!job.shortage.isEmpty())job.status="Aguardando materiais.";
+        if(job.blocked!=null)job.status="Aguardando material: "+job.blocked.item().getDescription().getString();
         return false;
     }
     static boolean needsWater(ServerLevel l,BlockPos pos,BlockState state){

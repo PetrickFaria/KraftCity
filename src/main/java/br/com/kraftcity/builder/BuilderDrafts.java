@@ -221,7 +221,9 @@ final class BuilderDrafts {
             var paper = draft.paper;
             if(!paper.positioned||!paper.dimension.equals(draft.dimension)){
                 paper.reference=player.getDirection();
-                paper.front=SchematicPlacement.localFront(paper.reference,placement);
+                var front=SchematicPlacement.frontToward(placement,draft.blueprint.size,player.position(),
+                    paper.reference.getOpposite());
+                paper.front=SchematicPlacement.unorient(front,placement.rotation(),placement.mirror());
             }
             paper.positioned = true;
             paper.dimension = draft.dimension;

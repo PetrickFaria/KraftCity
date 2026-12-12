@@ -39,9 +39,21 @@ public final class SchematicPlacement {
     }
 
     static Direction localFront(Direction reference, Placement placement) {
-        var front=reference.getOpposite();
-        for (int turn=0; turn<placement.rotation(); turn++) front=front.getCounterClockWise();
-        return orient(front,0,placement.mirror());
+        return unorient(reference.getOpposite(),placement.rotation(),placement.mirror());
+    }
+
+    static Direction unorient(Direction front,int rotation,int mirror) {
+        for (int turn=0; turn<rotation; turn++) front=front.getCounterClockWise();
+        return orient(front,0,mirror);
+    }
+
+    static Direction frontToward(Placement placement,BlockPos size,Vec3 viewer,Direction fallback) {
+        var extent=extent(size,placement.rotation());
+        double x=(viewer.x-placement.origin().getX()-extent.getX()/2.0)/extent.getX();
+        double z=(viewer.z-placement.origin().getZ()-extent.getZ()/2.0)/extent.getZ();
+        if (Math.abs(x)<=.5&&Math.abs(z)<=.5) return fallback;
+        if (Math.abs(x)>Math.abs(z)) return x>0?Direction.EAST:Direction.WEST;
+        return z>0?Direction.SOUTH:Direction.NORTH;
     }
 
     public static Placement adjust(Placement before, BlockPos size, Mode mode, Direction reference,

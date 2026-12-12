@@ -40,6 +40,7 @@ public final class BuilderData extends SavedData {
         public final UUID id,paper,owner;public final ResourceKey<Level> dimension;public final BlockPos origin;public final int rotation,mirror;public final Direction front;public final boolean replace;
         final Map<BlockPos,net.minecraft.world.level.block.state.BlockState> approved;
         public boolean paused,cancelled,verified;public int cursor,placed;
+        boolean awaitingFront;
         transient net.minecraft.world.phys.AABB safetyArea;
         transient int reconcileCursor=-1,completionCursor;
         final Map<Integer,Integer> suspended=new LinkedHashMap<>();
@@ -52,9 +53,12 @@ public final class BuilderData extends SavedData {
         final Map<Item,Integer> notified=new LinkedHashMap<>();
         int[] order;
         int orderStart;
+        transient List<Integer> sequence;
+        Missing blocked;
         boolean needsCharge;
         long nextRecruit,nextMaterialCheck;
         Map<Item,Integer> materialNeeds=Map.of();public final BitSet done=new BitSet(),credits=new BitSet();
+        final BitSet creditedPlacements=new BitSet();
         public final Map<UUID,Integer> workers=new LinkedHashMap<>();public final Map<Integer,Task> tasks=new LinkedHashMap<>();
         public String status="Convocando Construtores.";public long alertAt=-300;public String alert="";
         public BlockPos standingPosition(UUID worker){return stands.get(worker);}
@@ -87,18 +91,46 @@ public final class BuilderData extends SavedData {
         var suspended=new CompoundTag();j.suspended.forEach((index,elapsed)->suspended.putInt(index.toString(),elapsed));t.put("suspended",suspended);
         var shortages=new CompoundTag();j.notified.forEach((item,amount)->shortages.putInt(
             net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString(),amount));t.put("notifiedMissing",shortages);
+        t.putInt("sequentialWork",1);
+        t.putLongArray("creditedPlacements",j.creditedPlacements.toLongArray());
+        t.putBoolean("awaitingFront",j.awaitingFront);
+        if(j.blocked!=null){
+            var blocked=new CompoundTag();
+            blocked.putInt("cell",j.blocked.cell());
+            blocked.putString("item",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(j.blocked.item()).toString());
+            blocked.putInt("amount",j.blocked.amount());
+            t.put("blockingMaterial",blocked);
+        }
         t.putInt("cursor",j.cursor);t.putInt("placed",j.placed);t.putLongArray("done",j.done.toLongArray());t.putLongArray("credits",j.credits.toLongArray());t.putString("status",j.status);var ws=new ListTag();for(var w:j.workers.entrySet()){var e=new CompoundTag();e.putUUID("id",w.getKey());e.putInt("role",w.getValue());var stand=j.standingPosition(w.getKey());if(stand!=null)e.putLong("stand",stand.asLong());ws.add(e);}t.put("workers",ws);var ts=new ListTag();for(var task:j.tasks.values()){var e=new CompoundTag();e.putInt("index",task.index);e.putUUID("worker",task.worker);e.putInt("elapsed",task.elapsed);ts.add(e);}t.put("tasks",ts);js.add(t);}root.put("jobs",js);return root;
     }
     public static ListTag items(Container c){var list=new ListTag();for(int i=0;i<c.getContainerSize();i++)if(!c.getItem(i).isEmpty()){var e=c.getItem(i).save(new CompoundTag());e.putInt("slot",i);list.add(e);}return list;}
     public static BuilderData load(CompoundTag root){if(root.getInt("schema")!=1)throw new IllegalArgumentException("Unknown builder schema");var d=new BuilderData();d.ink=root.getInt("ink");d.charge=root.getInt("charge");if(d.ink<0||d.ink>1000||d.charge<0||d.charge>500)throw new IllegalArgumentException("Invalid builder charge");for(var raw:root.getList("stock",Tag.TAG_COMPOUND)){var e=(CompoundTag)raw;int slot=e.getInt("slot");if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
         for(var raw:root.getList("library",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var b=Blueprint.readStored(t);d.library.put(b.id,b);}
-        for(var raw:root.getList("papers",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=new Paper(t.getUUID("id"),t.getUUID("schemaId"),t.getUUID("owner"));p.confirmed=t.getBoolean("confirmed");p.positioned=t.getBoolean("positioned")||p.confirmed;p.issued=t.getBoolean("issued");p.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));p.origin=BlockPos.of(t.getLong("origin"));p.rotation=Math.floorMod(t.getInt("rotation"),4);p.mirror=Math.max(0,Math.min(2,t.getInt("mirror")));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getInt("reference"));if(t.contains("front",Tag.TAG_INT))p.front=Direction.from2DDataValue(t.getInt("front"));p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
+        for(var raw:root.getList("papers",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=new Paper(t.getUUID("id"),t.getUUID("schemaId"),t.getUUID("owner"));p.confirmed=t.getBoolean("confirmed");p.positioned=t.getBoolean("positioned")||p.confirmed;p.issued=t.getBoolean("issued");p.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));p.origin=BlockPos.of(t.getLong("origin"));p.rotation=Math.floorMod(t.getInt("rotation"),4);p.mirror=Math.max(0,Math.min(2,t.getInt("mirror")));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getInt("reference"));p.front=t.contains("front",Tag.TAG_INT)?Direction.from2DDataValue(t.getInt("front"))
+            :t.contains("reference",Tag.TAG_INT)?SchematicPlacement.unorient(p.reference.getOpposite(),p.rotation,p.mirror)
+            :Direction.NORTH;p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
         for(var raw:root.getList("jobs",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=d.papers.get(t.getUUID("paper"));if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.getUUID("id"),p,t.getBoolean("replace"));j.paused=t.getBoolean("paused");j.cancelled=t.getBoolean("cancelled");j.verified=t.getBoolean("verified");
+        j.awaitingFront=t.getBoolean("awaitingFront");
         int size=d.library.get(p.schema).cells.size();
+        boolean migrated=t.getInt("sequentialWork")>=1;
+        if(migrated){
+            j.cursor=Math.max(0,Math.min(size,t.getInt("cursor")));
+            j.orderStart=j.cursor;
+            var blocked=t.getCompound("blockingMaterial");
+            var key=ResourceLocation.tryParse(blocked.getString("item"));
+            var material=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
+            int cell=blocked.getInt("cell"),amount=blocked.getInt("amount");
+            if(material!=null&&material!=Items.AIR&&cell>=0&&cell<size&&amount>0){
+                j.blocked=new Missing(cell,material,amount);
+                j.shortage.add(material);
+            }
+        }
+        // Previous releases used twice as many active ticks for the same placement.
+        int divisor=migrated?1:2;
         var suspended=t.getCompound("suspended");
         for(var key:suspended.getAllKeys()){
             try{
-                int index=Integer.parseInt(key),elapsed=suspended.getInt(key);
+                int index=Integer.parseInt(key),elapsed=suspended.getInt(key)/divisor;
                 if(index>=0&&index<size&&elapsed>0)j.suspended.put(index,Math.min(200,elapsed));
             }catch(NumberFormatException ignored){}
         }
@@ -110,11 +142,17 @@ public final class BuilderData extends SavedData {
             int amount=shortages.getInt(itemKey);
             if(item!=null&&item!=Items.AIR&&amount>0&&amount<=64)j.notified.put(item,amount);
         }
-        j.placed=t.getInt("placed");j.done.or(BitSet.valueOf(t.getLongArray("done")));j.credits.or(BitSet.valueOf(t.getLongArray("credits")));j.status=t.getString("status");for(var e:t.getList("workers",Tag.TAG_COMPOUND)){var w=(CompoundTag)e;var worker=w.getUUID("id");int role=w.getInt("role");j.workers.put(worker,role);
+        j.placed=t.getInt("placed");j.done.or(BitSet.valueOf(t.getLongArray("done")));j.credits.or(BitSet.valueOf(t.getLongArray("credits")));
+        // Older saves recorded completion without separating placed blocks from those found in place.
+        // Treat their completed cells as already accounted for while preserving each worker's stored XP.
+        j.creditedPlacements.or(t.contains("creditedPlacements",Tag.TAG_LONG_ARRAY)
+            ?BitSet.valueOf(t.getLongArray("creditedPlacements")):j.done);
+        j.status=t.getString("status");for(var e:t.getList("workers",Tag.TAG_COMPOUND)){var w=(CompoundTag)e;var worker=w.getUUID("id");int role=w.getInt("role");j.workers.put(worker,role);
             if(role>=0&&role<4&&w.contains("stand",Tag.TAG_LONG)){
                 var stand=BlockPos.of(w.getLong("stand"));
                 if(BuilderAccess.inShell(j,d.library.get(p.schema),stand,role)&&!j.stands.containsValue(stand))j.stands.put(worker,stand);
-            }}for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed"));if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
+                else if(role==0)j.awaitingFront=true;
+            }}for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed")/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
         d.jobs.put(j.id,j);}
         d.printing=root.hasUUID("printing")?root.getUUID("printing"):null;d.printPaid=Math.max(0,root.getInt("printPaid"));d.printTicks=Math.max(0,Math.min(100,root.getInt("printTicks")));d.setDirty(false);br.com.kraftcity.employment.EmploymentData.recoverOldStock(d.stock);return d;
     }

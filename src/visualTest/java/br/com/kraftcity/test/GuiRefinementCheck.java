@@ -45,6 +45,8 @@ public final class GuiRefinementCheck {
         screen.mouseReleased(x,y,0);
     }
 
+    static void click(Screen screen,String label){click(screen,button(screen,label));}
+
     public static void hiring(WorkScreen screen) {
         if (!screen.getMenu().hiring) return;
         checkHiringOverlap(screen);

@@ -16,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"33","33"::equals,"33"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"34","34"::equals,"34"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
@@ -83,13 +83,21 @@ public final class WorkNetwork {
         static Upgrade decode(FriendlyByteBuf data){return new Upgrade(data.readVarInt(),data.readUUID());}
         void handle(Supplier<NetworkEvent.Context> ctx){
             var player=ctx.get().getSender();
-            if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
+            if(player!=null&&player.containerMenu.containerId==menu){
                 var current=player.containerMenu;
+                if(!current.stillValid(player)){
+                    if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
+                        LevelPaymentMenu.feedback(player,"O posto do Construtor está inacessível ou o vínculo mudou.");
+                    ctx.get().setPacketHandled(true);
+                    return;
+                }
                 EmploymentData.Station post=null;
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
                 if(post!=null&&post.worker!=null)LevelPaymentMenu.open(player,post,post.worker,post.profession,LevelPaymentMenu.level(post,player),viaWorker(current));
+                else if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
+                    LevelPaymentMenu.feedback(player,"O posto não tem um Construtor vinculado.");
             }
             ctx.get().setPacketHandled(true);
         }

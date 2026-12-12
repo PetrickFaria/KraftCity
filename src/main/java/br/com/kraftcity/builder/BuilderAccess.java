@@ -42,23 +42,32 @@ final class BuilderAccess {
     static boolean takeStand(ServerLevel level, BuilderData data, BuilderData.Job job, Blueprint blueprint,
                              int role, Villager worker) {
         var id=worker.getUUID();
-        if (atStand(level,job,worker)&&inShell(job,blueprint,job.standingPosition(id),role)) {
+        var feet=job.standingPosition(id);
+        if (feet!=null&&!inShell(job,blueprint,feet,role)) {
+            job.stands.remove(id);
+            job.standRetry.remove(id);
+            job.standBlockedSince.remove(id);
+            FarmerLogistics.stopRoute(worker);
+            data.setDirty();
+            feet=null;
+        }
+        if (atStand(level,job,worker)) {
             job.standRetry.remove(id);
             job.standBlockedSince.remove(id);
             if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
                 FarmerLogistics.stopRoute(worker);
             return true;
         }
-        var feet=job.stands.get(id);
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
         long now=level.getGameTime();
-        if (feet!=null && inShell(job,blueprint,feet,role) && standingAt(level,worker,feet)!=null) {
+        if (feet!=null && standingAt(level,worker,feet)!=null) {
             if (worker.blockPosition().equals(feet)) {
                 centerWorker(worker,feet);
                 job.standBlockedSince.remove(id);
                 return false;
             }
-            int travel=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,feet));
+            var destination=feet;
+            int travel=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,destination));
             if (travel==1) {
                 centerWorker(worker,feet);
                 job.standBlockedSince.remove(id);
@@ -129,6 +138,7 @@ final class BuilderAccess {
     }
 
     static boolean inShell(BuilderData.Job job, Blueprint blueprint, BlockPos feet, int role) {
+        if(feet==null)return false;
         var size=blueprint.transformedSize(job.rotation);
         int x=feet.getX()-job.origin.getX(), y=feet.getY()-job.origin.getY(), z=feet.getZ()-job.origin.getZ();
         if (y<-3 || y>2) return false;

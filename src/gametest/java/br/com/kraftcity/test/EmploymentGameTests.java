@@ -152,7 +152,7 @@ public final class EmploymentGameTests {
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.ANCHOR.get());
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setSize(11);
         h.setBlock(new BlockPos(8,1,2),Blocks.STONE);
-        h.setBlock(new BlockPos(8,2,2),sector==Profession.Sector.INDUSTRIAL?WorkModule.INDUSTRIAL.get():WorkModule.COMMERCIAL.get());
+        h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
         var resident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),home,resident).equals("ok"),"Fixture resident link failed");
         var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
@@ -380,6 +380,40 @@ public final class EmploymentGameTests {
             "Payment did not consume ten emeralds for exactly one level");
         check(!checkout.clickMenuButton(f.player,0)&&data.progress(worker,miner.id()).xp()==501,
             "Level skipped payment or consumed mined blocks");
+        f.player.containerMenu=f.player.inventoryMenu;
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=60,batch="builder_paid_levels")
+    public static void builder_payment_consults_all_milestones_and_requires_fresh_payment_per_level(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.BUILDER);
+        f.station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.BUILDER)));
+        check(attempt(f,Profession.BUILDER).equals("ok"),"Builder fixture hire");
+        var worker=f.resident.getUUID();
+        var data=WorkforceData.get(f.level);
+        var profession=Profession.BUILDER;
+        int[] goals={100,150,200,250};
+        for(int level=1;level<=4;level++){
+            int goal=goals[level-1];
+            data.setProgress(worker,profession.id(),level,goal-1);
+            var menu=captureCheckout(f,profession,level);
+            f.player.containerMenu=menu;
+            check(menu.stillValid(f.player)&&!menu.canConfirm(),"Consultation blocked or payment accepted under the goal");
+            menu.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+            menu.broadcastChanges();
+            check(menu.builtBlocks()==goal-1&&!menu.canConfirm()&&!menu.clickMenuButton(f.player,0)
+                &&menu.deposited()==10,"Unauthorized payment changed the balance at "+goal);
+            data.setProgress(worker,profession.id(),level,goal);
+            menu.broadcastChanges();
+            check(menu.canConfirm()&&menu.clickMenuButton(f.player,0)&&menu.deposited()==0
+                &&data.progress(worker,profession.id()).level()==level+1
+                &&data.progress(worker,profession.id()).xp()==goal,"One paid level did not preserve blocks at "+goal);
+            check(!menu.clickMenuButton(f.player,0),"Repeated confirmation advanced without another payment");
+        }
+        var maximum=captureCheckout(f,profession,5);
+        f.player.containerMenu=maximum;
+        check(maximum.stillValid(f.player)&&!maximum.getSlot(0).mayPlace(new ItemStack(Items.EMERALD))
+            &&!maximum.clickMenuButton(f.player,0),"Maximum level could not be consulted safely");
         f.player.containerMenu=f.player.inventoryMenu;
         h.succeed();
     }
