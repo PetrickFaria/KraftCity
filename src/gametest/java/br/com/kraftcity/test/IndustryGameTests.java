@@ -659,7 +659,32 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=1800,batch="butcher_five_descendants")
     public static void butcher_completes_five_independent_descendants_after_serialization(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h, new BlockPos(12288, 0, 4096));
-        isolated.whenReady(h, () -> exerciseFiveDescendants(h, isolated));
+        isolated.whenReady(h, () -> {
+            exerciseFiveDescendants(h, isolated);
+            var level=h.getLevel();
+            var post=h.absolutePos(new BlockPos(8,2,8)).offset(isolated.offset);
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            var unloadingReady=new boolean[]{false};
+            h.onEachTick(()->{
+                if(unloadingReady[0]||!station.industry.hasUUID("discard_binding_id"))return;
+                // Start the unloading leg in a clear aisle. Random movement
+                // during the five births may otherwise leave a breeder in it.
+                var worker=(Villager)level.getEntity(station.worker);
+                var start=Vec3.atBottomCenterOf(post.west(3).south(3).above());
+                var breeders=station.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+                check(breeders.size()==2,"unloading must preserve both breeders");
+                for(int i=0;i<breeders.size();i++){
+                    var breeder=level.getEntity(breeders.getCompound(i).getUUID("id"));
+                    check(breeder instanceof Cow&&breeder.isAlive(),"breeder missing before unloading");
+                    breeder.setPos(Vec3.atBottomCenterOf(post.east(3).south(1+2*i).above()));
+                }
+                worker.getNavigation().stop();
+                worker.setPos(start);
+                check(worker.distanceToSqr(Vec3.atCenterOf(post.west(2).above()))>9,
+                    "worker must walk to the discard barrel");
+                unloadingReady[0]=true;
+            });
+        });
     }
 
     private static void exerciseFiveDescendants(GameTestHelper h, IsolatedGameTestArea isolated) {

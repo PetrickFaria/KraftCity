@@ -261,7 +261,7 @@ jobs:
           revision, requested = sys.argv[1:]
           documents, parts = assignments()
           selected = set().union(*(parts[index] for index in json.loads(requested)))
-          methods = re.compile(r"(^    @GameTest[^\n]*\n    public static void (\w+)\(GameTestHelper \w+\)\{\n).*?^    }$", re.M | re.S)
+          methods = re.compile(r"(^    @GameTest[^\n]*\n    public static void (\w+)\(GameTestHelper \w+\)[ \t]*\{\n).*?^    }$", re.M | re.S)
 
           def without_retried_fixtures(source, path):
               def preserve(match):
