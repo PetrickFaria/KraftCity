@@ -236,6 +236,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.retry_run || steps.saved-tests.outputs.shards }}
           RETRY_RUN: ${{ inputs.retry_run }}
+          RETRY_PARTS: ${{ inputs.parts }}
         run: |
           set -euo pipefail
           run=${SOURCE_RUN:-$GITHUB_RUN_ID}
@@ -248,7 +249,45 @@ jobs:
             revision=$(jq -r .head_sha <<< "$metadata")
             [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
             git fetch --no-tags origin "$revision"
-            git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml'
+            if [[ -n "$RETRY_RUN" ]]; then
+              python3 - "$revision" "$RETRY_PARTS" <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+          from tools.run_gametest_shards import SOURCES, assignments
+
+          revision, requested = sys.argv[1:]
+          documents, parts = assignments()
+          selected = set().union(*(parts[index] for index in json.loads(requested)))
+          methods = re.compile(r"(^    @GameTest[^\n]*\n    public static void (\w+)\(GameTestHelper \w+\)\{\n).*?^    }$", re.M | re.S)
+
+          def without_retried_fixtures(source, path):
+              def preserve(match):
+                  name = match[2]
+                  if f"{path.as_posix()}::{name}" in selected:
+                      references = sum(len(re.findall(rf"\b{re.escape(name)}\b", text)) for text in documents.values())
+                      if references == 1:
+                          return match[1] + "    }"
+                  return match[0]
+              return methods.sub(preserve, source)
+
+          paths = subprocess.check_output(["git", "diff", "--name-only", "-z", revision, "HEAD"]).decode().split("\0")
+          for name in filter(None, paths):
+              path = Path(name)
+              if path == Path(".github/workflows/build.yml"):
+                  continue
+              if not path.is_relative_to(SOURCES):
+                  sys.exit(f"Changed build or production input: {path}")
+              relative = path.relative_to(SOURCES)
+              original = subprocess.check_output(["git", "show", f"{revision}:{name}"], text=True)
+              if without_retried_fixtures(original, relative) != without_retried_fixtures(documents[relative], relative):
+                  sys.exit(f"Changed shared or previously tested code: {path}")
+          PY
+            else
+              git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml'
+            fi
             printf 'GameTest group source run %s, commit %s\n' "$run" "$revision" > game-test-source.txt
           fi
           jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')

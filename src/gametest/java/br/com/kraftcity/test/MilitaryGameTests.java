@@ -1156,53 +1156,62 @@ public final class MilitaryGameTests {
         var level=h.getLevel();
         var home=h.absolutePos(new BlockPos(20,22,20));
         var post=home.offset(-16,0,-20);
-        level.setDayTime(14000);
-        level.setWeatherParameters(10000,0,false,false);
-        for(var cell:BlockPos.betweenClosed(home.offset(-20,0,-23),home.offset(9,0,10)))
-            level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
-        for(var cell:BlockPos.betweenClosed(home.offset(-6,1,-6),home.offset(6,1,6))){
-            if(Math.max(Math.abs(cell.getX()-home.getX()),Math.abs(cell.getZ()-home.getZ()))!=6)continue;
-            level.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
-            level.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
-        }
-        var gate=home.offset(-4,1,6);
-        level.removeBlock(gate.above(),false);
-        level.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState()
-            .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.SOUTH));
-        var bed=home.offset(-3,1,-5);
-        var head=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
-        for(int x=-5;x<=5;x+=2){
-            var at=home.offset(x,1,-5);
-            level.setBlockAndUpdate(at.south(),head);
-            level.setBlockAndUpdate(at,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
-        }
-        level.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
-        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var soldier=IsolatedGameTestArea.spawnVillager(h,new BlockPos(4,23,0),BlockPos.ZERO);
-        soldier.setAge(0);
-        soldier.setNoAi(true);
-        check("ok".equals(ResidenceData.get(level).link(level,home,soldier)),"Fenced-yard residence");
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MilitaryGateTest"));
-        player.setPos(soldier.position());
-        station.setItem(31,new ItemStack(Items.EMERALD,30));
-        check("ok".equals(Employment.hire(player,station,soldier.getUUID(),Profession.SOLDIER)),"Fenced-yard contract");
-        station.military.putString("mode",Military.Mode.GUARD.name());
-        soldier.startSleeping(bed);
-        soldier.setNoAi(false);
-        boolean[] usedGate={false};
-        for(int tick=4;tick<390;tick+=3)h.runAtTickTime(tick,()->{
-            if(soldier.distanceToSqr(Vec3.atCenterOf(gate))<2&&level.getBlockState(gate)
-                    .getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN))usedGate[0]=true;
+        // The house and the far gate can straddle the GameTest structure's ticking chunks.
+        var yard=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var minChunk=new net.minecraft.world.level.ChunkPos(home.offset(-20,0,-23));
+        var maxChunk=new net.minecraft.world.level.ChunkPos(home.offset(9,0,10));
+        for(int x=minChunk.x;x<=maxChunk.x;x++)
+            for(int z=minChunk.z;z<=maxChunk.z;z++)
+                yard.include(new net.minecraft.world.level.ChunkPos(x,z).getWorldPosition());
+        yard.whenReady(h,()->{
+            level.setDayTime(14000);
+            level.setWeatherParameters(10000,0,false,false);
+            for(var cell:BlockPos.betweenClosed(home.offset(-20,0,-23),home.offset(9,0,10)))
+                level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+            for(var cell:BlockPos.betweenClosed(home.offset(-6,1,-6),home.offset(6,1,6))){
+                if(Math.max(Math.abs(cell.getX()-home.getX()),Math.abs(cell.getZ()-home.getZ()))!=6)continue;
+                level.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+                level.setBlockAndUpdate(cell.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+            var gate=home.offset(-4,1,6);
+            level.removeBlock(gate.above(),false);
+            level.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.SOUTH));
+            var bed=home.offset(-3,1,-5);
+            var head=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+            for(int x=-5;x<=5;x+=2){
+                var at=home.offset(x,1,-5);
+                level.setBlockAndUpdate(at.south(),head);
+                level.setBlockAndUpdate(at,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+            }
+            level.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            var soldier=IsolatedGameTestArea.spawnVillager(h,new BlockPos(4,23,0),BlockPos.ZERO);
+            soldier.setAge(0);
+            soldier.setNoAi(true);
+            check("ok".equals(ResidenceData.get(level).link(level,home,soldier)),"Fenced-yard residence");
+            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MilitaryGateTest"));
+            player.setPos(soldier.position());
+            station.setItem(31,new ItemStack(Items.EMERALD,30));
+            check("ok".equals(Employment.hire(player,station,soldier.getUUID(),Profession.SOLDIER)),"Fenced-yard contract");
+            station.military.putString("mode",Military.Mode.GUARD.name());
+            soldier.startSleeping(bed);
+            soldier.setNoAi(false);
+            boolean[] usedGate={false};
+            for(int tick=4;tick<390;tick+=3)h.runAtTickTime(tick,()->{
+                if(soldier.distanceToSqr(Vec3.atCenterOf(gate))<2&&level.getBlockState(gate)
+                        .getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN))usedGate[0]=true;
+            });
+            h.startSequence().thenIdle(6).thenExecute(()->{
+                check(soldier.isSleeping(),"Fenced-yard guard did not start asleep");
+                level.setDayTime(22999);
+            }).thenWaitUntil(()->check(usedGate[0]&&soldier.getZ()>=gate.getZ()+1,"Guard did not cross the far-side gate: "+soldier.position()))
+              .thenWaitUntil(()->check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.01,
+                  "Guard did not reach the post beyond the opposite fence: "+soldier.position()))
+              .thenExecute(()->{soldier.discard();yard.release();}).thenSucceed();
         });
-        h.startSequence().thenIdle(6).thenExecute(()->{
-            check(soldier.isSleeping(),"Fenced-yard guard did not start asleep");
-            level.setDayTime(22999);
-        }).thenWaitUntil(()->check(usedGate[0]&&soldier.getZ()>=gate.getZ()+1,"Guard did not cross the far-side gate: "+soldier.position()))
-          .thenWaitUntil(()->check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.01,
-              "Guard did not reach the post beyond the opposite fence: "+soldier.position()))
-          .thenExecute(soldier::discard).thenSucceed();
     }
 
     @GameTest(template="empty",batch="military_combat_look")
