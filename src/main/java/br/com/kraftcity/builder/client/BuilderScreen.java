@@ -118,8 +118,6 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             &&!menu.snapshot.getBoolean("printing")&&menu.stock.getItem(29).is(BuilderModule.BLANK.get())
             &&menu.stock.getItem(30).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
         button(270,184,76,"Construir",()->command(3,"")).active=menu.snapshot.getBoolean("planValid");
-        boolean checked=menu.snapshot.getBoolean("checkedPlan");
-        button(350,184,80,!checked&&menu.snapshot.getBoolean("replace")?"Substituir":"Preservar",()->command(7,"")).active=!checked;
 
         var jobs=menu.snapshot.getList("jobs",Tag.TAG_COMPOUND);
         jobPage=Math.max(0,Math.min(jobPage,Math.max(0,jobs.size()-1)));
@@ -167,6 +165,8 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         KraftGui.progress(p,leftPos+270,topPos+107,116,7,menu.snapshot.getInt("ink"),1000);
         KraftGui.progress(p,leftPos+270,topPos+154,160,6,menu.snapshot.getInt("print"),100);
         KraftGui.progress(p,leftPos+270,topPos+173,160,7,menu.snapshot.getInt("charge"),500);
+        font.draw(p,menu.snapshot.getBoolean("approvedReplacement")?"Substituir":"Preservar",
+            leftPos+352,topPos+189,KraftGui.SECONDARY);
         var job=selectedJob();
         if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,job.getInt("done"),job.getInt("total"));
     }

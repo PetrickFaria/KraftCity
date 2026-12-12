@@ -62,6 +62,17 @@ public final class BlueprintEditorScreen extends Screen {
         button(154,115,142,"Cancelar",this::onClose);
     }
 
+    void confirmReplacement(net.minecraft.nbt.CompoundTag warning){
+        int count=warning.getInt("count");
+        var message=Component.literal(count==1?"Um bloco existente poderá ser substituído durante a obra."
+            :count+" blocos existentes poderão ser substituídos durante a obra.");
+        var consent=warning.getUUID("consent").toString();
+        minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(accept->{
+            minecraft.setScreen(this);
+            send(accept?122:123,consent);
+        },Component.literal("Atenção!"),message,Component.literal("Sim, confirmar"),Component.literal("Cancelar")));
+    }
+
     private void page(int change){
         send(115,Integer.toString(BuilderClient.planning.getInt("page")+change));
     }
@@ -117,7 +128,9 @@ public final class BlueprintEditorScreen extends Screen {
         line(pose,summary,29,KraftGui.SECONDARY);
         String error=report.getString("error");
         String status=report.isEmpty()?"Analisando terreno...":!error.isEmpty()?error
-            :preview.getBoolean("hasPaper")?"Terreno válido":"Terreno válido · grave o esquema para confirmar";
+            :counts.length>Status.CONFLICT.ordinal()&&counts[Status.CONFLICT.ordinal()]>0
+                ?"Substituição requer confirmação"
+                :preview.getBoolean("hasPaper")?"Terreno válido":"Terreno válido · grave o esquema para confirmar";
         line(pose,status,39,error.isEmpty()?KraftGui.TEXT:0xFFFFAD80);
         boolean paper=preview.getBoolean("hasPaper");
         confirm.setMessage(Component.literal(paper?"Confirmar posição":"Requer esquema gravado"));

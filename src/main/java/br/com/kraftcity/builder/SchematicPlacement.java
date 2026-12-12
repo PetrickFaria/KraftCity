@@ -8,7 +8,8 @@ import net.minecraft.world.phys.Vec3;
 
 public final class SchematicPlacement {
     public enum Mode {
-        DEPLOY("Posicionar"), HORIZONTAL("Mover X/Z"), VERTICAL("Mover Y"), ROTATE("Girar"), MIRROR("Espelhar");
+        VERTICAL("Alterar para cima ou baixo"), FORWARD("Frente ou trás"), SIDEWAYS("Direita ou esquerda"),
+        ROTATE("Girar para os lados"), MIRROR("Inverter");
 
         public final String label;
         Mode(String label) { this.label = label; }
@@ -30,36 +31,66 @@ public final class SchematicPlacement {
         return new Placement(base.subtract(centerOffset(extent(size, rotation))), rotation, mirror);
     }
 
-    public static Direction aimedFace(Placement placement, BlockPos size, Vec3 eye, Vec3 direction) {
-        var bounds = new EngineerSelection.Bounds(placement.origin(),
-            placement.origin().offset(extent(size, placement.rotation())).offset(-1, -1, -1));
-        return bounds.aimedFace(eye, direction);
+    public static Direction orient(Direction direction, int rotation, int mirror) {
+        if (mirror == 1 && direction.getAxis() == Direction.Axis.X
+                || mirror == 2 && direction.getAxis() == Direction.Axis.Z) direction = direction.getOpposite();
+        for (int turn=0; turn<rotation; turn++) direction=direction.getClockWise();
+        return direction;
     }
 
-    public static Placement adjust(Placement before, BlockPos size, Mode mode, Direction face, int steps) {
-        var origin = before.origin();
-        int rotation = before.rotation();
-        int mirror = before.mirror();
+    static Direction localFront(Direction reference, Placement placement) {
+        var front=reference.getOpposite();
+        for (int turn=0; turn<placement.rotation(); turn++) front=front.getCounterClockWise();
+        return orient(front,0,placement.mirror());
+    }
+
+    public static Placement adjust(Placement before, BlockPos size, Mode mode, Direction reference,
+                                   Direction localFront, int steps) {
+        var origin=before.origin();
+        int rotation=before.rotation(), mirror=before.mirror();
         switch (mode) {
-            case HORIZONTAL -> {
-                if (face != null && face.getAxis().isHorizontal()) origin = origin.relative(face, steps);
-            }
-            case VERTICAL -> origin = origin.above(steps);
+            case VERTICAL -> origin=origin.above(steps);
+            case FORWARD -> origin=origin.relative(reference,steps);
+            case SIDEWAYS -> origin=origin.relative(reference.getClockWise(),steps);
             case ROTATE -> {
-                if (face != null) {
-                    var center = origin.offset(centerOffset(extent(size, rotation)));
-                    return centered(center, size, Math.floorMod(rotation + steps, 4), mirror);
-                }
+                var pivot=origin.offset(centerOffset(extent(size,rotation)));
+                return centered(pivot,size,Math.floorMod(rotation+Math.abs(steps),4),mirror);
             }
             case MIRROR -> {
-                if (face != null && face.getAxis().isHorizontal() && steps % 2 != 0) {
-                    int axis = face.getAxis() == Direction.Axis.X ? 1 : 2;
-                    mirror = mirror == axis ? 0 : axis;
+                if (steps%2!=0) {
+                    int sideAxis=localFront.getAxis()==Direction.Axis.Z?1:2;
+                    if(mirror!=0&&mirror!=sideAxis){
+                        rotation=(rotation+2)%4;
+                        mirror=0;
+                    }else mirror=mirror==sideAxis?0:sideAxis;
                 }
             }
-            case DEPLOY -> { }
         }
-        return new Placement(origin, rotation, mirror);
+        return new Placement(origin,rotation,mirror);
+    }
+
+    /** Serpentine row index as viewed from the chosen facade. */
+    static int rowOrder(BlockPos offset,BlockPos extent,Direction front) {
+        var left=front.getClockWise();
+        int width=left.getAxis()==Direction.Axis.X?extent.getX():extent.getZ();
+        int depth=front.getAxis()==Direction.Axis.X?extent.getX():extent.getZ();
+        int row=distanceFromFace(offset,extent,front);
+        int column=distanceFromFace(offset,extent,left);
+        return (offset.getY()*depth+row)*width+(row%2==0?column:width-1-column);
+    }
+
+    private static int distanceFromFace(BlockPos offset,BlockPos extent,Direction side) {
+        return switch(side){
+            case NORTH -> offset.getZ();
+            case SOUTH -> extent.getZ()-1-offset.getZ();
+            case WEST -> offset.getX();
+            case EAST -> extent.getX()-1-offset.getX();
+            default -> throw new IllegalArgumentException("Horizontal facade required");
+        };
+    }
+
+    public static Vec3 labelCenter(BlockPos origin,BlockPos extent) {
+        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+extent.getY()+.65,origin.getZ()+extent.getZ()/2.0);
     }
 
     public static String positionError(Level level, Placement placement, BlockPos size, BlockPos player) {

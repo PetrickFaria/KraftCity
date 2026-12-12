@@ -32,8 +32,9 @@ public final class BuilderWork {
     public static boolean ownsNavigation(Villager v){return !br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");}
     public static int level(long xp){return xp>=500?5:xp>=300?4:xp>=150?3:xp>=50?2:1;}
     public static int levelGoal(int level){return switch(level){case 1->50;case 2->150;case 3->300;case 4->500;default->0;};}
-    public static int duration(long xp){return (6-level(xp))*20;}
-    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.standRetry.remove(worker);j.standBlockedSince.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
+    public static int duration(long xp){return ticksPerBlock(level(xp));}
+    public static int ticksPerBlock(int level){return (6-level)*20;}
+    public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.workerNeeds.remove(worker);j.standRetry.remove(worker);j.standBlockedSince.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
     private static final Set<String> DERIVED=Set.of("powered","power","lit","distance","shape","north","south","east","west","up","down");
@@ -87,6 +88,7 @@ public final class BuilderWork {
                 continue;
             }
             reconcile(level,data,job);
+            refreshMissing(data,job);
             if(level.getGameTime()>=job.nextRecruit){
                 job.retry.values().removeIf(until->until<=level.getGameTime());
                 recruit(level,data,job,blueprint);
@@ -123,7 +125,7 @@ public final class BuilderWork {
                     if(role==4){if(task==null)resupply(level,data,job,blueprint,station,worker);continue;}
                     BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                     if(job.standingPosition(worker.getUUID())==null){
-                        job.status="Procurando uma posição segura fora da obra.";
+                        job.status=role==0?"Aguardando uma posição segura na frente da obra.":"Procurando uma posição segura fora da obra.";
                         continue;
                     }
                     job.workers.put(worker.getUUID(),role);
@@ -142,7 +144,7 @@ public final class BuilderWork {
                 }
                 int delta=previous==null||now-previous.time!=1?0:Math.max(0,Math.min(1,worker.tickCount-previous.age));
                 step(level,data,job,blueprint,station,worker,task,delta);
-                if(job.tasks.get(task.index)==task&&task.presentAt==now)
+                if(task.presentAt==now)
                     CLOCKS.put(worker.getUUID(),new Sample(now,worker.tickCount));
             }
             if(job.tasks.values().stream().anyMatch(task->task.lastActive>=level.getGameTime()-1))job.status="Construindo "+blueprint.name+".";
@@ -185,6 +187,7 @@ public final class BuilderWork {
             }
             if(!worldMatches(level,job,blueprint,i)){
                 job.done.clear(i);
+                job.orderStart=job.cursor=0;
                 job.completionCursor=0;
                 data.setDirty();
                 if(closing)return i-start+1;
@@ -199,6 +202,8 @@ public final class BuilderWork {
                 job.workers.clear();
                 job.tasks.clear();
                 job.stands.clear();
+                job.workerNeeds.clear();
+                job.notified.clear();
                 job.standRetry.clear();
                 job.standBlockedSince.clear();
                 job.suspended.clear();
@@ -231,15 +236,23 @@ public final class BuilderWork {
 
     private static int assign(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,Villager worker,int budget){
         int selected=-1,inspected=0;
-        double nearest=Double.MAX_VALUE;
-        int size=blueprint.cells.size();
-        int first=job.done.nextClearBit(0);
-        if(job.cursor<first||job.cursor>=size)job.cursor=first;
-        while(inspected<Math.min(size-first,budget)){
-            if(job.cursor>=size)job.cursor=first;
-            int i=job.cursor++;
+        if(job.order==null)job.order=constructionOrder(blueprint,job);
+        int size=job.order.length;
+        // An audit can reopen earlier cells. Keep this pointer aligned with confirmed world progress.
+        while(job.orderStart<size&&job.done.get(job.order[job.orderStart]))job.orderStart++;
+        if(job.cursor<job.orderStart||job.cursor>=size)job.cursor=job.orderStart;
+        BuilderData.Missing blocked=null;
+        int workingLayer=job.tasks.values().stream().mapToInt(task->blueprint.cells.get(task.index).pos().getY())
+            .min().orElse(Integer.MAX_VALUE);
+        while(inspected<Math.min(size-job.orderStart,budget)){
+            if(job.cursor>=size)job.cursor=job.orderStart;
+            int i=job.order[job.cursor++];
             inspected++;
             if(job.done.get(i)||job.tasks.containsKey(i)||job.retry.getOrDefault(i,0L)>level.getGameTime())continue;
+            if(blueprint.cells.get(i).pos().getY()>workingLayer){
+                job.cursor=job.orderStart;
+                break;
+            }
             int primary=primary(blueprint,i);
             if(primary!=i&&!job.done.get(primary)&&!worldMatches(level,job,blueprint,primary))continue;
             int peer=blueprint.peer(i);
@@ -267,6 +280,9 @@ public final class BuilderWork {
             var missing=unavailable(level,data,job,blueprint,i);
             if(missing!=Items.AIR){
                 job.shortage.add(missing);
+                if(blocked==null&&job.workerNeeds.entrySet().stream().noneMatch(entry->
+                        !entry.getKey().equals(worker.getUUID())&&entry.getValue().cell()==i))
+                    blocked=unstocked(level,data,job,blueprint,i,missing);
                 job.status="Aguardando material: "+missing.getDescription().getString();
                 continue;
             }
@@ -275,20 +291,60 @@ public final class BuilderWork {
                 job.status="Aguardando esmeraldas.";
                 continue;
             }
-            // Prefer the lower structural tiers and retain stair priority.
-            double distance=(double)(pos.getY()-job.origin.getY())*4096
-                    +(state.getBlock() instanceof StairBlock?0:256)+pos.distToCenterSqr(worker.position());
-            if(distance<nearest){nearest=distance;selected=i;}
+            selected=i;
+            break;
         }
         if(selected>=0){
-            job.cursor=job.done.nextClearBit(0);
+            job.cursor=job.orderStart;
+            job.workerNeeds.remove(worker.getUUID());
             var task=new BuilderData.Task(selected,worker.getUUID());
             var elapsed=job.suspended.remove(selected);
             task.elapsed=elapsed==null?0:elapsed;
             job.tasks.put(selected,task);
             data.setDirty();
-        }
+        }else if(blocked!=null)noteMissing(level,data,job,worker,blocked);
+        else if(inspected>=size-job.orderStart)job.workerNeeds.remove(worker.getUUID());
         return inspected;
+    }
+
+    static int[] constructionOrder(Blueprint blueprint,BuilderData.Job job){
+        var order=new long[blueprint.cells.size()];
+        var front=BuilderAccess.front(job);
+        var extent=blueprint.transformedSize(job.rotation);
+        for(int i=0;i<order.length;i++){
+            var offset=Blueprint.transform(blueprint.cells.get(i).pos(),blueprint.size,job.rotation,job.mirror);
+            int rank=SchematicPlacement.rowOrder(offset,extent,front);
+            order[i]=((long)rank<<32)|i;
+        }
+        Arrays.sort(order);
+        return Arrays.stream(order).mapToInt(value->(int)value).toArray();
+    }
+
+    private static BuilderData.Missing unstocked(ServerLevel level,BuilderData data,BuilderData.Job job,
+                                                Blueprint blueprint,int index,Item item){
+        int amount=materials(level,job,blueprint,index).of(item);
+        return !has(data.stock,item,amount)?new BuilderData.Missing(index,item,amount):null;
+    }
+
+    private static void noteMissing(ServerLevel level,BuilderData data,BuilderData.Job job,Villager worker,BuilderData.Missing need){
+        job.workerNeeds.put(worker.getUUID(),need);
+        var previous=job.notified.get(need.item());
+        if(previous!=null){
+            if(need.amount()>previous){job.notified.put(need.item(),need.amount());data.setDirty();}
+            return;
+        }
+        var owner=level.getServer().getPlayerList().getPlayer(job.owner);
+        if(owner==null)return;
+        var message=net.minecraft.network.chat.Component.translatable("message.kraftcity.builder_missing",need.item().getDescription());
+        owner.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] ").append(message));
+        job.notified.put(need.item(),need.amount());
+        data.setDirty();
+    }
+
+    private static void refreshMissing(BuilderData data,BuilderData.Job job){
+        if(job.workerNeeds.isEmpty()&&job.notified.isEmpty())return;
+        job.workerNeeds.values().removeIf(need->job.done.get(need.cell())||has(data.stock,need.item(),need.amount()));
+        if(job.notified.entrySet().removeIf(entry->has(data.stock,entry.getKey(),entry.getValue())))data.setDirty();
     }
 
     private static boolean structureReady(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
@@ -316,6 +372,7 @@ public final class BuilderWork {
             if(!valid||missing>=200||entity!=null&&!entity.isAlive()){
                 job.workers.remove(id);
                 job.stands.remove(id);
+                job.workerNeeds.remove(id);
                 job.standRetry.remove(id);
                 job.standBlockedSince.remove(id);
                 suspend(job,id);
@@ -364,6 +421,8 @@ public final class BuilderWork {
         var missing=unavailable(level,data,job,blueprint,index);
         if(missing!=Items.AIR){
             job.shortage.add(missing);
+            var need=unstocked(level,data,job,blueprint,index,missing);
+            if(need!=null)noteMissing(level,data,job,worker,need);
             defer(level,data,job,task,"Aguardando material: "+missing.getDescription().getString());
             return;
         }
@@ -388,13 +447,12 @@ public final class BuilderWork {
         worker.setYBodyRot(turn);
         worker.getLookControl().setLookAt(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,30F,30F);
         var progress=WorkforceData.get(level).progress(worker.getUUID(),Profession.BUILDER.id());
-        int duration=(6-progress.level())*20;
-        if(ticks>0){
-            task.lastActive=level.getGameTime();
-            task.elapsed=Math.min(duration,task.elapsed+ticks);
-            data.setDirty();
-        }
-        if(task.elapsed>=Math.max(0,duration-20)&&task.flightAt<0&&ticks>0){
+        int duration=ticksPerBlock(progress.level())*targets.size();
+        if(ticks==0)return;
+        task.lastActive=level.getGameTime();
+        task.elapsed=Math.min(duration,Math.min(task.elapsed,duration-1)+ticks);
+        data.setDirty();
+        if(task.elapsed>=duration-20&&task.flightAt<0){
             task.flightAt=level.getGameTime();
             BuilderNetwork.flight(level,worker,pos,state,Math.max(1,duration-task.elapsed));
         }
@@ -454,7 +512,8 @@ public final class BuilderWork {
             if(!level.hasChunkAt(pos)||level.isOutsideBuildHeight(pos)||!level.getWorldBorder().isWithinBounds(pos))return false;
             var desired=expected(blueprint,job,part);
             var old=level.getBlockState(pos);
-            if(level.getBlockEntity(pos)!=null||old.getDestroySpeed(level,pos)<0||!job.replace&&!available(old,desired))return false;
+            if(!BuilderPlanning.replaceable(level,pos,old))return false;
+            if(!available(old,desired)&&(!job.replace||old!=job.approved.get(pos)))return false;
         }
         return true;
     }
@@ -528,6 +587,7 @@ public final class BuilderWork {
         job.workers.clear();
         job.tasks.clear();
         job.stands.clear();
+        job.workerNeeds.clear();
         job.standRetry.clear();
         job.standBlockedSince.clear();
         data.setDirty();
@@ -573,11 +633,18 @@ public final class BuilderWork {
         for(var pos:targets){
             if(!level.mayInteract(owner,pos)||!IndustrialWork.allowed(level,station,worker,pos,null,"builder_place"))return 0;
             var previous=level.getBlockState(pos);
+            if(job.approved.get(pos)==previous&&!BuilderPlanning.mayInspect(level,owner,pos,BuilderPlanning.Access.TERRAIN))return 0;
             if(!previous.isAir()&&MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level,pos,previous,actor)))return 0;
         }
         if(!canReplaceAfterCallbacks(level,job,blueprint,station,worker,task,targets))return 0;
         var costs=materials(level,job,blueprint,task.index);
         if(data.charge<costs.blocks()||debitedStock(data,costs)==null)return 0;
+        var drops=new ArrayList<List<ItemStack>>();
+        for(var pos:targets){
+            var previous=level.getBlockState(pos);
+            drops.add(!previous.isAir()&&job.approved.get(pos)==previous&&!previous.requiresCorrectToolForDrops()
+                ?Block.getDrops(previous,level,pos,null,actor,ItemStack.EMPTY):List.of());
+        }
         var snapshots=new ArrayList<BlockSnapshot>();
         boolean committed=false;
         try{
@@ -593,6 +660,7 @@ public final class BuilderWork {
                     ||!BuilderAccess.atStand(level,job,worker)||parts.stream().anyMatch(part->!worldMatches(level,job,blueprint,part)))return 0;
             var finalStock=debitedStock(data,costs);
             if(finalStock==null||data.charge<costs.blocks())return 0;
+            refreshMissing(data,job);
             for(int k=0;k<BuilderData.STORAGE;k++)data.stock.setItem(k,finalStock.getItem(k));
             data.charge-=costs.blocks();
             data.refill();
@@ -613,6 +681,7 @@ public final class BuilderWork {
                 var state=expected(blueprint,job,parts.get(i));
                 level.sendBlockUpdated(at,snapshots.get(i).getReplacedBlock(),state,Block.UPDATE_ALL);
                 level.updateNeighborsAt(at,state.getBlock());
+                for(var drop:drops.get(i))Block.popResource(level,at,drop);
             }
             return parts.size();
         }finally{
@@ -664,6 +733,7 @@ public final class BuilderWork {
             int amount=Math.min(item.getMaxStackSize(),Math.max(0,job.materialNeeds.getOrDefault(item,0)-data.stock.countItem(item)));
             if(amount<=0){job.shortage.remove(item);continue;}
             if(supply(level,data,station,worker,item,amount)){
+                refreshMissing(data,job);
                 station.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString());
                 station.setChanged();
                 job.status="Buscando "+item.getDescription().getString()+".";

@@ -40,6 +40,14 @@ public abstract class EntityRendererNameTagOpacityMixin {
         boolean through = !entity.isDiscrete();
         font.drawInBatch(label, x, y, 0x20ffffff, false, matrix, buffers, through, background, light);
         if (through) font.drawInBatch(label, x, y, -1, false, matrix, buffers, false, 0, light);
+        if(profession==br.com.kraftcity.employment.Profession.BUILDER){
+            var missing=br.com.kraftcity.builder.client.BuilderClient.missing(villager);
+            if(missing!=null){
+                float left=-font.width(missing)/2F;
+                font.drawInBatch(missing,left,y-21,0x20FFD68A,false,matrix,buffers,through,background,light);
+                if(through)font.drawInBatch(missing,left,y-21,0xFFFFD68A,false,matrix,buffers,false,0,light);
+            }
+        }
     }
 
     @Inject(method = "renderNameTag", at = @At("RETURN"))

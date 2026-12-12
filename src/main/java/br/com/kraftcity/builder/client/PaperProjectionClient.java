@@ -31,8 +31,9 @@ public final class PaperProjectionClient {
     private static final UUID NO_DRAFT = new UUID(0,0);
     private static ClientLevel level;
     private static UUID equipped, token;
-    private static Mode mode = Mode.DEPLOY;
+    private static Mode mode = Mode.VERTICAL;
     private static boolean fixed, probing, unavailable;
+    private static Direction reference=Direction.SOUTH, front=Direction.NORTH;
     private static int distance = EngineerSelection.DEFAULT_DISTANCE;
     private static int quietTicks, predictionTicks, syncAt;
     private static BlockPos candidateOrigin, lastProbe;
@@ -58,7 +59,7 @@ public final class PaperProjectionClient {
         return tag.hasUUID("paper") && tag.getUUID("paper").equals(heldPaper(mc));
     }
 
-    static void deployed() { mode = Mode.HORIZONTAL; }
+    static void deployed() { mode = Mode.VERTICAL; }
 
     static void unavailable(Minecraft mc, CompoundTag tag) {
         if (matchesHeld(mc,tag)) unavailable = true;
@@ -67,7 +68,7 @@ public final class PaperProjectionClient {
     static void clear() {
         token = null;
         fixed = probing = unavailable = false;
-        mode = Mode.DEPLOY;
+        mode = Mode.VERTICAL;
         distance = EngineerSelection.DEFAULT_DISTANCE;
         candidateOrigin = lastProbe = null;
         quietTicks = predictionTicks = syncAt = 0;
@@ -91,7 +92,9 @@ public final class PaperProjectionClient {
         boolean justPlaced = !fixed && tag.getBoolean("fixed");
         token = tag.getUUID("draft");
         fixed = tag.getBoolean("fixed");
-        if (newPaper || justPlaced) mode = fixed ? Mode.HORIZONTAL : Mode.DEPLOY;
+        if (newPaper || justPlaced) mode=Mode.VERTICAL;
+        reference=Direction.from2DDataValue(tag.getInt("reference"));
+        front=Direction.from2DDataValue(tag.getInt("front"));
         predicted = null;
         predictionTicks = 0;
         lastProbe = null;
@@ -132,7 +135,7 @@ public final class PaperProjectionClient {
         }
     }
 
-    private static boolean following() { return !fixed || mode == Mode.DEPLOY; }
+    private static boolean following() { return !fixed; }
 
     private static Placement candidate(Minecraft mc) {
         BlockPos surface;
@@ -156,15 +159,14 @@ public final class PaperProjectionClient {
             mc.player.blockPosition()).isEmpty() ? display : null;
     }
 
-    static Direction aimedFace(Minecraft mc, Placement placement) {
-        return SchematicPlacement.aimedFace(placement,BuilderClient.previewSize(),mc.player.getEyePosition(),
-            mc.player.getViewVector(1));
-    }
-
-    static Direction highlight(Minecraft mc, Placement placement) {
-        if (!active(mc) || !fixed || following() || mc.screen != null || mode == Mode.VERTICAL) return null;
-        var face = aimedFace(mc,placement);
-        return mode != Mode.ROTATE && face != null && !face.getAxis().isHorizontal() ? null : face;
+    static Direction highlight(Minecraft mc) {
+        if(!active(mc)||!fixed||mc.screen!=null)return null;
+        return switch(mode){
+            case FORWARD -> reference;
+            case SIDEWAYS -> reference.getClockWise();
+            case VERTICAL -> Direction.UP;
+            default -> null;
+        };
     }
 
     static void send(int op, String value) {
@@ -190,19 +192,14 @@ public final class PaperProjectionClient {
         }
 
         var before = predicted == null ? BuilderClient.placement() : predicted;
-        var adjustMode = quick ? Mode.HORIZONTAL : mode;
-        var face = aimedFace(mc,before);
-        if (quick && (face == null || !face.getAxis().isHorizontal())) face = mc.player.getDirection();
-        if (adjustMode != Mode.VERTICAL && (face == null
-                || adjustMode != Mode.ROTATE && !face.getAxis().isHorizontal())) return;
+        var adjustMode = quick && mode != Mode.SIDEWAYS ? Mode.FORWARD : mode;
         event.setCanceled(true);
-        var next = SchematicPlacement.adjust(before,BuilderClient.previewSize(),adjustMode,face,quick?steps*4:steps);
+        var next=SchematicPlacement.adjust(before,BuilderClient.previewSize(),adjustMode,reference,front,quick?steps*4:steps);
         if (next.equals(before)) return;
         if (SchematicPlacement.positionError(mc.level,next,BuilderClient.previewSize(),mc.player.blockPosition()).isEmpty()) {
             predicted = next;
             predictionTicks = 12;
         }
-        if (quick && mode == Mode.DEPLOY) mode = Mode.HORIZONTAL;
         send(BuilderNetwork.PAPER_ADJUST,adjustMode.ordinal()+","+steps+","+(quick?"1":"0"));
     }
 
@@ -210,12 +207,12 @@ public final class PaperProjectionClient {
         var mc = Minecraft.getInstance();
         if (!active(mc) || !event.isUseItem() || event.getHand()!=InteractionHand.MAIN_HAND || mc.screen != null
                 || Screen.hasShiftDown()) return;
-        if (following() && !Screen.hasControlDown()) return;
+        if(following()&&!Screen.hasControlDown())return;
         event.setCanceled(true);
         event.setSwingHand(false);
-        if (following()) {
-            send(BuilderNetwork.PAPER_DEPLOY_AIR,Integer.toString(distance));
-        } else BuilderClient.openPaperPlanning();
+        if(following()||Screen.hasAltDown())
+            send(BuilderNetwork.PAPER_DEPLOY_AIR,Integer.toString(Screen.hasControlDown()?distance:0));
+        else BuilderClient.openPaperPlanning();
     }
 
     @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Post event) {
@@ -229,18 +226,16 @@ public final class PaperProjectionClient {
             state += " · " + size.getX()+" × "+size.getY()+" × "+size.getZ()
                 + " · " + display.origin().toShortString();
         }
-        String hint = switch (mode) {
-            case DEPLOY -> Screen.hasControlDown() ? "Ctrl + rolagem · "+distance+" blocos · Clique direito para fixar"
-                : "Mire e clique para fixar · Ctrl para posicionar no ar";
-            case HORIZONTAL -> "Mire na lateral · Ctrl + roda move 1 bloco · Shift + roda move 4";
+        String hint = !fixed ? (Screen.hasControlDown() ? "Ctrl + roda ajusta a distância · Clique para fixar"
+            : "Mire e clique para fixar · Ctrl para posicionar no ar") : switch (mode) {
             case VERTICAL -> "Ctrl + rolagem · Subir ou descer";
-            case ROTATE -> "Mire no esquema · Ctrl + rolagem gira 90°";
-            case MIRROR -> "Mire numa lateral · Ctrl + rolagem espelha o eixo";
+            case FORWARD, SIDEWAYS -> "Ctrl + roda move 1 bloco · Shift + roda move 4";
+            case ROTATE -> "Ctrl + rolagem · Girar 90° para a direita";
+            case MIRROR -> "Ctrl + rolagem · Inverter esquerda e direita";
         };
-        draw(event,mode.label+" · "+state,10,KraftGui.TEXT);
+        draw(event,(fixed?mode.label+" · ":"")+state,10,KraftGui.TEXT);
         draw(event,hint,22,KraftGui.SECONDARY);
-        String controls = fixed ? "Alt + roda muda o modo · Shift + clique direito abre XYZ · "
-            +BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" abre o plano"
+        String controls = fixed ? "Alt + roda muda o modo · Alt + clique reposiciona · Shift + clique abre XYZ"
             : "Shift + clique direito abre XYZ";
         if (display != null) {
             var report = BuilderClient.planning;

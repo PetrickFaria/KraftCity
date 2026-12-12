@@ -11,6 +11,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -74,6 +76,8 @@ public final class BuilderPlanning {
         private final List<Mark> problems = new ArrayList<>();
         private final List<Mark> satisfied = new ArrayList<>();
         private final Map<Item,Integer> remaining = new LinkedHashMap<>();
+        private final Map<BlockPos,BlockState> conflicts = new LinkedHashMap<>();
+        private Mark blocking;
         private final HashSet<Integer> chargedPairs = new HashSet<>();
         private String boundsError = "";
         private int cursor;
@@ -102,6 +106,8 @@ public final class BuilderPlanning {
                 if (status == Status.SATISFIED) {
                     if (satisfied.size() < MARK_LIMIT) satisfied.add(new Mark(at,status));
                 } else {
+                    if(status==Status.CONFLICT)conflicts.put(at,level.getBlockState(at));
+                    else if(status!=Status.READY&&blocking==null)blocking=new Mark(at,status);
                     if (status != Status.READY && problems.size() < MARK_LIMIT) problems.add(new Mark(at,status));
                     if (!unknown && status != Status.UNKNOWN) {
                         int peer = blueprint.peer(index);
@@ -124,13 +130,16 @@ public final class BuilderPlanning {
 
         public Map<Item,Integer> remaining() { return Map.copyOf(remaining); }
 
+        public Map<BlockPos,BlockState> conflicts() { return Map.copyOf(conflicts); }
+
+        public boolean authorizedBy(Map<BlockPos,BlockState> approval) {
+            return complete()&&error().isEmpty()&&approval.entrySet().containsAll(conflicts.entrySet());
+        }
+
         public String error() {
             if (!boundsError.isEmpty()) return boundsError;
             if (!blueprint.problems.isEmpty()) return blueprint.problems.get(0);
-            if (!problems.isEmpty()) {
-                var mark = problems.get(0);
-                return mark.status.label+" em "+mark.pos.toShortString();
-            }
+            if(blocking!=null)return blocking.status.label+" em "+blocking.pos.toShortString();
             return "";
         }
 
@@ -169,12 +178,31 @@ public final class BuilderPlanning {
             return tag;
         }
 
-        public void save(BuilderData.Paper paper) {
+        public void save(BuilderData.Paper paper) { save(paper,Map.of()); }
+
+        public void save(BuilderData.Paper paper,Map<BlockPos,BlockState> approval) {
+            if(!authorizedBy(approval))throw new IllegalArgumentException("Unconfirmed builder terrain");
             var materials = new CompoundTag();
             remaining.forEach((item,amount) -> materials.putInt(ForgeRegistries.ITEMS.getKey(item).toString(),amount));
             paper.plan = new CompoundTag();
             paper.plan.put("remaining",materials);
             paper.plan.putIntArray("counts",counts);
+            if(conflicts.isEmpty())return;
+            var palette=new ListTag();
+            var indexes=new LinkedHashMap<BlockState,Integer>();
+            var entries=new long[conflicts.size()*2];
+            int offset=0;
+            for(var entry:conflicts.entrySet()){
+                int index=indexes.computeIfAbsent(entry.getValue(),state->{
+                    int next=palette.size();
+                    palette.add(NbtUtils.writeBlockState(state));
+                    return next;
+                });
+                entries[offset++]=entry.getKey().asLong();
+                entries[offset++]=index;
+            }
+            paper.plan.put("replacementPalette",palette);
+            paper.plan.putLongArray("replacements",entries);
         }
 
         private static CompoundTag tag(Mark mark) {
@@ -183,6 +211,26 @@ public final class BuilderPlanning {
             tag.putInt("status",mark.status.ordinal());
             return tag;
         }
+    }
+
+    public static Map<BlockPos,BlockState> approved(CompoundTag plan) {
+        if(plan==null||!plan.contains("replacements",Tag.TAG_LONG_ARRAY))return Map.of();
+        var palette=plan.getList("replacementPalette",Tag.TAG_COMPOUND);
+        var states=new ArrayList<BlockState>(palette.size());
+        for(var raw:palette)states.add(NbtUtils.readBlockState((CompoundTag)raw));
+        var entries=plan.getLongArray("replacements");
+        if(entries.length%2!=0)return Map.of();
+        var result=new LinkedHashMap<BlockPos,BlockState>();
+        for(int i=0;i<entries.length;i+=2){
+            long index=entries[i+1];
+            if(index<0||index>=states.size())return Map.of();
+            result.put(BlockPos.of(entries[i]),states.get((int)index));
+        }
+        return Map.copyOf(result);
+    }
+
+    static boolean replaceable(ServerLevel level,BlockPos at,BlockState previous) {
+        return level.getBlockEntity(at)==null&&!Blueprint.unsafe(previous)&&Blueprint.pairOffset(previous)==null&&previous.getDestroySpeed(level,at)>=0;
     }
 
     private static String boundsError(ServerLevel level, Placement placement, Blueprint blueprint) {
@@ -204,19 +252,16 @@ public final class BuilderPlanning {
         if (unknown || Blueprint.unsafe(desired) || Blueprint.material(desired) == Items.AIR) return Status.UNKNOWN;
         if (!player.mayBuild() || !level.mayInteract(player,at)) return Status.PROTECTED;
         var previous = level.getBlockState(at);
-        if (BuilderWork.matches(previous,desired)) return Status.SATISFIED;
-        if (level.getBlockEntity(at) != null || Blueprint.unsafe(previous) || previous.getDestroySpeed(level,at) < 0) {
-            return Status.PROTECTED;
-        }
-        if (!BuilderWork.available(previous,desired)) return Status.CONFLICT;
-        if (!mayInspect(level,player,at,Access.TERRAIN)) return Status.PROTECTED;
+        if (BuilderWork.installed(previous,desired)) return Status.SATISFIED;
+        if(!replaceable(level,at,previous)||!mayInspect(level,player,at,Access.TERRAIN))return Status.PROTECTED;
         terrain.unloaded = false;
         try {
             var below = at.below();
             boolean survives = (!(desired.getBlock() instanceof FallingBlock)
                 || terrain.getBlockState(below).isFaceSturdy(terrain,below,Direction.UP)) && desired.canSurvive(terrain,at);
             if (terrain.unloaded) return Status.UNLOADED;
-            return survives ? Status.READY : Status.UNSUPPORTED;
+            if(!survives)return Status.UNSUPPORTED;
+            return BuilderWork.available(previous,desired)?Status.READY:Status.CONFLICT;
         } catch (RuntimeException error) {
             return Status.UNSUPPORTED;
         }

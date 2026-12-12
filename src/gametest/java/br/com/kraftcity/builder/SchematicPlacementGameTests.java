@@ -34,7 +34,7 @@ public final class SchematicPlacementGameTests {
             check(at.origin().equals(top.offset(-(size.getX()-1)/2,0,-(size.getZ()-1)/2)),
                 "Foundation or center disagreed with the targeted block");
             for (int i=0;i<4;i++) {
-                at=SchematicPlacement.adjust(at,size,Mode.ROTATE,Direction.WEST,1);
+                at=SchematicPlacement.adjust(at,size,Mode.ROTATE,Direction.WEST,Direction.EAST,(i%2==0?1:-1));
                 check(at.equals(SchematicPlacement.centered(top,size,(i+1)%4,0)),
                     "Rotating the rectangular footprint drifted from its anchor");
             }
@@ -47,23 +47,26 @@ public final class SchematicPlacementGameTests {
     public static void relative_inputs_scroll_and_select_the_expected_axes(GameTestHelper h) {
         var size = new BlockPos(8,7,4);
         var original = new Placement(h.absolutePos(new BlockPos(2,1,2)),0,0);
-        var center = Vec3.atLowerCornerOf(original.origin()).add(4,3.5,2);
-        for (var direction : Direction.Plane.HORIZONTAL) {
-            var normal = Vec3.atLowerCornerOf(direction.getNormal());
-            var face = SchematicPlacement.aimedFace(original,size,center.add(normal.scale(15)),normal.reverse());
-            check(face==direction,"Wrong selected face");
-            check(SchematicPlacement.adjust(original,size,Mode.HORIZONTAL,face,1).origin().equals(original.origin().relative(face)),
-                "Normal horizontal scroll was not a one-block translation");
-            check(SchematicPlacement.adjust(original,size,Mode.HORIZONTAL,face,-4).origin().equals(original.origin().relative(face,-4)),
-                "Quick movement did not stay on the selected axis");
-            int mirror = face.getAxis()==Direction.Axis.X?1:2;
-            var mirrored = SchematicPlacement.adjust(original,size,Mode.MIRROR,face,1);
-            check(mirrored.mirror()==mirror&&mirrored.origin().equals(original.origin()),"Wrong mirror axis");
-            check(SchematicPlacement.adjust(mirrored,size,Mode.MIRROR,face,-1).equals(original),"Mirror did not toggle back");
+        for (var facing : Direction.Plane.HORIZONTAL) {
+            var facade=facing.getOpposite();
+            var next=SchematicPlacement.adjust(original,size,Mode.FORWARD,facing,facade,1);
+            check(next.origin().equals(original.origin().relative(facing)),"One step forward did not follow the saved axis");
+            next=SchematicPlacement.adjust(original,size,Mode.SIDEWAYS,facing,facade,-4);
+            check(next.origin().equals(original.origin().relative(facing.getClockWise(),-4)),"Quick sideways step did not retain the reference");
+            int mirror=facing.getAxis()==Direction.Axis.X?2:1;
+            var mirrored=SchematicPlacement.adjust(original,size,Mode.MIRROR,facing,facade,1);
+            check(mirrored.mirror()==mirror&&mirrored.origin().equals(original.origin()),"Wrong lateral mirror");
+            check(SchematicPlacement.adjust(mirrored,size,Mode.MIRROR,facing,facade,-1).equals(original),"Mirror did not toggle back");
+            for(int turn=0;turn<4;turn++){
+                var angled=new Placement(original.origin(),turn,mirror);
+                var stored=SchematicPlacement.localFront(facing,angled);
+                check(SchematicPlacement.orient(stored,turn,mirror)==facade,"Captured front changed under transform");
+            }
         }
-        check(SchematicPlacement.adjust(original,size,Mode.VERTICAL,null,3).origin().equals(original.origin().above(3)),
-            "Three input steps did not raise the hologram three blocks");
-        check(Mode.DEPLOY.cycle(-1)==Mode.MIRROR&&Mode.MIRROR.cycle(1)==Mode.DEPLOY,"Mode selection did not wrap");
+        check(SchematicPlacement.adjust(original,size,Mode.VERTICAL,Direction.SOUTH,Direction.NORTH,3)
+            .origin().equals(original.origin().above(3)),"Three notches did not move three levels");
+        check(java.util.Arrays.equals(Mode.values(),new Mode[]{Mode.VERTICAL,Mode.FORWARD,Mode.SIDEWAYS,Mode.ROTATE,Mode.MIRROR})
+            &&Mode.VERTICAL.cycle(-1)==Mode.MIRROR&&Mode.MIRROR.cycle(1)==Mode.VERTICAL,"The five modes are not ordered and cyclic");
         h.succeed();
     }
 
@@ -74,7 +77,7 @@ public final class SchematicPlacementGameTests {
         var origin = h.absolutePos(new BlockPos(2,1,2)).atY(level.getMaxBuildHeight()-size.getY());
         var upper = new Placement(origin,1,1);
         check(SchematicPlacement.positionError(level,upper,size,origin).isEmpty(),"Last valid layer was rejected");
-        check(!SchematicPlacement.positionError(level,SchematicPlacement.adjust(upper,size,Mode.VERTICAL,null,1),size,origin).isEmpty(),
+        check(!SchematicPlacement.positionError(level,SchematicPlacement.adjust(upper,size,Mode.VERTICAL,Direction.SOUTH,Direction.NORTH,1),size,origin).isEmpty(),
             "Part of the projected volume crosses the world's ceiling");
         var stair = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST);
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST)
@@ -94,16 +97,48 @@ public final class SchematicPlacementGameTests {
         draft.origin=new BlockPos(42,-54,12);
         draft.rotation=3;
         draft.mirror=2;
+        draft.reference=Direction.EAST;
+        draft.front=Direction.WEST;
         data.papers.put(draft.id,draft);
         var saved=data.save(new CompoundTag());
         var restored=BuilderData.load(saved).papers.get(draft.id);
         check(restored.origin.equals(draft.origin)&&restored.positioned&&restored.rotation==3&&restored.mirror==2
-            &&!restored.confirmed&&restored.job==null&&restored.schema.equals(draft.schema),"Draft persistence approved or lost the paper");
+            &&restored.reference==Direction.EAST&&restored.front==Direction.WEST&&!restored.confirmed&&restored.job==null&&restored.schema.equals(draft.schema),"Draft persistence approved or lost the paper");
         var old=saved.getList("papers",Tag.TAG_COMPOUND).getCompound(0);
         old.remove("positioned");
+        old.remove("reference");
+        old.remove("front");
         old.putBoolean("confirmed",true);
         restored=BuilderData.load(saved).papers.get(draft.id);
-        check(restored.positioned&&restored.confirmed,"Already confirmed papers were not migrated");
+        check(restored.positioned&&restored.confirmed&&restored.front==Direction.NORTH&&restored.reference==Direction.SOUTH,"Already confirmed papers were not migrated");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="builder_schematic")
+    public static void ranks_start_at_the_left_corner_and_labels_use_the_transformed_dimensions(GameTestHelper h) {
+        var origin=h.absolutePos(new BlockPos(7,2,3));
+        for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
+            var size=new BlockPos(4,7,3);
+            var extent=SchematicPlacement.extent(size,rotation);
+            var front=SchematicPlacement.orient(Direction.NORTH,rotation,mirror);
+            var center=SchematicPlacement.labelCenter(origin,extent);
+            check(center.equals(new Vec3(origin.getX()+extent.getX()*.5,origin.getY()+7.65,
+                origin.getZ()+extent.getZ()*.5)),"Progress label was anchored to a corner");
+            var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
+            for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){
+                int rank=SchematicPlacement.rowOrder(at,extent,front);
+                check(blocks[rank]==null,"Two cells share the same priority");
+                blocks[rank]=at.immutable();
+            }
+            var first=blocks[0];
+            check((front.getAxis()==Direction.Axis.X?first.getX():first.getZ())
+                ==(front.getAxisDirection()==Direction.AxisDirection.NEGATIVE?0:(front.getAxis()==Direction.Axis.X?extent.getX():extent.getZ())-1),
+                "The order began at the back of the house");
+            for(int i=1;i<blocks.length;i++){
+                if(blocks[i].getY()!=blocks[i-1].getY())continue;
+                check(blocks[i].distSqr(blocks[i-1])==1,"The order jumped within a layer");
+            }
+        }
         h.succeed();
     }
 

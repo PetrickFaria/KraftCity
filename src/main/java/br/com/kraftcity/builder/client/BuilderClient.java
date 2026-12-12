@@ -56,6 +56,7 @@ public final class BuilderClient {
     private static final RenderType PROJECTION=RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
     private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
+    private static final Map<Integer,String> MISSING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
@@ -108,8 +109,12 @@ public final class BuilderClient {
             if(draft!=null&&draft.equals(t.getUUID("draft"))&&mc.screen instanceof BlueprintCoordinatesScreen coordinates)
                 coordinates.result(t.getString("error"));
         }
+        case "replace_warning"->{
+            if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision")
+                    &&mc.screen instanceof BlueprintEditorScreen editor)editor.confirmReplacement(t);
+        }
         case "planning"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision"))planning=t;
+            if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision")){planning=t;preview.putBoolean("confirming",false);}
         }
         case "clear_preview"->{
             if(draft!=null&&draft.equals(t.getUUID("draft"))){
@@ -119,8 +124,23 @@ public final class BuilderClient {
             }
         }
         case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z")),Vec3.atCenterOf(BlockPos.of(t.getLong("target"))),Block.stateById(t.getInt("state")),t.getLong("time"),Math.max(1,t.getInt("duration"))));WORKING.put(t.getInt("entity"),mc.level.getGameTime()+25);}}
-        case "works"->{jobs=t.getList("jobs",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.level!=null){WORKING.clear();for(var j:jobs)for(var raw:j.getList("workers",Tag.TAG_COMPOUND)){var w=(CompoundTag)raw;if(w.getBoolean("working"))WORKING.put(w.getInt("entity"),mc.level.getGameTime()+15);}}}
+        case "works"->{
+            jobs=t.getList("jobs",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();
+            WORKING.clear();
+            MISSING.clear();
+            if(mc.level!=null)for(var j:jobs)for(var raw:j.getList("workers",Tag.TAG_COMPOUND)){
+                var worker=(CompoundTag)raw;
+                int entity=worker.getInt("entity");
+                if(worker.getBoolean("working"))WORKING.put(entity,mc.level.getGameTime()+15);
+                if(worker.contains("missing",Tag.TAG_STRING))MISSING.put(entity,worker.getString("missing"));
+            }
+        }
     }}
+    public static Component missing(net.minecraft.world.entity.Entity entity){
+        var key=MISSING.get(entity.getId());
+        return key==null?null:Component.translatable("gui.kraftcity.builder_missing",Component.translatable(key));
+    }
+
     public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide&&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level.getGameTime();}
     public static int previewCells(){return CELLS.size();}
     public static BlockPos previewOrigin(){var display=PaperProjectionClient.displayed(Minecraft.getInstance());return display==null?origin:display.origin();}
@@ -251,7 +271,7 @@ public final class BuilderClient {
             var c=group.get(groupCursor++);
             var pose=new PoseStack();
             pose.translate(c.pos().getX(),c.pos().getY(),c.pos().getZ());
-            var out=new Alpha(building,.36F);
+            var out=new Alpha(building,.55F);
             var state=c.state();
             if(state.getBlock() instanceof LiquidBlock)fluid(state,pose,out);
             else if(state.getRenderShape()==RenderShape.MODEL)
@@ -309,7 +329,21 @@ public final class BuilderClient {
                 box(event,new AABB(site,site.offset(BlockPos.of(j.getLong("extent")))),.3F,.65F,1F);
                 break;
             }
-            var p=BlockPos.of(j.getLong("origin"));if(cam.distanceToSqr(Vec3.atCenterOf(p))>4096)continue;int total=Math.max(1,j.getInt("total")),percent=Math.min(100,j.getInt("done")*100/total);pose.pushPose();pose.translate(p.getX()+.5-cam.x,p.getY()-cam.y,p.getZ()+.5-cam.z);pose.mulPose(event.getCamera().rotation());pose.scale(-.025F,-.025F,.025F);String label=j.getString("name")+" · "+percent+"%";mc.font.drawInBatch(label,-mc.font.width(label)/2F,0,0xC8FFFFFF,false,pose.last().pose(),buffers,false,0x50203040,15728880);String bar="█".repeat(percent/10)+"░".repeat(10-percent/10);mc.font.drawInBatch(bar,-mc.font.width(bar)/2F,11,0xC8A0EEA0,false,pose.last().pose(),buffers,false,0,15728880);pose.popPose();}buffers.endBatch();
+            var size=BlockPos.of(j.getLong("extent"));
+            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size.atY(j.getInt("height")));
+            if(cam.distanceToSqr(center)>4096)continue;
+            int percent=Math.min(100,j.getInt("done")*100/Math.max(1,j.getInt("total")));
+            pose.pushPose();
+            pose.translate(center.x-cam.x,center.y-cam.y,center.z-cam.z);
+            pose.mulPose(event.getCamera().rotation());
+            pose.scale(-.025F,-.025F,.025F);
+            var name=Component.literal(j.getString("name"));
+            var progress=Component.translatable("gui.kraftcity.builder_progress",percent);
+            mc.font.drawInBatch(name,-mc.font.width(name)/2F,-11,0xFFFFFFFF,false,pose.last().pose(),buffers,false,0x70203040,15728880);
+            mc.font.drawInBatch(progress,-mc.font.width(progress)/2F,0,0xFFA0EEA0,false,pose.last().pose(),buffers,false,0x70203040,15728880);
+            pose.popPose();
+        }
+        buffers.endBatch();
     }
     private static void box(RenderLevelStageEvent e,AABB bounds,float r,float g,float b){var pose=e.getPoseStack();var cam=e.getCamera().getPosition();pose.pushPose();pose.translate(-cam.x,-cam.y,-cam.z);LevelRenderer.renderLineBox(pose,OUTLINES.getBuffer(RenderType.lines()),bounds,r,g,b,.8F);pose.popPose();OUTLINES.endBatch();}
     private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam,BuilderPlanning.Placement display){
@@ -336,7 +370,7 @@ public final class BuilderClient {
         }
         var bounds=new AABB(at,at.offset(SchematicPlacement.extent(size,display.rotation())));
         box(event,bounds,.3F,.65F,1F);
-        var face=PaperProjectionClient.highlight(Minecraft.getInstance(),display);
+        var face=PaperProjectionClient.highlight(Minecraft.getInstance());
         if(face!=null){
             var outline=switch(face){
                 case WEST->bounds.setMaxX(bounds.minX);case EAST->bounds.setMinX(bounds.maxX);
@@ -379,7 +413,7 @@ public final class BuilderClient {
         pose.popPose();
         buffers.endBatch();
     }
-    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();jobs=List.of();EngineerPaperClient.clear();PaperProjectionClient.logout();}
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut e){clearPreview();FLIGHTS.clear();WORKING.clear();MISSING.clear();jobs=List.of();EngineerPaperClient.clear();PaperProjectionClient.logout();}
     private static final class Alpha implements VertexConsumer {
         private final VertexConsumer out;private final float alpha;Alpha(VertexConsumer out,float alpha){this.out=out;this.alpha=alpha;}
         public VertexConsumer vertex(double x,double y,double z){out.vertex(x,y,z);return this;}public VertexConsumer color(int r,int g,int b,int a){out.color(r,g,b,(int)(a*alpha));return this;}public VertexConsumer uv(float u,float v){out.uv(u,v);return this;}public VertexConsumer overlayCoords(int u,int v){out.overlayCoords(u,v);return this;}public VertexConsumer uv2(int u,int v){out.uv2(u,v);return this;}public VertexConsumer normal(float x,float y,float z){out.normal(x,y,z);return this;}public void endVertex(){out.endVertex();}public void defaultColor(int r,int g,int b,int a){out.defaultColor(r,g,b,(int)(a*alpha));}public void unsetDefaultColor(){out.unsetDefaultColor();}

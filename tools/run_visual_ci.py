@@ -153,8 +153,10 @@ for job in ('BAKER','CONFECTIONER','GRILL_COOK'):
     if f'COMMERCE_{job}_CHAIN_AND_TIMER_PASSED' not in text:fail('Commercial client chain missing '+job)
 for marker in ('MILITARY_RANGED_GRAPHICS_AND_AMMO_PASSED','MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED','MILITARY_GUARD_RETURN_PASSED','MILITARY_TRANSFORMATION_CHAT_PASSED','MILITARY_DEATH_CHAT_PASSED','MILITARY_GUI_SCALE_MATRIX_PASSED','MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED','MILITARY_FREE_FOLLOW_AND_TRANSFORM_PASSED','MILITARY_VANILLA_CURE_PASSED','MILITARY_HEAD_AND_SLEEP_ARMOR_PASSED'):
     if marker not in text:fail('Military client check missing '+marker)
-for marker in ('BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED','BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_PAPER_FOLLOW_AND_FIX_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED','BUILDER_STATIONARY_ARM_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
+for marker in ('BUILDER_ENGINEER_WORLD_SELECTION_AND_SAVE_PASSED','BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED','BUILDER_PRINT_AND_POSITION_PASSED','BUILDER_PAPER_FOLLOW_AND_FIX_PASSED','BUILDER_REPLACEMENT_DIALOG_PASSED','BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED','BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED','BUILDER_STATIONARY_ARM_AND_FLIGHT_PASSED','BUILDER_PARTIAL_PROJECT_SAVED'):
     if marker not in text:fail('Builder client check missing '+marker)
+warning=Path('build/screenshots/visual-builder-replacement-warning.png')
+if not warning.is_file() or warning.stat().st_mtime<started:fail('Fresh builder replacement warning screenshot missing.')
 if "BAKER_DYNAMIC_DISCARD_GUI_PASSED" not in text:fail("Bakery binding state did not update after unlink, rebind and destruction.")
 for job in ('BUTCHER','SHEPHERD','FISHERMAN','BREEDER','BEEKEEPER','LUMBERJACK','COLLECTOR','MINER','SOLDIER'):
     if f'DISCARD_BUTTON_GUI_PASSED {job}' not in text:fail('Discard button did not pass for '+job)
@@ -236,7 +238,7 @@ if 'MILITARY_WORLD_RESTART_PASSED' not in restored_text:fail('Military did not s
 if 'FARMER_CURE_AFTER_JVM_RESTART_PASSED' not in restored_text:fail('Infected farmer did not retain identity and progress after JVM restart.')
 for marker in ('COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED','COMMERCE_PARTIAL_RECIPE_RESUMED_ONCE_PASSED'):
     if marker not in restored_text:fail('Commercial restart missing '+marker)
-for marker in ('BUILDER_WORLD_RESTART_PASSED','BUILDER_STATIONARY_STANDS_RESTORED','BUILDER_13_BLOCKS_RESERVE_RESUPPLY_PASSED','BUILDER_RESUMED_ONCE_PASSED'):
+for marker in ('BUILDER_WORLD_RESTART_PASSED','BUILDER_STATIONARY_STANDS_RESTORED','BUILDER_13_BLOCKS_RESERVE_RESUPPLY_PASSED','BUILDER_RESUMED_ONCE_PASSED','BUILDER_MISSING_MATERIAL_CLIENT_PASSED'):
     if marker not in restored_text:fail('Builder restart missing '+marker)
 if "BAKER_VISUAL_QUOTA_RESTART_PASSED" not in restored_text:fail("Bakery quota did not survive reopening.")
 if restore_status and 'Gradle build daemon disappeared unexpectedly' not in restored_text:
@@ -250,3 +252,5 @@ if not p.exists() or p.stat().st_mtime < restore_started:fail('Fresh builder pro
 data=p.read_bytes()
 if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(1600,900):fail('Invalid restored builder screenshot.')
 if 'BUILDER_PROGRESS_SCREEN_PASSED' not in restored_text:fail('Builder progress selection did not pass.')
+missing=Path('build/screenshots/visual-builder-missing.png')
+if not missing.is_file() or missing.stat().st_mtime<restore_started:fail('Fresh builder material shortage screenshot missing.')

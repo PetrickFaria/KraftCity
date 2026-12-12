@@ -18,7 +18,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     private final long workerEpoch;
     public UUID viaWorker(){return via;}
     public boolean recovery;
-    public CompoundTag snapshot=new CompoundTag();public List<CompoundTag> library=List.of();public UUID selectedSchema,selectedJob;public boolean replace;private int lastLibrary=-1;
+    public CompoundTag snapshot=new CompoundTag();public List<CompoundTag> library=List.of();public UUID selectedSchema,selectedJob;private int lastLibrary=-1;
     public BuilderMenu(int id,Inventory inv,FriendlyByteBuf b){this(id,inv,b.readUUID(),b.readBlockPos(),b.readBoolean()?b.readUUID():null,null);}
     public BuilderMenu(int id,Inventory inv,EmploymentData.Station s,UUID via){this(id,inv,s.id,s.pos,via,s);}
     private BuilderMenu(int id,Inventory inv,UUID station,BlockPos pos,UUID via,EmploymentData.Station s){super(BuilderModule.MENU.get(),id);this.stationId=station;this.pos=pos;this.via=via;player=inv.player;workerEpoch=s==null?0:Employment.epoch(s);stock=player.level instanceof ServerLevel l?BuilderData.get(l).stock:new SimpleContainer(32);contract=s==null?new SimpleContainer(32):s;

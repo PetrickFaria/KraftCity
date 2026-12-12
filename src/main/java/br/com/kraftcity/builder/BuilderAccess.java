@@ -24,7 +24,6 @@ final class BuilderAccess {
     private static final int EXIT_BUDGET=160;
     private static final double ARRIVAL_SQUARED=.16;
     private static final int LOST_ROUTE_GRACE=100;
-    private static final Direction[] SIDES={Direction.NORTH,Direction.WEST,Direction.EAST};
     private static final int[] GRADE={0,1,-1,2,-2,-3};
 
     static boolean atStand(ServerLevel level, BuilderData.Job job, Villager worker) {
@@ -43,7 +42,7 @@ final class BuilderAccess {
     static boolean takeStand(ServerLevel level, BuilderData data, BuilderData.Job job, Blueprint blueprint,
                              int role, Villager worker) {
         var id=worker.getUUID();
-        if (atStand(level,job,worker)) {
+        if (atStand(level,job,worker)&&inShell(job,blueprint,job.standingPosition(id),role)) {
             job.standRetry.remove(id);
             job.standBlockedSince.remove(id);
             if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
@@ -53,7 +52,7 @@ final class BuilderAccess {
         var feet=job.stands.get(id);
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
         long now=level.getGameTime();
-        if (feet!=null && standingAt(level,worker,feet)!=null) {
+        if (feet!=null && inShell(job,blueprint,feet,role) && standingAt(level,worker,feet)!=null) {
             if (worker.blockPosition().equals(feet)) {
                 centerWorker(worker,feet);
                 job.standBlockedSince.remove(id);
@@ -73,7 +72,7 @@ final class BuilderAccess {
         if (job.standRetry.getOrDefault(id,0L)>now) return false;
         job.standRetry.put(id,now+20);
         var choices=candidates(level,blueprint,job,role,worker);
-        choices.removeIf(pos->claimed(data,job,id,pos));
+        choices.removeIf(pos->claimed(data,job,id,pos)||occupied(level,worker,pos));
         if (choices.isEmpty()) return false;
         // For an existing but obstructed approach, retain the saved cell until an alternative is reachable.
         if (feet!=null) choices.remove(feet);
@@ -102,6 +101,12 @@ final class BuilderAccess {
         worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,.35);
     }
 
+    private static boolean occupied(ServerLevel level,Villager worker,BlockPos pos) {
+        var stand=Vec3.atBottomCenterOf(pos);
+        var box=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
+        return !level.getEntities(worker,box,entity->entity.isAlive()&&entity.isPickable()).isEmpty();
+    }
+
     private static boolean claimed(BuilderData data, BuilderData.Job job, UUID worker, BlockPos candidate) {
         return data.jobs.values().stream().filter(other->!other.cancelled&&!other.verified&&job.dimension.equals(other.dimension))
                 .anyMatch(other->other.stands.entrySet().stream()
@@ -112,23 +117,24 @@ final class BuilderAccess {
                                                        int role, Villager worker) {
         var result=new LinkedHashSet<BlockPos>();
         var size=blueprint.transformedSize(job.rotation);
-        var front=direction(Direction.NORTH,job);
-        var first=role==3?front:direction(SIDES[role],job);
+        var front=front(job);
+        var first=switch(role){case 1->front.getCounterClockWise();case 2->front.getClockWise();default->front;};
         addSide(result,level,worker,job,size,first,role==3?1:0,first==front);
-        for (var side:SIDES) {
-            var oriented=direction(side,job);
-            addSide(result,level,worker,job,size,oriented,0,oriented==front);
+        addSide(result,level,worker,job,size,front,0,true);
+        if(role!=0){
+            addSide(result,level,worker,job,size,front.getCounterClockWise(),0,false);
+            addSide(result,level,worker,job,size,front.getClockWise(),0,false);
         }
         return result;
     }
 
-    static boolean inShell(BuilderData.Job job, Blueprint blueprint, BlockPos feet) {
+    static boolean inShell(BuilderData.Job job, Blueprint blueprint, BlockPos feet, int role) {
         var size=blueprint.transformedSize(job.rotation);
         int x=feet.getX()-job.origin.getX(), y=feet.getY()-job.origin.getY(), z=feet.getZ()-job.origin.getZ();
         if (y<-3 || y>2) return false;
-        var front=direction(Direction.NORTH,job);
-        for (var side:SIDES) {
-            var oriented=direction(side,job);
+        var front=front(job);
+        for (var oriented:List.of(front,front.getCounterClockWise(),front.getClockWise())) {
+            if(role==0&&oriented!=front)continue;
             boolean eastWest=oriented.getAxis()==Direction.Axis.X;
             int along=eastWest?z:x;
             int across=eastWest?x:z;
@@ -139,11 +145,8 @@ final class BuilderAccess {
         return false;
     }
 
-    private static Direction direction(Direction side, BuilderData.Job job) {
-        if ((job.mirror==1&&side.getAxis()==Direction.Axis.X)||(job.mirror==2&&side.getAxis()==Direction.Axis.Z))
-            side=side.getOpposite();
-        for (int i=0;i<job.rotation;i++) side=side.getClockWise();
-        return side;
+    static Direction front(BuilderData.Job job) {
+        return SchematicPlacement.orient(job.front,job.rotation,job.mirror);
     }
 
     private static void addSide(LinkedHashSet<BlockPos> result, ServerLevel level, Villager worker, BuilderData.Job job,

@@ -1,4 +1,7 @@
 {
+  "gui.kraftcity.builder_missing": "Precisa de %s",
+  "gui.kraftcity.builder_progress": "%s%% concluído",
+  "message.kraftcity.builder_missing": "O Construtor precisa de %s para continuar a construção.",
   "key.residenciasaldeoes.builder_placement": "Editar projeção do Construtor",
   "gui.residenciasaldeoes.builder_placement_hint": "%s · Voltar ao planejamento",
   "gui.kraftcity.limits_off": "Mostrar Limites (Não)",
