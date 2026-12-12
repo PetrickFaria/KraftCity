@@ -51,6 +51,9 @@ for name in ["visual-short-stumps-and-cake.png", "visual-worker-inventory-distan
     result_path=Path("build/screenshots")/name
     if not result_path.is_file() or result_path.stat().st_mtime < started:
         fail("Missing current graphical evidence "+name)
+recipe_shot=Path('build/screenshots/visual-builder-recipe-book.png')
+if not recipe_shot.is_file() or recipe_shot.stat().st_mtime<started or 'FIVE_MAIN_RECIPES_REAL_CLIENT_BOOK_PASSED' not in text:
+    fail('The five new crafts did not reach the real crafting recipe book.')
 if "IRON_PLATE_MODELS_PASSED" not in text:
     fail("Iron plate states did not reach the first Forge client.")
 if "IRON_PLATE_SERVING_PROGRESSION_PASSED" not in text:
@@ -246,7 +249,8 @@ if 'MILITARY_WORLD_RESTART_PASSED' not in restored_text:fail('Military did not s
 if 'FARMER_CURE_AFTER_JVM_RESTART_PASSED' not in restored_text:fail('Infected farmer did not retain identity and progress after JVM restart.')
 for marker in ('COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED','COMMERCE_PARTIAL_RECIPE_RESUMED_ONCE_PASSED'):
     if marker not in restored_text:fail('Commercial restart missing '+marker)
-for marker in ('BUILDER_WORLD_RESTART_PASSED','BUILDER_STATIONARY_STANDS_RESTORED','BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED','BUILDER_RESUMED_ONCE_PASSED','BUILDER_MISSING_MATERIAL_CLIENT_PASSED'):
+for marker in ('BUILDER_WORLD_RESTART_PASSED','BUILDER_STATIONARY_STANDS_RESTORED','BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED','BUILDER_RESUMED_ONCE_PASSED','BUILDER_MISSING_MATERIAL_CLIENT_PASSED',
+               'BUILDER_PAUSED_VISIBLE_AND_ARCHIVED_HIDDEN_AFTER_REOPEN_PASSED','BUILDER_VERIFIED_PROGRESS_REMOVED_FROM_WORLD_PASSED'):
     if marker not in restored_text:fail('Builder restart missing '+marker)
 if "BAKER_VISUAL_QUOTA_RESTART_PASSED" not in restored_text:fail("Bakery quota did not survive reopening.")
 if restore_status and 'Gradle build daemon disappeared unexpectedly' not in restored_text:

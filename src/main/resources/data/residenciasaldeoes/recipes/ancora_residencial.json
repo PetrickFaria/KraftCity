@@ -1,8 +1,8 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
+    "PPP",
     "PCP",
-    "PBP",
     "PPP"
   ],
   "key": {
@@ -10,10 +10,7 @@
       "tag": "minecraft:planks"
     },
     "C": {
-      "item": "minecraft:crafting_table"
-    },
-    "B": {
-      "tag": "residenciasaldeoes:beds"
+      "tag": "minecraft:beds"
     }
   },
   "result": {

@@ -13,6 +13,7 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -288,6 +289,7 @@ public final class BuilderWork {
             job.completionCursor=stop;
             if(stop==blueprint.cells.size()){
                 job.verified=true;
+                job.support=null;
                 BuilderSafety.invalidate();
                 job.status="Concluída.";
                 job.workers.keySet().forEach(id->returnToPost(level,id));
@@ -365,13 +367,27 @@ public final class BuilderWork {
                 break;
             }
             var intended=materials(level,job,blueprint,index);
-            int next=ready(level,job,blueprint,index)
-                    &&structureReady(level,job,blueprint,index)?index:-1;
-            if(next<0&&window.isEmpty())next=nextSupport(level,job,blueprint,index);
-            if(next<0){
-                if(window.isEmpty())job.status="Aguardando suporte em "+pos.toShortString()+".";
-                break;
-            }
+            // The row order already places lower layers first. Only a real placement
+            // dependency may promote a later cell, including a ceiling above a hanging block.
+            int next=index;
+            if(!ready(level,job,blueprint,index)){
+                if(!window.isEmpty())break;
+                var support=job.support;
+                if(support==null||support.first!=index||support.expired(level,job,blueprint)){
+                    support=new BuilderSupport.Search(index);
+                    job.support=support;
+                }
+                inspected+=support.advance(level,job,blueprint,Math.max(1,budget-inspected));
+                next=support.next;
+                if(next<0){
+                    job.status=support.status(job,blueprint);
+                    break;
+                }
+                if(job.done.get(next)){
+                    job.done.clear(next);
+                    data.setDirty();
+                }
+            }else if(window.isEmpty())job.support=null;
             if(blockedMaterial(data,job,index,intended,reserved))break;
             if(job.retry.getOrDefault(next,0L)>level.getGameTime())break;
             if(next!=index&&!canPlaceGroup(level,job,blueprint,next)){
@@ -414,56 +430,6 @@ public final class BuilderWork {
             return true;
         }
         return false;
-    }
-
-    /** Find a real prerequisite of the first cell, including attached blocks that precede their support. */
-    private static int nextSupport(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
-        var visited=new HashSet<Integer>();
-        while(visited.add(index)){
-            var pos=target(blueprint,job,index);
-            var state=expected(blueprint,job,index);
-            if(!level.hasChunkAt(pos))return -1;
-            if(ready(level,job,blueprint,index)&&structureReady(level,job,blueprint,index))return index;
-            var supporting=supportingCell(level,job,blueprint,index,pos,state);
-            if(supporting==null)return -1;
-            index=supporting;
-        }
-        return -1;
-    }
-
-    private static Integer supportingCell(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index,
-                                           BlockPos pos,BlockState state){
-        var blk=state.getBlock();
-        if(state.hasProperty(BlockStateProperties.ATTACH_FACE)){
-            var support=switch(state.getValue(BlockStateProperties.ATTACH_FACE)){
-                case FLOOR->Direction.DOWN;
-                case CEILING->Direction.UP;
-                case WALL->state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite();
-            };
-            return pendingSupport(level,job,blueprint,pos,support);
-        }
-        if(blk instanceof WallTorchBlock||blk instanceof LadderBlock||blk instanceof WallSignBlock
-                ||blk instanceof WallBannerBlock||blk instanceof TripWireHookBlock||blk instanceof WallSkullBlock)
-            return pendingSupport(level,job,blueprint,pos,state.getValue(BlockStateProperties.HORIZONTAL_FACING).getOpposite());
-        if(blk instanceof LanternBlock)
-            return pendingSupport(level,job,blueprint,pos,state.getValue(BlockStateProperties.HANGING)?Direction.UP:Direction.DOWN);
-        var below=pendingSupport(level,job,blueprint,pos,Direction.DOWN);
-        if(below!=null||!state.canSurvive(level,pos)||blk instanceof FallingBlock)return below;
-        for(var side:List.of(Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST,Direction.UP)){
-            var candidate=pendingSupport(level,job,blueprint,pos,side);
-            if(candidate!=null&&candidate!=index&&ready(level,job,blueprint,candidate))
-                return candidate;
-        }
-        return null;
-    }
-
-    private static Integer pendingSupport(ServerLevel level,BuilderData.Job job,Blueprint blueprint,BlockPos pos,Direction side){
-        var support=pos.relative(side);
-        if(!level.hasChunkAt(support))return null;
-        var local=blueprint.untransform(support.subtract(job.origin),job.rotation,job.mirror);
-        var candidate=blueprint.indices.get(local);
-        if(candidate==null||job.done.get(candidate)||worldMatches(level,job,blueprint,candidate))return null;
-        return primary(blueprint,candidate);
     }
 
     private static BuilderData.Task reserve(BuilderData data,BuilderData.Job job,Villager worker){
@@ -529,13 +495,6 @@ public final class BuilderWork {
         if(job.notified.entrySet().removeIf(entry->has(data.stock,entry.getKey(),entry.getValue())))data.setDirty();
     }
 
-    private static boolean structureReady(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
-        var cell=blueprint.cells.get(index);
-        if(cell.pos().getY()==0||!cell.state().getMaterial().blocksMotion())return true;
-        Integer below=blueprint.indices.get(cell.pos().below());
-        return below==null||worldMatches(level,job,blueprint,below);
-    }
-
     private static void returnToPost(ServerLevel level,UUID worker){
         if(level.getEntity(worker) instanceof Villager villager)BuilderSupply.stopFetching(villager);
         var station=EmploymentData.get(level).assigned(worker);
@@ -595,7 +554,7 @@ public final class BuilderWork {
             defer(level,data,job,task,"Conflito preservado em "+pos.toShortString()+".");
             return;
         }
-        if(!ready(level,job,blueprint,index)||!structureReady(level,job,blueprint,index)){
+        if(!ready(level,job,blueprint,index)){
             defer(level,data,job,task,"Aguardando suporte em "+pos.toShortString()+".");
             return;
         }
@@ -691,17 +650,17 @@ public final class BuilderWork {
         return true;
     }
 
-    private static int primary(Blueprint blueprint,int index){
+    static int primary(Blueprint blueprint,int index){
         int peer=blueprint.peer(index);
         return peer>=0&&!blueprint.primary(index)?peer:index;
     }
 
-    private static boolean worldMatches(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
+    static boolean worldMatches(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
         var at=target(blueprint,job,index);
         return level.hasChunkAt(at)&&installed(level,at,level.getBlockState(at),expected(blueprint,job,index));
     }
 
-    private static List<Integer> group(ServerLevel level,Blueprint blueprint,BuilderData.Job job,int index){
+    static List<Integer> group(ServerLevel level,Blueprint blueprint,BuilderData.Job job,int index){
         int peer=blueprint.peer(index);
         if(peer<0||worldMatches(level,job,blueprint,peer))return List.of(index);
         return blueprint.primary(index)?List.of(index,peer):List.of(peer,index);
@@ -711,7 +670,7 @@ public final class BuilderWork {
         return group(level,blueprint,job,index).stream().map(i->target(blueprint,job,i)).toList();
     }
 
-    private static boolean canPlaceGroup(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
+    static boolean canPlaceGroup(ServerLevel level,BuilderData.Job job,Blueprint blueprint,int index){
         for(int part:group(level,blueprint,job,index)){
             var pos=target(blueprint,job,part);
             if(!level.hasChunkAt(pos)||level.isOutsideBuildHeight(pos)||!level.getWorldBorder().isWithinBounds(pos))return false;
@@ -773,6 +732,7 @@ public final class BuilderWork {
     public static void pause(ServerLevel level,BuilderData data,BuilderData.Job job){
         job.paused=!job.paused;
         job.reconcileCursor=0;
+        job.support=null;
         job.retry.clear();
         job.standRetry.clear();
         job.standBlockedSince.clear();
@@ -787,6 +747,7 @@ public final class BuilderWork {
     static void cancel(ServerLevel level,BuilderData data,BuilderData.Job job){
         if(job.verified||job.cancelled)return;
         job.cancelled=true;
+        job.support=null;
         BuilderSafety.invalidate();
         job.status="Cancelada. Blocos colocados preservados.";
         for(var id:List.copyOf(job.workers.keySet())){
@@ -817,7 +778,7 @@ public final class BuilderWork {
             if(stock.getItem(i).is(item))amount-=stock.removeItem(i,amount).getCount();
     }
     private static int slot(Container stock,Item item){for(int i=0;i<BuilderData.STORAGE;i++)if(stock.getItem(i).is(item))return i;return -1;}
-    private static boolean ready(ServerLevel l,BuilderData.Job job,Blueprint blueprint,int index){
+    static boolean ready(LevelReader l,BuilderData.Job job,Blueprint blueprint,int index){
         var p=target(blueprint,job,index);
         var state=expected(blueprint,job,index);
         if(state.getBlock() instanceof FallingBlock&&!l.getBlockState(p.below()).isFaceSturdy(l,p.below(),Direction.UP))return false;
@@ -839,7 +800,7 @@ public final class BuilderWork {
             var local=blueprint.untransform(neighbor.subtract(job.origin),job.rotation,job.mirror);
             var leaf=blueprint.indices.get(local);
             if(leaf!=null&&leaf!=index&&expected(blueprint,job,leaf).getBlock() instanceof LeavesBlock
-                    &&worldMatches(l,job,blueprint,leaf))return true;
+                    &&l.hasChunkAt(neighbor)&&installed(l.getBlockState(neighbor),expected(blueprint,job,leaf)))return true;
         }
         return false;
     }
@@ -920,7 +881,7 @@ public final class BuilderWork {
                 &&Employment.valid(level,worker.getUUID())&&worker.getUUID().equals(station.worker)
                 &&positions(level,blueprint,job,task.index).equals(original)
                 &&canPlaceGroup(level,job,blueprint,task.index)&&ready(level,job,blueprint,task.index)
-                &&structureReady(level,job,blueprint,task.index)&&BuilderAccess.atStand(level,job,worker)
+                &&BuilderAccess.atStand(level,job,worker)
                 &&!BuilderSafety.occupied(level,BuilderSafety.area(job,blueprint))
                 &&safePlacement(level,job,blueprint,worker,task.index);
     }

@@ -27,6 +27,15 @@ public final class SchematicPlacementGameTests {
     }
 
     @GameTest(template="empty",batch="builder_schematic")
+    public static void progress_only_reaches_one_hundred_after_verification(GameTestHelper h) {
+        for (int progress : new int[]{0,25,50,99})
+            check(SchematicPlacement.percent(progress,100,false)==progress,"Incorrect displayed percentage "+progress);
+        check(SchematicPlacement.percent(100,100,false)==99,"Last placement skipped the final audit");
+        check(SchematicPlacement.percent(100,100,true)==100,"Verified project history did not reach 100%");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="builder_schematic")
     public static void odd_even_and_large_holograms_share_the_ground_anchor(GameTestHelper h) {
         var top = h.absolutePos(new BlockPos(2,1,2));
         for (var size : new BlockPos[]{new BlockPos(5,4,5),new BlockPos(15,10,15),

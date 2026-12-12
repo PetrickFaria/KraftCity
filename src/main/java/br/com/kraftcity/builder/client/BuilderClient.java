@@ -346,11 +346,12 @@ public final class BuilderClient {
                 box(event,new AABB(site,site.offset(BlockPos.of(j.getLong("extent")))),.3F,.65F,1F);
                 break;
             }
+            if(j.getBoolean("complete"))continue;
             var size=BlockPos.of(j.getLong("extent"));
             var front=Direction.from2DDataValue(j.getInt("front"));
             var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size,j.getInt("height"),front);
             if(cam.distanceToSqr(center)>4096)continue;
-            int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),j.getBoolean("complete"));
+            int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),false);
             pose.pushPose();
             pose.translate(center.x-cam.x,center.y-cam.y,center.z-cam.z);
             pose.mulPose(event.getCamera().rotation());

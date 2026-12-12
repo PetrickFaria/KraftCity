@@ -115,7 +115,7 @@ public final class BuilderNetwork {
             packet.putString("dimension",level.dimension().location().toString());
             var jobs=new ListTag();
             for(var job:data.jobs.values()){
-                if(!job.dimension.equals(level.dimension())||job.cancelled)continue;
+                if(!job.dimension.equals(level.dimension())||job.cancelled||job.verified)continue;
                 var blueprint=data.library.get(data.papers.get(job.paper).schema);
                 var extent=blueprint.transformedSize(job.rotation);
                 var front=BuilderAccess.front(job);
@@ -132,9 +132,8 @@ public final class BuilderNetwork {
                     .filter(java.util.Objects::nonNull).mapToLong(post->post.pos.asLong()).distinct().toArray());
                 row.putInt("done",job.done.cardinality());
                 row.putInt("total",blueprint.cells.size());
-                row.putBoolean("complete",job.verified);
                 var missing=BuilderWork.materialWaiting(data,job);
-                if(missing==null&&(job.verified||!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento.")))
+                if(missing==null&&!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento."))
                     row.putString("status",job.status);
                 var workers=new ListTag();
                 if(!job.paused){

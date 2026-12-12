@@ -11,6 +11,9 @@ import java.util.*;
 import java.io.File;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
@@ -26,7 +29,12 @@ import net.minecraft.world.phys.*;
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
 public final class BuilderVisualCheck {
     private static final BlockPos SOURCE=new BlockPos(218,-57,120),BASE=new BlockPos(236,-57,108),DEST=new BlockPos(240,-57,120);
-    private static volatile UUID resident,schema,job;
+    private static final BlockPos RECIPE_TABLE=BASE.south(1).west();
+    private static final BlockPos PAST_SITE=new BlockPos(291,-57,130);
+    private static final List<Item> RECIPE_CENTERS=List.of(Items.CYAN_BED,Items.CHEST,Items.CRAFTING_TABLE,
+        Items.WOODEN_SWORD,Items.WARPED_SIGN);
+    private static final List<String> MAIN_RECIPES=List.of("ancora_residencial","industrial","commercial","military","builder");
+    private static volatile UUID resident,schema,job,completedHistory,cancelledHistory;
     private static volatile boolean previewGroundChanged;
     private static volatile boolean activationBlocked;
     private static final Map<BlockPos,net.minecraft.world.level.block.state.BlockState> PREVIEW_GROUND=new LinkedHashMap<>();
@@ -67,8 +75,80 @@ public final class BuilderVisualCheck {
             var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
         for(var at:BlockPos.betweenClosed(SOURCE,SOURCE.offset(2,0,2)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);l.setBlock(SOURCE.above(),Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST),3);l.setBlock(SOURCE.offset(1,1,0),Blocks.OAK_PLANKS.defaultBlockState(),3);l.setBlock(SOURCE.offset(2,1,0),Blocks.GLASS.defaultBlockState(),3);l.setBlock(SOURCE.offset(1,1,1),Blocks.CHEST.defaultBlockState(),3);((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).setItem(0,new ItemStack(Items.DIAMOND,7));l.setBlock(SOURCE.offset(2,1,2),Blocks.GLASS.defaultBlockState(),3);
 
-        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
+        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);openRecipeBookFixture(p);setupReady=true;
     }
+    private static void openRecipeBookFixture(ServerPlayer p){
+        var level=p.getLevel();
+        for(int slot=0;slot<RECIPE_CENTERS.size();slot++)
+            p.getInventory().setItem(18+slot,new ItemStack(RECIPE_CENTERS.get(slot)));
+        p.getInventory().setItem(23,new ItemStack(Items.SPRUCE_PLANKS,8));
+        p.inventoryMenu.broadcastChanges();
+        level.setBlockAndUpdate(RECIPE_TABLE,Blocks.CRAFTING_TABLE.defaultBlockState());
+        level.getBlockState(RECIPE_TABLE).use(level,p,InteractionHand.MAIN_HAND,
+            new BlockHitResult(Vec3.atCenterOf(RECIPE_TABLE),Direction.UP,RECIPE_TABLE,false));
+    }
+
+    private static boolean checkRecipeBook(Minecraft mc){
+        if(!(mc.screen instanceof CraftingScreen screen))return false;
+        for(String name:MAIN_RECIPES){
+            var id=new ResourceLocation("residenciasaldeoes",name);
+            if(!mc.player.getRecipeBook().contains(id))return false;
+        }
+        if(!screen.getRecipeBookComponent().isVisible()){
+            screen.children().stream().filter(ImageButton.class::isInstance).map(ImageButton.class::cast)
+                .findFirst().orElseThrow().onPress();
+        }
+        return screen.getRecipeBookComponent().isVisible();
+    }
+
+    private static void closeRecipeBookFixture(Minecraft mc){
+        capture(mc,"recipe-book");
+        mc.player.closeContainer();
+        server(mc,p->{
+            for(int slot=18;slot<=23;slot++)p.getInventory().setItem(slot,ItemStack.EMPTY);
+            p.getLevel().removeBlock(RECIPE_TABLE,false);
+            WorkBlock.open(p,station(p.getLevel(),0));
+        });
+        System.out.println("FIVE_MAIN_RECIPES_REAL_CLIENT_BOOK_PASSED");
+    }
+
+    private static void setupProgressHistory(ServerPlayer p,BuilderData data){
+        var level=p.getLevel();
+        var blueprint=new Blueprint(UUID.randomUUID(),"Histórico de Obras",new BlockPos(2,1,1),List.of(
+            new Blueprint.Cell(BlockPos.ZERO,Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(BlockPos.ZERO.east(),Blocks.STONE.defaultBlockState())),"");
+        data.library.put(blueprint.id,blueprint);
+        var completed=startHistoricalJob(p,data,blueprint,PAST_SITE);
+        level.setBlockAndUpdate(PAST_SITE,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(PAST_SITE.east(),Blocks.STONE.defaultBlockState());
+        completed.done.set(0,2);
+
+        var cancelledAt=PAST_SITE.east(6);
+        var cancelled=startHistoricalJob(p,data,blueprint,cancelledAt);
+        level.setBlockAndUpdate(cancelledAt,Blocks.STONE.defaultBlockState());
+        cancelled.done.set(0);
+        var menu=new BuilderMenu(-10,p.getInventory(),station(level,0),null);
+        menu.selectedJob=cancelled.id;
+        BuilderNetwork.menuCommand(p,menu,6,"");
+        check(cancelled.cancelled,"Cancel command did not close the archived site");
+        var anchor=station(level,0);
+        anchor.industry.putUUID("visual_builder_completed",completed.id);
+        anchor.industry.putUUID("visual_builder_cancelled",cancelled.id);
+        anchor.setChanged();
+        data.setDirty();
+    }
+
+    private static BuilderData.Job startHistoricalJob(ServerPlayer p,BuilderData data,Blueprint blueprint,BlockPos pos){
+        var paper=new BuilderData.Paper(UUID.randomUUID(),blueprint.id,p.getUUID());
+        paper.origin=pos;
+        paper.dimension=p.getLevel().dimension();
+        paper.issued=true;
+        paper.confirmed=true;
+        data.papers.put(paper.id,paper);
+        check(data.start(paper.id,false).equals("Obra iniciada."),"Historical progress fixture did not start");
+        return data.jobs.get(paper.job);
+    }
+
     private static void setupInspectionSchema(BuilderData data){
         var cells=new ArrayList<Blueprint.Cell>();
         for(int x=0;x<5;x++)for(int z=0;z<2;z++)
@@ -208,6 +288,8 @@ public final class BuilderVisualCheck {
         check(total<2400,"fixture timed out phase "+phase+" at "+age+" with "+mc.screen);
         if(phase==0&&!setupReady){prepare(mc);return;}
         age++;
+        if(phase==0&&age==8&&!checkRecipeBook(mc)){age=7;return;}
+        if(phase==0&&age==12)closeRecipeBookFixture(mc);
         if(phase==0&&age==67&&!paymentFlow(mc)){age=66;return;}
         if(phase==0&&(age==48&&!PaymentVisualCheck.ready(mc,9)
                 ||age==54&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
@@ -247,6 +329,7 @@ public final class BuilderVisualCheck {
             var paper=d.papers.get(j.paper);
             check(paper.plan!=null&&paper.rotation==1&&paper.mirror==1&&paper.origin.equals(DEST.east()),"Confirmed transform/receipt");
             check(BuilderPlanning.approved(paper.plan).get(DEST.east())==Blocks.DIRT.defaultBlockState(),"the accepted block was not recorded");
+            setupProgressHistory(p,d);
             System.out.println("BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED");
             for(int i=0;i<6;i++)((Villager)l.getEntity(station(l,i).worker)).setNoAi(false);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,242.5,-53,129.5,180,32);});System.out.println("BUILDER_PRINT_AND_POSITION_PASSED");next();}}
         case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);cooperativeObserved|=j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4;
@@ -618,6 +701,15 @@ public final class BuilderVisualCheck {
         var stands=s.industry.getCompound("visual_builder_stands");
         check(stands.size()==4,"save had no fixed stands");
         stands.getAllKeys().forEach(key->{var worker=UUID.fromString(key);var at=j.standingPosition(worker);check(at!=null&&at.asLong()==stands.getLong(key),"Fixed stand changed on JVM restart");});
+        completedHistory=s.industry.getUUID("visual_builder_completed");
+        cancelledHistory=s.industry.getUUID("visual_builder_cancelled");
+        var completed=d.jobs.get(completedHistory);
+        var cancelled=d.jobs.get(cancelledHistory);
+        check(completed.verified&&completed.done.cardinality()==2&&completed.tasks.isEmpty()
+            &&l.getBlockState(PAST_SITE).is(Blocks.STONE)&&l.getBlockState(PAST_SITE.east()).is(Blocks.STONE)
+            &&cancelled.cancelled&&cancelled.done.cardinality()==1&&cancelled.tasks.isEmpty()
+            &&l.getBlockState(PAST_SITE.east(6)).is(Blocks.STONE)&&l.isEmptyBlock(PAST_SITE.east(7)),
+            "Archived project or its completed blocks were lost on reopening");
         System.out.println("BUILDER_STATIONARY_STANDS_RESTORED");
         check(j.paused&&j.done.cardinality()==s.industry.getInt("visual_builder_done")&&d.charge==s.industry.getInt("visual_builder_charge")&&xp(l)==s.industry.getLong("visual_builder_xp"),"partial receipt/timer/global/XP reloaded");check(d.ink==986&&d.stock.getItem(27).getCount()==5&&d.stock.getItem(28).getCount()==10&&d.stock.getItem(29).getCount()==2,"persistent print resources");System.out.println("BUILDER_WORLD_RESTART_PASSED");}
     private static int missingLabels(Minecraft mc){
@@ -628,20 +720,47 @@ public final class BuilderVisualCheck {
         }
         return count;
     }
+    private static boolean clientHasWorldProgress(UUID id){
+        try{
+            var field=BuilderClient.class.getDeclaredField("jobs");
+            field.setAccessible(true);
+            return ((List<?>)field.get(null)).stream().anyMatch(row->row instanceof CompoundTag t&&t.getUUID("id").equals(id));
+        }catch(ReflectiveOperationException error){
+            throw new IllegalStateException("Builder world snapshot unavailable",error);
+        }
+    }
+
+    private static boolean hasRenderedProgress(Minecraft mc){
+        try(var frame=Screenshot.takeScreenshot(mc.getMainRenderTarget())){
+            for(int y=0;y<frame.getHeight();y++)for(int x=0;x<frame.getWidth();x++)
+                if((frame.getPixelRGBA(x,y)&0xFFFFFF)==0x86CA78)return true;
+            return false;
+        }
+    }
+
     public static void restoredTick(Minecraft mc,int tick){
         if(tick>170&&tick<1000)observeFlight(mc,tick);
-        if(tick==160){mc.player.closeContainer();server(mc,p->{var l=p.getLevel();l.setDayTime(1000);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,248.8,-54.25,126.9,134,26);var d=BuilderData.get(l);d.jobs.get(job).paused=false;d.setDirty();});}
+        if(tick==160){mc.player.closeContainer();server(mc,p->{var l=p.getLevel();l.setDayTime(1000);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,248.8,-54.25,126.9,134,26);});}
+        if(tick==180){
+            check(clientHasWorldProgress(job)&&!clientHasWorldProgress(completedHistory)&&!clientHasWorldProgress(cancelledHistory),
+                "The reopened snapshot hid a paused job or displayed an archived job");
+            server(mc,p->{var d=BuilderData.get(p.getLevel());d.jobs.get(job).paused=false;d.setDirty();});
+            System.out.println("BUILDER_PAUSED_VISIBLE_AND_ARCHIVED_HIDDEN_AFTER_REOPEN_PASSED");
+        }
         if(tick>160&&!missingObserved&&missingLabels(mc)>0&&chestNotices>0){
             if(missingAt<0)missingAt=tick;
             if(tick>=missingAt+20){
                 check(chestNotices==1&&missingLabels(mc)==4,"global shortage must show once in chat and on all four active builders");
+                check(hasRenderedProgress(mc),"Active project did not draw the green bar");
                 capture(mc,"missing");
                 missingObserved=true;
             }
         }
         if(tick==1100){
             check(missingObserved&&chestNotices==1&&missingLabels(mc)==0,"shortage notification did not clear on restock");
+            check(!clientHasWorldProgress(job)&&!hasRenderedProgress(mc),"Verified project still renders world progress");
             capture(mc,"complete-world");
+            System.out.println("BUILDER_VERIFIED_PROGRESS_REMOVED_FROM_WORLD_PASSED");
             System.out.println("BUILDER_MISSING_MATERIAL_CLIENT_PASSED");
         }
         if(tick>160&&tick%10==0&&!reserveStocked)server(mc,p->{
@@ -664,5 +783,10 @@ public final class BuilderVisualCheck {
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");
-        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.player.containerMenu instanceof BuilderMenu,"restored global menu");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&job.equals(m.selectedJob),"restored job selection packet");capture(mc,"progress-restored");System.out.println("BUILDER_PROGRESS_SCREEN_PASSED");}}
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.player.containerMenu instanceof BuilderMenu,"restored global menu");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&job.equals(m.selectedJob),"restored job selection packet");var history=(BuilderMenu)mc.player.containerMenu;
+        var entry=history.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
+            .filter(row->row.getUUID("id").equals(job)).findFirst().orElseThrow();
+        check(entry.getBoolean("verified")&&entry.getInt("done")==14&&entry.getInt("total")==14,
+            "Completed job disappeared from professional history");
+        capture(mc,"progress-restored");System.out.println("BUILDER_PROGRESS_SCREEN_PASSED");}}
 }

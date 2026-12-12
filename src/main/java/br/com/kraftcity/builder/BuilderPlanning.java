@@ -90,7 +90,13 @@ public final class BuilderPlanning {
         public int advance(ServerLevel level, ServerPlayer player, int budget) {
             if (cursor == 0) boundsError = boundsError(level,placement,blueprint);
             int start = cursor;
-            var terrain = new ProjectedTerrain(level,blueprint,placement);
+            var terrain = new ProjectedTerrain(level,(at,actual)->{
+                var local=blueprint.untransform(at.subtract(placement.origin),placement.rotation,placement.mirror);
+                var index=blueprint.indices.get(local);
+                if(index==null||blueprint.unresolved(local))return actual;
+                var desired=placement.state(blueprint,index);
+                return BuilderWork.available(actual,desired)?desired:actual;
+            });
             while (cursor < blueprint.cells.size() && cursor - start < budget) {
                 int index = cursor++;
                 var at = placement.target(blueprint,index);
@@ -291,27 +297,20 @@ public final class BuilderPlanning {
     }
 
     /** Supplies planned neighbors to vanilla support checks without writing a block or loading a chunk. */
-    private static final class ProjectedTerrain implements LevelReader {
+    static final class ProjectedTerrain implements LevelReader {
         private final ServerLevel level;
-        private final Blueprint blueprint;
-        private final Placement placement;
+        private final java.util.function.BiFunction<BlockPos,BlockState,BlockState> overlay;
         private boolean unloaded;
 
-        ProjectedTerrain(ServerLevel level, Blueprint blueprint, Placement placement) {
+        ProjectedTerrain(ServerLevel level, java.util.function.BiFunction<BlockPos,BlockState,BlockState> overlay) {
             this.level = level;
-            this.blueprint = blueprint;
-            this.placement = placement;
+            this.overlay = overlay;
         }
 
         @Override public BlockState getBlockState(BlockPos at) {
             if (level.isOutsideBuildHeight(at)) return Blocks.VOID_AIR.defaultBlockState();
             if (!hasChunk(at.getX() >> 4,at.getZ() >> 4)) return Blocks.VOID_AIR.defaultBlockState();
-            var actual = level.getBlockState(at);
-            var relative = blueprint.untransform(at.subtract(placement.origin),placement.rotation,placement.mirror);
-            Integer index = blueprint.indices.get(relative);
-            if (index == null || blueprint.unresolved(relative)) return actual;
-            var desired = placement.state(blueprint,index);
-            return BuilderWork.available(actual,desired) ? desired : actual;
+            return overlay.apply(at,level.getBlockState(at));
         }
 
         @Override public FluidState getFluidState(BlockPos pos) { return getBlockState(pos).getFluidState(); }

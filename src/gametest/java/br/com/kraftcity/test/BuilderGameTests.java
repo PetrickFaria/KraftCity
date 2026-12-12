@@ -1251,6 +1251,144 @@ public final class BuilderGameTests {
             .thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=300,batch="builder_hanging_support")
+    public static void hanging_lantern_waits_for_its_ceiling_material_and_resumes_after_reload(GameTestHelper h){
+        var f=fixture(h);
+        var lantern=Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true);
+        var pos=f.origin.east(2);
+        var ceiling=pos.above();
+        var anchor=ceiling.east();
+        f.l.setBlockAndUpdate(anchor,Blocks.COBBLESTONE.defaultBlockState());
+        var b=supportBlueprint(f,new BlockPos(3,2,1),List.of(
+            cell(BlockPos.ZERO,Blocks.OAK_PLANKS),
+            new Blueprint.Cell(new BlockPos(2,0,0),lantern),
+            cell(new BlockPos(2,1,0),Blocks.STONE)));
+        var initial=job(f,b,false);
+        var saved=new BuilderData.Job[]{initial};
+        fill(f,Items.LANTERN,1);
+        fill(f,Items.OAK_PLANKS,1);
+        startSupportFixture(f);
+        h.onEachTick(()->{
+            boolean hung=f.l.getBlockState(pos).is(Blocks.LANTERN);
+            check(!hung||f.l.getBlockState(ceiling).is(Blocks.STONE),"Lantern was placed before its ceiling");
+            check(!f.l.getBlockState(f.origin).is(Blocks.OAK_PLANKS)||hung,"An unrelated cell passed the lantern");
+        });
+        var shortage="Aguardando material: "+Items.STONE.getDescription().getString();
+        h.startSequence().thenWaitUntil(()->check(initial.status.equals(shortage),"Waiting for support shortage: "+initial.status))
+          .thenIdle(24).thenExecute(()->{
+            check(initial.status.equals(shortage)&&initial.placed==0&&initial.tasks.isEmpty()&&f.d.charge==30,
+                "Missing ceiling material did not block the whole job");
+            var reloaded=BuilderData.load(f.d.save(new CompoundTag())).jobs.get(initial.id);
+            f.d.jobs.put(reloaded.id,reloaded);
+            saved[0]=reloaded;
+          }).thenWaitUntil(()->{
+              check(saved[0].status.equals(shortage)&&saved[0].placed==0,"Support shortage was lost after reload");
+          }).thenExecute(()->fill(f,Items.STONE,1))
+          .thenWaitUntil(()->check(saved[0].verified,"The ceiling did not unblock the lantern: "+saved[0].status))
+          .thenExecute(()->{
+              check(f.l.getBlockState(pos)==lantern&&f.l.getBlockState(anchor).is(Blocks.COBBLESTONE)
+                  &&saved[0].placed==3&&saved[0].tasks.isEmpty()&&saved[0].workers.isEmpty()
+                  &&f.d.charge==27&&f.d.stock.isEmpty()
+                  &&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==3,
+                  "Support transaction duplicated materials, orientation, energy, XP or tasks");
+              System.out.println("BUILDER_HANGING_LANTERN_CEILING_SHORTAGE_RELOAD_AND_PLACEMENT_PASSED");
+          }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=260,batch="builder_external_support")
+    public static void missing_external_support_stays_unbuilt_until_the_player_provides_it(GameTestHelper h){
+        var f=fixture(h);
+        var lamp=f.origin.above(2);
+        var external=lamp.above();
+        var hanging=Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING,true);
+        var b=supportBlueprint(f,new BlockPos(1,3,1),List.of(new Blueprint.Cell(new BlockPos(0,2,0),hanging)));
+        var j=job(f,b,false);
+        fill(f,Items.LANTERN,1);
+        startSupportFixture(f);
+        h.startSequence().thenWaitUntil(()->check(j.status.contains("Suporte inválido"),"Unclear external obstruction: "+j.status))
+          .thenIdle(30).thenExecute(()->{
+              check(j.tasks.isEmpty()&&f.l.isEmptyBlock(lamp)&&f.l.isEmptyBlock(external)&&f.d.charge==30,
+                  "Builder placed a floating block or manufactured external support");
+              f.l.setBlockAndUpdate(external,Blocks.OAK_PLANKS.defaultBlockState());
+          }).thenWaitUntil(()->check(j.verified,"Existing external support was not recognized: "+j.status))
+          .thenExecute(()->{
+              check(f.l.getBlockState(lamp)==hanging&&f.l.getBlockState(external).is(Blocks.OAK_PLANKS)
+                  &&j.placed==1&&f.d.charge==29,"External support was modified or charged");
+              System.out.println("BUILDER_EXTERNAL_SUPPORT_REJECTS_FLOATING_AND_RESUMES_PASSED");
+          }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=260,batch="builder_circular_support")
+    public static void circular_support_reports_the_sites_and_waits_for_a_real_anchor(GameTestHelper h){
+        var f=fixture(h);
+        var b=supportBlueprint(f,new BlockPos(3,3,1),List.of(
+            cell(new BlockPos(2,2,0),Blocks.STONE),cell(new BlockPos(1,2,0),Blocks.STONE)));
+        var j=job(f,b,false);
+        var anchor=f.origin.above(2);
+        fill(f,Items.STONE,2);
+        startSupportFixture(f);
+        h.startSequence().thenWaitUntil(()->check(j.status.contains("Ciclo de suporte"),"Unreported support cycle: "+j.status))
+          .thenIdle(30).thenExecute(()->{
+              check(j.status.contains(anchor.east().toShortString())&&j.status.contains(anchor.east(2).toShortString())
+                  &&j.placed==0&&j.tasks.isEmpty()&&!j.verified&&f.d.charge==30&&f.d.stock.countItem(Items.STONE)==2,
+                  "An impossible support cycle produced work or failed to identify both cells");
+              f.l.setBlockAndUpdate(anchor,Blocks.COBBLESTONE.defaultBlockState());
+          }).thenWaitUntil(()->check(j.verified,"Anchor did not break the cycle: "+j.status))
+          .thenExecute(()->{
+              check(j.placed==2&&f.d.charge==28&&f.d.stock.isEmpty(),"Cycle recovery duplicated stock or energy");
+              System.out.println("BUILDER_CIRCULAR_SUPPORT_AND_WORLD_ANCHOR_PASSED");
+          }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=420,batch="builder_vanilla_support")
+    public static void vanilla_floor_wall_gravity_and_paired_blocks_keep_their_real_support(GameTestHelper h){
+        var f=fixture(h);
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.WEST);
+        var trap=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.EAST);
+        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
+        var ladder=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.EAST);
+        var b=supportBlueprint(f,new BlockPos(10,2,1),List.of(
+            cell(BlockPos.ZERO,Blocks.STONE),cell(BlockPos.ZERO.above(),Blocks.TORCH),
+            cell(new BlockPos(1,0,0),Blocks.STONE),cell(new BlockPos(1,1,0),Blocks.LANTERN),
+            new Blueprint.Cell(new BlockPos(2,0,0),door),
+            new Blueprint.Cell(new BlockPos(2,1,0),door.setValue(DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER)),
+            new Blueprint.Cell(new BlockPos(3,0,0),trap),new Blueprint.Cell(new BlockPos(4,0,0),stairs),
+            cell(new BlockPos(5,0,0),Blocks.OAK_FENCE),cell(new BlockPos(6,0,0),Blocks.OAK_FENCE_GATE),
+            cell(new BlockPos(7,0,0),Blocks.STONE),cell(new BlockPos(7,1,0),Blocks.SAND),
+            cell(new BlockPos(8,0,0),Blocks.STONE),cell(new BlockPos(8,1,0),Blocks.GRAVEL),
+            new Blueprint.Cell(new BlockPos(9,0,0),ladder)));
+        var j=job(f,b,false);
+        for(var material:b.materials.entrySet())fill(f,material.getKey(),material.getValue());
+        startSupportFixture(f);
+        h.startSequence().thenWaitUntil(()->check(j.verified,"Vanilla block support did not complete: "+j.status))
+          .thenIdle(20).thenExecute(()->{
+              for(int i=0;i<b.cells.size();i++){
+                  var at=BuilderWork.target(b,j,i);
+                  check(BuilderWork.installed(f.l.getBlockState(at),BuilderWork.expected(b,j,i)),
+                      "Placement lost its support or orientation at "+at);
+              }
+              check(j.placed==15&&f.d.charge==15&&f.d.stock.isEmpty(),"Vanilla support matrix used the wrong amounts");
+              System.out.println("BUILDER_TORCH_LANTERN_DOOR_TRAPDOOR_STAIRS_FENCE_GATE_SAND_GRAVEL_LADDER_PASSED");
+          }).thenSucceed();
+    }
+
+    private static Blueprint supportBlueprint(F f,BlockPos size,List<Blueprint.Cell> cells){
+        var blueprint=new Blueprint(UUID.randomUUID(),"Suportes",size,cells,"");
+        f.d.library.put(blueprint.id,blueprint);
+        return blueprint;
+    }
+
+    private static Blueprint.Cell cell(BlockPos pos,Block block){
+        return new Blueprint.Cell(pos,block.defaultBlockState());
+    }
+
+    private static void startSupportFixture(F f){
+        f.d.charge=30;
+        WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),5,0);
+        f.v.setNoAi(false);
+    }
+
     @GameTest(template="empty",timeoutTicks=500,batch="builder_legacy_front")
     public static void legacy_rear_stand_is_migrated_without_charging_or_losing_history(GameTestHelper h){
         var f=fixture(h);
