@@ -160,8 +160,8 @@ public final class BuilderData extends SavedData {
                 var stand=BlockPos.of(w.getLong("stand"));
                 int validRole=t.getBoolean("southernStands")?role:0;
                 if(BuilderAccess.inShell(j,d.library.get(p.schema),stand,validRole)&&!j.stands.containsValue(stand))j.stands.put(worker,stand);
+                else if(role==0)j.awaitingFront=true;
             }
-            if(role==0&&!j.stands.containsKey(worker))j.awaitingFront=true;
         }for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed")/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
         d.jobs.put(j.id,j);}
         d.printing=root.hasUUID("printing")?root.getUUID("printing"):null;d.printPaid=Math.max(0,root.getInt("printPaid"));d.printTicks=Math.max(0,Math.min(100,root.getInt("printTicks")));d.setDirty(false);br.com.kraftcity.employment.EmploymentData.recoverOldStock(d.stock);return d;
