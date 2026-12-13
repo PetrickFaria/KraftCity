@@ -1535,6 +1535,19 @@ public final class IndustryGameTests {
                     if(goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal)
                         goals.removeGoal(goal.getGoal());
             }
+            var pauseAt=new long[]{-1};
+            h.onEachTick(()->{
+                if(pauseAt[0]==-1&&f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
+                        &&outsider.getZ()<gate.getZ()&&sheep.getZ()<gate.getZ()
+                        &&ButcherWork.blocksGateEntry(f.l,gate,sheep)&&!ButcherWork.blocksGateEntry(f.l,gate,outsider)){
+                    pauseAt[0]=f.l.getGameTime();
+                    f.v.setNoAi(true);
+                }else if(pauseAt[0]>0&&f.l.getGameTime()>=pauseAt[0]+72){
+                    check(outsider.getZ()>gate.getZ()+.7,"A valid crossing stopped while the worker was unavailable");
+                    f.v.setNoAi(false);
+                    pauseAt[0]=Long.MIN_VALUE;
+                }
+            });
             h.startSequence().thenWaitUntil(()->{
                 var area=IndustrialWork.area(f.l,f.s);
                 check(pigs.stream().filter(Entity::isAlive).count()==4&&chickens.stream().filter(Entity::isAlive).count()==2,
@@ -1551,7 +1564,11 @@ public final class IndustryGameTests {
                 +java.util.Arrays.toString(f.s.industry.getLongArray("herd_gate_leases"))+" nearby="
                 +f.l.getEntitiesOfClass(LivingEntity.class,new AABB(gate).inflate(1)).stream()
                     .map(entity->entity.getType()+" "+entity.position()).toList()))
-                .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
+                .thenExecute(()->{
+                    check(pauseAt[0]==Long.MIN_VALUE,"The test did not exercise a crossing during the worker's pause");
+                    f.v.setNoAi(true);
+                    isolated.release();
+                }).thenSucceed();
         });
     }
 

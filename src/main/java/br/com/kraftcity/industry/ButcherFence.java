@@ -47,6 +47,7 @@ final class ButcherFence {
     private static final List<String> OLD_TASK = List.of(PLANKS,STICKS,FENCES,GATE,SUPPLY,"fence_piece_credit",
             "fence_credit_species","husbandry_fence_placements","husbandry_previous_radius","husbandry_logs_needed");
     private static final double GATE_LANDING_TOLERANCE = .55;
+    private static final int CROSSING_TICKS=80;
     private record GatePass(UUID animal,long expires){}
     private static final Map<ServerLevel,Map<BlockPos,GatePass>> EVICTIONS=new WeakHashMap<>();
     private record GateCrossing(BlockPos gate, Direction direction, BlockPos exit) {}
@@ -372,7 +373,7 @@ final class ButcherFence {
             if(movement!=null&&crossing.equals(movement.crossing())){
                 var passes=EVICTIONS.get(level);
                 if(passes!=null&&Boolean.FALSE.equals(evictionBlocked(level,gate,animal))){
-                    passes.put(gate,new GatePass(animal.getUUID(),level.getGameTime()+80));
+                    reserveCrossing(level,station,worker,animal,gate,passes);
                     requestEvictionMovement(level,animal,exit,crossing);
                     return guide(level,worker,animal);
                 }
@@ -408,6 +409,7 @@ final class ButcherFence {
             var path=nav.createPath(exit,0);
             if(steerThroughGate(level,animal,crossing)||path!=null&&path.canReach()){
                 if(station.profession==Profession.BUTCHER)rememberGateLease(station,gate);
+                reserveCrossing(level,station,worker,animal,gate,passes);
                 requestEvictionMovement(level,animal,exit,crossing);
                 worker.getNavigation().stop();
                 return guide(level,worker,animal);
@@ -418,6 +420,15 @@ final class ButcherFence {
         if(gates.isEmpty()&&area.contains(animal.position())&&guideToOpenExit(level,station,worker,animal,area))return true;
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
         return false;
+    }
+
+    private static void reserveCrossing(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                        Animal animal,BlockPos gate,Map<BlockPos,GatePass> passes){
+        // Keep a valid movement plan usable even if the worker misses a work check.
+        long until=level.getGameTime()+CROSSING_TICKS;
+        passes.put(gate,new GatePass(animal.getUUID(),until));
+        if(java.util.Arrays.stream(station.industry.getLongArray(EVICTION_LEASES)).anyMatch(pos->pos==gate.asLong()))
+            br.com.kraftcity.employment.WorkerGates.restoreFenceGateLease(level,worker,gate,until);
     }
 
     private static void rememberGateLease(EmploymentData.Station station,BlockPos gate){
@@ -478,7 +489,7 @@ final class ButcherFence {
     }
 
     private static void requestEvictionMovement(ServerLevel level,Animal animal,BlockPos destination,GateCrossing crossing){
-        if(EVICTION_MOVEMENT.put(animal,new EvictionPlan(destination,crossing,level.getGameTime()+80))!=null)return;
+        if(EVICTION_MOVEMENT.put(animal,new EvictionPlan(destination,crossing,level.getGameTime()+CROSSING_TICKS))!=null)return;
         var goals=((MobGoalsAccessor)animal).kraftcity$goals();
         if(goals.getAvailableGoals().stream().noneMatch(entry->entry.getGoal() instanceof EvictionMovement))
             goals.addGoal(0,new EvictionMovement(level,animal));
