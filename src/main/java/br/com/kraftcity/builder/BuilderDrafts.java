@@ -91,6 +91,15 @@ final class BuilderDrafts {
     static boolean usePaper(ServerPlayer player, BlockPos surface) {
         var draft = held(player);
         if (draft == null) {
+            var stack=player.getMainHandItem();
+            var data=BuilderData.get(player.getLevel());
+            var paper=stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")
+                ? data.papers.get(stack.getTag().getUUID("KraftCityPaper")) : null;
+            var job=paper==null||paper.job==null ? null : data.jobs.get(paper.job);
+            if(job!=null&&job.verified&&!paper.heldForReturn&&!paper.recycled&&paper.owner.equals(player.getUUID())){
+                BuilderNetwork.notice(player,"Obra concluída. Coloque o papel no slot de esquema do Construtor para reciclá-lo.");
+                return true;
+            }
             BuilderNetwork.notice(player,"Papel sem referência válida ou já utilizado.");
             return false;
         }
@@ -509,7 +518,7 @@ final class BuilderDrafts {
             && isPaper(player.getMainHandItem(),paper);
     }
 
-    private static boolean isPaper(ItemStack stack,BuilderData.Paper paper) {
+    static boolean isPaper(ItemStack stack,BuilderData.Paper paper) {
         return stack.is(BuilderModule.PAPER.get()) && stack.hasTag() && stack.getTag().hasUUID("KraftCityPaper")
             && stack.getTag().getUUID("KraftCityPaper").equals(paper.id);
     }

@@ -42,7 +42,7 @@ import net.minecraftforge.items.wrapper.InvWrapper;
 final class BuilderSupply {
     private static final Map<Villager,Map<Item,Long>> RETRY=new WeakHashMap<>();
     private static final Map<Villager,Pickup> PICKUPS=new WeakHashMap<>();
-    private record Pickup(ProfessionalSupply.Source source,boolean local,Item item){}
+    private record Pickup(ProfessionalSupply.Source source,boolean local,boolean fuel){}
     private static final Map<Villager,Long> DISCARD_RETRY=new WeakHashMap<>();
     private static final Map<Villager,DiscardPlan> DISCARD_PLANS=new WeakHashMap<>();
     private record DiscardPlan(BlockPos destination,long expires,int[] offers){}
@@ -98,14 +98,6 @@ final class BuilderSupply {
         if(!stack.isEmpty()&&wanted.containsKey(stack.getItem()))counts.merge(stack.getItem(),stack.getCount(),Integer::sum);
     }
 
-    private static int itemSlot(IItemHandler handler,Item wanted){
-        if(handler==null)return -1;
-        for(int slot=0;slot<handler.getSlots();slot++){
-            if(handler.extractItem(slot,1,true).is(wanted))return slot;
-        }
-        return -1;
-    }
-
     static boolean fetching(Villager worker){
         return PICKUPS.containsKey(worker);
     }
@@ -126,43 +118,58 @@ final class BuilderSupply {
         data.refill();
         int wanted=(500-data.charge)/100;
         if(wanted<=0||coolingDown(level,worker,Items.EMERALD))return false;
-        if(get(level,data,station,worker,Items.EMERALD,wanted,true))return true;
+        if(get(level,data,station,worker,Map.of(Items.EMERALD,wanted),true))return true;
         defer(level,worker,Items.EMERALD);
         return false;
     }
 
-    static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,Item wanted,int amount){
-        return get(level,data,station,worker,wanted,amount,false);
+    static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
+                       Map<Item,Integer> wanted){
+        return get(level,data,station,worker,wanted,false);
     }
 
     private static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
-                               Item wanted,int amount,boolean fuel){
-        if(amount<=0||!accepts(data,new ItemStack(wanted),fuel))return false;
-        var pending=PICKUPS.remove(worker);
-        if(pending!=null&&pending.item==wanted&&visit(level,data,station,worker,pending,amount,fuel))return true;
+                               Map<Item,Integer> wanted,boolean fuel){
+        var remaining=new java.util.LinkedHashMap<Item,Integer>();
+        wanted.forEach((item,count)->{
+            if(count>0&&accepts(data,new ItemStack(item),fuel))remaining.put(item,count);
+        });
+        if(remaining.isEmpty())return false;
+        var pending=PICKUPS.get(worker);
+        if(pending!=null&&pending.fuel!=fuel)return false;
+        PICKUPS.remove(worker);
+        if(pending!=null&&visit(level,data,station,worker,pending,remaining))return true;
         var seen=new HashSet<BlockPos>();
+        if(pending!=null)seen.add(pending.source.pos());
         for(var source:ProfessionalSupply.sources(level,station.pos,station,post->true)){
-            seen.add(source.pos());
-            if(pending!=null&&pending.source.pos().equals(source.pos()))continue;
-            if(visit(level,data,station,worker,new Pickup(source,false,wanted),amount,fuel))return true;
+            if(seen.add(source.pos())&&visit(level,data,station,worker,new Pickup(source,false,fuel),remaining))return true;
         }
         for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
-            if(nearby.pos().distSqr(station.pos)>25||!seen.add(nearby.pos())
-                    ||pending!=null&&pending.source.pos().equals(nearby.pos()))continue;
+            if(nearby.pos().distSqr(station.pos)>25||!seen.add(nearby.pos()))continue;
             var source=new ProfessionalSupply.Source(station,nearby.pos());
-            if(visit(level,data,station,worker,new Pickup(source,true,wanted),amount,fuel))return true;
+            if(visit(level,data,station,worker,new Pickup(source,true,fuel),remaining))return true;
+        }
+        if(pending!=null)FarmerLogistics.stopRoute(worker);
+        return false;
+    }
+
+    private static boolean canCollect(IItemHandler handler,BuilderData data,Map<Item,Integer> wanted,boolean fuel){
+        if(handler==null)return false;
+        for(int slot=0;slot<handler.getSlots();slot++){
+            var shown=handler.getStackInSlot(slot);
+            if(shown.isEmpty()||!wanted.containsKey(shown.getItem()))continue;
+            var sample=handler.extractItem(slot,1,true);
+            if(sample.is(shown.getItem())&&accepts(data,sample,fuel))return true;
         }
         return false;
     }
 
     private static boolean visit(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
-                                 Pickup pickup,int amount,boolean fuel){
+                                 Pickup pickup,Map<Item,Integer> wanted){
         var source=pickup.source;
         var pos=source.pos();
-        var wanted=pickup.item;
-        if(!level.hasChunkAt(pos)||!valid(level,station,pickup)
-                ||!DiscardChests.canOpen(level,pos,IndustrialWork.actor(level,station,worker)))return false;
-        Predicate<IItemHandler> accepts=handler->itemSlot(handler,wanted)>=0;
+        if(!valid(level,station,pickup)||!DiscardChests.canOpen(level,pos,IndustrialWork.actor(level,station,worker)))return false;
+        Predicate<IItemHandler> accepts=handler->canCollect(handler,data,wanted,pickup.fuel);
         if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))return false;
         WorkplaceVisits.allowSupplyVisit(worker);
         int travel=BakerWork.withLongPathSearch(worker,()->BakerWork.approachTarget(level,worker,pos,
@@ -173,28 +180,39 @@ final class BuilderSupply {
         }
         if(travel<0||!authorize(level,station,worker,pickup))return false;
         var handler=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
-        int slot=itemSlot(handler,wanted);
-        if(slot<0)return false;
-        var stack=handler.extractItem(slot,amount,true).copy();
-        while(!stack.isEmpty()&&!accepts(data,stack,fuel))stack.shrink(1);
-        if(stack.isEmpty())return false;
-        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
-        var extracted=handler.extractItem(slot,stack.getCount(),false);
-        if(ItemStack.matches(stack,extracted)&&accepts(data,stack,fuel)){
-            if(fuel){
-                var reserve=data.stock.getItem(BuilderData.EMERALDS);
-                if(reserve.isEmpty())data.stock.setItem(BuilderData.EMERALDS,extracted);
-                else{reserve.grow(extracted.getCount());data.stock.setChanged();}
-                data.refill();
-            }else BuilderWork.insert(data.stock,extracted,true);
+        if(!accepts.test(handler))return false;
+        boolean collected=false;
+        for(var request:wanted.entrySet()){
+            int remaining=request.getValue();
+            for(int slot=0;slot<handler.getSlots()&&remaining>0;slot++){
+                if(!handler.getStackInSlot(slot).is(request.getKey()))continue;
+                var expected=handler.extractItem(slot,remaining,true).copy();
+                if(!expected.is(request.getKey()))continue;
+                while(!expected.isEmpty()&&!accepts(data,expected,pickup.fuel))expected.shrink(1);
+                if(expected.isEmpty())continue;
+                var extracted=handler.extractItem(slot,expected.getCount(),false);
+                if(!ItemStack.matches(expected,extracted)||!accepts(data,expected,pickup.fuel)){
+                    if(!extracted.isEmpty()){
+                        var rest=handler.insertItem(slot,extracted,false);
+                        if(!rest.isEmpty())worker.spawnAtLocation(rest);
+                    }
+                    continue;
+                }
+                if(pickup.fuel){
+                    var reserve=data.stock.getItem(BuilderData.EMERALDS);
+                    if(reserve.isEmpty())data.stock.setItem(BuilderData.EMERALDS,extracted);
+                    else{reserve.grow(extracted.getCount());data.stock.setChanged();}
+                    data.refill();
+                }else BuilderWork.insert(data.stock,extracted,true);
+                remaining-=expected.getCount();
+                collected=true;
+            }
+        }
+        if(collected){
+            DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
             FarmerLogistics.stopRoute(worker);
-            return true;
         }
-        if(!extracted.isEmpty()){
-            var rest=handler.insertItem(slot,extracted,false);
-            if(!rest.isEmpty())worker.spawnAtLocation(rest);
-        }
-        return false;
+        return collected;
     }
 
     private static boolean accepts(BuilderData data,ItemStack item,boolean fuel){
@@ -206,7 +224,7 @@ final class BuilderSupply {
 
     private static boolean valid(ServerLevel level,EmploymentData.Station station,Pickup pickup){
         var pos=pickup.source.pos();
-        return ProfessionalSupply.withinRange(station.pos,pos)
+        return level.hasChunkAt(pos)&&ProfessionalSupply.withinRange(station.pos,pos)
                 &&(pickup.local?pos.distSqr(station.pos)<=25&&DiscardChests.at(level,pos)!=null
                     :ProfessionalSupply.valid(level,pickup.source));
     }
@@ -278,6 +296,8 @@ final class BuilderSupply {
         var offers=new int[BuilderData.INK];
         for(int index=0;index<offers.length;index++){
             var stack=data.stock.getItem(index);
+            if(stack.is(Items.EMERALD)||stack.is(Items.INK_SAC)||stack.is(BuilderModule.BLANK.get())
+                    ||stack.is(BuilderModule.PAPER.get())||stack.is(BuilderModule.ENGINEER.get()))continue;
             int kept=Math.min(stack.getCount(),required.getOrDefault(stack.getItem(),0));
             if(kept>0)required.put(stack.getItem(),required.get(stack.getItem())-kept);
             offers[index]=stack.getCount()-kept;

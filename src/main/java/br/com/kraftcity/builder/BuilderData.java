@@ -23,9 +23,11 @@ public final class BuilderData extends SavedData {
     public final Map<UUID,Blueprint> library=new LinkedHashMap<>();
     public final Map<UUID,Paper> papers=new LinkedHashMap<>();
     public final Map<UUID,Job> jobs=new LinkedHashMap<>();
+    private final Set<UUID> paperReturns=new LinkedHashSet<>();
     public int ink,charge;public UUID printing;public int printTicks,printPaid;public String libraryStatus="Biblioteca pronta.";
     public static final class Paper {
         public final UUID id,schema,owner;public boolean confirmed,issued,positioned;public ResourceKey<Level> dimension=Level.OVERWORLD;public BlockPos origin=BlockPos.ZERO;public int rotation,mirror;public UUID job,sourceStation;public CompoundTag plan;
+        boolean heldForReturn,recycled;
         public Direction reference=Direction.SOUTH, front=Direction.NORTH;
         public Paper(UUID id,UUID schema,UUID owner){this.id=id;this.schema=schema;this.owner=owner;}
     }
@@ -40,7 +42,7 @@ public final class BuilderData extends SavedData {
         public final UUID id,paper,owner;public final ResourceKey<Level> dimension;public final BlockPos origin;public final int rotation,mirror;public final Direction front;public final boolean replace;
         final Map<BlockPos,net.minecraft.world.level.block.state.BlockState> approved;
         public boolean paused,cancelled,verified;public int cursor,placed;
-        boolean awaitingFront;
+        boolean awaitingFront,prepared;
         transient net.minecraft.world.phys.AABB safetyArea;
         transient int reconcileCursor=-1,completionCursor;
         final Map<Integer,Integer> suspended=new LinkedHashMap<>();
@@ -54,6 +56,7 @@ public final class BuilderData extends SavedData {
         int orderStart;
         int nextCell=-1;
         transient int storageBlocked=-1;
+        transient UUID supplyTrip;
         transient List<Integer> sequence;
         transient BuilderSupport.Search support;
         Missing blocked;
@@ -86,12 +89,50 @@ public final class BuilderData extends SavedData {
         if(printPaid<bp.cells.size()){libraryStatus="Gravação pausada: reponha tinta ("+printPaid+"/"+bp.cells.size()+").";setDirty();return;}if(++printTicks<100){setDirty();return;}printTicks=100;if(!stock.getItem(OUTPUT).isEmpty()){libraryStatus="Gravação aguardando saída livre.";setDirty();return;}p.issued=true;var item=new ItemStack(BuilderModule.PAPER.get());item.getOrCreateTag().putUUID("KraftCityPaper",p.id);stock.setItem(OUTPUT,item);printing=null;printTicks=0;printPaid=0;setDirty();}
     public String start(UUID paper,boolean replace){var p=papers.get(paper);if(p==null||!p.issued||!p.confirmed||p.job!=null||!library.containsKey(p.schema))return "Papel inválido ou já utilizado.";var bp=library.get(p.schema);if(!bp.problems.isEmpty())return bp.problems.get(0);if(jobs.values().stream().filter(j->!j.cancelled&&j.done.cardinality()<library.get(papers.get(j.paper).schema).cells.size()).count()>=BuilderModule.MAX_JOBS.get())return "Limite de obras ativas.";
         var size=bp.transformedSize(p.rotation);for(var other:jobs.values())if(!other.cancelled){var op=papers.get(other.paper);var ob=library.get(op.schema);var os=ob.transformedSize(other.rotation);if(other.dimension.equals(p.dimension)&&other.done.cardinality()<ob.cells.size()&&new net.minecraft.world.phys.AABB(other.origin,other.origin.offset(os)).intersects(new net.minecraft.world.phys.AABB(p.origin,p.origin.offset(size))))return "Outra obra ativa ocupa esta região.";}
-        var j=new Job(UUID.randomUUID(),p,replace);p.job=j.id;jobs.put(j.id,j);BuilderSafety.invalidate();setDirty();return "Obra iniciada.";
+        var j=new Job(UUID.randomUUID(),p,replace);p.job=j.id;jobs.put(j.id,j);
+        if(BuilderDrafts.isPaper(stock.getItem(PLAN),p)){
+            p.heldForReturn=true;
+            stock.removeItem(PLAN,1);
+        }
+        BuilderSafety.invalidate();setDirty();return "Obra iniciada.";
     }
+    void completedPaper(Job job){
+        var paper=papers.get(job.paper);
+        if(job.verified&&paper!=null&&paper.heldForReturn&&!paper.recycled)paperReturns.add(paper.id);
+    }
+
+    void recyclePapers(boolean checkLegacySlots){
+        // The receipt and the output slot are persisted in the same SavedData.
+        while(stock.getItem(OUTPUT).isEmpty()&&!paperReturns.isEmpty()){
+            var pending=paperReturns.iterator();
+            var paper=papers.get(pending.next());
+            pending.remove();
+            if(paper==null||!paper.heldForReturn||paper.recycled)continue;
+            paper.heldForReturn=false;
+            paper.recycled=true;
+            stock.setItem(OUTPUT,new ItemStack(BuilderModule.BLANK.get()));
+        }
+        if(checkLegacySlots){
+            recycleLegacySlot(PLAN);
+            for(int slot=0;slot<INK;slot++)recycleLegacySlot(slot);
+        }
+    }
+
+    private void recycleLegacySlot(int slot){
+        var stack=stock.getItem(slot);
+        if(!stack.is(BuilderModule.PAPER.get())||!stack.hasTag()||!stack.getTag().hasUUID("KraftCityPaper"))return;
+        var paper=papers.get(stack.getTag().getUUID("KraftCityPaper"));
+        if(paper==null||paper.heldForReturn||paper.recycled)return;
+        var job=jobs.get(paper.job);
+        if(job==null||!job.verified||!job.paper.equals(paper.id))return;
+        paper.recycled=true;
+        stock.setItem(slot,new ItemStack(BuilderModule.BLANK.get()));
+    }
+
     public String resume(Job j){if(!j.cancelled)return "Obra já ativa.";var b=library.get(papers.get(j.paper).schema);if(j.done.cardinality()>=b.cells.size())return "Obra concluída.";if(jobs.values().stream().filter(o->!o.cancelled&&o.done.cardinality()<library.get(papers.get(o.paper).schema).cells.size()).count()>=BuilderModule.MAX_JOBS.get())return "Limite de obras ativas.";var size=b.transformedSize(j.rotation);var box=new net.minecraft.world.phys.AABB(j.origin,j.origin.offset(size));for(var o:jobs.values())if(o!=j&&!o.cancelled&&o.dimension.equals(j.dimension)){var other=library.get(papers.get(o.paper).schema);if(o.done.cardinality()<other.cells.size()&&box.intersects(new net.minecraft.world.phys.AABB(o.origin,o.origin.offset(other.transformedSize(o.rotation)))))return "Outra obra ativa ocupa esta região.";}j.cancelled=false;j.paused=false;j.reconcileCursor=0;j.retry.clear();j.status="Retomando obra existente.";BuilderSafety.invalidate();setDirty();return "Obra retomada.";}
     public UUID assigned(UUID worker){for(var j:jobs.values())if(!j.cancelled&&j.workers.containsKey(worker))return j.id;return null;}
     @Override public CompoundTag save(CompoundTag root){root.putInt("schema",1);root.putInt("ink",ink);root.putInt("charge",charge);root.put("stock",items(stock));if(printing!=null)root.putUUID("printing",printing);root.putInt("printTicks",printTicks);root.putInt("printPaid",printPaid);
-        var lib=new ListTag();for(var b:library.values())lib.add(b.save());root.put("library",lib);var ps=new ListTag();for(var p:papers.values()){var t=new CompoundTag();t.putUUID("id",p.id);t.putUUID("schemaId",p.schema);t.putUUID("owner",p.owner);t.putBoolean("confirmed",p.confirmed);t.putBoolean("positioned",p.positioned);t.putBoolean("issued",p.issued);t.putString("dimension",p.dimension.location().toString());t.putLong("origin",p.origin.asLong());t.putInt("rotation",p.rotation);t.putInt("mirror",p.mirror);t.putInt("reference",p.reference.get2DDataValue());t.putInt("front",p.front.get2DDataValue());if(p.job!=null)t.putUUID("job",p.job);if(p.sourceStation!=null)t.putUUID("sourceStation",p.sourceStation);if(p.plan!=null)t.put("plan",p.plan.copy());ps.add(t);}root.put("papers",ps);
+        var lib=new ListTag();for(var b:library.values())lib.add(b.save());root.put("library",lib);var ps=new ListTag();for(var p:papers.values()){var t=new CompoundTag();t.putUUID("id",p.id);t.putUUID("schemaId",p.schema);t.putUUID("owner",p.owner);t.putBoolean("confirmed",p.confirmed);t.putBoolean("positioned",p.positioned);t.putBoolean("issued",p.issued);if(p.heldForReturn)t.putBoolean("heldForReturn",true);if(p.recycled)t.putBoolean("recycled",true);t.putString("dimension",p.dimension.location().toString());t.putLong("origin",p.origin.asLong());t.putInt("rotation",p.rotation);t.putInt("mirror",p.mirror);t.putInt("reference",p.reference.get2DDataValue());t.putInt("front",p.front.get2DDataValue());if(p.job!=null)t.putUUID("job",p.job);if(p.sourceStation!=null)t.putUUID("sourceStation",p.sourceStation);if(p.plan!=null)t.put("plan",p.plan.copy());ps.add(t);}root.put("papers",ps);
         var js=new ListTag();for(var j:jobs.values()){var t=new CompoundTag();t.putUUID("id",j.id);t.putUUID("paper",j.paper);t.putBoolean("replace",j.replace);t.putBoolean("paused",j.paused);t.putBoolean("cancelled",j.cancelled);t.putBoolean("verified",j.verified);
         var suspended=new CompoundTag();j.suspended.forEach((index,elapsed)->suspended.putInt(index.toString(),elapsed));t.put("suspended",suspended);
         var shortages=new CompoundTag();j.notified.forEach((item,amount)->shortages.putInt(
@@ -100,6 +141,7 @@ public final class BuilderData extends SavedData {
         t.putBoolean("southernStands",true);
         t.putLongArray("creditedPlacements",j.creditedPlacements.toLongArray());
         t.putBoolean("awaitingFront",j.awaitingFront);
+        t.putBoolean("prepared",j.prepared);
         if(j.lastPlacementAt>=0)t.putLong("lastPlacementAt",j.lastPlacementAt);
         if(j.blocked!=null){
             var blocked=new CompoundTag();
@@ -113,11 +155,12 @@ public final class BuilderData extends SavedData {
     public static ListTag items(Container c){var list=new ListTag();for(int i=0;i<c.getContainerSize();i++)if(!c.getItem(i).isEmpty()){var e=c.getItem(i).save(new CompoundTag());e.putInt("slot",i);list.add(e);}return list;}
     public static BuilderData load(CompoundTag root){if(root.getInt("schema")!=1)throw new IllegalArgumentException("Unknown builder schema");var d=new BuilderData();d.ink=root.getInt("ink");d.charge=root.getInt("charge");if(d.ink<0||d.ink>1000||d.charge<0||d.charge>500)throw new IllegalArgumentException("Invalid builder charge");for(var raw:root.getList("stock",Tag.TAG_COMPOUND)){var e=(CompoundTag)raw;int slot=e.getInt("slot");if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
         for(var raw:root.getList("library",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var b=Blueprint.readStored(t);d.library.put(b.id,b);}
-        for(var raw:root.getList("papers",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=new Paper(t.getUUID("id"),t.getUUID("schemaId"),t.getUUID("owner"));p.confirmed=t.getBoolean("confirmed");p.positioned=t.getBoolean("positioned")||p.confirmed;p.issued=t.getBoolean("issued");p.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));p.origin=BlockPos.of(t.getLong("origin"));p.rotation=Math.floorMod(t.getInt("rotation"),4);p.mirror=Math.max(0,Math.min(2,t.getInt("mirror")));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getInt("reference"));p.front=t.contains("front",Tag.TAG_INT)?Direction.from2DDataValue(t.getInt("front"))
+        for(var raw:root.getList("papers",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=new Paper(t.getUUID("id"),t.getUUID("schemaId"),t.getUUID("owner"));p.confirmed=t.getBoolean("confirmed");p.positioned=t.getBoolean("positioned")||p.confirmed;p.issued=t.getBoolean("issued");p.heldForReturn=t.getBoolean("heldForReturn");p.recycled=t.getBoolean("recycled");p.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));p.origin=BlockPos.of(t.getLong("origin"));p.rotation=Math.floorMod(t.getInt("rotation"),4);p.mirror=Math.max(0,Math.min(2,t.getInt("mirror")));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getInt("reference"));p.front=t.contains("front",Tag.TAG_INT)?Direction.from2DDataValue(t.getInt("front"))
             :t.contains("reference",Tag.TAG_INT)?SchematicPlacement.unorient(p.reference.getOpposite(),p.rotation,p.mirror)
             :Direction.NORTH;p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
         for(var raw:root.getList("jobs",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=d.papers.get(t.getUUID("paper"));if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.getUUID("id"),p,t.getBoolean("replace"));j.paused=t.getBoolean("paused");j.cancelled=t.getBoolean("cancelled");j.verified=t.getBoolean("verified");
         j.awaitingFront=t.getBoolean("awaitingFront");
+        j.prepared=t.getBoolean("prepared");
         if(t.contains("lastPlacementAt",Tag.TAG_LONG))j.lastPlacementAt=t.getLong("lastPlacementAt");
         int size=d.library.get(p.schema).cells.size();
         boolean migrated=t.getInt("sequentialWork")>=1;
@@ -164,7 +207,7 @@ public final class BuilderData extends SavedData {
                 else if(role==0)j.awaitingFront=true;
             }
         }for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed")/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
-        d.jobs.put(j.id,j);}
+        d.jobs.put(j.id,j);if(j.verified)d.completedPaper(j);}
         d.printing=root.hasUUID("printing")?root.getUUID("printing"):null;d.printPaid=Math.max(0,root.getInt("printPaid"));d.printTicks=Math.max(0,Math.min(100,root.getInt("printTicks")));d.setDirty(false);br.com.kraftcity.employment.EmploymentData.recoverOldStock(d.stock);return d;
     }
 }

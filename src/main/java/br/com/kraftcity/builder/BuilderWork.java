@@ -74,6 +74,7 @@ public final class BuilderWork {
     public static void tick(ServerLevel origin){
         var data=BuilderData.get(origin);
         EmploymentData.recoverOldStock(data.stock);
+        data.recyclePapers(origin.getGameTime()%20==0);
         data.printTick();
         if(origin.getGameTime()%20==0&&!ProfessionalInventoryOrder.isBeingViewed(origin.getServer(),data.stock))data.organizeStorage();
         int budget=BuilderModule.SCAN_BUDGET.get();
@@ -145,6 +146,15 @@ public final class BuilderWork {
                 CLOCKS.remove(task.worker);
                 data.setDirty();
             }
+            UUID preparationLead=null;
+            if(!job.prepared){
+                for(var id:job.workers.keySet()){
+                    if(!(level.getEntity(id) instanceof Villager worker)||worker.isNoAi()||!ownsNavigation(worker)
+                            ||job.tasks.values().stream().anyMatch(task->task.worker.equals(id)))continue;
+                    if(preparationLead==null)preparationLead=id;
+                    if(BuilderSupply.fetching(worker)){preparationLead=id;break;}
+                }
+            }
             for(var entry:List.copyOf(job.workers.entrySet())){
                 var station=EmploymentData.get(level).assigned(entry.getKey());
                 if(!builder(station)||!(level.getEntity(entry.getKey()) instanceof Villager worker))continue;
@@ -166,7 +176,18 @@ public final class BuilderWork {
                     worker.getPersistentData().remove("KCIndustrialReturnToPost");
                     br.com.kraftcity.industry.ProfessionalReturn.complete(worker);
                 }
-                if(task==null&&BuilderSupply.fetching(worker)){
+                if(task==null&&!job.prepared&&preparationLead!=null){
+                    if(!worker.getUUID().equals(preparationLead))continue;
+                    if(!BuilderSupply.fetching(worker)&&BuilderSupply.clearStock(level,data,station,worker,true)){
+                        job.status="Organizando o estoque da obra.";
+                        continue;
+                    }
+                    if(resupply(level,data,job,blueprint,station,worker))continue;
+                    BuilderSupply.stopFetching(worker);
+                    job.prepared=true;
+                    data.setDirty();
+                }
+                if(task==null&&(BuilderSupply.fetching(worker)||worker.getUUID().equals(job.supplyTrip))){
                     if(resupply(level,data,job,blueprint,station,worker))continue;
                     BuilderSupply.stopFetching(worker);
                 }
@@ -301,6 +322,7 @@ public final class BuilderWork {
             job.completionCursor=stop;
             if(stop==blueprint.cells.size()){
                 job.verified=true;
+                data.completedPaper(job);
                 job.support=null;
                 job.order=null;
                 job.sequence=null;
@@ -475,12 +497,11 @@ public final class BuilderWork {
 
     static int[] constructionOrder(Blueprint blueprint,BuilderData.Job job){
         var order=new long[blueprint.cells.size()];
-        var front=SchematicPlacement.orient(job.front,job.rotation,job.mirror);
         var extent=blueprint.transformedSize(job.rotation);
         int volume=extent.getX()*extent.getY()*extent.getZ();
         for(int i=0;i<order.length;i++){
             var offset=Blueprint.transform(blueprint.cells.get(i).pos(),blueprint.size,job.rotation,job.mirror);
-            int rank=SchematicPlacement.rowOrder(offset,extent,front);
+            int rank=SchematicPlacement.rowOrder(offset,extent);
             if(finishing(blueprint,i))rank+=volume;
             order[i]=((long)rank<<32)|i;
         }
@@ -968,7 +989,32 @@ public final class BuilderWork {
         if(buckets>0&&!insert(stock,new ItemStack(Items.BUCKET,buckets),true))return null;
         return stock;
     }
-    public static boolean insert(Container c,ItemStack incoming,boolean commit){var stack=incoming.copy();for(int pass=0;pass<2;pass++)for(int i=0;i<BuilderData.STORAGE&&!stack.isEmpty();i++){var at=c.getItem(i);if(pass==0&&ItemStack.isSameItemSameTags(at,stack)&&!at.isEmpty()){int n=Math.min(stack.getCount(),Math.min(c.getMaxStackSize(),at.getMaxStackSize())-at.getCount());if(n>0){if(commit){at.grow(n);c.setChanged();}stack.shrink(n);}}else if(pass==1&&at.isEmpty()){int n=Math.min(stack.getCount(),stack.getMaxStackSize());if(commit){var copy=stack.copy();copy.setCount(n);c.setItem(i,copy);}stack.shrink(n);}}return stack.isEmpty();}
+    public static boolean insert(Container stock,ItemStack incoming,boolean commit){
+        int remaining=incoming.getCount();
+        int stackLimit=Math.min(stock.getMaxStackSize(),incoming.getMaxStackSize());
+        for(int slot=0;slot<BuilderData.STORAGE&&remaining>0;slot++){
+            var existing=stock.getItem(slot);
+            if(existing.isEmpty()||!ItemStack.isSameItemSameTags(existing,incoming))continue;
+            int count=Math.min(remaining,stackLimit-existing.getCount());
+            if(count<=0)continue;
+            if(commit){
+                existing.grow(count);
+                stock.setChanged();
+            }
+            remaining-=count;
+        }
+        for(int slot=0;slot<BuilderData.STORAGE&&remaining>0;slot++){
+            if(!stock.getItem(slot).isEmpty())continue;
+            int count=Math.min(remaining,stackLimit);
+            if(commit){
+                var placed=incoming.copy();
+                placed.setCount(count);
+                stock.setItem(slot,placed);
+            }
+            remaining-=count;
+        }
+        return remaining==0;
+    }
     private static boolean resupply(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,
                                     EmploymentData.Station station,Villager worker){
         if(job.needsCharge&&data.charge>400)job.needsCharge=false;
@@ -976,41 +1022,83 @@ public final class BuilderWork {
             job.status="Repondo energia.";
             return true;
         }
-        String remembered=station.industry.getString("builder_fetch");
-        var key=net.minecraft.resources.ResourceLocation.tryParse(remembered);
-        var previous=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
-        var requested=new LinkedHashSet<Item>();
-        if(previous!=null&&job.shortage.contains(previous))requested.add(previous);
-        requested.addAll(job.shortage);
-        for(var item:requested){
-            if(BuilderSupply.coolingDown(level,worker,item))continue;
-            if(level.getGameTime()>=job.nextMaterialCheck){
-                var demand=new HashMap<Item,Integer>();
-                for(var wanted:job.shortage){
-                    int limit=data.stock.countItem(wanted)+wanted.getMaxStackSize();
-                    int count=requirements(level,job,blueprint,wanted,limit).getOrDefault(wanted,0);
-                    demand.put(wanted,count);
-                }
-                job.materialNeeds=demand;
-                job.nextMaterialCheck=level.getGameTime()+20;
-            }
-            int amount=Math.min(item.getMaxStackSize(),Math.max(0,job.materialNeeds.getOrDefault(item,0)-data.stock.countItem(item)));
-            if(amount<=0){job.shortage.remove(item);continue;}
-            if(supply(level,data,station,worker,item,amount)){
-                refreshMissing(data,job);
-                station.industry.putString("builder_fetch",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString());
-                station.setChanged();
-                job.status="Buscando "+item.getDescription().getString()+".";
-                return true;
-            }
-            BuilderSupply.defer(level,worker,item);
+        boolean continuing=worker.getUUID().equals(job.supplyTrip);
+        if(job.prepared&&job.shortage.isEmpty()&&!continuing&&!BuilderSupply.fetching(worker))return false;
+        for(var id:job.workers.keySet()){
+            if(!id.equals(worker.getUUID())&&level.getEntity(id) instanceof Villager supplier
+                    &&ownsNavigation(supplier)&&BuilderSupply.fetching(supplier))return false;
         }
-        if(!remembered.isEmpty()){
-            station.industry.remove("builder_fetch");
-            station.setChanged();
+        if(level.getGameTime()>=job.nextMaterialCheck){
+            job.materialNeeds=planSupply(level,data,job,blueprint);
+            job.nextMaterialCheck=level.getGameTime()+20;
         }
+        var request=new LinkedHashMap<Item,Integer>();
+        job.materialNeeds.forEach((item,target)->{
+            int missing=target-stockCount(data.stock,item);
+            if(missing>0&&!BuilderSupply.coolingDown(level,worker,item))request.put(item,missing);
+        });
+        if(BuilderSupply.get(level,data,station,worker,request)){
+            job.supplyTrip=worker.getUUID();
+            refreshMissing(data,job);
+            job.status="Abastecendo o estoque da obra.";
+            return true;
+        }
+        if(continuing)job.supplyTrip=null;
+        for(var item:request.keySet())BuilderSupply.defer(level,worker,item);
         if(materialWaiting(data,job)!=null)job.status="Aguardando material: "+job.blocked.item().getDescription().getString();
         return false;
+    }
+
+    private static Map<Item,Integer> planSupply(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint){
+        var demand=new LinkedHashMap<Item,Integer>();
+        var projected=new net.minecraft.world.SimpleContainer(BuilderData.STORAGE);
+        for(int slot=0;slot<BuilderData.STORAGE;slot++)projected.setItem(slot,data.stock.getItem(slot).copy());
+        var prior=priorReservations(data,job,-1,level,false);
+        var ordered=new HashMap<Item,Integer>();
+        var counted=new java.util.BitSet();
+        if(job.blocked!=null&&!forecast(projected,demand,job.blocked.item(),job.blocked.amount()))return demand;
+        // Bound terrain inspection for large blueprints. A new lot is planned when the next cell is blocked.
+        int inspected=0;
+        for(int offset=job.orderStart;offset<job.order.length&&inspected<256;offset++){
+            int cell=job.order[offset];
+            if(job.done.get(cell))continue;
+            inspected++;
+            if(worldMatches(level,job,blueprint,cell))continue;
+            int index=primary(blueprint,cell);
+            if(worldMatches(level,job,blueprint,index))index=cell;
+            if(counted.get(index))continue;
+            counted.set(index);
+            var cost=materials(level,job,blueprint,index);
+            if(!forecast(projected,demand,cost.item(),orderedNeed(ordered,prior,cost.item(),cost.amount())))break;
+            if(!forecast(projected,demand,Items.WATER_BUCKET,orderedNeed(ordered,prior,Items.WATER_BUCKET,cost.water())))break;
+        }
+        return demand;
+    }
+
+    private static int orderedNeed(Map<Item,Integer> ordered,List<Materials> prior,Item item,int amount){
+        if(item==Items.AIR||amount==0)return 0;
+        return ordered.merge(item,amount,Integer::sum)+prior.stream().mapToInt(material->material.of(item)).sum();
+    }
+
+    private static boolean forecast(Container projected,Map<Item,Integer> demand,Item item,int count){
+        if(item==Items.AIR||count<=0)return true;
+        int present=projected.countItem(item);
+        var extra=new ItemStack(item,Math.max(0,count-present));
+        while(!extra.isEmpty()&&!insert(projected,extra,false))extra.shrink(1);
+        if(!extra.isEmpty()){
+            insert(projected,extra,true);
+            demand.put(item,present+extra.getCount());
+        }
+        return present+extra.getCount()>=count;
+    }
+
+    private static int stockCount(Container stock,Item item){
+        int count=0;
+        for(int slot=0;slot<BuilderData.STORAGE;slot++){
+            var stack=stock.getItem(slot);
+            if(stack.is(item))count+=stack.getCount();
+        }
+        return count;
     }
     static boolean needsWater(ServerLevel l,BlockPos pos,BlockState state){
         var waterlogged=net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
@@ -1018,9 +1106,6 @@ public final class BuilderWork {
         if(!l.hasChunkAt(pos))return true;
         var fluid=l.getFluidState(pos);
         return !(fluid.is(Fluids.WATER)&&fluid.isSource());
-    }
-    private static boolean supply(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,Item item,int amount){
-        return BuilderSupply.get(level,data,station,worker,item,amount);
     }
     public static Map<Item,Integer> requirements(ServerLevel level,BuilderData.Job job,Blueprint blueprint){
         return requirements(level,job,blueprint,null,Integer.MAX_VALUE);

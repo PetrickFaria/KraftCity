@@ -549,7 +549,10 @@ public final class BuilderVisualCheck {
         if(age==127){
             check(mc.screen==null&&SOURCE.offset(2,1,2).equals(EngineerPaperClient.firstCorner())
                 &&EngineerPaperClient.selectionBounds()==null,"the ray through the cow did not select the glass block");
-            capture(mc,"engineer-first-corner");
+            var initial=EngineerPaperClient.displayedBounds(mc,1);
+            check(initial!=null,"The selection box is missing after the first corner");
+            mc.player.setYRot(145);
+            mc.player.setXRot(-6);
             server(mc,p->{
                 var cow=p.getLevel().getEntity(aimCow);
                 var at=new Vec3(218.5,-56,122.5);
@@ -557,7 +560,21 @@ public final class BuilderVisualCheck {
                 CAPTURE_ACTORS.put(aimCow,at);
             });
         }
-        if(age==130)use(mc,SOURCE);
+        if(age==129){
+            var first=EngineerPaperClient.firstCorner();
+            var moved=EngineerPaperClient.displayedBounds(mc,1);
+            if(moved==null||moved.size().equals(new BlockPos(1,1,1))){age=128;return;}
+            check(EngineerPaperClient.selectionBounds()==null&&moved.box().contains(Vec3.atCenterOf(first)),
+                "Moving the camera did not keep the first corner fixed");
+            capture(mc,"engineer-first-corner");
+            System.out.println("BUILDER_ENGINEER_FIRST_CORNER_TRACKS_CAMERA_PASSED");
+        }
+        if(age==130){
+            if(!IndustryVisualCheck.captureReady("visual-builder-engineer-first-corner.png")){age=129;return;}
+            mc.player.setYRot(180);
+            mc.player.setXRot(18);
+            use(mc,SOURCE);
+        }
         if(age==138){
             check(mc.screen==null,"the second corner opened a screen");
             capture(mc,"engineer-box");
@@ -770,7 +787,7 @@ public final class BuilderVisualCheck {
     private static boolean hasRenderedProgress(Minecraft mc){
         try(var frame=Screenshot.takeScreenshot(mc.getMainRenderTarget())){
             for(int y=0;y<frame.getHeight();y++)for(int x=0;x<frame.getWidth();x++)
-                if((frame.getPixelRGBA(x,y)&0xFFFFFF)==0x86CA78)return true;
+                if((frame.getPixelRGBA(x,y)&0xFFFFFF)==0x68DC53)return true;
             return false;
         }
     }
@@ -822,7 +839,7 @@ public final class BuilderVisualCheck {
         verifyStationaryWorkers(l,j);
         if(!missingObserved)return;
         check(j.done.cardinality()==12&&j.placed==12&&BuilderData.get(l).charge==488,
-            "The sequence passed the unavailable chest to place the next glass: "+j.status);
+            "The sequence passed the unavailable chest to place the next block: "+j.status);
         var at=BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel"));
         var barrel=(BarrelBlockEntity)l.getBlockEntity(at);
         check(j.workers.values().stream().filter(role->role>=0).count()==4,"four active building slots at resupply");
@@ -832,6 +849,10 @@ public final class BuilderVisualCheck {
         System.out.println("BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED");
     });if(tick==1100)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==486&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");
         var reproduced=new AABB(j.origin,j.origin.offset(b.transformedSize(j.rotation)));
+        var returned=d.stock.getItem(BuilderData.OUTPUT);
+        check(returned.is(BuilderModule.BLANK.get())&&returned.getCount()==1&&d.stock.getItem(BuilderData.PLAN).isEmpty(),
+            "Reopened project did not recycle its original paper exactly once");
+        System.out.println("BUILDER_PAPER_RECYCLED_IN_REOPENED_CLIENT_PASSED");
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");

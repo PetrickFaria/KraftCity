@@ -166,6 +166,8 @@ for marker in ('BUILDER_PAYMENT_OPENS_BELOW_GOAL_AND_CONFIRMS_ONE_LEVEL_PASSED',
 for scene in ("three-buttons", "selection-cleared"):
     picture=Path(f"build/screenshots/visual-builder-engineer-{scene}.png")
     if not picture.is_file() or picture.stat().st_mtime<started:fail("Fresh Engineer screen evidence missing "+scene)
+if 'BUILDER_ENGINEER_FIRST_CORNER_TRACKS_CAMERA_PASSED' not in text:
+    fail('The first Engineer selection corner did not stay fixed while the camera moved.')
 warning=Path('build/screenshots/visual-builder-replacement-warning.png')
 if not warning.is_file() or warning.stat().st_mtime<started:fail('Fresh builder replacement warning screenshot missing.')
 if "BAKER_DYNAMIC_DISCARD_GUI_PASSED" not in text:fail("Bakery binding state did not update after unlink, rebind and destruction.")
@@ -264,6 +266,8 @@ if not p.exists() or p.stat().st_mtime < restore_started:fail('Fresh builder pro
 data=p.read_bytes()
 if data[:8]!=bytes.fromhex('89504e470d0a1a0a') or struct.unpack('>II',data[16:24])!=(1600,900):fail('Invalid restored builder screenshot.')
 if 'BUILDER_PROGRESS_SCREEN_PASSED' not in restored_text:fail('Builder progress selection did not pass.')
+if 'BUILDER_PAPER_RECYCLED_IN_REOPENED_CLIENT_PASSED' not in restored_text:
+    fail('The reopened project did not recycle its original paper after completion.')
 missing=Path('build/screenshots/visual-builder-missing.png')
 if not missing.is_file() or missing.stat().st_mtime<restore_started:fail('Fresh builder material shortage screenshot missing.')
 complete=Path('build/screenshots/visual-builder-complete-world.png')

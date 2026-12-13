@@ -152,6 +152,20 @@ public final class EngineerPaperClient {
         send(BuilderNetwork.ENGINEER_USE, "");
     }
 
+    private static BlockPos cursor(Minecraft mc,float partialTick) {
+        var block=aimedBlock(mc);
+        return block!=null?block:EngineerSelection.inAir(mc.player.getEyePosition(partialTick),
+                mc.player.getViewVector(partialTick),distance);
+    }
+
+    public static Bounds displayedBounds(Minecraft mc,float partialTick) {
+        if (!holdsPaper(mc) || !synced || level != mc.level) return null;
+        if (bounds != null) return bounds;
+        if (first == null) return null;
+        var preview=EngineerSelection.between(first,cursor(mc,partialTick));
+        return EngineerSelection.geometryError(mc.level,preview,mc.player.position()).isEmpty()?preview:null;
+    }
+
     private static Direction aimedFace(Minecraft mc, float partialTick) {
         return bounds == null ? null : bounds.aimedFace(mc.player.getEyePosition(partialTick), mc.player.getViewVector(partialTick));
     }
@@ -177,8 +191,9 @@ public final class EngineerPaperClient {
         if (!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()) || mc.screen != null
                 || mc.options.hideGui || !holdsPaper(mc) || !synced) return;
         boolean air = aimedBlock(mc) == null;
-        String line = bounds != null ? dimensions(bounds.size())
-            : (first == null ? "Primeiro canto" : "Segundo canto") + (air ? " · " + distance + " blocos" : "");
+        var visible=displayedBounds(mc,1);
+        String corner=(first == null ? "Primeiro canto" : "Segundo canto")+(air ? " · " + distance + " blocos" : "");
+        String line=bounds!=null?dimensions(bounds.size()):visible==null?corner:dimensions(visible.size())+" · "+corner;
         String hint = bounds != null ? "Ctrl + rolagem ajusta a face · clique direito para nomear"
             : air ? "Ctrl + rolagem ajusta a distância · clique direito para marcar" : "Clique direito para marcar o canto";
         if (!error.isEmpty() && Util.getMillis() < errorUntil) hint = error;
@@ -205,25 +220,26 @@ public final class EngineerPaperClient {
         if (!holdsPaper(mc) || !synced || level != mc.level) return;
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
-        if (bounds == null) {
-            if (mc.screen != null) return;
-            float partial = event.getPartialTick();
-            var point = aimedBlock(mc);
-            if (point == null) point = EngineerSelection.inAir(mc.player.getEyePosition(partial), mc.player.getViewVector(partial), distance);
-            var lines = LINES.getBuffer(RenderType.lines());
-            if (first != null)
-                LevelRenderer.renderLineBox(pose, lines, new AABB(first).inflate(.015).move(camera.reverse()), .94F, .72F, .29F, .95F);
-            if (!point.equals(first))
-                LevelRenderer.renderLineBox(pose, lines, new AABB(point).inflate(.009).move(camera.reverse()), .47F, .94F, .85F, .85F);
-            LINES.endBatch();
-            return;
+        if (bounds==null && mc.screen!=null) return;
+        float partial=event.getPartialTick();
+        var visible=displayedBounds(mc,partial);
+        if (visible!=null) {
+            var box=visible.box().inflate(.005);
+            if (event.getFrustum().isVisible(box)) {
+                var local=box.move(camera.reverse());
+                var active=mc.screen==null?aimedFace(mc,partial):null;
+                drawFaces(pose.last().pose(),local,active);
+                LevelRenderer.renderLineBox(pose,LINES.getBuffer(RenderType.lines()),local,.98F,.72F,.29F,.95F);
+            }
         }
-        var box = bounds.box().inflate(.005);
-        if (!event.getFrustum().isVisible(box)) return;
-        var local = box.move(camera.reverse());
-        var active = mc.screen == null ? aimedFace(mc, event.getPartialTick()) : null;
-        drawFaces(pose.last().pose(), local, active);
-        LevelRenderer.renderLineBox(pose, LINES.getBuffer(RenderType.lines()), local, .98F, .72F, .29F, .95F);
+        if (bounds==null) {
+            var point=cursor(mc,partial);
+            var lines=LINES.getBuffer(RenderType.lines());
+            if (first!=null)
+                LevelRenderer.renderLineBox(pose,lines,new AABB(first).inflate(.015).move(camera.reverse()),.94F,.72F,.29F,.95F);
+            if (!point.equals(first))
+                LevelRenderer.renderLineBox(pose,lines,new AABB(point).inflate(.009).move(camera.reverse()),.47F,.94F,.85F,.85F);
+        }
         LINES.endBatch();
     }
 

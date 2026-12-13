@@ -15,9 +15,15 @@ public final class SchematicPlacement {
         Mode(String label) { this.label = label; }
 
         public Mode cycle(int steps) { return values()[Math.floorMod(ordinal() + steps, values().length)]; }
+        public Mode wheel(double delta) { return cycle(-wheelSteps(delta)); }
     }
 
     public static final int RANGE_SQUARED = 128 * 128;
+
+    public static int wheelSteps(double delta) {
+        if (delta == 0) return 0;
+        return (delta < 0 ? -1 : 1) * Math.max(1, Math.min(8, (int)Math.abs(delta)));
+    }
 
     public static BlockPos extent(BlockPos size, int rotation) {
         return rotation % 2 == 0 ? size : new BlockPos(size.getZ(), size.getY(), size.getX());
@@ -81,24 +87,11 @@ public final class SchematicPlacement {
         return new Placement(origin,rotation,mirror);
     }
 
-    /** Serpentine row index as viewed from the chosen facade. */
-    static int rowOrder(BlockPos offset,BlockPos extent,Direction front) {
-        var left=front.getClockWise();
-        int width=left.getAxis()==Direction.Axis.X?extent.getX():extent.getZ();
-        int depth=front.getAxis()==Direction.Axis.X?extent.getX():extent.getZ();
-        int row=distanceFromFace(offset,extent,front);
-        int column=distanceFromFace(offset,extent,left);
-        return (offset.getY()*depth+row)*width+(row%2==0?column:width-1-column);
-    }
-
-    private static int distanceFromFace(BlockPos offset,BlockPos extent,Direction side) {
-        return switch(side){
-            case NORTH -> offset.getZ();
-            case SOUTH -> extent.getZ()-1-offset.getZ();
-            case WEST -> offset.getX();
-            case EAST -> extent.getX()-1-offset.getX();
-            default -> throw new IllegalArgumentException("Horizontal facade required");
-        };
+    /** Bottom-up layers, with each layer starting at its geographical northwest corner. */
+    static int rowOrder(BlockPos offset,BlockPos extent) {
+        int width=extent.getX();
+        int row=offset.getZ(),column=offset.getX();
+        return (offset.getY()*extent.getZ()+row)*width+(row%2==0?column:width-1-column);
     }
 
     public static Vec3 labelCenter(BlockPos origin,BlockPos extent,int height) {

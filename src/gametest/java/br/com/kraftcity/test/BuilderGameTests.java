@@ -269,6 +269,120 @@ public final class BuilderGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=1400,batch="builder_supply_preparation")
+    public static void builder_organizes_then_collects_five_materials_in_two_supplier_visits(GameTestHelper h){
+        var f=fixture(h);
+        groundToPost(f);
+        var blocks=List.of(Blocks.STONE,Blocks.GLASS,Blocks.BRICKS,Blocks.OAK_PLANKS,Blocks.COBBLESTONE);
+        var cells=new ArrayList<Blueprint.Cell>();
+        for(int i=0;i<10;i++)cells.add(new Blueprint.Cell(new BlockPos(i,0,0),blocks.get(i%5).defaultBlockState()));
+        var b=new Blueprint(UUID.randomUUID(),"Cinco materiais",new BlockPos(10,1,1),cells,"batch supply");
+        f.d.library.put(b.id,b);
+        var j=job(f,b,false);
+        var discard=bindBuilderTestBarrel(f.l,f.s,f.s.pos.south(3));
+        var near=bindBuilderTestSupplier(f,f.s.pos.east(4).south(1),f.s.pos.east(5).south(1));
+        var far=bindBuilderTestSupplier(f,f.s.pos.east(8).north(2),f.s.pos.east(9).north(2));
+        f.d.stock.setItem(0,new ItemStack(Items.STONE));
+        f.d.stock.setItem(1,new ItemStack(Items.INK_SAC,3));
+        for(int i=2;i<BuilderData.STORAGE;i++)f.d.stock.setItem(i,new ItemStack(Items.SAND,64));
+        near.setItem(0,new ItemStack(Items.STONE,3));
+        near.setItem(1,new ItemStack(Items.GLASS,3));
+        near.setItem(2,new ItemStack(Items.BRICKS,3));
+        far.setItem(0,new ItemStack(Items.OAK_PLANKS,3));
+        far.setItem(1,new ItemStack(Items.COBBLESTONE,3));
+        startSupportFixture(f);
+        var nearReached=new boolean[1];
+        var farReached=new boolean[1];
+        h.onEachTick(()->{
+            if(!nearReached[0]&&near.getItem(0).getCount()==2){
+                check(near.getItem(1).getCount()==1&&near.getItem(2).getCount()==1&&j.placed==0
+                    &&f.v.blockPosition().distSqr(near.getBlockPos())<=16
+                    &&discard.countItem(Items.SAND)==(BuilderData.STORAGE-2)*64,"The first visit split the batch or skipped the discard");
+                nearReached[0]=true;
+            }
+            if(!farReached[0]&&far.getItem(0).getCount()==1){
+                check(far.getItem(1).getCount()==1&&j.placed==0&&f.v.blockPosition().distSqr(far.getBlockPos())<=16,
+                    "The second visit split the batch or started placing before supply");
+                farReached[0]=true;
+            }
+        });
+        h.succeedWhen(()->{
+            check(j.verified&&j.placed==10,"The supplied project did not finish: "+j.status);
+            check(nearReached[0]&&farReached[0]&&f.d.charge==20&&f.d.stock.countItem(Items.INK_SAC)==3,
+                "Supply trips, protected stock, or construction payment disagreed");
+            check(near.getItem(0).getCount()==2&&near.getItem(1).getCount()==1&&near.getItem(2).getCount()==1
+                &&far.getItem(0).getCount()==1&&far.getItem(1).getCount()==1,"Sources were revisited for unnecessary items");
+            System.out.println("BUILDER_SUPPLY_TWO_VISITS_FIVE_MATERIALS_PASSED");
+            f.v.discard();
+        });
+    }
+
+    private static BarrelBlockEntity bindBuilderTestSupplier(F f,BlockPos post,BlockPos chest){
+        f.l.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState(),3);
+        return bindBuilderTestBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(post)).station(),chest);
+    }
+
+    private static BarrelBlockEntity bindBuilderTestBarrel(ServerLevel level,EmploymentData.Station station,BlockPos at){
+        level.setBlock(at,Blocks.BARREL.defaultBlockState(),3);
+        var barrel=(BarrelBlockEntity)level.getBlockEntity(at);
+        var id=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        station.industry.putUUID("discard_binding_id",id);
+        station.industry.putLong("discard_binding_pos",at.asLong());
+        return barrel;
+    }
+
+    @GameTest(template="empty",timeoutTicks=750,batch="builder_paper_return")
+    public static void verified_builder_returns_one_paper_after_busy_output_and_reload(GameTestHelper h){
+        var f=fixture(h);
+        groundToPost(f);
+        var b=blueprint(f,1);
+        var used=paper(f,b);
+        var usedStack=new ItemStack(BuilderModule.PAPER.get());
+        usedStack.getOrCreateTag().putUUID("KraftCityPaper",used.id);
+        f.d.stock.setItem(BuilderData.PLAN,usedStack);
+        check(f.d.start(used.id,false).equals("Obra iniciada.")&&f.d.stock.getItem(BuilderData.PLAN).isEmpty(),
+            "Starting a project did not secure its physical paper");
+        var unrelated=paper(f,b);
+        var otherStack=new ItemStack(BuilderModule.PAPER.get());
+        otherStack.getOrCreateTag().putUUID("KraftCityPaper",unrelated.id);
+        f.d.stock.setItem(BuilderData.PLAN,otherStack);
+        f.d.stock.setItem(BuilderData.OUTPUT,new ItemStack(Items.DIAMOND));
+        var j=f.d.jobs.get(used.job);
+        startSupportFixture(f);
+        j.paused=true;
+        var first=new boolean[1];
+        h.runAfterDelay(20,()->{
+            check(j.placed==0&&!j.verified&&f.d.stock.getItem(BuilderData.OUTPUT).is(Items.DIAMOND),
+                "A paused project returned a paper");
+            j.paused=false;
+            fill(f,Items.STONE,1);
+        });
+        h.onEachTick(()->{
+            if(!j.verified||first[0])return;
+            first[0]=true;
+            check(f.d.stock.getItem(BuilderData.OUTPUT).is(Items.DIAMOND),"Completion overwrote the occupied output");
+            var restored=BuilderData.load(f.d.save(new CompoundTag()));
+            f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+            restored.stock.removeItemNoUpdate(BuilderData.OUTPUT);
+            h.runAfterDelay(5,()->{
+                check(restored.stock.getItem(BuilderData.OUTPUT).is(BuilderModule.BLANK.get())
+                    &&restored.stock.getItem(BuilderData.OUTPUT).getCount()==1
+                    &&ItemStack.matches(restored.stock.getItem(BuilderData.PLAN),otherStack)
+                    &&restored.library.containsKey(b.id),"The reloaded receipt did not return one blank or modified the other blueprint");
+                restored.stock.removeItemNoUpdate(BuilderData.OUTPUT);
+                var again=BuilderData.load(restored.save(new CompoundTag()));
+                f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,again);
+                h.runAfterDelay(30,()->{
+                    check(again.stock.getItem(BuilderData.OUTPUT).isEmpty(),"The same project returned a second blank after reload");
+                    System.out.println("BUILDER_PAPER_RETURN_BUSY_OUTPUT_RELOADED_ONCE_PASSED");
+                    f.v.discard();
+                    h.succeed();
+                });
+            });
+        });
+    }
+
     private static int dropped(ServerLevel level,AABB area,Item item){
         return level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area,drop->drop.getItem().is(item))
             .stream().mapToInt(drop->drop.getItem().getCount()).sum();
@@ -814,7 +928,7 @@ public final class BuilderGameTests {
         var footprint=new AABB(f.origin,f.origin.offset(size).above());
         f.l.getEntitiesOfClass(Villager.class,footprint,worker->worker!=f.v).forEach(Villager::discard);
         var cells=new ArrayList<Blueprint.Cell>();
-        var missing=new BlockPos(2,0,0);
+        var missing=new BlockPos(9,0,0);
         for(int z=0;z<size.getZ();z++)for(int x=0;x<size.getX();x++){
             var offset=new BlockPos(x,0,z);
             cells.add(new Blueprint.Cell(offset,(offset.equals(missing)?Blocks.GLASS:Blocks.STONE).defaultBlockState()));
@@ -859,7 +973,7 @@ public final class BuilderGameTests {
         h.onEachTick(()->{
             boolean unsatisfied=false;
             for(int row=0;row<size.getZ();row++)for(int column=0;column<size.getX();column++){
-                int x=row%2==0?size.getX()-1-column:column;
+                int x=row%2==0?column:size.getX()-1-column;
                 var offset=new BlockPos(x,0,row);
                 boolean satisfied=f.l.getBlockState(f.origin.offset(offset))
                     .is(offset.equals(missing)?Blocks.GLASS:Blocks.STONE);
@@ -1204,7 +1318,7 @@ public final class BuilderGameTests {
                 var progress=WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id());
                 check(job.workers.keySet().equals(Set.of(worker.getUUID()))&&progress.level()==i+1
                     &&progress.xp()==job.placed,"Cadence fixture lost its assigned worker or XP at level "+(i+1));
-                int expectedX=placed[i]<5?4-placed[i]:placed[i]-5;
+                int expectedX=placed[i]<5?placed[i]:9-placed[i];
                 int row=placed[i]/5;
                 check(job.placed==placed[i]+1&&f.l.getBlockState(job.origin.offset(expectedX,0,row)).is(Blocks.STONE),
                     "Concurrent or out-of-order placement by level "+(i+1));

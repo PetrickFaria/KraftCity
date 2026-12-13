@@ -364,9 +364,9 @@ public final class BuilderClient {
             mc.font.drawInBatch(progress,left,0,0xFFA0EEA0,false,pose.last().pose(),buffers,false,0x70203040,15728880);
             float barLeft=left+progressWidth+4;
             var bar=buffers.getBuffer(PROGRESS);
-            progressRect(pose,bar,barLeft,1,barLeft+barWidth,8,0xFF5E7D57);
+            progressRect(pose,bar,barLeft,1,barLeft+barWidth,8,0xFF385A40);
             progressRect(pose,bar,barLeft+1,2,barLeft+barWidth-1,7,0xFF212820);
-            if(percent>0)progressRect(pose,bar,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF78CA86);
+            if(percent>0)progressRect(pose,bar,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF53DC68);
             var status=Component.literal(j.getString("status"));
             if(mc.font.width(status)>0)
                 mc.font.drawInBatch(status,-mc.font.width(status)/2F,11,0xFFFFDD99,false,pose.last().pose(),buffers,false,0x70203040,15728880);

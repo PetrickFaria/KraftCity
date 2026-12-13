@@ -177,12 +177,12 @@ public final class PaperProjectionClient {
         var mc = Minecraft.getInstance();
         double delta = event.getScrollDelta();
         if (!active(mc) || mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0) return;
-        int steps = (delta < 0 ? -1 : 1) * Math.max(1,Math.min(8,(int)Math.abs(delta)));
         if (Screen.hasAltDown()) {
             event.setCanceled(true);
-            if (fixed) mode = mode.cycle(steps);
+            if (fixed) mode = mode.wheel(delta);
             return;
         }
+        int steps = SchematicPlacement.wheelSteps(delta);
         boolean quick = Screen.hasShiftDown() && fixed;
         if (!quick && !Screen.hasControlDown()) return;
         if (following() && !quick) {

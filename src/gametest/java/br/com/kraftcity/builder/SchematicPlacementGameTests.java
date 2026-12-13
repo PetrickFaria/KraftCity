@@ -28,7 +28,7 @@ public final class SchematicPlacementGameTests {
 
     @GameTest(template="empty",batch="builder_schematic")
     public static void progress_only_reaches_one_hundred_after_verification(GameTestHelper h) {
-        for (int progress : new int[]{0,25,50,99})
+        for (int progress : new int[]{0,25,50,75,99})
             check(SchematicPlacement.percent(progress,100,false)==progress,"Incorrect displayed percentage "+progress);
         check(SchematicPlacement.percent(100,100,false)==99,"Last placement skipped the final audit");
         check(SchematicPlacement.percent(100,100,true)==100,"Verified project history did not reach 100%");
@@ -77,6 +77,15 @@ public final class SchematicPlacementGameTests {
             .origin().equals(original.origin().above(3)),"Three notches did not move three levels");
         check(java.util.Arrays.equals(Mode.values(),new Mode[]{Mode.VERTICAL,Mode.FORWARD,Mode.SIDEWAYS,Mode.ROTATE,Mode.MIRROR})
             &&Mode.VERTICAL.cycle(-1)==Mode.MIRROR&&Mode.MIRROR.cycle(1)==Mode.VERTICAL,"The five modes are not ordered and cyclic");
+        var modes=Mode.values();
+        for(int i=0;i<modes.length;i++){
+            check(modes[i].wheel(-1)==modes[(i+1)%modes.length],"Scrolling down did not advance the mode");
+            check(modes[i].wheel(1)==modes[(i+modes.length-1)%modes.length],"Scrolling up did not reverse the mode");
+        }
+        check(Mode.VERTICAL.wheel(-5)==Mode.VERTICAL&&Mode.VERTICAL.wheel(.5)==Mode.MIRROR,
+            "Wheel wraparound or high-resolution input changed");
+        check(SchematicPlacement.wheelSteps(1)==1&&SchematicPlacement.wheelSteps(-1)==-1,
+            "The direct Ctrl adjustment direction changed");
         h.succeed();
     }
 
@@ -127,11 +136,10 @@ public final class SchematicPlacementGameTests {
     @GameTest(template="empty",batch="builder_schematic")
     public static void ranks_start_at_the_left_corner_and_labels_use_the_transformed_dimensions(GameTestHelper h) {
         var origin=h.absolutePos(new BlockPos(7,2,3));
-        var sizes=List.of(new BlockPos(4,7,3),new BlockPos(1,1,1),new BlockPos(17,4,6),
+        var sizes=List.of(new BlockPos(3,2,3),new BlockPos(5,2,5),new BlockPos(10,2,10),new BlockPos(4,7,3),new BlockPos(1,1,1),new BlockPos(17,4,6),
             new BlockPos(6,18,29),new BlockPos(11,11,12),new BlockPos(7,5,9));
         for(var size:sizes)for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
             var extent=SchematicPlacement.extent(size,rotation);
-            var front=SchematicPlacement.orient(Direction.NORTH,rotation,mirror);
             int height=Math.max(1,size.getY()-1);
             var center=SchematicPlacement.labelCenter(origin,extent,height);
             double x=origin.getX()+extent.getX()*.5;
@@ -139,14 +147,16 @@ public final class SchematicPlacementGameTests {
             check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the geographical south face");
             var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
             for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){
-                int rank=SchematicPlacement.rowOrder(at,extent,front);
+                int rank=SchematicPlacement.rowOrder(at,extent);
                 check(blocks[rank]==null,"Two cells share the same priority");
                 blocks[rank]=at.immutable();
             }
-            var first=blocks[0];
-            check((front.getAxis()==Direction.Axis.X?first.getX():first.getZ())
-                ==(front.getAxisDirection()==Direction.AxisDirection.NEGATIVE?0:(front.getAxis()==Direction.Axis.X?extent.getX():extent.getZ())-1),
-                "The order began at the back of the house");
+            int width=extent.getX(),depth=extent.getZ();
+            for(int layer=0;layer<2;layer++)for(int row=0;row<depth;row++){
+                var first=blocks[(layer*depth+row)*width];
+                check(first.equals(new BlockPos(row%2==0?0:width-1,layer,row)),
+                    "A row started at the wrong geographic corner or height");
+            }
             for(int i=1;i<blocks.length;i++){
                 if(blocks[i].getY()!=blocks[i-1].getY())continue;
                 check(blocks[i].distSqr(blocks[i-1])==1,"The order jumped within a layer");
