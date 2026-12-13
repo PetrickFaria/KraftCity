@@ -177,7 +177,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             &&!menu.snapshot.getBoolean("printing")&&menu.stock.getItem(BuilderData.BLANK).is(BuilderModule.BLANK.get())
             &&menu.stock.getItem(BuilderData.OUTPUT).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
         button(270,184,76,"Construir",()->command(3,"")).active=menu.snapshot.getBoolean("planValid");
-        button(350,184,78,"Materiais",()->{materialRequested=true;command(9,"plan");})
+        button(350,184,72,"Materiais",()->{materialRequested=true;command(9,"plan");})
             .active=menu.snapshot.getBoolean("planValid");
 
         boolean hasCancelled=hasCancelledJobs();
@@ -273,10 +273,8 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         KraftGui.well(p,leftPos+6,topPos+29,174,165);
         KraftGui.well(p,leftPos+6,topPos+211,232,52);
-        KraftGui.progress(p,leftPos+270,topPos+107,116,7,menu.snapshot.getInt("ink"),1000);
+        KraftGui.progress(p,leftPos+270,topPos+91,116,4,menu.snapshot.getInt("ink"),1000);
         KraftGui.progress(p,leftPos+270,topPos+154,146,6,menu.snapshot.getInt("print"),100);
-        font.draw(p,menu.snapshot.getBoolean("approvedReplacement")?"Substituir":"Preservar",
-            leftPos+352,topPos+189,KraftGui.SECONDARY);
         var job=selectedJob();
         if(job!=null)KraftGui.progress(p,leftPos+82,topPos+246,154,5,percent(job),100);
     }
@@ -341,6 +339,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         drawCenteredString(p,font,"Tinta",248,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Saída",404,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Planta",212,154,KraftGui.SECONDARY);
+        drawCenteredString(p,font,menu.snapshot.getBoolean("approvedReplacement")?"Substituir":"Preservar",212,188,KraftGui.SECONDARY);
         font.draw(p,"Tinta "+menu.snapshot.getInt("ink")+"/1000",270,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,printUses()+" construç"+(printUses()==1?"ão":"ões"),327,110,KraftGui.TEXT);
         font.draw(p,menu.snapshot.getBoolean("printing")?"Gravação "+menu.snapshot.getInt("print")+"%"
