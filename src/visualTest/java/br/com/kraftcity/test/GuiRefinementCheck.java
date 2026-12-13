@@ -143,8 +143,7 @@ public final class GuiRefinementCheck {
             click(screen,button(screen,"›"));
             check(button(screen,"Materiais").active,"Builder projects page is unavailable");
             click(screen,button(screen,"›"));
-            check(button(screen,"Aparência").active&&button(screen,"Demitir").active,"Builder settings actions");
-            secondary(screen,screen.getMenu().snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú");
+            builderSettings(screen);
             click(screen,button(screen,"‹"));
             check(button(screen,"Materiais").active,"Builder did not return to projects");
             click(screen,button(screen,"‹"));
@@ -152,6 +151,45 @@ public final class GuiRefinementCheck {
         }
         screen.resize(mc,initialWidth,initialHeight);
         System.out.println("GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED");
+    }
+
+    private static void builderSettings(BuilderScreen screen){
+        var snapshot=screen.getMenu().snapshot;
+        int workers=snapshot.getList("crew",net.minecraft.nbt.Tag.TAG_COMPOUND).size();
+        var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            .sorted(java.util.Comparator.comparingInt(widget->widget.x)).toList();
+        var levels=controls.stream().filter(b->b.getMessage().getString().contains("Nível")).toList();
+        var appearances=controls.stream().filter(b->b.getMessage().getString().equals("Aparência")).toList();
+        var dismissals=controls.stream().filter(b->b.getMessage().getString().equals("Demitir")).toList();
+        var limits=controls.stream().filter(b->b.getMessage().getString().startsWith("Mostrar Limites")).toList();
+        var chests=controls.stream().filter(b->b.getMessage().getString().equals("Vincular Baú")
+            ||b.getMessage().getString().equals("Desvincular Baú")).toList();
+        check(levels.size()==workers&&appearances.size()==workers&&dismissals.size()==workers,
+            "Builder settings do not give every worker three individual actions");
+        check(limits.size()==1&&chests.size()==1,"Builder settings duplicate the shared controls");
+        var limit=limits.get(0);
+        var chest=chests.get(0);
+        check(chest.getMessage().getString().equals(snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú"),
+            "Builder settings show a stale chest binding");
+        check(chest.x==limit.x&&chest.getWidth()==limit.getWidth()&&chest.y>limit.y+limit.getHeight()
+            &&Math.abs(2*limit.x+limit.getWidth()-screen.width)<=1,"Shared Builder buttons are misaligned");
+        for(int i=0;i<workers;i++){
+            var level=levels.get(i);
+            var appearance=appearances.get(i);
+            var dismiss=dismissals.get(i);
+            check(level.active&&appearance.active&&dismiss.active&&level.x==appearance.x&&appearance.x==dismiss.x
+                &&level.getWidth()==appearance.getWidth()&&appearance.getWidth()==dismiss.getWidth()
+                &&appearance.y-level.y==dismiss.y-appearance.y&&appearance.y>level.y+level.getHeight()
+                &&limit.y>dismiss.y+dismiss.getHeight(),"Builder worker controls are misaligned");
+            if(i>0){
+                var previous=levels.get(i-1);
+                check(previous.x+previous.getWidth()<level.x&&level.y==previous.y&&level.getWidth()==previous.getWidth(),
+                    "Builder worker columns overlap or have unequal widths");
+            }
+        }
+        check(controls.stream().allMatch(b->screen.screenX(b.x)>=0&&screen.screenX(b.x+b.getWidth())<=screen.width
+            &&screen.screenY(b.y)>=0&&screen.screenY(b.y+b.getHeight())<=screen.height),
+            "Builder settings controls exceed the viewport");
     }
 
     private static String capture;

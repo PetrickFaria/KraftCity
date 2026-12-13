@@ -286,7 +286,8 @@ jobs:
                   sys.exit(f"Changed shared or previously tested code: {path}")
           PY
             else
-              git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml'
+              # Client-only test fixtures are exercised again by the graphical step below.
+              git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
             fi
             printf 'GameTest group source run %s, commit %s\n' "$run" "$revision" > game-test-source.txt
           fi
