@@ -431,6 +431,35 @@ public final class EmploymentGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    public static void initial_checkout_charges_by_sector_and_level_payment_remains_ten(GameTestHelper h){
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);
+        var professions=new Profession[]{Profession.FARMER,Profession.BAKER,Profession.SOLDIER,Profession.BUILDER};
+        var prices=new int[]{10,10,15,5};
+        for(int i=0;i<professions.length;i++)for(int level=0;level<=1;level++){
+            var payload=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+            payload.writeUUID(f.station.id);
+            payload.writeUUID(f.resident.getUUID());
+            payload.writeEnum(professions[i]);
+            payload.writeVarInt(level);
+            payload.writeLong(Employment.epoch(f.station));
+            payload.writeUtf("Morador");
+            var checkout=new LevelPaymentMenu(30,f.player.getInventory(),payload);
+            payload.release();
+            int expected=level==0?prices[i]:10;
+            f.player.getInventory().clearContent();
+            f.player.getInventory().setItem(9,new ItemStack(Items.EMERALD,40));
+            checkout.quickMoveStack(f.player,1);
+            check(checkout.price()==expected&&checkout.getSlot(0).getMaxStackSize()==expected
+                &&checkout.completeSlots()==1&&checkout.deposited()==expected
+                &&f.player.getInventory().countItem(Items.EMERALD)==40-expected,
+                "Incorrect price for "+professions[i]+" at "+level);
+            checkout.removed(f.player);
+            check(f.player.getInventory().countItem(Items.EMERALD)==40,"Cancellation changed the price or refund");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=40,batch="employment")
     public static void hiring_checkout_limits_payment_to_one_level_and_refunds_on_close(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         f.station.setItem(EmploymentData.PAYMENT,ItemStack.EMPTY);

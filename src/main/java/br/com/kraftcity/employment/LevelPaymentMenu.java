@@ -19,9 +19,11 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public static final int COST = 10;
     public final Profession profession;
     private final net.minecraft.world.inventory.DataSlot current = net.minecraft.world.inventory.DataSlot.standalone();
+    private final net.minecraft.world.inventory.DataSlot amount = net.minecraft.world.inventory.DataSlot.standalone();
     private final net.minecraft.world.inventory.ContainerData blocks = new net.minecraft.world.inventory.SimpleContainerData(2);
 
     public int current() { return current.get(); }
+    public int price() { return amount.get(); }
     public final String resident;
     private final UUID stationId;
     private final UUID worker;
@@ -46,6 +48,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         viewer=inventory.player;
         this.current.set(current);
         addDataSlot(this.current);
+        amount.set(current==0&&viewer instanceof ServerPlayer?EmploymentConfig.cost(profession.sector):COST);
+        addDataSlot(amount);
         if(builderLevel())addDataSlots(blocks);
         this.epoch=epoch;
         this.resident=resident;
@@ -54,7 +58,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             @Override public boolean mayPlace(ItemStack stack){
                 return !resolved&&(!builderLevel()||current()<5)&&stack.is(Items.EMERALD);
             }
-            @Override public int getMaxStackSize(){return COST;}
+            @Override public int getMaxStackSize(){return Math.max(0,price());}
         });
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
             addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18));
@@ -63,7 +67,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     public int completeSlots(){
         var stack=funds.getItem(0);
-        return stack.is(Items.EMERALD)&&stack.getCount()==COST?1:0;
+        return stack.is(Items.EMERALD)&&stack.getCount()==price()?1:0;
     }
 
     public int deposited(){return funds.getItem(0).getCount();}
@@ -121,7 +125,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         boolean atPost=p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64;
         var entity=level.getEntity(worker);
         if(current()==0)return atPost&&post.worker==null&&profession.sector==post.sector
-                &&(post.profession==null||post.profession==profession)&&EmploymentConfig.cost(post.sector)>=0
+                &&(post.profession==null||post.profession==profession)&&price()>0&&EmploymentConfig.cost(post.sector)==price()
                 &&entity instanceof net.minecraft.world.entity.npc.Villager villager&&Employment.eligible(level,villager)
                 &&!WorkforceData.get(level).hasEmploymentHistory(worker,profession);
         boolean access=viaWorker!=null?Employment.validWorkerMenu(p,post,viaWorker,epoch)
