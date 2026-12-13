@@ -302,7 +302,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(menu.page==BuilderMenu.SETTINGS)return;
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
         if(menu.page==BuilderMenu.MANAGEMENT){
-            font.draw(p,"Estoque compartilhado (3×9)",258,16,KraftGui.TEXT);
+            font.draw(p,"Estoque compartilhado (3×9)",258,26,KraftGui.TEXT);
             font.draw(p,KraftGui.fit(font,menu.snapshot.getString("workerName"),215),27,25,KraftGui.TEXT);
             int level=menu.snapshot.getInt("level");
             if(level>0){

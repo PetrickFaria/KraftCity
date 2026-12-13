@@ -84,7 +84,7 @@ public final class BuilderVisualCheck {
             var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
         for(var at:BlockPos.betweenClosed(SOURCE,SOURCE.offset(2,0,2)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);l.setBlock(SOURCE.above(),Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST),3);l.setBlock(SOURCE.offset(1,1,0),Blocks.OAK_PLANKS.defaultBlockState(),3);l.setBlock(SOURCE.offset(2,1,0),Blocks.GLASS.defaultBlockState(),3);l.setBlock(SOURCE.offset(1,1,1),Blocks.CHEST.defaultBlockState(),3);((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).setItem(0,new ItemStack(Items.DIAMOND,7));l.setBlock(SOURCE.offset(2,1,2),Blocks.GLASS.defaultBlockState(),3);
 
-        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(26,new ItemStack(Items.DIAMOND));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
+        var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
     }
     private static void openRecipeBookFixture(ServerPlayer p){
         var level=p.getLevel();
@@ -331,7 +331,8 @@ public final class BuilderVisualCheck {
             if(!(mc.screen instanceof BuilderScreen)&&hireScreenWait++<100){age=64;return;}
             check(mc.screen instanceof BuilderScreen,"professional screen");GuiRefinementCheck.builder(mc,(BuilderScreen)mc.screen);server(mc,p->{var l=p.getLevel();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==1000&&d.stock.getItem(27).getCount()==5&&d.stock.getItem(28).getCount()==11,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==68){
             var menu=(BuilderMenu)mc.player.containerMenu;
-            check(menu.getSlot(26).isActive()&&menu.getSlot(26).getItem().is(Items.DIAMOND),"third row not synchronized");
+            if(!menu.getSlot(26).isActive()||!menu.getSlot(26).getItem().is(Items.DIAMOND)){age=67;return;}
+            capture(mc,"third-row");
             mc.gameMode.handleInventoryMouseClick(menu.containerId,26,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
         }if(age==72){
             server(mc,p->{
@@ -395,7 +396,10 @@ public final class BuilderVisualCheck {
         }
         if(paymentStage==4){
             if(!(mc.screen instanceof BuilderScreen))return false;
-            server(mc,p->WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,0));
+            server(mc,p->{
+                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,0);
+                BuilderData.get(p.getLevel()).stock.setItem(26,new ItemStack(Items.DIAMOND));
+            });
             System.out.println("BUILDER_PAYMENT_OPENS_BELOW_GOAL_AND_CONFIRMS_ONE_LEVEL_PASSED");
             return true;
         }

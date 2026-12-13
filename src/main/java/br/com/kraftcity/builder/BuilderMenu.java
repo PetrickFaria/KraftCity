@@ -32,7 +32,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     public BuilderMenu(int id,Inventory inv,EmploymentData.Station s,UUID via){this(id,inv,s.id,s.pos,via,s);}
     private BuilderMenu(int id,Inventory inv,UUID station,BlockPos pos,UUID via,EmploymentData.Station s){super(BuilderModule.MENU.get(),id);this.stationId=station;this.pos=pos;this.via=via;player=inv.player;workerEpoch=s==null?0:Employment.epoch(s);stock=player.level instanceof ServerLevel l?BuilderData.get(l).stock:new SimpleContainer(32);contract=s==null?new SimpleContainer(32):s;
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-            addSlot(new Slot(stock,row*9+col,258+18*col,26+18*row){
+            addSlot(new Slot(stock,row*9+col,258+18*col,38+18*row){
                 @Override public boolean isActive(){return page==MANAGEMENT;}
             });
         addSlot(new Slot(stock,BuilderData.INK,240,108){
