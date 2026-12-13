@@ -1143,14 +1143,14 @@ public final class BuilderWork {
         if(status.equals(BuilderSafety.EVACUATION_STATUS)||status.startsWith("Aguardando área livre"))return "Aguardando área livre";
         if(status.equals("Aguardando esmeraldas."))return "Precisa de Esmeraldas";
         if(status.startsWith("Expediente interrompido"))return "Aguardando expediente";
-        if(!status.startsWith("Verificando")&&(status.contains("suporte")||status.contains("dependência circular")))
-            return "Aguardando suporte";
         if(status.equals("Acesso bloqueado."))return "Acesso bloqueado";
         if(status.startsWith("Conflito preservado"))return "Bloco existente em conflito";
         if(status.startsWith("Aguardando espaço"))return "Precisa de espaço no estoque";
         if(status.startsWith("Colocação impedida"))return "Colocação bloqueada";
         if(status.startsWith("Chunk")||status.startsWith("Aguardando chunk")||status.startsWith("Destino indisponível"))
             return "Área da obra indisponível";
+        if(status.startsWith("Suporte inválido")||status.startsWith("Aguardando suporte")
+                ||status.startsWith("Ciclo de suporte")||status.contains("dependência circular"))return "Aguardando suporte";
         if(status.startsWith("Dimensão")||status.startsWith("Esquema")||status.startsWith("Bloco desconhecido")
                 ||status.startsWith("Bloco não autorizado")||status.startsWith("Sem procedimento")
                 ||status.startsWith("Par incompleto")||status.startsWith("Cultivo maduro"))return status;

@@ -278,7 +278,8 @@ public final class BuilderNetwork {
                         if(missing!=null&&job.workers.get(id)>=0&&!villager.isNoAi()&&BuilderWork.ownsNavigation(villager)
                                 &&job.tasks.values().stream().noneMatch(task->task.worker.equals(id)))
                             worker.putString("missing",missing.item().getDescriptionId());
-                        if(!impediment.isEmpty()&&job.workers.get(id)>=0)worker.putString("impediment",impediment);
+                        if(!impediment.isEmpty()&&(job.workers.get(id)>=0||job.standBlockedSince.containsKey(id)))
+                            worker.putString("impediment",impediment);
                         workers.add(worker);
                 }
                 row.put("workers",workers);

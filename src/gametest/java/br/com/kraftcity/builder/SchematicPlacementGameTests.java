@@ -95,6 +95,9 @@ public final class SchematicPlacementGameTests {
         var job=new BuilderData.Job(UUID.randomUUID(),paper,false);
         for(var status:Map.of("Aguardando esmeraldas.","Precisa de Esmeraldas",
                 "Aguardando suporte em 5, 4, 3.","Aguardando suporte",
+                "Suporte inválido em 5, 4, 3.","Aguardando suporte",
+                "Aguardando chunk do suporte em 5, 4, 3.","Área da obra indisponível",
+                "Conflito preservado no suporte em 5, 4, 3.","Bloco existente em conflito",
                 "Acesso bloqueado.","Acesso bloqueado","Expediente interrompido.","Aguardando expediente",
                 "Caminhando até a posição fixa.","","Verificando suporte do esquema.","").entrySet()){
             job.status=status.getKey();
