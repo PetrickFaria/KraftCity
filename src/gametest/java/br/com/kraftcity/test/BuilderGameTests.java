@@ -153,6 +153,7 @@ public final class BuilderGameTests {
                 var before=previous.put(worker.getUUID(),worker.position());
                 if(before!=null)check(before.distanceToSqr(worker.position())<3,"Idle worker teleported");
                 ready&=worker.blockPosition().equals(positions.get(i))&&worker.isOnGround()
+                    &&worker.position().distanceToSqr(Vec3.atBottomCenterOf(positions.get(i)))<.000001
                     &&Math.abs(net.minecraft.util.Mth.wrapDegrees(worker.yBodyRot-front.toYRot()))<8;
             }
             if(!ready)return;
@@ -269,6 +270,31 @@ public final class BuilderGameTests {
             System.out.println("BUILDER_COOPERATIVE_BLOCKS_PER_60_TICKS="+measurements);
             crew.forEach(worker->worker.setNoAi(true));
             area.release();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=160,batch="builder_independent_arrival")
+    public static void east_builder_works_while_south_builder_is_unavailable(GameTestHelper h){
+        var f=fixture(h);
+        var schema=blueprint(f,8);
+        var job=job(f,schema,false);
+        var east=crewResident(f,1);
+        hireCrew(f,east);
+        job.workers.put(east.getUUID(),1);
+        var stand=BuilderWork.spot(f.l,schema,job,1,east);
+        check(stand!=null,"Missing east stand");
+        east.setPos(Vec3.atBottomCenterOf(stand));
+        east.setOnGround(true);
+        east.setNoAi(false);
+        fill(f,Items.STONE,8);
+        f.d.charge=8;
+        h.succeedWhen(()->{
+            check(job.placed>0,"Builder at east stand was waiting for the south builder");
+            check(east.getDirection()==Direction.WEST&&east.blockPosition().equals(stand),"East builder did not face the site from its stand");
+            check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==0,"Absent builder received XP");
+            check(WorkforceData.get(f.l).progress(east.getUUID(),Profession.BUILDER.id()).xp()==job.placed,"Early placements were credited to the wrong builder");
+            check(f.l.getBlockState(f.origin).is(Blocks.STONE)&&f.d.charge==8-job.placed,"Sequence or energy changed");
+            east.setNoAi(true);
         });
     }
 
@@ -653,6 +679,36 @@ public final class BuilderGameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=650,batch="builder_supply_reporting")
+    public static void locked_supplier_is_reported_as_blocked_then_fetched_after_unlock(GameTestHelper h){
+        var f=fixture(h);
+        groundToPost(f);
+        var schema=supportBlueprint(f,new BlockPos(1,1,1),List.of(cell(BlockPos.ZERO,Blocks.GLASS)));
+        var job=job(f,schema,false);
+        var supplier=bindBuilderTestSupplier(f,f.s.pos.east(5).north(2),f.s.pos.east(6).north(2));
+        supplier.setItem(0,new ItemStack(Items.GLASS));
+        var closed=supplier.saveWithFullMetadata();
+        closed.putString("Lock","BuilderSecret");
+        supplier.load(closed);
+        startSupportFixture(f);
+        boolean[] notified={false};
+        h.onEachTick(()->{
+            if(job.status.startsWith("Aguardando material:"))
+                throw new GameTestAssertException("Existing supplier item was reported missing");
+            if(notified[0]||!job.status.equals("Acesso ao material bloqueado."))return;
+            check(supplier.countItem(Items.GLASS)==1&&job.placed==0,"Locked supplier was accessed");
+            var open=supplier.saveWithFullMetadata();
+            open.remove("Lock");
+            supplier.load(open);
+            notified[0]=true;
+        });
+        h.succeedWhen(()->{
+            check(notified[0]&&job.verified&&job.placed==1,"Builder did not resume once material became accessible: "+job.status);
+            check(supplier.countItem(Items.GLASS)==0&&f.l.getBlockState(job.origin).is(Blocks.GLASS),"Material was not physically collected and placed");
+            f.v.discard();
+        });
+    }
+
     private static BarrelBlockEntity bindBuilderTestSupplier(F f,BlockPos post,BlockPos chest){
         f.l.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState(),3);
         return bindBuilderTestBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(post)).station(),chest);
@@ -805,7 +861,31 @@ public final class BuilderGameTests {
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void canonical_native_digest_deduplicates_reordered_cells(GameTestHelper h){var f=fixture(h);var b=blueprint(f,3);var cells=new ArrayList<>(b.cells);Collections.reverse(cells);var other=new Blueprint(UUID.randomUUID(),"Outro nome",b.size,cells,"untrusted");check(b.digest.equals(other.digest),"Content hash depends on order/name/id");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void cancelled_job_resumes_same_identity_without_reusing_paper(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);fill(f,Items.STONE,2);f.d.charge=5;action(f,b,j,0);j.cancelled=true;j.workers.clear();j.tasks.clear();check(f.d.resume(j).equals("Obra retomada.")&&!j.cancelled&&j.done.get(0)&&j.placed==1&&f.d.jobs.size()==1,"Resume reset completed work");check(!f.d.start(j.paper,false).equals("Obra iniciada."),"Cancelled identity replay");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void cancelled_job_cannot_resume_over_another_active_project(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);j.cancelled=true;var second=paper(f,b);check(f.d.start(second.id,false).equals("Obra iniciada."),"New project after cancel");check(!f.d.resume(j).equals("Obra retomada.")&&j.cancelled,"Resume overlapping project");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void transformed_work_positions_are_distinct_on_the_south(GameTestHelper h){var f=fixture(h);var b=blueprint(f,9);var p=paper(f,b);p.rotation=1;p.mirror=1;f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var spots=new HashSet<BlockPos>();for(int i=0;i<4;i++){var spot=BuilderWork.spot(f.l,b,j,i,f.v);check(spot!=null&&spot.getZ()>f.origin.getZ()+b.transformedSize(p.rotation).getZ(),"South inaccessible "+i);spots.add(spot);}check(spots.size()==4,"Workers assigned overlapping southern stands");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void transformed_work_positions_use_all_four_faces(GameTestHelper h){
+        var f=fixture(h);
+        var schema=blueprint(f,9);
+        var paper=paper(f,schema);
+        paper.rotation=1;
+        paper.mirror=1;
+        f.d.start(paper.id,false);
+        var job=f.d.jobs.get(paper.job);
+        var relative=new ArrayList<BlockPos>();
+        for(int i=0;i<4;i++){
+            var stand=BuilderWork.spot(f.l,schema,job,i,f.v);
+            check(stand!=null,"No safe stand for worker "+i);
+            relative.add(stand.subtract(job.origin));
+        }
+        var size=schema.transformedSize(paper.rotation);
+        check(relative.get(0).getZ()==size.getZ()+1&&relative.get(1).getX()==size.getX()+1
+            &&relative.get(2).getX()==-2&&relative.get(3).getZ()==-2,"One or more transformed faces were incorrect: "+relative);
+        check(new HashSet<>(relative).size()==4,"Different faces received the same stand");
+        var obstruction=job.origin.offset(relative.get(1));
+        for(int y=-1;y<=3;y++)f.l.setBlock(obstruction.offset(0,y,0),Blocks.STONE.defaultBlockState(),3);
+        var alternate=BuilderWork.spot(f.l,schema,job,1,f.v);
+        check(alternate!=null&&alternate.getX()==obstruction.getX()&&!alternate.equals(obstruction),"Obstruction changed the worker's face");
+        h.succeed();
+    }
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);var v=EntityType.VILLAGER.create(f.l);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
         for(var id:j.workers.keySet()){
             var v=(Villager)f.l.getEntity(id);

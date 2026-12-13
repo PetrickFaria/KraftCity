@@ -94,6 +94,17 @@ final class BuilderDrafts {
         return draft;
     }
 
+    static boolean directUseAllowed(ServerPlayer player){
+        var stack=player.getMainHandItem();
+        var tag=stack.getTag();
+        if(tag==null||!tag.hasUUID("KraftCityPaper"))return true;
+        var data=BuilderData.get(player.getLevel());
+        var root=data.papers.get(tag.getUUID("KraftCityPaper"));
+        if(root==null||root.job!=null)return true;
+        var placements=data.placements(root);
+        return root.editing>=placements.size()||!placements.get(root.editing).confirmed;
+    }
+
     static boolean usePaper(ServerPlayer player, BlockPos surface) {
         var draft = held(player);
         if (draft == null) {
@@ -153,6 +164,7 @@ final class BuilderDrafts {
         }
         var draft = DRAFTS.get(player.getUUID());
         if (draft == null || draft.paper == null || !draft.token.equals(token) || !draft.valid(player) || draft.confirming) return;
+        if (draft.paper.confirmed && (operation == BuilderNetwork.PAPER_DEPLOY_AIR || operation == BuilderNetwork.PAPER_ADJUST)) return;
         try {
             switch (operation) {
                 case BuilderNetwork.PAPER_PROBE -> probe(player,draft,Integer.parseInt(value));
@@ -375,6 +387,21 @@ final class BuilderDrafts {
             tag.putUUID("paper",draft.paper.itemId());
             tag.putInt("use",root.editing+1);
             tag.putInt("uses",root.uses());
+            var data=BuilderData.get(player.getLevel());
+            tag.putBoolean("allConfirmed",data.fullyPlanned(root));
+            tag.putUUID("placement",draft.paper.id);
+            var confirmed=new ListTag();
+            for(var paper:data.placements(root)){
+                if(!paper.confirmed||paper==draft.paper||!paper.dimension.equals(draft.dimension))continue;
+                var row=new CompoundTag();
+                row.putUUID("id",paper.id);
+                row.putLong("origin",paper.origin.asLong());
+                row.putInt("rotation",paper.rotation);
+                row.putInt("mirror",paper.mirror);
+                row.putBoolean("conflicts",!BuilderPlanning.approved(paper.plan).isEmpty());
+                confirmed.add(row);
+            }
+            tag.put("positions",confirmed);
             tag.putBoolean("fixed",draft.fixed);
             tag.putInt("reference",draft.paper.reference.get2DDataValue());
             tag.putInt("front",draft.paper.front.get2DDataValue());

@@ -176,7 +176,8 @@ public final class PaperProjectionClient {
     @SubscribeEvent public static void wheel(InputEvent.MouseScrollingEvent event) {
         var mc = Minecraft.getInstance();
         double delta = event.getScrollDelta();
-        if (!active(mc) || mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0) return;
+        if (!active(mc) || mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0
+                || BuilderClient.preview.getBoolean("confirmed")) return;
         if (Screen.hasAltDown()) {
             event.setCanceled(true);
             if (fixed) mode = mode.wheel(delta);
@@ -206,7 +207,9 @@ public final class PaperProjectionClient {
     @SubscribeEvent public static void use(InputEvent.InteractionKeyMappingTriggered event) {
         var mc = Minecraft.getInstance();
         if (!active(mc) || !event.isUseItem() || event.getHand()!=InteractionHand.MAIN_HAND || mc.screen != null
-                || Screen.hasShiftDown()) return;
+                || Screen.hasShiftDown()||BuilderClient.preview.getBoolean("confirmed")) return;
+        if(mc.hitResult instanceof BlockHitResult block
+                &&br.com.kraftcity.builder.BlueprintItem.isBuilderPost(mc.level,block.getBlockPos()))return;
         if(following()&&!Screen.hasControlDown())return;
         event.setCanceled(true);
         event.setSwingHand(false);
@@ -219,6 +222,10 @@ public final class PaperProjectionClient {
         var mc = Minecraft.getInstance();
         if (!active(mc) || mc.screen != null || mc.options.hideGui || mc.options.renderDebug
                 || !event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id())) return;
+        if(BuilderClient.preview.getBoolean("confirmed")){
+            draw(event,"Posição confirmada · "+BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" para editar",10,KraftGui.TEXT);
+            return;
+        }
         var display = displayed(mc);
         String state = heldPreviewLabel();
         if (display != null) {

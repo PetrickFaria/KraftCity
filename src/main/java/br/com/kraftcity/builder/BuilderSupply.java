@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.Item;
@@ -159,16 +160,80 @@ final class BuilderSupply {
         if(pending!=null&&visit(level,data,station,worker,pending,remaining,owner))return true;
         var seen=new HashSet<BlockPos>();
         if(pending!=null)seen.add(pending.source.pos());
-        for(var source:ProfessionalSupply.builderSources(level,station,false,source->permitted(level,source,owner))){
-            if(seen.add(source.pos())&&visit(level,data,station,worker,new Pickup(source,false,fuel),remaining,owner))return true;
-        }
-        for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
-            if(nearby.pos().distSqr(station.pos)>25||!seen.add(nearby.pos()))continue;
-            var source=new ProfessionalSupply.Source(station,nearby.pos());
-            if(visit(level,data,station,worker,new Pickup(source,true,fuel),remaining,owner))return true;
+        for(var pickup:sources(level,station,owner,fuel)){
+            if(seen.add(pickup.source.pos())&&visit(level,data,station,worker,pickup,remaining,owner))return true;
         }
         if(pending!=null)FarmerLogistics.stopRoute(worker);
         return false;
+    }
+
+    private static java.util.List<Pickup> sources(ServerLevel level,EmploymentData.Station station,java.util.UUID owner,boolean fuel){
+        var result=new java.util.ArrayList<Pickup>();
+        for(var source:ProfessionalSupply.builderSources(level,station,false,source->permitted(level,source,owner)))
+            result.add(new Pickup(source,false,fuel));
+        for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
+            if(nearby.pos().distSqr(station.pos)<=25)
+                result.add(new Pickup(new ProfessionalSupply.Source(station,nearby.pos()),true,fuel));
+        }
+        return result;
+    }
+
+    record SupplierStock(int extractable,boolean blocked){}
+
+    static SupplierStock stockAtSources(ServerLevel level,BuilderData.Job job,Item item,int required){
+        var counts=new HashMap<BlockPos,Integer>();
+        var arcaneCounts=new IdentityHashMap<Container,Integer>();
+        boolean blocked=false;
+        int available=0;
+        for(var id:job.workers.keySet()){
+            if(!(level.getEntity(id) instanceof Villager worker)||!Employment.valid(level,id))continue;
+            var station=EmploymentData.get(level).assigned(id);
+            var actor=IndustrialWork.actor(level,station,worker);
+            for(var pickup:sources(level,station,job.owner,false)){
+                var pos=pickup.source.pos();
+                if(!valid(level,station,pickup)||!level.mayInteract(actor,pos))continue;
+                var tile=level.getBlockEntity(pos);
+                if(tile==null)continue;
+                if(tile instanceof RandomizableContainerBlockEntity&&tile.saveWithoutMetadata().contains("LootTable"))continue;
+                var state=tile.getBlockState();
+                var key=pos;
+                if(state.getBlock() instanceof ChestBlock&&state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE){
+                    var peer=pos.relative(ChestBlock.getConnectedDirection(state));
+                    if(peer.compareTo(key)<0)key=peer;
+                }
+                var arcane=DiscardChests.builderArcaneInventory(level,tile,pickup.source.station(),job.owner);
+                int best=0;
+                boolean advertised=false;
+                for(var side:Direction.values()){
+                    var handler=inventory(level,worker,pickup.source,side,job.owner);
+                    if(handler==null)continue;
+                    int total=0;
+                    for(int slot=0;slot<handler.getSlots()&&total<required;slot++){
+                        if(!handler.getStackInSlot(slot).is(item))continue;
+                        advertised=true;
+                        var stack=handler.extractItem(slot,required-total,true);
+                        if(stack.is(item))total+=stack.getCount();
+                    }
+                    best=Math.max(best,total);
+                    if(best>=required)break;
+                }
+                if(advertised&&(!DiscardChests.canOpen(level,pos,actor)||best==0)){
+                    blocked=true;
+                    continue;
+                }
+                if(arcane!=null){
+                    int previous=arcaneCounts.getOrDefault(arcane,0);
+                    arcaneCounts.put(arcane,Math.max(previous,best));
+                    available+=Math.max(0,best-previous);
+                }else{
+                    int previous=counts.getOrDefault(key,0);
+                    counts.put(key,Math.max(previous,best));
+                    available+=Math.max(0,best-previous);
+                }
+                if(available>=required)return new SupplierStock(available,blocked);
+            }
+        }
+        return new SupplierStock(available,blocked);
     }
 
     private static boolean canCollect(IItemHandler handler,BuilderData data,Map<Item,Integer> wanted,boolean fuel){
@@ -190,8 +255,9 @@ final class BuilderSupply {
         Predicate<IItemHandler> accepts=handler->canCollect(handler,data,wanted,pickup.fuel);
         if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side,owner))))return false;
         WorkplaceVisits.allowSupplyVisit(worker);
-        int travel=BakerWork.withLongPathSearch(worker,()->BakerWork.approachTarget(level,worker,pos,
-                    ()->FarmerLogistics.approachSupply(level,worker,pos,accepts,side->inventory(level,worker,source,side,owner))));
+        int travel=FarmerLogistics.withProfessionalPace(worker,()->BakerWork.withLongPathSearch(worker,
+            ()->BakerWork.approachTarget(level,worker,pos,
+                ()->FarmerLogistics.approachSupply(level,worker,pos,accepts,side->inventory(level,worker,source,side,owner)))));
         if(travel==0){
             PICKUPS.put(worker,pickup);
             return true;

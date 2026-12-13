@@ -126,6 +126,26 @@ public final class WorkNetwork {
             ctx.get().setPacketHandled(true);
         }
     }
+    public static void manageBuilder(ServerPlayer player,br.com.kraftcity.builder.BuilderMenu menu,
+                                     UUID worker,int action,long epoch){
+        if(player.containerMenu!=menu||!menu.stillValid(player)||!menu.getCarried().isEmpty())return;
+        var post=menu.station();
+        if(!post.hasWorker(worker))return;
+        switch(action){
+            case 19->LevelPaymentMenu.open(player,post,worker,Profession.BUILDER,LevelPaymentMenu.level(post,player,worker),menu.viaWorker());
+            case 20->br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,menu.viaWorker(),worker);
+            case 21->{
+                if(Employment.dismissWorker(player,post,epoch,menu.viaWorker(),worker)
+                        &&!menu.stillValid(player)){
+                    player.closeContainer();
+                    if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64)
+                        br.com.kraftcity.builder.BuilderMenu.open(player,post,null,post.worker,false,menu.page);
+                }
+            }
+            default->{}
+        }
+    }
+
     private static UUID viaWorker(net.minecraft.world.inventory.AbstractContainerMenu menu){
         if(menu instanceof WorkMenu work)return work.viaWorker();
         if(menu instanceof br.com.kraftcity.military.SoldierMenu soldier)return soldier.viaWorker();

@@ -36,6 +36,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     public BuilderMenu(int id,Inventory inv,FriendlyByteBuf b){
         this(id,inv,b.readUUID(),b.readBlockPos(),b.readBoolean()?b.readUUID():null,
             b.readBoolean()?b.readUUID():null,b.readBoolean(),null);
+        page=b.readVarInt();
     }
 
     public BuilderMenu(int id,Inventory inv,EmploymentData.Station s,UUID via){
@@ -105,8 +106,15 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal){
-        NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->new BuilderMenu(id,inv,s.id,s.pos,via,selected,personal,s),
-            Component.literal("Construtores")),b->{
+        open(p,s,via,selected,personal,MANAGEMENT);
+    }
+
+    public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal,int page){
+        NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->{
+            var menu=new BuilderMenu(id,inv,s.id,s.pos,via,selected,personal,s);
+            menu.page=page;
+            return menu;
+        },Component.literal("Construtores")),b->{
                 b.writeUUID(s.id);
                 b.writeBlockPos(s.pos);
                 b.writeBoolean(via!=null);
@@ -114,6 +122,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
                 b.writeBoolean(selected!=null);
                 if(selected!=null)b.writeUUID(selected);
                 b.writeBoolean(personal);
+                b.writeVarInt(page);
             });
     }
 

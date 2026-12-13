@@ -76,7 +76,7 @@ public final class ProfessionalReturn {
         if (!level.hasChunkAt(station.pos)) return;
         var state = level.getBlockState(station.pos);
         if (state.hasProperty(br.com.kraftcity.employment.WorkBlock.FACING))
-            idleAt(level,worker,station.pos.above(),state.getValue(br.com.kraftcity.employment.WorkBlock.FACING));
+            idleAt(level,worker,station.pos.above(),state.getValue(br.com.kraftcity.employment.WorkBlock.FACING),false);
     }
 
     public static boolean safeIdleSpot(ServerLevel level,Villager worker,BlockPos feet){
@@ -89,12 +89,26 @@ public final class ProfessionalReturn {
     }
 
     public static boolean idleAt(ServerLevel level,Villager worker,BlockPos feet,net.minecraft.core.Direction front) {
+        return idleAt(level,worker,feet,front,true);
+    }
+
+    private static boolean idleAt(ServerLevel level,Villager worker,BlockPos feet,net.minecraft.core.Direction front,boolean exact){
         if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
                 || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return false;
         if (!safeIdleSpot(level,worker,feet)) return false;
         var center = Vec3.atBottomCenterOf(feet);
         if (worker.blockPosition().equals(feet) && worker.isOnGround() && worker.position().distanceToSqr(center) < .25) {
-            FarmerLogistics.stopRoute(worker);
+            if(!exact||!worker.getNavigation().isDone()||worker.getMoveControl().hasWanted()
+                    ||worker.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET))
+                FarmerLogistics.stopRoute(worker);
+            if(exact){
+                var correction=new Vec3(center.x-worker.getX(),0,center.z-worker.getZ());
+                if(correction.lengthSqr()>1.0E-12){
+                    if(correction.lengthSqr()>.0144)correction=correction.normalize().scale(.12);
+                    worker.move(net.minecraft.world.entity.MoverType.SELF,correction);
+                }
+                worker.setDeltaMovement(0,worker.getDeltaMovement().y,0);
+            }
             complete(worker);
             worker.setYRot(front.toYRot());
             worker.setYBodyRot(front.toYRot());

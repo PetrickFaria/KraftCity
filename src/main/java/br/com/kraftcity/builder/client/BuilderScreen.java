@@ -62,7 +62,10 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         var rows=materialData.getList("rows",Tag.TAG_COMPOUND);
         var key=java.util.Arrays.asList(menu.page,menu.library,menu.selectedSchema,menu.selectedJob,
             snapshot.getBoolean("employed"),snapshot.getBoolean("discard"),snapshot.getInt("level"),
-            snapshot.get("crew"),snapshot.getBoolean("vacancy"),snapshot.getInt("uses"),snapshot.get("planPositions"),
+            snapshot.getList("crew",Tag.TAG_COMPOUND).stream().map(row->{
+                var member=(CompoundTag)row;
+                return java.util.List.of(member.getUUID("id"),member.getString("name"),member.getInt("level"));
+            }).toList(),snapshot.getBoolean("vacancy"),snapshot.getInt("uses"),snapshot.get("planPositions"),
             snapshot.getLong("employment_epoch"),snapshot.getBoolean("printing"),snapshot.getLong("inkAvailable")>=requiredInk(),
             snapshot.getBoolean("planValid"),menu.stock.getItem(BuilderData.BLANK).is(BuilderModule.BLANK.get()),
             menu.stock.getItem(BuilderData.OUTPUT).isEmpty(),menu.getCarried().isEmpty(),
@@ -133,9 +136,13 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         button(navigationX+KraftGui.PAGE_WIDTH+3,KraftGui.PAGE_TOP,KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,
             Component.literal("›"),()->page(menu.page+1)).active=menu.page<BuilderMenu.SETTINGS&&menu.getCarried().isEmpty();
         boolean employed=menu.snapshot.getBoolean("employed");
-        if(menu.page!=BuilderMenu.PROJECTS){
-            if(employed)administration(menu.page==BuilderMenu.SETTINGS?144:27,menu.page==BuilderMenu.SETTINGS?42:64);
-            else button(menu.page==BuilderMenu.SETTINGS?144:27,83,152,"Contratar residente",()->command(8,""));
+        if(menu.page==BuilderMenu.SETTINGS){
+            crewControls();
+            return;
+        }
+        if(menu.page==BuilderMenu.MANAGEMENT){
+            if(employed)administration(27,64);
+            else button(27,83,152,"Contratar residente",()->command(8,""));
             if(menu.page==BuilderMenu.MANAGEMENT&&employed){
                 var crew=menu.snapshot.getList("crew",Tag.TAG_COMPOUND);
                 for(int index=0;index<crew.size();index++){
@@ -212,6 +219,56 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         buttons();
     }
 
+    private static final int CREW_LEFT=10, CREW_TOP=34, CREW_WIDTH=408, CREW_BOTTOM=181;
+
+    private void crewControls(){
+        var crew=menu.snapshot.getList("crew",Tag.TAG_COMPOUND);
+        if(crew.isEmpty())
+            button(138,92,152,"Contratar residente",()->command(8,"")).active=menu.snapshot.getBoolean("vacancy");
+        for(int i=0;i<crew.size();i++){
+            var member=crew.getCompound(i);
+            var id=member.getUUID("id");
+            int column=CREW_WIDTH/crew.size();
+            int width=Math.min(152,column-10);
+            int x=CREW_LEFT+i*column+(column-width)/2;
+            button(x,92,width,member.getInt("level")>=5?"Nível máximo":"Aumentar Nível",
+                ()->command(19,id.toString()));
+            button(x,118,width,"Aparência",()->command(20,id.toString()));
+            button(x,144,width,"Demitir",()->command(21,id+","+menu.snapshot.getLong("employment_epoch")));
+        }
+        int x=(imageWidth-152)/2;
+        addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+x,topPos+202,152,18,
+            menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
+        addDiscard(x,231,152);
+    }
+
+    private void crewLabels(PoseStack pose){
+        var crew=menu.snapshot.getList("crew",Tag.TAG_COMPOUND);
+        if(crew.isEmpty())return;
+        int column=CREW_WIDTH/crew.size();
+        for(int i=0;i<crew.size();i++){
+            var member=crew.getCompound(i);
+            int center=CREW_LEFT+i*column+column/2;
+            drawCenteredString(pose,font,KraftGui.fit(font,member.getString("name"),column-12),center,CREW_TOP+9,KraftGui.TEXT);
+            drawCenteredString(pose,font,"Construtor · Lv"+member.getInt("level"),center,CREW_TOP+22,KraftGui.SECONDARY);
+            int goal=member.getInt("goal"),width=Math.min(144,column-14);
+            if(goal>0)KraftGui.progress(pose,center-width/2,CREW_TOP+38,width,6,
+                (int)Math.min(goal,member.getLong("xp")),goal);
+            else KraftGui.progress(pose,center-width/2,CREW_TOP+38,width,6,1,1);
+        }
+    }
+
+    private void crewTooltip(PoseStack pose,int x,int y){
+        var crew=menu.snapshot.getList("crew",Tag.TAG_COMPOUND);
+        int offset=x-leftPos-CREW_LEFT;
+        if(crew.isEmpty()||y<topPos+CREW_TOP||y>=topPos+CREW_TOP+47||offset<0||offset>=CREW_WIDTH)return;
+        var member=crew.getCompound(offset/(CREW_WIDTH/crew.size()));
+        var name=member.getString("name");
+        var goal=member.getInt("goal");
+        String xp=member.getLong("xp")+" blocos construídos"+(goal>0?" / "+goal:"");
+        renderTooltip(pose,java.util.List.of(Component.literal(name),Component.literal(xp)),java.util.Optional.empty(),x,y);
+    }
+
     private void administration(int x,int y){
         int width=152,level=menu.snapshot.getInt("level");
         button(x,y,width,level>=5?"Nível máximo":"Aumentar Nível",
@@ -258,7 +315,15 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     @Override protected void renderBg(PoseStack p,float partial,int x,int y){
         KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(p,leftPos,topPos,imageWidth,19);
-        if(menu.page==BuilderMenu.SETTINGS&&unknownData==null&&!materialView)return;
+        if(menu.page==BuilderMenu.SETTINGS&&unknownData==null&&!materialView){
+            KraftGui.well(p,leftPos+CREW_LEFT,topPos+CREW_TOP,CREW_WIDTH,CREW_BOTTOM-CREW_TOP);
+            var crew=menu.snapshot.getList("crew",Tag.TAG_COMPOUND);
+            for(int i=1;i<crew.size();i++){
+                int xLine=leftPos+CREW_LEFT+i*(CREW_WIDTH/crew.size());
+                fill(p,xLine,topPos+CREW_TOP+4,xLine+1,topPos+CREW_BOTTOM-4,0xFF6F6048);
+            }
+            return;
+        }
         if(isOverlay()){
             KraftGui.well(p,leftPos+6,topPos+(unknownData==null?47:66),imageWidth-12,unknownData==null?218:162);
             return;
@@ -317,7 +382,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             }
             return;
         }
-        if(menu.page==BuilderMenu.SETTINGS)return;
+        if(menu.page==BuilderMenu.SETTINGS){crewLabels(p);return;}
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
         if(menu.page==BuilderMenu.MANAGEMENT){
             font.draw(p,menu.viewingPersonal?"Inventário individual (3×9)":"Estoque compartilhado (3×9)",258,26,KraftGui.TEXT);
@@ -419,6 +484,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         renderLabels(p,x,y);
         p.popPose();
         for(var widget:renderables)widget.render(p,x,y,partial);
+        if(menu.page==BuilderMenu.SETTINGS&&unknownData==null&&!materialView)crewTooltip(p,x,y);
     }
 
     @Override protected boolean panelClicked(double x,double y,int button){

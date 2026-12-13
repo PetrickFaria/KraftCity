@@ -59,6 +59,23 @@ public final class FarmerLogistics {
     private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
     private static final Map<Villager,Long> LAST_FOREST_PICKUP=new WeakHashMap<>();
     private static final ThreadLocal<Villager> MINING_PATH=new ThreadLocal<>();
+    private static final ThreadLocal<Villager> PROFESSIONAL_PACE=new ThreadLocal<>();
+
+    public static <T> T withProfessionalPace(Villager worker,java.util.function.Supplier<T> action){
+        var previous=PROFESSIONAL_PACE.get();
+        PROFESSIONAL_PACE.set(worker);
+        try{return action.get();}
+        finally{
+            if(previous==null)PROFESSIONAL_PACE.remove();
+            else PROFESSIONAL_PACE.set(previous);
+        }
+    }
+
+    public static boolean startProfessionalWalkableRoute(ServerLevel level,Villager worker,Path path){
+        return walkableRoute(level,worker,path)&&withProfessionalPace(worker,
+            ()->startRoute(level,worker,path.getTarget(),path,0));
+    }
+
     private FarmerLogistics(){}
 
     static boolean visible(ServerLevel l,Villager v,Vec3 target,BlockPos allowedHit){
@@ -129,7 +146,7 @@ public final class FarmerLogistics {
         return target;
     }
 
-    private static boolean walkableRoute(ServerLevel level, Villager worker, Path path) {
+    public static boolean walkableRoute(ServerLevel level, Villager worker, Path path) {
         return collisionClear(level,worker,path,true)
             && (!eveningHusbandry(level,worker) || clearOfNearbyLivestock(level,worker,path));
     }
@@ -253,8 +270,9 @@ public final class FarmerLogistics {
         // Crop recovery and end-of-shift delivery have bounded movement sequences.
         boolean workRoute=!IndustrialWork.day(level)||station!=null
             &&(station.sector==Profession.Sector.INDUSTRIAL||station.sector==Profession.Sector.COMMERCIAL);
-        double speed=workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)
-            ?IndustrialWork.professionalSpeed(level,worker):Employment.WALK_SPEED;
+        double speed=PROFESSIONAL_PACE.get()==worker?Employment.WORK_SPEED
+            :workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)
+                ?IndustrialWork.professionalSpeed(level,worker):Employment.WALK_SPEED;
         if (!worker.getNavigation().moveTo(path,speed)) return false;
         ROUTES.put(worker,new Route(target.immutable(),path.getTarget(),remaining(worker),level.getGameTime(),retries));
         return true;

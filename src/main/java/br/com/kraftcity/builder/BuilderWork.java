@@ -126,17 +126,12 @@ public final class BuilderWork {
                 for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
                 continue;
             }
-            if(job.awaitingFront&&!restoreFront(level,data,job,blueprint)){
-                job.status="Aguardando o Construtor retornar à posição frontal.";
-                job.workers.keySet().forEach(CLOCKS::remove);
-                continue;
-            }
             if(budget<=0)continue;
             if(job.workers.isEmpty()||job.status.startsWith("Construindo"))job.status="Aguardando trabalhadores disponíveis.";
             budget-=planSequence(level,data,job,blueprint,Math.min(budget,32));
             if(job.storageBlocked>=0&&job.done.get(job.storageBlocked))job.storageBlocked=-1;
             var need=materialWaiting(data,job);
-            if(need!=null)noteMissing(level,data,job,need);
+
             // Keep reservations that are still in the consecutive window. Legacy jobs could save
             // tasks beyond a missing cell; preserve their earned ticks for when that cell comes up.
             for(var task:List.copyOf(job.tasks.values()))if(!job.sequence.contains(task.index)){
@@ -144,6 +139,7 @@ public final class BuilderWork {
                 CLOCKS.remove(task.worker);
                 data.setDirty();
             }
+            assignSides(data,job);
             UUID preparationLead=null;
             if(!job.prepared){
                 for(var id:job.workers.keySet()){
@@ -175,8 +171,7 @@ public final class BuilderWork {
                     worker.getPersistentData().remove("KCIndustrialReturnToPost");
                     br.com.kraftcity.industry.ProfessionalReturn.complete(worker);
                 }
-                if(task==null&&!job.prepared&&preparationLead!=null){
-                    if(!worker.getUUID().equals(preparationLead))continue;
+                if(task==null&&!job.prepared&&worker.getUUID().equals(preparationLead)){
                     if(!BuilderSupply.fetching(worker)&&BuilderSupply.clearStock(level,data,station,worker,true)){
                         job.status="Organizando o estoque da obra.";
                         continue;
@@ -194,30 +189,17 @@ public final class BuilderWork {
                     job.status="Depositando excedentes.";
                     continue;
                 }
-                if(role<0){
-                    role=0;
-                    while(role<4&&job.workers.containsValue(role))role++;
-                    if(role==4){if(task==null)resupply(level,data,job,blueprint,station,worker);continue;}
-                    BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
-                    if(job.standingPosition(worker.getUUID())==null){
-                        if(need==null)
-                            job.status=BuilderAccess.standStatus(job,worker,now,role==0
-                                ?"Aguardando uma posição segura na frente da obra.":"Procurando uma posição segura fora da obra.");
-                        continue;
-                    }
-                    job.workers.put(worker.getUUID(),role);
-                    data.setDirty();
+                if(role<0){if(task==null)resupply(level,data,job,blueprint,station,worker);continue;}
+                if(!BuilderAccess.takeStand(level,data,job,blueprint,role,worker)){
+                    if(task!=null)suspend(job,worker.getUUID());
+                    if(need==null)job.status=BuilderAccess.standStatus(job,worker,now,"A caminho da posição de trabalho.");
+                    continue;
                 }
                 if(task==null)task=reserve(data,job,worker);
                 int delta=previous==null||now-previous.time!=1?0:Math.max(0,Math.min(1,worker.tickCount-previous.age));
                 if(task==null){
                     if(data.charge<=BuilderData.CHARGE_PER_EMERALD)job.needsCharge=true;
-                    if(role==0&&!BuilderAccess.inShell(job,blueprint,job.standingPosition(worker.getUUID()),role)){
-                        BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
-                        if(need==null&&job.standingPosition(worker.getUUID())==null)
-                            job.status=BuilderAccess.standStatus(job,worker,now,"Aguardando uma posição segura na frente da obra.");
-                    }else if(!resupply(level,data,job,blueprint,station,worker)
-                            &&BuilderAccess.takeStand(level,data,job,blueprint,role,worker)&&!job.sequence.isEmpty()){
+                    if(!resupply(level,data,job,blueprint,station,worker)&&!job.sequence.isEmpty()){
                         CLOCKS.put(worker.getUUID(),new Sample(now,worker.tickCount));
                         if(delta>0)readyCrew.put(worker,workPerTick(WorkforceData.get(level)
                             .progress(worker.getUUID(),Profession.BUILDER.id()).level()));
@@ -229,6 +211,7 @@ public final class BuilderWork {
                     CLOCKS.put(worker.getUUID(),new Sample(now,worker.tickCount));
             }
             cooperativeStep(level,data,job,blueprint,readyCrew);
+            checkMaterialSupply(level,data,job);
             long now=level.getGameTime();
             if(materialWaiting(data,job)==null&&(job.lastPlacementAt==now
                     ||job.tasks.values().stream().anyMatch(task->task.lastActive>=now-1)))
@@ -274,19 +257,6 @@ public final class BuilderWork {
             }
         }
     }
-    private static boolean restoreFront(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint){
-        for(var entry:job.workers.entrySet())if(entry.getValue()==0){
-            if(!(level.getEntity(entry.getKey()) instanceof Villager worker)||worker.isNoAi()||!ownsNavigation(worker))
-                return false;
-            if(BuilderSupply.fetching(worker))BuilderSupply.stopFetching(worker);
-            if(!BuilderAccess.takeStand(level,data,job,blueprint,0,worker))return false;
-            break;
-        }
-        job.awaitingFront=false;
-        data.setDirty();
-        return true;
-    }
-
     private static int audit(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,int budget,boolean closing){
         int start=closing?job.completionCursor:job.reconcileCursor;
         int stop=Math.min(blueprint.cells.size(),start+budget);
@@ -467,6 +437,17 @@ public final class BuilderWork {
         return false;
     }
 
+    private static void assignSides(BuilderData data,BuilderData.Job job){
+        for(var entry:job.workers.entrySet()){
+            if(entry.getValue()>=0)continue;
+            int role=0;
+            while(role<4&&job.workers.containsValue(role))role++;
+            if(role==4)return;
+            entry.setValue(role);
+            data.setDirty();
+        }
+    }
+
     private static BuilderData.Task reserve(BuilderData data,BuilderData.Job job,Villager worker){
         for(int index:job.sequence){
             if(job.done.get(index)||job.tasks.containsKey(index))continue;
@@ -527,6 +508,39 @@ public final class BuilderWork {
         if(need==null||!job.materialBlocked||job.paused||job.cancelled||job.verified||job.done.get(need.cell())
                 ||has(data.stock,need.item(),need.amount()))return null;
         return job.sequence==null||job.sequence.isEmpty()||atHead(job,need.cell())?need:null;
+    }
+
+    static BuilderData.Missing confirmedShortage(BuilderData data,BuilderData.Job job){
+        var missing=materialWaiting(data,job);
+        return missing!=null&&missing.equals(job.checkedSupply)&&job.supplyStatus==BuilderData.Job.SupplyStatus.MISSING
+            ?missing:null;
+    }
+
+    private static void checkMaterialSupply(ServerLevel level,BuilderData data,BuilderData.Job job){
+        var missing=materialWaiting(data,job);
+        if(missing==null){job.checkedSupply=null;return;}
+        if(!missing.equals(job.checkedSupply)||level.getGameTime()>=job.nextSupplyCheck){
+            job.checkedSupply=missing;
+            job.nextSupplyCheck=level.getGameTime()+20;
+            int required=missing.amount()-stockCount(data.stock,missing.item());
+            int personal=job.workers.keySet().stream().mapToInt(id->stockCount(data.personalStock(id),missing.item())).sum();
+            var suppliers=BuilderSupply.stockAtSources(level,job,missing.item(),Math.max(1,required-personal));
+            boolean traveling=job.workers.keySet().stream().anyMatch(id->level.getEntity(id) instanceof Villager worker
+                &&BuilderSupply.fetching(worker));
+            if(traveling)job.supplyStatus=BuilderData.Job.SupplyStatus.FETCHING;
+            else if(personal+suppliers.extractable()>=required||suppliers.blocked())
+                job.supplyStatus=BuilderData.Job.SupplyStatus.BLOCKED;
+            else job.supplyStatus=BuilderData.Job.SupplyStatus.MISSING;
+        }
+        switch(job.supplyStatus){
+            case FETCHING->job.status="Abastecendo o estoque da obra.";
+            case BLOCKED->job.status="Acesso ao material bloqueado.";
+            case MISSING->{
+                job.status="Aguardando material: "+missing.item().getDescription().getString();
+                noteMissing(level,data,job,missing);
+            }
+            default->{}
+        }
     }
 
     private static void noteMissing(ServerLevel level,BuilderData data,BuilderData.Job job,BuilderData.Missing need){
@@ -636,7 +650,7 @@ public final class BuilderWork {
             if(need!=null&&atHead(job,index)){
                 job.blocked=need;
                 job.materialBlocked=true;
-                noteMissing(level,data,job,need);
+
             }
             defer(level,data,job,task,"Aguardando material: "+missing.getDescription().getString());
             return;
@@ -709,7 +723,7 @@ public final class BuilderWork {
     private static void cooperativeStep(ServerLevel level,BuilderData data,BuilderData.Job job,
                                         Blueprint blueprint,Map<Villager,Integer> crew){
         if(crew.isEmpty())return;
-        if(job.tasks.values().stream().noneMatch(task->atHead(job,task.index)&&task.presentAt==level.getGameTime()))return;
+        if(job.tasks.values().stream().noneMatch(task->atHead(job,task.index)))return;
         var active=crew.keySet().stream().map(Villager::getUUID).collect(java.util.stream.Collectors.toSet());
         job.activeCrew.addAll(active);
         job.crewCredit.keySet().retainAll(active);
@@ -1226,7 +1240,9 @@ public final class BuilderWork {
         return result;
     }
     static String impediment(BuilderData data,BuilderData.Job job){
-        if(job.cancelled||job.verified||materialWaiting(data,job)!=null)return "";
+        if(job.cancelled||job.verified)return "";
+        if(!job.paused&&job.status.equals("Acesso ao material bloqueado."))return "Acesso ao material bloqueado";
+        if(materialWaiting(data,job)!=null)return "";
         if(job.paused&&!job.status.equals(BuilderSafety.EVACUATION_STATUS))return "Obra pausada";
         var status=job.status;
         if(status.equals(BuilderSafety.EVACUATION_STATUS)||status.startsWith("Aguardando área livre"))return "Aguardando área livre";

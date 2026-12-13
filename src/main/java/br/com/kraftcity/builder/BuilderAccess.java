@@ -60,7 +60,7 @@ final class BuilderAccess {
             job.standBlockedSince.remove(id);
             if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
                 FarmerLogistics.stopRoute(worker);
-            faceNorth(worker);
+            faceWork(worker,role);
             return true;
         }
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
@@ -72,7 +72,7 @@ final class BuilderAccess {
                 return false;
             }
             var destination=feet;
-            int travel=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.approachWalkableCell(level,worker,destination));
+            int travel=BakerWork.withLongPathSearch(worker,()->FarmerLogistics.withProfessionalPace(worker,()->FarmerLogistics.approachWalkableCell(level,worker,destination)));
             if (travel==1) {
                 centerWorker(worker,feet);
                 job.standBlockedSince.remove(id);
@@ -98,24 +98,16 @@ final class BuilderAccess {
         var selected=preferred;
         if (!worker.blockPosition().equals(preferred)) {
             WorkplaceVisits.allowSupplyVisit(worker);
-            var navigation=worker.getNavigation();
-            int south=job.origin.getZ()+blueprint.transformedSize(job.rotation).getZ()+1;
-            var frontChoices=new LinkedHashSet<>(choices);
-            frontChoices.removeIf(pos->pos.getZ()!=south);
-            var path=findStandPath(worker,frontChoices);
-            if(path==null){
-                choices.removeAll(frontChoices);
-                path=findStandPath(worker,choices);
-            }
-            if(path==null)return unavailableStand(job,id,now);
+            var path=findStandPath(level,worker,choices);
+            if(path==null||!FarmerLogistics.startProfessionalWalkableRoute(level,worker,path))
+                return unavailableStand(job,id,now);
             selected=path.getTarget();
-            navigation.moveTo(path,1.12);
         }
         job.stands.put(id,selected);
         job.standBlockedSince.remove(id);
         data.setDirty();
         if(!atStand(level,job,worker))return false;
-        faceNorth(worker);
+        faceWork(worker,role);
         return true;
     }
 
@@ -129,23 +121,32 @@ final class BuilderAccess {
         return blocked!=null&&now-blocked>=LOST_ROUTE_GRACE?"Acesso bloqueado.":approaching;
     }
 
-    private static Path findStandPath(Villager worker,LinkedHashSet<BlockPos> choices){
-        if(choices.isEmpty())return null;
+    private static Path findStandPath(ServerLevel level,Villager worker,LinkedHashSet<BlockPos> choices){
         var navigation=worker.getNavigation();
-        var preferred=choices.iterator().next();
+        var remaining=new LinkedHashSet<>(choices);
+        var preferred=remaining.iterator().next();
         var path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(preferred,0));
-        if(path!=null&&path.canReach()&&preferred.equals(path.getTarget()))return path;
-        if(choices.size()==1)return null;
-        path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(choices,0));
-        return path!=null&&path.canReach()&&choices.contains(path.getTarget())?path:null;
+        if(usableStandPath(level,worker,path)&&preferred.equals(path.getTarget()))return path;
+        remaining.remove(preferred);
+        for(int attempts=0;attempts<4&&!remaining.isEmpty();attempts++){
+            path=BakerWork.withLongPathSearch(worker,()->navigation.createPath(remaining,0));
+            if(path==null||!path.canReach()||!remaining.remove(path.getTarget()))break;
+            if(usableStandPath(level,worker,path))return path;
+        }
+        return null;
     }
 
-    private static void faceNorth(Villager worker){
-        float yaw=Direction.NORTH.toYRot();
+    private static boolean usableStandPath(ServerLevel level,Villager worker,Path path){
+        return path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path);
+    }
+
+    private static void faceWork(Villager worker,int role){
+        var facing=workSide(role).getOpposite();
+        float yaw=facing.toYRot();
         worker.setYRot(yaw);
         worker.setYBodyRot(yaw);
         worker.setYHeadRot(yaw);
-        worker.getLookControl().setLookAt(worker.getX(),worker.getEyeY(),worker.getZ()-1,30F,30F);
+        worker.getLookControl().setLookAt(worker.getX()+facing.getStepX(),worker.getEyeY(),worker.getZ()+facing.getStepZ(),30F,30F);
     }
 
     private static void centerWorker(Villager worker, BlockPos feet) {
@@ -166,42 +167,46 @@ final class BuilderAccess {
                     .anyMatch(entry->!(job==other&&worker.equals(entry.getKey()))&&candidate.equals(entry.getValue())));
     }
 
-    private static LinkedHashSet<BlockPos> candidates(ServerLevel level, Blueprint blueprint, BuilderData.Job job,
-                                                       int role, Villager worker) {
+    static Direction workSide(int role){
+        return switch(role){case 1->Direction.EAST;case 2->Direction.WEST;case 3->Direction.NORTH;default->Direction.SOUTH;};
+    }
+
+    private static LinkedHashSet<BlockPos> candidates(ServerLevel level,Blueprint blueprint,BuilderData.Job job,
+                                                       int role,Villager worker){
         var result=new LinkedHashSet<BlockPos>();
         var size=blueprint.transformedSize(job.rotation);
-        int lane=switch(role){case 1->-1;case 2->1;case 3->2;default->0;};
-        int shoulder=role==0?1:2;
-        addSouthRow(result,level,worker,job,size,lane,shoulder,size.getZ()+1);
-        if(role!=0)addSouthRow(result,level,worker,job,size,lane,shoulder,size.getZ()+2);
+        var side=workSide(role);
+        boolean eastWest=side.getAxis()==Direction.Axis.X;
+        int length=eastWest?size.getZ():size.getX();
+        int across=outside(size,side);
+        int center=(length-1)/2;
+        for(int offset=0;offset<2*(length+2);offset++){
+            int along=center+(offset%2==0?-offset/2:(offset+1)/2);
+            if(along<-1||along>length)continue;
+            var column=job.origin.offset(eastWest?across:along,0,eastWest?along:across);
+            for(int y:GRADE){
+                var feet=column.offset(0,y,0);
+                if(standingAt(level,worker,feet)!=null)result.add(feet);
+            }
+        }
         return result;
     }
 
-    static boolean inShell(BuilderData.Job job, Blueprint blueprint, BlockPos feet, int role) {
-        if(feet==null)return false;
+    static boolean inShell(BuilderData.Job job,Blueprint blueprint,BlockPos feet,int role){
+        if(feet==null||role<0||role>=4)return false;
         var size=blueprint.transformedSize(job.rotation);
-        int x=feet.getX()-job.origin.getX(), y=feet.getY()-job.origin.getY(), z=feet.getZ()-job.origin.getZ();
-        if (y<-3 || y>2) return false;
-        int shoulder=role==0?1:2;
-        return x>=-shoulder&&x<size.getX()+shoulder&&(z==size.getZ()+1||role!=0&&z==size.getZ()+2);
+        var side=workSide(role);
+        boolean eastWest=side.getAxis()==Direction.Axis.X;
+        var relative=feet.subtract(job.origin);
+        int along=eastWest?relative.getZ():relative.getX();
+        int across=eastWest?relative.getX():relative.getZ();
+        int length=eastWest?size.getZ():size.getX();
+        return relative.getY()>=-3&&relative.getY()<=2&&along>=-1&&along<=length
+            &&across==outside(size,side);
     }
 
-    private static void addSouthRow(LinkedHashSet<BlockPos> result,ServerLevel level,Villager worker,BuilderData.Job job,
-                                    BlockPos size,int lane,int shoulder,int z) {
-        int length=size.getX();
-        int center=Math.max(-shoulder,Math.min(length+shoulder-1,(length-1)/2+lane));
-        for (int offset=0;offset<2*(length+2*shoulder);offset++) {
-            int along=center+(offset%2==0?-(offset/2):(offset+1)/2);
-            if (along<-shoulder || along>=length+shoulder) continue;
-            var base=job.origin.offset(along,0,z);
-            for (int y:GRADE) {
-                var feet=base.offset(0,y,0);
-                if (standingAt(level,worker,feet)!=null) {
-                    result.add(feet);
-                    break;
-                }
-            }
-        }
+    private static int outside(BlockPos size,Direction side){
+        return switch(side){case EAST->size.getX()+1;case SOUTH->size.getZ()+1;default->-2;};
     }
 
     static Vec3 standingAt(ServerLevel level,Villager worker,BlockPos feet){

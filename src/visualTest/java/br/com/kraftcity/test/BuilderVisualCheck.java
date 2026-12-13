@@ -751,7 +751,7 @@ public final class BuilderVisualCheck {
         var data=BuilderData.get(level);
         var blueprint=data.library.get(data.papers.get(job.paper).schema);
         var extent=blueprint.transformedSize(job.rotation);
-        int south=job.origin.getZ()+extent.getZ()+1;
+        var sides=List.of(Direction.SOUTH,Direction.EAST,Direction.WEST,Direction.NORTH);
         for(var id:job.workers.keySet()){
             var stand=job.standingPosition(id);
             if(stand!=null)check(reserved.add(stand),"Workers shared a fixed position");
@@ -760,8 +760,16 @@ public final class BuilderVisualCheck {
             if(task.presentAt<level.getGameTime()-1 || !(level.getEntity(task.worker) instanceof Villager worker))continue;
             var stand=job.standingPosition(task.worker);
             check(stand!=null&&stand.equals(worker.blockPosition())&&worker.getNavigation().isDone(),"Builder was walking during a placement");
-            if(job.workers.get(task.worker)==0)
-                check(stand.getZ()==south&&worker.getDirection()==Direction.NORTH,"Primary builder did not face north from the south stand");
+            var side=sides.get(job.workers.get(task.worker));
+            var offset=stand.subtract(job.origin);
+            boolean correctSide=switch(side){
+                case SOUTH->offset.getZ()==extent.getZ()+1;
+                case EAST->offset.getX()==extent.getX()+1;
+                case WEST->offset.getX()==-2;
+                case NORTH->offset.getZ()==-2;
+                default->false;
+            };
+            check(correctSide&&worker.getDirection()==side.getOpposite(),"Builder did not face the work from "+side);
             var previous=ACTIVE_STANDS.putIfAbsent(task.worker,stand);
             check(previous==null||previous.equals(stand),"Builder changed its stand between placements");
         }

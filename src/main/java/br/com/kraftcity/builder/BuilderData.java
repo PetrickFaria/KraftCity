@@ -70,7 +70,7 @@ public final class BuilderData extends SavedData {
         public final UUID id,paper,owner;public final ResourceKey<Level> dimension;public final BlockPos origin;public final int rotation,mirror;public final Direction front;public final boolean replace;
         final Map<BlockPos,net.minecraft.world.level.block.state.BlockState> approved;
         public boolean paused,cancelled,verified;public int cursor,placed;
-        boolean awaitingFront,prepared;
+        boolean prepared;
         transient net.minecraft.world.phys.AABB safetyArea;
         transient int reconcileCursor=-1,completionCursor;
         final Map<Integer,Integer> suspended=new LinkedHashMap<>();
@@ -88,6 +88,10 @@ public final class BuilderData extends SavedData {
         transient List<Integer> sequence;
         transient BuilderSupport.Search support;
         Missing blocked;
+        enum SupplyStatus { UNCHECKED, FETCHING, BLOCKED, MISSING }
+        transient Missing checkedSupply;
+        transient SupplyStatus supplyStatus=SupplyStatus.UNCHECKED;
+        transient long nextSupplyCheck;
         boolean materialBlocked;
         boolean needsCharge;
         int crewWork=-1;
@@ -383,9 +387,7 @@ public final class BuilderData extends SavedData {
         var shortages=new CompoundTag();j.notified.forEach((item,amount)->shortages.putInt(
             net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString(),amount));t.put("notifiedMissing",shortages);
         t.putInt("sequentialWork",1);
-        t.putBoolean("southernStands",true);
         t.putLongArray("creditedPlacements",j.creditedPlacements.toLongArray());
-        t.putBoolean("awaitingFront",j.awaitingFront);
         t.putBoolean("prepared",j.prepared);
         t.putInt("crewWork",j.crewWork);
         var crewCredit=new CompoundTag();
@@ -452,7 +454,6 @@ public final class BuilderData extends SavedData {
             :t.contains("reference",Tag.TAG_INT)?SchematicPlacement.unorient(p.reference.getOpposite(),p.rotation,p.mirror)
             :Direction.NORTH;p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
         for(var raw:root.getList("jobs",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=d.papers.get(t.getUUID("paper"));if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.getUUID("id"),p,t.getBoolean("replace"));j.paused=t.getBoolean("paused");j.reportedImpediment=t.getString("reportedImpediment");j.cancelled=t.getBoolean("cancelled");j.verified=t.getBoolean("verified");
-        j.awaitingFront=t.getBoolean("awaitingFront");
         j.prepared=t.getBoolean("prepared");
         if(t.contains("crewWork"))j.crewWork=t.getInt("crewWork");
         var credit=t.getCompound("crewCredit");
@@ -498,9 +499,8 @@ public final class BuilderData extends SavedData {
         j.status=t.getString("status");for(var e:t.getList("workers",Tag.TAG_COMPOUND)){var w=(CompoundTag)e;var worker=w.getUUID("id");int role=w.getInt("role");j.workers.put(worker,role);
             if(role>=0&&role<4&&w.contains("stand",Tag.TAG_LONG)){
                 var stand=BlockPos.of(w.getLong("stand"));
-                int validRole=t.getBoolean("southernStands")?role:0;
-                if(BuilderAccess.inShell(j,d.library.get(p.schema),stand,validRole)&&!j.stands.containsValue(stand))j.stands.put(worker,stand);
-                else if(role==0)j.awaitingFront=true;
+                if(BuilderAccess.inShell(j,d.library.get(p.schema),stand,role)&&!j.stands.containsValue(stand))
+                    j.stands.put(worker,stand);
             }
         }for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed")/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
         d.jobs.put(j.id,j);}

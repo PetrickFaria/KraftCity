@@ -1,5 +1,7 @@
 package br.com.kraftcity.builder;
 
+import br.com.kraftcity.employment.WorkNetwork;
+
 import br.com.kraftcity.employment.*;
 import java.util.*;
 import java.util.function.Supplier;
@@ -19,7 +21,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"10","10"::equals,"10"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"11","11"::equals,"11"::equals);
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
     public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121, PAPER_COPY=124;
     public record Command(int menu,UUID station,int op,String value){
@@ -96,6 +98,12 @@ public final class BuilderNetwork {
         case 18->{
             int uses=Integer.parseInt(value);
             if(uses>=1&&uses<=BuilderData.Paper.MAX_USES)m.uses=uses;
+        }
+        case 19,20,21->{
+            if(m.page!=BuilderMenu.SETTINGS)return;
+            var request=value.split(",",2);
+            if(op==21&&request.length!=2)return;
+            WorkNetwork.manageBuilder(p,m,UUID.fromString(request[0]),op,op==21?Long.parseLong(request[1]):0);
         }
         default->{return;}}
     }catch(IllegalArgumentException ignored){}m.sync(p);}
@@ -187,6 +195,10 @@ public final class BuilderNetwork {
             var entry=new CompoundTag();
             entry.putUUID("id",id);
             entry.putString("name",residences.residentName(id));
+            var progress=br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(id,Profession.BUILDER.id());
+            entry.putInt("level",progress.level());
+            entry.putLong("xp",progress.xp());
+            entry.putInt("goal",BuilderWork.levelGoal(progress.level()));
             staff.add(entry);
         }
         t.put("crew",staff);
@@ -209,7 +221,7 @@ public final class BuilderNetwork {
             summary.putInt("completed",Math.max(0,ordinal-1));
             summary.putString("status",j.cancelled?"Cancelada"
                 :j.paused&&!j.status.equals(BuilderSafety.EVACUATION_STATUS)?"Pausada":j.status);
-            var missing=BuilderWork.materialWaiting(d,j);
+            var missing=BuilderWork.confirmedShortage(d,j);
             if(missing!=null)summary.putString("missing",missing.item().getDescriptionId());
             summary.putBoolean("replace",j.replace);
             summary.putInt("done",j.done.cardinality());
@@ -343,7 +355,7 @@ public final class BuilderNetwork {
                     .filter(java.util.Objects::nonNull).mapToLong(post->post.pos.asLong()).distinct().toArray());
                 row.putInt("done",job.done.cardinality());
                 row.putInt("total",blueprint.cells.size());
-                var missing=BuilderWork.materialWaiting(data,job);
+                var missing=BuilderWork.confirmedShortage(data,job);
                 if(missing==null&&!job.status.startsWith("Construindo ")&&!job.status.equals("Obra em andamento."))
                     row.putString("status",job.status);
                 var workers=new ListTag();

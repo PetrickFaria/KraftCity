@@ -20,6 +20,8 @@ public final class BlueprintItem extends Item {
     @Override public InteractionResult onItemUseFirst(ItemStack stack,UseOnContext context){return useOn(context);}
     @Override public InteractionResult useOn(UseOnContext context){
         if(context.getHand()!=InteractionHand.MAIN_HAND)return InteractionResult.PASS;
+        if(!engineer&&(isBuilderPost(context.getLevel(),context.getClickedPos())||!canDeploy(context.getPlayer(),context.getItemInHand())))
+            return InteractionResult.PASS;
         if(context.getPlayer() instanceof ServerPlayer player&&context.getHand()==InteractionHand.MAIN_HAND){
             if(engineer)EngineerPaper.use(player,context.getClickedPos());
             else if(!BuilderDrafts.usePaper(player,context.getClickedPos().relative(context.getClickedFace())))
@@ -29,11 +31,21 @@ public final class BlueprintItem extends Item {
     }
     @Override public InteractionResultHolder<ItemStack> use(Level level,Player player,InteractionHand hand){
         var stack=player.getItemInHand(hand);
-        if(hand!=InteractionHand.MAIN_HAND)return InteractionResultHolder.pass(stack);
+        if(hand!=InteractionHand.MAIN_HAND||!engineer&&!canDeploy(player,stack))return InteractionResultHolder.pass(stack);
         if(player instanceof ServerPlayer server&&hand==InteractionHand.MAIN_HAND){
             if(engineer)EngineerPaper.use(server,null);
             else if(!BuilderDrafts.usePaper(server,null))return InteractionResultHolder.fail(stack);
         }
         return InteractionResultHolder.sidedSuccess(stack,level.isClientSide);
     }
+    private static boolean canDeploy(Player player,ItemStack stack){
+        if(player instanceof ServerPlayer server)return BuilderDrafts.directUseAllowed(server);
+        return !stack.hasTag()||!stack.getTag().getBoolean("Confirmed");
+    }
+
+    public static boolean isBuilderPost(Level level,net.minecraft.core.BlockPos pos){
+        return level.getBlockState(pos).getBlock() instanceof br.com.kraftcity.employment.WorkBlock work
+            &&work.sector==br.com.kraftcity.employment.Profession.Sector.BUILDER;
+    }
+
 }
