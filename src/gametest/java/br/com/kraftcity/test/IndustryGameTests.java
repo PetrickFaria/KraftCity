@@ -1535,11 +1535,16 @@ public final class IndustryGameTests {
                     if(goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal)
                         goals.removeGoal(goal.getGoal());
             }
+            // An animal kept out of the world observes exclusive admission without affecting either animal's route.
+            var admissionProbe=EntityType.SHEEP.create(f.l);
+            check(admissionProbe!=null,"Could not create the gate admission probe");
+            admissionProbe.setPos(Vec3.atBottomCenterOf(gate.north(3)));
             var pauseAt=new long[]{-1};
             h.onEachTick(()->{
                 if(pauseAt[0]==-1&&f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
-                        &&outsider.getZ()<gate.getZ()&&sheep.getZ()<gate.getZ()
-                        &&ButcherWork.blocksGateEntry(f.l,gate,sheep)&&!ButcherWork.blocksGateEntry(f.l,gate,outsider)){
+                        &&outsider.getZ()<gate.getZ()+.5
+                        &&ButcherWork.blocksGateEntry(f.l,gate,admissionProbe)
+                        &&!ButcherWork.blocksGateEntry(f.l,gate,outsider)){
                     pauseAt[0]=f.l.getGameTime();
                     f.v.setNoAi(true);
                 }else if(pauseAt[0]>0&&f.l.getGameTime()>=pauseAt[0]+72){
