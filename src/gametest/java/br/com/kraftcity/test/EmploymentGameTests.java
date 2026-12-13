@@ -392,7 +392,7 @@ public final class EmploymentGameTests {
         var worker=f.resident.getUUID();
         var data=WorkforceData.get(f.level);
         var profession=Profession.BUILDER;
-        int[] goals={100,150,200,250};
+        int[] goals={250,500,725,1000};
         for(int level=1;level<=4;level++){
             int goal=goals[level-1];
             data.setProgress(worker,profession.id(),level,goal-1);
