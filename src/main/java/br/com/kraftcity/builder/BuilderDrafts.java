@@ -75,7 +75,7 @@ final class BuilderDrafts {
         var data = BuilderData.get(player.getLevel());
         var paper = data.papers.get(stack.getTag().getUUID("KraftCityPaper"));
         if (paper == null || !ownsPaper(player,paper)) return null;
-        var blueprint = data.library.get(paper.schema);
+        var blueprint = data.blueprint(paper);
         if (blueprint == null || !blueprint.problems.isEmpty()) return null;
         var current = DRAFTS.get(player.getUUID());
         if (!refresh && current != null && current.paper == paper && current.valid(player)) return current;
@@ -445,7 +445,7 @@ final class BuilderDrafts {
         }
         if (ACTIVATIONS.containsKey(player.getUUID())) return;
         var data = BuilderData.get(player.getLevel());
-        var blueprint = data.library.get(paper.schema);
+        var blueprint = data.blueprint(paper);
         if (blueprint == null || !paper.confirmed || !paper.issued || paper.job != null) {
             BuilderNetwork.notice(player,"Papel inválido ou já utilizado.");
             return;

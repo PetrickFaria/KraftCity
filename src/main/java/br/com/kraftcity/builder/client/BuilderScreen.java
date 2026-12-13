@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder.client;
 
+import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
@@ -20,27 +21,67 @@ import net.minecraft.world.entity.player.Inventory;
 public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     private static final int LIBRARY_PAGE = 7, MATERIAL_PAGE = 16;
     private int page, jobPage, materialPage;
-    private boolean materialView, professionalSettings, cancelledView;
+    private boolean materialView, materialRequested, cancelledView;
+    private CompoundTag unknownData;
+    private Object widgetState;
     private CompoundTag materialData = new CompoundTag();
 
     public BuilderScreen(BuilderMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        imageWidth = 440;
-        imageHeight = 296;
+        imageWidth = 428;
+        imageHeight = 292;
         inventoryLabelX = 258;
         inventoryLabelY = 203;
     }
 
     public void materials(CompoundTag data) {
-        materialData = data;
-        materialView = true;
-        materialPage = 0;
+        if(!materialRequested)return;
+        boolean newView=!materialView||materialData.getBoolean("pending")!=data.getBoolean("pending");
+        materialData=data;
+        if(newView)materialPage=0;
+        materialView=true;
+        refreshWidgets();
+    }
+
+    public void unknownBlocks(CompoundTag data){
+        unknownData=data;
         buttons();
+    }
+
+    private void closeOverlay(){
+        materialView=false;
+        materialRequested=false;
+        unknownData=null;
+        command(15,"");
+        buttons();
+    }
+
+    public void refreshWidgets(){
+        var job=selectedJob();
+        var snapshot=menu.snapshot;
+        var rows=materialData.getList("rows",Tag.TAG_COMPOUND);
+        var key=java.util.Arrays.asList(menu.page,menu.library,menu.selectedSchema,menu.selectedJob,
+            snapshot.getBoolean("employed"),snapshot.getBoolean("discard"),snapshot.getInt("level"),
+            snapshot.getLong("employment_epoch"),snapshot.getBoolean("printing"),snapshot.getLong("inkAvailable")>=requiredInk(),
+            snapshot.getBoolean("planValid"),menu.stock.getItem(BuilderData.BLANK).is(BuilderModule.BLANK.get()),
+            menu.stock.getItem(BuilderData.OUTPUT).isEmpty(),menu.getCarried().isEmpty(),
+            listedJobs().stream().map(row->row.getUUID("id")).toList(),
+            job==null?"":job.getBoolean("paused")+":"+job.getBoolean("cancelled"),hasCancelledJobs(),
+            materialView,materialView?rows.size():0);
+        if(!key.equals(widgetState)){
+            widgetState=key;
+            buttons();
+        }
     }
 
     @Override protected void init() {
         super.init();
         buttons();
+    }
+
+    @Override protected void containerTick(){
+        super.containerTick();
+        refreshWidgets();
     }
 
     private void command(int op, String value) {
@@ -62,36 +103,38 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
 
     public void buttons() {
         clearWidgets();
+        if(unknownData!=null){
+            int at=unknownData.getInt("page");
+            button(8,235,40,"‹",()->command(16,Integer.toString(at-1))).active=at>0;
+            button(53,235,40,"›",()->command(16,Integer.toString(at+1))).active=at<unknownData.getInt("last");
+            button(52,264,172,"Confirmar substituição",()->{
+                var token=unknownData.getUUID("consent");
+                unknownData=null;
+                command(14,token.toString());
+                buttons();
+            });
+            button(238,264,150,"Cancelar",this::closeOverlay);
+            return;
+        }
         if (materialView) {
             int last = Math.max(0, (materialData.getList("rows", Tag.TAG_COMPOUND).size()-1) / MATERIAL_PAGE);
             materialPage = Math.min(last, Math.max(0, materialPage));
-            button(8, 26, 130, "Total do esquema", () -> command(9, "schema"));
-            button(146, 26, 130, "Faltas da obra", () -> command(9, "job")).active = menu.selectedJob != null;
-            button(302, 26, 130, "Voltar", () -> { materialView = false; buttons(); });
-            button(8, 272, 80, "<", () -> { materialPage--; buttons(); }).active = materialPage > 0;
-            button(94, 272, 80, ">", () -> { materialPage++; buttons(); }).active = materialPage < last;
+            button(8,26,130,"Total do esquema",()->command(9,"schema"));
+            button(146,26,130,"Faltas da obra",()->command(9,"job")).active=menu.selectedJob!=null;
+            button(290,26,130,"Voltar",this::closeOverlay);
+            button(8,272,80,"<",()->{materialPage--;buttons();}).active=materialPage>0;
+            button(94,272,80,">",()->{materialPage++;buttons();}).active=materialPage<last;
             return;
         }
-        boolean employed = menu.snapshot.getBoolean("employed");
-        if (employed || professionalSettings) {
-            button(imageWidth-KraftGui.PAGE_RIGHT-KraftGui.PAGE_WIDTH, KraftGui.PAGE_TOP,
-                    KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,Component.literal(professionalSettings?"‹":"›"),
-                    () -> { professionalSettings = !professionalSettings; buttons(); }).active = menu.getCarried().isEmpty();
-        }
-        if (professionalSettings) {
-            if (employed) {
-                int level = menu.snapshot.getInt("level");
-                button(144, 42, 152, level >= 5 ? "Nível máximo" : "Aumentar Nível",
-                    () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)));
-                button(144, 68, 152, "Aparência",
-                    () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId)));
-                addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+144,topPos+94,
-                        152,18,menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
-                addDiscard(144,120,152);
-                long epoch = menu.snapshot.getLong("employment_epoch");
-                button(144, 146, 152, 18, Component.translatable("gui.kraftcity.dismiss"),
-                    () -> WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,epoch)));
-            }
+        int navigationX=imageWidth-2*KraftGui.PAGE_WIDTH-KraftGui.PAGE_RIGHT-3;
+        button(navigationX,KraftGui.PAGE_TOP,KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,Component.literal("‹"),
+            ()->page(menu.page-1)).active=menu.page>BuilderMenu.MANAGEMENT&&menu.getCarried().isEmpty();
+        button(navigationX+KraftGui.PAGE_WIDTH+3,KraftGui.PAGE_TOP,KraftGui.PAGE_WIDTH,KraftGui.PAGE_HEIGHT,
+            Component.literal("›"),()->page(menu.page+1)).active=menu.page<BuilderMenu.SETTINGS&&menu.getCarried().isEmpty();
+        boolean employed=menu.snapshot.getBoolean("employed");
+        if(menu.page!=BuilderMenu.PROJECTS){
+            if(employed)administration(menu.page==BuilderMenu.SETTINGS?144:27,menu.page==BuilderMenu.SETTINGS?42:64);
+            else button(menu.page==BuilderMenu.SETTINGS?144:27,83,152,"Contratar residente",()->command(8,""));
             return;
         }
 
@@ -106,22 +149,20 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         button(8,174,40,"<",()->{page--;buttons();}).active=page>0;
         button(52,174,40,">",()->{page++;buttons();}).active=page<last;
         button(96,174,82,"Atualizar",()->command(2,""));
-        button(184,26,68,"Materiais",()->command(9,"schema"));
+        button(184,26,68,"Materiais",()->{
+            materialRequested=true;
+            command(9,"schema");
+        });
         button(184,48,68,"Projetar",()->command(13,"")).active=menu.selectedSchema!=null;
 
-        if(menu.snapshot.getBoolean("overflow")||menu.recovery)
-            button(258,83,164,menu.recovery?"Ocultar estoque anterior":"Recuperar estoque anterior",()->command(11,""));
-        if(menu.snapshot.getBoolean("employed"))
-            addDiscard(8,192,170);
         var schema=selectedSchema();
-        int required=schema==null?1000:Math.min(1000,schema.getInt("blocks"));
+        int required=requiredInk();
         button(270,126,116,"Gravar (5 s)",()->command(1,"")).active=schema!=null&&schema.getString("problem").isEmpty()
-            &&!menu.snapshot.getBoolean("printing")&&menu.stock.getItem(29).is(BuilderModule.BLANK.get())
-            &&menu.stock.getItem(30).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
+            &&!menu.snapshot.getBoolean("printing")&&menu.stock.getItem(BuilderData.BLANK).is(BuilderModule.BLANK.get())
+            &&menu.stock.getItem(BuilderData.OUTPUT).isEmpty()&&menu.snapshot.getLong("inkAvailable")>=required;
         button(270,184,76,"Construir",()->command(3,"")).active=menu.snapshot.getBoolean("planValid");
 
-        boolean hasCancelled=menu.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream()
-            .map(CompoundTag.class::cast).anyMatch(job->job.getBoolean("cancelled"));
+        boolean hasCancelled=hasCancelledJobs();
         if(!hasCancelled)cancelledView=false;
         else button(176,72,76,cancelledView?"Ativas":"Canceladas",()->{
             cancelledView=!cancelledView;
@@ -133,9 +174,8 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(!jobs.isEmpty()){
             var entry=jobs.get(jobPage);
             var id=entry.getUUID("id");
-            String progress=" "+entry.getInt("done")+"/"+entry.getInt("total");
-            String name=KraftGui.fit(font,entry.getString("name"),205-font.width(progress));
-            button(8,213,228,(id.equals(menu.selectedJob)?"> ":"")+name+progress,()->command(4,id.toString()));
+            String name=KraftGui.fit(font,entry.getString("name"),205);
+            button(8,213,228,(id.equals(menu.selectedJob)?"> ":"")+name,()->command(4,id.toString()));
         }
         button(8,234,32,"<",()->{jobPage--;buttons();}).active=jobPage>0;
         button(44,234,32,">",()->{jobPage++;buttons();}).active=jobPage+1<jobs.size();
@@ -145,6 +185,37 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             button(40,271,88,action,()->command(5,"")).active=job!=null&&!job.getBoolean("verified");
             button(132,271,104,"Cancelar obra",()->command(6,"")).active=job!=null&&!job.getBoolean("verified")&&!job.getBoolean("cancelled");
         }else button(40,271,196,"Contratar residente",()->command(8,""));
+    }
+
+    private void page(int page){
+        if(!menu.getCarried().isEmpty())return;
+        menu.page=page;
+        command(11,Integer.toString(page));
+        buttons();
+    }
+
+    private void administration(int x,int y){
+        int width=152,level=menu.snapshot.getInt("level");
+        button(x,y,width,level>=5?"Nível máximo":"Aumentar Nível",
+            ()->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)));
+        button(x,y+26,width,"Aparência",
+            ()->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId)));
+        addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+x,topPos+y+52,
+            width,18,menu.pos,br.com.kraftcity.logistics.LimitViews.System.BUILDER));
+        addDiscard(x,y+78,width);
+        long epoch=menu.snapshot.getLong("employment_epoch");
+        button(x,y+104,width,18,Component.translatable("gui.kraftcity.dismiss"),
+            ()->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,epoch)));
+    }
+
+    private int requiredInk(){
+        var schema=selectedSchema();
+        return schema==null?1000:Math.min(1000,schema.getInt("blocks"));
+    }
+
+    private boolean hasCancelledJobs(){
+        return menu.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast)
+            .anyMatch(job->job.getBoolean("cancelled"));
     }
 
     private CompoundTag selectedSchema() {
@@ -167,17 +238,23 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     @Override protected void renderBg(PoseStack p,float partial,int x,int y){
         KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(p,leftPos,topPos,imageWidth,19);
-        if(professionalSettings)return;
-        if(materialView){
-            KraftGui.well(p,leftPos+6,topPos+47,imageWidth-12,218);
+        if(menu.page==BuilderMenu.SETTINGS&&unknownData==null&&!materialView)return;
+        if(isOverlay()){
+            KraftGui.well(p,leftPos+6,topPos+(unknownData==null?47:66),imageWidth-12,unknownData==null?218:162);
+            return;
+        }
+        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(p,leftPos+slot.x,topPos+slot.y);
+        if(menu.page==BuilderMenu.MANAGEMENT){
+            KraftGui.progress(p,leftPos+270,topPos+173,146,7,menu.snapshot.getInt("charge"),BuilderData.MAX_CHARGE);
+            int goal=menu.snapshot.getInt("goal");
+            if(goal>0)KraftGui.progress(p,leftPos+27,topPos+52,152,6,
+                (int)Math.min(goal,menu.snapshot.getLong("xp")),goal);
             return;
         }
         KraftGui.well(p,leftPos+6,topPos+29,174,165);
         KraftGui.well(p,leftPos+6,topPos+211,232,52);
-        for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(p,leftPos+slot.x,topPos+slot.y);
         KraftGui.progress(p,leftPos+270,topPos+107,116,7,menu.snapshot.getInt("ink"),1000);
-        KraftGui.progress(p,leftPos+270,topPos+154,160,6,menu.snapshot.getInt("print"),100);
-        KraftGui.progress(p,leftPos+270,topPos+173,160,7,menu.snapshot.getInt("charge"),500);
+        KraftGui.progress(p,leftPos+270,topPos+154,146,6,menu.snapshot.getInt("print"),100);
         font.draw(p,menu.snapshot.getBoolean("approvedReplacement")?"Substituir":"Preservar",
             leftPos+352,topPos+189,KraftGui.SECONDARY);
         var job=selectedJob();
@@ -185,34 +262,67 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     }
 
     @Override protected void renderLabels(PoseStack p,int x,int y){
-        String heading=materialView?"Materiais — "+materialData.getString("name")
-            :professionalSettings?"Construtor · Configurações":title.getString();
-        drawCenteredString(p,font,KraftGui.fit(font,heading,imageWidth-62),imageWidth/2,7,KraftGui.TEXT);
-        if(professionalSettings)return;
-        if(materialView){
-            var rows=materialData.getList("rows",Tag.TAG_COMPOUND);
-            for(int i=0;i<MATERIAL_PAGE&&materialPage*MATERIAL_PAGE+i<rows.size();i++){
-                var e=rows.getCompound(materialPage*MATERIAL_PAGE+i);
-                int yRow=54+i*13;
-                font.draw(p,KraftGui.fit(font,Component.translatable(e.getString("item")).getString(),218),12,yRow,KraftGui.TEXT);
-                font.draw(p,KraftGui.fit(font,"Total "+e.getInt("total")+" · estoque "+e.getInt("stock")+" · falta "+e.getInt("missing"),185),
-                    238,yRow,KraftGui.SECONDARY);
+        String heading=unknownData!=null?"Blocos desconhecidos encontrados!":materialView?"Materiais — "+materialData.getString("name")
+            :switch(menu.page){
+                case BuilderMenu.PROJECTS->"Construtor · Projetos e construções";
+                case BuilderMenu.SETTINGS->"Construtor · Configurações";
+                default->"Construtor · Gerenciamento";
+            };
+        drawCenteredString(p,font,KraftGui.fit(font,heading,imageWidth-88),imageWidth/2,7,KraftGui.TEXT);
+        if(unknownData!=null){
+            drawCenteredString(p,font,unknownData.getInt("count")+" blocos pertencem a mods ausentes.",imageWidth/2,28,KraftGui.TEXT);
+            String plank=Component.translatable(unknownData.getString("planks")).getString();
+            drawCenteredString(p,font,"Substituição proposta por "+plank+".",imageWidth/2,43,KraftGui.SECONDARY);
+            drawCenteredString(p,font,"Deseja continuar?",imageWidth/2,55,KraftGui.SECONDARY);
+            var rows=unknownData.getList("rows",Tag.TAG_COMPOUND);
+            for(int i=0;i<rows.size();i++){
+                var row=rows.getCompound(i);
+                font.draw(p,KraftGui.fit(font,row.getString("id"),352),12,72+i*12,KraftGui.TEXT);
+                font.draw(p,Integer.toString(row.getInt("count")),375,72+i*12,KraftGui.SECONDARY);
             }
             return;
         }
-        font.draw(p,"Biblioteca",8,20,KraftGui.TEXT);
-        font.draw(p,"Materiais globais (2×9)",258,16,KraftGui.TEXT);
-        font.draw(p,"Obras",184,201,KraftGui.TEXT);
+        if(materialView){
+            var rows=materialData.getList("rows",Tag.TAG_COMPOUND);
+            font.draw(p,"Material",12,52,KraftGui.SECONDARY);
+            String[] headings={"Total","Pronto","Estoque","Baús","Res.","Falta"};
+            for(int i=0;i<headings.length;i++)font.draw(p,headings[i],174+i*42,52,KraftGui.SECONDARY);
+            for(int i=0;i<MATERIAL_PAGE&&materialPage*MATERIAL_PAGE+i<rows.size();i++){
+                var row=rows.getCompound(materialPage*MATERIAL_PAGE+i);
+                int yRow=64+i*12;
+                font.draw(p,KraftGui.fit(font,Component.translatable(row.getString("item")).getString(),154),12,yRow,KraftGui.TEXT);
+                int xRow=174;
+                for(var key:new String[]{"total","satisfied","stock","linked","reserved","missing"}){
+                    font.draw(p,Integer.toString(row.getInt(key)),xRow,yRow,KraftGui.SECONDARY);
+                    xRow+=42;
+                }
+            }
+            return;
+        }
+        if(menu.page==BuilderMenu.SETTINGS)return;
         font.draw(p,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
+        if(menu.page==BuilderMenu.MANAGEMENT){
+            font.draw(p,"Estoque compartilhado (3×9)",258,16,KraftGui.TEXT);
+            font.draw(p,KraftGui.fit(font,menu.snapshot.getString("workerName"),215),27,25,KraftGui.TEXT);
+            int level=menu.snapshot.getInt("level");
+            if(level>0){
+                int goal=menu.snapshot.getInt("goal");
+                String xp=goal>0?" · "+menu.snapshot.getLong("xp")+"/"+goal+" blocos":" · nível máximo";
+                font.draw(p,"Construtor · Lv"+level+xp,27,39,KraftGui.SECONDARY);
+            }
+            drawCenteredString(p,font,"Esmer.",248,154,KraftGui.SECONDARY);
+            font.draw(p,"Energia "+formatCharge(menu.snapshot.getInt("charge"))+"/1.000",270,160,KraftGui.SECONDARY);
+            font.draw(p,"Taxa",8,226,KraftGui.SECONDARY);
+            return;
+        }
+        font.draw(p,"Biblioteca",8,20,KraftGui.TEXT);
+        font.draw(p,"Obras",184,201,KraftGui.TEXT);
         drawCenteredString(p,font,"Vazio",212,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Tinta",248,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Saída",404,96,KraftGui.SECONDARY);
         drawCenteredString(p,font,"Planta",212,154,KraftGui.SECONDARY);
-        drawCenteredString(p,font,"Esmer.",248,154,KraftGui.SECONDARY);
         font.draw(p,"Tinta "+menu.snapshot.getInt("ink")+"/1000",270,96,KraftGui.SECONDARY);
         font.draw(p,"Gravação "+menu.snapshot.getInt("print")+"%",270,145,KraftGui.SECONDARY);
-        font.draw(p,"Carga "+menu.snapshot.getInt("charge")+"/500",270,163,KraftGui.SECONDARY);
-        font.draw(p,"Taxa",8,263,KraftGui.SECONDARY);
         var schema=selectedSchema();
         String problem=schema==null?"":schema.getString("problem");
         String status=problem.isEmpty()?menu.snapshot.getString("status"):problem;
@@ -239,7 +349,9 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         return SchematicPlacement.percent(job.getInt("done"),job.getInt("total"),job.getBoolean("verified"));
     }
 
-    private boolean isOverlay(){return materialView||professionalSettings;}
+    private static String formatCharge(int charge){return charge==BuilderData.MAX_CHARGE?"1.000":Integer.toString(charge);}
+
+    private boolean isOverlay(){return materialView||unknownData!=null||menu.page==BuilderMenu.SETTINGS;}
 
     @Override protected void renderPanel(PoseStack p,int x,int y,float partial){
         if(!isOverlay()){
@@ -273,7 +385,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         if(!isOverlay())return super.keyPressed(key,scan,modifiers);
-        if(key==256){ materialView=false; professionalSettings=false; buttons(); }
+        if(key==256){ if(unknownData!=null||materialView)closeOverlay();else page(BuilderMenu.PROJECTS); }
         return true;
     }
     @Override protected boolean panelDragged(double x,double y,int button,double dx,double dy){

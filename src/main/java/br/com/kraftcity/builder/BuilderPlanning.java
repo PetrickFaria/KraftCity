@@ -158,28 +158,8 @@ public final class BuilderPlanning {
             for (var mark : satisfied) markers.add(tag(mark));
             tag.put("marks",markers);
             var external = station == null ? Map.<Item,Integer>of() : BuilderSupply.available(level,station,player,remaining);
-            var rows = new ListTag();
-            for (var entry : blueprint.materials.entrySet()) {
-                var item = entry.getKey();
-                int total = entry.getValue();
-                int left = remaining.getOrDefault(item,0);
-                int stock = 0;
-                for (int i = 0; i < BuilderData.STORAGE; i++) {
-                    var stack = data.stock.getItem(i);
-                    if (stack.is(item)) stock += stack.getCount();
-                }
-                var row = new CompoundTag();
-                row.putString("item",item.getDescriptionId());
-                row.putInt("total",total);
-                row.putInt("satisfied",Math.max(0,total-left));
-                row.putInt("remaining",left);
-                row.putInt("stock",stock);
-                row.putBoolean("sourcesKnown",station!=null);
-                int linked = external.getOrDefault(item,0);
-                row.putInt("linked",linked);
-                row.putInt("missing",Math.max(0,left-stock-linked));
-                rows.add(row);
-            }
+            var rows=BuilderNetwork.materialRows(data,blueprint.materials,remaining,external,BuilderWork.reservedStock(level,data,null));
+            for(var entry:rows)((CompoundTag)entry).putBoolean("sourcesKnown",station!=null);
             tag.put("rows",rows);
             return tag;
         }

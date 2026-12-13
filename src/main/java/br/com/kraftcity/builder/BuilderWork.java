@@ -1,6 +1,5 @@
 package br.com.kraftcity.builder;
 
-import br.com.kraftcity.employment.ResidentialRoutes;
 
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.WorkforceData;
@@ -73,14 +72,13 @@ public final class BuilderWork {
     }
     public static void tick(ServerLevel origin){
         var data=BuilderData.get(origin);
-        EmploymentData.recoverOldStock(data.stock);
         data.recyclePapers(origin.getGameTime()%20==0);
         data.printTick();
         if(origin.getGameTime()%20==0&&!ProfessionalInventoryOrder.isBeingViewed(origin.getServer(),data.stock))data.organizeStorage();
         int budget=BuilderModule.SCAN_BUDGET.get();
         for(var job:data.jobs.values()){
             var paper=data.papers.get(job.paper);
-            var blueprint=paper==null?null:data.library.get(paper.schema);
+            var blueprint=paper==null?null:data.blueprint(paper);
             var level=origin.getServer().getLevel(job.dimension);
             if(job.cancelled||job.verified)continue;
             job.materialBlocked=false;
@@ -91,11 +89,9 @@ public final class BuilderWork {
             if(!blueprint.problems.isEmpty()){job.status=blueprint.problems.get(0);continue;}
             if (job.done.cardinality() < blueprint.cells.size() && BuilderSafety.evacuate(level, BuilderSafety.area(job, blueprint))) {
                 job.status=BuilderSafety.EVACUATION_STATUS;
-                if (!job.alert.equals("evacuation")) alert(level, job, "evacuation", job.status);
                 for (var worker : job.workers.keySet()) CLOCKS.remove(worker);
                 continue;
             }
-            if (job.alert.equals("evacuation")) job.alert="";
             if (job.status.equals(BuilderSafety.EVACUATION_STATUS)) job.status=job.paused?"Pausada":"Obra em andamento.";
             if(job.paused){
                 job.status="Pausada.";
@@ -170,7 +166,7 @@ public final class BuilderWork {
                         ||br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker))){
                     BuilderSupply.stopFetching(worker);
                     if(!BuilderAccess.takeStand(level,data,job,blueprint,role,worker)){
-                        job.status="Retornando à posição fixa da obra.";
+                        job.status=BuilderAccess.standStatus(job,worker,now,"Retornando à posição fixa da obra.");
                         continue;
                     }
                     worker.getPersistentData().remove("KCIndustrialReturnToPost");
@@ -202,7 +198,8 @@ public final class BuilderWork {
                     BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                     if(job.standingPosition(worker.getUUID())==null){
                         if(need==null)
-                            job.status=role==0?"Aguardando uma posição segura na frente da obra.":"Procurando uma posição segura fora da obra.";
+                            job.status=BuilderAccess.standStatus(job,worker,now,role==0
+                                ?"Aguardando uma posição segura na frente da obra.":"Procurando uma posição segura fora da obra.");
                         continue;
                     }
                     job.workers.put(worker.getUUID(),role);
@@ -210,11 +207,11 @@ public final class BuilderWork {
                 }
                 if(task==null)task=reserve(data,job,worker);
                 if(task==null){
-                    if(data.charge<=100)job.needsCharge=true;
+                    if(data.charge<=BuilderData.CHARGE_PER_EMERALD)job.needsCharge=true;
                     if(role==0&&!BuilderAccess.inShell(job,blueprint,job.standingPosition(worker.getUUID()),role)){
                         BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                         if(need==null&&job.standingPosition(worker.getUUID())==null)
-                            job.status="Aguardando uma posição segura na frente da obra.";
+                            job.status=BuilderAccess.standStatus(job,worker,now,"Aguardando uma posição segura na frente da obra.");
                     }else if(!resupply(level,data,job,blueprint,station,worker))
                         BuilderAccess.takeStand(level,data,job,blueprint,role,worker);
                     continue;
@@ -231,25 +228,21 @@ public final class BuilderWork {
             while(job.orderStart<job.order.length&&job.done.get(job.order[job.orderStart]))job.orderStart++;
             job.cursor=job.orderStart;
         }
-        for(var s:EmploymentData.get(origin).stations())if(s.active&&s.profession==Profession.BUILDER&&s.worker!=null){var l=origin.getServer().getLevel(s.dimension);if(l==null||!(l.getEntity(s.worker) instanceof Villager v)||v.isNoAi()||!Employment.valid(l,s.worker)||!ownsNavigation(v))continue;var active=data.assigned(s.worker);if(active!=null&&!data.jobs.get(active).paused)continue;
-            if(!l.hasChunkAt(s.pos))continue;if(s.industry.getBoolean("builder_return")
-                    ||v.getPersistentData().getBoolean("KCIndustrialReturnToPost")
-                    ||br.com.kraftcity.industry.ProfessionalReturn.pending(s,v)){
-                if(!br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v)){
-                    s.industry.remove("builder_return");
-                    v.getPersistentData().remove("KCIndustrialReturnToPost");
-                    s.setChanged();
+        for(var job:data.jobs.values())announceImpediment(origin,data,job);
+        for(var station:EmploymentData.get(origin).stations()){
+            if(!station.active||!builder(station)||station.worker==null)continue;
+            var level=origin.getServer().getLevel(station.dimension);
+            if(level==null||!(level.getEntity(station.worker) instanceof Villager worker)
+                    ||worker.isNoAi()||!Employment.valid(level,station.worker)||!ownsNavigation(worker))continue;
+            var active=data.assigned(station.worker);
+            if(active!=null&&!data.jobs.get(active).paused)continue;
+            br.com.kraftcity.industry.ProfessionalReturn.idleOnPost(level,station,worker);
+            if(worker.blockPosition().equals(station.pos.above())){
+                if(station.industry.getBoolean("builder_return")){
+                    station.industry.remove("builder_return");
+                    station.setChanged();
                 }
-                continue;
-            }if(v.distanceToSqr(Vec3.atCenterOf(s.pos))>625){
-                br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v);continue;
-            }if(v.getNavigation().isDone()||v.tickCount%100==0){
-                int x=v.getRandom().nextInt(35)-17,z=v.getRandom().nextInt(35)-17;
-                var dest=s.pos.offset(x,1,z);
-                if(x*x+z*z>625||!l.hasChunkAt(dest)||ResidentialRoutes.inside(l,dest))continue;
-                var route=v.getNavigation().createPath(dest,1);
-                if(route!=null&&route.canReach()&&!ResidentialRoutes.entersResidence(l,v.blockPosition(),route))
-                    v.getNavigation().moveTo(route,.6);
+                worker.getPersistentData().remove("KCIndustrialReturnToPost");
             }
         }
         if(TRACE&&origin.getGameTime()%20==0)traceStalls(origin,data);
@@ -265,7 +258,7 @@ public final class BuilderWork {
             job.diagnostic=job.status;
             var level=origin.getServer().getLevel(job.dimension);
             var paper=data.papers.get(job.paper);
-            var blueprint=paper==null?null:data.library.get(paper.schema);
+            var blueprint=paper==null?null:data.blueprint(paper);
             if(level==null||blueprint==null)continue;
             int index=job.nextCell;
             var at=index<0?null:target(blueprint,job,index);
@@ -639,7 +632,7 @@ public final class BuilderWork {
         var targets=positions(level,blueprint,job,index);
         if(!BuilderAccess.takeStand(level,data,job,blueprint,job.workers.get(worker.getUUID()),worker)){
             task.flightAt=-1;
-            job.status="Aguardando acesso à posição fixa.";
+            job.status=BuilderAccess.standStatus(job,worker,level.getGameTime(),"Caminhando até a posição fixa.");
             return;
         }
         task.presentAt=level.getGameTime();
@@ -786,7 +779,7 @@ public final class BuilderWork {
         for(var other:data.jobs.values()){
             if(other.cancelled||other.paused||other.verified||other==job&&!includeJob)continue;
             var paper=data.papers.get(other.paper);
-            var blueprint=paper==null?null:data.library.get(paper.schema);
+            var blueprint=paper==null?null:data.blueprint(paper);
             var level=fallback==null?null:fallback.getServer().getLevel(other.dimension);
             if(blueprint==null||level==null)continue;
             for(var task:other.tasks.values()){
@@ -796,6 +789,16 @@ public final class BuilderWork {
             }
         }
         return result;
+    }
+
+    static Map<Item,Integer> reservedStock(ServerLevel level,BuilderData data,BuilderData.Job except){
+        var counts=new HashMap<Item,Integer>();
+        for(var material:priorReservations(data,except,-1,level,false)){
+            if(material.item()!=Items.AIR&&material.amount()>0)
+                counts.merge(material.item(),material.amount(),Integer::sum);
+            if(material.water()>0)counts.merge(Items.WATER_BUCKET,material.water(),Integer::sum);
+        }
+        return counts;
     }
 
     private static int reservedCharge(ServerLevel level,BuilderData data,BuilderData.Job job,int index){
@@ -1017,8 +1020,8 @@ public final class BuilderWork {
     }
     private static boolean resupply(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,
                                     EmploymentData.Station station,Villager worker){
-        if(job.needsCharge&&data.charge>400)job.needsCharge=false;
-        if(job.needsCharge&&BuilderSupply.refuel(level,data,station,worker)){
+        if(job.needsCharge&&data.charge>BuilderData.MAX_CHARGE-BuilderData.CHARGE_PER_EMERALD)job.needsCharge=false;
+        if(job.needsCharge&&BuilderSupply.refuel(level,data,station,worker,job.owner)){
             job.status="Repondo energia.";
             return true;
         }
@@ -1037,7 +1040,7 @@ public final class BuilderWork {
             int missing=target-stockCount(data.stock,item);
             if(missing>0&&!BuilderSupply.coolingDown(level,worker,item))request.put(item,missing);
         });
-        if(BuilderSupply.get(level,data,station,worker,request)){
+        if(BuilderSupply.get(level,data,station,worker,request,job.owner)){
             job.supplyTrip=worker.getUUID();
             refreshMissing(data,job);
             job.status="Abastecendo o estoque da obra.";
@@ -1092,7 +1095,7 @@ public final class BuilderWork {
         return present+extra.getCount()>=count;
     }
 
-    private static int stockCount(Container stock,Item item){
+    static int stockCount(Container stock,Item item){
         int count=0;
         for(int slot=0;slot<BuilderData.STORAGE;slot++){
             var stack=stock.getItem(slot);
@@ -1133,6 +1136,41 @@ public final class BuilderWork {
         }
         return result;
     }
-    private static void alert(ServerLevel l,BuilderData.Job j,String kind,String message){long now=l.getGameTime();if(now>=j.alertAt&&now-j.alertAt<300)return;j.alertAt=now;j.alert=kind;var p=l.getServer().getPlayerList().getPlayer(j.owner);if(p!=null){var d=BuilderData.get(l);var b=d.library.get(d.papers.get(j.paper).schema);p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] Construção "+b.name+": "+message));}}
+    static String impediment(BuilderData data,BuilderData.Job job){
+        if(job.cancelled||job.verified||materialWaiting(data,job)!=null)return "";
+        if(job.paused&&!job.status.equals(BuilderSafety.EVACUATION_STATUS))return "Obra pausada";
+        var status=job.status;
+        if(status.equals(BuilderSafety.EVACUATION_STATUS)||status.startsWith("Aguardando área livre"))return "Aguardando área livre";
+        if(status.equals("Aguardando esmeraldas."))return "Precisa de Esmeraldas";
+        if(status.startsWith("Expediente interrompido"))return "Aguardando expediente";
+        if(!status.startsWith("Verificando")&&(status.contains("suporte")||status.contains("dependência circular")))
+            return "Aguardando suporte";
+        if(status.equals("Acesso bloqueado."))return "Acesso bloqueado";
+        if(status.startsWith("Conflito preservado"))return "Bloco existente em conflito";
+        if(status.startsWith("Aguardando espaço"))return "Precisa de espaço no estoque";
+        if(status.startsWith("Colocação impedida"))return "Colocação bloqueada";
+        if(status.startsWith("Chunk")||status.startsWith("Aguardando chunk")||status.startsWith("Destino indisponível"))
+            return "Área da obra indisponível";
+        if(status.startsWith("Dimensão")||status.startsWith("Esquema")||status.startsWith("Bloco desconhecido")
+                ||status.startsWith("Bloco não autorizado")||status.startsWith("Sem procedimento")
+                ||status.startsWith("Par incompleto")||status.startsWith("Cultivo maduro"))return status;
+        return "";
+    }
+
+    private static void announceImpediment(ServerLevel origin,BuilderData data,BuilderData.Job job){
+        var text=impediment(data,job);
+        if(text.equals(job.reportedImpediment))return;
+        if(!text.isEmpty()){
+            var player=origin.getServer().getPlayerList().getPlayer(job.owner);
+            if(player==null)return;
+            var paper=data.papers.get(job.paper);
+            var blueprint=paper==null?null:data.library.get(paper.schema);
+            var name=blueprint==null?"Construção":blueprint.name;
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] "+name+" · "+text));
+        }
+        job.reportedImpediment=text;
+        data.setDirty();
+    }
+
     public static void stop(){CLOCKS.clear();MISSING.clear();BuilderSafety.stop();}
 }

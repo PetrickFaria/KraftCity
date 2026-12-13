@@ -65,8 +65,8 @@ public final class BuilderGameTests {
         if(peer>=0&&!BuilderWork.installed(f.l.getBlockState(BuilderWork.target(b,j,peer)),BuilderWork.expected(b,j,peer)))duration*=2;
         for(int i=0;i<duration;i+=20)BuilderWork.step(f.l,f.d,j,b,f.s,f.v,task,Math.min(20,duration-i));
     }
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void builder_contract_ten_real_block_one_worker_no_double_charge(GameTestHelper h){var f=fixture(h);check(f.s.getItem(31).getCount()==20&&f.l.getBlockState(f.s.pos).is(WorkModule.PROFESSIONAL.get(Profession.BUILDER).get()),"Builder price/block");check(!Employment.hire(f.p,f.s,f.v.getUUID(),Profession.BUILDER).equals("ok")&&f.s.getItem(31).getCount()==20,"Double builder hire");check(ResidenceData.get(f.l).owner(f.v.getUUID())!=null,"Builder lost residence");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).level()==1,"Builder starts at Lv1");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void shared_global_example_fifty_blocks_and_menus(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));f.d.stock.setItem(28,new ItemStack(Items.EMERALD,15));f.d.stock.setItem(0,new ItemStack(Items.STONE,64));f.d.refill();var far=f.s.pos.east(50);f.l.setBlock(far,WorkModule.PROFESSIONAL.get(Profession.BUILDER).get().defaultBlockState(),3);var other=((WorkBlockEntity)f.l.getBlockEntity(far)).station();var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,f.p.getInventory(),other,null);var c=new BuilderMenu(3,f.p.getInventory(),f.s,f.v.getUUID());check(a.stock==b.stock&&b.stock==c.stock&&a.stock==f.d.stock,"Independent builder stock");check(f.d.ink==1000&&f.d.charge==500&&b.stock.getItem(27).getCount()==5&&b.stock.getItem(28).getCount()==10&&b.stock.getItem(0).getCount()==64,"Mandatory refill example");var nether=f.l.getServer().getLevel(net.minecraft.world.level.Level.NETHER);check(nether!=null&&BuilderData.get(nether)==f.d,"Global authority split by dimension");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void builder_contract_five_real_block_one_worker_no_double_charge(GameTestHelper h){var f=fixture(h);check(f.s.getItem(31).getCount()==25&&f.l.getBlockState(f.s.pos).is(WorkModule.PROFESSIONAL.get(Profession.BUILDER).get()),"Builder price/block");check(!Employment.hire(f.p,f.s,f.v.getUUID(),Profession.BUILDER).equals("ok")&&f.s.getItem(31).getCount()==25,"Double builder hire");check(ResidenceData.get(f.l).owner(f.v.getUUID())!=null,"Builder lost residence");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).level()==1,"Builder starts at Lv1");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void shared_global_example_fifty_blocks_and_menus(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));f.d.stock.setItem(28,new ItemStack(Items.EMERALD,15));f.d.stock.setItem(0,new ItemStack(Items.STONE,64));f.d.refill();var far=f.s.pos.east(50);f.l.setBlock(far,WorkModule.PROFESSIONAL.get(Profession.BUILDER).get().defaultBlockState(),3);var other=((WorkBlockEntity)f.l.getBlockEntity(far)).station();var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,f.p.getInventory(),other,null);var c=new BuilderMenu(3,f.p.getInventory(),f.s,f.v.getUUID());check(a.stock==b.stock&&b.stock==c.stock&&a.stock==f.d.stock,"Independent builder stock");check(f.d.ink==1000&&f.d.charge==1000&&b.stock.getItem(27).getCount()==5&&b.stock.getItem(28).getCount()==11&&b.stock.getItem(0).getCount()==64,"Mandatory refill example");var nether=f.l.getServer().getLevel(net.minecraft.world.level.Level.NETHER);check(nether!=null&&BuilderData.get(nether)==f.d,"Global authority split by dimension");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void two_players_withdraw_shared_stack_once(GameTestHelper h){var f=fixture(h);var other=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"BuilderOther"));other.setPos(f.p.position());var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,other.getInventory(),f.s,null);f.d.stock.setItem(0,new ItemStack(Items.STONE,17));var first=a.stock.removeItem(0,12);var second=b.stock.removeItem(0,12);check(first.getCount()==12&&second.getCount()==5&&f.d.stock.getItem(0).isEmpty(),"Concurrent withdrawal duplication");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void ink_250_blocks_quarter_bar_and_five_seconds_print_once(GameTestHelper h){var f=fixture(h);var b=blueprint(f,250);f.d.ink=1000;f.d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),2));check(f.d.print(b.id,f.p.getUUID())&&!f.d.print(b.id,f.p.getUUID()),"Double print");for(int i=0;i<99;i++)f.d.printTick();check(f.d.stock.getItem(30).isEmpty(),"Print completed early");f.d.printTick();check(f.d.ink==750&&f.d.stock.getItem(29).getCount()==1&&f.d.stock.getItem(30).is(BuilderModule.PAPER.get())&&!f.d.stock.getItem(30).hasFoil(),"Ink cost/paper/foil");for(int i=0;i<100;i++)f.d.printTick();check(f.d.ink==750&&f.d.stock.getItem(30).getCount()==1,"Repeated print result");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void print_larger_than_bar_progressive_ink_and_restart(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1500);f.d.ink=1000;f.d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get()));check(f.d.print(b.id,f.p.getUUID()),"Large print start");f.d.printTick();check(f.d.printPaid==1000&&f.d.stock.getItem(30).isEmpty(),"Ink reservation");var restored=BuilderData.load(f.d.save(new CompoundTag()));restored.stock.setItem(27,new ItemStack(Items.INK_SAC,5));for(int i=0;i<100;i++)restored.printTick();check(restored.stock.getItem(30).is(BuilderModule.PAPER.get())&&restored.ink==0&&restored.stock.getItem(27).isEmpty()&&restored.printing==null,"Large print restart/charge");h.succeed();}
@@ -313,6 +313,9 @@ public final class BuilderGameTests {
             check(near.getItem(0).getCount()==2&&near.getItem(1).getCount()==1&&near.getItem(2).getCount()==1
                 &&far.getItem(0).getCount()==1&&far.getItem(1).getCount()==1,"Sources were revisited for unnecessary items");
             System.out.println("BUILDER_SUPPLY_TWO_VISITS_FIVE_MATERIALS_PASSED");
+            near.clearContent();
+            far.clearContent();
+            discard.clearContent();
             f.v.discard();
         });
     }
@@ -388,7 +391,72 @@ public final class BuilderGameTests {
             .stream().mapToInt(drop->drop.getItem().getCount()).sum();
     }
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void missing_material_or_charge_pauses_without_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);f.d.charge=5;action(f,b,j,0);check(j.placed==0&&f.d.charge==5,"No-material placement");fill(f,Items.STONE,1);f.d.charge=0;action(f,b,j,0);check(f.d.stock.getItem(0).getCount()==1&&j.placed==0,"No-charge placement");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void automatic_emerald_refill_exactly_at_eighty_percent(GameTestHelper h){var f=fixture(h);var b=blueprint(f,101);var j=job(f,b,false);fill(f,Items.STONE,101);f.d.charge=500;f.d.stock.setItem(28,new ItemStack(Items.EMERALD,2));for(int i=0;i<99;i++)action(f,b,j,i);check(f.d.charge==401&&f.d.stock.getItem(28).getCount()==2,"Early emerald debit");action(f,b,j,99);check(f.d.charge==500&&f.d.stock.getItem(28).getCount()==1,"80 percent refill");action(f,b,j,100);check(f.d.charge==499&&f.d.stock.getItem(28).getCount()==1,"Wrong fuel unit");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void automatic_charge_waits_for_a_full_emerald_and_adds_exactly_250(GameTestHelper h){
+        var f=fixture(h);
+        for(int emeralds=1;emeralds<=4;emeralds++){
+            f.d.charge=0;
+            f.d.stock.setItem(BuilderData.EMERALDS,new ItemStack(Items.EMERALD,emeralds));
+            f.d.refill();
+            check(f.d.charge==emeralds*250&&f.d.stock.getItem(BuilderData.EMERALDS).isEmpty(),"Wrong charge per emerald");
+        }
+        f.d.charge=800;
+        f.d.stock.setItem(BuilderData.EMERALDS,new ItemStack(Items.EMERALD,2));
+        f.d.refill();
+        check(f.d.charge==800&&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==2,"Partial refill lost energy");
+        f.d.charge=750;
+        f.d.refill();
+        check(f.d.charge==1000&&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==1,"Exact refill used the wrong amount");
+        var b=blueprint(f,1);
+        var j=job(f,b,false);
+        fill(f,Items.STONE,1);
+        action(f,b,j,0);
+        check(j.placed==1&&f.d.charge==999&&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==1,
+            "A real placement must cost exactly one charge");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void builder_migrates_eighteen_slots_reservations_and_energy_then_shift_clicks_third_row(GameTestHelper h){
+        var f=fixture(h);
+        var blueprint=blueprint(f,1);
+        var job=job(f,blueprint,false);
+        var current=new BuilderData.Task(0,f.v.getUUID());
+        current.elapsed=17;
+        job.tasks.put(0,current);
+        for(int i=0;i<18;i++)f.d.stock.setItem(i,new ItemStack(Items.STONE,i+1));
+        f.d.stock.setItem(BuilderData.EMERALDS,new ItemStack(Items.EMERALD,3));
+        f.d.charge=250;
+        var legacy=f.d.save(new CompoundTag());
+        legacy.putInt("schema",1);
+        var restored=BuilderData.load(legacy);
+        check(restored.charge==500&&restored.stock.getItem(BuilderData.EMERALDS).getCount()==3,
+            "Old energy percentage or protected emeralds were not migrated");
+        check(restored.jobs.get(job.id).tasks.get(0).elapsed==17,"The existing material reservation or timer was lost");
+        for(int i=0;i<18;i++)check(ItemStack.matches(restored.stock.getItem(i),f.d.stock.getItem(i)),
+            "Migration moved or altered old slot "+i);
+        for(int i=18;i<27;i++)check(restored.stock.getItem(i).isEmpty(),"The third row should be empty in a normal old save");
+        f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+        var menu=new BuilderMenu(41,f.p.getInventory(),f.s,null);
+        for(int i=18;i<27;i++){
+            f.p.getInventory().setItem(0,new ItemStack(Items.COBBLESTONE,64));
+            check(menu.getSlot(i).isActive()&&!menu.quickMoveStack(f.p,60).isEmpty()
+                &&restored.stock.getItem(i).is(Items.COBBLESTONE)&&restored.stock.getItem(i).getCount()==64
+                &&f.p.getInventory().getItem(0).isEmpty(),"Shift-click did not use the third row "+i);
+        }
+        f.p.getInventory().setItem(0,new ItemStack(Items.BRICKS));
+        check(menu.quickMoveStack(f.p,60).isEmpty()&&f.p.getInventory().getItem(0).is(Items.BRICKS),
+            "A full 27-slot stock accepted an incompatible item");
+        var reloaded=BuilderData.load(restored.save(new CompoundTag()));
+        check(reloaded.charge==500&&reloaded.stock.countItem(Items.COBBLESTONE)==9*64
+            &&reloaded.stock.countItem(Items.STONE)==171&&EmploymentData.COMMON==18,
+            "New format lost, duplicated, or remigrated the inventory");
+        check(!menu.quickMoveStack(f.p,26).isEmpty()&&restored.stock.getItem(26).isEmpty(),
+            "The last slot cannot be transferred back to the player");
+        System.out.println("BUILDER_27_SLOTS_MIGRATION_RESERVATION_AND_SHIFT_CLICK_PASSED");
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void level_thresholds_and_durations_are_cumulative(GameTestHelper h){fixture(h);long[] xp={0,99,100,149,150,199,200,249,250};int[] levels={1,1,2,2,3,3,4,4,5};for(int i=0;i<xp.length;i++)check(BuilderWork.level(xp[i])==levels[i]&&BuilderWork.duration(xp[i])==(6-levels[i])*10,"Builder level/time "+xp[i]);h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void timer_persists_pause_and_does_not_grant_free_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var t=new BuilderData.Task(0,f.v.getUUID());j.tasks.put(0,t);BuilderWork.step(f.l,f.d,j,b,f.s,f.v,t,20);check(t.elapsed==20,"Initial timer");j.paused=true;BuilderWork.step(f.l,f.d,j,b,f.s,f.v,t,20);check(t.elapsed==20&&j.placed==0,"Pause time credit");var r=BuilderData.load(f.d.save(new CompoundTag()));check(r.jobs.get(j.id).tasks.get(0).elapsed==20&&r.stock.getItem(0).getCount()==1&&r.charge==5,"Timer/inventory reload");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void night_housing_loss_rehire_retains_progress_and_no_free_employment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setDayTime(14000);action(f,b,j,0);check(j.placed==0,"Night construction");f.l.setDayTime(1000);WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),4,300);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());check(f.s.worker==null&&j.workers.isEmpty(),"Lost housing kept worker");check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok")&&f.s.worker==null,"Rehouse auto-hired");f.p.setPos(f.s.pos.getX()+.5,f.s.pos.getY(),f.s.pos.getZ()+1.5);check(Employment.hire(f.p,f.s,f.v.getUUID(),Profession.BUILDER).equals("ok")&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==300,"Builder rehire history");h.succeed();}
@@ -1073,7 +1141,7 @@ public final class BuilderGameTests {
             .thenExecute(()->{
                 fixed[0]=j.standingPosition(f.v.getUUID());
                 check(fixed[0]!=null&&f.v.blockPosition().equals(fixed[0]),"Fuel collection did not return to the fixed stand");
-                check(chest.getItem(0).getCount()==1&&opened[0]&&data.charge==492,"Fuel was not physically withdrawn or accounting failed");
+                check(chest.getItem(0).getCount()==2&&opened[0]&&data.charge==992,"Fuel was not physically withdrawn or accounting failed");
                 for(int slot=0;slot<BuilderData.STORAGE;slot++)data.stock.setItem(slot,new ItemStack(Items.DIRT,64));
             })
             .thenWaitUntil(()->check(discard.countItem(Items.DIRT)==BuilderData.STORAGE*64
@@ -1097,12 +1165,12 @@ public final class BuilderGameTests {
             .thenExecute(()->level.setDayTime(13100))
             .thenWaitUntil(()->check(f.v.isSleeping(),"Builder did not sleep after the meal"))
             .thenExecute(()->{
-                check(j.placed==8&&data.charge==492,"Building progressed overnight");
+                check(j.placed==8&&data.charge==992,"Building progressed overnight");
                 level.setDayTime(1000);
             })
             .thenWaitUntil(()->check(j.verified,"Morning construction did not resume: "+j.status+" / "+j.placed))
             .thenExecute(()->{
-                check(morningAtStand[0]&&j.placed==10&&data.charge==490&&chest.getItem(1).getCount()==7&&data.stock.countItem(Items.OAK_PLANKS)==0,
+                check(morningAtStand[0]&&j.placed==10&&data.charge==990&&chest.getItem(1).getCount()==7&&data.stock.countItem(Items.OAK_PLANKS)==0,
                     "Resumed job withdrew the wrong quantity or duplicated materials");
                 f.v.setNoAi(true);
                 System.out.println("BUILDER_SINGLE_WORKER_SUPPLY_MEAL_SLEEP_RESUME_PASSED");

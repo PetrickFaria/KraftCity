@@ -92,6 +92,24 @@ final class ArcaneDiscard {
         return !level.getBlockState(above).isRedstoneConductor(level, above);
     }
 
+    static SimpleContainer builderInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station, UUID owner) {
+        if (!isEnder(tile) || !tile.getBlockPos().equals(DiscardBinding.peekBoundPosition(level,station))
+                || !channelMatches(tile, station, false) || !unobstructed(level, tile)
+                || !owner.equals(station.industry.getUUID(OWNER))) return null;
+        var player = level.getServer().getPlayerList().getPlayer(owner);
+        if (player == null || player.isSpectator() || !level.mayInteract(player, tile.getBlockPos())) return null;
+        return ownerInventory(level, owner, station.industry.getInt(CHANNEL));
+    }
+
+    private static SimpleContainer ownerInventory(ServerLevel level, UUID owner, int channel) {
+        var api = Integration.API;
+        try {
+            return (SimpleContainer) api.inventory.invoke(api.get.invoke(null, level.getServer()), owner, channel);
+        } catch (ReflectiveOperationException | ClassCastException failure) {
+            return null;
+        }
+    }
+
     static IItemHandler inventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station) {
         return inventory(level, tile, station, false,false);
     }
@@ -112,19 +130,14 @@ final class ArcaneDiscard {
             || !unobstructed(level, tile)) return null;
         var owner = level.getServer().getPlayerList().getPlayer(station.industry.getUUID(bindingKey(OWNER,source)));
         if (owner==null || !level.mayInteract(owner, tile.getBlockPos())) return null;
-        var api = Integration.API;
-        try {
-            Object storage = api.get.invoke(null, level.getServer());
-            var inventory = (SimpleContainer)api.inventory.invoke(storage, owner.getUUID(), station.industry.getInt(bindingKey(CHANNEL,source)));
-            return new InvWrapper(inventory) {
-                @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
-                    return source || wheatSupply && getStackInSlot(slot).is(net.minecraft.world.item.Items.WHEAT)
-                            ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
-                }
-            };
-        } catch (ReflectiveOperationException | ClassCastException failure) {
-            return null;
-        }
+        var inventory = ownerInventory(level, owner.getUUID(), station.industry.getInt(bindingKey(CHANNEL,source)));
+        if (inventory == null) return null;
+        return new InvWrapper(inventory) {
+            @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                return source || wheatSupply && getStackInSlot(slot).is(net.minecraft.world.item.Items.WHEAT)
+                        ? super.extractItem(slot, amount, simulate) : ItemStack.EMPTY;
+            }
+        };
     }
 
     static Runnable open(BlockEntity tile) {

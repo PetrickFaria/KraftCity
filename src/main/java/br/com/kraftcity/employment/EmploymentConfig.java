@@ -13,7 +13,7 @@ public final class EmploymentConfig {
         var b=new ForgeConfigSpec.Builder();
         b.comment("Etapa 04 aprovada: comercial habilitado por 10 esmeraldas. Opcoes administrativas explicitas.").push("contratacao");
         COMMERCIAL_ENABLED=b.define("habilitarContratacaoComercial",true);
-        COMMERCIAL_COST=b.comment("Padrao aprovado: 10 para as tres profissoes. -1 pausa a cobranca.")
+        COMMERCIAL_COST=b.comment("O custo comercial e 10. Use -1 para suspender contratacoes comerciais.")
                 .defineInRange("custoComercialEsmeraldas",10,-1,64);
         COMMERCIAL_RULESET=b.comment("Migracao unica de configuracoes anteriores a decisao comercial aprovada.").defineInRange("regrasComerciais",0,0,1);
         COOKING_FUEL=b.comment("Aprovado pelo usuario: credito de combustivel vanilla por receita de forno, independente do tempo comercial.").defineEnum("combustivelChurrasqueiro",CookingFuel.VANILLA_FUEL);
@@ -27,8 +27,8 @@ public final class EmploymentConfig {
         b.pop(); SPEC=b.build();
     }
     public static int cost(Profession.Sector sector) {
-        return sector==Profession.Sector.BUILDER?10:sector==Profession.Sector.MILITARY?15:sector==Profession.Sector.INDUSTRIAL?INDUSTRIAL_COST:
-                COMMERCIAL_ENABLED.get()&&COMMERCIAL_COST.get()>=0?COMMERCIAL_COST.get():-1;
+        return sector==Profession.Sector.BUILDER?5:sector==Profession.Sector.MILITARY?15:sector==Profession.Sector.INDUSTRIAL?INDUSTRIAL_COST:
+                COMMERCIAL_ENABLED.get()&&COMMERCIAL_COST.get()>=0?10:-1;
     }
     private EmploymentConfig() {}
 }

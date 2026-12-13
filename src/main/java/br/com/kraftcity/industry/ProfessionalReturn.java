@@ -72,6 +72,36 @@ public final class ProfessionalReturn {
         return towardArea(level, station, worker, IndustrialWork.area(level, station), action, trip.getLong("since"));
     }
 
+    public static void idleOnPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
+                || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return;
+        var feet = station.pos.above();
+        if (!level.hasChunkAt(feet)) return;
+        var state = level.getBlockState(station.pos);
+        if (!state.hasProperty(br.com.kraftcity.employment.WorkBlock.FACING)) return;
+        var center = Vec3.atBottomCenterOf(feet);
+        if (worker.blockPosition().equals(feet) && worker.isOnGround() && worker.position().distanceToSqr(center) < .25) {
+            FarmerLogistics.stopRoute(worker);
+            complete(worker);
+            var front = state.getValue(br.com.kraftcity.employment.WorkBlock.FACING);
+            worker.setYRot(front.toYRot());
+            worker.setYBodyRot(front.toYRot());
+            worker.setYHeadRot(front.toYRot());
+            worker.getLookControl().setLookAt(worker.getX()+front.getStepX(),worker.getEyeY(),
+                worker.getZ()+front.getStepZ(),30F,30F);
+            return;
+        }
+        if (FarmerLogistics.deferred(worker, feet, level.getGameTime())) return;
+        if (!state.isFaceSturdy(level, station.pos, net.minecraft.core.Direction.UP) || !workFooting(level, worker, feet)) {
+            FarmerLogistics.defer(worker,feet,level.getGameTime());
+            return;
+        }
+        int result = BakerWork.withLongPathSearch(worker, () -> FarmerLogistics.approachWalkableCell(level, worker, feet));
+        if (result == 1)
+            worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,Employment.WALK_SPEED);
+        else if (result < 0) FarmerLogistics.defer(worker,feet,level.getGameTime());
+    }
+
     public static boolean toPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
         var post = Vec3.atCenterOf(station.pos);
         if (worker.distanceToSqr(post) <= 9) {

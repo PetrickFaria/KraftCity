@@ -78,7 +78,10 @@ final class BuilderAccess {
                 centerWorker(worker,feet);
                 job.standBlockedSince.remove(id);
             }
-            if (travel>=0) return false;
+            if (travel>=0) {
+                if(!worker.getNavigation().isDone())job.standBlockedSince.remove(id);
+                return false;
+            }
             // Navigation may briefly reject a path when another villager crosses it.
             // Keep the same stand across those misses and the route's retry delay.
             long blocked=job.standBlockedSince.computeIfAbsent(id,ignored->now);
@@ -88,10 +91,10 @@ final class BuilderAccess {
         job.standRetry.put(id,now+20);
         var choices=candidates(level,blueprint,job,role,worker);
         choices.removeIf(pos->claimed(data,job,id,pos)||occupied(level,worker,pos));
-        if (choices.isEmpty()) return false;
+        if (choices.isEmpty()) return unavailableStand(job,id,now);
         // For an existing but obstructed approach, retain the saved cell until an alternative is reachable.
         if (feet!=null) choices.remove(feet);
-        if (choices.isEmpty()) return false;
+        if (choices.isEmpty()) return unavailableStand(job,id,now);
         var preferred=choices.iterator().next();
         var selected=preferred;
         if (!worker.blockPosition().equals(preferred)) {
@@ -105,7 +108,7 @@ final class BuilderAccess {
                 choices.removeAll(frontChoices);
                 path=findStandPath(worker,choices);
             }
-            if(path==null)return false;
+            if(path==null)return unavailableStand(job,id,now);
             selected=path.getTarget();
             navigation.moveTo(path,1.12);
         }
@@ -115,6 +118,16 @@ final class BuilderAccess {
         if(!atStand(level,job,worker))return false;
         faceNorth(role,worker);
         return true;
+    }
+
+    private static boolean unavailableStand(BuilderData.Job job,UUID worker,long now){
+        job.standBlockedSince.putIfAbsent(worker,now-LOST_ROUTE_GRACE);
+        return false;
+    }
+
+    static String standStatus(BuilderData.Job job,Villager worker,long now,String approaching){
+        var blocked=job.standBlockedSince.get(worker.getUUID());
+        return blocked!=null&&now-blocked>=LOST_ROUTE_GRACE?"Acesso bloqueado.":approaching;
     }
 
     private static Path findStandPath(Villager worker,LinkedHashSet<BlockPos> choices){

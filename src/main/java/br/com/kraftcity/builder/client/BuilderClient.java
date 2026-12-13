@@ -67,12 +67,16 @@ public final class BuilderClient {
     private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
     private static String jobsDimension="";
-    private static final Map<Integer,String> MISSING=new HashMap<>();
+    private static final Map<Integer,Component> MISSING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
-        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.recovery=t.getBoolean("recovery");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");m.selectedJob=t.hasUUID("selectedJob")?t.getUUID("selectedJob"):null;if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.buttons();}}
+        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.page=t.getInt("page");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");m.selectedJob=t.hasUUID("selectedJob")?t.getUUID("selectedJob"):null;if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.refreshWidgets();}}
         case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen s)s.materials(t);}
+        case "unknown_blocks"->{
+            if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")
+                    &&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen screen)screen.unknownBlocks(t);
+        }
         case "editor"->{
             if(t.getString("mode").equals("close_placement")){
                 if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
@@ -145,14 +149,16 @@ public final class BuilderClient {
                 var worker=(CompoundTag)raw;
                 int entity=worker.getInt("entity");
                 if(worker.getBoolean("working"))WORKING.put(entity,mc.level.getGameTime()+15);
-                if(worker.contains("missing",Tag.TAG_STRING))MISSING.put(entity,worker.getString("missing"));
+                if(worker.contains("missing",Tag.TAG_STRING))
+                    MISSING.put(entity,Component.translatable("gui.kraftcity.builder_missing",Component.translatable(worker.getString("missing"))));
+                else if(worker.contains("impediment",Tag.TAG_STRING))
+                    MISSING.put(entity,Component.literal(worker.getString("impediment")));
             }
         }
     }}
     public static Component missing(net.minecraft.world.entity.Entity entity){
         if(!entity.level.dimension().location().toString().equals(jobsDimension))return null;
-        var key=MISSING.get(entity.getId());
-        return key==null?null:Component.translatable("gui.kraftcity.builder_missing",Component.translatable(key));
+        return MISSING.get(entity.getId());
     }
 
     public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide
@@ -347,8 +353,7 @@ public final class BuilderClient {
                 break;
             }
             if(j.getBoolean("complete"))continue;
-            var size=BlockPos.of(j.getLong("extent"));
-            var center=SchematicPlacement.labelCenter(BlockPos.of(j.getLong("site")),size,j.getInt("height"));
+            var center=new Vec3(j.getDouble("labelX"),j.getDouble("labelY"),j.getDouble("labelZ"));
             if(cam.distanceToSqr(center)>4096)continue;
             int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),false);
             pose.pushPose();

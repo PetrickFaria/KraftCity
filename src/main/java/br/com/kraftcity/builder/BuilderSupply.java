@@ -47,23 +47,32 @@ final class BuilderSupply {
     private static final Map<Villager,DiscardPlan> DISCARD_PLANS=new WeakHashMap<>();
     private record DiscardPlan(BlockPos destination,long expires,int[] offers){}
 
-    private static IItemHandler inventory(ServerLevel level,Villager worker,ProfessionalSupply.Source source,Direction side){
+    private static IItemHandler inventory(ServerLevel level,Villager worker,ProfessionalSupply.Source source,Direction side,java.util.UUID owner){
         var vanilla=DiscardChests.at(level,source.pos());
         if(vanilla!=null)return new InvWrapper(vanilla);
         var tile=DiscardChests.capability(level,source.pos());
-        return tile==null?null:DiscardChests.supplyHandler(level,tile,worker,source.station(),side);
+        if(tile==null)return null;
+        var arcane=DiscardChests.builderArcaneInventory(level,tile,source.station(),owner);
+        return arcane!=null?new InvWrapper(arcane):DiscardChests.privateInventory(tile)?null:
+            DiscardChests.supplyHandler(level,tile,worker,source.station(),side);
     }
 
     static Map<Item,Integer> available(ServerLevel level,EmploymentData.Station station,ServerPlayer player,Map<Item,Integer> wanted){
         if(wanted.isEmpty())return Map.of();
         var counts=new HashMap<Item,Integer>();
         var seen=new HashSet<BlockPos>();
-        var handlers=Collections.newSetFromMap(new IdentityHashMap<IItemHandler,Boolean>());
+        var inventories=Collections.newSetFromMap(new IdentityHashMap<Object,Boolean>());
         var worker=station.worker==null?null:level.getEntity(station.worker) instanceof Villager v?v:null;
-        for(var source:ProfessionalSupply.snapshotSources(level,station)){
+        for(var source:ProfessionalSupply.builderSources(level,station,true,source->permitted(level,source,player.getUUID()))){
             var pos=source.pos();
             var tile=level.getBlockEntity(pos);
             if(!visible(level,player,pos,tile))continue;
+            if(DiscardChests.privateInventory(tile)){
+                var arcane=DiscardChests.builderArcaneInventory(level,tile,source.station(),player.getUUID());
+                if(arcane!=null&&inventories.add(arcane))
+                    for(int i=0;i<arcane.getContainerSize();i++)count(wanted,counts,arcane.getItem(i));
+                continue;
+            }
             var state=tile.getBlockState();
             BlockPos key=pos;
             if(state.getBlock() instanceof ChestBlock&&state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE){
@@ -77,16 +86,25 @@ final class BuilderSupply {
                 for(int i=0;i<container.getContainerSize();i++)count(wanted,counts,container.getItem(i));
             }else if(worker!=null&&DiscardChests.capability(level,pos)!=null){
                 var handler=DiscardChests.supplyHandler(level,tile,worker,source.station(),DiscardChests.interactionSide(pos,worker));
-                if(handler!=null&&handlers.add(handler)){
-                    for(int i=0;i<handler.getSlots();i++)count(wanted,counts,handler.getStackInSlot(i));
+                if(handler!=null&&inventories.add(handler)){
+                    for(int i=0;i<handler.getSlots();i++){
+                        var stack=handler.getStackInSlot(i);
+                        if(!stack.isEmpty()&&wanted.containsKey(stack.getItem()))
+                            count(wanted,counts,handler.extractItem(i,stack.getCount(),true));
+                    }
                 }
             }
         }
         return counts;
     }
 
+    private static boolean permitted(ServerLevel level,ProfessionalSupply.Source source,java.util.UUID owner){
+        var tile=level.getBlockEntity(source.pos());
+        return !DiscardChests.privateInventory(tile)||DiscardChests.builderArcaneInventory(level,tile,source.station(),owner)!=null;
+    }
+
     private static boolean visible(ServerLevel level,ServerPlayer player,BlockPos pos,BlockEntity tile){
-        if(tile==null||!level.mayInteract(player,pos)||DiscardChests.privateInventory(tile))return false;
+        if(tile==null||!level.mayInteract(player,pos))return false;
         if(tile instanceof RandomizableContainerBlockEntity){
             var metadata=tile.saveWithoutMetadata();
             if(metadata.contains("LootTable")||!LockCode.fromTag(metadata).unlocksWith(ItemStack.EMPTY))return false;
@@ -114,22 +132,22 @@ final class BuilderSupply {
         RETRY.computeIfAbsent(worker,ignored->new HashMap<>()).put(item,level.getGameTime()+60);
     }
 
-    static boolean refuel(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker){
+    static boolean refuel(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,java.util.UUID owner){
         data.refill();
-        int wanted=(500-data.charge)/100;
+        int wanted=(BuilderData.MAX_CHARGE-data.charge)/BuilderData.CHARGE_PER_EMERALD;
         if(wanted<=0||coolingDown(level,worker,Items.EMERALD))return false;
-        if(get(level,data,station,worker,Map.of(Items.EMERALD,wanted),true))return true;
+        if(get(level,data,station,worker,Map.of(Items.EMERALD,wanted),true,owner))return true;
         defer(level,worker,Items.EMERALD);
         return false;
     }
 
     static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
-                       Map<Item,Integer> wanted){
-        return get(level,data,station,worker,wanted,false);
+                       Map<Item,Integer> wanted,java.util.UUID owner){
+        return get(level,data,station,worker,wanted,false,owner);
     }
 
     private static boolean get(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
-                               Map<Item,Integer> wanted,boolean fuel){
+                               Map<Item,Integer> wanted,boolean fuel,java.util.UUID owner){
         var remaining=new java.util.LinkedHashMap<Item,Integer>();
         wanted.forEach((item,count)->{
             if(count>0&&accepts(data,new ItemStack(item),fuel))remaining.put(item,count);
@@ -138,16 +156,16 @@ final class BuilderSupply {
         var pending=PICKUPS.get(worker);
         if(pending!=null&&pending.fuel!=fuel)return false;
         PICKUPS.remove(worker);
-        if(pending!=null&&visit(level,data,station,worker,pending,remaining))return true;
+        if(pending!=null&&visit(level,data,station,worker,pending,remaining,owner))return true;
         var seen=new HashSet<BlockPos>();
         if(pending!=null)seen.add(pending.source.pos());
-        for(var source:ProfessionalSupply.sources(level,station.pos,station,post->true)){
-            if(seen.add(source.pos())&&visit(level,data,station,worker,new Pickup(source,false,fuel),remaining))return true;
+        for(var source:ProfessionalSupply.builderSources(level,station,false,source->permitted(level,source,owner))){
+            if(seen.add(source.pos())&&visit(level,data,station,worker,new Pickup(source,false,fuel),remaining,owner))return true;
         }
         for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
             if(nearby.pos().distSqr(station.pos)>25||!seen.add(nearby.pos()))continue;
             var source=new ProfessionalSupply.Source(station,nearby.pos());
-            if(visit(level,data,station,worker,new Pickup(source,true,fuel),remaining))return true;
+            if(visit(level,data,station,worker,new Pickup(source,true,fuel),remaining,owner))return true;
         }
         if(pending!=null)FarmerLogistics.stopRoute(worker);
         return false;
@@ -165,21 +183,21 @@ final class BuilderSupply {
     }
 
     private static boolean visit(ServerLevel level,BuilderData data,EmploymentData.Station station,Villager worker,
-                                 Pickup pickup,Map<Item,Integer> wanted){
+                                 Pickup pickup,Map<Item,Integer> wanted,java.util.UUID owner){
         var source=pickup.source;
         var pos=source.pos();
         if(!valid(level,station,pickup)||!DiscardChests.canOpen(level,pos,IndustrialWork.actor(level,station,worker)))return false;
         Predicate<IItemHandler> accepts=handler->canCollect(handler,data,wanted,pickup.fuel);
-        if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))return false;
+        if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side,owner))))return false;
         WorkplaceVisits.allowSupplyVisit(worker);
         int travel=BakerWork.withLongPathSearch(worker,()->BakerWork.approachTarget(level,worker,pos,
-                    ()->FarmerLogistics.approachSupply(level,worker,pos,accepts,side->inventory(level,worker,source,side))));
+                    ()->FarmerLogistics.approachSupply(level,worker,pos,accepts,side->inventory(level,worker,source,side,owner))));
         if(travel==0){
             PICKUPS.put(worker,pickup);
             return true;
         }
         if(travel<0||!authorize(level,station,worker,pickup))return false;
-        var handler=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
+        var handler=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker),owner);
         if(!accepts.test(handler))return false;
         boolean collected=false;
         for(var request:wanted.entrySet()){
@@ -245,8 +263,7 @@ final class BuilderSupply {
         var destination=DiscardBinding.boundPosition(level,station);
         if(destination==null)return false;
         var stock=data.stock;
-        boolean overflow=EmploymentData.recoverOldStock(stock);
-        if(!overflow&&!needsSpace){
+        if(!needsSpace){
             for(int index=0;index<BuilderData.STORAGE;index++){
                 var stack=stock.getItem(index);
                 if(stack.isEmpty()||stack.getCount()<Math.min(stock.getMaxStackSize(),stack.getMaxStackSize()))return false;
@@ -284,7 +301,7 @@ final class BuilderSupply {
             if(job.cancelled||job.verified)continue;
             var paper=data.papers.get(job.paper);
             if(paper==null)continue;
-            var blueprint=data.library.get(paper.schema);
+            var blueprint=data.blueprint(paper);
             if(blueprint==null)continue;
             var dimension=level.getServer().getLevel(job.dimension);
             BuilderWork.requirements(dimension,job,blueprint).forEach((item,count)->required.merge(item,count,Integer::sum));

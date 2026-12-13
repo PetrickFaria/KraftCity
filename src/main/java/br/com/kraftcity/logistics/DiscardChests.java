@@ -177,6 +177,11 @@ public final class DiscardChests {
         return be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
     }
 
+    public static net.minecraft.world.SimpleContainer builderArcaneInventory(ServerLevel level, BlockEntity tile,
+            EmploymentData.Station source, java.util.UUID projectOwner) {
+        return ArcaneDiscard.builderInventory(level, tile, source, projectOwner);
+    }
+
     public static IItemHandler supplyHandler(ServerLevel level, BlockEntity be, Villager worker,
                                             EmploymentData.Station source, Direction side) {
         if (!DiscardBinding.targets(level, source, be.getBlockPos())) return null;

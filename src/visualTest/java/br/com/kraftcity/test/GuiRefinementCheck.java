@@ -132,17 +132,23 @@ public final class GuiRefinementCheck {
             check(screen.getGuiLeft()>=0&&screen.getGuiTop()>=0
                 &&screen.getGuiLeft()+screen.getXSize()<=screen.width
                 &&screen.getGuiTop()+screen.getYSize()<=screen.height,"Builder panel exceeds the viewport");
-            int left=(screen.width-440)/2,top=(screen.height-296)/2;
+            int left=(screen.width-428)/2,top=(screen.height-292)/2;
             for(var slot:screen.getMenu().slots){
                 check(screen.screenX(left+slot.x)>=0&&screen.screenX(left+slot.x+16)<=screen.width
                     &&screen.screenY(top+slot.y)>=0&&screen.screenY(top+slot.y+16)<=screen.height,
                     "Builder slot exceeds the viewport");
             }
+            check(screen.getMenu().slots.subList(0,27).stream().allMatch(net.minecraft.world.inventory.Slot::isActive),
+                "Builder management does not expose all 27 slots");
+            click(screen,button(screen,"›"));
+            check(button(screen,"Materiais").active,"Builder projects page is unavailable");
             click(screen,button(screen,"›"));
             check(button(screen,"Aparência").active&&button(screen,"Demitir").active,"Builder settings actions");
             secondary(screen,screen.getMenu().snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú");
             click(screen,button(screen,"‹"));
-            check(button(screen,"Materiais").active,"Builder did not return to the inventory");
+            check(button(screen,"Materiais").active,"Builder did not return to projects");
+            click(screen,button(screen,"‹"));
+            check(screen.getMenu().slots.get(26).isActive(),"Builder did not return to the inventory");
         }
         screen.resize(mc,initialWidth,initialHeight);
         System.out.println("GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED");
@@ -179,11 +185,11 @@ public final class GuiRefinementCheck {
             scaleStep++;
             return false;
         }
-        if(scaleStep<=SCALE_OPTIONS.length*3){
+        if(scaleStep<=SCALE_OPTIONS.length*5){
             if(window.getWidth()!=960||window.getHeight()!=720)return false;
-            int index=(scaleStep-1)/3;
+            int index=(scaleStep-1)/5;
             int option=SCALE_OPTIONS[index];
-            switch((scaleStep-1)%3){
+            switch((scaleStep-1)%5){
                 case 0 -> {
                     mc.options.guiScale().set(option);
                     mc.resizeDisplay();
@@ -197,12 +203,21 @@ public final class GuiRefinementCheck {
                 }
                 case 2 -> {
                     if(capture!=null)return false;
-                    int effective=option==0?3:option;
-                    if(effective==3){
-                        click(screen,button(screen,"›"));
-                        check(button(screen,"Demitir").active,"compact settings unavailable");
-                        click(screen,button(screen,"‹"));
-                    }
+                    click(screen,button(screen,"›"));
+                    check(button(screen,"Materiais").active,"project controls unavailable at scale "+option);
+                    if(option==3)capture("builder-projects");
+                }
+                case 3 -> {
+                    if(capture!=null)return false;
+                    click(screen,button(screen,"›"));
+                    check(button(screen,"Demitir").active,"settings unavailable at scale "+option);
+                    if(option==3)capture("builder-settings");
+                }
+                case 4 -> {
+                    if(capture!=null)return false;
+                    click(screen,button(screen,"‹"));
+                    click(screen,button(screen,"‹"));
+                    check(screen.getMenu().getSlot(26).isActive(),"third row unavailable at scale "+option);
                 }
                 default -> throw new IllegalStateException("Unexpected Builder scale phase");
             }

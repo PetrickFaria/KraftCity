@@ -42,15 +42,19 @@ public final class ProfessionalSupply {
 
     public static List<Source> sources(ServerLevel level, BlockPos origin, EmploymentData.Station requester,
             Predicate<EmploymentData.Station> eligible) {
-        return sources(level,origin,requester,eligible,DiscardBinding::boundPosition);
+        return sources(level,origin,requester,eligible,DiscardBinding::boundPosition,source->true);
     }
 
-    public static List<Source> snapshotSources(ServerLevel level,EmploymentData.Station requester) {
-        return sources(level,requester.pos,requester,post->true,DiscardBinding::peekBoundPosition);
+    public static List<Source> builderSources(ServerLevel level,EmploymentData.Station requester,
+            boolean preview,Predicate<Source> permitted) {
+        BiFunction<ServerLevel,EmploymentData.Station,BlockPos> target=preview
+            ?DiscardBinding::peekBoundPosition:DiscardBinding::boundPosition;
+        return sources(level,requester.pos,requester,post->true,target,permitted);
     }
 
     private static List<Source> sources(ServerLevel level,BlockPos origin,EmploymentData.Station requester,
-            Predicate<EmploymentData.Station> eligible,BiFunction<ServerLevel,EmploymentData.Station,BlockPos> target) {
+            Predicate<EmploymentData.Station> eligible,BiFunction<ServerLevel,EmploymentData.Station,BlockPos> target,
+            Predicate<Source> permitted) {
         var seen=new HashSet<BlockPos>();
         return EmploymentData.get(level).stations().stream()
                 .filter(post->post.profession!=null&&post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&eligible.test(post))
@@ -60,7 +64,7 @@ public final class ProfessionalSupply {
                 .sorted(Comparator.comparingInt((Source source)->source.station()==requester?0:1)
                         .thenComparingDouble(source->source.pos().distSqr(origin))
                         .thenComparing(Source::pos).thenComparing(source->source.station().id))
-                .filter(source->seen.add(source.pos()))
+                .filter(source->!seen.contains(source.pos())&&permitted.test(source)&&seen.add(source.pos()))
                 .toList();
     }
 

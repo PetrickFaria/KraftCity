@@ -94,10 +94,9 @@ public final class SchematicPlacement {
         return (offset.getY()*extent.getZ()+row)*width+(row%2==0?column:width-1-column);
     }
 
-    public static Vec3 labelCenter(BlockPos origin,BlockPos extent,int height) {
-        // Leave room for the nearby workers' name and material notices on low builds.
-        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+Math.max(4.0,height+.65),
-                origin.getZ()+extent.getZ()+.65);
+    public static Vec3 labelCenter(BlockPos origin,BlockPos extent) {
+        return new Vec3(origin.getX()+extent.getX()/2.0,origin.getY()+extent.getY()/2.0,
+                origin.getZ()+extent.getZ()+1.0);
     }
 
     public static int percent(int done,int total,boolean verified) {

@@ -17,6 +17,12 @@ public final class Blueprint {
     public final Map<BlockPos,Integer> indices;public final Map<Item,Integer> materials;public final List<String> problems;
     private final Map<BlockPos,CompoundTag> unresolved;
     public final int heightOfContent;
+    final Map<String,Integer> unknownBlocks;
+    final List<String> hardProblems;
+    private final BlockPos contentMin, contentMax;
+    private static final List<Block> VANILLA_PLANKS=List.of(Blocks.OAK_PLANKS,Blocks.SPRUCE_PLANKS,
+        Blocks.BIRCH_PLANKS,Blocks.JUNGLE_PLANKS,Blocks.ACACIA_PLANKS,Blocks.DARK_OAK_PLANKS,
+        Blocks.MANGROVE_PLANKS,Blocks.CRIMSON_PLANKS,Blocks.WARPED_PLANKS);
     public Blueprint(UUID id,String name,BlockPos size,List<Cell> cells,String digest){
         this(id,name,size,cells,Map.of());
     }
@@ -24,16 +30,67 @@ public final class Blueprint {
         this.unresolved=Map.copyOf(unresolved);
         this.id=id;this.name=name;this.size=size;this.cells=cells.stream().map(c->c.state().getBlock() instanceof BedBlock?new Cell(c.pos(),c.state().setValue(BedBlock.OCCUPIED,false)):c).toList();cells=this.cells;heightOfContent=cells.stream().mapToInt(cell->cell.pos.getY()+1).max().orElse(0);this.digest=fingerprint(size,this.cells,this.unresolved);
         var byPos=new HashMap<BlockPos,Integer>();for(int i=0;i<cells.size();i++)byPos.put(cells.get(i).pos,i);indices=Map.copyOf(byPos);
+        var unknown=new TreeMap<String,Integer>();
+        int minX=size.getX(),minY=size.getY(),minZ=size.getZ(),maxX=0,maxY=0,maxZ=0;
         var counts=new LinkedHashMap<Item,Integer>();var errors=new LinkedHashSet<String>();for(int i=0;i<cells.size();i++){
             var c=cells.get(i);
+            minX=Math.min(minX,c.pos.getX()); minY=Math.min(minY,c.pos.getY()); minZ=Math.min(minZ,c.pos.getZ());
+            maxX=Math.max(maxX,c.pos.getX()); maxY=Math.max(maxY,c.pos.getY()); maxZ=Math.max(maxZ,c.pos.getZ());
             var missing=unresolved.get(c.pos);
-            if(missing!=null){errors.add("Bloco desconhecido: "+missing.getString("Name"));continue;}
+            if(missing!=null){unknown.merge(missing.getString("Name"),1,Integer::sum);continue;}
             if(unsafe(c.state))errors.add("Bloco não autorizado: "+key(c.state));
             Item item=material(c.state);if(item==Items.AIR)errors.add("Sem procedimento seguro: "+key(c.state));else if(primary(i))counts.merge(item,materialAmount(c.state),Integer::sum);if(waterlogged(c.state))counts.merge(Items.WATER_BUCKET,1,Integer::sum);
             if(c.state.getBlock() instanceof CropBlock&&c.state.getValue(((CropBlock)c.state.getBlock()).getAgeProperty())>0)errors.add("Cultivo maduro exige crescimento: "+key(c.state));
             if(pairOffset(c.state)!=null){Integer peer=indices.get(c.pos.offset(pairOffset(c.state)));if(peer==null||cells.get(peer).state.getBlock()!=c.state.getBlock()||pairOffset(cells.get(peer).state)==null||!cells.get(peer).pos.offset(pairOffset(cells.get(peer).state)).equals(c.pos))errors.add("Par incompleto: "+key(c.state));}
-        }materials=Collections.unmodifiableMap(counts);problems=List.copyOf(errors);
+        }
+        contentMin=cells.isEmpty()?BlockPos.ZERO:new BlockPos(minX,minY,minZ);
+        contentMax=cells.isEmpty()?size.offset(-1,-1,-1):new BlockPos(maxX,maxY,maxZ);
+        unknownBlocks=Collections.unmodifiableMap(unknown);
+        hardProblems=List.copyOf(errors);
+        for(var idUnknown:unknown.keySet())errors.add("Bloco desconhecido: "+idUnknown);
+        materials=Collections.unmodifiableMap(counts);
+        problems=List.copyOf(errors);
     }
+    boolean hasUnknownBlocks(){return !unknownBlocks.isEmpty();}
+
+    static Block replacementFor(BuilderData data){
+        Block selected=Blocks.OAK_PLANKS;
+        int best=0;
+        for(var plank:VANILLA_PLANKS){
+            int count=BuilderWork.stockCount(data.stock,plank.asItem());
+            if(count>best){selected=plank;best=count;}
+        }
+        return selected;
+    }
+
+    static boolean canReplaceWith(Block block){return block!=null&&VANILLA_PLANKS.contains(block);}
+
+    Map<Item,Integer> plannedMaterials(Block plank){
+        if(!hasUnknownBlocks()||!canReplaceWith(plank)||!hardProblems.isEmpty())return materials;
+        var planned=new LinkedHashMap<>(materials);
+        planned.merge(plank.asItem(),unresolved.size(),Integer::sum);
+        return planned;
+    }
+
+    Set<BlockPos> unknownPositions(){return unresolved.keySet();}
+
+    Blueprint withReplacement(Block plank,Set<BlockPos> approved){
+        if(approved.isEmpty()||!canReplaceWith(plank)||!hardProblems.isEmpty())return this;
+        var adapted=cells.stream().map(cell->approved.contains(cell.pos)
+            ?new Cell(cell.pos,plank.defaultBlockState()):cell).toList();
+        var remaining=new HashMap<>(unresolved);
+        approved.forEach(remaining::remove);
+        return new Blueprint(id,name,size,adapted,remaining);
+    }
+
+    public net.minecraft.world.phys.Vec3 labelCenter(BlockPos origin,int rotation,int mirror){
+        var a=transform(contentMin,size,rotation,mirror);
+        var b=transform(contentMax,size,rotation,mirror);
+        var min=new BlockPos(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()));
+        var extent=new BlockPos(Math.abs(a.getX()-b.getX())+1,Math.abs(a.getY()-b.getY())+1,Math.abs(a.getZ()-b.getZ())+1);
+        return SchematicPlacement.labelCenter(origin.offset(min),extent);
+    }
+
     private static String fingerprint(BlockPos size,List<Cell> cells,Map<BlockPos,CompoundTag> unresolved){try{var sha=java.security.MessageDigest.getInstance("SHA-256");sha.update((size.getX()+","+size.getY()+","+size.getZ()+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));var ordered=new ArrayList<>(cells);ordered.sort(java.util.Comparator.comparing(Cell::pos));for(var c:ordered)sha.update((c.pos.asLong()+":"+(unresolved.containsKey(c.pos)?unresolved.get(c.pos).toString():c.state.toString())+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));return java.util.HexFormat.of().formatHex(sha.digest());}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     public static String key(BlockState s){return ForgeRegistries.BLOCKS.getKey(s.getBlock()).toString();}
     public static boolean unsafe(BlockState s){String id=key(s);return id.startsWith("residenciasaldeoes:")&&!id.equals("residenciasaldeoes:reinforced_door")||s.getBlock() instanceof CommandBlock||s.is(Blocks.STRUCTURE_BLOCK)||s.is(Blocks.JIGSAW)||s.is(Blocks.SPAWNER)||s.is(Blocks.BEDROCK)||s.is(Blocks.BARRIER)||s.is(Blocks.END_PORTAL)||s.is(Blocks.NETHER_PORTAL)||s.is(Blocks.END_GATEWAY)||s.is(Blocks.MOVING_PISTON);}
@@ -88,18 +145,18 @@ public final class Blueprint {
     }
 
     public static Blueprint read(CompoundTag t,String name,String digest){
-        return read(t,name,false,t.hasUUID("id")?t.getUUID("id"):UUID.randomUUID());
+        return read(t,name,false,true,t.hasUUID("id")?t.getUUID("id"):UUID.randomUUID());
     }
 
     static Blueprint readStored(CompoundTag tag){
-        return read(tag,tag.getString("name"),true,tag.getUUID("id"));
+        return read(tag,tag.getString("name"),true,false,tag.getUUID("id"));
     }
 
     static Blueprint readImport(CompoundTag tag,String name,UUID exportedId){
-        return read(tag,name,true,exportedId);
+        return read(tag,name,true,true,exportedId);
     }
 
-    private static Blueprint read(CompoundTag tag,String name,boolean allowUnresolved,UUID id){
+    private static Blueprint read(CompoundTag tag,String name,boolean allowUnresolved,boolean sort,UUID id){
         var size=position(tag,"size");
         long volume=(long)size.getX()*size.getY()*size.getZ();
         int edge=BuilderModule.MAX_EDGE.get();
@@ -157,7 +214,7 @@ public final class Blueprint {
             else if(state.isAir()||state.is(Blocks.STRUCTURE_VOID))continue;
             cells.add(new Cell(at,state));
         }
-        cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.getMaterial().isSolidBlocking()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
+        if(sort)cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.getMaterial().isSolidBlocking()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
         if(cells.isEmpty())throw new IllegalArgumentException("Esquema sem blocos efetivos");
         if(id==null){
             String digest=fingerprint(size,cells,unresolved);

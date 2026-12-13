@@ -130,7 +130,8 @@ public final class IndustrialWork {
                 LumberjackWork.pause(v);
             }
             alert(l,s,"protection","Trabalho bloqueado pela proteção/mobGriefing.");
-            IndustrialIdle.tick(l,s,v);
+            if(s.profession==Profession.MINER&& !s.industry.contains("mining_task"))ProfessionalReturn.idleOnPost(l,s,v);
+            else IndustrialIdle.tick(l,s,v);
             return;
         }
         boolean busy;
@@ -165,6 +166,7 @@ public final class IndustrialWork {
             default->false;
         };
         if(busy)IndustrialIdle.interrupt(v);
+        else if(s.profession==Profession.MINER)ProfessionalReturn.idleOnPost(l,s,v);
         else IndustrialIdle.tick(l,s,v);
     }
     static boolean resumeAtPost(ServerLevel level,EmploymentData.Station station,Villager worker){

@@ -3,6 +3,8 @@ package br.com.kraftcity.builder;
 import br.com.kraftcity.builder.BuilderPlanning.Placement;
 import br.com.kraftcity.builder.SchematicPlacement.Mode;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -11,6 +13,8 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -24,6 +28,83 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class SchematicPlacementGameTests {
     private static void check(boolean condition, String message) {
         if (!condition) throw new GameTestAssertException(message);
+    }
+
+    @GameTest(template="empty",batch="builder_schematic")
+    public static void unknown_native_blocks_require_consent_and_preserve_the_original(GameTestHelper h) {
+        var imported=new Blueprint(UUID.randomUUID(),"Integração",new BlockPos(6,4,3),List.of(
+            new Blueprint.Cell(new BlockPos(1,1,1),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,1,1),Blocks.DIRT.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(3,2,1),Blocks.DIRT.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(4,2,1),Blocks.COBBLESTONE.defaultBlockState())),"").save();
+        var palette=imported.getList("palette",Tag.TAG_COMPOUND);
+        palette.getCompound(1).putString("Name","unknown_fixture:limestone");
+        palette.getCompound(2).putString("Name","unknown_fixture:roofing");
+        var original=imported.copy();
+        var blueprint=Blueprint.readImport(imported,"Integração",null);
+        var unknown=Set.of(new BlockPos(2,1,1),new BlockPos(3,2,1),new BlockPos(4,2,1));
+        check(blueprint.unknownBlocks.equals(Map.of("unknown_fixture:limestone",2,"unknown_fixture:roofing",1))
+            &&blueprint.unknownPositions().equals(unknown)&&blueprint.hardProblems.isEmpty(),"Import lost unknown IDs or positions");
+        var data=new BuilderData();
+        data.library.put(blueprint.id,blueprint);
+        data.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get(),2));
+        data.stock.setItem(26,new ItemStack(Items.SPRUCE_PLANKS,5));
+        data.ink=100;
+        var owner=UUID.randomUUID();
+        check(!data.print(blueprint.id,owner)&&data.stock.getItem(BuilderData.BLANK).getCount()==2,
+            "Undecided replacement consumed a blank paper");
+        var replacement=Blueprint.replacementFor(data);
+        check(replacement==Blocks.SPRUCE_PLANKS&&data.print(blueprint.id,owner,replacement),
+            "Approved printable scheme did not use the selected stock");
+        for(int tick=0;tick<100;tick++)data.printTick();
+        var printed=data.stock.getItem(BuilderData.OUTPUT);
+        check(printed.is(BuilderModule.PAPER.get())&&data.ink==96&&data.stock.getItem(26).getCount()==5,
+            "Printing cost or material reservation changed");
+        var restored=BuilderData.load(data.save(new CompoundTag()));
+        var paper=restored.papers.get(printed.getTag().getUUID("KraftCityPaper"));
+        var adapted=restored.blueprint(paper);
+        check(paper.issued&&paper.replacementPositions.equals(unknown)&&adapted.problems.isEmpty()
+            &&adapted.materials.equals(Map.of(Items.STONE,1,Items.SPRUCE_PLANKS,3)),"Saved project lost its replacement receipt");
+        check(blueprint.cells.stream().map(Blueprint.Cell::pos).toList().equals(adapted.cells.stream().map(Blueprint.Cell::pos).toList())
+            &&restored.library.get(blueprint.id).unknownPositions().equals(unknown)&&imported.equals(original),
+            "Replacement shifted active indices or modified the original");
+        palette.getCompound(0).putString("Name","minecraft:command_block");
+        var forbidden=Blueprint.readImport(imported,"Protegido",null);
+        data.library.put(forbidden.id,forbidden);
+        check(!forbidden.hardProblems.isEmpty()&&!data.print(forbidden.id,owner,replacement),
+            "Consent bypassed a forbidden block");
+        imported.getList("blocks",Tag.TAG_COMPOUND).getCompound(0).putInt("state",99);
+        try {
+            Blueprint.readImport(imported,"Malformado",null);
+            throw new GameTestAssertException("Malformed indices were accepted");
+        }catch(IllegalArgumentException expected){
+            check(expected.getMessage().contains("paleta"),"Malformed scheme rejected for the wrong reason");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="builder_schematic")
+    public static void brokered_materials_exclude_task_reservations_and_keep_real_blockers(GameTestHelper h) {
+        var data=new BuilderData();
+        data.stock.setItem(26,new ItemStack(Items.STONE,20));
+        var row=BuilderNetwork.materialRows(data,Map.of(Items.STONE,100),Map.of(Items.STONE,90),
+            Map.of(Items.STONE,60),Map.of(Items.STONE,9)).getCompound(0);
+        check(row.getInt("stock")==20&&row.getInt("linked")==60&&row.getInt("reserved")==9
+            &&row.getInt("satisfied")==10&&row.getInt("missing")==19,"The ledger double counted stock or a reservation");
+        var paper=new BuilderData.Paper(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
+        var job=new BuilderData.Job(UUID.randomUUID(),paper,false);
+        for(var status:Map.of("Aguardando esmeraldas.","Precisa de Esmeraldas",
+                "Aguardando suporte em 5, 4, 3.","Aguardando suporte",
+                "Acesso bloqueado.","Acesso bloqueado","Expediente interrompido.","Aguardando expediente",
+                "Caminhando até a posição fixa.","","Verificando suporte do esquema.","").entrySet()){
+            job.status=status.getKey();
+            check(BuilderWork.impediment(data,job).equals(status.getValue()),"Wrong blocker for "+job.status);
+        }
+        job.paused=true;
+        check(BuilderWork.impediment(data,job).equals("Obra pausada"),"Pause did not replace the stale blocker");
+        job.cancelled=true;
+        check(BuilderWork.impediment(data,job).isEmpty(),"Cancelled job retained its text");
+        h.succeed();
     }
 
     @GameTest(template="empty",batch="builder_schematic")
@@ -140,10 +221,9 @@ public final class SchematicPlacementGameTests {
             new BlockPos(6,18,29),new BlockPos(11,11,12),new BlockPos(7,5,9));
         for(var size:sizes)for(int rotation=0;rotation<4;rotation++)for(int mirror=0;mirror<3;mirror++){
             var extent=SchematicPlacement.extent(size,rotation);
-            int height=Math.max(1,size.getY()-1);
-            var center=SchematicPlacement.labelCenter(origin,extent,height);
+            var center=SchematicPlacement.labelCenter(origin,extent);
             double x=origin.getX()+extent.getX()*.5;
-            var expected=new Vec3(x,origin.getY()+Math.max(4.0,height+.65),origin.getZ()+extent.getZ()+.65);
+            var expected=new Vec3(x,origin.getY()+extent.getY()/2.0,origin.getZ()+extent.getZ()+1.0);
             check(center.distanceToSqr(expected)<1e-10,"Progress label did not center outside the geographical south face");
             var blocks=new BlockPos[extent.getX()*extent.getZ()*2];
             for(var at:BlockPos.betweenClosed(BlockPos.ZERO,new BlockPos(extent.getX()-1,1,extent.getZ()-1))){

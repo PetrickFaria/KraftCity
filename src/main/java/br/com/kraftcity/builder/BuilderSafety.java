@@ -49,7 +49,7 @@ public final class BuilderSafety {
         for (var job : data.jobs.values()) {
             if (job.verified || job.cancelled || !job.dimension.equals(level.dimension())) continue;
             var paper = data.papers.get(job.paper);
-            var blueprint = paper == null ? null : data.library.get(paper.schema);
+            var blueprint = paper == null ? null : data.blueprint(paper);
             if (blueprint != null) areas.add(area(job, blueprint));
         }
         Map<Long, List<AABB>> chunks = previous != null && previous.areas.equals(areas)
