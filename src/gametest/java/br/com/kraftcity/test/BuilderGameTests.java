@@ -1050,7 +1050,7 @@ public final class BuilderGameTests {
         f.s.industry.putLong("discard_binding_pos",discardPos.asLong());
         var cells=new ArrayList<Blueprint.Cell>();
         for(int i=0;i<10;i++)cells.add(new Blueprint.Cell(new BlockPos(i%5,0,i/5),
-            (i<8?Blocks.STONE:Blocks.OAK_PLANKS).defaultBlockState()));
+            (i==5||i==6?Blocks.OAK_PLANKS:Blocks.STONE).defaultBlockState()));
         var b=new Blueprint(UUID.randomUUID(),"Piso abastecido",new BlockPos(5,1,2),cells,"");
         data.library.put(b.id,b);
         var j=job(f,b,false);
@@ -1341,11 +1341,11 @@ public final class BuilderGameTests {
     @GameTest(template="empty",timeoutTicks=700,batch="builder_active_site_evacuation")
     public static void active_rotated_site_evacuates_three_residents_and_resumes_around_an_occupied_cell(GameTestHelper h){
         var f=fixture(h);
-        var cells=List.of(new Blueprint.Cell(new BlockPos(0,0,0),Blocks.STONE.defaultBlockState()),
-            new Blueprint.Cell(new BlockPos(0,1,0),Blocks.STONE.defaultBlockState()),
-            new Blueprint.Cell(new BlockPos(0,2,0),Blocks.STONE.defaultBlockState()),
-            new Blueprint.Cell(new BlockPos(0,3,0),Blocks.STONE.defaultBlockState()),
-            new Blueprint.Cell(new BlockPos(2,3,2),Blocks.STONE.defaultBlockState()));
+        var cells=List.of(new Blueprint.Cell(new BlockPos(2,0,2),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,1,2),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,2,2),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(2,3,2),Blocks.STONE.defaultBlockState()),
+            new Blueprint.Cell(new BlockPos(0,3,0),Blocks.STONE.defaultBlockState()));
         var blueprint=new Blueprint(UUID.randomUUID(),"Casa rotacionada com residentes",new BlockPos(7,4,5),cells,"");
         f.d.library.put(blueprint.id,blueprint);
         var paper=paper(f,blueprint);
