@@ -63,20 +63,23 @@ public final class EmploymentEvents {
         if(server.getTickCount()%10==0)for(var s:EmploymentData.get(server.overworld()).stations()){
             if(!s.active||s.worker==null||s.profession==null)continue;
             var level=server.getLevel(s.dimension);
-            if(level==null||!(level.getEntity(s.worker) instanceof Villager worker))continue;
-            boolean soldier=s.sector==Profession.Sector.MILITARY;
-            boolean interrupted=worker.isSleeping()||ResidentWaterEscape.active(worker)||Employment.fleeing(worker)
-                    ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)
-                    ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
-            boolean working=soldier
-                ?br.com.kraftcity.military.Military.onDuty(level,s)
-                :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()
-                    ||br.com.kraftcity.industry.FarmerLogistics.ending(worker);
-            ItemStack stowed=worker.isSleeping()||!interrupted&&!working?restingTool(s,worker):ItemStack.EMPTY;
-            boolean producing=working&&!interrupted&&s.sector==Profession.Sector.COMMERCIAL
-                &&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker);
-            WorkNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(()->worker),
-                new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,stowed));
+            if(level==null)continue;
+            for(var id:s.workers()){
+                if(!(level.getEntity(id) instanceof Villager worker))continue;
+                boolean soldier=s.sector==Profession.Sector.MILITARY;
+                boolean interrupted=worker.isSleeping()||ResidentWaterEscape.active(worker)||Employment.fleeing(worker)
+                        ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker)
+                        ||!soldier&&(worker.getTarget()!=null||worker.isUsingItem());
+                boolean working=soldier
+                    ?br.com.kraftcity.military.Military.onDuty(level,s)
+                    :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()
+                        ||br.com.kraftcity.industry.FarmerLogistics.ending(worker);
+                ItemStack stowed=worker.isSleeping()||!interrupted&&!working?restingTool(s,worker):ItemStack.EMPTY;
+                boolean producing=working&&!interrupted&&s.sector==Profession.Sector.COMMERCIAL
+                    &&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker);
+                WorkNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(()->worker),
+                    new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,stowed));
+            }
         }
         if(server.getTickCount()%20!=0)return;
         for(var s:EmploymentData.get(server.overworld()).stations()){

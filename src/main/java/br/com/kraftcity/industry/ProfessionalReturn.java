@@ -25,7 +25,7 @@ public final class ProfessionalReturn {
     private ProfessionalReturn() {}
 
     public static void request(ServerLevel level, EmploymentData.Station station, Villager worker, String action) {
-        if (!worker.getUUID().equals(station.worker)) return;
+        if (!station.hasWorker(worker.getUUID())) return;
         var trip = new CompoundTag();
         trip.putUUID("station", station.id);
         trip.putString("action", action);
@@ -73,33 +73,42 @@ public final class ProfessionalReturn {
     }
 
     public static void idleOnPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
-                || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return;
-        var feet = station.pos.above();
-        if (!level.hasChunkAt(feet)) return;
+        if (!level.hasChunkAt(station.pos)) return;
         var state = level.getBlockState(station.pos);
-        if (!state.hasProperty(br.com.kraftcity.employment.WorkBlock.FACING)) return;
+        if (state.hasProperty(br.com.kraftcity.employment.WorkBlock.FACING))
+            idleAt(level,worker,station.pos.above(),state.getValue(br.com.kraftcity.employment.WorkBlock.FACING));
+    }
+
+    public static boolean safeIdleSpot(ServerLevel level,Villager worker,BlockPos feet){
+        return level.hasChunkAt(feet)&&level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),net.minecraft.core.Direction.UP)
+            &&workFooting(level,worker,feet);
+    }
+
+    public static boolean reachableIdleSpot(ServerLevel level,Villager worker,BlockPos feet){
+        return safeIdleSpot(level,worker,feet)&&!FarmerLogistics.deferred(worker,feet,level.getGameTime());
+    }
+
+    public static boolean idleAt(ServerLevel level,Villager worker,BlockPos feet,net.minecraft.core.Direction front) {
+        if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
+                || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return false;
+        if (!safeIdleSpot(level,worker,feet)) return false;
         var center = Vec3.atBottomCenterOf(feet);
         if (worker.blockPosition().equals(feet) && worker.isOnGround() && worker.position().distanceToSqr(center) < .25) {
             FarmerLogistics.stopRoute(worker);
             complete(worker);
-            var front = state.getValue(br.com.kraftcity.employment.WorkBlock.FACING);
             worker.setYRot(front.toYRot());
             worker.setYBodyRot(front.toYRot());
             worker.setYHeadRot(front.toYRot());
             worker.getLookControl().setLookAt(worker.getX()+front.getStepX(),worker.getEyeY(),
                 worker.getZ()+front.getStepZ(),30F,30F);
-            return;
+            return true;
         }
-        if (FarmerLogistics.deferred(worker, feet, level.getGameTime())) return;
-        if (!state.isFaceSturdy(level, station.pos, net.minecraft.core.Direction.UP) || !workFooting(level, worker, feet)) {
-            FarmerLogistics.defer(worker,feet,level.getGameTime());
-            return;
-        }
+        if (FarmerLogistics.deferred(worker, feet, level.getGameTime())) return false;
         int result = BakerWork.withLongPathSearch(worker, () -> FarmerLogistics.approachWalkableCell(level, worker, feet));
         if (result == 1)
             worker.getMoveControl().setWantedPosition(center.x,center.y,center.z,Employment.WALK_SPEED);
         else if (result < 0) FarmerLogistics.defer(worker,feet,level.getGameTime());
+        return false;
     }
 
     public static boolean toPost(ServerLevel level, EmploymentData.Station station, Villager worker) {

@@ -124,13 +124,13 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
                 ||Employment.epoch(post)!=epoch)return false;
         boolean atPost=p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(post.pos))<64;
         var entity=level.getEntity(worker);
-        if(current()==0)return atPost&&post.worker==null&&profession.sector==post.sector
+        if(current()==0)return atPost&&post.canHire()&&profession.sector==post.sector
                 &&(post.profession==null||post.profession==profession)&&price()>0&&EmploymentConfig.cost(post.sector)==price()
                 &&entity instanceof net.minecraft.world.entity.npc.Villager villager&&Employment.eligible(level,villager)
-                &&!WorkforceData.get(level).hasEmploymentHistory(worker,profession);
+                &&(profession==Profession.BUILDER||!WorkforceData.get(level).hasEmploymentHistory(worker,profession));
         boolean access=viaWorker!=null?Employment.validWorkerMenu(p,post,viaWorker,epoch)
                 :(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&Employment.valid(level,worker);
-        return worker.equals(post.worker)&&profession==post.profession&&access&&level(post,p)==current()
+        return post.hasWorker(worker)&&profession==post.profession&&access&&level(post,p,worker)==current()
                 &&(builderLevel()||current()<5&&hasLevelExperience(p,current()));
     }
 
@@ -145,6 +145,12 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     static int level(EmploymentData.Station post,ServerPlayer player){
+        return level(post,player,post.worker);
+    }
+
+    static int level(EmploymentData.Station post,ServerPlayer player,UUID worker){
+        if(post.profession==Profession.BUILDER)
+            return Math.max(1,WorkforceData.get(player.getLevel()).progress(worker,Profession.BUILDER.id()).level());
         return post.profession==Profession.SOLDIER?br.com.kraftcity.military.Military.level(player.getLevel(),post.worker)
                 :br.com.kraftcity.industry.IndustrialRules.level(player.getLevel(),post);
     }
@@ -155,7 +161,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if(action==1){
             boolean returnToPost=current()>0&&valid(p,post);
             p.closeContainer();
-            if(returnToPost)WorkBlock.open(p,post,viaWorker,false,profession.sector==Profession.Sector.COMMERCIAL);
+            if(returnToPost)openPost(p,post);
             return true;
         }
         if(action!=0)return false;
@@ -197,8 +203,14 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         }
         resolved=true;
         p.closeContainer();
-        WorkBlock.open(p,post,viaWorker,false,previous>0&&profession.sector==Profession.Sector.COMMERCIAL);
+        if(previous>0)openPost(p,post);else WorkBlock.open(p,post);
         return true;
+    }
+
+    private void openPost(ServerPlayer player,EmploymentData.Station post){
+        if(profession==Profession.BUILDER)
+            br.com.kraftcity.builder.BuilderMenu.open(player,post,viaWorker,worker,false);
+        else WorkBlock.open(player,post,viaWorker,false,profession.sector==Profession.Sector.COMMERCIAL);
     }
 
     @Override public void removed(Player player){

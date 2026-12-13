@@ -83,6 +83,9 @@ for state in ("below-goal","ready","next-goal"):
     path=Path("build/screenshots")/name
     if not path.exists() or path.stat().st_mtime<started:
         fail("Minecraft did not capture the current Builder payment state "+name)
+nine_uses=Path('build/screenshots/visual-builder-nine-uses.png')
+if not nine_uses.is_file() or nine_uses.stat().st_mtime<started or 'BUILDER_REAL_CLIENT_QUANTITY_ONE_TO_NINE_AND_BACK_PASSED' not in text:
+    fail('Minecraft did not verify and capture the Builder quantity control from one to nine and back.')
 for scene in ("conflicts","materials","scale-0","scale-2","scale-4","world"):
     name=f"visual-builder-planning-{scene}.png"
     path=Path("build/screenshots")/name

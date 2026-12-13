@@ -52,6 +52,8 @@ public final class BuilderVisualCheck {
     private static volatile UUID aimCow;
     private static int engineerWindowWidth, engineerWindowHeight, engineerScale;
     private static int paymentStage;
+    private static int expectedPaperUses=1;
+    private static boolean capturedPaperUses;
     private static int recipeBookFrames,hirePaymentWait;
     private static boolean recipeSceneStarted,capturedRecipeBook;
     private static volatile boolean recipeFixtureClosed;
@@ -351,7 +353,7 @@ public final class BuilderVisualCheck {
             server(mc,p->WorkBlock.open(p,station(p.getLevel(),5)));
         }if(age==100){if(!(mc.player.containerMenu instanceof BuilderMenu m)||!m.pos.equals(BASE.east(50))||m.snapshot.isEmpty()||m.stock.getItem(0).isEmpty()){age=99;return;}check(m.stock.getItem(0).getCount()==64&&m.snapshot.getInt("ink")==1000&&m.snapshot.getInt("charge")==1000,"50 blocks global sharing");capture(mc,"global-fifty");mc.player.closeContainer();server(mc,p->{p.teleportTo(p.getLevel(),220.5,-57,124.5,180,25);p.getInventory().setItem(0,new ItemStack(BuilderModule.ENGINEER.get()));p.getInventory().selected=0;});}engineerFlow(mc);if(captured){server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});System.out.println("BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED");next();}}
         case 1->inspectionPreview(mc);
-        case 2->{if(age==10&&!projects(mc)){age=9;return;}if(age==25)click(mc,"Casa Cooperativa");if(age==35)click(mc,"Materiais");if(age==45){capture(mc,"materials");click(mc,"Voltar");}if(age==55)click(mc,"Gravar");if(age==95)capture(mc,"print");if(age==175){
+        case 2->{if(age==10&&!projects(mc)){age=9;return;}if(age==25)click(mc,"Casa Cooperativa");if(age==26&&!paperUsesFlow(mc)){age=25;return;}if(age==35)click(mc,"Materiais");if(age==45){capture(mc,"materials");click(mc,"Voltar");}if(age==55)click(mc,"Gravar");if(age==95)capture(mc,"print");if(age==175){
             check(mc.player.containerMenu instanceof BuilderMenu,"print menu closed early");
             var menu=(BuilderMenu)mc.player.containerMenu;
             // Printing uses integrated server ticks, while this fixture counts client ticks.
@@ -387,6 +389,22 @@ public final class BuilderVisualCheck {
         return screen.getMenu().page==BuilderMenu.PROJECTS;
     }
 
+    private static boolean paperUsesFlow(Minecraft mc){
+        if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().selectedSchema==null
+                ||screen.getMenu().snapshot.getInt("uses")!=expectedPaperUses)return false;
+        if(!capturedPaperUses&&expectedPaperUses==BuilderData.Paper.MAX_USES){
+            if(!IndustryVisualCheck.captureReady("visual-builder-nine-uses.png"))return false;
+            capturedPaperUses=true;
+        }
+        if(capturedPaperUses&&expectedPaperUses==1){
+            System.out.println("BUILDER_REAL_CLIENT_QUANTITY_ONE_TO_NINE_AND_BACK_PASSED");
+            return true;
+        }
+        GuiRefinementCheck.click(screen,capturedPaperUses?"−":"+");
+        expectedPaperUses+=capturedPaperUses?-1:1;
+        return false;
+    }
+
     private static boolean paymentFlow(Minecraft mc){
         if(paymentStage==0){
             if(!(mc.screen instanceof BuilderScreen))return false;
@@ -408,12 +426,12 @@ public final class BuilderVisualCheck {
             check(menu.current()==1&&menu.builtBlocks()==0&&!menu.canConfirm(),"Builder checkout below goal");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-below-goal.png"))return false;
             server(mc,p->{
-                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,100);
+                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,250);
                 p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
             });
             paymentStage++;
         }else if(paymentStage==2){
-            if(menu.builtBlocks()!=100)return false;
+            if(menu.builtBlocks()!=250)return false;
             if(menu.deposited()==0){
                 if(PaymentVisualCheck.ready(mc,9))PaymentVisualCheck.fund(mc,9);
                 return false;
@@ -423,7 +441,7 @@ public final class BuilderVisualCheck {
             paymentStage++;
         }else{
             if(menu.current()!=2)return false;
-            check(menu.builtBlocks()==100&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
+            check(menu.builtBlocks()==250&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-next-goal.png"))return false;
             GuiRefinementCheck.click(mc.screen,"Cancelar");
             paymentStage++;

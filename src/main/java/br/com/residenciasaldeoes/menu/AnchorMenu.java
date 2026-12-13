@@ -83,8 +83,12 @@ public class AnchorMenu extends AbstractContainerMenu {
  }
 
  public static void openWorkAppearance(ServerPlayer player,br.com.kraftcity.employment.EmploymentData.Station station,java.util.UUID viaWorker){
-  var worker=station.worker;
-  if(worker==null)return;
+  openWorkAppearance(player,station,viaWorker,station.worker);
+ }
+
+ public static void openWorkAppearance(ServerPlayer player,br.com.kraftcity.employment.EmploymentData.Station station,
+     java.util.UUID viaWorker,java.util.UUID worker){
+  if(!station.hasWorker(worker))return;
   long epoch=br.com.kraftcity.employment.Employment.epoch(station);
   var probe=new AnchorMenu(-1,player.getInventory(),station.pos,station.id,worker,viaWorker,epoch);
   if(!probe.canEditAppearance(player,worker))return;
@@ -117,9 +121,9 @@ public class AnchorMenu extends AbstractContainerMenu {
    if(p.level.isClientSide)return true;
    if(p!=ownerPlayer||!(p instanceof ServerPlayer player))return false;
    var station=br.com.kraftcity.employment.EmploymentData.get(player.getLevel()).station(workStation);
-   if(viaWorker!=null)return br.com.kraftcity.employment.Employment.validWorkerMenu(p,station,viaWorker,workerEpoch);
+   if(viaWorker!=null)return station!=null&&station.hasWorker(workResident)&&br.com.kraftcity.employment.Employment.validWorkerMenu(p,station,viaWorker,workerEpoch);
    if(p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>=64||!p.level.hasChunkAt(pos))return false;
-   return station!=null&&station.active&&workResident.equals(station.worker)&&station.at(player.getLevel(),pos)
+   return station!=null&&station.active&&station.hasWorker(workResident)&&station.at(player.getLevel(),pos)
         &&p.level.getBlockEntity(pos) instanceof br.com.kraftcity.employment.WorkBlockEntity post&&workStation.equals(post.identity());
   }
   return p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64&&p.level.getBlockEntity(pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;}

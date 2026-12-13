@@ -41,7 +41,9 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))target=work.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))target=builder.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))target=soldier.station();
-                if(target!=null&&Employment.dismiss(player,target,epoch,viaWorker(current))){
+                UUID worker=current instanceof br.com.kraftcity.builder.BuilderMenu builder?builder.selectedWorker:
+                    target==null?null:target.worker;
+                if(target!=null&&Employment.dismissWorker(player,target,epoch,viaWorker(current),worker)){
                     player.closeContainer();
                     if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target.pos))<64)WorkBlock.open(player,target);
                 }
@@ -95,7 +97,10 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
-                if(post!=null&&post.worker!=null)LevelPaymentMenu.open(player,post,post.worker,post.profession,LevelPaymentMenu.level(post,player),viaWorker(current));
+                UUID selected=current instanceof br.com.kraftcity.builder.BuilderMenu builder?builder.selectedWorker:
+                    post==null?null:post.worker;
+                if(post!=null&&post.hasWorker(selected))
+                    LevelPaymentMenu.open(player,post,selected,post.profession,LevelPaymentMenu.level(post,player,selected),viaWorker(current));
                 else if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
                     LevelPaymentMenu.feedback(player,"O posto não tem um Construtor vinculado.");
             }
@@ -113,7 +118,10 @@ public final class WorkNetwork {
                 if(current instanceof WorkMenu work&&!work.hiring&&work.stationId.equals(station))post=work.station();
                 if(current instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.stationId.equals(station))post=soldier.station();
                 if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))post=builder.station();
-                if(post!=null)br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,viaWorker(current));
+                if(post!=null){
+                    UUID selected=current instanceof br.com.kraftcity.builder.BuilderMenu builder?builder.selectedWorker:post.worker;
+                    br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,viaWorker(current),selected);
+                }
             }
             ctx.get().setPacketHandled(true);
         }

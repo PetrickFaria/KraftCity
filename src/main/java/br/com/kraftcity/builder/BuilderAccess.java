@@ -22,7 +22,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class BuilderAccess {
-    private static final Direction FRONT=Direction.SOUTH;
     private static final int EXIT_BUDGET=160;
     private static final double ARRIVAL_SQUARED=.16;
     private static final int LOST_ROUTE_GRACE=100;
@@ -61,7 +60,7 @@ final class BuilderAccess {
             job.standBlockedSince.remove(id);
             if (!worker.getNavigation().isDone() || worker.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET))
                 FarmerLogistics.stopRoute(worker);
-            faceNorth(role,worker);
+            faceNorth(worker);
             return true;
         }
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
@@ -100,7 +99,7 @@ final class BuilderAccess {
         if (!worker.blockPosition().equals(preferred)) {
             WorkplaceVisits.allowSupplyVisit(worker);
             var navigation=worker.getNavigation();
-            int south=job.origin.getZ()+outside(blueprint.transformedSize(job.rotation),FRONT);
+            int south=job.origin.getZ()+blueprint.transformedSize(job.rotation).getZ()+1;
             var frontChoices=new LinkedHashSet<>(choices);
             frontChoices.removeIf(pos->pos.getZ()!=south);
             var path=findStandPath(worker,frontChoices);
@@ -116,7 +115,7 @@ final class BuilderAccess {
         job.standBlockedSince.remove(id);
         data.setDirty();
         if(!atStand(level,job,worker))return false;
-        faceNorth(role,worker);
+        faceNorth(worker);
         return true;
     }
 
@@ -141,8 +140,7 @@ final class BuilderAccess {
         return path!=null&&path.canReach()&&choices.contains(path.getTarget())?path:null;
     }
 
-    private static void faceNorth(int role,Villager worker){
-        if(role!=0)return;
+    private static void faceNorth(Villager worker){
         float yaw=Direction.NORTH.toYRot();
         worker.setYRot(yaw);
         worker.setYBodyRot(yaw);
@@ -173,11 +171,9 @@ final class BuilderAccess {
         var result=new LinkedHashSet<BlockPos>();
         var size=blueprint.transformedSize(job.rotation);
         int lane=switch(role){case 1->-1;case 2->1;case 3->2;default->0;};
-        addSide(result,level,worker,job,size,FRONT,lane,true);
-        if(role!=0){
-            addSide(result,level,worker,job,size,FRONT.getCounterClockWise(),0,false);
-            addSide(result,level,worker,job,size,FRONT.getClockWise(),0,false);
-        }
+        int shoulder=role==0?1:2;
+        addSouthRow(result,level,worker,job,size,lane,shoulder,size.getZ()+1);
+        if(role!=0)addSouthRow(result,level,worker,job,size,lane,shoulder,size.getZ()+2);
         return result;
     }
 
@@ -186,29 +182,18 @@ final class BuilderAccess {
         var size=blueprint.transformedSize(job.rotation);
         int x=feet.getX()-job.origin.getX(), y=feet.getY()-job.origin.getY(), z=feet.getZ()-job.origin.getZ();
         if (y<-3 || y>2) return false;
-        for (var oriented:List.of(FRONT,FRONT.getCounterClockWise(),FRONT.getClockWise())) {
-            if(role==0&&oriented!=FRONT)continue;
-            boolean eastWest=oriented.getAxis()==Direction.Axis.X;
-            int along=eastWest?z:x;
-            int across=eastWest?x:z;
-            int length=eastWest?size.getZ():size.getX();
-            int extra=oriented==FRONT?1:0;
-            if (across==outside(size,oriented) && along>=-extra && along<length+extra) return true;
-        }
-        return false;
+        int shoulder=role==0?1:2;
+        return x>=-shoulder&&x<size.getX()+shoulder&&(z==size.getZ()+1||role!=0&&z==size.getZ()+2);
     }
 
-    private static void addSide(LinkedHashSet<BlockPos> result, ServerLevel level, Villager worker, BuilderData.Job job,
-                                BlockPos size, Direction side, int lane, boolean front) {
-        boolean eastWest=side.getAxis()==Direction.Axis.X;
-        int length=eastWest?size.getZ():size.getX();
-        int outside=outside(size,side);
-        int extra=front?1:0;
-        int center=Math.max(-extra,Math.min(length+extra-1,(length-1)/2+lane));
-        for (int offset=0;offset<2*(length+2*extra);offset++) {
+    private static void addSouthRow(LinkedHashSet<BlockPos> result,ServerLevel level,Villager worker,BuilderData.Job job,
+                                    BlockPos size,int lane,int shoulder,int z) {
+        int length=size.getX();
+        int center=Math.max(-shoulder,Math.min(length+shoulder-1,(length-1)/2+lane));
+        for (int offset=0;offset<2*(length+2*shoulder);offset++) {
             int along=center+(offset%2==0?-(offset/2):(offset+1)/2);
-            if (along<-extra || along>=length+extra) continue;
-            var base=job.origin.offset(eastWest?outside:along,0,eastWest?along:outside);
+            if (along<-shoulder || along>=length+shoulder) continue;
+            var base=job.origin.offset(along,0,z);
             for (int y:GRADE) {
                 var feet=base.offset(0,y,0);
                 if (standingAt(level,worker,feet)!=null) {
@@ -217,11 +202,6 @@ final class BuilderAccess {
                 }
             }
         }
-    }
-
-    private static int outside(BlockPos size, Direction side) {
-        if (side==Direction.NORTH || side==Direction.WEST) return -2;
-        return (side.getAxis()==Direction.Axis.X?size.getX():size.getZ())+1;
     }
 
     static Vec3 standingAt(ServerLevel level,Villager worker,BlockPos feet){

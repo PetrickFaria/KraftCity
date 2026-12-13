@@ -23,7 +23,7 @@ public final class ProfessionalInventoryOrder {
             var menu=player.containerMenu;
             if(menu instanceof WorkMenu work&&work.inventory==container
                     ||menu instanceof br.com.kraftcity.military.SoldierMenu soldier&&soldier.inventory==container
-                    ||menu instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stock==container)return true;
+                    ||menu instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.inventory==container)return true;
         }
         return false;
     }

@@ -54,6 +54,339 @@ public final class BuilderGameTests {
         return j;
     }
     private static void fill(F f,Item item,int count){for(int i=0;i<BuilderData.STORAGE&&count>0;i++)if(f.d.stock.getItem(i).isEmpty()){int n=Math.min(64,count);f.d.stock.setItem(i,new ItemStack(item,n));count-=n;}check(count==0,"Fixture material capacity");}
+
+    private static Villager crewResident(F f,int index){
+        var worker=EntityType.VILLAGER.create(f.l);
+        worker.setNoAi(true);
+        worker.setPos(Vec3.atBottomCenterOf(f.s.pos.south(2+index)));
+        f.l.addFreshEntity(worker);
+        check(ResidenceData.get(f.l).link(f.l,f.home,worker).equals("ok"),"Crew residence "+index);
+        return worker;
+    }
+
+    private static void hireCrew(F f,Villager worker){
+        f.p.setPos(Vec3.atBottomCenterOf(f.s.pos.south()));
+        check(Employment.hire(f.p,f.s,worker.getUUID(),Profession.BUILDER).equals("ok"),"Crew hire "+worker.getUUID());
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder_crew_contracts")
+    public static void one_post_four_builders_individual_receipts_and_legacy_migration(GameTestHelper h){
+        var f=fixture(h);
+        var employment=EmploymentData.get(f.l);
+        var legacy=EmploymentData.load(employment.save(new CompoundTag())).station(f.s.id);
+        check(legacy.workers().equals(List.of(f.v.getUUID())),"Legacy contract not retained");
+        var workers=new ArrayList<Villager>();
+        workers.add(f.v);
+        for(int i=1;i<4;i++){
+            var resident=crewResident(f,i);
+            hireCrew(f,resident);
+            workers.add(resident);
+            check(f.s.workers().size()==i+1&&f.s.getItem(31).getCount()==25-5*i,"Hire quantity or price "+i);
+        }
+        var fifth=crewResident(f,4);
+        check(!Employment.hire(f.p,f.s,fifth.getUUID(),Profession.BUILDER).equals("ok")&&f.s.getItem(31).getCount()==10,
+            "Fifth contract or erroneous payment");
+        for(int i=0;i<workers.size();i++){
+            var id=workers.get(i).getUUID();
+            check(f.d.personalStock(id).getContainerSize()==27,"Personal capacity");
+            f.d.personalStock(id).setItem(26,new ItemStack(Items.DIAMOND,i+1));
+            WorkforceData.get(f.l).setProgress(id,Profession.BUILDER.id(),i+1,250L*i);
+        }
+        var dismissed=workers.get(1).getUUID();
+        check(Employment.dismissWorker(f.p,f.s,Employment.epoch(f.s),null,dismissed)&&f.s.workers().size()==3
+            &&employment.assigned(dismissed)==null,"Dismissed more than one worker");
+        hireCrew(f,workers.get(1));
+        check(f.s.getItem(31).getCount()==5&&WorkforceData.get(f.l).progress(dismissed,Profession.BUILDER.id()).level()==2,
+            "Rehire did not charge five or erased XP/level");
+        var reopened=EmploymentData.load(employment.save(new CompoundTag()));
+        var stock=BuilderData.load(f.d.save(new CompoundTag()));
+        for(int i=0;i<workers.size();i++){
+            var id=workers.get(i).getUUID();
+            check(reopened.assigned(id)==reopened.station(f.s.id)&&stock.personalStock(id).getItem(26).getCount()==i+1,
+                "Reload lost a worker or an individual item's count");
+        }
+        check(stock.stock.countItem(Items.DIAMOND)==0,"Personal items duplicated into shared stock");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder_crew_formulas")
+    public static void idle_line_and_exact_cooperation_rates(GameTestHelper h){
+        var post=h.absolutePos(new BlockPos(8,2,8));
+        for(var front:Direction.Plane.HORIZONTAL){
+            var left=front.getCounterClockWise();
+            var right=front.getClockWise();
+            check(BuilderCrew.idlePositions(post,front,1).equals(List.of(post.above())),"One builder");
+            check(BuilderCrew.idlePositions(post,front,2).equals(List.of(post.relative(left),post.relative(right))),"Two builders");
+            check(BuilderCrew.idlePositions(post,front,3).equals(List.of(post.relative(left),post.relative(right),post.above())),"Three builders");
+            check(BuilderCrew.idlePositions(post,front,4).equals(List.of(post.relative(left),post.relative(right),
+                post.relative(left,2),post.relative(right,2))),"Four builders did not leave the center empty");
+        }
+        for(int level=1;level<=5;level++)for(int count=1;count<=4;count++)
+            check(BuilderWork.workPerTick(level)*BuilderWork.ticksPerBlock(level)*count==600*count,
+                "Rounded productivity "+level+"/"+count);
+        check(BuilderWork.workPerTick(1)+BuilderWork.workPerTick(3)+BuilderWork.workPerTick(5)==92,"Mixed rates not additive");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1200,batch="builder_idle_crew_navigation")
+    public static void idle_crew_walks_into_line_and_reforms_after_dismissal(GameTestHelper h){
+        var f=fixture(h);
+        var post=f.s.pos;
+        var front=Direction.EAST;
+        f.l.setBlock(post,f.l.getBlockState(post).setValue(WorkBlock.FACING,front),3);
+        for(var pos:BlockPos.betweenClosed(post.offset(-4,-1,-5),post.offset(4,-1,7))){
+            f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
+            if(!pos.above().equals(post))f.l.setBlock(pos.above(),Blocks.AIR.defaultBlockState(),3);
+            f.l.setBlock(pos.above(2),Blocks.AIR.defaultBlockState(),3);
+        }
+        var crew=new ArrayList<Villager>();
+        crew.add(f.v);
+        f.v.setNoAi(false);
+        int[] stage={1};
+        var previous=new HashMap<UUID,Vec3>();
+        h.onEachTick(()->{
+            if(stage[0]>5)return;
+            var positions=BuilderCrew.idlePositions(post,front,crew.size());
+            boolean ready=true;
+            for(int i=0;i<crew.size();i++){
+                var worker=crew.get(i);
+                var before=previous.put(worker.getUUID(),worker.position());
+                if(before!=null)check(before.distanceToSqr(worker.position())<3,"Idle worker teleported");
+                ready&=worker.blockPosition().equals(positions.get(i))&&worker.isOnGround()
+                    &&Math.abs(net.minecraft.util.Mth.wrapDegrees(worker.yBodyRot-front.toYRot()))<8;
+            }
+            if(!ready)return;
+            if(stage[0]<4){
+                var resident=crewResident(f,stage[0]);
+                hireCrew(f,resident);
+                resident.setNoAi(false);
+                crew.add(resident);
+            }else if(stage[0]==4){
+                check(crew.stream().noneMatch(worker->worker.blockPosition().equals(post.above())),"Four workers occupied the center");
+                var worker=crew.remove(3);
+                check(Employment.dismissWorker(f.p,f.s,Employment.epoch(f.s),null,worker.getUUID()),"Fourth slot could not be released");
+                worker.setNoAi(true);
+            }
+            stage[0]++;
+        });
+        h.succeedWhen(()->{
+            check(stage[0]==6,"Idle arrangement stalled at "+stage[0]+" "+crew.stream().map(Villager::blockPosition).toList());
+            crew.forEach(worker->worker.setNoAi(true));
+            System.out.println("BUILDER_IDLE_WALK_ONE_TWO_THREE_FOUR_AND_BACK_TO_THREE_PASSED");
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder_crew_ink")
+    public static void print_one_two_five_and_nine_uses_on_one_sheet(GameTestHelper h){
+        var f=fixture(h);
+        var schema=blueprint(f,8);
+        for(int uses:new int[]{1,2,5,9}){
+            f.d.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
+            f.d.ink=uses*8-1;
+            check(!f.d.print(schema.id,f.p.getUUID(),null,uses)&&f.d.ink==uses*8-1
+                &&f.d.stock.getItem(BuilderData.BLANK).getCount()==1,"Failed print spent ink or paper");
+            f.d.ink++;
+            check(!f.d.print(schema.id,f.p.getUUID(),null,0)&&!f.d.print(schema.id,f.p.getUUID(),null,10),"Invalid copy count");
+            check(f.d.print(schema.id,f.p.getUUID(),null,uses),"Print did not start");
+            for(int tick=0;tick<100;tick++)f.d.printTick();
+            var output=f.d.stock.removeItem(BuilderData.OUTPUT,1);
+            check(output.is(BuilderModule.PAPER.get())&&output.getTag().getInt("Uses")==uses
+                &&f.d.ink==0&&f.d.stock.getItem(BuilderData.OUTPUT).isEmpty(),"Ink or single paper receipt mismatch");
+            var loaded=BuilderData.load(f.d.save(new CompoundTag()));
+            var root=loaded.papers.get(output.getTag().getUUID("KraftCityPaper"));
+            check(root.uses()==uses&&loaded.placements(root).size()==uses,"Use count did not survive save/load");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=1200,batch="builder_same_post_measured_speed")
+    public static void measure_cooperative_productivity_with_same_post_levels_and_absences(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var origin=h.absolutePos(new BlockPos(20,2,8));
+        area.include(origin);
+        area.include(origin.offset(13,0,14));
+        area.whenReady(h,()->exerciseCooperativeRates(h,area));
+    }
+
+    private static void exerciseCooperativeRates(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h);
+        var b=blueprint(f,100);
+        var job=job(f,b,false);
+        fill(f,Items.STONE,100);
+        f.d.charge=500;
+        var crew=new ArrayList<Villager>();
+        crew.add(f.v);
+        for(int i=1;i<4;i++){
+            var worker=crewResident(f,i);
+            hireCrew(f,worker);
+            crew.add(worker);
+            job.workers.put(worker.getUUID(),i);
+        }
+        for(int i=0;i<crew.size();i++){
+            var worker=crew.get(i);
+            var stand=BuilderWork.spot(f.l,b,job,i,worker);
+            check(stand!=null,"No stationary position for measured worker "+i);
+            worker.setPos(Vec3.atBottomCenterOf(stand));
+            worker.setOnGround(true);
+        }
+        var compositions=List.of(new int[]{4},new int[]{4,4},new int[]{4,4,4},new int[]{4,4,4,4},
+            new int[]{5,5,5,5},new int[]{1,3,5});
+        var measurements=new ArrayList<Integer>();
+        var preparedAt=new long[1];
+        var placementStart=new int[1];
+        var measuredAt=new long[1];
+        h.onEachTick(()->{
+            int index=measurements.size();
+            if(index>=compositions.size())return;
+            var levels=compositions.get(index);
+            long tick=f.l.getGameTime();
+            if(preparedAt[0]==0){
+                for(int i=0;i<crew.size();i++){
+                    var worker=crew.get(i);
+                    worker.setNoAi(i>=levels.length);
+                    if(i<levels.length){
+                        var progress=WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id());
+                        WorkforceData.get(f.l).setProgress(worker.getUUID(),Profession.BUILDER.id(),levels[i],progress.xp());
+                    }
+                }
+                preparedAt[0]=tick;
+            }
+            if(measuredAt[0]==0&&tick-preparedAt[0]>=30){
+                measuredAt[0]=tick;
+                placementStart[0]=job.placed;
+            }
+            if(measuredAt[0]==0||tick-measuredAt[0]<60)return;
+            int count=job.placed-placementStart[0];
+            int work=Arrays.stream(levels).map(BuilderWork::workPerTick).sum()*60;
+            check(count>=work/600&&count<=(work+599)/600,"Team "+Arrays.toString(levels)+" placed "+count+" in 60 ticks");
+            measurements.add(count);
+            preparedAt[0]=measuredAt[0]=0;
+        });
+        h.succeedWhen(()->{
+            check(measurements.size()==compositions.size(),"Measurements pending "+measurements);
+            long xp=crew.stream().mapToLong(worker->WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id()).xp()).sum();
+            check(xp==job.placed&&f.d.charge==500-job.placed,"Cadence doubled energy or XP");
+            System.out.println("BUILDER_COOPERATIVE_BLOCKS_PER_60_TICKS="+measurements);
+            crew.forEach(worker->worker.setNoAi(true));
+            area.release();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=3300,batch="builder_nine_trees")
+    public static void four_at_one_post_build_nine_real_trees_then_return_one_sheet(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var origin=h.absolutePos(new BlockPos(20,2,8));
+        area.include(origin);
+        area.include(origin.offset(30,0,30));
+        area.include(origin.offset(-14,0,30));
+        area.whenReady(h,()->exerciseNineTrees(h,area));
+    }
+
+    private static void exerciseNineTrees(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h);
+        var crew=new ArrayList<Villager>();
+        crew.add(f.v);
+        for(int i=1;i<4;i++){
+            var worker=crewResident(f,i);
+            hireCrew(f,worker);
+            crew.add(worker);
+        }
+        for(var worker:crew){
+            WorkforceData.get(f.l).setProgress(worker.getUUID(),Profession.BUILDER.id(),4,0);
+            worker.setNoAi(false);
+        }
+        for(var pos:BlockPos.betweenClosed(f.origin.offset(-15,-1,-7),f.origin.offset(31,-1,32))){
+            f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
+            for(int y=1;y<=5;y++)if(!pos.above(y).equals(f.s.pos)&&!pos.above(y).equals(f.home))
+                f.l.setBlock(pos.above(y),Blocks.AIR.defaultBlockState(),3);
+        }
+        var cells=new ArrayList<Blueprint.Cell>();
+        for(int y=0;y<4;y++)cells.add(new Blueprint.Cell(new BlockPos(1,y,1),Blocks.OAK_LOG.defaultBlockState()));
+        var leaves=Blocks.OAK_LEAVES.defaultBlockState().setValue(BlockStateProperties.PERSISTENT,true);
+        for(int z=0;z<3;z++)for(int x=0;x<3;x++)if(x!=1||z!=1)cells.add(new Blueprint.Cell(new BlockPos(x,3,z),leaves));
+        cells.add(new Blueprint.Cell(new BlockPos(1,4,1),leaves));
+        var tree=new Blueprint(UUID.randomUUID(),"Carvalho de teste",new BlockPos(3,5,3),cells,"nine-trees");
+        f.d.library.put(tree.id,tree);
+        f.d.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
+        f.d.ink=9*cells.size();
+        check(f.d.print(tree.id,f.p.getUUID(),null,9),"Nine sheets could not be recorded");
+        for(int i=0;i<100;i++)f.d.printTick();
+        var paper=f.d.stock.removeItem(BuilderData.OUTPUT,1);
+        f.d.stock.setItem(BuilderData.PLAN,paper);
+        var root=f.d.papers.get(paper.getTag().getUUID("KraftCityPaper"));
+        var plans=f.d.placements(root);
+        check(f.d.start(root.id,false).contains("Confirme")&&f.d.jobs.isEmpty(),"Started before planning nine sites");
+        for(int i=0;i<plans.size();i++){
+            var plan=plans.get(i);
+            plan.origin=f.origin.offset(i%3*8,0,i/3*8);
+            plan.rotation=i%4;
+            plan.mirror=i%3;
+            plan.sourceStation=f.s.id;
+            var scan=new BuilderPlanning.Scan(tree,new BuilderPlanning.Placement(plan.origin,plan.rotation,plan.mirror));
+            scan.advance(f.l,f.p,tree.cells.size());
+            check(scan.error().isEmpty()&&scan.conflicts().isEmpty(),"Tree terrain "+i+": "+scan.error());
+            scan.save(plan,scan.conflicts());
+            plan.positioned=plan.confirmed=true;
+        }
+        var original=plans.get(1).origin;
+        plans.get(1).origin=root.origin;
+        check(f.d.start(root.id,false).contains("1 e 2")&&f.d.jobs.isEmpty(),"Overlapping placements were allowed");
+        plans.get(1).origin=original;
+        fill(f,Items.OAK_LOG,36);
+        fill(f,Items.OAK_LEAVES,81);
+        f.d.charge=1000;
+        check(f.d.start(root.id,false).equals("Obra iniciada.")&&f.d.jobs.size()==1,"Queue did not start one job");
+        var intruding=paper(f,tree);
+        intruding.origin=plans.get(8).origin;
+        check(f.d.start(intruding.id,false).contains("reserva")&&intruding.job==null,
+            "A different project started at a site reserved by the active queue");
+        var jobsStarted=new HashSet<UUID>();
+        var reloaded=new boolean[1];
+        h.onEachTick(()->{
+            var data=BuilderData.get(f.l);
+            var current=data.placements(data.papers.get(root.id));
+            boolean previousComplete=true;
+            for(var plan:current){
+                if(plan.job==null){previousComplete=false;continue;}
+                check(previousComplete,"Next tree started before previous verification");
+                var job=data.jobs.get(plan.job);
+                jobsStarted.add(job.id);
+                previousComplete=job.verified;
+            }
+            if(!previousComplete)check(!data.stock.getItem(BuilderData.OUTPUT).is(BuilderModule.BLANK.get()),"Paper recycled before last tree");
+            if(!reloaded[0]&&jobsStarted.size()==5){
+                reloaded[0]=true;
+                var restored=BuilderData.load(data.save(new CompoundTag()));
+                f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+            }
+        });
+        h.succeedWhen(()->{
+            var data=BuilderData.get(f.l);
+            check(reloaded[0]&&jobsStarted.size()==9&&data.jobs.values().stream().allMatch(job->job.verified),
+                "Trees still pending "+data.jobs.values().stream().map(job->job.placed+" "+job.status).toList());
+            for(var job:data.jobs.values()){
+                check(job.placed==cells.size(),"Tree completed without placing all its blocks");
+                for(int i=0;i<cells.size();i++)check(BuilderWork.installed(f.l.getBlockState(BuilderWork.target(tree,job,i)),
+                    BuilderWork.expected(tree,job,i)),"Tree cell missing from world "+i);
+            }
+            int placed=9*cells.size();
+            var experience=crew.stream().map(worker->WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id()).xp()).toList();
+            check(experience.stream().allMatch(xp->xp>0)&&experience.stream().mapToLong(Long::longValue).sum()==placed,
+                "Credited experience differs from placements: "+experience);
+            check(data.charge==1000-placed&&data.stock.countItem(Items.OAK_LOG)==0&&data.stock.countItem(Items.OAK_LEAVES)==0,
+                "Duplicated stock or energy");
+            check(data.stock.getItem(BuilderData.OUTPUT).is(BuilderModule.BLANK.get())
+                &&data.stock.getItem(BuilderData.OUTPUT).getCount()==1&&data.stock.getItem(BuilderData.PLAN).isEmpty(),"Recycled receipt missing");
+            var restored=BuilderData.load(data.save(new CompoundTag()));
+            restored.stock.removeItem(BuilderData.OUTPUT,1);
+            f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
+            BuilderWork.tick(f.l);
+            check(restored.stock.getItem(BuilderData.OUTPUT).isEmpty(),"Reopening regenerated a used paper");
+            System.out.println("BUILDER_NINE_TREES_REAL_PLACED="+placed+" XP="+experience+" ENERGY="+data.charge);
+            crew.forEach(worker->worker.setNoAi(true));
+            area.release();
+        });
+    }
     private static void action(F f,Blueprint b,BuilderData.Job j,int index){
         if(j.done.get(index))return;
         var stand=j.standingPosition(f.v.getUUID());
@@ -457,7 +790,7 @@ public final class BuilderGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void level_thresholds_and_durations_are_cumulative(GameTestHelper h){fixture(h);long[] xp={0,99,100,149,150,199,200,249,250};int[] levels={1,1,2,2,3,3,4,4,5};for(int i=0;i<xp.length;i++)check(BuilderWork.level(xp[i])==levels[i]&&BuilderWork.duration(xp[i])==(6-levels[i])*10,"Builder level/time "+xp[i]);h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void level_thresholds_and_durations_are_cumulative(GameTestHelper h){fixture(h);long[] xp={0,249,250,499,500,724,725,999,1000};int[] levels={1,1,2,2,3,3,4,4,5};for(int i=0;i<xp.length;i++)check(BuilderWork.level(xp[i])==levels[i]&&BuilderWork.duration(xp[i])==(6-levels[i])*10,"Builder level/time "+xp[i]);h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void timer_persists_pause_and_does_not_grant_free_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var t=new BuilderData.Task(0,f.v.getUUID());j.tasks.put(0,t);BuilderWork.step(f.l,f.d,j,b,f.s,f.v,t,20);check(t.elapsed==20,"Initial timer");j.paused=true;BuilderWork.step(f.l,f.d,j,b,f.s,f.v,t,20);check(t.elapsed==20&&j.placed==0,"Pause time credit");var r=BuilderData.load(f.d.save(new CompoundTag()));check(r.jobs.get(j.id).tasks.get(0).elapsed==20&&r.stock.getItem(0).getCount()==1&&r.charge==5,"Timer/inventory reload");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void night_housing_loss_rehire_retains_progress_and_no_free_employment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;f.l.setDayTime(14000);action(f,b,j,0);check(j.placed==0,"Night construction");f.l.setDayTime(1000);WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),4,300);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());check(f.s.worker==null&&j.workers.isEmpty(),"Lost housing kept worker");check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok")&&f.s.worker==null,"Rehouse auto-hired");f.p.setPos(f.s.pos.getX()+.5,f.s.pos.getY(),f.s.pos.getZ()+1.5);check(Employment.hire(f.p,f.s,f.v.getUUID(),Profession.BUILDER).equals("ok")&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).xp()==300,"Builder rehire history");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void broken_post_token_has_no_global_items_and_other_posts_keep_stock(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(0,new ItemStack(Items.DIAMOND,31));f.d.ink=700;f.d.charge=200;f.l.removeBlock(f.s.pos,false);check(f.s.worker==null&&!f.s.active&&f.d.stock.getItem(0).getCount()==31&&f.d.ink==700&&f.d.charge==200,"Post break erased global stock");var items=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(f.s.pos).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation"));check(items.size()==1&&!items.get(0).getItem().getTag().toString().contains("diamond"),"Global inventory copied into token");h.succeed();}
@@ -472,7 +805,7 @@ public final class BuilderGameTests {
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void canonical_native_digest_deduplicates_reordered_cells(GameTestHelper h){var f=fixture(h);var b=blueprint(f,3);var cells=new ArrayList<>(b.cells);Collections.reverse(cells);var other=new Blueprint(UUID.randomUUID(),"Outro nome",b.size,cells,"untrusted");check(b.digest.equals(other.digest),"Content hash depends on order/name/id");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void cancelled_job_resumes_same_identity_without_reusing_paper(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);fill(f,Items.STONE,2);f.d.charge=5;action(f,b,j,0);j.cancelled=true;j.workers.clear();j.tasks.clear();check(f.d.resume(j).equals("Obra retomada.")&&!j.cancelled&&j.done.get(0)&&j.placed==1&&f.d.jobs.size()==1,"Resume reset completed work");check(!f.d.start(j.paper,false).equals("Obra iniciada."),"Cancelled identity replay");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void cancelled_job_cannot_resume_over_another_active_project(GameTestHelper h){var f=fixture(h);var b=blueprint(f,2);var j=job(f,b,false);j.cancelled=true;var second=paper(f,b);check(f.d.start(second.id,false).equals("Obra iniciada."),"New project after cancel");check(!f.d.resume(j).equals("Obra retomada.")&&j.cancelled,"Resume overlapping project");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void transformed_work_positions_are_distinct_on_the_front_and_sides(GameTestHelper h){var f=fixture(h);var b=blueprint(f,9);var p=paper(f,b);p.rotation=1;p.mirror=1;f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var spots=new HashSet<BlockPos>();for(int i=0;i<4;i++){var spot=BuilderWork.spot(f.l,b,j,i,f.v);check(spot!=null,"Side inaccessible "+i);spots.add(spot);}check(spots.size()==4,"Workers assigned overlapping sides");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void transformed_work_positions_are_distinct_on_the_south(GameTestHelper h){var f=fixture(h);var b=blueprint(f,9);var p=paper(f,b);p.rotation=1;p.mirror=1;f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var spots=new HashSet<BlockPos>();for(int i=0;i<4;i++){var spot=BuilderWork.spot(f.l,b,j,i,f.v);check(spot!=null&&spot.getZ()>f.origin.getZ()+b.transformedSize(p.rotation).getZ(),"South inaccessible "+i);spots.add(spot);}check(spots.size()==4,"Workers assigned overlapping southern stands");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);var v=EntityType.VILLAGER.create(f.l);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
         for(var id:j.workers.keySet()){
             var v=(Villager)f.l.getEntity(id);
@@ -768,10 +1101,10 @@ public final class BuilderGameTests {
         fill(f,Items.STONE,1);
         f.d.charge=5;
         var data=WorkforceData.get(f.l);
-        data.setProgress(f.v.getUUID(),Profession.BUILDER.id(),1,99);
+        data.setProgress(f.v.getUUID(),Profession.BUILDER.id(),1,249);
         action(f,b,job,0);
         var progress=data.progress(f.v.getUUID(),Profession.BUILDER.id());
-        check(progress.level()==1&&progress.xp()==100&&BuilderWork.levelGoal(progress.level())==progress.xp(),
+        check(progress.level()==1&&progress.xp()==250&&BuilderWork.levelGoal(progress.level())==progress.xp(),
             "A placement bypassed the paid level upgrade");
         h.succeed();
     }

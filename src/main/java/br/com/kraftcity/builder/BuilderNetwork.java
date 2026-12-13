@@ -19,9 +19,9 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"9","9"::equals,"9"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"10","10"::equals,"10"::equals);
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
-    public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121;
+    public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121, PAPER_COPY=124;
     public record Command(int menu,UUID station,int op,String value){
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(op);b.writeUtf(value,256);}
         static Command decode(FriendlyByteBuf b){return new Command(b.readInt(),b.readUUID(),b.readInt(),b.readUtf(256));}
@@ -53,10 +53,11 @@ public final class BuilderNetwork {
         case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
         case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
         case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
-        case 8->{var s=m.station();if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
+        case 8->{var s=m.station();if(s.canHire()&&p.distanceToSqr(Vec3.atCenterOf(s.pos))<64){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
         case 9->{
             m.showingMaterials=true;
             m.pendingMaterials=value.equals("job");
+            m.planMaterials=value.equals("plan");
             m.sentMaterials=new CompoundTag();
             m.refreshRequirements=0;
             sendMaterials(p,m,m.pendingMaterials);
@@ -83,13 +84,26 @@ public final class BuilderNetwork {
         }
         case 15->{m.unknownConsent=null;m.showingMaterials=false;}
         case 16->{sendUnknownBlocks(p,m,Integer.parseInt(value));return;}
+        case 17->{
+            if(!m.getCarried().isEmpty())return;
+            var post=m.station();
+            UUID selected=value.isEmpty()?m.selectedWorker:UUID.fromString(value);
+            if(!post.hasWorker(selected))return;
+            p.closeContainer();
+            BuilderMenu.open(p,post,m.viaWorker(),selected,!value.isEmpty());
+            return;
+        }
+        case 18->{
+            int uses=Integer.parseInt(value);
+            if(uses>=1&&uses<=BuilderData.Paper.MAX_USES)m.uses=uses;
+        }
         default->{return;}}
     }catch(IllegalArgumentException ignored){}m.sync(p);}
     private static void useSchema(ServerPlayer p,BuilderMenu menu,Blueprint blueprint,int operation,
                                   net.minecraft.world.level.block.Block plank){
         var data=BuilderData.get(p.getLevel());
         if(operation==1){
-            if(!data.print(blueprint.id,p.getUUID(),plank))notice(p,"Insira papel vazio, tinta suficiente e libere a saída.");
+            if(!data.print(blueprint.id,p.getUUID(),plank,menu.uses))notice(p,"Insira papel vazio, tinta suficiente e libere a saída.");
             else data.papers.get(data.printing).sourceStation=menu.stationId;
             menu.sync(p);
             return;
@@ -129,17 +143,55 @@ public final class BuilderNetwork {
         message(p,tag);
     }
 
-    public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.getLevel());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().worker!=null);t.putInt("page",m.page);
+    public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.getLevel());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().hasWorker(m.selectedWorker));t.putInt("page",m.page);
         var selected=d.jobs.get(m.selectedJob);
-        if(selected!=null&&selected.verified)m.selectedJob=null;
-        t.putBoolean("discard",br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),m.station()));if(m.station().worker!=null){
-            var worker=m.station().worker;
+        if(selected!=null&&selected.verified){
+            m.selectedJob=null;
+            var finished=d.papers.get(selected.paper);
+            if(finished!=null){
+                var root=d.root(finished);
+                if(root!=null)for(var use:d.placements(root)){
+                    var next=d.jobs.get(use.job);
+                    if(next!=null&&!next.verified){m.selectedJob=next.id;break;}
+                }
+            }
+            t.remove("selectedJob");
+            if(m.selectedJob!=null)t.putUUID("selectedJob",m.selectedJob);
+        }
+        t.putInt("uses",m.uses);
+        if(planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.parent==null){
+            t.putBoolean("planValid",planPaper.issued&&planPaper.job==null&&d.fullyPlanned(planPaper));
+            t.putString("planName",d.blueprint(planPaper).name);
+            var positions=new ListTag();
+            for(var use:d.placements(planPaper)){
+                var position=new CompoundTag();
+                position.putBoolean("confirmed",use.confirmed);
+                position.putLong("origin",use.origin.asLong());
+                position.putInt("rotation",use.rotation);
+                position.putInt("mirror",use.mirror);
+                positions.add(position);
+            }
+            t.put("planPositions",positions);
+        }
+        t.putBoolean("discard",br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),m.station()));if(m.station().hasWorker(m.selectedWorker)){
+            var worker=m.selectedWorker;
             var progress=br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(worker,Profession.BUILDER.id());
             t.putInt("level",progress.level());
             t.putLong("xp",progress.xp());
             t.putInt("goal",BuilderWork.levelGoal(progress.level()));
             t.putString("workerName",br.com.residenciasaldeoes.data.ResidenceData.get(p.getLevel()).residentName(worker));
-        }t.putLong("employment_epoch",Employment.epoch(m.station()));t.putString("status",d.libraryStatus);if(m.selectedSchema!=null)t.putUUID("selectedSchema",m.selectedSchema);if(m.selectedJob!=null)t.putUUID("selectedJob",m.selectedJob);
+        }
+        var staff=new ListTag();
+        var residences=br.com.residenciasaldeoes.data.ResidenceData.get(p.getLevel());
+        for(var id:m.station().workers()){
+            var entry=new CompoundTag();
+            entry.putUUID("id",id);
+            entry.putString("name",residences.residentName(id));
+            staff.add(entry);
+        }
+        t.put("crew",staff);
+        t.putBoolean("vacancy",m.station().canHire()&&p.distanceToSqr(Vec3.atCenterOf(m.pos))<64);
+        t.putLong("employment_epoch",Employment.epoch(m.station()));t.putString("status",d.libraryStatus);if(m.selectedSchema!=null)t.putUUID("selectedSchema",m.selectedSchema);if(m.selectedJob!=null)t.putUUID("selectedJob",m.selectedJob);
         if(library){var list=new ListTag();for(var b:d.library.values()){var e=new CompoundTag();e.putUUID("id",b.id);e.putString("name",b.name);e.putLong("size",b.size.asLong());e.putInt("blocks",b.cells.size());e.putString("problem",b.hardProblems.isEmpty()?"":b.hardProblems.get(0));e.putBoolean("unknown",b.hasUnknownBlocks());list.add(e);}t.put("library",list);}
         var jobs=new ListTag();
         for(var j:d.jobs.values()){
@@ -148,7 +200,13 @@ public final class BuilderNetwork {
             var blueprint=d.blueprint(paper);
             var summary=new CompoundTag();
             summary.putUUID("id",j.id);
-            summary.putString("name",blueprint.name);
+            var root=d.root(paper);
+            int ordinal=root==null?1:d.placements(root).indexOf(paper)+1;
+            int uses=root==null?1:root.uses();
+            summary.putString("name",blueprint.name+(uses>1?" · "+ordinal+"/"+uses:""));
+            summary.putInt("uses",uses);
+            summary.putInt("use",ordinal);
+            summary.putInt("completed",Math.max(0,ordinal-1));
             summary.putString("status",j.cancelled?"Cancelada"
                 :j.paused&&!j.status.equals(BuilderSafety.EVACUATION_STATUS)?"Pausada":j.status);
             var missing=BuilderWork.materialWaiting(d,j);
@@ -159,11 +217,7 @@ public final class BuilderNetwork {
             summary.putInt("total",blueprint.cells.size());
             summary.putInt("pending",blueprint.cells.size()-j.done.cardinality());
             summary.putInt("assigned",(int)j.workers.values().stream().filter(role->role>=0).count());
-            var level=p.getServer().getLevel(j.dimension);
-            summary.putInt("workers",level==null||j.paused?0:(int)j.tasks.values().stream()
-                .filter(task->task.lastActive>=level.getGameTime()-12
-                    &&level.getEntity(task.worker) instanceof net.minecraft.world.entity.npc.Villager worker
-                    &&BuilderWork.ownsNavigation(worker)).map(task->task.worker).distinct().count());
+            summary.putInt("workers",j.paused?0:j.activeCrew.size());
             summary.putBoolean("verified",j.verified);
             summary.putBoolean("paused",j.paused);
             summary.putBoolean("cancelled",j.cancelled);
@@ -179,16 +233,38 @@ public final class BuilderNetwork {
         var data=BuilderData.get(level);
         var job=pending?data.jobs.get(menu.selectedJob):null;
         var blueprint=job!=null?data.blueprint(data.papers.get(job.paper)):data.library.get(menu.selectedSchema);
+        BuilderData.Paper plan=null;
+        if(menu.planMaterials){
+            var stack=data.stock.getItem(BuilderData.PLAN);
+            if(stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")){
+                var paper=data.papers.get(stack.getTag().getUUID("KraftCityPaper"));
+                if(paper!=null&&paper.owner.equals(player.getUUID())&&data.fullyPlanned(paper))plan=paper;
+            }
+            blueprint=data.blueprint(plan);
+        }
 
         var packet=new CompoundTag();
         packet.putString("type","materials");
         packet.putInt("menu",menu.containerId);
         packet.putUUID("station",menu.stationId);
         packet.putBoolean("pending",pending);
-        packet.putString("name",blueprint==null?"Selecione um esquema":blueprint.name);
+        packet.putString("name",blueprint==null?"Selecione um esquema":blueprint.name+(plan!=null?" · "+plan.uses()+" construções":""));
         if(blueprint!=null){
             var totals=job==null?blueprint.plannedMaterials(Blueprint.replacementFor(data)):blueprint.materials;
             Map<net.minecraft.world.item.Item,Integer> remaining=totals;
+            if(plan!=null){
+                totals=new java.util.LinkedHashMap<>();
+                remaining=new java.util.LinkedHashMap<>();
+                for(var placement:data.placements(plan)){
+                    for(var material:data.blueprint(placement).materials.entrySet())
+                        totals.merge(material.getKey(),material.getValue(),Integer::sum);
+                    var recorded=placement.plan==null?new CompoundTag():placement.plan.getCompound("remaining");
+                    for(var key:recorded.getAllKeys()){
+                        var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(new net.minecraft.resources.ResourceLocation(key));
+                        if(item!=null)remaining.merge(item,recorded.getInt(key),Integer::sum);
+                    }
+                }
+            }
             if(job!=null){
                 if(!job.id.equals(menu.requirementsJob)||level.getGameTime()>=menu.refreshRequirements){
                     menu.requirements=BuilderWork.requirements(player.getServer().getLevel(job.dimension),job,blueprint);
@@ -234,7 +310,7 @@ public final class BuilderNetwork {
     public static void editor(ServerPlayer p,String mode,UUID paper){var t=new CompoundTag();t.putString("type","editor");t.putString("mode",mode);if(paper!=null)t.putUUID("paper",paper);message(p,t);}
     public static void editorCommand(ServerPlayer player,UUID token,int op,String value){
         if(op>=ENGINEER_SAVE&&op<=ENGINEER_USE)EngineerPaper.command(player,op,value);
-        else if(op>=PAPER_SYNC&&op<=PAPER_COORDINATES)BuilderDrafts.paperCommand(player,token,op,value);
+        else if(op>=PAPER_SYNC&&op<=PAPER_COORDINATES||op==PAPER_COPY)BuilderDrafts.paperCommand(player,token,op,value);
         else BuilderDrafts.command(player,op,value);
     }
     public static void flight(ServerLevel l,net.minecraft.world.entity.npc.Villager v,BlockPos to,net.minecraft.world.level.block.state.BlockState state,int duration){var direction=new Vec3(to.getX()+.5-v.getX(),0,to.getZ()+.5-v.getZ()).normalize();double hand=Math.sin(v.tickCount*.55)>.0?.28:-.28;var from=v.position().add(direction.scale(.35)).add(direction.z*hand,1.2,-direction.x*hand);var t=new CompoundTag();t.putString("type","flight");t.putInt("entity",v.getId());t.putInt("state",Block.getId(state));t.putLong("target",to.asLong());t.putDouble("x",from.x);t.putDouble("y",from.y);t.putDouble("z",from.z);t.putInt("duration",Math.max(1,duration));t.putLong("time",l.getGameTime());for(var p:l.players())if(p.distanceToSqr(v)<=16384)message(p,t);}
@@ -254,7 +330,10 @@ public final class BuilderNetwork {
                 if(player.distanceToSqr(center)>16384&&player.distanceToSqr(Vec3.atCenterOf(job.origin))>16384)continue;
                 var row=new CompoundTag();
                 row.putUUID("id",job.id);
-                row.putString("name",blueprint.name);
+                var paper=data.papers.get(job.paper);
+                var root=data.root(paper);
+                int ordinal=root==null?1:data.placements(root).indexOf(paper)+1;
+                row.putString("name",blueprint.name+(root!=null&&root.uses()>1?" · "+ordinal+"/"+root.uses():""));
                 row.putLong("site",job.origin.asLong());
                 row.putLong("extent",extent.asLong());
                 row.putDouble("labelX",center.x);
@@ -273,8 +352,7 @@ public final class BuilderNetwork {
                         if(!(level.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager villager))continue;
                         var worker=new CompoundTag();
                         worker.putInt("entity",villager.getId());
-                        worker.putBoolean("working",!job.paused&&BuilderWork.ownsNavigation(villager)&&job.tasks.values().stream()
-                            .anyMatch(task->task.worker.equals(id)&&task.lastActive>=level.getGameTime()-12));
+                        worker.putBoolean("working",!job.paused&&job.activeCrew.contains(id));
                         if(missing!=null&&job.workers.get(id)>=0&&!villager.isNoAi()&&BuilderWork.ownsNavigation(villager)
                                 &&job.tasks.values().stream().noneMatch(task->task.worker.equals(id)))
                             worker.putString("missing",missing.item().getDescriptionId());

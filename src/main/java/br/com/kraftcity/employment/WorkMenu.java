@@ -216,7 +216,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(p.level.isClientSide)return true;
         if(p!=player||!(p.level instanceof ServerLevel l))return false;
         var s=station();
-        if(s==null||hiring&&s.worker!=null||!s.at(l,pos)||s!=inventory||s.profession!=profession)return false;
+        if(s==null||hiring&&!s.canHire()||!s.at(l,pos)||s!=inventory||s.profession!=profession)return false;
         if(viaWorker!=null)return Employment.validWorkerMenu(p,s,viaWorker,workerEpoch);
         if(!l.hasChunkAt(pos)||!(l.getBlockEntity(pos) instanceof WorkBlockEntity be)||!stationId.equals(be.identity()))return false;
         return p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;
@@ -312,9 +312,9 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
 
     public void sync(ServerPlayer p){WorkNetwork.send(p,this,status);}
-    public void openHiring(ServerPlayer p){if(stillValid(p)&&station().worker==null){var s=station();p.closeContainer();WorkBlock.open(p,s,null,true);}}
+    public void openHiring(ServerPlayer p){if(stillValid(p)&&station().canHire()){var s=station();p.closeContainer();WorkBlock.open(p,s,null,true);}}
     @Override public void broadcastChanges(){
-        if(player instanceof ServerPlayer p){var s=station();if(!stillValid(p)||s==null||(hiring&&s.worker!=null)||(!hiring&&s.profession==null)){p.closeContainer();return;}
+        if(player instanceof ServerPlayer p){var s=station();if(!stillValid(p)||s==null||(hiring&&!s.canHire())||(!hiring&&s.profession==null)){p.closeContainer();return;}
             long now=p.level.getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
         super.broadcastChanges();
     }

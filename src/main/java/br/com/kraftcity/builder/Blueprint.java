@@ -91,6 +91,13 @@ public final class Blueprint {
         return SchematicPlacement.labelCenter(origin.offset(min),extent);
     }
 
+    net.minecraft.world.phys.AABB contentArea(BlockPos origin,int rotation,int mirror){
+        var a=origin.offset(transform(contentMin,size,rotation,mirror));
+        var b=origin.offset(transform(contentMax,size,rotation,mirror));
+        return new net.minecraft.world.phys.AABB(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()),
+            Math.max(a.getX(),b.getX())+1,Math.max(a.getY(),b.getY())+1,Math.max(a.getZ(),b.getZ())+1);
+    }
+
     private static String fingerprint(BlockPos size,List<Cell> cells,Map<BlockPos,CompoundTag> unresolved){try{var sha=java.security.MessageDigest.getInstance("SHA-256");sha.update((size.getX()+","+size.getY()+","+size.getZ()+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));var ordered=new ArrayList<>(cells);ordered.sort(java.util.Comparator.comparing(Cell::pos));for(var c:ordered)sha.update((c.pos.asLong()+":"+(unresolved.containsKey(c.pos)?unresolved.get(c.pos).toString():c.state.toString())+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));return java.util.HexFormat.of().formatHex(sha.digest());}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     public static String key(BlockState s){return ForgeRegistries.BLOCKS.getKey(s.getBlock()).toString();}
     public static boolean unsafe(BlockState s){String id=key(s);return id.startsWith("residenciasaldeoes:")&&!id.equals("residenciasaldeoes:reinforced_door")||s.getBlock() instanceof CommandBlock||s.is(Blocks.STRUCTURE_BLOCK)||s.is(Blocks.JIGSAW)||s.is(Blocks.SPAWNER)||s.is(Blocks.BEDROCK)||s.is(Blocks.BARRIER)||s.is(Blocks.END_PORTAL)||s.is(Blocks.NETHER_PORTAL)||s.is(Blocks.END_GATEWAY)||s.is(Blocks.MOVING_PISTON);}

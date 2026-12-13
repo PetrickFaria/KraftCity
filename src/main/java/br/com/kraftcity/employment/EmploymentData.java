@@ -48,7 +48,7 @@ public final class EmploymentData extends SavedData {
     void remove(UUID id){if(stations.remove(id)!=null){stationSnapshot=null;revision++;setDirty();}}
     public Station station(UUID id){return stations.get(id);}
     public Station assigned(UUID worker){
-        for(var station:stations())if(station.active&&worker.equals(station.worker))return station;
+        for(var station:stations())if(station.active&&station.hasWorker(worker))return station;
         return null;
     }
     public Station create(Profession.Sector sector,ServerLevel level,BlockPos pos){
@@ -60,6 +60,7 @@ public final class EmploymentData extends SavedData {
         public final Profession.Sector sector;
         public Profession profession;
         public UUID worker;
+        private final List<UUID> additionalBuilders=new ArrayList<>(3);
         public boolean active;
         public ResourceKey<Level> dimension=Level.OVERWORLD;
         public BlockPos pos=BlockPos.ZERO;
@@ -89,6 +90,34 @@ public final class EmploymentData extends SavedData {
         }
 
         public boolean at(ServerLevel level,BlockPos position){return active&&dimension.equals(level.dimension())&&pos.equals(position);}
+
+        public boolean hasWorker(UUID id){
+            return id!=null&&(id.equals(worker)||sector==Profession.Sector.BUILDER&&additionalBuilders.contains(id));
+        }
+
+        public List<UUID> workers(){
+            if(worker==null)return List.of();
+            if(additionalBuilders.isEmpty())return List.of(worker);
+            var result=new ArrayList<UUID>(4);
+            result.add(worker);
+            result.addAll(additionalBuilders);
+            return List.copyOf(result);
+        }
+
+        public boolean canHire(){
+            return worker==null||sector==Profession.Sector.BUILDER&&additionalBuilders.size()<3;
+        }
+
+        void hireWorker(UUID id){
+            if(!canHire()||hasWorker(id))throw new IllegalStateException("Invalid workstation vacancy");
+            if(worker==null)worker=id;
+            else additionalBuilders.add(id);
+        }
+
+        void releaseWorker(UUID id){
+            if(id.equals(worker))worker=additionalBuilders.isEmpty()?null:additionalBuilders.remove(0);
+            else additionalBuilders.remove(id);
+        }
     }
 
     public static boolean recoverOldStock(SimpleContainer stock){
@@ -133,6 +162,11 @@ public final class EmploymentData extends SavedData {
             CompoundTag t=new CompoundTag();t.putUUID("id",s.id);t.putString("sector",s.sector.name());
             if(s.profession!=null)t.putString("profession",s.profession.id().toString());
             if(s.worker!=null)t.putUUID("worker",s.worker);
+            if(!s.additionalBuilders.isEmpty()){
+                var crew=new ListTag();
+                s.additionalBuilders.forEach(id->crew.add(NbtUtils.createUUID(id)));
+                t.put("builder_crew",crew);
+            }
             t.putBoolean("active",s.active);t.putString("dimension",s.dimension.location().toString());t.putLong("position",s.pos.asLong());
             ListTag items=new ListTag();for(int i=0;i<s.getContainerSize();i++)if(!s.getItem(i).isEmpty()){
                 CompoundTag item=s.getItem(i).save(new CompoundTag());item.putInt("slot",i);items.add(item);
@@ -158,6 +192,12 @@ public final class EmploymentData extends SavedData {
             s.military=t.getCompound("military").copy();for(Tag rawGear:t.getList("military_equipment",Tag.TAG_COMPOUND)){var e=(CompoundTag)rawGear;int slot=e.getInt("slot");if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStack.of(e));}
             s.industry=t.getCompound("industry").copy();s.commerce=t.getCompound("commerce").copy();
             s.profession=Profession.byId(t.getString("profession"));s.worker=t.hasUUID("worker")?t.getUUID("worker"):null;
+            if(s.sector==Profession.Sector.BUILDER){
+                for(var member:t.getList("builder_crew",Tag.TAG_INT_ARRAY)){
+                    var id=NbtUtils.loadUUID(member);
+                    if(!s.hasWorker(id)&&s.canHire())s.hireWorker(id);
+                }
+            }
             if(oldWolfProfession&&s.profession==Profession.BREEDER){
                 s.profession=Profession.WOLF_TRAINER;
                 s.industry.putBoolean("legacy_wolf_post",true);

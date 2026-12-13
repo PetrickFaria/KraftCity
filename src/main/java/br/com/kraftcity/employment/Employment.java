@@ -178,7 +178,7 @@ public final class Employment {
     static void dropWorkstation(ServerLevel level,EmploymentData.Station station){
         if(!station.active)return;
         // Unassign while the station still owns its inventory so carried ingredients are returned.
-        if(station.worker!=null)release(level,station.worker,"posto destruído");
+        for(var worker:station.workers())release(level,worker,"posto destruído");
         station.active=false;
         EmploymentData.get(level).remove(station.id);
         for(int slot=0;slot<station.getContainerSize();slot++){
@@ -224,7 +224,7 @@ public final class Employment {
             net.minecraft.world.level.block.Block.popResource(level,s.pos,new ItemStack(WorkModule.INDUSTRIAL.get()));
             return;
         }
-        if(s.worker!=null)release(level,s.worker,"posto removido para transporte");
+        for(var worker:s.workers())release(level,worker,"posto removido para transporte");
         s.active=false;s.setChanged();
         var block=s.profession!=null?WorkModule.PROFESSIONAL.get(s.profession).get():WorkModule.generic(s.sector);
         ItemStack token=new ItemStack(block);token.getOrCreateTag().putUUID("KraftCityStation",s.id);
@@ -260,8 +260,10 @@ public final class Employment {
         if(!(entity instanceof WorkBlockEntity be)||!s.id.equals(be.identity())){
             if(s.sector==Profession.Sector.INDUSTRIAL||s.sector==Profession.Sector.COMMERCIAL)dropWorkstation(level,s);
             else makePortable(level,s);
-        }else if(s.worker!=null&&s.profession!=null&&valid(level,s.worker)
-                &&level.getEntity(s.worker) instanceof Villager worker)reconcileWorker(level,s,worker);
+        }else if(s.profession!=null){
+            for(var id:s.workers())if(valid(level,id)&&level.getEntity(id) instanceof Villager worker)
+                reconcileWorker(level,s,worker);
+        }
     }
 
     private static boolean matchesBlock(ServerLevel level, EmploymentData.Station station) {
@@ -317,7 +319,7 @@ public final class Employment {
         br.com.kraftcity.military.Military.release(level,worker);
         var workforce=WorkforceData.get(level);
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)br.com.kraftcity.industry.IndustrialWork.restoreHand(v);
-        for(var s:data.stations())if(worker.equals(s.worker)){
+        for(var s:data.stations())if(s.hasWorker(worker)){
             if (s.active && s.profession != null && workforce.worker(worker)
                     .flatMap(WorkerRecord::profession).filter(s.profession.id()::equals).isPresent()) {
                 var saved = workforce.progress(worker, s.profession.id());
@@ -331,7 +333,7 @@ public final class Employment {
                 br.com.kraftcity.industry.IndustrialRules.size(level,s);
                 s.industry.putUUID("farmer_area_owner",worker);
             }
-            s.worker=null;s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLong("epoch")+1);s.setChanged();}
+            s.releaseWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLong("epoch")+1);s.setChanged();}
         var old=workforce.worker(worker).orElse(null);
         if(old!=null&&old.workstation().isPresent()){
             old.profession().ifPresent(p->{var progress=workforce.progress(worker,p);workforce.setProgress(worker,p,old.level(),progress.xp());});
@@ -371,7 +373,7 @@ public final class Employment {
     }
     /** Access granted by an already-open menu for a specific resident and job. */
     public static boolean validWorkerMenu(Player player,EmploymentData.Station station,UUID worker,long epoch) {
-        if(!(player instanceof ServerPlayer server)||station==null||!worker.equals(station.worker)
+        if(!(player instanceof ServerPlayer server)||station==null||!station.hasWorker(worker)
                 ||epoch(station)!=epoch||station.profession==null||!player.isAlive()||player.isSpectator()||!player.mayBuild())
             return false;
         var level=server.getLevel();
@@ -392,7 +394,7 @@ public final class Employment {
 
     public static int cost(ServerLevel level,Profession profession,UUID worker){
         int first=EmploymentConfig.cost(profession.sector);
-        return first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker,profession)?0:first;
+        return profession!=Profession.BUILDER&&first>=0&&worker!=null&&WorkforceData.get(level).hasEmploymentHistory(worker,profession)?0:first;
     }
 
     public static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch){
@@ -400,12 +402,15 @@ public final class Employment {
     }
 
     static boolean dismiss(ServerPlayer player,EmploymentData.Station station,long expectedEpoch,UUID viaWorker){
+        return dismissWorker(player,station,expectedEpoch,viaWorker,station==null?null:station.worker);
+    }
+
+    public static boolean dismissWorker(ServerPlayer player,EmploymentData.Station station,long expectedEpoch,UUID viaWorker,UUID worker){
         var level=player.getLevel();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Dismissal off server thread");
-        if(station==null||station.worker==null||epoch(station)!=expectedEpoch||!station.at(level,station.pos)
+        if(station==null||!station.hasWorker(worker)||epoch(station)!=expectedEpoch||!station.at(level,station.pos)
             ||!level.hasChunkAt(station.pos)||!player.mayBuild()||player.isSpectator()||!level.mayInteract(player,station.pos)
             ||!(level.getBlockEntity(station.pos) instanceof WorkBlockEntity be)||!station.id.equals(be.identity()))return false;
-        var worker=station.worker;
         if(viaWorker!=null){
             if(!validWorkerMenu(player,station,viaWorker,expectedEpoch))return false;
         }else if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(station.pos))>=64
@@ -414,7 +419,7 @@ public final class Employment {
             net.minecraft.core.Direction.UP,station.pos,false);
         var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,station.pos,hit);
         if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
-            ||!worker.equals(station.worker)||epoch(station)!=expectedEpoch
+            ||!station.hasWorker(worker)||epoch(station)!=expectedEpoch
             ||level.getBlockEntity(station.pos)!=be)return false;
         if(station.profession==Profession.SOLDIER){
             br.com.kraftcity.military.Military.detachZombie(level,station);
@@ -447,7 +452,7 @@ public final class Employment {
         if(!level.getServer().isSameThread())throw new IllegalStateException("Hiring off server thread");
         if(s==null)return "invalid";
         if(s.military.getBoolean("zombie"))return "ineligible";
-        if(!s.at(level,s.pos)||s.worker!=null||(s.profession!=null&&s.profession!=profession)||profession==null||profession.sector!=s.sector)return "invalid";
+        if(!s.at(level,s.pos)||!s.canHire()||(s.profession!=null&&s.profession!=profession)||profession==null||profession.sector!=s.sector)return "invalid";
         if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity())
                 ||player.distanceToSqr(s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5)>64)return "invalid";
         if(!(level.getEntity(worker) instanceof Villager villager)||!eligible(level,villager))return "ineligible";
@@ -486,7 +491,7 @@ public final class Employment {
             br.com.kraftcity.industry.IndustrialRules.setApiaryWidth(s,br.com.kraftcity.industry.IndustrialRules.minimumSize(profession));
             s.industry.putUUID("apiary_worker",worker);
         }
-        converted.bind(s.id);s.profession=profession;s.worker=worker;s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
+        converted.bind(s.id);s.profession=profession;s.hireWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
         var previous=workforce.worker(worker).orElse(null);
         int starting=rehire?Math.max(1,progress.level()):1;

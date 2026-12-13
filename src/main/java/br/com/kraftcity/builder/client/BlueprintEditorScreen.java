@@ -42,6 +42,11 @@ public final class BlueprintEditorScreen extends Screen {
             button(159,105,137,"Voltar",()->{materials=false;rebuildWidgets();});
             return;
         }
+        int uses=BuilderClient.preview.getInt("uses"),use=BuilderClient.preview.getInt("use");
+        if(uses>1){
+            button(5,0,20,"‹",()->PaperProjectionClient.send(BuilderNetwork.PAPER_COPY,"-1")).active=use>1;
+            button(279,0,20,"›",()->PaperProjectionClient.send(BuilderNetwork.PAPER_COPY,"1")).active=use<uses;
+        }
         String[] labels={"X−","X+","Alt.−","Alt.+","Z−","Z+"};
         String[] values={"x-","x+","y-","y+","z-","z+"};
         for(int i=0;i<values.length;i++){
@@ -64,7 +69,8 @@ public final class BlueprintEditorScreen extends Screen {
 
     void confirmReplacement(net.minecraft.nbt.CompoundTag warning){
         int count=warning.getInt("count");
-        var message=Component.literal(count==1?"Um bloco existente poderá ser substituído durante a obra."
+        var message=Component.literal(warning.contains("overlaps")?warning.getString("overlaps"):
+            count==1?"Um bloco existente poderá ser substituído durante a obra."
             :count+" blocos existentes poderão ser substituídos durante a obra.");
         var consent=warning.getUUID("consent").toString();
         minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(accept->{
@@ -88,8 +94,10 @@ public final class BlueprintEditorScreen extends Screen {
         KraftGui.panel(pose,left,top,PANEL,140);
         KraftGui.header(pose,left,top,PANEL,17);
         String project=BuilderClient.preview.getString("name");
-        String heading=(materials?"Materiais · ":"")+project;
-        drawCenteredString(pose,font,KraftGui.fit(font,heading,PANEL-16),width/2,top+5,KraftGui.TEXT);
+        int uses=BuilderClient.preview.getInt("uses");
+        String heading=uses>1&&!materials?"Posicionando construção "+BuilderClient.preview.getInt("use")+"/"+uses
+            : (materials?"Materiais · ":"")+project;
+        drawCenteredString(pose,font,KraftGui.fit(font,heading,PANEL-(uses>1?55:16)),width/2,top+5,KraftGui.TEXT);
         if(materials)renderMaterials(pose);
         else renderPlacement(pose);
         super.render(pose,mouseX,mouseY,partial);
