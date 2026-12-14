@@ -112,11 +112,41 @@ public final class ResidentWorkplaceGameTests {
 
     @GameTest(template="empty",timeoutTicks=650,batch="soldier_vertical_commute")
     public static void soldier_reaches_guard_post_from_a_residential_ladder(GameTestHelper h){
+        soldierCommute(h,false);
+    }
+
+    @GameTest(template="empty",timeoutTicks=1000,batch="soldier_distant_detour")
+    public static void apartment_guard_uses_a_ground_floor_exit_facing_away_from_a_distant_post(GameTestHelper h){
+        soldierCommute(h,true);
+    }
+
+    private static void soldierCommute(GameTestHelper h,boolean detour){
         var level=h.getLevel();
         var home=center(h);
         buildElevatedHome(level,home,22);
         var inside=home.west(2).above();
-        var post=home.east(8).below(22);
+        var ground=home.below(22);
+        var post=ground.east(detour?55:8);
+        var chunks=detour?new IsolatedGameTestArea(h,BlockPos.ZERO):null;
+        if(detour){
+            for(int x=0;x<=64;x+=16){
+                chunks.include(ground.east(x).north(6));
+                chunks.include(ground.east(x).south(6));
+            }
+            chunks.include(post);
+            floor(level,ground.offset(-5,0,-6),ground.offset(62,0,6));
+            for(var edge:BlockPos.betweenClosed(ground.offset(0,1,-3),ground.offset(8,1,3))){
+                if(edge.getX()!=ground.getX()&&edge.getX()!=ground.getX()+8
+                        &&Math.abs(edge.getZ()-ground.getZ())!=3)continue;
+                level.setBlockAndUpdate(edge,Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(edge.above(),Blocks.STONE.defaultBlockState());
+            }
+            var door=Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING,
+                net.minecraft.core.Direction.WEST);
+            level.setBlockAndUpdate(ground.above(),door);
+            level.setBlockAndUpdate(ground.above(2),door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        }
         var soldier=resident(level,inside,home);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
@@ -131,15 +161,21 @@ public final class ResidentWorkplaceGameTests {
         soldier.setOnGround(true);
         soldier.setNoAi(false);
         var previous=new Vec3[]{soldier.position()};
+        var usedExit=new boolean[1];
         h.onEachTick(()->{
             check(soldier.position().distanceToSqr(previous[0])<1,"Soldier teleported from the residence");
             previous[0]=soldier.position();
+            usedExit[0]|=soldier.getBlockX()<ground.getX()&&soldier.getBlockY()==ground.getY()+1;
         });
         h.succeedWhen(()->{
-            check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"Guard did not reach the post: "+soldier.position());
+            check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,
+                "Guard at "+soldier.position()+" did not reach the post at "+post.above()
+                    +" with route target "+soldier.getNavigation().getTargetPos());
+            check(!detour||usedExit[0],"Guard never used the ground-floor exit opposite the post");
             check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
                 "Residential commute changed the military mode");
             soldier.setNoAi(true);
+            if(chunks!=null)chunks.release();
         });
     }
 

@@ -476,7 +476,7 @@ public final class FarmerWork {
     }
 
     private static boolean tillable(BlockState soil){
-        return soil.is(Blocks.DIRT)||soil.is(Blocks.GRASS_BLOCK);
+        return soil.is(Blocks.DIRT)||soil.is(Blocks.GRASS_BLOCK)||soil.is(Blocks.COARSE_DIRT)||soil.is(Blocks.ROOTED_DIRT);
     }
     private static boolean sowAt(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,int slot,ItemStack tool){
         var seed=s.getItem(slot);
@@ -487,10 +487,25 @@ public final class FarmerWork {
             ||s.getItem(slot)!=seed||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool))return false;
         boolean till=!crop.is(Blocks.SUGAR_CANE)&&tillable(soil);
         if(till){
-            var farmland=Blocks.FARMLAND.defaultBlockState();
-            if(!IndustrialWork.breakAllowed(l,s,v,ground)||!IndustrialWork.placeAllowed(l,s,v,ground,farmland)
-                ||s.getItem(slot)!=seed||l.getBlockState(ground)!=soil||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool)
-                ||!l.setBlock(ground,farmland,3))return false;
+            if(!br.com.kraftcity.builder.BuilderSafety.routingAreas(l,v,new net.minecraft.world.phys.AABB(ground)).isEmpty()
+                    ||!IndustrialWork.breakAllowed(l,s,v,ground))return false;
+            var actor=IndustrialWork.actor(l,s,v);
+            var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(ground),
+                net.minecraft.core.Direction.UP,ground,false);
+            var interaction=net.minecraftforge.common.ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,ground,hit);
+            if(interaction.isCanceled()||interaction.getUseItem()==net.minecraftforge.eventbus.api.Event.Result.DENY)return false;
+            var context=new net.minecraft.world.item.context.UseOnContext(actor,InteractionHand.MAIN_HAND,hit);
+            var tillAction=net.minecraftforge.common.ToolActions.HOE_TILL;
+            var result=soil.getToolModifiedState(context,tillAction,true);
+            if(result==null||result==soil||!IndustrialWork.placeAllowed(l,s,v,ground,result)
+                    ||s.getItem(slot)!=seed||l.getBlockState(ground)!=soil||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool)
+                    ||soil.getToolModifiedState(context,tillAction,false)!=result||!l.setBlock(ground,result,3))return false;
+            // Coarse and rooted dirt first become ordinary dirt. Plant only after a later pass.
+            if(!result.is(Blocks.FARMLAND)){
+                IndustrialRules.wear(l,s,tool);
+                v.swing(InteractionHand.MAIN_HAND,true);
+                return true;
+            }
         }
         if(crop.canSurvive(l,pos)&&l.setBlock(pos,crop,3)){
             s.removeItem(slot,1);

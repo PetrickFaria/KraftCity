@@ -324,8 +324,7 @@ final class MilitaryArea {
     }
 
     static void ensureGroundContact(Villager soldier){
-        if(!soldier.isOnGround()&&Math.abs(soldier.getDeltaMovement().y)<.08
-            &&!soldier.level.noCollision(soldier,soldier.getBoundingBox().move(0,-.02,0)))soldier.setOnGround(true);
+        br.com.kraftcity.employment.ResidentialLadderRoute.confirmFooting(soldier);
     }
 
     private boolean enters(Path path){

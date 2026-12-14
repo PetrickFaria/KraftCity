@@ -6,6 +6,7 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 /** Connects two ordinary walking routes through a physically accessible residential ladder. */
@@ -21,10 +23,12 @@ public final class ResidentialLadderRoute {
     private static final int MAX_SHAFT = 64;
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Long> NEXT_SEARCH = new WeakHashMap<>();
+    private static final Map<Villager, Commute> COMMUTES = new WeakHashMap<>();
 
     private enum Stage { APPROACH, MOUNT, CLIMB, EXIT }
 
     private record Access(BlockPos entrance, BlockPos start, BlockPos end, BlockPos exit) {}
+    private record Commute(BlockPos destination, Path path, long retryAt) {}
 
     private static final class Route {
         final Access access;
@@ -45,6 +49,57 @@ public final class ResidentialLadderRoute {
 
     public static boolean active(Villager worker){return ROUTES.containsKey(worker);}
 
+    public static void confirmFooting(Villager resident){
+        if(!resident.isOnGround()&&Math.abs(resident.getDeltaMovement().y)<.08
+                &&!resident.level.noCollision(resident,resident.getBoundingBox().move(0,-.02,0)))resident.setOnGround(true);
+    }
+
+    public static boolean walkingOut(Villager worker, BlockPos destination){
+        var commute=COMMUTES.get(worker);
+        return commute!=null&&destination.equals(commute.destination)&&commute.path!=null
+                &&worker.getNavigation().getPath()==commute.path&&!commute.path.isDone();
+    }
+
+    /** A commute can go around the building before it heads toward the post. */
+    public static boolean leaveForWork(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        if(walkingOut(worker,destination)||tick(level,worker,speed))return true;
+        confirmFooting(worker);
+        var home=ResidenceData.get(level).owner(worker.getUUID());
+        if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
+                ||home.contains(destination)||!level.hasChunkAt(destination)||!worker.isOnGround())return false;
+        long now=level.getGameTime();
+        var commute=COMMUTES.get(worker);
+        if(commute!=null&&destination.equals(commute.destination)&&now<commute.retryAt)
+            return start(level,worker,destination,speed);
+        var distance=worker.position().distanceTo(Vec3.atBottomCenterOf(destination));
+        if(distance>128)return false;
+        // PathFinder bounds the travelled route length, including the trip out of
+        // the building and around its walls.
+        var path=walkingPath(worker,Set.of(destination),(int)Math.ceil(distance)+48);
+        if(path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path)
+                &&worker.getNavigation().moveTo(path,speed)){
+            worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+            COMMUTES.put(worker,new Commute(destination.immutable(),path,now+20));
+            return true;
+        }
+        COMMUTES.put(worker,new Commute(destination.immutable(),null,now+SEARCH_INTERVAL));
+        if(start(level,worker,destination,speed))return true;
+        com.mojang.logging.LogUtils.getLogger().debug("Resident {} at {} found no walking or residential ladder route to {}",
+                worker.getUUID(),worker.blockPosition(),destination);
+        return false;
+    }
+
+    public static Path walkingPath(Villager worker,Set<BlockPos> destinations,float range){
+        var navigation=worker.getNavigation();
+        navigation.setMaxVisitedNodesMultiplier(5);
+        try{
+            return ((br.com.residenciasaldeoes.mixin.ResidentialNavigationInvoker)navigation)
+                    .kraftcity$residentialPath(destinations,8,false,0,range);
+        }finally{
+            navigation.resetMaxVisitedNodesMultiplier();
+        }
+    }
+
     public static boolean approachingLanding(Villager worker,BlockPos target){
         var route=ROUTES.get(worker);
         return route!=null&&route.stage==Stage.APPROACH&&route.access.entrance.equals(target);
@@ -57,6 +112,7 @@ public final class ResidentialLadderRoute {
                 ||worker.isNoAi()||worker.isSleeping()||worker.isPassenger()||!level.hasChunkAt(destination))return false;
         boolean toHome=home.contains(destination);
         boolean onLadder=ladder(level,current);
+        if(!onLadder)confirmFooting(worker);
         int radius=home.size/2+6;
         if(toHome){
             if(destination.getY()-current.getY()<3&&!onLadder)return false;

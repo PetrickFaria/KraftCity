@@ -49,7 +49,8 @@ final class WolfRestVisualCheck {
         if(frames>440)throw new IllegalStateException("Managed wolves did not reach the blue squares in the Forge client");
         var area=new net.minecraft.world.phys.AABB(POST).inflate(7);
         var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
-            wolf.getPose()==Pose.SLEEPING&&wolf.isTame()&&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition())
+            wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING&&wolf.isTame()
+                &&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition())
                 &&facesFront(wolf.yBodyRot)&&facesFront(wolf.yBodyRotO));
         if(wolves.stream().map(Wolf::blockPosition).distinct().count()!=4)return false;
         if(!IndustryVisualCheck.captureReady(CAPTURE))return false;

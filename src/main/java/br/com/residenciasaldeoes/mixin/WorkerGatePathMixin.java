@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.FenceBlock;
@@ -31,8 +32,16 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
     @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/BlockPathTypes;",
             at=@At("RETURN"),cancellable=true)
     private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<BlockPathTypes> callback){
-        if(!(mob instanceof Villager worker)||!(worker.level instanceof ServerLevel world))return;
+        if(!(mob instanceof Villager)&&!(mob instanceof Wolf))return;
+        if(!(mob.level instanceof ServerLevel world))return;
         var pos=new BlockPos(x,y,z);
+        if(mob instanceof Wolf wolf
+                &&callback.getReturnValue()==BlockPathTypes.FENCE
+                &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock
+                &&br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(world,wolf,pos)){
+            callback.setReturnValue(BlockPathTypes.WALKABLE_DOOR);
+        }
+        if(!(mob instanceof Villager worker))return;
         if(br.com.residenciasaldeoes.ResidentialMeals.blocksMealStep(world,worker,pos)){
             callback.setReturnValue(BlockPathTypes.BLOCKED);
             return;
@@ -44,6 +53,15 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         }
         if(callback.getReturnValue()!=BlockPathTypes.WALKABLE)return;
         var support=level.getBlockState(pos.below());
+        var state=level.getBlockState(pos);
+        // Some modded containers advertise a walkable cell despite their collision
+        // shape, or offer a nominal step with no full top surface.
+        if((state.hasBlockEntity()&&!state.getCollisionShape(level,pos).isEmpty()
+                ||support.hasBlockEntity()&&!support.isFaceSturdy(level,pos.below(),net.minecraft.core.Direction.UP))
+                &&WorkerGates.manages(world,worker)){
+            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            return;
+        }
         // A closed gate uses a separate walkable path type above. Keep both cells
         // available to its existing open-and-close logic.
         if(support.getBlock() instanceof FenceGateBlock

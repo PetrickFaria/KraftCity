@@ -137,6 +137,16 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,worker,station,pos,state,false);
     }
 
+    public static boolean openForRestingWolf(ServerLevel level,EmploymentData.Station station,
+                                             net.minecraft.world.entity.animal.Wolf wolf,BlockPos pos){
+        if(!br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(level,wolf,pos)
+                ||!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4
+                ||!(level.getEntity(station.worker) instanceof Villager trainer))return false;
+        var state=level.getBlockState(pos);
+        return state.getBlock() instanceof FenceGateBlock&&(state.getValue(FenceGateBlock.OPEN)
+                ||open(level,trainer,station,pos,state,false,wolf));
+    }
+
     public static boolean openGuardPassage(ServerLevel level,Villager soldier,BlockPos pos){
         if(!level.hasChunkAt(pos)||soldier.distanceToSqr(Vec3.atCenterOf(pos))>6.25
                 ||!br.com.kraftcity.military.Military.guardReturning(level,soldier))return false;
@@ -162,12 +172,18 @@ public final class WorkerGates {
 
     private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
                                 BlockPos pos,net.minecraft.world.level.block.state.BlockState state,boolean door){
+        return open(level,worker,station,pos,state,door,worker);
+    }
+
+    private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
+                                BlockPos pos,BlockState state,boolean door,net.minecraft.world.entity.Mob traveler){
         long now=level.getGameTime();
-        NEXT_OPEN.put(worker,now+10);
+        if(traveler==worker)NEXT_OPEN.put(worker,now+10);
         var actor=actor(level,station,worker);
-        var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
-        if((station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate"))
-            ||!level.getWorldBorder().isWithinBounds(pos)||!level.mayInteract(actor,pos))return false;
+        var hit=new BlockHitResult(Vec3.atCenterOf(pos),traveler.getDirection().getOpposite(),pos,false);
+        if((station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")))return false;
+        if(traveler!=worker)actor.setPos(traveler.position());
+        if(!level.getWorldBorder().isWithinBounds(pos)||!level.mayInteract(actor,pos))return false;
         var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
         if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return false;
         state.use(level,actor,InteractionHand.MAIN_HAND,hit);
@@ -251,7 +267,10 @@ public final class WorkerGates {
     private static boolean crossing(ServerLevel level,BlockPos pos,BlockState gate){
         var axis=Vec3.atLowerCornerOf(gate.getValue(FenceGateBlock.FACING).getNormal());
         var center=Vec3.atBottomCenterOf(pos);
-        for(var worker:level.getEntitiesOfClass(Villager.class,new AABB(pos).inflate(1,0,1),v->!v.isNoAi()&&!v.isSleeping())){
+        for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(pos).inflate(1,0,1),
+                mob->!mob.isNoAi()&&!mob.isSleeping()&&(mob instanceof Villager
+                    ||mob instanceof net.minecraft.world.entity.animal.Wolf wolf
+                        &&br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(level,wolf,pos)))){
             var path=worker.getNavigation().getPath();
             if(path==null||path.isDone()||worker.horizontalCollision)continue;
             var motion=worker.getDeltaMovement();

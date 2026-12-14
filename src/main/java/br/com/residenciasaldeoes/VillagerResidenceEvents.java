@@ -1415,6 +1415,7 @@ public class VillagerResidenceEvents {
                     villager.getBrain().eraseMemory(MemoryModuleType.PATH);
                 }
             }else if((doorResume||villager.tickCount%BED_ANCHOR_INTERVAL==0||workerRest)&&level.getGameTime()>=entityData.getLong(BED_RETRY_AFTER)){
+                if(workerRest)br.com.kraftcity.employment.ResidentialLadderRoute.confirmFooting(villager);
                 ResidenceData.BedClaim claim=data.bedClaim(villager.getUUID());BlockPos bed=claim!=null&&claim.dimension().equals(level.dimension())&&claim.home().equals(home.pos)?claim.bed():null;
                 if(bed!=null&&!data.ownsBed(level.dimension(),bed,villager.getUUID())){
                     data.releaseBed(villager.getUUID());bed=null;
@@ -1530,7 +1531,8 @@ public class VillagerResidenceEvents {
         if(workerRest){
             elapsed=workerReturnIdle(villager,tag.getString(RETURN_HOME),now);
         }
-        if(!returningFromNightDoor&&elapsed>=returnTimeout&&villager.isAlive()
+        boolean differentFloor=Math.abs(villager.getBlockY()-home.pos.getY()-1)>=3;
+        if(!returningFromNightDoor&&elapsed>=returnTimeout&&!differentFloor&&villager.isAlive()
             &&(!workerRest||villager.distanceToSqr(Vec3.atCenterOf(home.pos))<=101*101)){
             BlockPos recovery=target;
             if(workerRest&&(recovery==null||!isSafeDestination(level,villager,recovery,home)))
@@ -1644,13 +1646,7 @@ public class VillagerResidenceEvents {
                 || targets.stream().anyMatch(pos -> resident.blockPosition().distSqr(pos) <= 32 * 32)) {
             return navigation.createPath(targets, 0);
         }
-        navigation.setMaxVisitedNodesMultiplier(5);
-        try {
-            return ((br.com.residenciasaldeoes.mixin.ResidentialNavigationInvoker) navigation)
-                    .kraftcity$residentialPath(targets, 8, false, 0, 112);
-        } finally {
-            navigation.resetMaxVisitedNodesMultiplier();
-        }
+        return br.com.kraftcity.employment.ResidentialLadderRoute.walkingPath(resident,targets,112);
     }
 
     private static long workerReturnIdle(Villager villager,String home,long now){

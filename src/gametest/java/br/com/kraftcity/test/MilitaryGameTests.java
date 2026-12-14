@@ -1100,6 +1100,16 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",timeoutTicks=520,batch="kc178_guard_sunset")
     public static void daytime_guard_leaves_at_sunset_sleeps_and_returns_without_losing_mode(GameTestHelper h){
+        exerciseGuardShift(h,Military.Shift.DAY,11990,12000,22999);
+    }
+
+    @GameTest(template="empty",timeoutTicks=550,batch="military_guard_daytime_sleep")
+    public static void night_guard_stays_asleep_during_daylight_and_leaves_at_shift_start(GameTestHelper h){
+        exerciseGuardShift(h,Military.Shift.NIGHT,22990,23000,12999);
+    }
+
+    private static void exerciseGuardShift(GameTestHelper h,Military.Shift shift,long dutyEnd,
+                                          long restStart,long nextDuty){
         var f=fixture(h,22);
         clearTestHostiles(f);
         for(var cell:BlockPos.betweenClosed(f.home.offset(-3,0,-3),f.p.offset(3,0,3)))
@@ -1109,18 +1119,21 @@ public final class MilitaryGameTests {
         f.l.setBlockAndUpdate(bed.west(),head);
         f.l.setBlockAndUpdate(bed,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
         mode(f,Military.Mode.GUARD);
-        f.s.military.putString("shift",Military.Shift.DAY.name());
+        f.s.military.putString("shift",shift.name());
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
-        f.l.setDayTime(11990);
+        f.l.setDayTime(dutyEnd);
         f.v.setNoAi(false);
-        check(Military.onDuty(f.l,f.s),"Daytime guard ended before sunset");
+        check(Military.onDuty(f.l,f.s),"Guard ended before shift change");
         h.startSequence().thenWaitUntil(()->{
-            check(f.l.getDayTime()>=12000&&!Military.onDuty(f.l,f.s),"Guard did not go off-duty at sunset");
+            check(f.l.getDayTime()>=restStart&&!Military.onDuty(f.l,f.s),"Guard did not go off duty");
             check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))>1,"Guard remained at the station");
+        }).thenExecute(()->{
+            if(shift==Military.Shift.NIGHT)f.l.setDayTime(25000);
         }).thenWaitUntil(()->check(f.v.isSleeping(),"Guard never reached a residential bed: "+f.v.position()))
+            .thenIdle(25)
             .thenExecute(()->{
-                check(Military.mode(f.s)==Military.Mode.GUARD,"Sunset changed assignment");
-                f.l.setDayTime(22999);
+                check(f.v.isSleeping()&&Military.mode(f.s)==Military.Mode.GUARD,"Guard lost sleep or assignment before the shift");
+                f.l.setDayTime(nextDuty);
             }).thenWaitUntil(()->check(!f.v.isSleeping()&&f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
                     "Guard did not wake and return to the saved post"))
             .thenExecute(f.v::discard).thenSucceed();

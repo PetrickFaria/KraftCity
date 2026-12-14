@@ -431,6 +431,46 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",timeoutTicks=40,batch="farmer_hoe_permissions")
+    public static void farmer_prepares_coarse_and_rooted_soil_and_respects_hoe_protection(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        var coarse=f.p.east();
+        var rooted=f.p.west();
+        var covered=f.p.north();
+        var protectedSoil=f.p.south();
+        var outside=f.p.east(3);
+        for(var soil:List.of(covered,protectedSoil,outside))f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
+        f.l.setBlockAndUpdate(coarse,Blocks.COARSE_DIRT.defaultBlockState());
+        f.l.setBlockAndUpdate(rooted,Blocks.ROOTED_DIRT.defaultBlockState());
+        f.l.setBlockAndUpdate(covered.above(),Blocks.CHEST.defaultBlockState());
+        var hoe=new ItemStack(Items.IRON_HOE);
+        f.s.setItem(EmploymentData.TOOL,hoe);
+        f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,2));
+        java.util.function.Consumer<net.minecraftforge.event.level.BlockEvent.BlockToolModificationEvent> deny=event->{
+            if(event.getPos().equals(protectedSoil)&&event.getToolAction()==net.minecraftforge.common.ToolActions.HOE_TILL)
+                event.setCanceled(true);
+        };
+        MinecraftForge.EVENT_BUS.addListener(deny);
+        try{
+            f.v.setPos(Vec3.atBottomCenterOf(protectedSoil.above()));
+            step(f,6);
+            check(f.l.getBlockState(protectedSoil).is(Blocks.DIRT)&&hoe.getDamageValue()==0,
+                "Cancelled hoe modification changed the soil or wore the hoe");
+            for(var soil:List.of(coarse,rooted)){
+                f.v.setPos(Vec3.atBottomCenterOf(soil.above()));
+                step(f,12);
+                check(f.l.getBlockState(soil).is(Blocks.FARMLAND)&&f.l.getBlockState(soil.above()).is(Blocks.WHEAT),
+                    "Soil was not prepared and planted: "+soil);
+            }
+            check(hoe.getDamageValue()==6,"Expected four uses at 1.5 durability per use for a level-one farmer");
+            check(f.l.getBlockState(covered).is(Blocks.DIRT)&&f.l.getBlockState(covered.above()).is(Blocks.CHEST)
+                &&f.l.getBlockState(outside).is(Blocks.DIRT),"Farmer cultivated covered or out-of-area dirt");
+        }finally{
+            MinecraftForge.EVENT_BUS.unregister(deny);
+        }
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void farmer_legacy_input_is_saved_until_stock_has_room(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
@@ -2514,7 +2554,7 @@ public final class IndustryGameTests {
         f.l.setDayTime(11999);
         var expected=Set.of(f.p.offset(3,1,-3),f.p.offset(3,1,3),f.p.offset(-3,1,-3),f.p.offset(-3,1,3));
         h.startSequence().thenWaitUntil(()->{
-            check(wolves.stream().allMatch(wolf->wolf.getPose()==Pose.SLEEPING),
+            check(wolves.stream().allMatch(IndustryGameTests::sittingAtRest),
                 "Wolves still returning: "+wolves.stream().map(wolf->wolf.getPose()+" "+wolf.position()).toList());
             check(wolves.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),
                 "Wolves missed the rotated blue squares");
@@ -2523,7 +2563,7 @@ public final class IndustryGameTests {
                     &&wolf.distanceToSqr(initial.get(wolf.getUUID()))>36&&!wolf.isOrderedToSit(),
                 "Wolf did not finish centered, facing east in a distinct resting pose");
         }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
-            wolves.stream().allMatch(wolf->wolf.getPose()==Pose.STANDING),"Wolves did not leave the resting pose at dawn"))
+            wolves.stream().noneMatch(Wolf::isInSittingPose),"Wolves did not leave the resting pose at dawn"))
             .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
     }
 
@@ -2542,6 +2582,62 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=400,batch="trainer_rest_single")
     public static void one_wolf_returns_to_west_facing_post_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.WEST,1,7,1,Set.of(new BlockPos(-2,1,0)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_three")
+    public static void three_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
+        exerciseNightReturn(h,Direction.NORTH,2,9,3,Set.of(
+            new BlockPos(-3,1,-3),new BlockPos(3,1,-3),new BlockPos(0,1,-1)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=510,batch="trainer_rest_five")
+    public static void five_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
+        exerciseNightReturn(h,Direction.NORTH,4,13,5,Set.of(
+            new BlockPos(-4,1,-4),new BlockPos(0,1,-4),new BlockPos(4,1,-4),
+            new BlockPos(-2,1,-2),new BlockPos(2,1,-2)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=440,batch="trainer_rest_gate")
+    public static void resting_wolves_enter_a_closed_pen_and_release_its_gate(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
+        level(f,1,0);
+        check(IndustrialRules.selectSize(f.l,f.s,7),"Trainer area");
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-12,0,-8),f.p.offset(9,0,8)))
+            if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(var edge:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
+            if(Math.abs(edge.getX()-f.p.getX())==3||Math.abs(edge.getZ()-f.p.getZ())==3)
+                f.l.setBlockAndUpdate(edge,Blocks.OAK_FENCE.defaultBlockState());
+        var gate=f.p.west(3).above();
+        var gateBlock=net.minecraft.world.level.block.FenceGateBlock.FACING;
+        f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(gateBlock,Direction.WEST));
+        var wolves=new ArrayList<Wolf>();
+        for(var start:List.of(f.p.west(8).north(2),f.p.west(8).south(2))){
+            var wolf=penAnimal(f,EntityType.WOLF,start);
+            wolf.setTame(true);
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            wolves.add(wolf);
+        }
+        var previous=new HashMap<UUID,Vec3>();
+        f.l.setDayTime(12000);
+        h.onEachTick(()->wolves.forEach(wolf->{
+            var last=previous.put(wolf.getUUID(),wolf.position());
+            check(last==null||last.distanceToSqr(wolf.position())<1,"A wolf jumped to its rest spot");
+        }));
+        h.startSequence().thenWaitUntil(()->{
+            check(wolves.stream().allMatch(IndustryGameTests::sittingAtRest),
+                "Wolves did not sit inside the pen: "+wolves.stream().map(Wolf::position).toList());
+            check(wolves.stream().allMatch(wolf->wolf.getBlockX()>gate.getX()&&!wolf.isOrderedToSit()),
+                "Wolves rested outside or received a permanent sit order");
+        }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
+            "The pen gate did not close after the wolves crossed"))
+            .thenExecute(()->f.l.setDayTime(23000))
+            .thenWaitUntil(()->check(wolves.stream().noneMatch(Wolf::isInSittingPose),"Wolves remained seated at dawn"))
+            .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
+    }
+
+    private static boolean sittingAtRest(Wolf wolf){
+        return wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING;
     }
 
     private static void exerciseNightReturn(GameTestHelper h,Direction front,int rank,int size,int number,Set<BlockPos> slots) {
@@ -2568,13 +2664,13 @@ public final class IndustryGameTests {
         var expected=slots.stream().map(f.p::offset).collect(java.util.stream.Collectors.toSet());
         f.l.setDayTime(12000);
         h.startSequence().thenWaitUntil(()->{
-            check(pack.stream().allMatch(wolf->wolf.hasPose(Pose.SLEEPING)
+            check(pack.stream().allMatch(wolf->sittingAtRest(wolf)
                     &&wolf.distanceToSqr(Vec3.atBottomCenterOf(wolf.blockPosition()))<=.0025
                     &&Math.abs(net.minecraft.util.Mth.wrapDegrees(wolf.getYRot()-front.toYRot()))<1),
                     "Rest or heading missing "+pack.stream().map(wolf->wolf.position()+" "+wolf.getPose()).toList());
             check(pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),"Incorrect individual positions");
         }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
-                pack.stream().noneMatch(wolf->wolf.hasPose(Pose.SLEEPING)),"Pack did not wake"))
+                pack.stream().noneMatch(Wolf::isInSittingPose),"Pack did not wake"))
                 .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
     }
 

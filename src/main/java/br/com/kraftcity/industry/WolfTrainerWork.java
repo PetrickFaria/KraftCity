@@ -57,6 +57,7 @@ public final class WolfTrainerWork {
         long defendedAt;
         long outsideSince=-1;
         long nextPatrol;
+        java.lang.ref.WeakReference<WolfRest> rest;
     }
 
     private static EmploymentData.Station station(ServerLevel level,Wolf wolf){
@@ -338,7 +339,9 @@ public final class WolfTrainerWork {
 
     private static void installPatrol(Wolf wolf,Control control){
         var goals = ((MobGoalsAccessor)wolf).kraftcity$goals();
-        goals.addGoal(2, new WolfRest(wolf, level -> station(level, wolf)));
+        var rest=new WolfRest(wolf, level -> station(level, wolf));
+        control.rest=new java.lang.ref.WeakReference<>(rest);
+        goals.addGoal(2,rest);
         goals.addGoal(5,new Goal(){
             {setFlags(EnumSet.of(Flag.MOVE));}
             @Override public boolean canUse(){
@@ -366,6 +369,12 @@ public final class WolfTrainerWork {
             }
             @Override public void stop(){wolf.getNavigation().stop();}
         });
+    }
+
+    public static boolean canCrossRestGate(ServerLevel level,Wolf wolf,BlockPos pos){
+        var control=CONTROLS.get(wolf);
+        var rest=control==null?null:control.rest.get();
+        return rest!=null&&rest.canCrossGate(level,pos);
     }
 
     public static boolean permitsPath(ServerLevel level,Wolf wolf,Path path){

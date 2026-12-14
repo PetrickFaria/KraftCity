@@ -257,6 +257,10 @@ public final class Military {
         var station=station(soldier);
         if(!military(station)||!onDuty(level,station)
                 ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier))return movement;
+        if(!station.military.hasUUID("target")&&!Employment.fleeing(soldier)
+                &&(br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(soldier,station.pos.above())
+                    ||br.com.kraftcity.employment.ResidentialLadderRoute.active(soldier)))
+            return MilitaryLoot.limitMovement(soldier,movement);
         var supply=WEAPON_ROUTES.get(soldier);
         if(supply!=null&&station.military.getBoolean("wooden_weapon_trip")
                 &&!station.military.hasUUID("target")&&!soldier.getNavigation().isDone()
@@ -441,11 +445,15 @@ public final class Military {
             WEAPON_ROUTES.remove(v);
             s.setChanged();
         }
+        var workFeet=s.pos.above();
+        if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(v,workFeet))return;
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){
-            if(guardReturning(l,v)&&area.approach(v,Vec3.atBottomCenterOf(s.pos.above()),MilitaryArea.CHASE))return;
+            if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,
+                    mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
+            if(guardReturning(l,v)&&area.approach(v,Vec3.atBottomCenterOf(workFeet),MilitaryArea.CHASE))return;
             if(!area.move(v,area.nearest(v.position()),MilitaryArea.WALK)&&availableForCommute)
-                br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,s.pos.above(),MilitaryArea.WALK);
+                br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,workFeet,MilitaryArea.WALK);
             return;
         }
         LivingEntity threat=s.military.hasUUID("target")&&l.getEntity(s.military.getUUID("target")) instanceof LivingEntity current
@@ -481,8 +489,12 @@ public final class Military {
             if(!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
             var post=Vec3.atBottomCenterOf(s.pos.above());
             if(v.distanceToSqr(post)>.25){
-                if(!area.approach(v,post,MilitaryArea.CHASE)&&availableForCommute)
-                    br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,s.pos.above(),MilitaryArea.CHASE);
+                var home=ResidenceData.get(l).owner(v.getUUID());
+                var otherFloor=home!=null&&home.dimension.equals(l.dimension())
+                        &&Math.abs(workFeet.getY()-home.pos.getY()-1)>=3;
+                if(availableForCommute&&otherFloor
+                        &&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,MilitaryArea.CHASE))return;
+                area.approach(v,post,MilitaryArea.CHASE);
                 return;
             }
             s.military.remove("guard_order");

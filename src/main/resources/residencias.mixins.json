@@ -19,10 +19,7 @@
     "BuilderVillagerArmsMixin",
     "BuilderSteveArmsMixin",
     "LumberjackSwingMixin",
-    "FarmerHoeLayerMixin",
-    "TrainedWolfRestModelMixin",
-    "TrainedWolfRestRendererMixin",
-    "TrainedWolfRestRotationMixin"
+    "FarmerHoeLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -36,6 +33,7 @@
     "LumberjackTreeGrowthMixin",
     "LumberjackMegaTreeGrowthMixin",
     "ResidentSleepRecoveryMixin",
+    "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",
     "GoldEquipmentDurabilityMixin",
     "DiscardChestLidMixin",
