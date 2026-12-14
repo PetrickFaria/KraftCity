@@ -112,7 +112,6 @@ public final class ResidentialLadderRoute {
                 ||worker.isNoAi()||worker.isSleeping()||worker.isPassenger()||!level.hasChunkAt(destination))return false;
         boolean toHome=home.contains(destination);
         boolean onLadder=ladder(level,current);
-        if(!onLadder)confirmFooting(worker);
         int radius=home.size/2+6;
         if(toHome){
             if(destination.getY()-current.getY()<3&&!onLadder)return false;
@@ -121,6 +120,7 @@ public final class ResidentialLadderRoute {
         long now=level.getGameTime();
         if(now<NEXT_SEARCH.getOrDefault(worker,0L))return false;
         NEXT_SEARCH.put(worker,now+SEARCH_INTERVAL);
+        if(!onLadder)confirmFooting(worker);
 
         int upperY=toHome?destination.getY():home.pos.getY()+1;
         var routes=new ArrayList<Access>();
