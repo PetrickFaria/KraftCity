@@ -12,8 +12,11 @@ on:
       retry_run:
         description: Completed run to reuse when retrying specific GameTest groups
         type: string
+      retry_evidence_run:
+        description: Completed run containing previously rerun GameTest groups for the same commit
+        type: string
       parts:
-        description: JSON array of GameTest groups to run
+        description: JSON array of GameTest groups to run, or [] when reusing all evidence
         type: string
         default: '[0,1,2,3,4,5,6,7]'
 permissions:
@@ -36,7 +39,7 @@ env:
     }
 jobs:
   gametests:
-    if: inputs.parallel_tests
+    if: inputs.parallel_tests && inputs.parts != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 80
     strategy:
@@ -236,6 +239,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.retry_run || steps.saved-tests.outputs.shards }}
           RETRY_RUN: ${{ inputs.retry_run }}
+          RETRY_EVIDENCE_RUN: ${{ inputs.retry_evidence_run }}
           RETRY_PARTS: ${{ inputs.parts }}
         run: |
           set -euo pipefail
@@ -294,8 +298,17 @@ jobs:
           jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
           artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
           if [[ -n "$RETRY_RUN" ]]; then
-            retried_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
-            retried_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
+            retry_evidence=${RETRY_EVIDENCE_RUN:-$GITHUB_RUN_ID}
+            if [[ -n "$RETRY_EVIDENCE_RUN" ]]; then
+              [[ "$retry_evidence" =~ ^[0-9]+$ ]]
+              metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$retry_evidence")
+              jq -e --arg branch "$GITHUB_REF_NAME" --arg revision "$revision" '
+                .status == "completed" and .head_branch == $branch and .head_sha == $revision
+                and .path == ".github/workflows/build.yml"
+              ' <<< "$metadata"
+            fi
+            retried_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$retry_evidence/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
+            retried_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$retry_evidence/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
             jobs=$(jq -cs 'add' <<< "$jobs"$'\n'"$retried_jobs")
             artifacts=$(jq -cs 'add' <<< "$artifacts"$'\n'"$retried_artifacts")
           fi
