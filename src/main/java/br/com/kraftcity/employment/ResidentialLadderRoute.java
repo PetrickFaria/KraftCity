@@ -45,6 +45,11 @@ public final class ResidentialLadderRoute {
 
     public static boolean active(Villager worker){return ROUTES.containsKey(worker);}
 
+    public static boolean approachingLanding(Villager worker,BlockPos target){
+        var route=ROUTES.get(worker);
+        return route!=null&&route.stage==Stage.APPROACH&&route.access.entrance.equals(target);
+    }
+
     public static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed){
         var current=worker.blockPosition();
         var home=ResidenceData.get(level).owner(worker.getUUID());

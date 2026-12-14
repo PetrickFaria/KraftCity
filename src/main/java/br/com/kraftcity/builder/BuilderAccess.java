@@ -1,6 +1,8 @@
 package br.com.kraftcity.builder;
 
 import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.employment.WorkerGates;
 import br.com.kraftcity.employment.WorkplaceVisits;
 import br.com.kraftcity.industry.FarmerLogistics;
@@ -63,6 +65,7 @@ final class BuilderAccess {
             faceWork(worker,role);
             return true;
         }
+        if (ResidentialLadderRoute.tick(level,worker,Employment.WORK_SPEED)) return false;
         if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
         long now=level.getGameTime();
         if (feet!=null && standingAt(level,worker,feet)!=null) {
@@ -100,8 +103,8 @@ final class BuilderAccess {
             WorkplaceVisits.allowSupplyVisit(worker);
             var path=findStandPath(level,worker,choices);
             if(path==null){
-                if(!br.com.kraftcity.employment.ResidentialLadderRoute.start(level,worker,preferred,
-                        br.com.kraftcity.employment.Employment.WORK_SPEED))return unavailableStand(job,id,now);
+                if(!ResidentialLadderRoute.start(level,worker,preferred,Employment.WORK_SPEED))
+                    return unavailableStand(job,id,now);
             }else{
                 if(!FarmerLogistics.startProfessionalWalkableRoute(level,worker,path))return unavailableStand(job,id,now);
                 selected=path.getTarget();

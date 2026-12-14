@@ -2,6 +2,7 @@ package br.com.kraftcity.builder;
 
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.industry.ProfessionalReturn;
 import java.util.LinkedHashSet;
@@ -42,6 +43,7 @@ public final class BuilderCrew {
                     ||!Employment.valid(level,id)||!BuilderWork.ownsNavigation(worker))continue;
             var active=data.assigned(id);
             if(active!=null&&!data.jobs.get(active).paused)continue;
+            if(ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED))continue;
             var preferred=nominal.get(i);
             BlockPos feet=preferred;
             if(!usable(level,worker,feet)){

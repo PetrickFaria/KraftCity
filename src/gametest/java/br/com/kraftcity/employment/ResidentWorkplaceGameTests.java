@@ -1,5 +1,7 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.builder.Blueprint;
+import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.test.IsolatedGameTestArea;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -138,6 +140,67 @@ public final class ResidentWorkplaceGameTests {
             check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
                 "Residential commute changed the military mode");
             soldier.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=650,batch="builder_vertical_commute")
+    public static void builder_descends_from_a_residential_ladder_to_the_idle_post(GameTestHelper h){
+        builderCommute(h,false);
+    }
+
+    @GameTest(template="empty",timeoutTicks=700,batch="builder_vertical_commute_active")
+    public static void builder_descends_from_a_residential_ladder_to_an_active_job(GameTestHelper h){
+        builderCommute(h,true);
+    }
+
+    private static void builderCommute(GameTestHelper h,boolean active){
+        var level=h.getLevel();
+        var home=center(h);
+        buildElevatedHome(level,home,20);
+        var inside=home.west(2).above();
+        var shaft=home.east(4);
+        var post=home.east(8).below(20);
+        var worker=resident(level,inside,home);
+        level.setBlockAndUpdate(post,WorkModule.BUILDER.get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"BuilderLadder"));
+        employer.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,5));
+        check(Employment.hire(employer,station,worker.getUUID(),Profession.BUILDER).equals("ok"),"Builder fixture");
+        var construction=post.north(2).above();
+        if(active){
+            var data=BuilderData.get(level);
+            var blueprint=new Blueprint(UUID.randomUUID(),"Commute test",new BlockPos(1,1,1),
+                List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.BRICKS.defaultBlockState())),"fixture:commute");
+            data.library.put(blueprint.id,blueprint);
+            var paper=new BuilderData.Paper(UUID.randomUUID(),blueprint.id,employer.getUUID());
+            paper.issued=true;
+            paper.confirmed=true;
+            paper.dimension=level.dimension();
+            paper.origin=construction;
+            data.papers.put(paper.id,paper);
+            check(data.start(paper.id,false).equals("Obra iniciada."),"Construction fixture");
+            data.jobs.get(paper.job).workers.put(worker.getUUID(),0);
+            data.personalStock(worker.getUUID()).setItem(0,new ItemStack(Items.BRICKS));
+            data.charge=10;
+        }
+        worker.setNoAi(false);
+        var previous=new Vec3[]{worker.position()};
+        var sawLadder=new boolean[1];
+        float health=worker.getHealth();
+        h.onEachTick(()->{
+            var position=worker.position();
+            check(position.distanceToSqr(previous[0])<1,"Builder teleported during the commute");
+            if(worker.blockPosition().getX()==shaft.getX()&&worker.blockPosition().getZ()==shaft.getZ()
+                    &&position.y<home.getY()-3&&position.y>post.getY()+3)sawLadder[0]=true;
+            previous[0]=position;
+        });
+        h.succeedWhen(()->{
+            boolean arrived=active?level.getBlockState(construction).is(Blocks.BRICKS)
+                :worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.0625;
+            check(arrived,"Builder did not reach its destination: "+worker.position());
+            check(sawLadder[0]&&worker.getHealth()==health,"Builder did not descend the ladder safely");
+            worker.setNoAi(true);
         });
     }
 
