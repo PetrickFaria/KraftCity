@@ -393,12 +393,9 @@ final class ButcherFence {
                 }
                 continue;
             }
-            if(worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25){
-                var left=landing.relative(approach.getCounterClockWise());
-                var right=landing.relative(approach.getClockWise());
-                if(FarmerLogistics.approachWalkableCell(level,worker,left)==0
-                        ||FarmerLogistics.approachWalkableCell(level,worker,right)==0
-                        ||FarmerLogistics.approachWalkableCell(level,worker,landing)==0)return guide(level,worker,animal);
+            var lane=animalCrossingLane(animal,landing,exit);
+            if(worker.distanceToSqr(Vec3.atCenterOf(gate))>6.25||worker.getBoundingBox().intersects(lane)){
+                if(approachClearGateSide(level,worker,gate,landing,approach,lane))return guide(level,worker,animal);
                 continue;
             }
             boolean wasClosed=!level.getBlockState(gate).getValue(FenceGateBlock.OPEN);
@@ -419,6 +416,27 @@ final class ButcherFence {
         if(returning)return false;
         if(gates.isEmpty()&&area.contains(animal.position())&&guideToOpenExit(level,station,worker,animal,area))return true;
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
+        return false;
+    }
+
+    private static AABB animalCrossingLane(Animal animal,BlockPos landing,BlockPos exit){
+        var landingCenter=Vec3.atBottomCenterOf(landing);
+        var exitCenter=Vec3.atBottomCenterOf(exit);
+        double halfWidth=animal.getBbWidth()*.5+.1;
+        return new AABB(landingCenter,exitCenter).inflate(halfWidth,0,halfWidth)
+            .expandTowards(0,animal.getBbHeight(),0);
+    }
+
+    private static boolean approachClearGateSide(ServerLevel level,Villager worker,BlockPos gate,
+                                                  BlockPos landing,Direction approach,AABB lane){
+        var stands=List.of(landing.relative(approach.getCounterClockWise()),
+            landing.relative(approach.getClockWise()),landing.relative(approach));
+        for(var stand:stands){
+            var feet=Vec3.atBottomCenterOf(stand);
+            if(feet.distanceToSqr(Vec3.atCenterOf(gate))>6.25
+                    ||worker.getBoundingBox().move(feet.subtract(worker.position())).intersects(lane))continue;
+            if(gateLanding(level,worker,stand)==0)return true;
+        }
         return false;
     }
 
