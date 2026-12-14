@@ -277,7 +277,7 @@ public final class MilitaryVisualCheck {
         mc.getSingleplayerServer().execute(()->{
             var post=station(player(mc).getLevel());
             var weapon=post.equipment.getItem(0);
-            rangedState="weapon="+weapon+", wear="+weapon.getDamageValue()+", arrows="+post.getItem(0).getCount();
+            rangedState="weapon="+weapon+", wear="+weapon.getDamageValue()+", arrows="+post.countItem(Items.ARROW);
             if(!weapon.is(bow?Items.BOW:Items.CROSSBOW)||weapon.getDamageValue()==0)return;
             if(bow)bowFired=true;
             else crossbowFired=true;
@@ -304,13 +304,15 @@ public final class MilitaryVisualCheck {
                 var station=station(level);
                 if(!(level.getEntity(worker) instanceof Villager soldier))throw new IllegalStateException("Cured soldier missing");
                 savedWeapon=station.equipment.getItem(0);
-                savedAmmo=station.getItem(0);
+                // Stock sorting can move the original arrows to another slot.
+                savedAmmo=station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
+                check(savedAmmo.getCount()==16,"Original military ammo was not preserved for the ranged scene");
                 soldier.setPos(Vec3.atBottomCenterOf(POST.above()));
                 player.teleportTo(level,POST.getX()+3.5,POST.getY()+1,POST.getZ()+6.5,180,15);
                 enemy=spawnRangedTarget(level);
                 Military.select(station,EntityType.COW,true);
                 station.equipment.setItem(0,new ItemStack(Items.BOW));
-                station.setItem(0,new ItemStack(Items.ARROW,16));
+                check(station.addItem(new ItemStack(Items.ARROW,16)).isEmpty(),"Could not stock the bow fixture");
                 Military.clearTask(soldier,station);
             });
         }
@@ -328,7 +330,7 @@ public final class MilitaryVisualCheck {
                 var station=station(level);
                 var soldier=(Villager)level.getEntity(worker);
                 int shots=station.equipment.getItem(0).getDamageValue();
-                check(shots>0&&station.getItem(0).getCount()==16-shots,"Physical bow shot, ammo and wear did not agree");
+                check(shots>0&&station.countItem(Items.ARROW)==16-shots,"Physical bow shot, ammo and wear did not agree");
                 check(station.military.getLong("bowReadyAt")>0,"Bow did not record a cooldown after shooting");
                 station.military.putLong("visual_bow_ready",station.military.getLong("bowReadyAt"));
                 var oldTarget=level.getEntity(enemy);
@@ -336,7 +338,8 @@ public final class MilitaryVisualCheck {
                 enemy=spawnRangedTarget(level);
                 soldier.setPos(Vec3.atBottomCenterOf(POST.above()));
                 station.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
-                station.setItem(0,new ItemStack(Items.ARROW,16));
+                station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
+                check(station.addItem(new ItemStack(Items.ARROW,16)).isEmpty(),"Could not stock the crossbow fixture");
                 Military.clearTask(soldier,station);
             });
         }
@@ -351,11 +354,13 @@ public final class MilitaryVisualCheck {
                 var level=player.getLevel();
                 var station=station(level);
                 var target=level.getEntity(enemy);
-                check(station.getItem(0).getCount()<16&&station.equipment.getItem(0).getDamageValue()>0,"No physical crossbow shot");
+                int shots=station.equipment.getItem(0).getDamageValue();
+                check(shots>0&&station.countItem(Items.ARROW)==16-shots,"Physical crossbow shot, ammo and wear did not agree");
                 if(target!=null)target.discard();
                 Military.select(station,EntityType.COW,false);
                 station.equipment.setItem(0,savedWeapon);
-                station.setItem(0,savedAmmo);
+                station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
+                check(station.addItem(savedAmmo).isEmpty(),"Could not restore the original military ammunition");
                 Military.clearTask((Villager)level.getEntity(worker),station);
                 long kills=WorkforceData.get(level).soldierKills(worker);
                 check(kills==1,"The credited melee kill was missing or counted more than once");
