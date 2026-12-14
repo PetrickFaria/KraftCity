@@ -143,17 +143,24 @@ public final class ResidentWorkplaceGameTests {
         });
     }
 
+    private enum BuilderDestination { POST, JOB, BLOCKED_JOB }
+
     @GameTest(template="empty",timeoutTicks=650,batch="builder_vertical_commute")
     public static void builder_descends_from_a_residential_ladder_to_the_idle_post(GameTestHelper h){
-        builderCommute(h,false);
+        builderCommute(h,BuilderDestination.POST);
     }
 
     @GameTest(template="empty",timeoutTicks=700,batch="builder_vertical_commute_active")
     public static void builder_descends_from_a_residential_ladder_to_an_active_job(GameTestHelper h){
-        builderCommute(h,true);
+        builderCommute(h,BuilderDestination.JOB);
     }
 
-    private static void builderCommute(GameTestHelper h,boolean active){
+    @GameTest(template="empty",timeoutTicks=650,batch="builder_vertical_commute_blocked")
+    public static void builder_finishes_the_ladder_route_when_recruited_into_a_blocked_job(GameTestHelper h){
+        builderCommute(h,BuilderDestination.BLOCKED_JOB);
+    }
+
+    private static void builderCommute(GameTestHelper h,BuilderDestination destination){
         var level=h.getLevel();
         var home=center(h);
         buildElevatedHome(level,home,20);
@@ -168,22 +175,8 @@ public final class ResidentWorkplaceGameTests {
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,5));
         check(Employment.hire(employer,station,worker.getUUID(),Profession.BUILDER).equals("ok"),"Builder fixture");
         var construction=post.north(2).above();
-        if(active){
-            var data=BuilderData.get(level);
-            var blueprint=new Blueprint(UUID.randomUUID(),"Commute test",new BlockPos(1,1,1),
-                List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.BRICKS.defaultBlockState())),"fixture:commute");
-            data.library.put(blueprint.id,blueprint);
-            var paper=new BuilderData.Paper(UUID.randomUUID(),blueprint.id,employer.getUUID());
-            paper.issued=true;
-            paper.confirmed=true;
-            paper.dimension=level.dimension();
-            paper.origin=construction;
-            data.papers.put(paper.id,paper);
-            check(data.start(paper.id,false).equals("Obra iniciada."),"Construction fixture");
-            data.jobs.get(paper.job).workers.put(worker.getUUID(),0);
-            data.personalStock(worker.getUUID()).setItem(0,new ItemStack(Items.BRICKS));
-            data.charge=10;
-        }
+        var data=BuilderData.get(level);
+        if(destination==BuilderDestination.JOB)startTowerJob(level,data,worker,employer.getUUID(),construction,false);
         worker.setNoAi(false);
         var previous=new Vec3[]{worker.position()};
         var sawLadder=new boolean[1];
@@ -191,17 +184,45 @@ public final class ResidentWorkplaceGameTests {
         h.onEachTick(()->{
             var position=worker.position();
             check(position.distanceToSqr(previous[0])<1,"Builder teleported during the commute");
+            if(destination==BuilderDestination.BLOCKED_JOB&&data.assigned(worker.getUUID())==null
+                    &&ResidentialLadderRoute.active(worker))
+                startTowerJob(level,data,worker,employer.getUUID(),construction,true);
             if(worker.blockPosition().getX()==shaft.getX()&&worker.blockPosition().getZ()==shaft.getZ()
                     &&position.y<home.getY()-3&&position.y>post.getY()+3)sawLadder[0]=true;
             previous[0]=position;
         });
         h.succeedWhen(()->{
-            boolean arrived=active?level.getBlockState(construction).is(Blocks.BRICKS)
-                :worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.0625;
+            boolean arrived=switch(destination){
+                case POST->worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.0625;
+                case JOB->level.getBlockState(construction).is(Blocks.BRICKS);
+                case BLOCKED_JOB->data.assigned(worker.getUUID())!=null&&worker.getY()<=post.getY()+1.1
+                    &&!ResidentialLadderRoute.active(worker)&&!level.getBlockState(worker.blockPosition()).is(Blocks.LADDER);
+            };
             check(arrived,"Builder did not reach its destination: "+worker.position());
             check(sawLadder[0]&&worker.getHealth()==health,"Builder did not descend the ladder safely");
             worker.setNoAi(true);
         });
+    }
+
+    private static void startTowerJob(ServerLevel level,BuilderData data,Villager worker,UUID owner,
+                                      BlockPos construction,boolean blocked){
+        var blueprint=new Blueprint(UUID.randomUUID(),"Commute test",new BlockPos(1,1,1),
+            List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.BRICKS.defaultBlockState())),"fixture:commute");
+        data.library.put(blueprint.id,blueprint);
+        var paper=new BuilderData.Paper(UUID.randomUUID(),blueprint.id,owner);
+        paper.issued=true;
+        paper.confirmed=true;
+        paper.dimension=level.dimension();
+        paper.origin=construction;
+        data.papers.put(paper.id,paper);
+        check(data.start(paper.id,false).equals("Obra iniciada."),"Construction fixture");
+        data.jobs.get(paper.job).workers.put(worker.getUUID(),0);
+        if(blocked){
+            data.library.remove(blueprint.id);
+        }else{
+            data.personalStock(worker.getUUID()).setItem(0,new ItemStack(Items.BRICKS));
+            data.charge=10;
+        }
     }
 
     private static void buildElevatedHome(ServerLevel level,BlockPos home,int depth){

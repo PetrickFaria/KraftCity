@@ -42,8 +42,9 @@ public final class BuilderCrew {
             if(!(level.getEntity(id) instanceof Villager worker)||worker.isNoAi()
                     ||!Employment.valid(level,id)||!BuilderWork.ownsNavigation(worker))continue;
             var active=data.assigned(id);
-            if(active!=null&&!data.jobs.get(active).paused)continue;
-            if(ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED))continue;
+            boolean building=active!=null&&!data.jobs.get(active).paused;
+            // A job can recruit a worker midway through an existing ladder route.
+            if(ResidentialLadderRoute.tick(level,worker,building?Employment.WORK_SPEED:Employment.WALK_SPEED)||building)continue;
             var preferred=nominal.get(i);
             BlockPos feet=preferred;
             if(!usable(level,worker,feet)){
