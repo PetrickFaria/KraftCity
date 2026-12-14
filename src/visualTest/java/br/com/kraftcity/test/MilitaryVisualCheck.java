@@ -45,6 +45,9 @@ public final class MilitaryVisualCheck {
     private static volatile boolean won,finished;
     private static volatile ItemStack savedWeapon,savedAmmo;
     private static boolean bowPose,crossbowPose;
+    private static volatile boolean bowFired,crossbowFired;
+    private static volatile String rangedState="waiting for the first shot";
+    private static int rangedClock=-1;
     private static int wonAt=-1,openedAt=-1,trainedAt=-1,paymentDelay;
     private static EmploymentData.Station station(ServerLevel l){return ((WorkBlockEntity)l.getBlockEntity(POST)).station();}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException(m);}
@@ -234,9 +237,9 @@ public final class MilitaryVisualCheck {
                 check(transformedNotices==1&&cureNotices==1&&incorrectDeathNotices==0,"Expected conversion and cure without definitive death");
                 System.out.println("MILITARY_TRANSFORMATION_CHAT_PASSED");
             }
-            if(elapsed>=245)verifyRanged(mc,elapsed-245);
+            if(elapsed>=245)advanceRangedClock(mc,t);
         }
-        check(t<1500,"Military visual combat/return timed out");
+        check(t<1500,"Military visual combat/return timed out at ranged step "+rangedClock+" ("+rangedState+")");
     }
     private static void verifyScreenFits(Minecraft mc){
         var screen=(SoldierScreen)mc.screen;
@@ -261,6 +264,36 @@ public final class MilitaryVisualCheck {
         System.out.println("MILITARY_GUI_SCALE_MATRIX_PASSED");
     }
 
+    private static void advanceRangedClock(Minecraft mc,int clientTick){
+        int next=rangedClock+1;
+        // A rendered draw can arrive before the integrated server commits its shot.
+        boolean waitingForBow=next==240&&(!bowPose||!bowFired);
+        boolean waitingForCrossbow=next==375&&(!crossbowPose||!crossbowFired);
+        if(!waitingForBow&&!waitingForCrossbow)rangedClock=next;
+        verifyRanged(mc,rangedClock);
+        if(clientTick%4!=0||next<2||next>375)return;
+        boolean bow=next<=240;
+        if(bow?bowFired:crossbowFired)return;
+        mc.getSingleplayerServer().execute(()->{
+            var post=station(player(mc).getLevel());
+            var weapon=post.equipment.getItem(0);
+            rangedState="weapon="+weapon+", wear="+weapon.getDamageValue()+", arrows="+post.getItem(0).getCount();
+            if(!weapon.is(bow?Items.BOW:Items.CROSSBOW)||weapon.getDamageValue()==0)return;
+            if(bow)bowFired=true;
+            else crossbowFired=true;
+        });
+    }
+
+    private static UUID spawnRangedTarget(ServerLevel level){
+        var target=EntityType.COW.create(level);
+        target.setNoAi(true);
+        target.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);
+        target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(80);
+        target.setHealth(80);
+        check(level.addFreshEntity(target),"Ranged target did not spawn");
+        return target.getUUID();
+    }
+
     private static void verifyRanged(Minecraft mc,int tick){
         var server=mc.getSingleplayerServer();
         if(tick==0){
@@ -274,13 +307,7 @@ public final class MilitaryVisualCheck {
                 savedAmmo=station.getItem(0);
                 soldier.setPos(Vec3.atBottomCenterOf(POST.above()));
                 player.teleportTo(level,POST.getX()+3.5,POST.getY()+1,POST.getZ()+6.5,180,15);
-                var target=EntityType.COW.create(level);
-                target.setNoAi(true);
-                target.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);
-                target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(80);
-                target.setHealth(80);
-                level.addFreshEntity(target);
-                enemy=target.getUUID();
+                enemy=spawnRangedTarget(level);
                 Military.select(station,EntityType.COW,true);
                 station.equipment.setItem(0,new ItemStack(Items.BOW));
                 station.setItem(0,new ItemStack(Items.ARROW,16));
@@ -304,6 +331,10 @@ public final class MilitaryVisualCheck {
                 check(shots>0&&station.getItem(0).getCount()==16-shots,"Physical bow shot, ammo and wear did not agree");
                 check(station.military.getLong("bowReadyAt")>0,"Bow did not record a cooldown after shooting");
                 station.military.putLong("visual_bow_ready",station.military.getLong("bowReadyAt"));
+                var oldTarget=level.getEntity(enemy);
+                if(oldTarget!=null)oldTarget.discard();
+                enemy=spawnRangedTarget(level);
+                soldier.setPos(Vec3.atBottomCenterOf(POST.above()));
                 station.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
                 station.setItem(0,new ItemStack(Items.ARROW,16));
                 Military.clearTask(soldier,station);
