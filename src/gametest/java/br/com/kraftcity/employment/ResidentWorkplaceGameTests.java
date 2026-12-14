@@ -84,15 +84,7 @@ public final class ResidentWorkplaceGameTests {
         var home=center(h);
         var outside=home.east(7).below(7);
         var inside=home.west(2).above();
-        var shaft=home.east(4);
-        floor(level,home.offset(-4,-8,-4),home.offset(9,-8,4));
-        floor(level,home.offset(-4,0,-3),home.offset(3,0,3));
-        for(int y=-7;y<=2;y++){
-            var at=shaft.above(y);
-            level.setBlockAndUpdate(at.east(),Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(at,Blocks.LADDER.defaultBlockState().setValue(
-                net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST));
-        }
+        buildElevatedHome(level,home,8);
         var walker=resident(level,inside,home);
         walker.setNoAi(false);
         var previous=new Vec3[]{walker.position()};
@@ -114,6 +106,50 @@ public final class ResidentWorkplaceGameTests {
                     +" current="+walker.position()+" health="+walker.getHealth()+"/"+initialHealth);
             walker.setNoAi(true);
         });
+    }
+
+    @GameTest(template="empty",timeoutTicks=650,batch="soldier_vertical_commute")
+    public static void soldier_reaches_guard_post_from_a_residential_ladder(GameTestHelper h){
+        var level=h.getLevel();
+        var home=center(h);
+        buildElevatedHome(level,home,22);
+        var inside=home.west(2).above();
+        var post=home.east(8).below(22);
+        var soldier=resident(level,inside,home);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"SoldierLadder"));
+        employer.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        soldier.setPos(employer.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
+        check(Employment.hire(employer,station,soldier.getUUID(),Profession.SOLDIER).equals("ok"),"Soldier fixture");
+        station.military.putString("mode","GUARD");
+        station.military.putBoolean("guard_order",true);
+        soldier.setPos(Vec3.atBottomCenterOf(inside));
+        soldier.setOnGround(true);
+        soldier.setNoAi(false);
+        var previous=new Vec3[]{soldier.position()};
+        h.onEachTick(()->{
+            check(soldier.position().distanceToSqr(previous[0])<1,"Soldier teleported from the residence");
+            previous[0]=soldier.position();
+        });
+        h.succeedWhen(()->{
+            check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"Guard did not reach the post: "+soldier.position());
+            check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
+                "Residential commute changed the military mode");
+            soldier.setNoAi(true);
+        });
+    }
+
+    private static void buildElevatedHome(ServerLevel level,BlockPos home,int depth){
+        floor(level,home.offset(-4,-depth,-4),home.offset(9,-depth,4));
+        floor(level,home.offset(-4,0,-3),home.offset(3,0,3));
+        for(int y=1-depth;y<=2;y++){
+            var at=home.east(4).above(y);
+            level.setBlockAndUpdate(at.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(at,Blocks.LADDER.defaultBlockState().setValue(
+                net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST));
+        }
     }
 
     @GameTest(template="empty", timeoutTicks=100, batch="resident_workplace_professions")
