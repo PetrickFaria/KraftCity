@@ -78,6 +78,44 @@ public final class ResidentWorkplaceGameTests {
         return work;
     }
 
+    @GameTest(template="empty",timeoutTicks=500,batch="residential_vertical_access")
+    public static void resident_walks_down_and_up_an_elevated_home_ladder(GameTestHelper h){
+        var level=h.getLevel();
+        var home=center(h);
+        var outside=home.east(7).below(7);
+        var inside=home.west(2).above();
+        var shaft=home.east(4);
+        floor(level,home.offset(-4,-8,-4),home.offset(9,-8,4));
+        floor(level,home.offset(-4,0,-3),home.offset(3,0,3));
+        for(int y=-7;y<=2;y++){
+            var at=shaft.above(y);
+            level.setBlockAndUpdate(at.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(at,Blocks.LADDER.defaultBlockState().setValue(
+                net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST));
+        }
+        var walker=resident(level,inside,home);
+        walker.setNoAi(false);
+        var previous=new Vec3[]{walker.position()};
+        var lowest=new double[]{walker.getY()};
+        float initialHealth=walker.getHealth();
+        var state=new int[1];
+        h.onEachTick(()->{
+            if(state[0]==2)return;
+            check(walker.position().distanceToSqr(previous[0])<1,"Resident teleported on the ladder");
+            previous[0]=walker.position();
+            lowest[0]=Math.min(lowest[0],walker.getY());
+            var destination=state[0]==0?outside:inside;
+            if(br.com.kraftcity.industry.FarmerLogistics.approachWalkableCell(level,walker,destination)==1)state[0]++;
+        });
+        h.succeedWhen(()->{
+            check(state[0]==2,"Round trip still pending at "+walker.position()+" stage "+state[0]);
+            check(lowest[0]<=outside.getY()+.1&&walker.getY()>home.getY()&&walker.getHealth()==initialHealth,
+                "Resident did not climb safely from the base: lowest="+lowest[0]+" base="+outside.getY()
+                    +" current="+walker.position()+" health="+walker.getHealth()+"/"+initialHealth);
+            walker.setNoAi(true);
+        });
+    }
+
     @GameTest(template="empty", timeoutTicks=100, batch="resident_workplace_professions")
     public static void resident_pathfinder_rejects_restricted_professions_and_admits_forestry(GameTestHelper h) {
         var level = h.getLevel();

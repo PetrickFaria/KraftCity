@@ -16,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"34","34"::equals,"34"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"35","35"::equals,"35"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }

@@ -99,9 +99,13 @@ final class BuilderAccess {
         if (!worker.blockPosition().equals(preferred)) {
             WorkplaceVisits.allowSupplyVisit(worker);
             var path=findStandPath(level,worker,choices);
-            if(path==null||!FarmerLogistics.startProfessionalWalkableRoute(level,worker,path))
-                return unavailableStand(job,id,now);
-            selected=path.getTarget();
+            if(path==null){
+                if(!br.com.kraftcity.employment.ResidentialLadderRoute.start(level,worker,preferred,
+                        br.com.kraftcity.employment.Employment.WORK_SPEED))return unavailableStand(job,id,now);
+            }else{
+                if(!FarmerLogistics.startProfessionalWalkableRoute(level,worker,path))return unavailableStand(job,id,now);
+                selected=path.getTarget();
+            }
         }
         job.stands.put(id,selected);
         job.standBlockedSince.remove(id);

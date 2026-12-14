@@ -12,7 +12,10 @@ assert "if(b==Blocks.CAKE)cakes++" in menu
 assert "int chests=Math.max(0,resources[2]),food=Math.max(0,resources[3])*2" in events
 assert "boolean hasFood=food>0" in events and "benefits.food()" in menu
 assert "idx<resources[3]*2" not in menu, "Food indicators now use the shared age-aware allocation"
-assert "drawStatus(p,\"Com.\",e.food()" in screen and "boolean food" in network
+hunger=(root/"src/main/java/br/com/residenciasaldeoes/ResidentHunger.java").read_text()
+assert 'drawStatus(p,"Com.",br.com.residenciasaldeoes.ResidentHunger.showsFed(e.hunger())' in screen
+assert 'MEAL_THRESHOLD = MAX / 2' in hunger and 'return hunger >= MEAL_THRESHOLD;' in hunger
+assert "boolean food" in network
 assert "for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++)" in menu and "mayPlace(ItemStack stack){return false;}" in menu
 assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,outputItems)" in be and "ContainerHelper.loadAllItems(tag,outputItems)" in be
 assert "setOutputItem(int slot,ItemStack stack)" in be
@@ -27,7 +30,7 @@ register_end=events.index("@SubscribeEvent public void onVillagerConversion",reg
 register_handler=events[register_start:register_end]
 assert register_handler.index("event.setCanceled(true)") < register_handler.index("ResidenceData.get(level).link(level,pos,villager)")
 assert "imageWidth=AnchorMenu.WIDTH;imageHeight=232" in screen, "Refined panel must remain compact while fitting four resource indicators"
-assert "drawStatus(p,\"Com.\",e.food()" in screen and "listClipRight()" in screen
+assert "listClipRight()" in screen
 assert "int outputRowLeft=(WIDTH-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;" in menu
 assert "KraftGui.slot(p,sx+1,sy+1)" in screen
 theme=(root/"src/main/java/br/com/kraftcity/client/gui/KraftGui.java").read_text()

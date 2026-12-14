@@ -3,6 +3,7 @@ package br.com.kraftcity.industry;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.logistics.DiscardChests;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -220,6 +221,8 @@ public final class FarmerLogistics {
 
     private static int approach(ServerLevel l,Villager v,BlockPos pos,double radius,int accuracy,java.util.function.Predicate<Path> permitted){
         if(!l.hasChunkAt(pos))return -1;
+        double pace=PROFESSIONAL_PACE.get()==v?Employment.WORK_SPEED:Employment.WALK_SPEED;
+        if(ResidentialLadderRoute.tick(l,v,pace))return 0;
         var feet=Vec3.atBottomCenterOf(pos);
         var center=Vec3.atCenterOf(pos);
         double dx=v.getX()-feet.x,dz=v.getZ()-feet.z;
@@ -241,7 +244,7 @@ public final class FarmerLogistics {
         AIRBORNE_SINCE.remove(v);
         var blocked=BLOCKED.computeIfAbsent(v,k->new HashMap<>());
         blocked.values().removeIf(until->until<=now);
-        if(blocked.containsKey(pos))return -1;
+        if(blocked.containsKey(pos))return ResidentialLadderRoute.start(l,v,pos,pace)?0:-1;
         var route=ROUTES.get(v);
         boolean same=route!=null&&route.target.equals(pos);
         if(same&&remaining(v)<=route.remaining-.25){
@@ -260,6 +263,7 @@ public final class FarmerLogistics {
                 &&(accuracy!=0||permitted.test(path))&&startRoute(l,v,pos,path,retries))return 0;
         ROUTES.remove(v);
         blocked.put(pos.immutable(),now+(retries==0?40:100));
+        if(ResidentialLadderRoute.start(l,v,pos,pace))return 0;
         com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} released inaccessible route to {} after {} retries",
             v.getUUID(),v.position(),pos,retries);
         return -1;

@@ -386,7 +386,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);
                 sx=drawStatus(p,"Trab.",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);
                 sx=drawStatus(p,"Baú",e.chest(),sx,yy);sx=drawSeparator(p,sx,yy);
-                drawStatus(p,"Com.",e.food(),sx,yy);
+                drawStatus(p,"Com.",br.com.residenciasaldeoes.ResidentHunger.showsFed(e.hunger()),sx,yy);
                 drawHunger(p,hungerLeft(),yy-1,e.hunger());
             }
             if(draggingResident&&residentDropIndex==Math.min(residents.size()-1,scroll+VISIBLE_ROWS-1)&&residentDropIndex>=scroll){

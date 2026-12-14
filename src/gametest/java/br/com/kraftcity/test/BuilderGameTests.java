@@ -235,6 +235,7 @@ public final class BuilderGameTests {
         var measurements=new ArrayList<Integer>();
         var preparedAt=new long[1];
         var placementStart=new int[1];
+        var startingXp=new long[4];
         var measuredAt=new long[1];
         h.onEachTick(()->{
             int index=measurements.size();
@@ -245,32 +246,93 @@ public final class BuilderGameTests {
                 for(int i=0;i<crew.size();i++){
                     var worker=crew.get(i);
                     worker.setNoAi(i>=levels.length);
-                    if(i<levels.length){
-                        var progress=WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id());
-                        WorkforceData.get(f.l).setProgress(worker.getUUID(),Profession.BUILDER.id(),levels[i],progress.xp());
-                    }
+                    if(i<levels.length)WorkforceData.get(f.l).setLevel(worker.getUUID(),Profession.BUILDER.id(),levels[i]);
                 }
                 preparedAt[0]=tick;
             }
             if(measuredAt[0]==0&&tick-preparedAt[0]>=30){
                 measuredAt[0]=tick;
                 placementStart[0]=job.placed;
+                for(int i=0;i<crew.size();i++)startingXp[i]=experienceParts(f.l,crew.get(i));
             }
             if(measuredAt[0]==0||tick-measuredAt[0]<60)return;
             int count=job.placed-placementStart[0];
             int work=Arrays.stream(levels).map(BuilderWork::workPerTick).sum()*60;
             check(count>=work/600&&count<=(work+599)/600,"Team "+Arrays.toString(levels)+" placed "+count+" in 60 ticks");
+            for(int i=0;i<crew.size();i++){
+                long earned=experienceParts(f.l,crew.get(i))-startingXp[i];
+                int expectedXp=i<levels.length?count*(WorkforceData.XP_PARTS/levels.length):0;
+                check(earned==expectedXp,"Team "+Arrays.toString(levels)+" divided XP incorrectly. Actual "+earned+", expected "+expectedXp);
+            }
             measurements.add(count);
             preparedAt[0]=measuredAt[0]=0;
         });
         h.succeedWhen(()->{
             check(measurements.size()==compositions.size(),"Measurements pending "+measurements);
-            long xp=crew.stream().mapToLong(worker->WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id()).xp()).sum();
-            check(xp==job.placed&&f.d.charge==500-job.placed,"Cadence doubled energy or XP");
+            long xp=crew.stream().mapToLong(worker->experienceParts(f.l,worker)).sum();
+            check(xp==job.placed*12L&&f.d.charge==500-job.placed,"Cadence doubled energy or XP");
             System.out.println("BUILDER_COOPERATIVE_BLOCKS_PER_60_TICKS="+measurements);
             crew.forEach(worker->worker.setNoAi(true));
             area.release();
         });
+    }
+
+    @GameTest(template="empty",timeoutTicks=900,batch="builder_shared_experience")
+    public static void four_active_builders_share_one_hundred_placements_equally(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var origin=h.absolutePos(new BlockPos(20,2,8));
+        area.include(origin);
+        area.include(origin.offset(13,0,14));
+        area.whenReady(h,()->{
+            var f=fixture(h);
+            var schema=blueprint(f,100);
+            var job=job(f,schema,false);
+            var crew=new ArrayList<Villager>();
+            crew.add(f.v);
+            var profession=Profession.BUILDER.id();
+            var workforce=WorkforceData.get(f.l);
+            for(int i=1;i<4;i++){
+                var worker=crewResident(f,i);
+                hireCrew(f,worker);
+                crew.add(worker);
+                job.workers.put(worker.getUUID(),i);
+            }
+            for(int i=0;i<crew.size();i++){
+                var worker=crew.get(i);
+                var stand=BuilderWork.spot(f.l,schema,job,i,worker);
+                check(stand!=null,"Missing stationary position for builder "+i);
+                worker.setPos(Vec3.atBottomCenterOf(stand));
+                worker.setOnGround(true);
+                workforce.setLevel(worker.getUUID(),profession,5);
+                worker.setNoAi(false);
+            }
+            fill(f,Items.STONE,100);
+            f.d.charge=100;
+            var fractionalSaveChecked=new boolean[1];
+            h.onEachTick(()->{
+                if(fractionalSaveChecked[0]||job.placed!=1)return;
+                var restored=WorkforceData.load(workforce.save(new CompoundTag()));
+                for(var worker:crew){
+                    var xp=restored.progress(worker.getUUID(),profession);
+                    check(xp.xp()==0&&xp.fraction()==3,"One quarter XP must survive the first save");
+                    restored.setLevel(worker.getUUID(),profession,4);
+                    check(restored.progress(worker.getUUID(),profession).fraction()==3,"Changing level erased fractional XP");
+                }
+                fractionalSaveChecked[0]=true;
+            });
+            h.succeedWhen(()->{
+                check(job.placed==100&&f.d.charge==0,"One hundred physically built blocks pending: "+job.placed);
+                check(fractionalSaveChecked[0],"The first placement did not exercise fractional persistence");
+                for(var worker:crew)check(experienceParts(f.l,worker)==25L*WorkforceData.XP_PARTS,"Builder did not receive 25 XP");
+                crew.forEach(worker->worker.setNoAi(true));
+                area.release();
+            });
+        });
+    }
+
+    private static long experienceParts(ServerLevel level,Villager worker){
+        var progress=WorkforceData.get(level).progress(worker.getUUID(),Profession.BUILDER.id());
+        return progress.xp()*12+progress.fraction();
     }
 
     @GameTest(template="empty",timeoutTicks=160,batch="builder_independent_arrival")
@@ -396,8 +458,8 @@ public final class BuilderGameTests {
                     BuilderWork.expected(tree,job,i)),"Tree cell missing from world "+i);
             }
             int placed=9*cells.size();
-            var experience=crew.stream().map(worker->WorkforceData.get(f.l).progress(worker.getUUID(),Profession.BUILDER.id()).xp()).toList();
-            check(experience.stream().allMatch(xp->xp>0)&&experience.stream().mapToLong(Long::longValue).sum()==placed,
+            var experience=crew.stream().map(worker->experienceParts(f.l,worker)).toList();
+            check(experience.stream().allMatch(xp->xp>0)&&experience.stream().mapToLong(Long::longValue).sum()==placed*12L,
                 "Credited experience differs from placements: "+experience);
             check(data.charge==1000-placed&&data.stock.countItem(Items.OAK_LOG)==0&&data.stock.countItem(Items.OAK_LEAVES)==0,
                 "Duplicated stock or energy");
@@ -1485,13 +1547,13 @@ public final class BuilderGameTests {
         h.succeedWhen(()->{
             check(job.verified,"Collective foundation stalled at "+job.placed+" "+job.status);
             check(simultaneous[0]&&new HashSet<>(stands.values()).size()==4,"Four builders did not work from distinct stands at the same time");
-            int sum=0;
+            long sum=0;
             for(var worker:workers){
-                int done=(int)(progress.progress(worker.getUUID(),Profession.BUILDER.id()).xp()-500);
+                long done=experienceParts(f.l,worker)-500*12L;
                 check(done>0,"A builder did not contribute");
                 sum+=done;
             }
-            check(materialWait[0]==40&&sum==108&&job.placed==108&&f.d.charge==392&&f.d.stock.countItem(Items.STONE)==0
+            check(materialWait[0]==40&&sum==108*12L&&job.placed==108&&f.d.charge==392&&f.d.stock.countItem(Items.STONE)==0
                 &&f.d.stock.countItem(Items.GLASS)==0,"Collective accounting mismatch");
             for(int i=0;i<b.cells.size();i++)check(BuilderWork.matches(f.l.getBlockState(BuilderWork.target(b,job,i)),
                 BuilderWork.expected(b,job,i)),"Foundation hole at "+i);

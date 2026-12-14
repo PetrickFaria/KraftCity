@@ -4,7 +4,9 @@ import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
+import br.com.kraftcity.builder.BuilderWork;
 import br.com.kraftcity.builder.SchematicPlacement;
+import br.com.kraftcity.workforce.WorkforceData;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
@@ -252,8 +254,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             drawCenteredString(pose,font,KraftGui.fit(font,member.getString("name"),column-12),center,CREW_TOP+9,KraftGui.TEXT);
             drawCenteredString(pose,font,"Construtor · Lv"+member.getInt("level"),center,CREW_TOP+22,KraftGui.SECONDARY);
             int goal=member.getInt("goal"),width=Math.min(144,column-14);
-            if(goal>0)KraftGui.progress(pose,center-width/2,CREW_TOP+38,width,6,
-                (int)Math.min(goal,member.getLong("xp")),goal);
+            if(goal>0)experienceBar(pose,center-width/2,CREW_TOP+38,width,6,member,goal);
             else KraftGui.progress(pose,center-width/2,CREW_TOP+38,width,6,1,1);
         }
     }
@@ -265,8 +266,19 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         var member=crew.getCompound(offset/(CREW_WIDTH/crew.size()));
         var name=member.getString("name");
         var goal=member.getInt("goal");
-        String xp=member.getLong("xp")+" blocos construídos"+(goal>0?" / "+goal:"");
+        String xp=experience(member)+(goal>0?" de "+goal:"")+" XP";
         renderTooltip(pose,java.util.List.of(Component.literal(name),Component.literal(xp)),java.util.Optional.empty(),x,y);
+    }
+
+    private static String experience(CompoundTag snapshot){
+        return BuilderWork.experienceText(snapshot.getLong("xp"),snapshot.getInt("xp_fraction"));
+    }
+
+    private static void experienceBar(PoseStack pose,int x,int y,int width,int height,CompoundTag snapshot,int goal){
+        int scale=WorkforceData.XP_PARTS;
+        long whole=snapshot.getLong("xp");
+        int earned=whole>=goal?goal*scale:(int)whole*scale+snapshot.getInt("xp_fraction");
+        KraftGui.progress(pose,x,y,width,height,earned,goal*scale);
     }
 
     private void administration(int x,int y){
@@ -332,8 +344,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         if(menu.page==BuilderMenu.MANAGEMENT){
             KraftGui.progress(p,leftPos+270,topPos+173,146,7,menu.snapshot.getInt("charge"),BuilderData.MAX_CHARGE);
             int goal=menu.snapshot.getInt("goal");
-            if(goal>0)KraftGui.progress(p,leftPos+27,topPos+52,152,6,
-                (int)Math.min(goal,menu.snapshot.getLong("xp")),goal);
+            if(goal>0)experienceBar(p,leftPos+27,topPos+52,152,6,menu.snapshot,goal);
             return;
         }
         KraftGui.well(p,leftPos+6,topPos+29,174,165);
@@ -390,7 +401,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             int level=menu.snapshot.getInt("level");
             if(level>0){
                 int goal=menu.snapshot.getInt("goal");
-                String xp=goal>0?" · "+menu.snapshot.getLong("xp")+"/"+goal+" blocos":" · nível máximo";
+                String xp=goal>0?" · "+experience(menu.snapshot)+" de "+goal+" XP":" · nível máximo";
                 font.draw(p,"Construtor · Lv"+level+xp,27,39,KraftGui.SECONDARY);
             }
             drawCenteredString(p,font,"Esmer.",248,154,KraftGui.SECONDARY);

@@ -1327,6 +1327,7 @@ public class VillagerResidenceEvents {
         boolean forced=entityData.getBoolean(RETURN_FORCED);
         boolean wandering=entityData.contains(NIGHT_WANDER);
         if(villager.tickCount%10!=0&&!weather&&!forced&&!doorResume&&!wandering
+                &&!br.com.kraftcity.employment.ResidentialLadderRoute.active(villager)
                 &&!(entityData.getBoolean(RETURN_ACTIVE)&&waitingForHomeSearch(level,villager.getUUID())))return;
         ResidenceData data=ResidenceData.get(level);ResidenceData.Home home=data.owner(villager.getUUID());if(home==null){entityData.remove(NIGHT_DOOR_BED_RETURN);clearNightWander(villager,true);return;}
         if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos))return;
@@ -1521,6 +1522,8 @@ public class VillagerResidenceEvents {
         boolean workerRest=ownsWorkerRest(villager);
         if(villager.isSleeping())villager.stopSleeping();
         if(!preserveBedReservation&&!workerRest)data.releaseBed(villager.getUUID());
+        double speed=homeRouteSpeed(level,returningFromNightDoor);
+        if(br.com.kraftcity.employment.ResidentialLadderRoute.tick(level,villager,speed))return;
         long now=level.getGameTime(),elapsed=Math.max(0L,now-tag.getLong(RETURN_STARTED));
         BlockPos target=readReturnTarget(tag);
         long returnTimeout=hasNearbyPerceivedThreat(villager)?THREAT_RETURN_TIMEOUT_TICKS:RETURN_TIMEOUT_TICKS;
@@ -1545,7 +1548,6 @@ public class VillagerResidenceEvents {
 
         long last=tag.getLong(RETURN_LAST_ATTEMPT);Path path=villager.getNavigation().getPath();
         BlockPos navTarget=villager.getNavigation().getTargetPos();
-        double speed=homeRouteSpeed(level,returningFromNightDoor);
         if(target!=null&&isSafeDestination(level,villager,target,home)&&finishWalkingTo(villager,target,speed))return;
         boolean alreadyHeadingHome=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&insideResidence(navTarget,home);
         boolean competingPath=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&!insideResidence(navTarget,home);
@@ -1567,6 +1569,7 @@ public class VillagerResidenceEvents {
         Path destinationPath=planHomeReturn(villager,destinations,home.pos,workerRest);
         if(destinationPath==null||!destinationPath.canReach()){
             tag.remove(RETURN_TARGET);
+            br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,destinations.iterator().next(),speed);
             return;
         }
         target=destinationPath.getTarget();

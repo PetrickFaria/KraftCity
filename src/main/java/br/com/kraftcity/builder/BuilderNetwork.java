@@ -186,6 +186,7 @@ public final class BuilderNetwork {
             var progress=br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(worker,Profession.BUILDER.id());
             t.putInt("level",progress.level());
             t.putLong("xp",progress.xp());
+            t.putInt("xp_fraction",progress.fraction());
             t.putInt("goal",BuilderWork.levelGoal(progress.level()));
             t.putString("workerName",br.com.residenciasaldeoes.data.ResidenceData.get(p.getLevel()).residentName(worker));
         }
@@ -198,6 +199,7 @@ public final class BuilderNetwork {
             var progress=br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(id,Profession.BUILDER.id());
             entry.putInt("level",progress.level());
             entry.putLong("xp",progress.xp());
+            entry.putInt("xp_fraction",progress.fraction());
             entry.putInt("goal",BuilderWork.levelGoal(progress.level()));
             staff.add(entry);
         }

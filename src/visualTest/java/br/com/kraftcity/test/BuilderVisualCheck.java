@@ -792,7 +792,15 @@ public final class BuilderVisualCheck {
             return;
         }
     }
-    private static long xp(ServerLevel l){long n=0;for(int i=0;i<6;i++)n+=WorkforceData.get(l).progress(station(l,i).worker,Profession.BUILDER.id()).xp();return n;}
+    private static long xp(ServerLevel level){
+        long parts=0;
+        for(int i=0;i<6;i++){
+            var progress=WorkforceData.get(level).progress(station(level,i).worker,Profession.BUILDER.id());
+            parts+=progress.xp()*12+progress.fraction();
+        }
+        if(parts%12!=0)throw new AssertionError("Team XP was not a whole number of placements: "+parts+"/12");
+        return parts/12;
+    }
     private static void clearHostiles(ServerLevel l){l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(200,-64,75,330,-40,155),e->e instanceof net.minecraft.world.entity.monster.Enemy).forEach(net.minecraft.world.entity.Entity::discard);}
     public static void verifyRestore(ServerLevel l){clearHostiles(l);var d=BuilderData.get(l);var s=station(l,0);job=s.industry.getUUID("visual_builder_job");var j=d.jobs.get(job);check(j!=null&&d.papers.get(j.paper).plan!=null
         &&d.papers.get(j.paper).plan.getCompound("remaining").getInt("minecraft:stone")==9

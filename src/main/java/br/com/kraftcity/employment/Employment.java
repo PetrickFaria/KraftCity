@@ -324,7 +324,7 @@ public final class Employment {
                     .flatMap(WorkerRecord::profession).filter(s.profession.id()::equals).isPresent()) {
                 var saved = workforce.progress(worker, s.profession.id());
                 // Legacy paid workers can store level zero even though their effective level is one.
-                if (saved.level() == 0) workforce.setProgress(worker, s.profession.id(), 1, saved.xp());
+                if (saved.level() == 0) workforce.setLevel(worker, s.profession.id(), 1);
             }
             if(s.profession==Profession.LUMBERJACK&&level.getEntity(worker) instanceof Villager lumberjack)br.com.kraftcity.industry.LumberjackWork.pause(lumberjack);
             if(s.profession==Profession.BEEKEEPER)br.com.kraftcity.industry.ApiaryWork.releaseColony(level,s);
@@ -336,7 +336,7 @@ public final class Employment {
             s.releaseWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLong("epoch")+1);s.setChanged();}
         var old=workforce.worker(worker).orElse(null);
         if(old!=null&&old.workstation().isPresent()){
-            old.profession().ifPresent(p->{var progress=workforce.progress(worker,p);workforce.setProgress(worker,p,old.level(),progress.xp());});
+            old.profession().ifPresent(p->workforce.setLevel(worker,p,old.level()));
             workforce.put(new WorkerRecord(worker,old.profession(),old.level(),Optional.empty(),old.area(),old.inventory()));
         }
         for(ServerLevel world:level.getServer().getAllLevels())if(world.getEntity(worker) instanceof Villager v)
@@ -495,7 +495,7 @@ public final class Employment {
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());
         var previous=workforce.worker(worker).orElse(null);
         int starting=rehire?Math.max(1,progress.level()):1;
-        workforce.setProgress(worker,profession.id(),starting,progress.xp());
+        workforce.setLevel(worker,profession.id(),starting);
         workforce.put(new WorkerRecord(worker,Optional.of(profession.id()),starting,
                 Optional.of(new Workstation(profession.id(),level.dimension(),s.pos)),previous==null?Optional.empty():previous.area(),List.of()));
         // The custom block is the workstation. Never assign a conflicting vanilla career/POI.

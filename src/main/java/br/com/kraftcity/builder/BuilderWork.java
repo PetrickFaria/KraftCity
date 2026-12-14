@@ -206,7 +206,7 @@ public final class BuilderWork {
                     }
                     continue;
                 }
-                step(level,data,job,blueprint,station,worker,task,delta,readyCrew);
+                step(level,data,job,blueprint,station,worker,task,delta,readyCrew,List.of());
                 if(task.presentAt==now)
                     CLOCKS.put(worker.getUUID(),new Sample(now,worker.tickCount));
             }
@@ -610,12 +610,12 @@ public final class BuilderWork {
 
     public static void step(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,EmploymentData.Station station,
                             Villager worker,BuilderData.Task task,int ticks){
-        step(level,data,job,blueprint,station,worker,task,ticks,null);
+        step(level,data,job,blueprint,station,worker,task,ticks,null,List.of(worker));
     }
 
     private static void step(ServerLevel level,BuilderData data,BuilderData.Job job,Blueprint blueprint,
                              EmploymentData.Station station,Villager worker,BuilderData.Task task,int ticks,
-                             Map<Villager,Integer> readyCrew){
+                             Map<Villager,Integer> readyCrew,java.util.Collection<Villager> contributors){
         if(!level.getServer().isSameThread()||ticks<0||ticks>20)throw new IllegalArgumentException("Invalid builder tick");
         if(job.paused||job.cancelled||!ownsNavigation(worker)||!Employment.valid(level,worker.getUUID())
                 ||!station.hasWorker(worker.getUUID())||!task.worker.equals(worker.getUUID()))return;
@@ -711,14 +711,28 @@ public final class BuilderWork {
             job.creditedPlacements.set(part);
             earned++;
         }
-        if(earned>0)
-            WorkforceData.get(level).setProgress(worker.getUUID(),Profession.BUILDER.id(),progress.level(),progress.xp()+earned);
+        if(earned>0){
+            var recipients=contributors.stream().filter(member->member==worker
+                ||job.workers.containsKey(member.getUUID())&&member.isAlive()&&ownsNavigation(member)
+                    &&Employment.valid(level,member.getUUID())&&BuilderAccess.atStand(level,job,member)).toList();
+            int share=earned*(WorkforceData.XP_PARTS/recipients.size());
+            var workforce=WorkforceData.get(level);
+            recipients.forEach(member->workforce.addBuilderExperience(member.getUUID(),share));
+        }
         data.setDirty();
     }
 
     // Every base duration divides 600. No rounding occurs at 20 TPS, including mixed levels.
     static final int WORK_PER_BLOCK=600;
     public static int workPerTick(int level){return WORK_PER_BLOCK/ticksPerBlock(level);}
+
+    public static String experienceText(long xp,int fraction){
+        if(fraction==0)return Long.toString(xp);
+        int scale=WorkforceData.XP_PARTS;
+        int divisor=Math.min(scale,fraction);
+        while(scale%divisor!=0||fraction%divisor!=0)divisor--;
+        return (xp==0?"":xp+" + ")+(fraction/divisor)+"/"+(scale/divisor);
+    }
 
     private static void cooperativeStep(ServerLevel level,BuilderData data,BuilderData.Job job,
                                         Blueprint blueprint,Map<Villager,Integer> crew){
@@ -767,7 +781,7 @@ public final class BuilderWork {
             var progress=WorkforceData.get(level).progress(id,Profession.BUILDER.id());
             head.elapsed=ticksPerBlock(progress.level())*(cost/WORK_PER_BLOCK);
             int before=job.placed;
-            step(level,data,job,blueprint,station,winner,head,1);
+            step(level,data,job,blueprint,station,winner,head,1,null,crew.keySet());
             if(job.placed==before)break;
             job.crewWork-=cost;
             job.crewCredit.merge(id,-cost,Integer::sum);

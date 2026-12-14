@@ -35,10 +35,11 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         drawCenteredString(pose,font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
         if(menu.builderLevel()){
             int goal=br.com.kraftcity.builder.BuilderWork.levelGoal(menu.current());
-            String progress=goal==0?"Nível máximo":("Blocos construídos: "+menu.builtBlocks()+"/"+goal);
+            String earned=br.com.kraftcity.builder.BuilderWork.experienceText(menu.builtBlocks(),menu.experienceFraction());
+            String progress=goal==0?"Nível máximo":(earned+" de "+goal+" XP");
             drawCenteredString(pose,font,KraftGui.fit(font,progress,154),88,36,0xFFFFFF);
             String payment=goal==0?"Lv5":menu.builtBlocks()<goal
-                ?"Faltam "+(goal-menu.builtBlocks())+" blocos · custo 10"
+                ?"Meta de XP pendente · custo 10"
                 :menu.deposited()+"/10 esmeraldas · Lv"+(menu.current()+1);
             drawCenteredString(pose,font,KraftGui.fit(font,payment,154),88,69,0xFFFFFF);
             return;

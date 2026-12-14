@@ -30,8 +30,12 @@ public final class WorkforceData extends SavedData {
     private final Map<UUID,Long> militaryKills=new LinkedHashMap<>();
     public long soldierKills(UUID id){return militaryKills.getOrDefault(id,0L);}
     public void recordSoldierKill(UUID id){militaryKills.merge(id,1L,Long::sum);setDirty();}
-    public record Progress(int level,long xp) {
-        public Progress { if(level<0||xp<0)throw new IllegalArgumentException("Negative progression"); }
+    public static final int XP_PARTS = 12;
+    public record Progress(int level,long xp,int fraction) {
+        public Progress(int level,long xp){this(level,xp,0);}
+        public Progress {
+            if(level<0||xp<0||fraction<0||fraction>=XP_PARTS)throw new IllegalArgumentException("Invalid progression");
+        }
     }
     private final Map<UUID,Map<ResourceLocation,Progress>> history=new LinkedHashMap<>();
     public boolean hasEmploymentHistory(UUID worker){
@@ -60,10 +64,26 @@ public final class WorkforceData extends SavedData {
     }
     /** Explicit server API; no XP earning or level progression rules are introduced here. */
     public void setProgress(UUID worker,ResourceLocation profession,int level,long xp){
-        history.computeIfAbsent(worker,k->new LinkedHashMap<>()).put(profession,new Progress(level,xp));
+        setProgress(worker,profession,new Progress(level,xp));
+    }
+
+    public void setLevel(UUID worker,ResourceLocation profession,int level){
+        var old=progress(worker,profession);
+        setProgress(worker,profession,new Progress(level,old.xp(),old.fraction()));
+    }
+
+    public void addBuilderExperience(UUID worker,int parts){
+        var profession=Profession.BUILDER.id();
+        var old=progress(worker,profession);
+        int total=old.fraction()+parts;
+        setProgress(worker,profession,new Progress(old.level(),old.xp()+total/XP_PARTS,total%XP_PARTS));
+    }
+
+    private void setProgress(UUID worker,ResourceLocation profession,Progress progress){
+        history.computeIfAbsent(worker,k->new LinkedHashMap<>()).put(profession,progress);
         WorkerRecord current=workers.get(worker);
         if(current!=null&&current.profession().filter(profession::equals).isPresent())
-            workers.put(worker,new WorkerRecord(worker,current.profession(),level,current.workstation(),current.area(),current.inventory()));
+            workers.put(worker,new WorkerRecord(worker,current.profession(),progress.level(),current.workstation(),current.area(),current.inventory()));
         setDirty();
     }
     public boolean rebindHistory(UUID previous,UUID current){
@@ -123,7 +143,9 @@ public final class WorkforceData extends SavedData {
         ListTag past=new ListTag();
         history.forEach((id,professions)->professions.forEach((profession,progress)->{
             CompoundTag e=new CompoundTag();e.putUUID("id",id);e.putString("profession",profession.toString());
-            e.putInt("level",progress.level());e.putLong("xp",progress.xp());past.add(e);
+            e.putInt("level",progress.level());e.putLong("xp",progress.xp());
+            if(progress.fraction()>0)e.putInt("xp_fraction",progress.fraction());
+            past.add(e);
         }));
         tag.put("profession_history",past);
         var kills=new CompoundTag();
@@ -163,7 +185,8 @@ public final class WorkforceData extends SavedData {
         for(Tag raw:tag.getList("profession_history",Tag.TAG_COMPOUND)){
             CompoundTag e=(CompoundTag)raw;
             data.history.computeIfAbsent(e.getUUID("id"),k->new LinkedHashMap<>())
-                .put(savedProfession(e.getString("profession"),oldWolfProfession),new Progress(e.getInt("level"),e.getLong("xp")));
+                .put(savedProfession(e.getString("profession"),oldWolfProfession),new Progress(e.getInt("level"),e.getLong("xp"),
+                    net.minecraft.util.Mth.clamp(e.getInt("xp_fraction"),0,XP_PARTS-1)));
         }
         var kills=tag.getCompound("soldier_kills");
         for(var key:kills.getAllKeys())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLong(key)));

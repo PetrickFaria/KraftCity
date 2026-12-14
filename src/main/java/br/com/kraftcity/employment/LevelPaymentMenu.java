@@ -20,7 +20,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public final Profession profession;
     private final net.minecraft.world.inventory.DataSlot current = net.minecraft.world.inventory.DataSlot.standalone();
     private final net.minecraft.world.inventory.DataSlot amount = net.minecraft.world.inventory.DataSlot.standalone();
-    private final net.minecraft.world.inventory.ContainerData blocks = new net.minecraft.world.inventory.SimpleContainerData(2);
+    private final net.minecraft.world.inventory.ContainerData blocks = new net.minecraft.world.inventory.SimpleContainerData(3);
 
     public int current() { return current.get(); }
     public int price() { return amount.get(); }
@@ -75,6 +75,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public boolean builderLevel(){return profession==Profession.BUILDER&&current()>0;}
 
     public int builtBlocks(){return ((blocks.get(1)&65535)<<16)|(blocks.get(0)&65535);}
+    public int experienceFraction(){return blocks.get(2);}
 
     public boolean canConfirm(){
         return completeSlots()>0&&(!builderLevel()||current()<5
@@ -83,9 +84,11 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     @Override public void broadcastChanges(){
         if(builderLevel()&&viewer instanceof ServerPlayer player){
-            int xp=(int)Math.min(Integer.MAX_VALUE,WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp());
+            var progress=WorkforceData.get(player.getLevel()).progress(worker,profession.id());
+            int xp=(int)Math.min(Integer.MAX_VALUE,progress.xp());
             blocks.set(0,(short)xp);
             blocks.set(1,(short)(xp>>>16));
+            blocks.set(2,progress.fraction());
         }
         super.broadcastChanges();
     }
@@ -190,8 +193,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             if(!result.equals("ok")){p.closeContainer();return false;}
         }else{
             var data=WorkforceData.get(p.getLevel());
-            var progress=data.progress(worker,profession.id());
-            data.setProgress(worker,profession.id(),previous+1,progress.xp());
+            data.setLevel(worker,profession.id(),previous+1);
             if(profession==Profession.SOLDIER&&p.getLevel().getEntity(worker) instanceof net.minecraft.world.entity.LivingEntity living)
                 br.com.kraftcity.military.Military.stats(p.getLevel(),living);
         }
