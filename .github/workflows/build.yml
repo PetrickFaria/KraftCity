@@ -13,7 +13,7 @@ on:
         description: Completed run to reuse when retrying specific GameTest groups
         type: string
       retry_evidence_run:
-        description: Completed run containing previously rerun GameTest groups with matching source
+        description: Comma-separated completed runs containing previously rerun GameTest groups
         type: string
       parts:
         description: JSON array of GameTest groups to run, or [] when reusing all evidence
@@ -240,36 +240,52 @@ jobs:
           SOURCE_RUN: ${{ inputs.retry_run || steps.saved-tests.outputs.shards }}
           RETRY_RUN: ${{ inputs.retry_run }}
           RETRY_EVIDENCE_RUN: ${{ inputs.retry_evidence_run }}
-          RETRY_PARTS: ${{ inputs.parts }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
           run=${SOURCE_RUN:-$GITHUB_RUN_ID}
-          if [[ -n "$SOURCE_RUN" ]]; then
-            [[ "$run" =~ ^[0-9]+$ ]]
-            metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+          jobs='[]'
+          artifacts='[]'
+          append_evidence() {
+            local evidence_jobs evidence_artifacts
+            evidence_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
+            evidence_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
+            jobs=$(jq -cs 'add' <<< "$jobs"$'\n'"$evidence_jobs")
+            artifacts=$(jq -cs 'add' <<< "$artifacts"$'\n'"$evidence_artifacts")
+            if [[ $# == 2 ]]; then
+              jq -c --arg revision "$2" '{
+                revision: $revision,
+                parts: [.[] | select(.conclusion == "success")
+                  | .name | capture("^gametests \\((?<part>[0-7])\\)$").part | tonumber] | unique
+              }' <<< "$evidence_jobs" >> "$scratch/sources.ndjson"
+              printf 'GameTest evidence from run %s, commit %s\n' "$1" "$2" >> game-test-source.txt
+            fi
+          }
+          completed_revision() {
+            [[ "$1" =~ ^[0-9]+$ ]]
+            local metadata revision
+            metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1")
             jq -e --arg branch "$GITHUB_REF_NAME" '
               .status == "completed" and .head_branch == $branch and .path == ".github/workflows/build.yml"
-            ' <<< "$metadata"
+            ' <<< "$metadata" >/dev/null
             revision=$(jq -r .head_sha <<< "$metadata")
             [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
             git fetch --no-tags origin "$revision"
-            if [[ -n "$RETRY_RUN" ]]; then
-              evidence_revision=
-              evidence_parts='[]'
-              if [[ -n "$RETRY_EVIDENCE_RUN" ]]; then
-                [[ "$RETRY_EVIDENCE_RUN" =~ ^[0-9]+$ ]]
-                metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RETRY_EVIDENCE_RUN")
-                jq -e --arg branch "$GITHUB_REF_NAME" '
-                  .status == "completed" and .head_branch == $branch and .path == ".github/workflows/build.yml"
-                ' <<< "$metadata"
-                evidence_revision=$(jq -r .head_sha <<< "$metadata")
-                [[ "$evidence_revision" =~ ^[a-f0-9]{40}$ ]]
-                git fetch --no-tags origin "$evidence_revision"
-                evidence_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RETRY_EVIDENCE_RUN/jobs?filter=latest&per_page=100")
-                evidence_parts=$(jq -sc '[.[].jobs[] | select(.conclusion == "success")
-                    | .name | capture("^gametests \\((?<part>[0-7])\\)$").part | tonumber] | unique' <<< "$evidence_jobs")
-              fi
-              python3 - "$revision" "$RETRY_PARTS" "$evidence_revision" "$evidence_parts" <<'PY'
+            printf '%s\n' "$revision"
+          }
+          if [[ -n "$RETRY_RUN" ]]; then
+            : > game-test-source.txt
+            revision=$(completed_revision "$run")
+            append_evidence "$run" "$revision"
+            IFS=, read -r -a evidence_runs <<< "$RETRY_EVIDENCE_RUN"
+            for evidence_run in "${evidence_runs[@]}"; do
+              revision=$(completed_revision "$evidence_run")
+              append_evidence "$evidence_run" "$revision"
+            done
+            append_evidence "$GITHUB_RUN_ID" "$GITHUB_SHA"
+            python3 - "$scratch/sources.ndjson" <<'PY'
           import json
           from pathlib import Path
           import re
@@ -277,10 +293,14 @@ jobs:
           import sys
           from tools.run_gametest_shards import SOURCES, assignments
 
-          revision, requested, evidence_revision, evidence_parts = sys.argv[1:]
-          requested = set(json.loads(requested))
-          evidence_parts = set(json.loads(evidence_parts))
           documents, parts = assignments()
+          assignments_by_source = {}
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              evidence = json.loads(line)
+              for part in evidence["parts"]:
+                  assignments_by_source[part] = evidence["revision"]
+          if assignments_by_source.keys() != set(range(len(parts))):
+              sys.exit("Missing a successful GameTest group")
           methods = re.compile(r"(^    @GameTest[^\n]*\n    public static void (\w+)\(GameTestHelper \w+\)[ \t]*\{\n).*?^    }$", re.M | re.S)
 
           def without_retried_fixtures(source, path, selected):
@@ -309,34 +329,26 @@ jobs:
                       documents[relative], relative, selected):
                       sys.exit(f"Changed shared or previously tested code: {path}")
 
-          verify(revision, requested | evidence_parts)
-          if evidence_revision:
-              verify(evidence_revision, requested)
+          for revision in set(assignments_by_source.values()):
+              replaced = {part for part, source in assignments_by_source.items() if source != revision}
+              verify(revision, replaced)
           PY
-            else
-              # Client-only test fixtures are exercised again by the graphical step below.
-              git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
-            fi
-            printf 'GameTest group source run %s, commit %s\n' "$run" "$revision" > game-test-source.txt
+          elif [[ -n "$SOURCE_RUN" ]]; then
+            revision=$(completed_revision "$run")
+            # Client-only test fixtures are exercised again by the graphical step below.
+            git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
+            : > game-test-source.txt
+            append_evidence "$run" "$revision"
+          else
+            append_evidence "$run"
           fi
-          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
-          artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
-          if [[ -n "$RETRY_RUN" ]]; then
-            retry_evidence=${RETRY_EVIDENCE_RUN:-$GITHUB_RUN_ID}
-            retried_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$retry_evidence/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
-            retried_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$retry_evidence/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
-            jobs=$(jq -cs 'add' <<< "$jobs"$'\n'"$retried_jobs")
-            artifacts=$(jq -cs 'add' <<< "$artifacts"$'\n'"$retried_artifacts")
-          fi
-          scratch=$(mktemp -d)
-          trap 'rm -rf "$scratch"' EXIT
           for part in {0..7}; do
-            read -r started finished < <(jq -er --arg job "gametests ($part)" '
-              map(select(.name == $job and .conclusion == "success")) | last | [.started_at, .completed_at] | @tsv
+            read -r source_run started finished < <(jq -er --arg job "gametests ($part)" '
+              map(select(.name == $job and .conclusion == "success")) | last | [.run_id, .started_at, .completed_at] | @tsv
             ' <<< "$jobs")
             name=kraftcity-gametest-part-$part
-            read -r id digest < <(jq -er --arg name "$name" --arg started "$started" --arg finished "$finished" '
-              map(select(.name == $name and (.expired | not) and .created_at >= $started and .created_at <= $finished))
+            read -r id digest < <(jq -er --arg name "$name" --argjson source_run "$source_run" --arg started "$started" --arg finished "$finished" '
+              map(select(.name == $name and .workflow_run.id == $source_run and (.expired | not) and .created_at >= $started and .created_at <= $finished))
               | sort_by(.created_at) | last | [.id, .digest] | @tsv
             ' <<< "$artifacts")
             [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
