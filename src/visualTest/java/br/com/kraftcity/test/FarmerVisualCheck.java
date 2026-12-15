@@ -284,6 +284,9 @@ public final class FarmerVisualCheck {
             // The side aisle remains clear and is inside the residence.
             l.setBlock(foot.above(2),Blocks.STONE.defaultBlockState(),3);
             l.setBlock(foot.east().above(2),Blocks.STONE.defaultBlockState(),3);
+            // The fenced head leaves the south aisle as the side approach from
+            // the return route. The worker must still walk there to use the bed.
+            l.setBlock(BED.east(),Blocks.OAK_FENCE.defaultBlockState(),3);
             var homes=ResidenceData.get(l);
             check(homes.reserveBed(worker,l.dimension(),HOME,BED),"main worker bed reservation");
             for(int offset=0;offset<3;offset++)l.setBlock(CHANNEL.south(offset),Blocks.AIR.defaultBlockState(),3);
