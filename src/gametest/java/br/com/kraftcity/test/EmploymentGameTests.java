@@ -87,7 +87,7 @@ public final class EmploymentGameTests {
         var secondHome=home.south(14);
         for(var anchor:List.of(home,secondHome)){
             level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(11, 11);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(13, 11);
         }
         var jobs=List.of(Profession.FARMER,Profession.LUMBERJACK,Profession.BUTCHER,Profession.BREEDER,
                 Profession.WOLF_TRAINER,Profession.FISHERMAN,Profession.MINER,Profession.BAKER,

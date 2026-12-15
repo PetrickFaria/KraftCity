@@ -2914,6 +2914,8 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=50,batch="apiary_area")
     public static void apiary_dimensions_and_hive_limits_follow_manual_selection(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
+        f.l.setRainLevel(0);
+        f.l.setThunderLevel(0);
         check(IndustrialRules.size(f.l,f.s)==11&&!IndustrialRules.selectSize(f.l,f.s,7)
             &&!IndustrialRules.selectSize(f.l,f.s,13),"Wrong initial or locked apiary width");
         for(int legacy=7;legacy<=15;legacy+=2){
@@ -2929,7 +2931,9 @@ public final class IndustryGameTests {
                 f.p.north(2).above(),f.p.south(2).above()))
             f.l.setBlock(alternative,Blocks.BEE_NEST.defaultBlockState(),3);
         step(f,1);
-        check(f.s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG).size()==1,"Lv1 exceeded one hive");
+        var initialHives=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
+        check(initialHives.size()==1,"Lv1 must manage one hive, got "+initialHives.size()
+                +"; raining="+f.l.isRaining()+", thundering="+f.l.isThundering());
         for(int lv=1;lv<=5;lv++){
             int selected=IndustrialRules.size(f.l,f.s);
             level(f,lv,25*(lv-1));
