@@ -60,7 +60,7 @@ public final class ResidentWorkplaceGameTests {
 
     private static Villager resident(ServerLevel level, BlockPos feet, BlockPos home) {
         level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setSize(11);
+        ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(11, 11);
         var resident = villager(level, feet);
         var result = ResidenceData.get(level).link(level, home, resident);
         check(result.equals("ok"), "Resident could not link to the fixture home: "+result);

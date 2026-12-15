@@ -119,10 +119,11 @@ for marker in ('GUI_REFINEMENT_HIRING_NO_OVERLAP', 'GUI_REFINEMENT_BUILDER_SCALE
     if marker not in text:fail('GUI refinement check missing '+marker)
 for marker in ('INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED',
                'CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED',
+               'RESIDENTIAL_DIMENSION_CONTROLS_PASSED',
                'FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED'):
     if marker not in text:fail('New client evidence missing '+marker)
 for name in ('visual-industrial-hiring-page-2.png','visual-resident-registration-button.png',
-             'visual-resident-registration-continuous.png'):
+             'visual-resident-registration-continuous.png','visual-residential-dimensions-15x15x25.png'):
     path=Path('build/screenshots')/name
     if not path.is_file() or path.stat().st_mtime < started:fail('Missing fresh PNG '+name)
 for view in ('personalization','rename','skin','model'):

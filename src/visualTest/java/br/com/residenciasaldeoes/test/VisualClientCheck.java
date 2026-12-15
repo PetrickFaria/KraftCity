@@ -181,7 +181,7 @@ public final class VisualClientCheck {
             courierStarted=true;var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->{
                 var level=server.overworld();BlockPos home=new BlockPos(1,-58,8);
-                var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home);anchor.setSize(11);
+                var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home);anchor.setDimensions(11, 11);
                 var player=server.getPlayerList().getPlayer(uuid);
                 var destination=new BlockPos(4,-58,8);
                 br.com.residenciasaldeoes.block.ResidenceChestBinding.begin(player,anchor);
@@ -299,7 +299,7 @@ public final class VisualClientCheck {
                 player.teleportTo(level,1.5,-58,10.5,180F,20F);
                 var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(pos);
                 for(int i=0;i<anchor.getContainerSize();i++)anchor.setOutputItem(i,new net.minecraft.world.item.ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),i+1));
-                anchor.setSize(11);
+                anchor.setDimensions(11, 11);
                 var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
                 villager.moveTo(2.5,-58,8.5,0F,0F);villager.setAge(0);level.addFreshEntity(villager);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);

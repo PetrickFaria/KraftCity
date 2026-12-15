@@ -102,7 +102,7 @@ public final class MinerGameTests {
         for(var pos:BlockPos.betweenClosed(post.offset(-7,0,-7),post.offset(8,0,8)))
             level.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
         var worker=h.spawn(EntityType.VILLAGER,new BlockPos(4,5,5));
         worker.setAge(0);
@@ -151,7 +151,7 @@ public final class MinerGameTests {
         level.setBlockAndUpdate(first,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(MinerWork.cell(origin,Direction.EAST,3,10,0),Blocks.BEDROCK.defaultBlockState());
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState());
         var worker=h.spawn(EntityType.VILLAGER,new BlockPos(4,7,5));
         worker.setAge(0);
@@ -206,7 +206,7 @@ public final class MinerGameTests {
         for(var pos:BlockPos.betweenClosed(post.offset(-6,0,-4),post.offset(10,0,4)))
             level.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_ALL);
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
         var worker=h.spawn(EntityType.VILLAGER,new BlockPos(6,9,4));
         worker.setAge(0);

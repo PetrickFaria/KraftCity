@@ -47,7 +47,7 @@ public final class IndustryGameTests {
         var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
         BlockPos home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset),p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.generic(profession.sector).defaultBlockState(),3);
         // Register workers where they will be hired. Crossing a chunk immediately
         // after spawning can otherwise leave the entity tracker between chunks.
@@ -363,7 +363,7 @@ public final class IndustryGameTests {
                 &&IndustrialWork.area(f.l,f.s).contains(Vec3.atBottomCenterOf(path.getTarget())),
             "Idle farmer did not find exterior ground in the overlap");
         IndustrialIdle.interrupt(f.v);
-        check(anchor.setSize(11),"Whole-area overlap fixture");
+        check(anchor.setDimensions(11, 11),"Whole-area overlap fixture");
         IndustrialIdle.tick(f.l,f.s,f.v);
         check(f.v.getNavigation().isDone(),"Idle worker chose residential ground when all destinations overlap");
         var work=f.p.west().above();
@@ -5112,7 +5112,7 @@ public final class IndustryGameTests {
             for(int y=1;y<=3;y++)level.setBlockAndUpdate(pos.above(y),Blocks.AIR.defaultBlockState());
         }
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         var bed=placeBed(level,home.east(2).above());
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();

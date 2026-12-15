@@ -184,7 +184,7 @@ public final class WorkshopVisualCheck {
         for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(16,0,4)))
             level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(9, 9);
         hire(player,Profession.MINER,MINER,MINER.south().above());
         var station=station(level,MINER);
         station.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_PICKAXE));

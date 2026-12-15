@@ -83,8 +83,7 @@ public final class Employment {
         if(bounds==null&&zombie instanceof br.com.kraftcity.military.SoldierZombie){
             var home=ResidenceData.get(level).owner(v.getUUID());
             if(home!=null&&home.dimension.equals(level.dimension())){
-                int r=home.size/2;
-                var residential=new net.minecraft.world.phys.AABB(home.pos.offset(-r,1,-r),home.pos.offset(r+1,home.size+1,r+1));
+                var residential=home.bounds();
                 if(residential.contains(v.position().add(0,.125,0)))bounds=residential;
             }
         }
@@ -131,8 +130,7 @@ public final class Employment {
         net.minecraft.world.phys.AABB area=null;
         if(nightShelter){
             var home=ResidenceData.get(level).owner(worker.getUUID());
-            int r=home.size/2;
-            area=new net.minecraft.world.phys.AABB(home.pos.offset(-r,1,-r),home.pos.offset(r+1,home.size+1,r+1));
+            area=home.bounds();
         }else if(br.com.kraftcity.industry.IndustrialWork.day(level)){
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             if(station!=null&&station.sector==Profession.Sector.INDUSTRIAL){

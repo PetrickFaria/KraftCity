@@ -61,12 +61,12 @@ public final class ResidencePreview {
             if(!e.permanent()||!mc.level.dimension().location().equals(e.dimension()))continue;
             BlockPos pos=e.pos();int r=e.size()/2;
             double renderDistance=mc.options.renderDistance().get()*16.0+16.0;
-            if(cam.distanceToSqr(pos.getX()+.5,pos.getY()+1+e.size()*.5,pos.getZ()+.5)>renderDistance*renderDistance)continue;
+            if(cam.distanceToSqr(pos.getX()+.5,pos.getY()+1+e.height()*.5,pos.getZ()+.5)>renderDistance*renderDistance)continue;
             pose.pushPose();
             pose.translate(pos.getX()-cam.x,pos.getY()-cam.y,pos.getZ()-cam.z);
             // Local bounds and a private pose scope prevent one residence from
             // inheriting another entry's world/camera transform.
-            AABB box=new AABB(-r,1,-r,r+1,1+e.size(),r+1);
+            AABB box=new AABB(-r,1,-r,r+1,1+e.height(),r+1);
             if(fill==null)fill=fillBuffers.getBuffer(FILL);
             var matrix=pose.last().pose();float alpha=0.035F;
             planeXZ(fill,matrix,box.minY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);planeXZ(fill,matrix,box.maxY,box.minX,box.maxX,box.minZ,box.maxZ,alpha);

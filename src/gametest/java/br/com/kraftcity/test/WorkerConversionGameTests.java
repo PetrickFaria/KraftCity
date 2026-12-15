@@ -46,7 +46,7 @@ public final class WorkerConversionGameTests {
         BlockPos home=h.absolutePos(new BlockPos(2+offset,2,2));
         BlockPos post=home.east(4);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(post,WorkModule.generic(profession.sector).defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
         var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ConversionTest"));

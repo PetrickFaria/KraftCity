@@ -304,7 +304,7 @@ public class VillagerResidenceEvents {
         int r=home.size/2;
         return pos.getX()>=home.pos.getX()-r-1&&pos.getX()<=home.pos.getX()+r+1
                 &&pos.getZ()>=home.pos.getZ()-r-1&&pos.getZ()<=home.pos.getZ()+r+1
-                &&pos.getY()>=home.pos.getY()&&pos.getY()<=home.pos.getY()+home.size+1;
+                &&pos.getY()>=home.pos.getY()&&pos.getY()<=home.pos.getY()+home.height()+1;
     }
 
 
@@ -572,7 +572,7 @@ public class VillagerResidenceEvents {
         Set<Long> doors=new HashSet<>();
         int radius=home.size/2;
         int minX=home.pos.getX()-radius-1,maxX=home.pos.getX()+radius+1;
-        int minY=home.pos.getY(),maxY=home.pos.getY()+home.size+1;
+        int minY=home.pos.getY(),maxY=home.pos.getY()+home.height()+1;
         int minZ=home.pos.getZ()-radius-1,maxZ=home.pos.getZ()+radius+1;
         for(int y=minY;y<=maxY;y++)for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++){
             BlockPos pos=new BlockPos(x,y,z);
@@ -757,7 +757,7 @@ public class VillagerResidenceEvents {
             anchor.flushPendingFragments();
             for(ResidenceData.PendingProduction task:new ArrayList<>(home.pendingProduction)){
                 if(currentGameTime<task.dueGameTime())continue;
-                int[] resources=AnchorMenu.countResources(level,home.pos,anchor.getSize());
+                int[] resources=AnchorMenu.countResources(level,home);
                 List<UUID> residents=new ArrayList<>(home.residents);
                 for(UUID id:residents)if(level.getEntity(id) instanceof Villager resident)data.updateResidentAge(resident);
                 List<ProductionAllocation> allocations=allocateDailyProduction(residents,resources,data::residentIsBaby);
@@ -1166,7 +1166,7 @@ public class VillagerResidenceEvents {
             if(!h.dimension.equals(level.dimension()) || !level.hasChunkAt(h.pos) || player.distanceToSqr(h.pos.getX()+.5,h.pos.getY()+.5,h.pos.getZ()+.5)>radiusSq) continue;
             boolean permanent=br.com.residenciasaldeoes.network.ModNetwork.previewEnabled(player,h.dimension.location(),h.pos);
             // Include the anchor in the snapshot even when its outline is off.
-            entries.add(new br.com.residenciasaldeoes.network.ModNetwork.PreviewEntry(h.dimension.location(),h.pos,h.size,permanent));
+            entries.add(new br.com.residenciasaldeoes.network.ModNetwork.PreviewEntry(h.dimension.location(),h.pos,h.size,h.height(),permanent));
         }
         br.com.residenciasaldeoes.network.ModNetwork.sendPreviews(player,entries);
         br.com.kraftcity.logistics.LimitViews.sync(player);
@@ -1188,7 +1188,7 @@ public class VillagerResidenceEvents {
         var navigation=worker.getNavigation();
         var current=navigation.getPath();
         if(current!=null&&!current.isDone()&&insideResidence(current.getTarget(),home)&&clearOfThreat(current,threat))return true;
-        var target=findSafeSpot(level,worker,home.pos,home.size,false,true,threat);
+        var target=findSafeSpot(level,worker,home,false,true,threat);
         if(target==null){
             if(worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(home.pos))<144)return false;
             var toward=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosTowards(worker,12,4,
@@ -1505,7 +1505,11 @@ public class VillagerResidenceEvents {
 
     /** Called immediately after the anchor's configured size and persisted bounds change. */
     public static void onResidenceSizeChanged(ServerLevel level,ResidenceData.Home home,ResidenceData data){
+        var watchedDoors = RESIDENTIAL_DOOR_WATCHES.get(level);
+        if (watchedDoors != null) watchedDoors.remove(homeKey(home));
         for(UUID id:data.residents(home.dimension,home.pos)){
+            var claim = data.bedClaim(id);
+            if (claim != null && !home.contains(claim.bed())) data.releaseBed(id);
             if(!(level.getEntity(id) instanceof Villager villager)||!villager.isSleeping())continue;
             BlockPos bed=villager.getSleepingPos().orElse(null);
             if(bed==null||bedInsideHome(level,bed,home))continue;
@@ -1545,7 +1549,7 @@ public class VillagerResidenceEvents {
             &&(!workerRest||villager.distanceToSqr(Vec3.atCenterOf(home.pos))<=101*101)){
             BlockPos recovery=target;
             if(workerRest&&(recovery==null||!isSafeDestination(level,villager,recovery,home)))
-                recovery=findSafeSpot(level,villager,home.pos,home.size);
+                recovery=findSafeSpot(level,villager,home);
             if(recovery!=null&&isSafeDestination(level,villager,recovery,home)){
                 villager.getNavigation().stop();
                 villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
@@ -1625,11 +1629,9 @@ public class VillagerResidenceEvents {
     }
 
     private List<BlockPos> returnDestinations(ServerLevel level, Villager resident, ResidenceData.Home home) {
-        int radius = home.size / 2;
         var beds = new LinkedHashSet<BlockPos>();
         var standing = new ArrayList<BlockPos>();
-        for (BlockPos point : BlockPos.betweenClosed(home.pos.offset(-radius, 1, -radius),
-                home.pos.offset(radius, home.size, radius))) {
+        for (BlockPos point : home.cells()) {
             if (!level.hasChunkAt(point)) continue;
             if (level.getBlockState(point).getBlock() instanceof BedBlock) {
                 for (var direction : Direction.Plane.HORIZONTAL) {
@@ -1788,7 +1790,7 @@ public class VillagerResidenceEvents {
     private static boolean insideResidence(double x,double y,double z,ResidenceData.Home home){
         int r=home.size/2;
         return x>=home.pos.getX()-r&&x<home.pos.getX()+r+1&&z>=home.pos.getZ()-r&&z<home.pos.getZ()+r+1
-                &&y>=home.pos.getY()+1-0.05&&y<home.pos.getY()+home.size+1;
+                &&y>=home.pos.getY()+1-0.05&&y<home.pos.getY()+home.height()+1;
     }
     private boolean isSafeDestination(ServerLevel level,Villager villager,BlockPos feet,ResidenceData.Home home){
         if(!insideResidence(feet,home)||!level.hasChunkAt(feet)||!level.hasChunkAt(feet.above())||!level.hasChunkAt(feet.below()))return false;
@@ -1803,7 +1805,7 @@ public class VillagerResidenceEvents {
             villager.stopSleeping();
             if(hasActiveInternalPath(villager,home))return false;
             if(villager.tickCount%10!=0)return false;
-            BlockPos target=findSafeSpot(level,villager,home.pos,home.size);
+            BlockPos target=findSafeSpot(level,villager,home);
             if(target!=null){
                 villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
                 Path path=villager.getNavigation().createPath(target,0);
@@ -1865,7 +1867,7 @@ public class VillagerResidenceEvents {
                                                  boolean avoidDoors,boolean covered){
         int r=home.size/2;
         List<BlockPos> candidates=new ArrayList<>();
-        for(int y=home.pos.getY()+1;y<home.pos.getY()+home.size+1;y++)
+        for(int y=home.pos.getY()+1;y<home.pos.getY()+home.height()+1;y++)
             for(int x=home.pos.getX()-r;x<=home.pos.getX()+r;x++)
                 for(int z=home.pos.getZ()-r;z<=home.pos.getZ()+r;z++){
                     BlockPos feet=new BlockPos(x,y,z);
@@ -1898,8 +1900,8 @@ public class VillagerResidenceEvents {
         return true;
     }
     private BlockPos findAvailableBed(ServerLevel level,ResidenceData data,Villager villager,ResidenceData.Home home){
-        BlockPos anchor=home.pos;int size=home.size,r=size/2;
-        for(int y=anchor.getY()+1;y<anchor.getY()+size+1;y++)
+        BlockPos anchor=home.pos;int height=home.height(),r=home.size/2;
+        for(int y=anchor.getY()+1;y<anchor.getY()+height+1;y++)
             for(int x=anchor.getX()-r;x<=anchor.getX()+r;x++)
                 for(int z=anchor.getZ()-r;z<=anchor.getZ()+r;z++){
                     BlockPos p=new BlockPos(x,y,z);
@@ -1909,7 +1911,7 @@ public class VillagerResidenceEvents {
                     // Use the head part to avoid selecting the same bed twice.
                     if(state.getValue(BedBlock.PART)!=net.minecraft.world.level.block.state.properties.BedPart.HEAD)continue;
                     BlockPos foot=p.relative(state.getValue(BedBlock.FACING).getOpposite());
-                    if(foot.getX()<anchor.getX()-r||foot.getX()>anchor.getX()+r||foot.getZ()<anchor.getZ()-r||foot.getZ()>anchor.getZ()+r||foot.getY()<anchor.getY()+1||foot.getY()>=anchor.getY()+size+1)continue;
+                    if(!home.contains(foot))continue;
                     if(!level.hasChunkAt(foot))continue;
                     BlockState footState=level.getBlockState(foot);
                     if(!(footState.getBlock() instanceof BedBlock)
@@ -2020,8 +2022,8 @@ public class VillagerResidenceEvents {
         var nav=villager.getNavigation();
         if(!nav.isDone()&&nav.getTargetPos()!=null&&insideResidence(nav.getTargetPos(),home))return;
         if(villager.tickCount%10!=0)return;
-        var spot=findSafeSpot(level,villager,home.pos,home.size,true);
-        if(spot==null&&!insideResidence(villager.blockPosition(),home))spot=findSafeSpot(level,villager,home.pos,home.size);
+        var spot=findSafeSpot(level,villager,home,true);
+        if(spot==null&&!insideResidence(villager.blockPosition(),home))spot=findSafeSpot(level,villager,home);
         if(spot!=null)nav.moveTo(spot.getX()+.5,spot.getY(),spot.getZ()+.5,
                 homeRouteSpeed(level,false));
         else nav.stop();
@@ -2039,32 +2041,28 @@ public class VillagerResidenceEvents {
         }
     }
 
-    private static BlockPos findSafeSpot(ServerLevel level,Villager v,BlockPos anchor,int size){
-        return findSafeSpot(level,v,anchor,size,false);
+    private static BlockPos findSafeSpot(ServerLevel level,Villager v,ResidenceData.Home home){
+        return findSafeSpot(level,v,home,false);
     }
 
-    private static BlockPos findSafeSpot(ServerLevel level,Villager v,BlockPos anchor,int size,boolean covered){
-        return findSafeSpot(level,v,anchor,size,covered,false);
+    private static BlockPos findSafeSpot(ServerLevel level,Villager v,ResidenceData.Home home,boolean covered){
+        return findSafeSpot(level,v,home,covered,false,null);
     }
 
-    private static BlockPos findSafeSpot(ServerLevel level,Villager v,BlockPos anchor,int size,boolean covered,boolean reachable){
-        return findSafeSpot(level,v,anchor,size,covered,reachable,null);
-    }
-
-    private static BlockPos findSafeSpot(ServerLevel level,Villager v,BlockPos anchor,int size,boolean covered,boolean reachable,LivingEntity threat){
+    private static BlockPos findSafeSpot(ServerLevel level,Villager v,ResidenceData.Home home,boolean covered,boolean reachable,LivingEntity threat){
         if(reachable&&!v.isOnGround()&&!v.isInWaterOrBubble())return null;
         int paths=0;
-        int r=size/2;List<BlockPos> bedApproaches=new ArrayList<>(),candidates=new ArrayList<>();
-        for(int y=anchor.getY()+1;y<anchor.getY()+size+1;y++)for(int x=anchor.getX()-r;x<=anchor.getX()+r;x++)for(int z=anchor.getZ()-r;z<=anchor.getZ()+r;z++){
-            BlockPos floor=new BlockPos(x,y,z);if(!level.hasChunkAt(floor))continue;
+        List<BlockPos> bedApproaches=new ArrayList<>(),candidates=new ArrayList<>();
+        for(BlockPos floor:home.cells()){
+            if(!level.hasChunkAt(floor))continue;
             if(level.getBlockState(floor).getBlock() instanceof BedBlock)for(Direction d:Direction.Plane.HORIZONTAL)bedApproaches.add(floor.relative(d));
-            candidates.add(floor);
+            candidates.add(floor.immutable());
         }
         bedApproaches.sort(Comparator.comparingInt(p->p.distManhattan(v.blockPosition())));
         candidates.sort(Comparator.comparingInt(p->p.distManhattan(v.blockPosition())));
         bedApproaches.addAll(candidates);candidates=bedApproaches;
         Set<BlockPos> seen=new HashSet<>();for(BlockPos feet:candidates){if(!seen.add(feet)||!level.hasChunkAt(feet)||!level.hasChunkAt(feet.above())||!level.hasChunkAt(feet.below()))continue;int fx=feet.getX(),fy=feet.getY(),fz=feet.getZ();
-            if(fx<anchor.getX()-r||fx>anchor.getX()+r||fz<anchor.getZ()-r||fz>anchor.getZ()+r||fy<anchor.getY()+1||fy>=anchor.getY()+size+1)continue;
+            if(!home.contains(feet))continue;
             if(covered&&level.canSeeSky(feet.above()))continue;
             BlockState floor=level.getBlockState(feet.below());BlockState a=level.getBlockState(feet),b=level.getBlockState(feet.above());
             if(!floor.isFaceSturdy(level,feet.below(),Direction.UP)||!a.getCollisionShape(level,feet).isEmpty()||!b.getCollisionShape(level,feet.above()).isEmpty())continue;
@@ -2072,7 +2070,7 @@ public class VillagerResidenceEvents {
             if(!level.noCollision(v,new AABB(fx+.15,fy,fz+.15,fx+.85,fy+1.95,fz+.85)))continue;
             if(reachable){
                 if(++paths>12)return null;
-                var path=residentialPath(v,feet,anchor,ownsWorkerRest(v));
+                var path=residentialPath(v,feet,home.pos,ownsWorkerRest(v));
                 if(path==null||!path.canReach()||threat!=null&&!clearOfThreat(path,threat))continue;
             }
             return feet;

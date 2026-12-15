@@ -103,8 +103,7 @@ final class MilitaryLoot {
         var result=new ArrayList<AABB>();
         for(var home:ResidenceData.get(level).homes()){
             if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos))continue;
-            int radius=home.size/2;
-            var box=new AABB(home.pos.offset(-radius,1,-radius),home.pos.offset(radius+1,home.size+1,radius+1));
+            var box=home.bounds();
             if(area.intersects(box))result.add(box);
         }
         return result;

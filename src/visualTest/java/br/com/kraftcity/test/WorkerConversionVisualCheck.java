@@ -34,7 +34,7 @@ public final class WorkerConversionVisualCheck {
     static void prepare(ServerLevel level){
         level.setChunkForced(POST.getX()>>4,POST.getZ()>>4,true);
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(11);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 11);
         level.setBlockAndUpdate(SHELTER.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(SHELTER.above(2),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());

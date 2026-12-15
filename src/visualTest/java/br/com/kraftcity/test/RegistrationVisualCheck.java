@@ -37,12 +37,11 @@ final class RegistrationVisualCheck {
             status=new Status(player.getPersistentData().getBoolean(ACTIVE),home.residents.size());
         });
         switch(phase){
-            case 0 -> {server(mc,RegistrationVisualCheck::setup);phase++;}
+            case 0 -> {server(mc,RegistrationVisualCheck::setup);phase=5;}
             case 1 -> {
                 if(!(mc.screen instanceof AnchorScreen screen))break;
                 var label=Component.translatable("gui.residenciasaldeoes.register").getString();
-                var button=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                    .filter(candidate->candidate.active&&candidate.getMessage().getString().equals(label)).findFirst().orElse(null);
+                var button=button(screen,label);
                 if(button==null||!IndustryVisualCheck.captureReady("visual-resident-registration-button.png"))break;
                 button.onPress();
                 phase++;
@@ -82,9 +81,52 @@ final class RegistrationVisualCheck {
                 server(mc,RegistrationVisualCheck::open);
                 phase=1;
             }
+            case 5 -> {
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
+                var lower = button(screen, "↓");
+                var raise = button(screen, "↑");
+                if (lower == null || raise == null || lower.active || !raise.active)
+                    throw new IllegalStateException("Incorrect residential controls at minimum height");
+                int edge = -1;
+                for (int width = 3; width <= 15; width += 2) {
+                    var option = button(screen, width + "×" + width);
+                    if (option == null || option.x < edge) throw new IllegalStateException("Residential width buttons overlap");
+                    edge = option.x + option.getWidth();
+                }
+                if (raise.x < edge || lower.x < raise.x + raise.getWidth() || lower.x + lower.getWidth() > screen.width)
+                    throw new IllegalStateException("Residential height controls overlap");
+                button(screen, "15×15").onPress();
+                for (int step = 3; step < 25; step++) raise.onPress();
+                phase++;
+            }
+            case 6 -> {
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=15
+                        || screen.getMenu().getHeight()!=25 || button(screen, "↑").active) break;
+                if (!IndustryVisualCheck.captureReady("visual-residential-dimensions-15x15x25.png")) break;
+                button(screen, "11×11").onPress();
+                phase++;
+            }
+            case 7 -> {
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
+                if (screen.getMenu().getHeight()!=25) throw new IllegalStateException("Changing width reset the height");
+                button(screen, "↓").onPress();
+                phase++;
+            }
+            case 8 -> {
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getHeight()!=24) break;
+                if (!button(screen, "↑").active || screen.getMenu().getSize(mc.player)!=11)
+                    throw new IllegalStateException("Decreasing height changed width or left the arrow inactive");
+                System.out.println("RESIDENTIAL_DIMENSION_CONTROLS_PASSED");
+                phase=1;
+            }
             default -> throw new IllegalStateException("Invalid registration visual phase");
         }
         return false;
+    }
+
+    private static Button button(AnchorScreen screen, String label) {
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(candidate -> candidate.getMessage().getString().equals(label)).findFirst().orElse(null);
     }
 
     private static net.minecraft.world.entity.Entity entity(Minecraft mc,UUID id){
@@ -109,7 +151,7 @@ final class RegistrationVisualCheck {
         for(var cell:BlockPos.betweenClosed(HOME.offset(-4,0,-4),HOME.offset(4,0,4)))
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(7);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 3);
         for(int index=0;index<6;index++){
             var villager=EntityType.VILLAGER.create(level);
             villager.setAge(0);villager.setNoAi(true);villager.setInvulnerable(true);
@@ -139,7 +181,8 @@ final class RegistrationVisualCheck {
     }
 
     static void restore(net.minecraft.server.level.ServerLevel level){
-        if(ResidenceData.get(level).home(level,HOME).residents.size()!=5)
+        var home=ResidenceData.get(level).home(level,HOME);
+        if(home.residents.size()!=5 || home.size!=11 || home.height()!=24)
             throw new IllegalStateException("Continuous registrations did not survive the second JVM");
         System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_RESTART_PASSED");
     }

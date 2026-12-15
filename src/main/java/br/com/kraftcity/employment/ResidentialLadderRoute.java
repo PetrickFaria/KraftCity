@@ -178,7 +178,8 @@ public final class ResidentialLadderRoute {
             if(!onLadder&&Math.abs(destination.getY()-current.getY())<3)return false;
             return toHome||Math.abs(current.getX()-home.pos.getX())<=radius
                     &&Math.abs(current.getZ()-home.pos.getZ())<=radius
-                    &&(onLadder||Math.abs(current.getY()-home.pos.getY()-1)<=1);
+                    &&(onLadder||current.getY()>=home.pos.getY()
+                        &&current.getY()<=home.maxCorner().getY()+1);
         }
         if(toHome)return destination.getY()-current.getY()>=3||onLadder;
         return Math.abs(current.getX()-home.pos.getX())<=radius&&Math.abs(current.getZ()-home.pos.getZ())<=radius
@@ -193,8 +194,10 @@ public final class ResidentialLadderRoute {
         boolean toHome=home.contains(destination);
         boolean onLadder=ladder(level,current);
         int radius=home.size/2+6;
-        int targetY=toHome&&permitted!=null?home.pos.getY()+1:destination.getY();
-        int startY=toHome?current.getY():home.pos.getY()+1;
+        // A residence can cover several landings. The plate approach, or the
+        // courier's current floor on the way out, determines the shaft endpoints.
+        int targetY=destination.getY();
+        int startY=permitted!=null||toHome?current.getY():home.pos.getY()+1;
         boolean ascending=permitted==null?toHome:targetY>startY;
         int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);

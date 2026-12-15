@@ -103,7 +103,7 @@ public final class FarmerStormGameTests {
         for(var at:BlockPos.betweenClosed(home.offset(-4,4,-4),home.offset(4,4,4)))
             level.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         var bed=home.west(3).above();
         var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
         level.setBlock(bed.east(),bedState,2);

@@ -156,7 +156,7 @@ public final class EmploymentVisualCheck {
             }
             ResidenceData.get(level).unlinkAll(level,level.dimension(),HOME);
             level.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setSize(11);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 11);
             var head=Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH).setValue(BedBlock.PART,BedPart.HEAD);
             level.setBlock(BED.south(),head.setValue(BedBlock.PART,BedPart.FOOT),3);level.setBlock(BED,head,3);
             Villager resident=EntityType.VILLAGER.create(level);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);

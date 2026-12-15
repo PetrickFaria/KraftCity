@@ -70,7 +70,7 @@ public final class FoundationVisualCheck {
             for (int x=26; x<=44; x++) for (int z=4; z<=25; z++) level.setBlock(new BlockPos(x,-59,z), Blocks.STONE.defaultBlockState(), 3);
             for (BlockPos pos : List.of(FIRST, SECOND)) {
                 level.setBlock(pos, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(), 3);
-                ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(pos)).setSize(5);
+                ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(pos)).setDimensions(5, 5);
             }
             for (int i = 0; i < FOODS.size(); i++) {
                 var plate = PLATES.east(2*i);

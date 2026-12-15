@@ -47,7 +47,7 @@ public final class ResidenceGameTests {
         var absolute=h.absolutePos(relative);
         h.setBlock(relative,ResidenciasDosAldeoes.ANCHOR.get());
         var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(relative);
-        check(anchor.setSize(7),"Five-resident capacity");
+        check(anchor.setDimensions(11, 7),"Five-resident capacity");
         var player=net.minecraftforge.common.util.FakePlayerFactory.get(level,
             new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"RegistrationTest"));
         player.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(absolute.south()));
@@ -190,7 +190,7 @@ public final class ResidenceGameTests {
     public static void resident_order_is_per_home_and_persistent(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);
         BlockPos firstHome=h.absolutePos(new BlockPos(4,2,4)),secondHome=h.absolutePos(new BlockPos(10,2,10));
-        var firstConfig=data.home(level,firstHome);check(data.setSize(firstConfig,11),"Could not configure first ordering fixture");
+        var firstConfig=data.home(level,firstHome);check(data.setSize(firstConfig,13),"Could not configure first ordering fixture");
         java.util.List<java.util.UUID> original=new java.util.ArrayList<>();
         for(int i=0;i<5;i++){
             Villager villager=h.spawn(EntityType.VILLAGER,new BlockPos(3+i,2,3));villager.setCustomName(net.minecraft.network.chat.Component.literal("Duplicado"));
@@ -351,7 +351,7 @@ public final class ResidenceGameTests {
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
         ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
-        anchor.setSize(11);
+        anchor.setDimensions(11, 11);
         // Keep the unavailable resident away from the courier's one-block path.
         Villager unavailable=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,3));unavailable.setAge(0);unavailable.setNoAi(true);
         Villager courier=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));courier.setAge(0);
@@ -385,7 +385,7 @@ public final class ResidenceGameTests {
         h.setBlock(chestPos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);
         var chest=(EmeraldChestBlockEntity)h.getBlockEntity(chestPos);
-        anchor.setSize(11);
+        anchor.setDimensions(11, 11);
         ResidenceChestBinding.bind(anchor,chest);
         var data=ResidenceData.get(level);
         var residents=new java.util.ArrayList<Villager>();
@@ -625,7 +625,7 @@ public final class ResidenceGameTests {
     public static void courier_opens_only_a_residential_door_on_its_active_path(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(13_001L);level.setWeatherParameters(0,12_000,true,false);level.setRainLevel(1.0F);
         BlockPos homeLocal=new BlockPos(6,2,8);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homeLocal)).setSize(5),"Could not expand courier-door residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homeLocal)).setDimensions(5, 5),"Could not expand courier-door residence");
         Villager courier=h.spawn(EntityType.VILLAGER,new BlockPos(6,2,6));
         ResidenceData data=ResidenceData.get(level);BlockPos home=h.absolutePos(homeLocal);
         check("ok".equals(data.link(level,home,courier)),"Could not link courier-door resident");
@@ -668,7 +668,7 @@ public final class ResidenceGameTests {
     public static void first_resident_physically_closes_loaded_wooden_doors_in_bounded_area(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,9);
         h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setSize(5),"Could not expand residence for two residents");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand residence for two residents");
         Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,7));first.setAge(0);
         Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,10));second.setAge(0);second.setNoAi(true);
         ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
@@ -699,7 +699,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=100,batch="doors")
     public static void open_door_task_uses_awake_resident_before_waking_sleeping_leader(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setSize(5),"Could not configure home");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not configure home");
         Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));Villager awake=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));
         Villager nearestDoor=h.spawn(EntityType.VILLAGER,new BlockPos(8,2,6));
         ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
@@ -735,7 +735,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=1000,batch="doors")
     public static void night_door_task_wakes_leader_then_returns_to_same_bed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setSize(5),"Could not expand sleeping residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand sleeping residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
         Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check(data.link(level,absoluteHome,leader).equals("ok"),"Could not link sleeping leader");
@@ -760,7 +760,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=900,batch="doors")
     public static void night_door_task_resumes_inside_wandering_without_bed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setSize(5),"Could not configure bedless residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setDimensions(5, 5),"Could not configure bedless residence");
         // The home bounds start one block above the anchor. Give the resident a real,
         // walkable interior floor at that height instead of testing from below it.
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
@@ -781,7 +781,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=950,batch="doors")
     public static void bedless_night_stroll_does_not_reopen_completed_door(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setSize(5),"Could not configure bedless residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setDimensions(5, 5),"Could not configure bedless residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));ResidenceData data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Could not link bedless resident");
@@ -828,7 +828,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=150,batch="rain-sleep")
     public static void night_rain_without_open_doors_keeps_bed_residents_asleep(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setSize(5),"Could not expand rainy sleep residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));ResidenceData data=ResidenceData.get(level);
         BlockPos home=h.absolutePos(homePos),bedLocal=new BlockPos(5,3,5),bed=h.absolutePos(bedLocal);
@@ -861,7 +861,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=1000,batch="rain-sleep")
     public static void night_rain_wakes_only_one_resident_to_close_a_door_and_return_to_bed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setSize(5),"Could not expand rainy sleep residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
         Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(8,3,7));
         ResidenceData data=ResidenceData.get(level);BlockPos home=h.absolutePos(homePos);
@@ -904,7 +904,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos wetHome=new BlockPos(4,2,6),shelteredHome=new BlockPos(12,2,6);
         h.setBlock(wetHome,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(shelteredHome,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(wetHome)).setSize(5),"Could not expand exposed rain residence");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(wetHome)).setDimensions(5, 5),"Could not expand exposed rain residence");
         // A roof over the second anchor means dimension-wide rain is not local there.
         for(int x=10;x<=14;x++)for(int z=4;z<=8;z++)h.setBlock(new BlockPos(x,5,z),Blocks.STONE);
         Villager wetResident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,6));
@@ -1071,7 +1071,7 @@ public final class ResidenceGameTests {
         // completing a valid trip without leaving a navigation path to sample.
         BlockPos homePos=new BlockPos(6,2,6),chestPos=new BlockPos(13,2,6);
         h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(chestPos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
-        ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);anchor.setSize(11);
+        ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);anchor.setDimensions(11, 11);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(chestPos);
         ResidenceChestBinding.bind(anchor,chest);
         Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,6));first.setAge(0);
@@ -1211,7 +1211,7 @@ public final class ResidenceGameTests {
         for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)level.setBlock(new BlockPos(home.getX()+x,-61,home.getZ()+z),Blocks.STONE.defaultBlockState(),3);
         level.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(5),"Could not size negative-Y residence");
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5, 5),"Could not size negative-Y residence");
         BlockPos bed=new BlockPos(home.getX()+1,-60,home.getZ()-1),foot=bed.relative(Direction.SOUTH);
         var bedHead=Blocks.WHITE_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD)
                 .setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.NORTH).setValue(net.minecraft.world.level.block.BedBlock.OCCUPIED,false);
@@ -1241,7 +1241,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);
         h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(home);
-        check(anchor.setSize(5),"Could not expand residence for two sleepers");
+        check(anchor.setDimensions(5, 5),"Could not expand residence for two sleepers");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
         var headState=Blocks.RED_BED.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD)
@@ -1361,7 +1361,7 @@ public final class ResidenceGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="dawn")
     public static void resident_fragment_balances_cap_at_twenty_and_persist(GameTestHelper h){
         BlockPos localHome=new BlockPos(5,2,5);h.setBlock(localHome,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(localHome)).setSize(5),"Could not expand storage test residence for two residents");
+        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(localHome)).setDimensions(5, 5),"Could not expand storage test residence for two residents");
         Villager adult=h.spawn(EntityType.VILLAGER,new BlockPos(6,2,6));adult.setAge(0);
         Villager baby=h.spawn(EntityType.VILLAGER,new BlockPos(7,2,6));baby.setAge(-24000);
         ResidenceData data=ResidenceData.get(h.getLevel());BlockPos home=h.absolutePos(localHome);
@@ -1437,7 +1437,7 @@ public final class ResidenceGameTests {
         check(actualDrops.size()==1,"Actual environmental death did not produce one exclusive fragment stack");
         check(actualDrops.get(0).getItem().getCount()<=2,"Actual death exceeded two fragments");
         h.setBlock(new BlockPos(12,2,8),ResidenciasDosAldeoes.ANCHOR.get());
-        ((ResidentialAnchorBlockEntity)h.getBlockEntity(new BlockPos(12,2,8))).setSize(11);
+        ((ResidentialAnchorBlockEntity)h.getBlockEntity(new BlockPos(12,2,8))).setDimensions(11, 11);
         var fake=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
         var creature=h.spawn(EntityType.SKELETON,new BlockPos(13,2,5));
         for(boolean resident:new boolean[]{false,true})for(int cause=0;cause<3;cause++){

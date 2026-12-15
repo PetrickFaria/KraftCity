@@ -414,7 +414,7 @@ public final class ResidentialMealGameTests {
                 for(int y=1;y<=3;y++)level.setBlock(cell.above(y),Blocks.OAK_FENCE.defaultBlockState(),Block.UPDATE_CLIENTS);
         }
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         var gate=home.offset(3,1,6);
         level.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
         level.setBlockAndUpdate(gate.above(),Blocks.AIR.defaultBlockState());
@@ -1031,7 +1031,7 @@ public final class ResidentialMealGameTests {
         level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var anchor=(ResidentialAnchorBlockEntity)level.getBlockEntity(home);
-        anchor.setSize(11);
+        anchor.setDimensions(11, 11);
         var data=ResidenceData.get(level);
         var workers=new java.util.ArrayList<Villager>();
         for(int index=0;index<9;index++){
@@ -1108,7 +1108,7 @@ public final class ResidentialMealGameTests {
             }
         }
         level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setSize(7);
+        ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(7, 7);
         return home;
     }
 
@@ -1155,6 +1155,28 @@ public final class ResidentialMealGameTests {
     public static void courier_fills_apartment_plate_after_collecting_bread_downstairs(GameTestHelper h){
         var meal=apartmentMeal(h,5,0,1,Profession.BAKER,Items.BREAD,7,false);
         h.succeedWhen(()->checkApartmentMeal(h.getLevel(),meal,Food.BREAD));
+    }
+
+    @GameTest(template="empty",batch="residential_upper_landing",timeoutTicks=1050)
+    public static void courier_reaches_plate_above_the_anchor_landing(GameTestHelper h) {
+        var level = h.getLevel();
+        var meal = apartmentMeal(h, 10, 0, 1, Profession.BAKER, Items.BREAD, 7, false);
+        var anchor = meal.home;
+        var upperFloor = anchor.above(5);
+        var plate = upperFloor.offset(-2, 1, -2);
+        check(((ResidentialAnchorBlockEntity) level.getBlockEntity(anchor)).setHeight(10), "Tall area could not be configured");
+        level.removeBlock(meal.plates.get(0), false);
+        for (var tile : BlockPos.betweenClosed(upperFloor.offset(-4, 0, -3), upperFloor.offset(3, 0, 3)))
+            level.setBlockAndUpdate(tile, Blocks.STONE.defaultBlockState());
+        for (int y = 3; y <= 7; y++) {
+            var ladder = anchor.east(4).above(y);
+            level.setBlockAndUpdate(ladder.east(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(ladder, Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING, Direction.WEST));
+        }
+        level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var served = new ApartmentMeal(anchor, meal.lowerFloor, meal.courier, List.of(plate), meal.supplier, meal.ladderTrips);
+        h.succeedWhen(() -> checkApartmentMeal(level, served, Food.BREAD));
     }
 
     @GameTest(template="empty",batch="residential_elevated_roast",timeoutTicks=1250)
@@ -1253,7 +1275,7 @@ public final class ResidentialMealGameTests {
         level.setBlockAndUpdate(doorway.above(),door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
                 net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
         level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(7),"stair apartment size");
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(7, 7),"stair apartment size");
         var courier=resident(h,anchor,0);
         var plate=anchor.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
@@ -1291,7 +1313,7 @@ public final class ResidentialMealGameTests {
                     net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST));
         }
         level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(7),"apartment size");
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(7, 7),"apartment size");
         var courier=resident(h,anchor,0);
         if(employed){
             hireMealWorker(level,courier,floor.west(2).south(3),Profession.COLLECTOR);

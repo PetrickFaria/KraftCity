@@ -87,7 +87,7 @@ public final class EmploymentGameTests {
         var secondHome=home.south(14);
         for(var anchor:List.of(home,secondHome)){
             level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(11);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(11, 11);
         }
         var jobs=List.of(Profession.FARMER,Profession.LUMBERJACK,Profession.BUTCHER,Profession.BREEDER,
                 Profession.WOLF_TRAINER,Profession.FISHERMAN,Profession.MINER,Profession.BAKER,
@@ -150,7 +150,7 @@ public final class EmploymentGameTests {
     private static Fixture fixture(GameTestHelper h,Profession.Sector sector){
         BlockPos home=h.absolutePos(new BlockPos(2,2,2)),pos=h.absolutePos(new BlockPos(8,2,2));
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.ANCHOR.get());
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setDimensions(11, 11);
         h.setBlock(new BlockPos(8,1,2),Blocks.STONE);
         h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
         var resident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);

@@ -61,7 +61,7 @@ public final class IndustryVisualCheck {
         l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);var pos=post(i);p.teleportTo(l,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180F,20F);
         for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){l.setBlock(pos.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(pos.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new net.minecraft.world.phys.AABB(pos).inflate(7)).forEach(Entity::discard);
-        var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
+        var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         var v=EntityType.VILLAGER.create(l);v.setNoAi(true);v.setInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Industry visual home");ResidenceData.get(l).renameResident(v.getUUID(),profession.label+" Industrial");
         l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,10));check(Employment.hire(p,s,v.getUUID(),profession).equals("ok"),"Industry visual hire");ids.put(profession,s.id);
@@ -302,7 +302,7 @@ public final class IndustryVisualCheck {
                     COLLECTOR_POST.offset(7, -1, 6))) level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
             var home = COLLECTOR_POST.north(3).below();
             level.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(), 3);
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setSize(9);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(9, 9);
             var worker = EntityType.VILLAGER.create(level);
             worker.setAge(0);
             worker.setInvulnerable(true);

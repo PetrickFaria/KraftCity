@@ -30,7 +30,7 @@ public final class BuilderGameTests {
     private record F(ServerLevel l,BuilderData d,EmploymentData.Station s,Villager v,ServerPlayer p,BlockPos home,BlockPos origin){}
     private static void check(boolean b,String m){if(!b)throw new GameTestAssertException(m);}
     private static F fixture(GameTestHelper h){var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.printing=null;d.printTicks=d.printPaid=d.ink=d.charge=0;
-        var home=h.absolutePos(new BlockPos(2,2,2));var post=h.absolutePos(new BlockPos(8,2,8));var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
+        var home=h.absolutePos(new BlockPos(2,2,2));var post=h.absolutePos(new BlockPos(8,2,8));var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         for(var p:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(14,-1,14)))l.setBlock(p,Blocks.STONE.defaultBlockState(),3);for(var p:BlockPos.betweenClosed(origin.offset(-2,0,-2),origin.offset(12,8,12)))l.setBlock(p,Blocks.AIR.defaultBlockState(),3);
         var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(home.getX()+1.5,home.getY()+1,home.getZ()+.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Builder home");v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);
         l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,30));var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"BuilderTest"));player.setPos(v.position());check(Employment.hire(player,s,v.getUUID(),Profession.BUILDER).equals("ok"),"Builder hire");return new F(l,d,s,v,player,home,origin);
@@ -948,7 +948,7 @@ public final class BuilderGameTests {
         check(alternate!=null&&alternate.getX()==obstruction.getX()&&!alternate.equals(obstruction),"Obstruction changed the worker's face");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);var v=EntityType.VILLAGER.create(f.l);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);var v=EntityType.VILLAGER.create(f.l);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
         for(var id:j.workers.keySet()){
             var v=(Villager)f.l.getEntity(id);
             var stand=arrivalOrder<4?BuilderWork.spot(f.l,b,j,arrivalOrder,v):f.origin.south(4+arrivalOrder);
@@ -1323,7 +1323,7 @@ public final class BuilderGameTests {
         var post=f.s.pos.south(7);
         var secondHome=post.west(3);
         level.setBlock(secondHome,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(secondHome)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(secondHome)).setDimensions(11, 11);
         level.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
         var secondStation=((WorkBlockEntity)level.getBlockEntity(post)).station();
         secondStation.setItem(31,new ItemStack(Items.EMERALD,10));
@@ -1489,7 +1489,7 @@ public final class BuilderGameTests {
             var post=f.s.pos.offset(0,0,4*i);
             var home=post.west(3);
             f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);
             f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
             var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
             station.setItem(31,new ItemStack(Items.EMERALD,10));
@@ -1828,7 +1828,7 @@ public final class BuilderGameTests {
                 var post=origin.west(12);
                 var home=post.west(4);
                 f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-                ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);
+                ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);
                 f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
                 var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
                 station.setItem(31,new ItemStack(Items.EMERALD,10));
@@ -1900,7 +1900,7 @@ public final class BuilderGameTests {
             var home=f.origin.offset(2+4*i,0,10);
             f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
             var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home);
-            anchor.setSize(11);
+            anchor.setDimensions(11, 11);
             var villager=EntityType.VILLAGER.create(f.l);
             villager.setNoAi(true);
             villager.setPos(Vec3.atBottomCenterOf(home.south()));

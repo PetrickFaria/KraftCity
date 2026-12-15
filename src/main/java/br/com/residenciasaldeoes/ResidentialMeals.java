@@ -569,10 +569,12 @@ public final class ResidentialMeals {
     }
 
     private static List<BlockPos> tablePositions(ResidenceData.Home home) {
-        int radius=home.size/2;
-        var positions=new ArrayList<BlockPos>();
-        for(int y=1;y<=home.size;y++)for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
-            positions.add(home.pos.offset(x,y,z));
+        int radius = home.size / 2;
+        var positions = new ArrayList<BlockPos>();
+        for (int y = 1; y <= home.height(); y++)
+            for (int x = -radius; x <= radius; x++)
+                for (int z = -radius; z <= radius; z++)
+                    positions.add(home.pos.offset(x, y, z));
         return positions;
     }
 
@@ -622,8 +624,7 @@ public final class ResidentialMeals {
 
     private static List<BlockPos> foodIn(ServerLevel level,ResidenceData.Home home,Villager resident) {
         var food=new ArrayList<BlockPos>();
-        int radius=home.size/2;
-        for(var pos:BlockPos.betweenClosed(home.pos.offset(-radius,1,-radius),home.pos.offset(radius,home.size,radius))){
+        for(var pos:home.cells()){
             if(level.hasChunkAt(pos)&&edible(level.getBlockState(pos)))food.add(pos.immutable());
         }
         food.sort(Comparator.<BlockPos>comparingDouble(pos->pos.distToCenterSqr(resident.position())).thenComparing(Comparator.naturalOrder()));

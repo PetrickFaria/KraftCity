@@ -92,7 +92,7 @@ final class WolfRestVisualCheck {
         }
         var home=POST.south(5);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         var trainer=EntityType.VILLAGER.create(level);

@@ -493,7 +493,7 @@ public final class MinerContinuityGameTests {
             level.setBlockAndUpdate(post.east(x).above(2).relative(side,2),Blocks.STONE.defaultBlockState());
         var home=post.west(4);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState());
         var worker=IsolatedGameTestArea.spawnVillager(helper,new BlockPos(5,6,4),area.offset);
         worker.setAge(0);

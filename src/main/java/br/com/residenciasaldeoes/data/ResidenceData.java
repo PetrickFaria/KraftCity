@@ -12,18 +12,22 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import java.util.*;
 
 /** Persisted links for all residential anchors in one world. */
 public class ResidenceData extends SavedData {
     public static final String NAME = "residenciasaldeoes_residences";
     public static final int MAX_RESIDENT_FRAGMENT_STORAGE = 20;
-    public static final int[] DIMENSIONS = {3,5,7,9,11};
-    public static final int[] CAPACITIES = {1,3,5,7,9};
+    public static final int MIN_SIZE = 3;
+    public static final int MAX_SIZE = 15;
+    public static final int MIN_HEIGHT = 3;
+    public static final int MAX_HEIGHT = 25;
     public static final class Home {
         public ResourceKey<Level> dimension;
         public BlockPos pos;
-        public int size = 3;
+        public int size = MIN_SIZE;
+        private int height = MIN_HEIGHT;
         public final LinkedHashSet<UUID> residents = new LinkedHashSet<>();
         public final List<PendingProduction> pendingProduction = new ArrayList<>();
         public final List<PendingCollection> pendingCollections = new ArrayList<>();
@@ -37,8 +41,14 @@ public class ResidenceData extends SavedData {
             int radius = size / 2;
             return Math.abs(feet.getX() - pos.getX()) <= radius
                 && Math.abs(feet.getZ() - pos.getZ()) <= radius
-                && feet.getY() > pos.getY() && feet.getY() <= pos.getY() + size;
+                && feet.getY() > pos.getY() && feet.getY() <= pos.getY() + height;
         }
+
+        public int height() { return height; }
+        public BlockPos minCorner() { return pos.offset(-size / 2, 1, -size / 2); }
+        public BlockPos maxCorner() { return pos.offset(size / 2, height, size / 2); }
+        public AABB bounds() { return new AABB(minCorner(), maxCorner().offset(1, 1, 1)); }
+        public Iterable<BlockPos> cells() { return BlockPos.betweenClosed(minCorner(), maxCorner()); }
     }
     public record PendingProduction(long dueGameTime, long period) {}
     public record PendingCollection(long dueGameTime, long period) {}
@@ -129,7 +139,22 @@ public class ResidenceData extends SavedData {
         if(h==null){h=new Home(dim,pos);homes.put(k,h);homesByChunkReady=false;setDirty();}
         return h;
     }
-    public Home home(ServerLevel level, BlockPos pos) { return home(level.dimension(),pos); }
+    public Home home(ServerLevel level, BlockPos pos) {
+        Home existing = existingHome(level.dimension(), pos);
+        if (existing != null) return existing;
+        var block = level.hasChunkAt(pos) ? level.getBlockEntity(pos) : null;
+        int width = MIN_SIZE;
+        int height = MIN_HEIGHT;
+        if (block instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity anchor) {
+            width = anchor.getSize();
+            height = anchor.getHeight();
+        }
+        Home created = home(level.dimension(), pos);
+        created.size = width;
+        created.height = height;
+        return created;
+    }
+    public Home existingHome(ResourceKey<Level> dim, BlockPos pos) { return homes.get(key(dim,pos)); }
     public Home owner(UUID villager) { String k=owners.get(villager); return k==null?null:homes.get(k); }
     public int size(Home h) { return h.size; }
     public String residentName(UUID id) { return residentNames.getOrDefault(id, "Aldeão"); }
@@ -260,18 +285,30 @@ public class ResidenceData extends SavedData {
     private void setResidentName(UUID id, String name) { residentNames.put(id,cleanName(name));setDirty(); }
     public void renameResident(UUID id,String name){String clean=cleanName(name);residentNames.put(id,clean);ResidentNameState state=residentNameStates.get(id);if(state!=null)residentNameStates.put(id,new ResidentNameState(state.originalName(),state.originalVisible(),clean));setDirty();}
     private static String cleanName(String name){String clean=name==null?"":name.trim();if(clean.isEmpty())clean="Aldeão";return clean.length()>64?clean.substring(0,64):clean;}
-    public boolean setSize(Home h, int size) {
-        int i=index(size); if(i<0 || h.residents.size()>CAPACITIES[i]) return false;
-        if(h.size!=size){
-            for(UUID id:new ArrayList<>(h.residents))releaseBed(id);
-            h.size=size;
-            homesByChunkReady=false;
-            setDirty();
-        }
+    public boolean setSize(Home h, int size) { return setDimensions(h, size, h.height); }
+
+    public boolean setDimensions(Home h, int size, int height) {
+        if (!validSize(size) || !validHeight(height)) return false;
+        if (size < h.size && h.residents.size() > capacityFor(size)) return false;
+        if (size == h.size && height == h.height) return true;
+        if (size != h.size) homesByChunkReady = false;
+        h.size = size;
+        h.height = height;
+        setDirty();
         return true;
     }
-    public int capacity(Home h) { int i=index(h.size); return i<0?1:CAPACITIES[i]; }
-    private static int index(int size){for(int i=0;i<DIMENSIONS.length;i++)if(DIMENSIONS[i]==size)return i;return -1;}
+    public int capacity(Home h) { return capacityFor(h.size); }
+    public static int capacityFor(int size) { return validSize(size) ? (size - 1) / 2 : 1; }
+    public static boolean validSize(int size) { return size >= MIN_SIZE && size <= MAX_SIZE && size % 2 == 1; }
+    public static boolean validHeight(int height) { return height >= MIN_HEIGHT && height <= MAX_HEIGHT; }
+    public static int savedSize(CompoundTag tag) {
+        int size = tag.getInt("size");
+        return validSize(size) ? size : MIN_SIZE;
+    }
+    public static int savedHeight(CompoundTag tag) {
+        int height = tag.getInt("height");
+        return validHeight(height) ? height : savedSize(tag);
+    }
     public String link(ServerLevel level, BlockPos pos, Villager v) {
         Home h=home(level,pos); Home existing=owner(v.getUUID());
         if(existing!=null) return "already";
@@ -420,7 +457,7 @@ public class ResidenceData extends SavedData {
         root.put("resident_hunger", hunger);
         root.putInt("resident_hunger_scale", br.com.residenciasaldeoes.ResidentHunger.MAX);
         ListTag list=new ListTag();
-        for(var e:homes.entrySet()){Home h=e.getValue();CompoundTag t=new CompoundTag();t.putString("dimension",h.dimension.location().toString());t.putLong("pos",h.pos.asLong());t.putInt("size",h.size);if(!h.mealTables.isEmpty())t.put("meal_tables",h.mealTables.copy());if(h.mealCourier!=null)t.putUUID("meal_courier",h.mealCourier);t.putLong("last_emerald_collection_period",h.lastCollectionPeriod);t.putLong("last_queued_emerald_collection_period",h.lastQueuedCollectionPeriod);ListTag production=new ListTag();for(PendingProduction task:h.pendingProduction){CompoundTag pendingTask=new CompoundTag();pendingTask.putLong("due",task.dueGameTime());pendingTask.putLong("period",task.period());production.add(pendingTask);}t.put("pending_production_tasks",production);ListTag collections=new ListTag();for(PendingCollection task:h.pendingCollections){CompoundTag pendingTask=new CompoundTag();pendingTask.putLong("due",task.dueGameTime());pendingTask.putLong("period",task.period());collections.add(pendingTask);}t.put("pending_emerald_collections",collections);ListTag ids=new ListTag();for(UUID id:h.residents){CompoundTag u=new CompoundTag();u.putUUID("id",id);u.putUUID("resident_identity",residentIdentityByVillager.getOrDefault(id,id));u.putBoolean("resident_is_baby",residentBabyStates.getOrDefault(id,false));u.putInt("resident_fragments",residentFragmentBalance(id));u.putInt("resident_fragments_in_transit",residentFragmentsInTransit(id));u.putString("name",residentName(id));Long linkedAt=residentLinkedAtGameTime.get(id);if(linkedAt!=null)u.putLong("linked_at_game_time",linkedAt);ResidentNameState state=residentNameStates.get(id);if(state!=null){CompoundTag ns=new CompoundTag();ns.putBoolean("has_original_name",state.originalName()!=null);if(state.originalName()!=null)ns.putString("original_name",state.originalName());ns.putBoolean("original_visible",state.originalVisible());ns.putBoolean("has_managed_name",state.managedName()!=null);if(state.managedName()!=null)ns.putString("managed_name",state.managedName());u.put("name_state",ns);}u.putBoolean("mod_default_name",state!=null&&state.originalName()==null&&state.managedName()!=null);ResidentSkin skin=residentSkins.get(id);if(skinOrigins.containsKey(id))u.putString("skin_origin",skinOrigin(id).name());if(skin!=null){u.putString("skin_key",skin.key());if(isZip(skin.png()))u.putByteArray("skin_bundle",skin.png());else u.putByteArray("skin_png",skin.png());u.putString("skin_mode",skin.mode().name());}int opacity=residentOpacity(id);if(opacity!=100)u.putByte("skin_opacity",(byte)opacity);ResidentModelType model=residentModel(id);if(model!=ResidentModelType.VILLAGER)u.putString("model_type",model.name());ids.add(u);}t.put("residents",ids);list.add(t);}
+        for(var e:homes.entrySet()){Home h=e.getValue();CompoundTag t=new CompoundTag();t.putString("dimension",h.dimension.location().toString());t.putLong("pos",h.pos.asLong());t.putInt("size",h.size);t.putInt("height",h.height);if(!h.mealTables.isEmpty())t.put("meal_tables",h.mealTables.copy());if(h.mealCourier!=null)t.putUUID("meal_courier",h.mealCourier);t.putLong("last_emerald_collection_period",h.lastCollectionPeriod);t.putLong("last_queued_emerald_collection_period",h.lastQueuedCollectionPeriod);ListTag production=new ListTag();for(PendingProduction task:h.pendingProduction){CompoundTag pendingTask=new CompoundTag();pendingTask.putLong("due",task.dueGameTime());pendingTask.putLong("period",task.period());production.add(pendingTask);}t.put("pending_production_tasks",production);ListTag collections=new ListTag();for(PendingCollection task:h.pendingCollections){CompoundTag pendingTask=new CompoundTag();pendingTask.putLong("due",task.dueGameTime());pendingTask.putLong("period",task.period());collections.add(pendingTask);}t.put("pending_emerald_collections",collections);ListTag ids=new ListTag();for(UUID id:h.residents){CompoundTag u=new CompoundTag();u.putUUID("id",id);u.putUUID("resident_identity",residentIdentityByVillager.getOrDefault(id,id));u.putBoolean("resident_is_baby",residentBabyStates.getOrDefault(id,false));u.putInt("resident_fragments",residentFragmentBalance(id));u.putInt("resident_fragments_in_transit",residentFragmentsInTransit(id));u.putString("name",residentName(id));Long linkedAt=residentLinkedAtGameTime.get(id);if(linkedAt!=null)u.putLong("linked_at_game_time",linkedAt);ResidentNameState state=residentNameStates.get(id);if(state!=null){CompoundTag ns=new CompoundTag();ns.putBoolean("has_original_name",state.originalName()!=null);if(state.originalName()!=null)ns.putString("original_name",state.originalName());ns.putBoolean("original_visible",state.originalVisible());ns.putBoolean("has_managed_name",state.managedName()!=null);if(state.managedName()!=null)ns.putString("managed_name",state.managedName());u.put("name_state",ns);}u.putBoolean("mod_default_name",state!=null&&state.originalName()==null&&state.managedName()!=null);ResidentSkin skin=residentSkins.get(id);if(skinOrigins.containsKey(id))u.putString("skin_origin",skinOrigin(id).name());if(skin!=null){u.putString("skin_key",skin.key());if(isZip(skin.png()))u.putByteArray("skin_bundle",skin.png());else u.putByteArray("skin_png",skin.png());u.putString("skin_mode",skin.mode().name());}int opacity=residentOpacity(id);if(opacity!=100)u.putByte("skin_opacity",(byte)opacity);ResidentModelType model=residentModel(id);if(model!=ResidentModelType.VILLAGER)u.putString("model_type",model.name());ids.add(u);}t.put("residents",ids);list.add(t);}
         root.put("homes",list);root.putLong("next_production_dawn_event_id",nextProductionDawnEventId);CompoundTag dawns=new CompoundTag();lastAcceptedDawnGameTime.forEach(dawns::putLong);root.put("last_accepted_production_dawn",dawns);CompoundTag periods=new CompoundTag();lastAcceptedDawnPeriod.forEach(periods::putLong);root.put("last_accepted_production_period",periods);ListTag claims=new ListTag();for(var e:bedsByVillager.entrySet()){BedClaim c=e.getValue();CompoundTag t=new CompoundTag();t.putUUID("villager",e.getKey());t.putString("dimension",c.dimension().location().toString());t.putLong("home",c.home().asLong());t.putLong("bed",c.bed().asLong());claims.add(t);}root.put("bed_claims",claims);ListTag pending=new ListTag();for(var e:pendingNameRestorations.entrySet()){CompoundTag t=new CompoundTag();t.putUUID("id",e.getKey());writeNameState(t,e.getValue());pending.add(t);}root.put("pending_name_restorations",pending);ListTag legacyPending=new ListTag();for(UUID id:pendingDefaultNameRemoval){CompoundTag t=new CompoundTag();t.putUUID("id",id);legacyPending.add(t);}root.put("pending_name_removal",legacyPending);return root;
     }
     private static void writeNameState(CompoundTag t,ResidentNameState state){t.putBoolean("has_original_name",state.originalName()!=null);if(state.originalName()!=null)t.putString("original_name",state.originalName());t.putBoolean("original_visible",state.originalVisible());t.putBoolean("has_managed_name",state.managedName()!=null);if(state.managedName()!=null)t.putString("managed_name",state.managedName());}
@@ -438,7 +475,7 @@ public class ResidenceData extends SavedData {
                 if (value < max) d.residentHunger.put(entry.getUUID("resident"), value);
             }
         }
-        for(int n=0;n<list.size();n++){CompoundTag t=list.getCompound(n);try{ResourceKey<Level> dim=ResourceKey.create(net.minecraft.core.Registry.DIMENSION_REGISTRY,new net.minecraft.resources.ResourceLocation(t.getString("dimension")));Home h=new Home(dim,BlockPos.of(t.getLong("pos")));h.mealTables.merge(t.getCompound("meal_tables"));if(t.hasUUID("meal_courier"))h.mealCourier=t.getUUID("meal_courier");h.size=index(t.getInt("size"))<0?3:t.getInt("size");h.lastCollectionPeriod=t.contains("last_emerald_collection_period",Tag.TAG_LONG)?t.getLong("last_emerald_collection_period"):Long.MIN_VALUE;h.lastQueuedCollectionPeriod=t.contains("last_queued_emerald_collection_period",Tag.TAG_LONG)?t.getLong("last_queued_emerald_collection_period"):h.lastCollectionPeriod;ListTag tasks=t.getList("pending_production_tasks",Tag.TAG_COMPOUND);for(int j=0;j<tasks.size();j++){CompoundTag pending=tasks.getCompound(j);h.pendingProduction.add(new PendingProduction(pending.getLong("due"),pending.getLong("period")));}if(!t.contains("pending_production_tasks")){ListTag legacy=t.getList("pending_production_dawns",Tag.TAG_LONG);for(int j=0;j<legacy.size();j++)h.pendingProduction.add(new PendingProduction(((net.minecraft.nbt.LongTag)legacy.get(j)).getAsLong(),Long.MIN_VALUE));}ListTag collections=t.getList("pending_emerald_collections",Tag.TAG_COMPOUND);for(int j=0;j<collections.size();j++){CompoundTag pending=collections.getCompound(j);h.pendingCollections.add(new PendingCollection(pending.getLong("due"),pending.getLong("period")));}ListTag ids=t.getList("residents",Tag.TAG_COMPOUND);for(int i=0;i<ids.size();i++){CompoundTag u=ids.getCompound(i);UUID id=u.getUUID("id");UUID identity=u.hasUUID("resident_identity")?u.getUUID("resident_identity"):id;h.residents.add(id);d.owners.put(id,key(dim,h.pos));d.residentIdentityOwners.put(identity,id);d.residentIdentityByVillager.put(id,identity);if(u.contains("resident_is_baby",Tag.TAG_BYTE))d.residentBabyStates.put(id,u.getBoolean("resident_is_baby"));int fragments=Math.max(0,Math.min(MAX_RESIDENT_FRAGMENT_STORAGE,u.getInt("resident_fragments")));int inTransit=Math.max(0,Math.min(fragments,u.getInt("resident_fragments_in_transit")));if(fragments>0)d.residentFragmentBalances.put(id,fragments);if(inTransit>0)d.residentFragmentsInTransit.put(id,inTransit);if(u.contains("linked_at_game_time",Tag.TAG_LONG))d.residentLinkedAtGameTime.put(id,u.getLong("linked_at_game_time"));String name=u.contains("name")?u.getString("name"):"Aldeão";d.residentNames.put(id,name);if(u.contains("name_state",Tag.TAG_COMPOUND))d.residentNameStates.put(id,readNameState(u.getCompound("name_state")));else if(u.getBoolean("mod_default_name"))d.residentNameStates.put(id,new ResidentNameState(null,false,name));else d.residentNameStates.put(id,new ResidentNameState(name,true,null));if(u.contains("skin_origin",Tag.TAG_STRING)){try{d.skinOrigins.put(id,SkinOrigin.valueOf(u.getString("skin_origin")));}catch(IllegalArgumentException ignored){}}String skinKey=u.getString("skin_key");byte[] payload=u.contains("skin_bundle",Tag.TAG_BYTE_ARRAY)?u.getByteArray("skin_bundle"):u.getByteArray("skin_png");if(!skinKey.isEmpty()&&payload.length>0&&payload.length<=br.com.residenciasaldeoes.data.WardrobePackage.MAX_ARCHIVE_BYTES)d.residentSkins.put(id,new ResidentSkin(skinKey,payload,"PARTIAL".equals(u.getString("skin_mode"))?SkinApplicationMode.PARTIAL:SkinApplicationMode.COMPLETE));if(u.contains("skin_opacity",Tag.TAG_BYTE)){int opacity=u.getByte("skin_opacity")&255;if(opacity<100)d.residentOpacities.put(id,opacity);}try{ResidentModelType model=ResidentModelType.valueOf(u.getString("model_type"));if(model!=ResidentModelType.VILLAGER)d.residentModels.put(id,model);}catch(IllegalArgumentException ignored){} }d.homes.put(key(dim,h.pos),h);}catch(Exception ignored){}}
+        for(int n=0;n<list.size();n++){CompoundTag t=list.getCompound(n);try{ResourceKey<Level> dim=ResourceKey.create(net.minecraft.core.Registry.DIMENSION_REGISTRY,new net.minecraft.resources.ResourceLocation(t.getString("dimension")));Home h=new Home(dim,BlockPos.of(t.getLong("pos")));h.mealTables.merge(t.getCompound("meal_tables"));if(t.hasUUID("meal_courier"))h.mealCourier=t.getUUID("meal_courier");h.size=savedSize(t);h.height=savedHeight(t);h.lastCollectionPeriod=t.contains("last_emerald_collection_period",Tag.TAG_LONG)?t.getLong("last_emerald_collection_period"):Long.MIN_VALUE;h.lastQueuedCollectionPeriod=t.contains("last_queued_emerald_collection_period",Tag.TAG_LONG)?t.getLong("last_queued_emerald_collection_period"):h.lastCollectionPeriod;ListTag tasks=t.getList("pending_production_tasks",Tag.TAG_COMPOUND);for(int j=0;j<tasks.size();j++){CompoundTag pending=tasks.getCompound(j);h.pendingProduction.add(new PendingProduction(pending.getLong("due"),pending.getLong("period")));}if(!t.contains("pending_production_tasks")){ListTag legacy=t.getList("pending_production_dawns",Tag.TAG_LONG);for(int j=0;j<legacy.size();j++)h.pendingProduction.add(new PendingProduction(((net.minecraft.nbt.LongTag)legacy.get(j)).getAsLong(),Long.MIN_VALUE));}ListTag collections=t.getList("pending_emerald_collections",Tag.TAG_COMPOUND);for(int j=0;j<collections.size();j++){CompoundTag pending=collections.getCompound(j);h.pendingCollections.add(new PendingCollection(pending.getLong("due"),pending.getLong("period")));}ListTag ids=t.getList("residents",Tag.TAG_COMPOUND);for(int i=0;i<ids.size();i++){CompoundTag u=ids.getCompound(i);UUID id=u.getUUID("id");UUID identity=u.hasUUID("resident_identity")?u.getUUID("resident_identity"):id;h.residents.add(id);d.owners.put(id,key(dim,h.pos));d.residentIdentityOwners.put(identity,id);d.residentIdentityByVillager.put(id,identity);if(u.contains("resident_is_baby",Tag.TAG_BYTE))d.residentBabyStates.put(id,u.getBoolean("resident_is_baby"));int fragments=Math.max(0,Math.min(MAX_RESIDENT_FRAGMENT_STORAGE,u.getInt("resident_fragments")));int inTransit=Math.max(0,Math.min(fragments,u.getInt("resident_fragments_in_transit")));if(fragments>0)d.residentFragmentBalances.put(id,fragments);if(inTransit>0)d.residentFragmentsInTransit.put(id,inTransit);if(u.contains("linked_at_game_time",Tag.TAG_LONG))d.residentLinkedAtGameTime.put(id,u.getLong("linked_at_game_time"));String name=u.contains("name")?u.getString("name"):"Aldeão";d.residentNames.put(id,name);if(u.contains("name_state",Tag.TAG_COMPOUND))d.residentNameStates.put(id,readNameState(u.getCompound("name_state")));else if(u.getBoolean("mod_default_name"))d.residentNameStates.put(id,new ResidentNameState(null,false,name));else d.residentNameStates.put(id,new ResidentNameState(name,true,null));if(u.contains("skin_origin",Tag.TAG_STRING)){try{d.skinOrigins.put(id,SkinOrigin.valueOf(u.getString("skin_origin")));}catch(IllegalArgumentException ignored){}}String skinKey=u.getString("skin_key");byte[] payload=u.contains("skin_bundle",Tag.TAG_BYTE_ARRAY)?u.getByteArray("skin_bundle"):u.getByteArray("skin_png");if(!skinKey.isEmpty()&&payload.length>0&&payload.length<=br.com.residenciasaldeoes.data.WardrobePackage.MAX_ARCHIVE_BYTES)d.residentSkins.put(id,new ResidentSkin(skinKey,payload,"PARTIAL".equals(u.getString("skin_mode"))?SkinApplicationMode.PARTIAL:SkinApplicationMode.COMPLETE));if(u.contains("skin_opacity",Tag.TAG_BYTE)){int opacity=u.getByte("skin_opacity")&255;if(opacity<100)d.residentOpacities.put(id,opacity);}try{ResidentModelType model=ResidentModelType.valueOf(u.getString("model_type"));if(model!=ResidentModelType.VILLAGER)d.residentModels.put(id,model);}catch(IllegalArgumentException ignored){} }d.homes.put(key(dim,h.pos),h);}catch(Exception ignored){}}
         CompoundTag dawns=root.getCompound("last_accepted_production_dawn");for(String dimension:dawns.getAllKeys())d.lastAcceptedDawnGameTime.put(dimension,dawns.getLong(dimension));CompoundTag periods=root.getCompound("last_accepted_production_period");for(String dimension:periods.getAllKeys())d.lastAcceptedDawnPeriod.put(dimension,periods.getLong(dimension));
         long greatestLegacyId=0L;
         for(Home home:d.homes.values()){

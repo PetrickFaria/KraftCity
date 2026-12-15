@@ -76,7 +76,7 @@ final class DiscardBindingVisualCheck {
             level.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
         var home=pos.west(3).below();
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(9);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         var worker=EntityType.VILLAGER.create(level);
         worker.setAge(0);
         worker.setNoAi(true);

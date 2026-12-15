@@ -121,8 +121,7 @@ public final class Military {
         for(var home:ResidenceData.get(level).homes()){
             if(!home.dimension.equals(level.dimension())||level.hasChunkAt(home.pos)
                 &&!(level.getBlockEntity(home.pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity))continue;
-            int radius=home.size/2;
-            var bounds=new AABB(home.pos.offset(-radius,1,-radius),home.pos.offset(radius+1,home.size+1,radius+1));
+            var bounds=home.bounds();
             if((area==null||area.intersects(bounds))&&distanceTo(bounds,target.position())<=25)return true;
         }
         for(var post:EmploymentData.get(level).stations()){
@@ -569,7 +568,18 @@ public final class Military {
         if(v.isSleeping())return;var data=ResidenceData.get(l);var home=data.owner(v.getUUID());if(home==null||!l.hasChunkAt(home.pos))return;
         BlockPos bed=data.bedClaim(v.getUUID())==null?null:data.bedClaim(v.getUUID()).bed();
         if(bed==null||!(l.getBlockState(bed).getBlock() instanceof BedBlock)){
-            bed=null;int r=home.size/2;for(var p:BlockPos.betweenClosed(home.pos.offset(-r,-2,-r),home.pos.offset(r,4,r)))if(l.hasChunkAt(p)&&l.getBlockState(p).getBlock() instanceof BedBlock&&l.getBlockState(p).getValue(BedBlock.PART)==BedPart.HEAD&&(data.bedOwner(l.dimension(),p)==null||data.ownsBed(l.dimension(),p,v.getUUID()))&&data.reserveBed(v.getUUID(),l.dimension(),home.pos,p)){bed=p.immutable();break;}
+            bed=null;
+            // Keep the older soldier fallback around the anchor while also covering upper landings.
+            var top=home.maxCorner().atY(home.pos.getY()+Math.max(4,home.height()));
+            for(var pos:BlockPos.betweenClosed(home.minCorner().below(3),top)){
+                if(!l.hasChunkAt(pos))continue;
+                var state=l.getBlockState(pos);
+                if(state.getBlock() instanceof BedBlock&&state.getValue(BedBlock.PART)==BedPart.HEAD
+                        &&data.reserveBed(v.getUUID(),l.dimension(),home.pos,pos)){
+                    bed=pos.immutable();
+                    break;
+                }
+            }
         }
         if(bed==null){if(v.distanceToSqr(Vec3.atCenterOf(home.pos.above()))>4)v.getNavigation().moveTo(home.pos.getX()+.5,home.pos.getY()+1,home.pos.getZ()+.5,.7);else v.getNavigation().stop();return;}if(v.distanceToSqr(Vec3.atCenterOf(bed))<=4){v.getNavigation().stop();v.startSleeping(bed);}else v.getNavigation().moveTo(bed.getX()+.5,bed.getY(),bed.getZ()+.5,.7);
     }

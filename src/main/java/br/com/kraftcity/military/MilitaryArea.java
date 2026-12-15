@@ -129,7 +129,7 @@ final class MilitaryArea {
         int radius=home.size/2+1;
         var exits=new ArrayList<ResidenceExit>();
         // A perimeter can stand one block outside the residential preview.
-        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,-1,-radius),home.pos.offset(radius,3,radius))){
+        for(var cell:BlockPos.betweenClosed(home.pos.offset(-radius,-1,-radius),home.pos.offset(radius,home.height(),radius))){
             if(!level.hasChunkAt(cell))continue;
             var block=level.getBlockState(cell);
             if(!(block.getBlock() instanceof FenceGateBlock)

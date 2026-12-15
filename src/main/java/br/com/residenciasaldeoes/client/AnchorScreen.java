@@ -59,6 +59,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private double residentPressX,residentPressY,residentDragX,residentDragY;
     private long residentAutoScrollNextMs;
     private Button registerButton,renameButton,unlinkResidentButton,unlinkAllButton,previewButton;
+    private Button raiseHeightButton, lowerHeightButton;
     private final List<Button> personalizationButtons=new ArrayList<>(),skinButtons=new ArrayList<>();
     private final List<SkinChoice> skinChoices=new ArrayList<>();
     private Button skinConfirm,skinCancel;
@@ -116,6 +117,12 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     @Override protected void containerTick(){
         super.containerTick();
         if(chestButton!=null)chestButton.setMessage(chestLabel());
+        refreshHeightButtons();
+    }
+
+    private void refreshHeightButtons() {
+        if (raiseHeightButton != null) raiseHeightButton.active = menu.getHeight() < ResidenceData.MAX_HEIGHT;
+        if (lowerHeightButton != null) lowerHeightButton.active = menu.getHeight() > ResidenceData.MIN_HEIGHT;
     }
 
     private Component chestLabel(){return Component.literal(menu.chestLinked()?"Desvincular Baú":"Vincular Baú");}
@@ -132,8 +139,18 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             return;
         }
         if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().location(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
-        int sizeRowLeft=(imageWidth-(5*43+4*3))/2;
-        for(int i=0;i<5;i++){final int size=ResidenceData.DIMENSIONS[i];addStyledButton(leftPos+sizeRowLeft+i*46,topPos+33,43,17,Component.literal(size+"x"+size),b->ModNetwork.action(menu.getPos(),0,size));}
+        int x = leftPos + 9;
+        for (int width = ResidenceData.MIN_SIZE; width <= ResidenceData.MAX_SIZE; width += 2) {
+            int selectedWidth = width;
+            addStyledButton(x, topPos+33, 35, 17, Component.literal(width+"×"+width),
+                    button -> ModNetwork.action(menu.getPos(), 0, selectedWidth));
+            x += 37;
+        }
+        raiseHeightButton = addStyledButton(x+1, topPos+33, 17, 17, Component.literal("↑"),
+                button -> ModNetwork.action(menu.getPos(), 15, 1));
+        lowerHeightButton = addStyledButton(x+20, topPos+33, 17, 17, Component.literal("↓"),
+                button -> ModNetwork.action(menu.getPos(), 15, -1));
+        refreshHeightButtons();
         int actionWidth=140;
         int actionRowLeft=(imageWidth-(2*actionWidth+6))/2;
         int rightColumn=leftPos+actionRowLeft+actionWidth+6;
@@ -363,8 +380,9 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         }
         super.render(p,x,y,q);
         if(!skinOpen){
-            font.draw(p,Component.translatable("gui.residenciasaldeoes.current",menu.getSize(minecraft.player),menu.getSize(minecraft.player),menu.getSize(minecraft.player)),leftPos+8,topPos+19,0xFFF2E5C9);
-            font.draw(p,Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),capacity(menu.getSize(minecraft.player))),leftPos+8,topPos+54,0xFFE4D7BD);
+            int size = menu.getSize(minecraft.player);
+            font.draw(p,Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
+            font.draw(p,Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
             font.draw(p,Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
             for (var resident : residents) {
                 if (!resident.id().equals(selected)) continue;
@@ -664,7 +682,6 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
     @Override public boolean charTyped(char character,int modifiers){if(renameOpen&&renameField!=null&&renameField.isFocused()){renameField.charTyped(character,modifiers);return true;}return super.charTyped(character,modifiers);}
     private boolean isTextKey(int k){return (k>=GLFW.GLFW_KEY_A&&k<=GLFW.GLFW_KEY_Z)||(k>=GLFW.GLFW_KEY_0&&k<=GLFW.GLFW_KEY_9)||k==GLFW.GLFW_KEY_SPACE||(k>=GLFW.GLFW_KEY_KP_0&&k<=GLFW.GLFW_KEY_KP_9)||k==GLFW.GLFW_KEY_KP_DECIMAL||k==GLFW.GLFW_KEY_KP_DIVIDE||k==GLFW.GLFW_KEY_KP_MULTIPLY||k==GLFW.GLFW_KEY_KP_SUBTRACT||k==GLFW.GLFW_KEY_KP_ADD||k==GLFW.GLFW_KEY_MINUS||k==GLFW.GLFW_KEY_EQUAL||k==GLFW.GLFW_KEY_LEFT_BRACKET||k==GLFW.GLFW_KEY_RIGHT_BRACKET||k==GLFW.GLFW_KEY_SEMICOLON||k==GLFW.GLFW_KEY_APOSTROPHE||k==GLFW.GLFW_KEY_GRAVE_ACCENT||k==GLFW.GLFW_KEY_BACKSLASH||k==GLFW.GLFW_KEY_COMMA||k==GLFW.GLFW_KEY_PERIOD||k==GLFW.GLFW_KEY_SLASH;}
-    private int capacity(int s){for(int i=0;i<5;i++)if(ResidenceData.DIMENSIONS[i]==s)return ResidenceData.CAPACITIES[i];return 1;}
 
     private final class OpacitySlider extends AbstractSliderButton {
         private OpacitySlider(int x,int y){super(x,y,170,20,Component.empty(),pendingOpacity/100.0D);updateMessage();}

@@ -8,7 +8,7 @@ screen=(root/"src/main/java/br/com/residenciasaldeoes/client/AnchorScreen.java")
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
 main=(root/"src/main/java/br/com/residenciasaldeoes/ResidenciasDosAldeoes.java").read_text()
 lang=json.loads((root/"src/main/resources/assets/residenciasaldeoes/lang/pt_br.json").read_text())
-assert "if(b==Blocks.CAKE)cakes++" in menu
+assert "if (block == Blocks.CAKE ||" in menu and "IronPlateBlock.Food.EMPTY) food++" in menu
 assert "int chests=Math.max(0,resources[2]),food=Math.max(0,resources[3])*2" in events
 assert "boolean hasFood=food>0" in events and "benefits.food()" in menu
 assert "idx<resources[3]*2" not in menu, "Food indicators now use the shared age-aware allocation"
@@ -52,10 +52,11 @@ recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipes").gl
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
 assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION="16"' in network and 'b.writeByte(e.hunger())' in network
+assert 'VERSION="17"' in network and 'b.writeByte(e.hunger())' in network
+assert 'b.writeVarInt(e.size());b.writeVarInt(e.height());' in network
 assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
 assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fartura: %s/16"
-assert 'IronPlateBlock.food(s)' in menu
+assert 'IronPlateBlock.food(state)' in menu
 assert 'ResidentHunger.MAX/2-1' in screen
 plate_recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipes/iron_plate.json").read_text())
 assert plate_recipe["pattern"]==["III"] and plate_recipe["key"]["I"]["item"]=="minecraft:iron_ingot"

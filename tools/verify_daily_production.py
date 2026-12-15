@@ -41,7 +41,7 @@ assert 'RESIDENT_MATURITY_TICKS' not in events
 assert 'next_production_dawn_event_id' in data and 'lastAcceptedDawnGameTime' in data
 assert 'queueCollection(Home home,long eventId,long dueGameTime)' in data
 assert 'dueCollection(Home home,long currentGameTime)' in data
-assert 'AnchorMenu.countResources(level,home.pos,anchor.getSize())' in events
+assert 'AnchorMenu.countResources(level,home)' in events
 assert 'data.updateResidentAge(resident)' in events
 assert 'public record ProductionAllocation(int fragments,boolean bed,boolean workstation,boolean chest,boolean food)' in events
 assert 'public static List<ProductionAllocation> allocateDailyProduction(List<UUID> residents,int[] resources,' in events
@@ -63,7 +63,7 @@ assert 'ContainerHelper.saveAllItems(tag,outputItems)' in be
 assert 'ContainerHelper.loadAllItems(tag,outputItems)' in be
 assert 'for(int slot=0;slot<OUTPUT_SLOTS&&pendingFragments>0;slot++)' in be
 assert 'mayPlace(ItemStack stack){return false;}' in menu
-assert 'countResources(ServerLevel l,BlockPos a,int size)' in menu
+assert 'countResources(ServerLevel level, ResidenceData.Home home)' in menu and 'for (var pos : home.cells())' in menu
 assert 'imageWidth=AnchorMenu.WIDTH;imageHeight=232' in screen
 
 assert 'MAX_RESIDENT_FRAGMENT_STORAGE = 20' in data

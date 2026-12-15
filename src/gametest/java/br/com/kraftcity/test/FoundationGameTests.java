@@ -29,6 +29,68 @@ public final class FoundationGameTests {
         if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(message);
     }
 
+    @GameTest(template="empty", timeoutTicks=40, batch="residential_dimensions")
+    public static void residential_dimensions_capacity_and_legacy_links(GameTestHelper h) {
+        var level = h.getLevel();
+        var origin = h.absolutePos(new BlockPos(8, 2, 8));
+        level.setBlockAndUpdate(origin, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        var anchor = (br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(origin);
+        var data = ResidenceData.get(level);
+        var home = data.home(level, origin);
+        check(anchor.setHeight(25) && home.size == 3, "Height changed the horizontal size");
+        check(home.contains(origin.above(25)) && !home.contains(origin.above(26))
+                && !home.contains(origin) && !home.contains(origin.east(2).above()), "Incorrect 3×3×25 bounds");
+        check(!anchor.setHeight(26) && !anchor.setHeight(2), "Accepted invalid height");
+        var residents = new ArrayList<net.minecraft.world.entity.npc.Villager>();
+        for (int index = 0; index <= 7; index++) {
+            var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+            villager.setNoAi(true);
+            villager.setPos(origin.getX() + .5, origin.getY() + 1, origin.getZ() + .5);
+            level.addFreshEntity(villager);
+            residents.add(villager);
+        }
+        for (int capacity = 1; capacity <= 7; capacity++) {
+            int width = 2 * capacity + 1;
+            check(anchor.setSize(width) && anchor.getCapacity() == capacity && anchor.getHeight() == 25,
+                    "Capacity or independent height at width " + width);
+            check(data.link(level, origin, residents.get(capacity - 1)).equals("ok"), "Available vacancy rejected");
+            check(data.link(level, origin, residents.get(capacity)).equals("full"), "Link exceeded capacity");
+        }
+        var bounds = home.bounds();
+        check(bounds.getXsize() == 15 && bounds.getYsize() == 25 && bounds.getZsize() == 15
+                && home.contains(origin.offset(-7, 25, 7)), "Incorrect 15×15×25 geometry");
+        var bed = origin.offset(7, 24, 7);
+        var bedState = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.EAST);
+        level.setBlockAndUpdate(bed.west(), bedState);
+        level.setBlockAndUpdate(bed, bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var first = residents.get(0).getUUID();
+        check(br.com.residenciasaldeoes.menu.AnchorMenu.countResources(level, home)[0] == 1, "Upper bed missed");
+        check(data.reserveBed(first, level.dimension(), origin, bed), "Upper bed could not be reserved");
+        data.setResidentHunger(first, 6);
+        check(!anchor.setSize(5) && home.size == 15 && data.bedClaim(first).bed().equals(bed), "Rejected shrink changed data");
+        var saved = data.save(new CompoundTag());
+        var restored = ResidenceData.load(saved);
+        check(restored.owner(first).size == 15 && restored.owner(first).height() == 25
+                && restored.residentHunger(first) == 6 && restored.bedClaim(first).bed().equals(bed), "Reopen lost data");
+        var legacy = saved.getList("homes", net.minecraft.nbt.Tag.TAG_COMPOUND).stream()
+                .map(CompoundTag.class::cast).filter(tag -> tag.getLong("pos") == origin.asLong()).findFirst().orElseThrow();
+        legacy.putInt("size", 11);
+        legacy.remove("height");
+        restored = ResidenceData.load(saved);
+        var migrated = restored.owner(first);
+        check(migrated.size == 11 && migrated.height() == 11 && migrated.residents.size() == 7
+                && restored.bedClaim(first).bed().equals(bed) && restored.residentHunger(first) == 6,
+                "Legacy dimensions, links, bed or satiety were lost");
+        check(restored.link(level, origin, residents.get(7)).equals("full"), "Legacy overcrowding allowed a new resident");
+        check(anchor.setHeight(3) && home.size == 15 && home.residents.size() == 7
+                && br.com.residenciasaldeoes.menu.AnchorMenu.countResources(level, home)[0] == 0,
+                "Minimum height still includes upper beds or changed capacity");
+        for (var resident : residents) resident.discard();
+        h.succeed();
+    }
+
     @GameTest(template="empty", timeoutTicks=40)
     public static void residential_place_remove_releases_links_beds_and_saved_home(GameTestHelper h) {
         BlockPos local = new BlockPos(6, 2, 6);
@@ -38,18 +100,18 @@ public final class FoundationGameTests {
                 "Placed residential block has no block entity");
         var data = ResidenceData.get(h.getLevel());
         var home = data.home(h.getLevel(), absolute);
-        int[] sizes = {3, 5, 7, 9, 11};
-        int[] capacities = {1, 3, 5, 7, 9};
+        int[] sizes = {3, 5, 7, 9, 11, 13, 15};
+        int[] capacities = {1, 2, 3, 4, 5, 6, 7};
         for (int i = 0; i < sizes.length; i++) {
             check(data.setSize(home, sizes[i]) && data.size(home) == sizes[i]
                     && data.capacity(home) == capacities[i], "Residential size/capacity changed");
         }
-        check(!data.setSize(home, 4) && data.size(home) == 11, "Unsupported size accepted");
+        check(!data.setSize(home, 4) && data.size(home) == 15, "Unsupported size accepted");
         var resident = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(5, 2, 6));
         check(data.link(h.getLevel(), absolute, resident).equals("ok"), "Resident link failed");
         var second = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(7, 2, 6));
         check(data.link(h.getLevel(), absolute, second).equals("ok"), "Second link failed");
-        check(!data.setSize(home, 3) && data.size(home) == 11, "Overcrowded shrink accepted");
+        check(!data.setSize(home, 3) && data.size(home) == 15, "Overcrowded shrink accepted");
         BlockPos bed = absolute.offset(1, 0, 0);
         check(data.reserveBed(resident.getUUID(), h.getLevel().dimension(), absolute, bed), "Bed reservation failed");
         h.getLevel().removeBlock(absolute, false);

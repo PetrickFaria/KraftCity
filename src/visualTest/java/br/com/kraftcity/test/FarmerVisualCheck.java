@@ -90,7 +90,7 @@ public final class FarmerVisualCheck {
         ResidenceData.get(l).unlinkAll(l,l.dimension(),HOME);
         l.getEntitiesOfClass(Villager.class,new AABB(HOME).inflate(7)).forEach(Villager::discard);
         l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        check(((ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setSize(11),"home size configuration");
+        check(((ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11),"home size configuration");
         for(int i=0;i<ROW.size();i++){
             var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
             l.setBlock(ROW.get(i).below(),soil,3);

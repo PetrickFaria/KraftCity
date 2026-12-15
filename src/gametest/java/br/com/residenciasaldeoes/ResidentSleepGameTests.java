@@ -33,7 +33,7 @@ public final class ResidentSleepGameTests {
         var level=helper.getLevel();
         var home=helper.absolutePos(new BlockPos(5,2,5));
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         var bed=home.east(2).above();
         var state=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(bed.below(),Blocks.STONE.defaultBlockState());
@@ -118,7 +118,7 @@ public final class ResidentSleepGameTests {
         var level=helper.getLevel();
         var home=helper.absolutePos(new BlockPos(5,2,5));
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(7);
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7, 7);
         var head=home.east(2).above();
         var state=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(head.below(),Blocks.STONE.defaultBlockState());

@@ -42,7 +42,7 @@ public final class MilitaryGameTests {
         var home=h.absolutePos(new BlockPos(2,y,2)).offset(offset);
         var p=h.absolutePos(new BlockPos(8,y,8)).offset(offset);
         for(var at:BlockPos.betweenClosed(p.offset(-4,-1,-4),p.offset(4,-1,4)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
-        l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setSize(11);
+        l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,y+1,8),offset);v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Soldier home");v.setPos(p.getX()+.5,p.getY()+1,p.getZ()+.5);
         l.setBlock(p,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"MilitaryTest"));player.setPos(v.position());s.setItem(31,new ItemStack(Items.EMERALD,30));
         String result=Employment.hire(player,s,v.getUUID(),Profession.SOLDIER);
@@ -530,7 +530,7 @@ public final class MilitaryGameTests {
             if(!pos.equals(f.p))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
         var extraHome=f.p.south(9);
         f.l.setBlock(extraHome,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(extraHome)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(extraHome)).setDimensions(11, 11);
         f.v.setOnGround(true);
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
         f.s.setItem(0,new ItemStack(Items.ARROW,8));
@@ -1039,7 +1039,7 @@ public final class MilitaryGameTests {
         resident.discard();
         var home=f.p.east(30);
         f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);
         for(int distance:new int[]{4,5,6}){
             zombie.setPos(f.p.getX()+36+distance,f.p.getY()+1,f.p.getZ()+.5);
             check(Military.authorized(f.l,f.s,f.v,zombie)==(distance<=5),"Protection from the physical edge at "+distance);
@@ -1198,7 +1198,7 @@ public final class MilitaryGameTests {
             for(var cell:BlockPos.betweenClosed(home.offset(-20,0,-23),home.offset(9,0,10)))
                 level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setSize(11);
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
             for(var cell:BlockPos.betweenClosed(home.offset(-6,1,-6),home.offset(6,1,6))){
                 if(Math.max(Math.abs(cell.getX()-home.getX()),Math.abs(cell.getZ()-home.getZ()))!=6)continue;
                 level.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
@@ -1318,7 +1318,7 @@ public final class MilitaryGameTests {
         clearTestHostiles(f);
         var home=f.p.east(30);
         f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setSize(11);
+        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);
         var zombie=mob(f,EntityType.ZOMBIE,39);
         for(var pos:BlockPos.betweenClosed(f.p.offset(4,0,-5),f.p.offset(6,5,5)))
             f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
