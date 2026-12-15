@@ -4,6 +4,7 @@ import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
+import br.com.kraftcity.employment.ResidentWaterEscape;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkplaceVisits;
@@ -11,6 +12,7 @@ import br.com.kraftcity.industry.IndustrialRules;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.industry.ProfessionalReturn;
 import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.ResidentialMeals;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -42,6 +44,8 @@ public final class AquaristWork {
     private static final int XP_UNITS_PER_TICK = 315;
     private static final int SHIFT_TICKS = 13000;
     private static final int XP_PER_LEVEL = 5 * SHIFT_TICKS * XP_UNITS_PER_TICK;
+    private static final int MEAL_CHECK_INTERVAL = 100;
+    private static final int MEAL_EXIT_TICKS = 600;
     private static final WeakHashMap<Villager, Swim> SWIMMERS = new WeakHashMap<>();
     private static final Set<UUID> TRANSACTIONS = new HashSet<>();
 
@@ -53,6 +57,8 @@ public final class AquaristWork {
         long scanAt;
         long pathAt;
         long actionAt;
+        long mealCheckAt;
+        long mealBreakUntil;
         long lastCare = Long.MIN_VALUE;
         boolean surface;
         boolean moving;
@@ -126,6 +132,11 @@ public final class AquaristWork {
             swim.tank = AquariumWater.scan(level, worker, station.pos);
             swim.scanAt = now + 20;
         }
+        if (mealBreak(level, worker, swim, now)) {
+            stopSteering(worker, swim);
+            status(station, "Saindo da água para a refeição.");
+            return false;
+        }
         if (swim.tank == null || swim.tank.surfaces().isEmpty()) {
             boolean water = swim.tank != null;
             stopSteering(worker, swim);
@@ -177,6 +188,25 @@ public final class AquaristWork {
             status(station, "Aguardando passagem aquática livre.");
         }
         return false;
+    }
+
+    private static boolean mealBreak(ServerLevel level, Villager worker, Swim swim, long now) {
+        boolean inWater = worker.isInWaterOrBubble();
+        if (now < swim.mealBreakUntil) {
+            if (!inWater && !ResidentWaterEscape.active(worker)) {
+                // Let residential navigation make a fresh search from the dry bank.
+                swim.mealBreakUntil = Math.min(swim.mealBreakUntil, now + MEAL_CHECK_INTERVAL);
+            }
+            return true;
+        }
+        if (!inWater || swim.tank == null || swim.tank.surfaces().isEmpty() || now < swim.mealCheckAt) return false;
+        swim.mealCheckAt = now + MEAL_CHECK_INTERVAL;
+        if (!ResidentialMeals.hasMealToApproach(level, worker)) return false;
+        swim.mealBreakUntil = now + MEAL_EXIT_TICKS;
+        swim.mealCheckAt = swim.mealBreakUntil + MEAL_CHECK_INTERVAL;
+        swim.route.clear();
+        swim.pathAt = now;
+        return true;
     }
 
     private static Vec3 nearbySurface(AquariumWater.Tank tank, Villager worker) {

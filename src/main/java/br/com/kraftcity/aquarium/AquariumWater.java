@@ -18,8 +18,9 @@ import net.minecraft.world.phys.Vec3;
 
 final class AquariumWater {
     static final int SURFACE_HEIGHT = 25;
+    private static final int BANK_REACH = 4;
 
-    record Tank(BlockPos post, Map<BlockPos, Vec3> cells, Map<BlockPos, Vec3> surfaces) {
+    record Tank(BlockPos post, Map<BlockPos, Vec3> cells, Map<BlockPos, Vec3> surfaces, Map<BlockPos, Vec3> entries) {
         Vec3 bottom() {
             return cells.get(post.above());
         }
@@ -27,7 +28,7 @@ final class AquariumWater {
         List<Vec3> route(ServerLevel level, Villager worker, boolean surface) {
             var position = worker.position();
             if (!worker.isInWater()) {
-                return surfaces.values().stream().filter(point -> point.distanceToSqr(position) < 2.8
+                return entries.values().stream().filter(point -> point.distanceToSqr(position) < 2.8
                                 && entryPassage(level, worker, position, point))
                         .min(Comparator.comparingDouble(point -> point.distanceToSqr(position)))
                         .map(point -> List.of(new Vec3(point.x, position.y, point.z), point)).orElse(List.of());
@@ -65,17 +66,21 @@ final class AquariumWater {
 
         List<BlockPos> banks(ServerLevel level, Villager worker) {
             var banks = new ArrayList<BlockPos>();
-            for (var entry : surfaces.entrySet()) {
+            for (var entry : entries.entrySet()) {
                 for (var direction : Direction.Plane.HORIZONTAL) {
-                    var bank = entry.getKey().relative(direction).above();
-                    var feet = Vec3.atBottomCenterOf(bank);
-                    if (!loaded(level, bank) || wet(level, bank)
-                            || !level.getBlockState(bank.below()).isFaceSturdy(level, bank.below(), Direction.UP)
-                            || !clear(level, worker, feet) || !entryPassage(level, worker, feet, entry.getValue())) continue;
-                    banks.add(bank);
+                    var bank = entry.getKey().relative(direction);
+                    addBank(level, worker, banks, bank, entry.getValue());
+                    addBank(level, worker, banks, bank.above(), entry.getValue());
                 }
             }
             return banks;
+        }
+
+        private void addBank(ServerLevel level, Villager worker, List<BlockPos> banks, BlockPos bank, Vec3 entry) {
+            var feet = Vec3.atBottomCenterOf(bank);
+            if (loaded(level, bank) && level.getFluidState(bank).isEmpty()
+                    && level.getBlockState(bank.below()).isFaceSturdy(level, bank.below(), Direction.UP)
+                    && clear(level, worker, feet) && entryPassage(level, worker, feet, entry)) banks.add(bank);
         }
     }
 
@@ -108,17 +113,36 @@ final class AquariumWater {
                 .map(cell -> cell.atY(0)).distinct().count();
         if (columns < 3) return null;
         for (var entry : cells.entrySet()) {
-            var cell = entry.getKey();
-            if (!loaded(level, cell.above()) || wet(level, cell.above())) continue;
-            double height = level.getFluidState(cell).getHeight(level, cell);
-            var floating = Vec3.atBottomCenterOf(cell).add(0, Math.max(.03, height - .30), 0);
-            var eyes = new BlockPos(floating.add(0, worker.getEyeHeight(), 0));
-            if (loaded(level, eyes) && level.getFluidState(eyes).isEmpty()
-                    && passage(level, worker, entry.getValue(), floating, true)) {
-                surfaces.put(cell, floating);
+            var point = surface(level, worker, entry.getKey(), entry.getValue());
+            if (point != null) surfaces.put(entry.getKey(), point);
+        }
+        // The swim between the shore and the work column uses connected surface cells only.
+        var entries = new LinkedHashMap<>(surfaces);
+        open.addAll(surfaces.keySet());
+        while (!open.isEmpty()) {
+            var cell = open.removeFirst();
+            for (var direction : Direction.Plane.HORIZONTAL) {
+                var next = cell.relative(direction);
+                if (Math.abs(next.getX() - post.getX()) > BANK_REACH || Math.abs(next.getZ() - post.getZ()) > BANK_REACH
+                        || entries.containsKey(next) || !wet(level, next)) continue;
+                var nextFeet = feet(next);
+                var point = surface(level, worker, next, nextFeet);
+                if (point == null || !passage(level, worker, cells.get(cell), nextFeet, true)) continue;
+                cells.putIfAbsent(next, nextFeet);
+                entries.put(next, point);
+                open.addLast(next);
             }
         }
-        return new Tank(post, cells, surfaces);
+        return new Tank(post, cells, surfaces, entries);
+    }
+
+    private static Vec3 surface(ServerLevel level, Villager worker, BlockPos cell, Vec3 feet) {
+        if (!loaded(level, cell.above()) || wet(level, cell.above())) return null;
+        double height = level.getFluidState(cell).getHeight(level, cell);
+        var floating = Vec3.atBottomCenterOf(cell).add(0, Math.max(.03, height - .30), 0);
+        var eyes = new BlockPos(floating.add(0, worker.getEyeHeight(), 0));
+        return loaded(level, eyes) && level.getFluidState(eyes).isEmpty()
+                && passage(level, worker, feet, floating, true) ? floating : null;
     }
 
     static Vec3 birthSite(ServerLevel level, Entity animal, BlockPos post, BlockPos origin) {

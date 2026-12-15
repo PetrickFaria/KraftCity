@@ -8,7 +8,10 @@ import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkMenu;
 import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.ResidentialMeals;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.block.IronPlateBlock;
+import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
@@ -29,7 +32,9 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayerFactory;
@@ -53,15 +58,18 @@ public final class AquaristGameTests {
     }
 
     private static Fixture fixture(GameTestHelper h, int elevation) {
+        var post=h.absolutePos(new BlockPos(6,2+elevation,6));
+        return fixture(h,post,post.offset(-4,0,-4));
+    }
+
+    private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home) {
         var level=h.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(12000,0,false,false);
-        var home=h.absolutePos(new BlockPos(2,2+elevation,2));
-        var post=h.absolutePos(new BlockPos(6,2+elevation,6));
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
         player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
-        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(6,3+elevation,6));
+        var worker=h.spawn(EntityType.VILLAGER,h.relativePos(post.above()));
         worker.setNoAi(true);
         worker.setPersistenceRequired();
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Aquarist fixture housing");
@@ -358,6 +366,59 @@ public final class AquaristGameTests {
         }).thenExecute(()->{
             f.level.setDayTime(13000);
             check(!AquaristWork.tick(f.level,f.post,f.worker),"Work continues during the night");
+            f.worker.setNoAi(true);
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_residence",timeoutTicks=1400)
+    public static void aquarium_takes_a_meal_sleeps_and_resumes_work(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(10,3,14));
+        var home=post.offset(0,3,-8);
+        var f=fixture(h,post,home);
+        for (var floor : BlockPos.betweenClosed(home.offset(-4,0,-4),post.offset(4,3,4))) {
+            if (floor.equals(home) || Math.abs(floor.getX()-post.getX())<=1
+                    && floor.getZ()>=post.getZ()-3 && floor.getZ()<=post.getZ()+1) continue;
+            f.level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        }
+        for (var cell : BlockPos.betweenClosed(post.offset(-2,0,-4),post.offset(2,3,2))) {
+            if (cell.equals(post)) continue;
+            boolean wall=Math.abs(cell.getX()-post.getX())==2 || cell.getZ()==post.getZ()-4 || cell.getZ()==post.getZ()+2;
+            f.level.setBlockAndUpdate(cell,wall || cell.getY()==post.getY() ? Blocks.STONE.defaultBlockState()
+                    : Blocks.WATER.defaultBlockState());
+        }
+        ((ResidentialAnchorBlockEntity)f.level.getBlockEntity(home)).setDimensions(7,5);
+        var plate=home.offset(2,1,0);
+        f.level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7);
+        var bed=home.offset(-2,1,1);
+        var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+        f.level.setBlockAndUpdate(bed,bedState.setValue(BedBlock.PART,BedPart.FOOT));
+        f.level.setBlockAndUpdate(bed.north(),bedState.setValue(BedBlock.PART,BedPart.HEAD));
+        var residences=ResidenceData.get(f.level);
+        var elapsed=new int[1];
+        f.worker.setPos(Vec3.atBottomCenterOf(post.above()));
+        f.worker.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=30 && f.worker.isEyeInFluid(FluidTags.WATER),
+                    "Aquarist did not begin submerged care: "+AquaristWork.status(f.post));
+        }).thenExecute(()->residences.setResidentHunger(f.worker.getUUID(),8)).thenWaitUntil(()->{
+            check(residences.residentHunger(f.worker.getUUID())==16 && !f.worker.isInWater()
+                    && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,
+                    "Aquarist did not eat from its plate: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
+        }).thenWaitUntil(()->{
+            check(AquaristWork.state(f.post).getInt("phase_elapsed")>elapsed[0]+10 && f.worker.isEyeInFluid(FluidTags.WATER)
+                    && !ResidentialMeals.ownsNavigation(f.worker),"Aquarist did not resume care after lunch: "+f.worker.position());
+        }).thenExecute(()->{
+            elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
+            f.level.setDayTime(13200);
+        }).thenWaitUntil(()->{
+            check(f.worker.isSleeping() && f.worker.getSleepingPos().orElseThrow().equals(bed.north())
+                    && AquaristWork.state(f.post).getInt("phase_elapsed")==elapsed[0],
+                    "Aquarist did not sleep in its own bed: "+f.worker.position());
+        }).thenExecute(()->f.level.setDayTime(1000)).thenWaitUntil(()->{
+            check(!f.worker.isSleeping() && AquaristWork.state(f.post).getInt("phase_elapsed")>elapsed[0]+10
+                    && f.worker.isEyeInFluid(FluidTags.WATER),"Aquarist did not resume care in the morning: "+f.worker.position());
             f.worker.setNoAi(true);
         }).thenSucceed();
     }

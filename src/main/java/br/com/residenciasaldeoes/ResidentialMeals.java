@@ -88,6 +88,20 @@ public final class ResidentialMeals {
         return tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompound(DELIVERY).getBoolean("paused");
     }
 
+    public static boolean hasMealToApproach(ServerLevel level, Villager resident) {
+        var data = ResidenceData.get(level);
+        int hunger = data.residentHunger(resident.getUUID());
+        if (hunger >= ResidentHunger.MAX || hunger > ResidentHunger.MEAL_THRESHOLD
+                && resident.getPersistentData().getLong(PARTIAL_MEAL_UNTIL) <= level.getGameTime()) return false;
+        var home = data.owner(resident.getUUID());
+        if (home == null || !home.dimension.equals(level.dimension()) || !level.hasChunkAt(home.pos)
+                || !(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity)) return false;
+        for (var pos : home.cells()) {
+            if (level.hasChunkAt(pos) && edible(level.getBlockState(pos))) return true;
+        }
+        return false;
+    }
+
     static boolean destination(Villager villager, BlockPos pos) {
         var walk=WALKS.get(villager);
         if(walk!=null&&pos.equals(walk.detour)&&ownsNavigation(villager))return true;
