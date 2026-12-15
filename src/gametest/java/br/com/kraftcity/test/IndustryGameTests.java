@@ -3007,56 +3007,62 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=80,batch="apiary_harvest_safety")
     public static void apiary_waits_for_stored_and_outdoor_wild_bees_per_hive(GameTestHelper h){
-        var f=fixture(h,Profession.BEEKEEPER);
-        level(f,2,25);
-        check(IndustrialRules.selectSize(f.l,f.s,13),"could not register two hives");
-        var wildPos=hive(f,false);
-        f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
-        f.l.setBlock(wildPos,f.l.getBlockState(wildPos).setValue(BeehiveBlock.FACING,Direction.WEST),3);
-        var clearPos=f.p.west().above();
-        f.l.setBlock(clearPos,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
-        var hive=(BeehiveBlockEntity)f.l.getBlockEntity(wildPos);
-        hive.addOccupantWithPresetTicks(EntityType.BEE.create(f.l),false,600);
-        f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE,2));
-        step(f,3);
-        check(hive.getOccupantCount()==1&&f.l.getBlockState(wildPos).getValue(BeehiveBlock.HONEY_LEVEL)==5
-                &&count(f,Items.HONEY_BOTTLE)==1,"blocked hive prevented safe independent collection or was harvested");
-        var loaded=hive.saveWithFullMetadata();
-        hive.load(loaded);
-        step(f,1);
-        check(hive.getOccupantCount()==1&&count(f,Items.HONEY_BOTTLE)==1,"reloaded hive lost the pending occupant");
-        f.s.setItem(29,new ItemStack(Items.DANDELION,10));
-        h.startSequence().thenWaitUntil(()->check(hive.isEmpty(),"Waiting for the wild bee to leave naturally"))
-                .thenWaitUntil(()->{
-                    step(f,1);
-                    check(count(f,Items.HONEY_BOTTLE)==2,"Waiting for a tame bee and its first safe harvest");
-                })
-                .thenExecute(()->{
-                    var bees=f.l.getEntitiesOfClass(Bee.class,IndustrialWork.area(f.l,f.s).inflate(3));
-                    check(bees.stream().anyMatch(bee->bee.getPersistentData().hasUUID("KCApiary")
-                            &&bee.getPersistentData().getUUID("KCApiary").equals(f.s.id)&&!bee.isAngry()),
-                            "harvest occurred without a valid calm replacement bee");
-                    var distant=EntityType.BEE.create(f.l);
-                    distant.setPos(Vec3.atBottomCenterOf(f.p.east(20).above(3)));
-                    var saved=distant.saveWithoutId(new CompoundTag());
-                    saved.put("HivePos",net.minecraft.nbt.NbtUtils.writeBlockPos(wildPos));
-                    distant.load(saved);
-                    f.l.addFreshEntity(distant);
-                    f.s.setItem(29,ItemStack.EMPTY);
-                    f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE));
-                    f.l.setBlock(wildPos,hive.getBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
-                    step(f,1);
-                    check(count(f,Items.HONEY_BOTTLE)==2,"Distant associated bee did not block collection");
-                    distant.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-                    step(f,1);
-                    check(count(f,Items.HONEY_BOTTLE)==2,"Unloading the bee incorrectly cleared the association");
-                    var returned=EntityType.BEE.create(f.l);
-                    returned.load(saved);
-                    f.l.addFreshEntity(returned);
-                    returned.discard();
-                    step(f,1);
-                    check(count(f,Items.HONEY_BOTTLE)==3,"A permanently removed bee left a false block");
-                }).thenSucceed();
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(41472,0,47104));
+        isolated.include(h.absolutePos(new BlockPos(28,5,8)).offset(isolated.offset));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BEEKEEPER,0,isolated.offset,post->{});
+            level(f,2,25);
+            check(IndustrialRules.selectSize(f.l,f.s,13),"could not register two hives");
+            var wildPos=hive(f,false);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
+            f.l.setBlock(wildPos,f.l.getBlockState(wildPos).setValue(BeehiveBlock.FACING,Direction.WEST),3);
+            var clearPos=f.p.west().above();
+            f.l.setBlock(clearPos,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
+            var hive=(BeehiveBlockEntity)f.l.getBlockEntity(wildPos);
+            hive.addOccupantWithPresetTicks(EntityType.BEE.create(f.l),false,600);
+            f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE,2));
+            step(f,3);
+            check(hive.getOccupantCount()==1&&f.l.getBlockState(wildPos).getValue(BeehiveBlock.HONEY_LEVEL)==5
+                    &&count(f,Items.HONEY_BOTTLE)==1,"blocked hive prevented safe independent collection or was harvested");
+            var loaded=hive.saveWithFullMetadata();
+            hive.load(loaded);
+            step(f,1);
+            check(hive.getOccupantCount()==1&&count(f,Items.HONEY_BOTTLE)==1,"reloaded hive lost the pending occupant");
+            f.s.setItem(29,new ItemStack(Items.DANDELION,10));
+            h.startSequence().thenWaitUntil(()->check(hive.isEmpty(),"Waiting for the wild bee to leave naturally"))
+                    .thenWaitUntil(()->{
+                        step(f,1);
+                        check(count(f,Items.HONEY_BOTTLE)==2,"Waiting for a tame bee and its first safe harvest");
+                    })
+                    .thenExecute(()->{
+                        var bees=f.l.getEntitiesOfClass(Bee.class,IndustrialWork.area(f.l,f.s).inflate(3));
+                        check(bees.stream().anyMatch(bee->bee.getPersistentData().hasUUID("KCApiary")
+                                &&bee.getPersistentData().getUUID("KCApiary").equals(f.s.id)&&!bee.isAngry()),
+                                "harvest occurred without a valid calm replacement bee");
+                        var distant=EntityType.BEE.create(f.l);
+                        distant.setPos(Vec3.atBottomCenterOf(f.p.east(20).above(3)));
+                        var saved=distant.saveWithoutId(new CompoundTag());
+                        saved.put("HivePos",net.minecraft.nbt.NbtUtils.writeBlockPos(wildPos));
+                        distant.load(saved);
+                        check(f.l.addFreshEntity(distant)&&f.l.getEntity(distant.getUUID())==distant,
+                                "The distant bee did not enter a tracked chunk");
+                        f.s.setItem(29,ItemStack.EMPTY);
+                        f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE));
+                        f.l.setBlock(wildPos,hive.getBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
+                        step(f,1);
+                        check(count(f,Items.HONEY_BOTTLE)==2,"Distant associated bee did not block collection");
+                        distant.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                        step(f,1);
+                        check(count(f,Items.HONEY_BOTTLE)==2,"Unloading the bee incorrectly cleared the association");
+                        var returned=EntityType.BEE.create(f.l);
+                        returned.load(saved);
+                        check(f.l.addFreshEntity(returned)&&f.l.getEntity(returned.getUUID())==returned,
+                                "The returning bee was not tracked before permanent removal");
+                        returned.discard();
+                        step(f,1);
+                        check(count(f,Items.HONEY_BOTTLE)==3,"A permanently removed bee left a false block");
+                    }).thenExecute(isolated::release).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=360,batch="apiary_hive_path")
