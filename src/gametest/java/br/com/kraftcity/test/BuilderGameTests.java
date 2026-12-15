@@ -653,6 +653,10 @@ public final class BuilderGameTests {
             &&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area).isEmpty(),
             "Replacement did not collect legitimate drops exactly once across reload");
         System.out.println("BUILDER_GRASS_REPLACEMENT_STORAGE_AND_LOOT_PASSED wood="+wood);
+        // This fixture verifies the saved placement ledger before the job's final audit.
+        // Retire its job so later fixtures can hire an idle builder within recruitment range.
+        j.cancelled=true;
+        f.d.setDirty();
         f.v.discard();
         h.succeed();
     }
