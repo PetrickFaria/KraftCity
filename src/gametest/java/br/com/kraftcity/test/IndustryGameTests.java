@@ -2913,49 +2913,56 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=50,batch="apiary_area")
     public static void apiary_dimensions_and_hive_limits_follow_manual_selection(GameTestHelper h){
-        var f=fixture(h,Profession.BEEKEEPER);
-        f.l.setRainLevel(0);
-        f.l.setThunderLevel(0);
-        check(IndustrialRules.size(f.l,f.s)==11&&!IndustrialRules.selectSize(f.l,f.s,7)
-            &&!IndustrialRules.selectSize(f.l,f.s,13),"Wrong initial or locked apiary width");
-        for(int legacy=7;legacy<=15;legacy+=2){
-            f.s.industry.remove("apiary_width");
-            f.s.industry.putInt("size",legacy);
-            check(IndustrialRules.size(f.l,f.s)==legacy+4&&!f.s.industry.contains("size")
-                &&IndustrialRules.size(f.l,f.s)==legacy+4,"Legacy selection did not migrate exactly once");
-        }
-        check(IndustrialRules.selectSize(f.l,f.s,11),"Reset first selection for hive checks");
-        var near=hive(f,true);
-        var extra=f.p.west().above();
-        for(var alternative:List.of(extra,f.p.north().above(),f.p.south().above(),
-                f.p.north(2).above(),f.p.south(2).above()))
-            f.l.setBlock(alternative,Blocks.BEE_NEST.defaultBlockState(),3);
-        step(f,1);
-        var initialHives=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
-        check(initialHives.size()==1,"Lv1 must manage one hive, got "+initialHives.size()
-                +"; raining="+f.l.isRaining()+", thundering="+f.l.isThundering());
-        for(int lv=1;lv<=5;lv++){
-            int selected=IndustrialRules.size(f.l,f.s);
-            level(f,lv,25*(lv-1));
-            check(IndustrialRules.size(f.l,f.s)==selected,"Level increased selected area");
-            int next=IndustrialRules.maximumSize(Profession.BEEKEEPER,lv);
-            check(IndustrialRules.selectSize(f.l,f.s,next),"Cannot select unlocked area");
-            var area=IndustrialWork.area(f.l,f.s);
-            check(area.getXsize()==next&&area.getZsize()==next&&area.getYsize()==7&&area.minY==f.p.getY()+1,"Incorrect apiary bounds");
-            step(f,1);
-            for(int tier=1;tier<=lv;tier++){
-                check(IndustrialRules.selectSize(f.l,f.s,9+2*tier),"Cannot select legal width");
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(57344,0,-40960));
+        isolated.whenReady(h,()->{
+            try {
+                var f=fixture(h,Profession.BEEKEEPER,20,isolated.offset,post->{});
+                f.l.setRainLevel(0);
+                f.l.setThunderLevel(0);
+                check(IndustrialRules.size(f.l,f.s)==11&&!IndustrialRules.selectSize(f.l,f.s,7)
+                    &&!IndustrialRules.selectSize(f.l,f.s,13),"Wrong initial or locked apiary width");
+                for(int legacy=7;legacy<=15;legacy+=2){
+                    f.s.industry.remove("apiary_width");
+                    f.s.industry.putInt("size",legacy);
+                    check(IndustrialRules.size(f.l,f.s)==legacy+4&&!f.s.industry.contains("size")
+                        &&IndustrialRules.size(f.l,f.s)==legacy+4,"Legacy selection did not migrate exactly once");
+                }
+                check(IndustrialRules.selectSize(f.l,f.s,11),"Reset first selection for hive checks");
+                var near=hive(f,true);
+                var extra=f.p.west().above();
+                for(var alternative:List.of(extra,f.p.north().above(),f.p.south().above(),
+                        f.p.north(2).above(),f.p.south(2).above()))
+                    f.l.setBlock(alternative,Blocks.BEE_NEST.defaultBlockState(),3);
                 step(f,1);
-                check(f.s.industry.getList("apiary_hives",Tag.TAG_LONG).size()==tier,"Wrong hive cap at level "+lv+" / tier "+tier);
+                var initialHives=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
+                check(initialHives.size()==1,"Lv1 must manage one hive, got "+initialHives.size()
+                        +"; raining="+f.l.isRaining()+", thundering="+f.l.isThundering());
+                for(int lv=1;lv<=5;lv++){
+                    int selected=IndustrialRules.size(f.l,f.s);
+                    level(f,lv,25*(lv-1));
+                    check(IndustrialRules.size(f.l,f.s)==selected,"Level increased selected area");
+                    int next=IndustrialRules.maximumSize(Profession.BEEKEEPER,lv);
+                    check(IndustrialRules.selectSize(f.l,f.s,next),"Cannot select unlocked area");
+                    var area=IndustrialWork.area(f.l,f.s);
+                    check(area.getXsize()==next&&area.getZsize()==next&&area.getYsize()==7&&area.minY==f.p.getY()+1,"Incorrect apiary bounds");
+                    step(f,1);
+                    for(int tier=1;tier<=lv;tier++){
+                        check(IndustrialRules.selectSize(f.l,f.s,9+2*tier),"Cannot select legal width");
+                        step(f,1);
+                        check(f.s.industry.getList("apiary_hives",Tag.TAG_LONG).size()==tier,"Wrong hive cap at level "+lv+" / tier "+tier);
+                    }
+                }
+                f.l.removeBlock(near,false);
+                step(f,1);
+                var hives=f.s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG);
+                check(hives.size()==5&&!hives.contains(net.minecraft.nbt.LongTag.valueOf(near.asLong()))
+                    &&f.l.getBlockState(extra).is(Blocks.BEE_NEST),"Destroyed hive was retained or nest ignored");
+                check(IndustrialRules.selectSize(f.l,f.s,11),"Larger apiary could not select a smaller width");
+                h.succeed();
+            } finally {
+                isolated.release();
             }
-        }
-        f.l.removeBlock(near,false);
-        step(f,1);
-        var hives=f.s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG);
-        check(hives.size()==5&&!hives.contains(net.minecraft.nbt.LongTag.valueOf(near.asLong()))
-            &&f.l.getBlockState(extra).is(Blocks.BEE_NEST),"Destroyed hive was retained or nest ignored");
-        check(IndustrialRules.selectSize(f.l,f.s,11),"Larger apiary could not select a smaller width");
-        h.succeed();
+        });
     }
     @GameTest(template="empty",timeoutTicks=100,batch="apiary_nectar")
     public static void apiary_uses_vanilla_nectar_and_protects_only_its_bonded_bees(GameTestHelper h){
