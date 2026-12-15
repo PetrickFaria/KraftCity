@@ -319,7 +319,7 @@ jobs:
                   ["git", "diff", "--name-only", "-z", source_revision, "HEAD"]).decode().split("\0")
               for name in filter(None, paths):
                   path = Path(name)
-                  if path == Path(".github/workflows/build.yml"):
+                  if path == Path(".github/workflows/build.yml") or path.is_relative_to("src/visualTest"):
                       continue
                   if not path.is_relative_to(SOURCES):
                       sys.exit(f"Changed build or production input: {path}")

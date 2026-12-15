@@ -435,6 +435,8 @@ public final class MilitaryVisualCheck {
 
     private static void verifyDeathNotices(ServerLevel level,ServerPlayer player){
         var data=ResidenceData.get(level);
+        var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME);
+        check(anchor.setSize(13),"Notice fixture housing capacity");
         for(int i=0;i<2;i++){
             var resident=EntityType.VILLAGER.create(level);
             resident.setAge(0);resident.setNoAi(true);

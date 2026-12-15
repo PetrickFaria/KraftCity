@@ -352,6 +352,8 @@ public final class VisualClientCheck {
             server.execute(()->{
                 var level=server.overworld();BlockPos home=new BlockPos(1,-58,8);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);
+                var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home);
+                if(!anchor.setSize(15))throw new IllegalStateException("Could not size the multi-resident opacity scene");
                 int[] positions={2,4,7,9};int[] ids=new int[MULTI_OPACITY_PERCENTAGES.length];
                 for(int i=0;i<MULTI_OPACITY_PERCENTAGES.length;i++){
                     var resident=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
