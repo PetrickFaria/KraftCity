@@ -901,7 +901,7 @@ public final class ResidentialMeals {
         if(task.getBoolean("committed")){
             stopEating(resident);
             resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
-            Military.returnFromMeal(level,resident);
+            br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level,resident);
         }else{
             tags.remove(EATING);
             releaseMealPosition(level,resident);

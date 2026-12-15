@@ -1488,7 +1488,7 @@ public final class ResidentialMealGameTests {
             check(data.residentHunger(worker.getUUID())==16&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,
                     "worker did not finish the upstairs meal: "+worker.position());
         }).thenExecute(()->{
-            var cell=Vec3.atBottomCenterOf(station.pos.west().above());
+            var cell=Vec3.atBottomCenterOf(station.pos.east().above());
             drop[0]=new net.minecraft.world.entity.item.ItemEntity(level,cell.x,cell.y,cell.z,new ItemStack(Items.BRICK));
             drop[0].setDeltaMovement(Vec3.ZERO);
             level.addFreshEntity(drop[0]);
