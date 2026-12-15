@@ -1038,7 +1038,8 @@ public final class ResidentialMeals {
             walk=new Walk(feet,null,remaining,now,0,null,-1);
             WALKS.put(resident,walk);
         }
-        if(safeRoute&&!resident.isOnGround()
+        // The final ladder step can leave a resident briefly airborne at the landing.
+        if(!resident.isOnGround()
                 &&!(level.getBlockState(resident.blockPosition()).getBlock() instanceof net.minecraft.world.level.block.LadderBlock)){
             ResidentialLadderRoute.confirmFooting(resident);
             if(!resident.isOnGround()&&now-walk.lastProgress<20)return 0;
