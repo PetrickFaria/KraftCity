@@ -342,13 +342,15 @@ public final class AquaristGameTests {
         f.worker.setAirSupply(1);
         check(f.worker.getY() < f.post.pos.getY()+2,"Fixture started at the surface");
         h.startSequence().thenWaitUntil(()->{
-            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1,
+            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1
+                            &&!AquaristWork.swimming(f.worker),
                     "Aquarist did not hold position breathing underwater: "+f.worker.position()+" "+AquaristWork.status(f.post)
                     +" elapsed="+AquaristWork.state(f.post).getInt("phase_elapsed")+" air="+f.worker.getAirSupply());
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
             check(f.worker.getY()>f.post.pos.getY()+10 && f.worker.getY()<f.post.pos.getY()+16,"Did not swim through the middle");
         }).thenWaitUntil(()->{
-            check(f.worker.getY()>f.post.pos.getY()+24&&AquaristWork.state(f.post).getInt("phase_elapsed")>=15,
+            check(f.worker.getY()>f.post.pos.getY()+24&&AquaristWork.state(f.post).getInt("phase_elapsed")>=15
+                            &&AquaristWork.swimming(f.worker),
                     "Surface phase did not settle: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
             check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface"),

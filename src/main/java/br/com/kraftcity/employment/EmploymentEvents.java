@@ -85,8 +85,9 @@ public final class EmploymentEvents {
                     :br.com.kraftcity.industry.IndustrialWork.day(level)&&!level.isThundering()
                         ||br.com.kraftcity.industry.FarmerLogistics.ending(worker);
                 ItemStack stowed=worker.isSleeping()||!interrupted&&!working?restingTool(s,worker):ItemStack.EMPTY;
-                boolean producing=working&&!interrupted&&s.sector==Profession.Sector.COMMERCIAL
-                    &&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker);
+                boolean producing=working&&!interrupted&&(s.profession==Profession.AQUARIST
+                    ?br.com.kraftcity.aquarium.AquaristWork.swimming(worker)
+                    :s.sector==Profession.Sector.COMMERCIAL&&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker));
                 WorkNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(()->worker),
                     new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,stowed));
             }

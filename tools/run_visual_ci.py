@@ -49,6 +49,9 @@ for aquarium_state in ('idle', 'queued'):
     capture = Path(f'build/screenshots/visual-aquarist-breeding-{aquarium_state}.png')
     if not capture.is_file() or capture.stat().st_mtime < started or 'AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED' not in text:
         fail('Aquarist breeding queue did not synchronize after real left and right clicks.')
+aquarium_swimming = Path('build/screenshots/visual-aquarist-swimming.png')
+if not aquarium_swimming.is_file() or aquarium_swimming.stat().st_mtime < started:
+    fail('The aquarist swimming pose did not reach the Forge client.')
 regeneration_shot=Path('build/screenshots/visual-resident-regeneration.png')
 if not regeneration_shot.is_file() or regeneration_shot.stat().st_mtime < started or 'RESIDENT_GREEN_REGENERATION_REAL_CLIENT_PASSED' not in text:
     fail('Resident and vanilla regeneration particles did not render in the real Forge client.')

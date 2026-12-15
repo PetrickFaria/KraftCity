@@ -7,6 +7,7 @@ import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.employment.client.WorkScreen;
+import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.io.File;
@@ -23,8 +24,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 /** Exercises the real Forge menu, client clicks and authoritative server queue. */
+@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class AquaristVisualCheck {
     private static final BlockPos POST=new BlockPos(15,-59,-40);
     private static final BlockPos HOME=new BlockPos(15,-59,-45);
@@ -32,6 +38,30 @@ public final class AquaristVisualCheck {
     private static Villager worker;
     private static EmploymentData.Station station;
     private static volatile boolean restored;
+    private static volatile int workerEntityId = -1;
+    private static boolean swimmingVerified;
+
+    @SubscribeEvent
+    public static void captureSwimming(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || workerEntityId == -1 || swimmingVerified) return;
+        var client = Minecraft.getInstance();
+        if (client.level == null || !(client.level.getEntity(workerEntityId) instanceof Villager aquarist)
+                || !WorkerPose.aquaristSwimming(aquarist) || aquarist.getY() <= POST.getY()+3.45
+                || !client.levelRenderer.isChunkCompiled(POST)) return;
+        if (++readyFrames < 4) return;
+        Screenshot.grab(new File("../build"),"visual-aquarist-swimming.png",client.getMainRenderTarget(),message->{});
+        swimmingVerified = true;
+        readyFrames = 0;
+        var server = client.getSingleplayerServer();
+        var viewer = client.player.getUUID();
+        server.execute(() -> {
+            worker.setNoAi(true);
+            worker.setPos(Vec3.atBottomCenterOf(POST.east(2).above(4)));
+            br.com.kraftcity.workforce.WorkforceData.get(server.overworld())
+                    .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
+            WorkBlock.open(server.getPlayerList().getPlayer(viewer),station);
+        });
+    }
 
     public static boolean tick(Minecraft client) {
         if (stage>=6) return true;
@@ -40,6 +70,7 @@ public final class AquaristVisualCheck {
         var viewer=client.player.getUUID();
         if (++ticks==1) server.execute(()->setup(server,viewer));
         if (ticks>400) throw new IllegalStateException("Aquarist menu timed out at step "+stage);
+        if (!swimmingVerified) return false;
         if (!(client.screen instanceof WorkScreen screen) || !screen.getMenu().aquaristLayout
                 || screen.getMenu().snapshot==null) return false;
 
@@ -92,20 +123,20 @@ public final class AquaristVisualCheck {
         }
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         worker=EntityType.VILLAGER.create(level);
-        worker.setPos(Vec3.atBottomCenterOf(POST.east(2).above(4)));
-        worker.setNoAi(true);
+        worker.setPos(Vec3.atBottomCenterOf(POST.above()));
         level.addFreshEntity(worker);
         check(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Aquarist visual fixture housing");
         var player=server.getPlayerList().getPlayer(viewer);
-        player.teleportTo(level,POST.getX()+.5,-55,POST.getZ()+3.5,180,20);
+        level.setBlockAndUpdate(POST.offset(4,2,2),Blocks.STONE.defaultBlockState());
+        player.teleportTo(level,POST.getX()+4.5,-56,POST.getZ()+2.5,119,12);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist visual fixture hire");
-        br.com.kraftcity.workforce.WorkforceData.get(level).setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
-        WorkBlock.open(player,station);
+        AquaristWork.state(station).putBoolean("surface",true);
+        workerEntityId=worker.getId();
     }
 
     public static boolean restored() { return restored; }

@@ -228,6 +228,11 @@ public final class AquaristWork {
         if (swim != null) stopSteering(worker, swim);
     }
 
+    public static boolean swimming(Villager worker) {
+        var swim = SWIMMERS.get(worker);
+        return swim != null && swim.desired != null && swim.moving;
+    }
+
     public static boolean travel(Villager worker) {
         if (!(worker.level instanceof ServerLevel level)) return false;
         var swim = SWIMMERS.get(worker);

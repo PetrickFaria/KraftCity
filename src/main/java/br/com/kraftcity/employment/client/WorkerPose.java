@@ -77,6 +77,12 @@ public final class WorkerPose {
                 right.xRot=-.94F+.32F*phase;
                 left.xRot=0;
             }
+            case AQUARIST -> {
+                right.xRot=-.85F+.82F*phase;
+                left.xRot=-.85F-.82F*phase;
+                right.yRot=.24F;
+                left.yRot=-.24F;
+            }
         }
     }
 
@@ -106,6 +112,11 @@ public final class WorkerPose {
     public static Profession profession(Villager worker){
         var state=current(worker);
         return state==null?null:state.profession;
+    }
+
+    public static boolean aquaristSwimming(Villager worker) {
+        var state = current(worker);
+        return state != null && state.profession == Profession.AQUARIST && state.working && state.producing;
     }
 
     public static void aim(Villager worker,ModelPart right,ModelPart left){
