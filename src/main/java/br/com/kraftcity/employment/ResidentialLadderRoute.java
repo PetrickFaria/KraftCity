@@ -174,16 +174,15 @@ public final class ResidentialLadderRoute {
         boolean toHome=home.contains(destination);
         boolean onLadder=ladder(level,current);
         int radius=home.size/2+6;
+        boolean nearHome=Math.abs(current.getX()-home.pos.getX())<=radius
+                &&Math.abs(current.getZ()-home.pos.getZ())<=radius;
+        boolean atHomeHeight=current.getY()>=home.pos.getY()&&current.getY()<=home.maxCorner().getY()+1;
         if(delivery){
             if(!onLadder&&Math.abs(destination.getY()-current.getY())<3)return false;
-            return toHome||Math.abs(current.getX()-home.pos.getX())<=radius
-                    &&Math.abs(current.getZ()-home.pos.getZ())<=radius
-                    &&(onLadder||current.getY()>=home.pos.getY()
-                        &&current.getY()<=home.maxCorner().getY()+1);
+            return toHome||nearHome&&(onLadder||atHomeHeight);
         }
         if(toHome)return destination.getY()-current.getY()>=3||onLadder;
-        return Math.abs(current.getX()-home.pos.getX())<=radius&&Math.abs(current.getZ()-home.pos.getZ())<=radius
-                &&(onLadder||Math.abs(current.getY()-home.pos.getY()-1)<=1&&current.getY()-destination.getY()>=3);
+        return nearHome&&(onLadder||atHomeHeight&&current.getY()-destination.getY()>=3);
     }
 
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
@@ -194,10 +193,10 @@ public final class ResidentialLadderRoute {
         boolean toHome=home.contains(destination);
         boolean onLadder=ladder(level,current);
         int radius=home.size/2+6;
-        // A residence can cover several landings. The plate approach, or the
-        // courier's current floor on the way out, determines the shaft endpoints.
+        // An outbound resident can start on any floor within the home.
+        // When already in a shaft below the anchor, retain access to its landing.
         int targetY=destination.getY();
-        int startY=permitted!=null||toHome?current.getY():home.pos.getY()+1;
+        int startY=permitted==null&&!toHome&&onLadder?Math.max(current.getY(),home.pos.getY()+1):current.getY();
         boolean ascending=permitted==null?toHome:targetY>startY;
         int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);
@@ -222,9 +221,9 @@ public final class ResidentialLadderRoute {
                 upper.removeIf(permitted.negate());
                 lower.removeIf(permitted.negate());
             }
-            if(upper.isEmpty()||lower.isEmpty())continue;
             var end=ascending?top:lowerEnd;
             var exits=ascending?upper:lower;
+            if(exits.isEmpty())continue;
             var exit=exits.stream().min(Comparator.comparingDouble(pos->pos.distSqr(destination))).orElseThrow();
             if(onLadder&&current.getX()==top.getX()&&current.getZ()==top.getZ()
                     &&current.getY()>=bottom.getY()&&current.getY()<=top.getY()){

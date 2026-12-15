@@ -14,7 +14,7 @@ import net.minecraft.world.phys.AABB;
 /** Eligibility of a linked container as another worker's source of resources. */
 public final class ProfessionalSupply {
     private static final int HORIZONTAL_REACH = 100;
-    private static final int VERTICAL_REACH = 15;
+    private static final int VERTICAL_REACH = 25;
 
     public static boolean withinRange(BlockPos requester, BlockPos chest) {
         return Math.abs((long) chest.getX() - requester.getX()) <= HORIZONTAL_REACH
@@ -58,9 +58,10 @@ public final class ProfessionalSupply {
         var seen=new HashSet<BlockPos>();
         return EmploymentData.get(level).stations().stream()
                 .filter(post->post.profession!=null&&post.at(level,post.pos)&&level.hasChunkAt(post.pos)&&eligible.test(post))
-                .map(post->new Source(post,target.apply(level,post)))
+                .map(post->new Source(post,DiscardBinding.recordedPosition(post)))
                 .filter(source->source.pos()!=null&&!level.isOutsideBuildHeight(source.pos())
                         &&withinRange(origin,source.pos())&&level.hasChunkAt(source.pos())&&currentPost(level,source.station()))
+                .filter(source->source.pos().equals(target.apply(level,source.station())))
                 .sorted(Comparator.comparingInt((Source source)->source.station()==requester?0:1)
                         .thenComparingDouble(source->source.pos().distSqr(origin))
                         .thenComparing(Source::pos).thenComparing(source->source.station().id))

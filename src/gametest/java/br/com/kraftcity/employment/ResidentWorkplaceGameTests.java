@@ -71,8 +71,13 @@ public final class ResidentWorkplaceGameTests {
         level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
         var work = ((WorkBlockEntity) level.getBlockEntity(post)).station();
         var employee = resident(level,post.east().above(),post.east(3).north(3));
+        return hireAt(level,work,employee,profession);
+    }
+
+    private static EmploymentData.Station hireAt(ServerLevel level, EmploymentData.Station work,
+                                                 Villager employee, Profession profession) {
         var employer = FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ResidentRoutesTest"));
-        employer.setPos(Vec3.atBottomCenterOf(post.west().above()));
+        employer.setPos(Vec3.atBottomCenterOf(work.pos.west().above()));
         work.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
         check(Employment.hire(employer,work,employee.getUUID(),profession).equals("ok"),"Could not hire "+profession);
         work.industry.putInt("size", 5);
@@ -107,6 +112,47 @@ public final class ResidentWorkplaceGameTests {
                 "Resident did not climb safely from the base: lowest="+lowest[0]+" base="+outside.getY()
                     +" current="+walker.position()+" health="+walker.getHealth()+"/"+initialHealth);
             walker.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=650,batch="residential_upper_floor_commute")
+    public static void collector_descends_from_a_floor_above_its_anchor_and_resumes_collection(GameTestHelper h){
+        var level=h.getLevel();
+        var home=center(h);
+        var upperFloor=home.above(5);
+        var post=home.east(8).below(12);
+        buildElevatedHome(level,home,12);
+        floor(level,upperFloor.offset(-4,0,-3),upperFloor.offset(3,0,3));
+        for(int y=3;y<=7;y++){
+            var rung=home.east(4).above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST));
+        }
+        var worker=resident(level,upperFloor.west(2).above(),home);
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.COLLECTOR).get().defaultBlockState());
+        var station=hireAt(level,((WorkBlockEntity)level.getBlockEntity(post)).station(),worker,Profession.COLLECTOR);
+        var cell=Vec3.atBottomCenterOf(post.north().above());
+        var drop=new net.minecraft.world.entity.item.ItemEntity(level,cell.x,cell.y,cell.z,new ItemStack(Items.BRICK));
+        drop.setDeltaMovement(Vec3.ZERO);
+        level.addFreshEntity(drop);
+        worker.setNoAi(false);
+        var previous=new Vec3[]{worker.position()};
+        var lowest=new double[]{worker.getY()};
+        var lastAdvance=new long[]{level.getGameTime()};
+        float health=worker.getHealth();
+        h.onEachTick(()->{
+            var position=worker.position();
+            check(position.distanceToSqr(previous[0])<1,"Collector teleported during the commute");
+            if(position.distanceToSqr(previous[0])>.001)lastAdvance[0]=level.getGameTime();
+            check(level.getGameTime()-lastAdvance[0]<180,"Collector stalled on the upper-floor commute at "+position);
+            lowest[0]=Math.min(lowest[0],position.y);
+            previous[0]=position;
+        });
+        h.succeedWhen(()->{
+            check(!drop.isAlive()&&station.countItem(Items.BRICK)==1,"The collector did not pick up the brick from "+worker.position());
+            check(worker.getHealth()==health&&lowest[0]<=post.getY()+1.01,"Unsafe descent from the upper floor");
+            worker.setNoAi(true);
         });
     }
 

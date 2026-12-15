@@ -618,6 +618,64 @@ public final class ResidentialMealGameTests {
                 }).thenExecute(()->List.of(diner,waiting).forEach(Villager::discard)).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_interrupted_dusk_meal",timeoutTicks=410)
+    public static void dusk_meal_is_retried_when_the_first_claim_ends_without_a_bite(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(12100);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var plate=home.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.ROAST,7);
+        var diner=resident(h,home,0);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(diner.getUUID(),12);
+        h.startSequence().thenWaitUntil(()->check(plate.equals(reservedPlate(level,diner)),"dusk claim did not start"))
+                .thenExecute(()->level.removeBlock(plate,false))
+                .thenWaitUntil(()->{
+                    check(!ResidentialMeals.eating(diner)&&MealReservations.diner(level,plate)==null,"removed plate still owned");
+                    check(data.residentHunger(diner.getUUID())==12,"the removed plate still fed the diner");
+                }).thenExecute(()->{
+                    level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+                    IronPlateBlock.add(level,plate,Food.ROAST,7);
+                }).thenWaitUntil(()->{
+                    check(data.residentHunger(diner.getUUID())==16,"dusk meal was counted before the diner ate");
+                    check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==5,"dusk retry did not consume two portions");
+                }).thenExecute(diner::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_partial_meal_retry",timeoutTicks=560)
+    public static void a_partial_meal_finishes_when_the_only_remaining_plate_becomes_reachable(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var first=home.offset(-1,1,2);
+        var second=home.offset(-2,1,-2);
+        level.setBlockAndUpdate(first,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        level.setBlockAndUpdate(second,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,first,Food.ROAST,1);
+        IronPlateBlock.add(level,second,Food.ROAST,7);
+        var walls=new ArrayList<BlockPos>();
+        for(var direction:Direction.Plane.HORIZONTAL){
+            walls.add(second.relative(direction));
+            walls.add(second.relative(direction).above());
+        }
+        walls.add(second.above());
+        walls.forEach(wall->level.setBlockAndUpdate(wall,Blocks.STONE.defaultBlockState()));
+        var diner=resident(h,home,0);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(diner.getUUID(),8);
+        h.startSequence().thenWaitUntil(()->{
+            check(data.residentHunger(diner.getUUID())==10&&!ResidentialMeals.eating(diner),"first serving or route cleanup missing");
+            check(level.getBlockState(second).getValue(IronPlateBlock.PORTIONS)==7,"diner ate through the stone walls");
+        }).thenExecute(()->walls.forEach(wall->level.removeBlock(wall,false)))
+          .thenWaitUntil(()->{
+              check(data.residentHunger(diner.getUUID())==16,"partial meal did not resume above the hunger threshold");
+              check(level.getBlockState(second).getValue(IronPlateBlock.PORTIONS)==4,"resumed meal took the wrong portion count");
+          }).thenExecute(diner::discard).thenSucceed();
+    }
+
     @GameTest(template="empty",batch="meal_queue_player_takes_last_portion",timeoutTicks=850)
     public static void player_empties_a_roast_plate_then_courier_refills_and_worker_returns(GameTestHelper h){
         var level=h.getLevel();
@@ -1173,6 +1231,113 @@ public final class ResidentialMealGameTests {
     private record ApartmentMeal(BlockPos home,BlockPos lowerFloor,Villager courier,List<BlockPos> plates,
                                  BarrelBlockEntity supplier,boolean[] ladderTrips){}
 
+    @GameTest(template="empty",batch="residential_load_05",timeoutTicks=850)
+    public static void five_residents_finish_a_concurrent_meal(GameTestHelper h){
+        concurrentMeals(h,5);
+    }
+
+    @GameTest(template="empty",batch="residential_load_15",timeoutTicks=850)
+    public static void fifteen_residents_finish_concurrent_meals(GameTestHelper h){
+        concurrentMeals(h,15);
+    }
+
+    @GameTest(template="empty",batch="residential_load_30",timeoutTicks=850)
+    public static void thirty_residents_finish_concurrent_meals(GameTestHelper h){
+        concurrentMeals(h,30);
+    }
+
+    @GameTest(template="empty",batch="residential_load_50",timeoutTicks=850)
+    public static void fifty_residents_finish_concurrent_meals(GameTestHelper h){
+        concurrentMeals(h,50);
+    }
+
+    private static void concurrentMeals(GameTestHelper h,int count){
+        var level=h.getLevel();
+        var offset=new BlockPos(0,0,256);
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,offset);
+        var origin=h.absolutePos(new BlockPos(8,2,8)).offset(offset);
+        var anchors=new ArrayList<BlockPos>();
+        for(int i=0;i<count/5;i++){
+            var anchor=origin.offset(i%4*16,0,i/4*16);
+            anchors.add(anchor);
+            for(int x:new int[]{-6,6})for(int z:new int[]{-6,6})area.include(anchor.offset(x,0,z));
+        }
+        area.whenReady(h,()->{
+            level.setDayTime(1000);
+            level.setWeatherParameters(10000,0,false,false);
+            var data=ResidenceData.get(level);
+            var residents=new ArrayList<Villager>();
+            var plates=new ArrayList<BlockPos>();
+            for(var anchor:anchors){
+                for(var tile:BlockPos.betweenClosed(anchor.offset(-5,0,-5),anchor.offset(5,0,5))){
+                    level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+                    if(Math.abs(tile.getX()-anchor.getX())==5||Math.abs(tile.getZ()-anchor.getZ())==5)
+                        level.setBlockAndUpdate(tile.above(),Blocks.OAK_FENCE.defaultBlockState());
+                }
+                level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+                check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(11,5),"meal load residence");
+                for(var plate:List.of(anchor.offset(-3,1,-2),anchor.offset(0,1,-2),anchor.offset(3,1,-2))){
+                    level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+                    IronPlateBlock.add(level,plate,Food.ROAST,7);
+                    plates.add(plate);
+                }
+                for(int x=-2;x<=2;x++){
+                    var villager=EntityType.VILLAGER.create(level);
+                    check(villager!=null,"meal load villager");
+                    villager.setPos(Vec3.atBottomCenterOf(anchor.offset(x,1,2)));
+                    villager.setPersistenceRequired();
+                    check(level.addFreshEntity(villager)&&data.link(level,anchor,villager).equals("ok"),"meal load link");
+                    data.setResidentHunger(villager.getUUID(),8);
+                    residents.add(villager);
+                }
+            }
+            // Each of five hungry diners needs four of the 21 servings available in its house.
+            var paths=new java.util.IdentityHashMap<Villager,net.minecraft.world.level.pathfinder.Path>();
+            var observedPaths=new int[1];
+            var peakReservations=new int[1];
+            var tickNanos=new ArrayList<Long>();
+            long start=level.getGameTime();
+            var cpu=java.lang.management.ManagementFactory.getThreadMXBean();
+            long firstCpu=cpu.getCurrentThreadCpuTime();
+            var totals=new int[1];
+            h.onEachTick(()->{
+                int reservations=0;
+                for(var villager:residents){
+                    var path=villager.getNavigation().getPath();
+                    if(path!=null&&!path.isDone()&&paths.put(villager,path)!=path)observedPaths[0]++;
+                    if(MealReservations.current(level,villager)!=null)reservations++;
+                }
+                peakReservations[0]=Math.max(peakReservations[0],reservations);
+                if(level.getGameTime()>start+20){
+                    var server=level.getServer();
+                    tickNanos.add(server.tickTimes[(server.getTickCount()-1)%server.tickTimes.length]);
+                }
+                totals[0]=(int)residents.stream().filter(villager->data.residentHunger(villager.getUUID())==16).count();
+            });
+            h.succeedWhen(()->{
+                if(totals[0]!=count){
+                    var outstanding=residents.stream().filter(villager->data.residentHunger(villager.getUUID())<16)
+                            .map(villager->villager.blockPosition()+" hunger="+data.residentHunger(villager.getUUID())
+                                    +" age="+villager.tickCount+" eating="+ResidentialMeals.eating(villager))
+                            .toList();
+                    throw new GameTestAssertException("only "+totals[0]+"/"+count+" residents finished eating: "+outstanding);
+                }
+                check(residents.stream().allMatch(villager->MealReservations.current(level,villager)==null),"meal load leaked a reservation");
+                int remaining=plates.stream().mapToInt(plate->level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)).sum();
+                check(remaining==anchors.size(),"meal load did not debit exactly four portions per resident");
+                tickNanos.sort(Long::compare);
+                double mspt=tickNanos.stream().mapToLong(Long::longValue).average().orElse(0)/1_000_000;
+                double p95=tickNanos.isEmpty()?0:tickNanos.get((tickNanos.size()-1)*95/100)/1_000_000.0;
+                var report="KC_MEAL_LOAD residents=%d ticks=%d mspt=%.3f p95_mspt=%.3f server_thread_cpu_ms=%.1f paths_observed=%d peak_reservations=%d meals_completed=%d";
+                com.mojang.logging.LogUtils.getLogger().info(String.format(java.util.Locale.ROOT,report,count,
+                        level.getGameTime()-start,mspt,p95,(cpu.getCurrentThreadCpuTime()-firstCpu)/1_000_000.0,
+                        observedPaths[0],peakReservations[0],totals[0]));
+                residents.forEach(Villager::discard);
+                area.release();
+            });
+        });
+    }
+
     @GameTest(template="empty",batch="residential_elevated_bread",timeoutTicks=850)
     public static void courier_fills_apartment_plate_after_collecting_bread_downstairs(GameTestHelper h){
         var meal=apartmentMeal(h,5,0,1,Profession.BAKER,Items.BREAD,7,false);
@@ -1206,14 +1371,170 @@ public final class ResidentialMealGameTests {
         var level=h.getLevel();
         var meal=apartmentMeal(h,20,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,35,false);
         // Same horizontal detection area, one block outside the vertical limit.
-        var excluded=supplier(level,meal.lowerFloor.east(13).below(),Profession.BAKER,new ItemStack(Items.BREAD,7));
+        var excluded=supplier(level,meal.home.east(13).below(26),Profession.BAKER,new ItemStack(Items.BREAD,7));
         var data=ResidenceData.get(level);
         h.startSequence().thenWaitUntil(()->{
             checkApartmentMeal(level,meal,Food.ROAST);
-            check(excluded.countItem(Items.BREAD)==7,"bread sixteen blocks below the anchor was taken");
+            check(excluded.countItem(Items.BREAD)==7,"bread at Y-26 was taken");
         }).thenExecute(()->data.setResidentHunger(meal.courier.getUUID(),8))
           .thenWaitUntil(()->check(data.residentHunger(meal.courier.getUUID())>8,"the resident could not eat the delivered roast"))
           .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_food_at_new_boundary",timeoutTicks=1400)
+    public static void courier_actually_retrieves_bread_at_minus_twenty_five_and_serves_the_plate(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,31,5,1,Profession.BAKER,Items.BREAD,7,false);
+        check(meal.supplier.getBlockPos().getY()==meal.home.getY()-25,"fixture missed the Y-25 boundary");
+        var data=ResidenceData.get(level);
+        h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD))
+                .thenExecute(()->data.setResidentHunger(meal.courier.getUUID(),8))
+                .thenWaitUntil(()->check(data.residentHunger(meal.courier.getUUID())>8,
+                        "the courier never ate the newly reachable bread"))
+                .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_food_upwards_at_boundary",timeoutTicks=1350)
+    public static void a_three_block_high_home_gets_food_from_twenty_five_blocks_above(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var anchor=home(h);
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setHeight(3),"independent home height");
+        var plate=anchor.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var platform=anchor.above(24);
+        for(var tile:BlockPos.betweenClosed(platform.offset(1,0,-3),platform.offset(14,0,4)))
+            if(!tile.equals(platform.east(4)))level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(int y=1;y<=26;y++){
+            var rung=anchor.east(4).above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST));
+        }
+        var stock=supplier(level,platform.east(10),Profession.GRILL_COOK,new ItemStack(Items.COOKED_BEEF,7));
+        var courier=resident(h,anchor,0);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(courier.getUUID(),16);
+        check(stock.getBlockPos().getY()==anchor.getY()+25,"upper supplier boundary");
+        h.succeedWhen(()->{
+            check(stock.isEmpty()&&IronPlateBlock.food(level.getBlockState(plate))==Food.ROAST
+                    &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==7,
+                    "courier failed to complete the upper trip: "+courier.position());
+            check(!ResidentialMeals.ownsNavigation(courier)&&data.owner(courier.getUUID()).mealCourier==null,
+                    "completed trip retained navigation or a reservation");
+            courier.discard();
+        });
+    }
+
+    @GameTest(template="empty",batch="residential_loaded_courier_cargo",timeoutTicks=1050)
+    public static void an_unloaded_courier_resumes_with_exactly_the_saved_cargo(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,10,0,1,Profession.BAKER,Items.BREAD,7,false);
+        var saved=new CompoundTag();
+        var loaded=new Villager[1];
+        var id=meal.courier.getUUID();
+        var delivery="kraftcity_residential_meal_delivery";
+        h.startSequence().thenWaitUntil(()->{
+            var job=meal.courier.getPersistentData().getCompound(delivery);
+            check(meal.supplier.isEmpty()&&job.getBoolean("returning")&&meal.courier.getY()>meal.lowerFloor.getY()+4
+                    &&meal.courier.getY()<meal.home.getY(),"waiting to save while the courier is ascending with bread");
+        }).thenExecute(()->{
+            meal.courier.saveWithoutId(saved);
+            meal.courier.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            level.setDayTime(13600);
+        }).thenIdle(12).thenExecute(()->{
+            check(level.getEntity(id)==null,"original courier was not unloaded");
+            loaded[0]=EntityType.VILLAGER.create(level);
+            check(loaded[0]!=null,"could not restore courier");
+            loaded[0].load(saved);
+            check(level.addFreshEntity(loaded[0])&&loaded[0].getUUID().equals(id),"courier did not restore its identity");
+            check(ResidenceData.get(level).owner(id).mealCourier.equals(id),"saved house lost the courier assignment");
+            check(loaded[0].getPersistentData().getCompound(delivery).getList("cargo",10).size()==1,"cargo did not persist");
+            level.setDayTime(24000);
+        }).thenWaitUntil(()->{
+            var plate=level.getBlockState(meal.plates.get(0));
+            check(IronPlateBlock.food(plate)==Food.BREAD&&plate.getValue(IronPlateBlock.PORTIONS)==7,
+                    "loaded courier has not delivered the exact stock: "+loaded[0].position());
+            check(ResidenceData.get(level).owner(id).mealCourier==null
+                    &&!loaded[0].getPersistentData().contains(delivery),"restored job did not finish");
+            check(meal.supplier.isEmpty()&&loaded[0].getPersistentData().getCompound("kraftcity_residential_meal_stock").isEmpty(),
+                    "bread was duplicated during restore");
+        }).thenExecute(()->loaded[0].discard()).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_diner",timeoutTicks=1200)
+    public static void a_hungry_collector_eats_upstairs_then_walks_back_and_collects_an_item(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,0,true,true);
+        var worker=meal.courier;
+        var data=ResidenceData.get(level);
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        var plate=meal.plates.get(0);
+        IronPlateBlock.add(level,plate,Food.ROAST,7);
+        data.setResidentHunger(worker.getUUID(),8);
+        var previous=new Vec3[]{worker.position()};
+        var witnessed=new boolean[2];
+        var drop=new net.minecraft.world.entity.item.ItemEntity[1];
+        h.onEachTick(()->{
+            var position=worker.position();
+            check(position.distanceToSqr(previous[0])<1,"diner teleported in a vertical commute");
+            if(level.getBlockState(worker.blockPosition()).is(Blocks.LADDER))
+                witnessed[drop[0]==null?0:1]=true;
+            previous[0]=position;
+        });
+        h.runAfterDelay(160,()->check(witnessed[0],"worker never started the ladder route to its plated meal"));
+        h.startSequence().thenWaitUntil(()->{
+            check(data.residentHunger(worker.getUUID())==16&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,
+                    "worker did not finish the upstairs meal: "+worker.position());
+        }).thenExecute(()->{
+            var cell=Vec3.atBottomCenterOf(station.pos.west().above());
+            drop[0]=new net.minecraft.world.entity.item.ItemEntity(level,cell.x,cell.y,cell.z,new ItemStack(Items.BRICK));
+            drop[0].setDeltaMovement(Vec3.ZERO);
+            level.addFreshEntity(drop[0]);
+        }).thenWaitUntil(()->{
+            check(!drop[0].isAlive()&&station.countItem(Items.BRICK)==1,"worker failed to restart collection");
+            check(witnessed[1]&&MealReservations.current(level,worker)==null,"return skipped the ladder or kept a plate claim");
+        }).thenExecute(worker::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_courier_handoff",timeoutTicks=1300)
+    public static void a_resident_trapped_in_a_room_does_not_prevent_seven_plates_being_served(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var anchor=home(h);
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(15,7),"seven-plate house");
+        var stuck=resident(h,anchor,0);
+        var substitute=resident(h,anchor,1);
+        var booth=anchor.offset(-3,1,-2);
+        for(var direction:Direction.Plane.HORIZONTAL){
+            level.setBlockAndUpdate(booth.relative(direction),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(booth.relative(direction).above(),Blocks.STONE.defaultBlockState());
+        }
+        level.setBlockAndUpdate(booth.above(2),Blocks.STONE.defaultBlockState());
+        stuck.setPos(Vec3.atBottomCenterOf(booth));
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(stuck.getUUID(),16);
+        data.setResidentHunger(substitute.getUUID(),16);
+        var plates=List.of(anchor.offset(-2,1,3),anchor.offset(0,1,3),anchor.offset(2,1,3),
+                anchor.offset(4,1,3),anchor.offset(4,1,1),anchor.offset(4,1,-1),anchor.offset(2,1,-3));
+        for(var plate:plates)level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var barrel=supplier(level,anchor.east(12),Profession.BAKER,new ItemStack(Items.BREAD,49));
+        var tookTrip=new boolean[1];
+        h.onEachTick(()->tookTrip[0]|=substitute.getUUID().equals(data.owner(substitute.getUUID()).mealCourier));
+        h.runAfterDelay(165,()->check(tookTrip[0],"an unreachable first resident prevented an available courier taking the job"));
+        h.startSequence().thenWaitUntil(()->check(tookTrip[0],"waiting for the available courier"))
+                .thenWaitUntil(()->{
+                    check(barrel.isEmpty(),"courier never collected the bread");
+                    for(var plate:plates){
+                        var state=level.getBlockState(plate);
+                        check(IronPlateBlock.food(state)==Food.BREAD&&state.getValue(IronPlateBlock.PORTIONS)==7,
+                                "courier left a plate unserved at "+plate);
+                    }
+                    check(data.owner(substitute.getUUID()).mealCourier==null,"completed courier kept its reservation");
+                    check(stuck.blockPosition().equals(booth),"inaccessible courier escaped unexpectedly");
+                }).thenExecute(()->List.of(stuck,substitute).forEach(Villager::discard)).thenSucceed();
     }
 
     @GameTest(template="empty",batch="residential_elevated_employed",timeoutTicks=1500)
@@ -1318,6 +1639,11 @@ public final class ResidentialMealGameTests {
 
     private static ApartmentMeal apartmentMeal(GameTestHelper h,int height,int landing,int plateCount,Profession source,
                                                 net.minecraft.world.item.Item item,int amount,boolean employed){
+        return apartmentMeal(h,height,landing,plateCount,source,item,amount,employed,false);
+    }
+
+    private static ApartmentMeal apartmentMeal(GameTestHelper h,int height,int landing,int plateCount,Profession source,
+                                                net.minecraft.world.item.Item item,int amount,boolean employed,boolean atWork){
         var level=h.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(10000,0,false,false);
@@ -1338,8 +1664,9 @@ public final class ResidentialMealGameTests {
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(7, 7),"apartment size");
         var courier=resident(h,anchor,0);
         if(employed){
-            hireMealWorker(level,courier,floor.west(2).south(3),Profession.COLLECTOR);
-            courier.setPos(Vec3.atBottomCenterOf(anchor.south().above()));
+            var post=floor.west(2).south(3);
+            hireMealWorker(level,courier,post,Profession.COLLECTOR);
+            courier.setPos(Vec3.atBottomCenterOf(atWork?post.east().above():anchor.south().above()));
             var coworker=resident(h,anchor,1);
             hireMealWorker(level,coworker,floor.west(3).south(3),Profession.LUMBERJACK);
             coworker.setPos(Vec3.atBottomCenterOf(anchor.east().south().above()));

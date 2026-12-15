@@ -4,6 +4,7 @@ import br.com.kraftcity.commerce.*;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
 import br.com.kraftcity.logistics.ProfessionalSupply;
+import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -75,12 +76,12 @@ public final class CommerceGameTests {
             check(!ProfessionalSupply.withinRange(post,post.east(distance)),"Admitted a supplier at "+distance);
         check(ProfessionalSupply.withinRange(post,post.offset(60,0,80)),"Rejected a diagonal at 100");
         var bounds=ProfessionalSupply.detectionBounds(post);
-        check(bounds.getXsize()==201&&bounds.getYsize()==31&&bounds.getZsize()==201
-                &&bounds.minY==post.getY()-15&&bounds.maxY==post.getY()+16,"Detection outline dimensions");
+        check(bounds.getXsize()==201&&bounds.getYsize()==51&&bounds.getZsize()==201
+                &&bounds.minY==post.getY()-25&&bounds.maxY==post.getY()+26,"Detection outline dimensions");
         for (int x : new int[]{-101,-100,0,100,101}) for (int z : new int[]{-101,-100,0,100,101})
-            for (int y : new int[]{-16,-15,0,15,16}) {
+            for (int y : new int[]{-26,-25,-24,0,24,25,26}) {
                 var chest=post.offset(x,y,z);
-                boolean expected=Math.abs(x)<=100&&Math.abs(z)<=100&&Math.abs(y)<=15;
+                boolean expected=Math.abs(x)<=100&&Math.abs(z)<=100&&Math.abs(y)<=25;
                 check(expected==ProfessionalSupply.withinRange(post,chest)&&expected==bounds.contains(Vec3.atCenterOf(chest)),
                         "Outline and supplier search disagree at "+chest);
             }
@@ -92,13 +93,13 @@ public final class CommerceGameTests {
         var f=fixture(h,Profession.BAKER);
         var request=source(f,Profession.BAKER,f.p.above(24));
         var expected=new java.util.HashSet<BlockPos>();
-        for(int y:new int[]{-16,-15,0,15,16}){
+        for(int y:new int[]{-26,-25,-24,0,24,25,26}){
             var chest=request.pos.offset(3,y,3);
             var supplier=source(f,Profession.FARMER,chest.east());
             var stock=barrel(f,chest);
             stock.setItem(0,new ItemStack(Items.WHEAT,6));
             bind(supplier,stock);
-            if(Math.abs(y)<=15)expected.add(chest);
+            if(Math.abs(y)<=25)expected.add(chest);
         }
         var unlinked=request.pos.offset(3,0,5);
         source(f,Profession.FARMER,unlinked.east());
@@ -107,6 +108,37 @@ public final class CommerceGameTests {
                 s->s.profession==Profession.FARMER).stream().map(ProfessionalSupply.Source::pos)
                 .collect(java.util.stream.Collectors.toSet());
         check(found.equals(expected),"Supplier lookup disagrees with box and bindings: "+found);
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="professional_supply_invalidation")
+    public static void replaced_chest_requires_a_new_binding_for_every_requester(GameTestHelper h) {
+        var f=fixture(h,Profession.BAKER);
+        var chest=f.p.offset(4,25,4);
+        var supplier=source(f,Profession.FARMER,chest.east());
+        var industrial=source(f,Profession.BEEKEEPER,f.p.south(2));
+        var builder=source(f,Profession.BUILDER,f.p.south(4));
+        bind(supplier,barrel(f,chest));
+        var original=ProfessionalSupply.sources(f.l,f.p,f.s,post->post==supplier).get(0);
+        var originalId=DiscardBinding.bindingIdentity(supplier);
+        check(ProfessionalSupply.sources(f.l,industrial.pos,industrial,post->post==supplier).contains(original),
+                "Industrial worker failed to see an eligible supplier at Y+25");
+        check(ProfessionalSupply.builderSources(f.l,builder,true,entry->entry.station()==supplier).contains(original),
+                "Builder preview disagrees with the normal lookup");
+
+        f.l.removeBlock(chest,false);
+        var replacement=barrel(f,chest);
+        replacement.setItem(0,new ItemStack(Items.WHEAT,4));
+        check(ProfessionalSupply.builderSources(f.l,builder,true,entry->entry.station()==supplier).isEmpty(),
+                "Preview exposed the replacement container without a link");
+        check(originalId.equals(DiscardBinding.bindingIdentity(supplier)),"Preview changed persistent binding state");
+        check(!ProfessionalSupply.valid(f.l,original),"A previous search could use the replacement container");
+        check(DiscardBinding.bindingIdentity(supplier)==null,"Authoritative check did not clear the stale binding");
+
+        bind(supplier,replacement);
+        check(ProfessionalSupply.sources(f.l,f.p,f.s,post->post==supplier).contains(original),
+                "Commercial worker failed to see the newly linked container");
+        check(replacement.getItem(0).getCount()==4,"Detection modified supplier stock");
         h.succeed();
     }
 

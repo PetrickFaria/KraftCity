@@ -168,6 +168,11 @@ public final class DiscardBinding {
         return linked(level,station,false,false)?BlockPos.of(station.industry.getLong(TARGET)):null;
     }
 
+    static BlockPos recordedPosition(EmploymentData.Station station){
+        return station.industry.hasUUID(ID)&&station.industry.contains(TARGET,net.minecraft.nbt.Tag.TAG_LONG)
+                ?BlockPos.of(station.industry.getLong(TARGET)):null;
+    }
+
     private static boolean inRange(ServerLevel level, EmploymentData.Station station, BlockPos pos, boolean source) {
         return source ? IndustrialWork.area(level,station).contains(net.minecraft.world.phys.Vec3.atCenterOf(pos))
             : inRange(level,station,pos);
