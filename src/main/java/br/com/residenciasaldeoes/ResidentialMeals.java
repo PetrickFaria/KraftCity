@@ -3,6 +3,7 @@ package br.com.residenciasaldeoes;
 import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.industry.FarmerLogistics;
 import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
@@ -21,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ItemParticleOption;
@@ -40,6 +42,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
@@ -65,7 +68,7 @@ public final class ResidentialMeals {
     private static final double WALK_SPEED = 0.5;
     private static final WeakHashMap<Villager, Long> NEXT_EAT_SEARCH = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Walk> WALKS = new WeakHashMap<>();
-    private record Walk(BlockPos target,BlockPos detour,double remaining,long lastProgress,int retries) {}
+    private record Walk(BlockPos target,BlockPos detour,double remaining,long lastProgress,int retries,Path path,int node) {}
 
     private static final List<Food> MENU = List.of(Food.BREAD, Food.ROAST, Food.CAKE);
     private record Source(EmploymentData.Station station, BlockPos chest) {}
@@ -80,6 +83,7 @@ public final class ResidentialMeals {
     static boolean destination(Villager villager, BlockPos pos) {
         var walk=WALKS.get(villager);
         if(walk!=null&&pos.equals(walk.detour)&&ownsNavigation(villager))return true;
+        if(ownsNavigation(villager)&&ResidentialLadderRoute.approachingLanding(villager,pos))return true;
         var tags = villager.getPersistentData();
         for (String key : List.of(DELIVERY, EATING)) {
             var task = tags.getCompound(key);
@@ -124,6 +128,7 @@ public final class ResidentialMeals {
             if (job.getBoolean("paused")) {
                 job.remove("paused");
                 job.putLong("started",level.getGameTime());
+                ResidentialLadderRoute.takeOverForDelivery(resident);
                 FarmerLogistics.stopRoute(resident);
             }
             if (level.getGameTime()-job.getLong("started")>=TRIP_TIMEOUT) {
@@ -209,6 +214,7 @@ public final class ResidentialMeals {
         candidate.getPersistentData().put(DELIVERY,job);
         home.mealCourier=candidate.getUUID();
         data.setDirty();
+        ResidentialLadderRoute.takeOverForDelivery(candidate);
         FarmerLogistics.stopRoute(candidate);
         return candidate==resident;
     }
@@ -285,8 +291,7 @@ public final class ResidentialMeals {
     }
 
     private static BlockPos sourceApproach(ServerLevel level, Villager resident, BlockPos chest) {
-        return BakerWork.withLongPathSearch(resident, () -> VillagerResidenceEvents.findApproach(level, chest, resident,
-                pos -> militaryAllowed(level, resident, pos), false));
+        return foodApproach(level,resident,chest,deliveryBounds(level,resident),false);
     }
 
     private static IItemHandler inventory(ServerLevel level, Villager resident, EmploymentData.Station station,
@@ -309,6 +314,11 @@ public final class ResidentialMeals {
 
     private static boolean deliver(ServerLevel level, ResidenceData.Home home,
                                    Villager resident, CompoundTag job) {
+        // Recheck the supplier or the plate on solid footing after leaving the shaft.
+        if(ResidentialLadderRoute.tickDelivery(level,resident,WALK_SPEED)){
+            WALKS.remove(resident);
+            return true;
+        }
         var food = Food.valueOf(job.getString("meal"));
         var plate = BlockPos.of(job.getLong("table"));
         int needed = isPlate(level, home, plate)
@@ -339,7 +349,18 @@ public final class ResidentialMeals {
                                 .put(pos, level.getGameTime() + 3 * SEARCH_INTERVAL);
                     }
                 }
-            } else if (walk(level, resident, BlockPos.of(job.getLong("feet"))) == 0) return true;
+            } else {
+                var feet=BlockPos.of(job.getLong("feet"));
+                if(walk(level,resident,feet)==0)return true;
+                var revised=sourceApproach(level,resident,pos);
+                if(revised!=null&&!revised.equals(feet)){
+                    job.putLong("feet",revised.asLong());
+                    resetWalk(resident);
+                    return true;
+                }
+                com.mojang.logging.LogUtils.getLogger().debug("Meal courier {} cannot reach supplier {} from {}",
+                        resident.getUUID(),pos,resident.blockPosition());
+            }
         }
         for (var candidate : sources(level, home, resident, food)) {
             if (candidate.chest.equals(pos)) continue;
@@ -436,8 +457,41 @@ public final class ResidentialMeals {
     }
 
     private static BlockPos placementApproach(ServerLevel level, ResidenceData.Home home, Villager resident, BlockPos plate) {
-        return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,plate,resident,
-                feet->canPlaceFrom(level,home,resident,plate,feet)));
+        return foodApproach(level,resident,plate,feet->canPlaceFrom(level,home,resident,plate,feet),true);
+    }
+
+    private static BlockPos foodApproach(ServerLevel level,Villager resident,BlockPos target,
+                                         Predicate<BlockPos> safePosition,boolean allowPartial){
+        var bounds=deliveryBounds(level,resident);
+        return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,target,resident,
+                safePosition.and(bounds),allowPartial,feet->differentFloor(resident,feet)
+                        &&(ResidentialLadderRoute.canDeliver(level,resident,feet,bounds)
+                           ||completeFoodPath(resident,longFoodPath(resident,feet),bounds)),
+                path->safeFoodPath(resident,path,bounds)));
+    }
+
+    private static boolean differentFloor(Villager resident,BlockPos feet){
+        return Math.abs(resident.getBlockY()-feet.getY())>=3;
+    }
+
+    private static Path longFoodPath(Villager resident,BlockPos feet){
+        double direct=resident.position().distanceTo(Vec3.atBottomCenterOf(feet));
+        return ResidentWorkplaceRoutes.planResidentialApproach(resident,feet,(float)Math.ceil(direct)+48);
+    }
+
+    private static boolean completeFoodPath(Villager resident,Path path,Predicate<BlockPos> bounds){
+        return path!=null&&path.canReach()&&safeFoodPath(resident,path,bounds);
+    }
+
+    private static boolean safeFoodPath(Villager resident,Path path,Predicate<BlockPos> bounds){
+        int y=resident.getBlockY();
+        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
+            var node=path.getNode(i).asBlockPos();
+            // A vanilla path can report a lower floor as reachable via a drop from the balcony.
+            if(Math.abs(y-node.getY())>1||!bounds.test(node))return false;
+            y=node.getY();
+        }
+        return true;
     }
 
     private static boolean canPlaceFrom(ServerLevel level, ResidenceData.Home home, Villager resident,
@@ -454,7 +508,10 @@ public final class ResidentialMeals {
         return true;
     }
 
-    private static boolean redirectDelivery(ServerLevel level,ResidenceData.Home home,Villager resident,CompoundTag job,Food food,BlockPos plate){
+    private static boolean redirectDelivery(ServerLevel level,ResidenceData.Home home,Villager resident,CompoundTag job,
+                                            Food food,BlockPos plate,String cause){
+        com.mojang.logging.LogUtils.getLogger().debug("Meal courier {} deferred plate {} from {}: {}",
+                resident.getUUID(),plate,resident.blockPosition(),cause);
         retryPlate(level,resident,job);
         if(cargoCount(job)>0&&nextDeliveryPlate(level,home,resident,job,food,plate))return true;
         defer(level,resident,job);
@@ -468,7 +525,7 @@ public final class ResidentialMeals {
             if(feet==null||!canPlaceFrom(level,home,resident,pos,feet)){
                 feet=placementApproach(level,home,resident,pos);
                 if(feet==null){
-                    return redirectDelivery(level,home,resident,job,food,pos);
+                    return redirectDelivery(level,home,resident,job,food,pos,"no accessible standing position");
                 }
                 job.putLong("placement_feet",feet.asLong());
                 job.putLong("feet",feet.asLong());
@@ -477,7 +534,7 @@ public final class ResidentialMeals {
             int centered=holdPosition(level,resident,feet,false);
             if(centered==0||centered<0&&walk(level,resident,feet)==0)return true;
             if(!nearVisible(level,resident,pos)){
-                return redirectDelivery(level,home,resident,job,food,pos);
+                return redirectDelivery(level,home,resident,job,food,pos,"route unavailable or plate out of reach");
             }
         }
         var actor = FakePlayerFactory.get(level, new GameProfile(resident.getUUID(), "KraftCityCourier"));
@@ -486,7 +543,7 @@ public final class ResidentialMeals {
                 new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
         if (interaction.isCanceled() || interaction.getUseBlock() == Event.Result.DENY || !level.mayInteract(actor, pos)
                 || !isPlate(level, home, pos)) {
-            return redirectDelivery(level,home,resident,job,food,pos);
+            return redirectDelivery(level,home,resident,job,food,pos,"plate unavailable or interaction denied");
         }
         int moved = IronPlateBlock.add(level, pos, food, cargoCount(job));
         if (moved == 0) {
@@ -901,8 +958,16 @@ public final class ResidentialMeals {
         return eating(resident)||!Military.military(station)||Military.areaBounds(station.pos).contains(Vec3.atCenterOf(pos));
     }
 
+    private static Predicate<BlockPos> deliveryBounds(ServerLevel level,Villager resident){
+        var station=EmploymentData.get(level).assigned(resident.getUUID());
+        if(!Military.military(station))return pos->true;
+        var area=Military.areaBounds(station.pos);
+        return pos->area.contains(Vec3.atCenterOf(pos));
+    }
+
     private static int walk(ServerLevel level,Villager resident,BlockPos feet) {
         if(!militaryAllowed(level,resident,feet))return -1;
+        boolean delivery=resident.getPersistentData().contains(DELIVERY)&&!eating(resident);
         var destination=Vec3.atBottomCenterOf(feet);
         if(eating(resident))destination=new Vec3(destination.x,
                 net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level,feet),destination.z);
@@ -915,24 +980,31 @@ public final class ResidentialMeals {
         long now=level.getGameTime();
         var walk=WALKS.get(resident);
         if(walk==null||!feet.equals(walk.target)){
-            walk=new Walk(feet,null,remaining,now,0);
+            walk=new Walk(feet,null,remaining,now,0,null,-1);
             WALKS.put(resident,walk);
+        }
+        if(delivery&&!resident.isOnGround()
+                &&!(level.getBlockState(resident.blockPosition()).getBlock() instanceof net.minecraft.world.level.block.LadderBlock)){
+            ResidentialLadderRoute.confirmFooting(resident);
+            if(!resident.isOnGround()&&now-walk.lastProgress<20)return 0;
         }
         if(walk.detour!=null){
             double detourDistance=resident.distanceToSqr(Vec3.atBottomCenterOf(walk.detour));
             if(detourDistance<.4||navigation.isDone()){
                 navigation.stop();
-                walk=new Walk(feet,null,remaining,now,walk.retries);
+                walk=new Walk(feet,null,remaining,now,walk.retries,null,-1);
                 WALKS.put(resident,walk);
             }else if(now-walk.lastProgress<65)return 0;
             else{
                 navigation.stop();
-                walk=new Walk(feet,null,remaining,now-45,walk.retries);
+                walk=new Walk(feet,null,remaining,now-45,walk.retries,null,-1);
                 WALKS.put(resident,walk);
             }
         }
-        if(Math.sqrt(remaining)+.3<Math.sqrt(walk.remaining)){
-            walk=new Walk(feet,null,remaining,now,0);
+        var active=navigation.getPath();
+        int node=active==null?-1:active.getNextNodeIndex();
+        if(Math.sqrt(remaining)+.3<Math.sqrt(walk.remaining)||delivery&&active==walk.path&&node>walk.node){
+            walk=new Walk(feet,null,remaining,now,0,active,node);
             WALKS.put(resident,walk);
         }
         if(now-walk.lastProgress>=45){
@@ -940,13 +1012,31 @@ public final class ResidentialMeals {
             if(walk.retries>=3)return -1;
             var detour=sideStep(level,resident,feet,remaining,now,walk.retries+1);
             if(detour!=null)return 0;
-            WALKS.put(resident,new Walk(feet,null,remaining,now,walk.retries+1));
+            WALKS.put(resident,new Walk(feet,null,remaining,now,walk.retries+1,null,-1));
         }
         if(navigation.isDone()||!feet.equals(navigation.getTargetPos())){
-            if(BakerWork.withLongPathSearch(resident, () -> startRoute(level,resident,
-                    ResidentWorkplaceRoutes.planResidentialApproach(resident,feet)) ? 0 : -1) < 0) return -1;
+            if(!BakerWork.withLongPathSearch(resident,()->startWalk(level,resident,feet,delivery)))return -1;
+            var path=navigation.getPath();
+            if(delivery&&path!=null&&feet.equals(path.getTarget())){
+                var previous=WALKS.get(resident);
+                WALKS.put(resident,new Walk(feet,null,previous.remaining,previous.lastProgress,previous.retries,
+                        path,path.getNextNodeIndex()));
+            }
         }
         return 0;
+    }
+
+    private static boolean startWalk(ServerLevel level,Villager resident,BlockPos feet,boolean delivery){
+        var path=ResidentWorkplaceRoutes.planResidentialApproach(resident,feet);
+        if(!delivery)return startRoute(level,resident,path);
+        var bounds=deliveryBounds(level,resident);
+        if(completeFoodPath(resident,path,bounds)&&startRoute(level,resident,path))return true;
+        if(ResidentialLadderRoute.startDelivery(level,resident,feet,WALK_SPEED,bounds))return true;
+        if(differentFloor(resident,feet)){
+            var longPath=longFoodPath(resident,feet);
+            return completeFoodPath(resident,longPath,bounds)&&startRoute(level,resident,longPath);
+        }
+        return path!=null&&safeFoodPath(resident,path,bounds)&&startRoute(level,resident,path);
     }
 
     private static BlockPos sideStep(ServerLevel level,Villager resident,BlockPos target,double remaining,long now,int retries){
@@ -960,7 +1050,7 @@ public final class ResidentialMeals {
                     ||!net.minecraft.world.level.block.Block.canSupportCenter(level,side.below(),Direction.UP))continue;
             var space=resident.getBoundingBox().move(Vec3.atBottomCenterOf(side).subtract(resident.position()));
             if(!level.noCollision(resident,space)||!level.getEntitiesOfClass(Villager.class,space,other->other!=resident).isEmpty())continue;
-            WALKS.put(resident,new Walk(target,side,remaining,now,retries));
+            WALKS.put(resident,new Walk(target,side,remaining,now,retries,null,-1));
             var path=ResidentWorkplaceRoutes.planResidentialApproach(resident,side);
             if(path!=null&&path.canReach()&&startRoute(level,resident,path))return side;
         }
@@ -984,6 +1074,7 @@ public final class ResidentialMeals {
 
     private static void resetWalk(Villager resident) {
         WALKS.remove(resident);
+        ResidentialLadderRoute.cancelDelivery(resident);
         if(!br.com.kraftcity.employment.Employment.fleeing(resident))FarmerLogistics.stopRoute(resident);
     }
 
@@ -991,6 +1082,8 @@ public final class ResidentialMeals {
         var tags=resident.getPersistentData();
         if(tags.contains(DELIVERY)&&!tags.getCompound(DELIVERY).getBoolean("paused")){
             tags.getCompound(DELIVERY).putBoolean("paused",true);
+            ResidentialLadderRoute.cancelDelivery(resident);
+            WALKS.remove(resident);
             if(!tags.contains(EATING)&&!br.com.kraftcity.employment.Employment.fleeing(resident))
                 FarmerLogistics.stopRoute(resident);
         }
@@ -1024,6 +1117,7 @@ public final class ResidentialMeals {
             data.setDirty();
         }
         tags.remove(DELIVERY);
+        ResidentialLadderRoute.cancelDelivery(resident);
         WALKS.remove(resident);
         FarmerLogistics.stopRoute(resident);
         br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level,resident);

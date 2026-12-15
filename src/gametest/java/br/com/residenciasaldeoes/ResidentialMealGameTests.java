@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -1145,6 +1146,187 @@ public final class ResidentialMealGameTests {
         station.setChanged();
         for (int i = 0; i < stock.length; i++) barrel.setItem(i, stock[i]);
         return barrel;
+    }
+
+    private record ApartmentMeal(BlockPos home,BlockPos lowerFloor,Villager courier,List<BlockPos> plates,
+                                 BarrelBlockEntity supplier,boolean[] ladderTrips){}
+
+    @GameTest(template="empty",batch="residential_elevated_bread",timeoutTicks=850)
+    public static void courier_fills_apartment_plate_after_collecting_bread_downstairs(GameTestHelper h){
+        var meal=apartmentMeal(h,5,0,1,Profession.BAKER,Items.BREAD,7,false);
+        h.succeedWhen(()->checkApartmentMeal(h.getLevel(),meal,Food.BREAD));
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_roast",timeoutTicks=1250)
+    public static void unemployed_courier_fills_five_high_plates_with_only_roast(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,20,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,35,false);
+        // Same horizontal detection area, one block outside the vertical limit.
+        var excluded=supplier(level,meal.lowerFloor.east(13).below(),Profession.BAKER,new ItemStack(Items.BREAD,7));
+        var data=ResidenceData.get(level);
+        h.startSequence().thenWaitUntil(()->{
+            checkApartmentMeal(level,meal,Food.ROAST);
+            check(excluded.countItem(Items.BREAD)==7,"bread sixteen blocks below the anchor was taken");
+        }).thenExecute(()->data.setResidentHunger(meal.courier.getUUID(),8))
+          .thenWaitUntil(()->check(data.residentHunger(meal.courier.getUUID())>8,"the resident could not eat the delivered roast"))
+          .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_employed",timeoutTicks=1500)
+    public static void first_employed_courier_delivers_cake_and_resumes_work_from_tall_apartment(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,45,29,2,Profession.CONFECTIONER,Items.CAKE,2,true);
+        var post=meal.lowerFloor.west(2).south(3);
+        h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.CAKE))
+          .thenWaitUntil(()->check(meal.courier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<9,
+                  "employed courier did not return to the assigned post: "+meal.courier.position()))
+          .thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_pause",timeoutTicks=1450)
+    public static void upstairs_courier_keeps_cargo_when_dusk_interrupts_the_ladder_trip(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,61,47,1,Profession.BAKER,Items.BREAD,7,false);
+        h.startSequence().thenWaitUntil(()->check(meal.supplier.isEmpty(),"no bread collected before dusk"))
+          .thenExecute(()->level.setDayTime(13500)).thenIdle(75).thenExecute(()->{
+              var delivery=meal.courier.getPersistentData().getCompound("kraftcity_residential_meal_delivery");
+              var cargo=delivery.getList("cargo",net.minecraft.nbt.Tag.TAG_COMPOUND);
+              check(delivery.getBoolean("paused")&&cargo.stream().mapToInt(entry->ItemStack.of((CompoundTag)entry).getCount()).sum()==7,
+                      "night discarded the interrupted meal cargo");
+              level.setDayTime(25000);
+          }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenExecute(()->{
+              var plate=meal.plates.get(0);
+              for(int portion=0;portion<7;portion++)check(IronPlateBlock.take(level,plate)==Food.BREAD,"plate lost a portion");
+              meal.supplier.setItem(0,new ItemStack(Items.BREAD,7));
+              meal.ladderTrips[0]=meal.ladderTrips[1]=false;
+              level.setDayTime(49000);
+          }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_blocked_ladder",timeoutTicks=1050)
+    public static void blocked_ladder_keeps_supplier_stock_until_the_route_reopens(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,7,false);
+        var gap=meal.home.east(4).below(4);
+        var ladder=level.getBlockState(gap);
+        level.removeBlock(gap,false);
+        h.startSequence().thenIdle(180).thenExecute(()->{
+            check(meal.supplier.countItem(Items.BREAD)==7,"bread left the supplier across a blocked ladder");
+            check(IronPlateBlock.food(level.getBlockState(meal.plates.get(0)))==Food.EMPTY,"plate filled across a blocked ladder");
+            level.setBlockAndUpdate(gap,ladder);
+        }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_meal_staircase",timeoutTicks=850)
+    public static void food_courier_crosses_an_apartment_door_and_a_narrow_staircase(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var ground=h.absolutePos(new BlockPos(5,2,5));
+        var anchor=ground.above(5);
+        for(var p:BlockPos.betweenClosed(ground.offset(9,0,-3),ground.offset(17,0,5)))
+            level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+        for(var p:BlockPos.betweenClosed(anchor.offset(-3,0,-2),anchor.offset(3,0,2)))
+            level.setBlockAndUpdate(p,Blocks.STONE.defaultBlockState());
+        for(int step=0;step<5;step++){
+            var stair=ground.offset(4+step,4-step,0);
+            level.setBlockAndUpdate(stair,Blocks.OAK_STAIRS.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.StairBlock.FACING,Direction.WEST));
+            for(var side:List.of(stair.north(),stair.south())){
+                level.setBlockAndUpdate(side,Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(side.above(),Blocks.OAK_FENCE.defaultBlockState());
+            }
+        }
+        var doorway=anchor.east(3).above();
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(doorway,door);
+        level.setBlockAndUpdate(doorway.above(),door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(7),"stair apartment size");
+        var courier=resident(h,anchor,0);
+        var plate=anchor.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var stock=supplier(level,ground.east(13),Profession.BAKER,new ItemStack(Items.BREAD,3));
+        var usedDoor=new boolean[2];
+        h.onEachTick(()->{
+            if(courier.blockPosition().equals(doorway)
+                    &&level.getBlockState(doorway).getValue(net.minecraft.world.level.block.DoorBlock.OPEN))
+                usedDoor[stock.isEmpty()?1:0]=true;
+        });
+        h.succeedWhen(()->{
+            var served=level.getBlockState(plate);
+            check(IronPlateBlock.food(served)==Food.BREAD&&served.getValue(IronPlateBlock.PORTIONS)==3,
+                    "partial supplier stock did not reach the plate via the staircase, courier="+courier.position());
+            check(stock.isEmpty()&&usedDoor[0]&&usedDoor[1],"courier did not cross through the open door on both legs");
+        });
+    }
+
+    private static ApartmentMeal apartmentMeal(GameTestHelper h,int height,int landing,int plateCount,Profession source,
+                                                net.minecraft.world.item.Item item,int amount,boolean employed){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var base=h.absolutePos(new BlockPos(5,2,5));
+        var anchor=base.above(height);
+        var floor=base.above(landing);
+        for(var tile:BlockPos.betweenClosed(floor.offset(-4,0,-4),floor.offset(16,0,5)))
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(var tile:BlockPos.betweenClosed(anchor.offset(-4,0,-3),anchor.offset(3,0,3)))
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(int y=1;y<=height+2;y++){
+            var ladder=base.east(4).above(y);
+            level.setBlockAndUpdate(ladder.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(ladder,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST));
+        }
+        level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setSize(7),"apartment size");
+        var courier=resident(h,anchor,0);
+        if(employed){
+            hireMealWorker(level,courier,floor.west(2).south(3),Profession.COLLECTOR);
+            courier.setPos(Vec3.atBottomCenterOf(anchor.south().above()));
+            var coworker=resident(h,anchor,1);
+            hireMealWorker(level,coworker,floor.west(3).south(3),Profession.LUMBERJACK);
+            coworker.setPos(Vec3.atBottomCenterOf(anchor.east().south().above()));
+            ResidenceData.get(level).setResidentHunger(coworker.getUUID(),16);
+        }
+        ResidenceData.get(level).setResidentHunger(courier.getUUID(),16);
+        var plates=List.of(anchor.offset(-2,1,-2),anchor.offset(-2,1,0),anchor.offset(-2,1,2),
+                anchor.offset(0,1,2),anchor.offset(2,1,2)).subList(0,plateCount);
+        for(var plate:plates)level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        var stacks=new ArrayList<ItemStack>();
+        for(int remaining=amount;remaining>0;){
+            int size=Math.min(remaining,item.getDefaultInstance().getMaxStackSize());
+            stacks.add(new ItemStack(item,size));
+            remaining-=size;
+        }
+        var stock=supplier(level,floor.east(9),source,stacks.toArray(ItemStack[]::new));
+        var position=new Vec3[]{courier.position()};
+        var ladderTrips=new boolean[2];
+        h.onEachTick(()->{
+            var at=courier.position();
+            check(at.distanceToSqr(position[0])<1,"courier jumped from "+position[0]+" to "+at);
+            var selected=ResidenceData.get(level).owner(courier.getUUID()).mealCourier;
+            check(selected==null||selected.equals(courier.getUUID()),"the wrong resident took the food job");
+            if(level.getBlockState(courier.blockPosition()).is(Blocks.LADDER)
+                    &&at.y>floor.getY()+2&&at.y<anchor.getY()-1)
+                ladderTrips[stock.isEmpty()?1:0]=true;
+            position[0]=at;
+        });
+        return new ApartmentMeal(anchor,floor,courier,plates,stock,ladderTrips);
+    }
+
+    private static void checkApartmentMeal(ServerLevel level,ApartmentMeal meal,Food food){
+        for(var plate:meal.plates){
+            var state=level.getBlockState(plate);
+            check(state.is(ResidenciasDosAldeoes.IRON_PLATE.get())&&IronPlateBlock.food(state)==food
+                    &&state.getValue(IronPlateBlock.PORTIONS)==7,"upstairs plate "+plate+" remained incomplete, courier="
+                    +meal.courier.position()+", cargo state="+meal.courier.getPersistentData());
+        }
+        check(meal.ladderTrips[0]&&meal.ladderTrips[1],"courier did not traverse the ladder in both directions");
+        check(meal.supplier.isEmpty(),"delivered items were not debited from the supplier");
+        check(ResidenceData.get(level).owner(meal.courier.getUUID()).mealCourier==null,"finished trip retained the courier");
     }
 
     private static void check(boolean condition, String description) {

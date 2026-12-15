@@ -107,9 +107,14 @@ public final class ResidentWorkplaceRoutes {
     }
 
     public static Path planResidentialApproach(Villager resident, BlockPos target) {
+        return planResidentialApproach(resident,target,0);
+    }
+
+    public static Path planResidentialApproach(Villager resident, BlockPos target, float range) {
         RESIDENTIAL_APPROACH.put(resident, target);
         try {
-            return resident.getNavigation().createPath(target, 0);
+            return range>0?ResidentialLadderRoute.walkingPath(resident,java.util.Set.of(target),range)
+                    :resident.getNavigation().createPath(target,0);
         } finally {
             RESIDENTIAL_APPROACH.remove(resident);
         }

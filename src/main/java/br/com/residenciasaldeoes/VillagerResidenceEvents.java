@@ -855,6 +855,13 @@ public class VillagerResidenceEvents {
     }
     static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager,
                                 java.util.function.Predicate<BlockPos> permitted,boolean allowPartial){
+        return findApproach(level,target,villager,permitted,allowPartial,pos->false,path->true);
+    }
+
+    static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager,
+                                java.util.function.Predicate<BlockPos> permitted,boolean allowPartial,
+                                java.util.function.Predicate<BlockPos> alternateRoute,
+                                java.util.function.Predicate<Path> usableRoute){
         List<BlockPos> approaches=new ArrayList<>();
         // A floor-embedded anchor is approached one block ABOVE its own Y.
         // Allow passable non-air blocks, while checking the villager's full body clearance.
@@ -868,14 +875,15 @@ public class VillagerResidenceEvents {
         approaches.sort(Comparator.<BlockPos>comparingDouble(p->villager.blockPosition().distSqr(p)).thenComparing(Comparator.naturalOrder()));
         for(BlockPos candidate:approaches){
             Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
-            if(path!=null&&path.canReach())return candidate;
+            if(path!=null&&path.canReach()&&usableRoute.test(path))return candidate;
         }
+        for(BlockPos candidate:approaches)if(alternateRoute.test(candidate))return candidate;
         // Partial routes allow physical approach toward a door or a destination outside the initial search range.
         // Collection/deposit still require arrival; a stalled route is bounded and preserves cargo.
         if(!allowPartial)return null;
         for(BlockPos candidate:approaches){
             Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
-            if(path!=null&&path.getNodeCount()>1)return candidate;
+            if(path!=null&&path.getNodeCount()>1&&usableRoute.test(path))return candidate;
         }
         return null;
     }
@@ -1301,6 +1309,7 @@ public class VillagerResidenceEvents {
         }
         if((ResidentialMeals.eating(villager)||!villager.getPersistentData().contains(NIGHT_DOOR_TASK))
                 &&ResidentialMeals.tick(level,villager))return;
+        if(br.com.kraftcity.industry.ProfessionalReturn.tickResidentialLadder(level,villager))return;
         if(br.com.kraftcity.employment.Employment.fleeing(villager)
             ||br.com.kraftcity.military.Military.isSoldier(villager)&&!workerRest)return;
         if(villager.tickCount%20==0&&villager.getPersistentData().hasUUID("residenciasaldeoes_resident_identity"))

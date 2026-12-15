@@ -1,9 +1,11 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.commerce.BakerWork;
+import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -19,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 /** A completed trip releases its outward route and records the return to that same job. */
 public final class ProfessionalReturn {
     private static final String TRIP = "KCProfessionalReturn";
+    private static final String RESIDENTIAL_DELIVERY = "residential_delivery";
     private record Route(BlockPos feet, long retryAt, int nextCandidate) {}
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
 
@@ -40,8 +43,21 @@ public final class ProfessionalReturn {
         if (station.profession==Profession.SOLDIER) {
             br.com.kraftcity.military.Military.returnFromMeal(level,worker);
         } else if (!IndustrialWork.area(level,station).contains(worker.position().add(0,.125,0))) {
-            request(level,station,worker,"residential_delivery");
+            request(level,station,worker,RESIDENTIAL_DELIVERY);
         }
+    }
+
+    /** A ladder crossing needs a movement step every tick, independently of workstation scans. */
+    public static boolean tickResidentialLadder(ServerLevel level,Villager worker){
+        if(!RESIDENTIAL_DELIVERY.equals(worker.getPersistentData().getCompound(TRIP).getString("action")))return false;
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        if(station==null||!pending(station,worker)||(!IndustrialWork.ownsNavigation(worker)&&!CommercialWork.ownsNavigation(worker)))
+            return false;
+        if(ResidentialLadderRoute.active(worker)){
+            ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED);
+            return true;
+        }
+        return ResidentialLadderRoute.start(level,worker,station.pos.above(),Employment.WALK_SPEED);
     }
 
     public static boolean pending(ServerLevel level, Villager worker) {
@@ -69,6 +85,7 @@ public final class ProfessionalReturn {
             complete(worker);
             return false;
         }
+        if (action.equals(RESIDENTIAL_DELIVERY)&&ResidentialLadderRoute.active(worker)) return true;
         return towardArea(level, station, worker, IndustrialWork.area(level, station), action, trip.getLong("since"));
     }
 
