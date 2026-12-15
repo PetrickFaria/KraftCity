@@ -7557,18 +7557,26 @@ public final class IndustryGameTests {
             check(reserved.isAlive() && station.countItem(Items.CARROT) == 1, "collector took reserved crop");
             check(station.countItem(Items.LEATHER) == 1 && station.countItem(Items.COD) == 1, "wrong pickup conservation");
         }).thenIdle(45).thenExecute(() -> {
-            check(station.countItem(Items.LEATHER) == 1 && barrel.countItem(Items.STONE) == 27 * 64,
+            check(station.countItem(Items.LEATHER) == 1 && station.countItem(Items.COD) == 1
+                    && station.countItem(Items.CARROT) == 1 && barrel.countItem(Items.STONE) == 27 * 64,
                     "collector lost stock or touched the full barrel");
+            check(reserved.isAlive(), "active farmer lost the crop reservation");
+            Employment.release(f.l, f.v.getUUID());
+            check(f.s.worker == null && !FarmerLogistics.blocksVanillaPickup(f.v, reserved),
+                    "vacant farm left a ghost reservation");
+        }).thenWaitUntil(() -> {
+            check(!reserved.isAlive() && station.countItem(Items.CARROT) == 2,
+                    "waiting for the collector to pick up the crop released by the farm");
+        }).thenExecute(() -> {
+            check(barrel.countItem(Items.STONE) == 27 * 64, "collector changed the full barrel");
             barrel.clearContent();
         }).thenWaitUntil(() -> {
             check(barrel.countItem(Items.LEATHER) == 1 && barrel.countItem(Items.COD) == 1
-                    && barrel.countItem(Items.CARROT) == 1, "waiting for bound delivery");
-            check(station.countItem(Items.LEATHER) == 0 && reserved.isAlive(), "collector duplicated or took reserved stock");
-        }).thenExecute(() -> Employment.release(f.l, f.v.getUUID()))
-          .thenWaitUntil(() -> {
-              check(barrel.countItem(Items.CARROT) == 2 && !reserved.isAlive(), "vacant farm left a ghost reservation");
-              collector.setNoAi(true);
-          }).thenSucceed();
+                    && barrel.countItem(Items.CARROT) == 2, "waiting for bound delivery");
+            check(station.countItem(Items.LEATHER) == 0 && station.countItem(Items.COD) == 0
+                    && station.countItem(Items.CARROT) == 0, "collector duplicated stock during delivery");
+            collector.setNoAi(true);
+        }).thenSucceed();
     }
 
     private static net.minecraft.world.entity.item.ItemEntity loose(F f, BlockPos pos, Item type) {

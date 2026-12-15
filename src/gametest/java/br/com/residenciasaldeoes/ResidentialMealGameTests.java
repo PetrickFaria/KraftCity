@@ -1176,11 +1176,21 @@ public final class ResidentialMealGameTests {
     public static void first_employed_courier_delivers_cake_and_resumes_work_from_tall_apartment(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,45,29,2,Profession.CONFECTIONER,Items.CAKE,2,true);
-        var post=meal.lowerFloor.west(2).south(3);
-        h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.CAKE))
-          .thenWaitUntil(()->check(meal.courier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<9,
-                  "employed courier did not return to the assigned post: "+meal.courier.position()))
-          .thenSucceed();
+        var station=EmploymentData.get(level).assigned(meal.courier.getUUID());
+        var drop=new net.minecraft.world.entity.item.ItemEntity[1];
+        h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.CAKE)).thenExecute(()->{
+            var cell=Vec3.atBottomCenterOf(station.pos.east().above());
+            drop[0]=new net.minecraft.world.entity.item.ItemEntity(level,cell.x,cell.y,cell.z,new ItemStack(Items.BRICK));
+            drop[0].setDeltaMovement(Vec3.ZERO);
+            level.addFreshEntity(drop[0]);
+        }).thenWaitUntil(()->{
+            check(!drop[0].isAlive()&&station.countItem(Items.BRICK)==1,
+                    "employed courier did not resume collection: "+meal.courier.position());
+            check(br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(meal.courier.position())
+                    && !br.com.kraftcity.industry.ProfessionalReturn.pending(station,meal.courier),
+                    "courier did not complete the return to its workplace");
+            meal.courier.setNoAi(true);
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",batch="residential_elevated_pause",timeoutTicks=1450)
