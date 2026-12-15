@@ -13,4 +13,10 @@ public abstract class AquariumMovementMixin {
     private Vec3 kraftcity$stayInAquarium(Vec3 motion) {
         return AquariumAnimals.keepInWater((Entity)(Object)this, motion);
     }
+
+    @ModifyVariable(method = "move", ordinal = 1, at = @At(value = "INVOKE_ASSIGN",
+            target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 kraftcity$keepVanillaStepInWater(Vec3 motion) {
+        return AquariumAnimals.keepResolvedMovementInAquarium((Entity)(Object)this, motion);
+    }
 }

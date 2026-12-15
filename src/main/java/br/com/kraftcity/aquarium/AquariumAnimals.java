@@ -264,13 +264,27 @@ public final class AquariumAnimals {
                 clamp(point.y, destination.y, bounds.minY, bounds.maxY) - point.y,
                 clamp(point.z, destination.z, bounds.minZ, bounds.maxZ) - point.z);
         // Keep vanilla collision response and currents within the water. Permit a natural return if already stranded.
-        if (AquariumWater.wet(level, new BlockPos(point)) && !AquariumWater.wet(level, new BlockPos(point.add(bounded)))) {
+        if (AquariumWater.inWater(level, point) && !AquariumWater.inWater(level, point.add(bounded))) {
             var horizontal = new Vec3(bounded.x, 0, bounded.z);
-            if (AquariumWater.wet(level, new BlockPos(point.add(horizontal)))) return horizontal;
+            if (AquariumWater.inWater(level, point.add(horizontal))) return horizontal;
             var vertical = new Vec3(0, bounded.y, 0);
-            return AquariumWater.wet(level, new BlockPos(point.add(vertical))) ? vertical : Vec3.ZERO;
+            return AquariumWater.inWater(level, point.add(vertical)) ? vertical : Vec3.ZERO;
         }
         return bounded;
+    }
+
+    public static Vec3 keepResolvedMovementInAquarium(Entity entity, Vec3 movement) {
+        if (!(entity.level instanceof ServerLevel level) || movement.lengthSqr() < 1.0E-8) return movement;
+        var station = owner(level, entity);
+        if (station == null) return movement;
+        var start = entity.position();
+        var destination = start.add(movement);
+        // Vanilla can add a step up after calculating the requested horizontal movement.
+        if (AquariumWater.inWater(level, start) && !AquariumWater.inWater(level, destination)
+                || contains(station.pos, new BlockPos(start)) && !contains(station.pos, new BlockPos(destination))) {
+            return Vec3.ZERO;
+        }
+        return movement;
     }
 
     private static double clamp(double current, double target, double low, double high) {

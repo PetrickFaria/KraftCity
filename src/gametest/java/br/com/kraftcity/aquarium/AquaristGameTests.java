@@ -28,6 +28,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
@@ -141,6 +142,26 @@ public final class AquaristGameTests {
                     && menu.getSlot(capacities[rank-1]-1).isActive(),"Dynamic capacity at rank "+rank);
         }
         check(AquariumAnimals.display(f.level,f.post,0)==1,"Promotion cleared an existing bond");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_water_boundary",timeoutTicks=40)
+    public static void aquarium_vanilla_step_cannot_climb_out_of_the_water(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,3);
+        var fish=link(f,0,AquaticSpecies.TROPICAL_FISH);
+        var position=new Vec3(f.post.pos.getX()+1.72,f.post.pos.getY()+3.81,f.post.pos.getZ()+.5);
+        check(AquariumWater.inWater(f.level,position),"Boundary fixture starts outside the water");
+        var motion=new Vec3(.24,0,0);
+        var wild=EntityType.TROPICAL_FISH.create(f.level);
+        wild.setPos(position);
+        wild.setOnGround(true);
+        wild.move(MoverType.SELF,motion);
+        check(!AquariumWater.inWater(f.level,wild.position()),"Aquarium boundary affected an unlinked fish");
+        fish.setPos(position);
+        fish.setOnGround(true);
+        fish.move(MoverType.SELF,motion);
+        check(AquariumWater.inWater(f.level,fish.position()),"Vanilla collision pushed a linked fish onto the rim: "+fish.position());
         h.succeed();
     }
 
