@@ -33,7 +33,7 @@
   "gui.residenciasaldeoes.unlink": "Desvincular Todos",
   "gui.residenciasaldeoes.show_limits": "Mostrar Limites",
   "message.residenciasaldeoes.size_set": "Residência configurada para %s×%s×%s.",
-  "message.residenciasaldeoes.size_blocked": "Não é possível reduzir: a área %s×%s comporta até %s moradores.",
+  "message.residenciasaldeoes.size_blocked": "Área %s×%s aceita até %s moradores.",
   "message.residenciasaldeoes.register_on": "Registro ativo. Clique em aldeões com o botão direito. Clique em outro alvo para encerrar.",
   "message.residenciasaldeoes.register_off": "Modo de registro desativado.",
   "message.residenciasaldeoes.register_denied": "Não foi possível registrar este aldeão.",

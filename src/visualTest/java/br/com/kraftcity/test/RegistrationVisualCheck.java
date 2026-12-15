@@ -30,6 +30,7 @@ final class RegistrationVisualCheck {
     private record Status(boolean active,int residents){}
     private static volatile Status status=new Status(false,0);
     private static int phase,click,cancel,ticks;
+    private static int shrinkClickTick;
 
     static boolean tick(Minecraft mc){
         if(ticks++%3==0)server(mc,player->{
@@ -75,8 +76,9 @@ final class RegistrationVisualCheck {
                 if(status.active())break;
                 if(mc.screen!=null||status.residents()!=5)throw new IllegalStateException("Registration cancellation changed the screen or residents");
                 if(++cancel==3){
-                    System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED");
-                    return true;
+                    server(mc,RegistrationVisualCheck::open);
+                    phase=9;
+                    break;
                 }
                 server(mc,RegistrationVisualCheck::open);
                 phase=1;
@@ -118,6 +120,20 @@ final class RegistrationVisualCheck {
                     throw new IllegalStateException("Decreasing height changed width or left the arrow inactive");
                 System.out.println("RESIDENTIAL_DIMENSION_CONTROLS_PASSED");
                 phase=1;
+            }
+            case 9 -> {
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getCount(mc.player)!=5) break;
+                button(screen, "5×5").onPress();
+                shrinkClickTick=ticks;
+                phase++;
+            }
+            case 10 -> {
+                if (ticks-shrinkClickTick<10 || !(mc.screen instanceof AnchorScreen screen)) break;
+                if (screen.getMenu().getSize(mc.player)!=11 || screen.getMenu().getCount(mc.player)!=5)
+                    throw new IllegalStateException("Shrinking an occupied home changed dimensions or its residents");
+                if (!IndustryVisualCheck.captureReady("visual-residential-width-rejected.png")) break;
+                System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED");
+                return true;
             }
             default -> throw new IllegalStateException("Invalid registration visual phase");
         }

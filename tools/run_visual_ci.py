@@ -123,7 +123,8 @@ for marker in ('INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED',
                'FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED'):
     if marker not in text:fail('New client evidence missing '+marker)
 for name in ('visual-industrial-hiring-page-2.png','visual-resident-registration-button.png',
-             'visual-resident-registration-continuous.png','visual-residential-dimensions-15x15x25.png'):
+             'visual-resident-registration-continuous.png','visual-residential-dimensions-15x15x25.png',
+             'visual-residential-width-rejected.png'):
     path=Path('build/screenshots')/name
     if not path.is_file() or path.stat().st_mtime < started:fail('Missing fresh PNG '+name)
 for view in ('personalization','rename','skin','model'):

@@ -60,6 +60,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private long residentAutoScrollNextMs;
     private Button registerButton,renameButton,unlinkResidentButton,unlinkAllButton,previewButton;
     private Button raiseHeightButton, lowerHeightButton;
+    private int requestedWidth, rejectedWidth;
     private final List<Button> personalizationButtons=new ArrayList<>(),skinButtons=new ArrayList<>();
     private final List<SkinChoice> skinChoices=new ArrayList<>();
     private Button skinConfirm,skinCancel;
@@ -118,11 +119,18 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         super.containerTick();
         if(chestButton!=null)chestButton.setMessage(chestLabel());
         refreshHeightButtons();
+        if (rejectedWidth != 0 && menu.getCount(minecraft.player) <= ResidenceData.capacityFor(rejectedWidth))
+            rejectedWidth = 0;
     }
 
     private void refreshHeightButtons() {
         if (raiseHeightButton != null) raiseHeightButton.active = menu.getHeight() < ResidenceData.MAX_HEIGHT;
         if (lowerHeightButton != null) lowerHeightButton.active = menu.getHeight() > ResidenceData.MIN_HEIGHT;
+    }
+
+    public static void receiveWidthRejection(int containerId, int width) {
+        if (Minecraft.getInstance().screen instanceof AnchorScreen screen
+                && screen.menu.containerId == containerId && screen.requestedWidth == width) screen.rejectedWidth = width;
     }
 
     private Component chestLabel(){return Component.literal(menu.chestLinked()?"Desvincular Baú":"Vincular Baú");}
@@ -143,7 +151,11 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         for (int width = ResidenceData.MIN_SIZE; width <= ResidenceData.MAX_SIZE; width += 2) {
             int selectedWidth = width;
             addStyledButton(x, topPos+33, 35, 17, Component.literal(width+"×"+width),
-                    button -> ModNetwork.action(menu.getPos(), 0, selectedWidth));
+                    button -> {
+                        requestedWidth = selectedWidth;
+                        rejectedWidth = 0;
+                        ModNetwork.action(menu.getPos(), 0, selectedWidth);
+                    });
             x += 37;
         }
         raiseHeightButton = addStyledButton(x+1, topPos+33, 17, 17, Component.literal("↑"),
@@ -383,6 +395,11 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             int size = menu.getSize(minecraft.player);
             font.draw(p,Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
             font.draw(p,Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
+            if (rejectedWidth != 0) {
+                var message = Component.translatable("message.residenciasaldeoes.size_blocked",
+                        rejectedWidth, rejectedWidth, ResidenceData.capacityFor(rejectedWidth));
+                font.draw(p, message, leftPos + imageWidth - 8 - font.width(message), topPos + 54, 0xFFFFA58E);
+            }
             font.draw(p,Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
             for (var resident : residents) {
                 if (!resident.id().equals(selected)) continue;

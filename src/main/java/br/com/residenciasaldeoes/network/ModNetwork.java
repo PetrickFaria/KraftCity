@@ -49,6 +49,9 @@ public final class ModNetwork {
   CHANNEL.messageBuilder(CancelRegistration.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
       .encoder((message,buffer)->{}).decoder(buffer->new CancelRegistration())
       .consumerMainThread(CancelRegistration::handle).add();
+  CHANNEL.messageBuilder(WidthRejected.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+      .encoder(WidthRejected::encode).decoder(WidthRejected::decode)
+      .consumerMainThread(WidthRejected::handle).add();
  }
  public static void registrationMode(ServerPlayer player,boolean enabled){
   CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new RegistrationMode(enabled));
@@ -65,6 +68,20 @@ public final class ModNetwork {
   void handle(Supplier<NetworkEvent.Context> context){
    var player=context.get().getSender();
    if(player!=null)br.com.residenciasaldeoes.VillagerResidenceEvents.cancelRegistration(player);
+   context.get().setPacketHandled(true);
+  }
+ }
+ public record WidthRejected(int containerId, int width) {
+  void encode(FriendlyByteBuf buffer) {
+   buffer.writeVarInt(containerId);
+   buffer.writeVarInt(width);
+  }
+  static WidthRejected decode(FriendlyByteBuf buffer) {
+   return new WidthRejected(buffer.readVarInt(), buffer.readVarInt());
+  }
+  void handle(Supplier<NetworkEvent.Context> context) {
+   DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+       br.com.residenciasaldeoes.client.AnchorScreen.receiveWidthRejection(containerId, width));
    context.get().setPacketHandled(true);
   }
  }
@@ -123,8 +140,7 @@ public final class ModNetwork {
     case 0 -> {
      if (!ResidenceData.validSize(value) || !p.mayBuild() || p.isSpectator() || !sl.mayInteract(p,pos)) return;
      if (be.setSize(value)) sendDimensions(p, be);
-     else p.displayClientMessage(Component.translatable("message.residenciasaldeoes.size_blocked",
-         value, value, ResidenceData.capacityFor(value)), true);
+     else CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), new WidthRejected(m.containerId, value));
     }
     case 1->br.com.residenciasaldeoes.VillagerResidenceEvents.startRegistration(p,pos);
     case 2->{br.com.residenciasaldeoes.VillagerResidenceEvents.cancelRegistration(p);var t=p.getPersistentData();boolean on=t.getBoolean("residenciasaldeoes_unlink");t.putBoolean("residenciasaldeoes_unlink",!on);t.putLong("residenciasaldeoes_anchor",pos.asLong());t.putString("residenciasaldeoes_dimension",p.level.dimension().location().toString());p.displayClientMessage(Component.translatable(!on?"message.residenciasaldeoes.unlink_on":"message.residenciasaldeoes.unlink_off"),true);}

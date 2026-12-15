@@ -1034,9 +1034,27 @@ public final class ResidentialMealGameTests {
         anchor.setDimensions(11, 11);
         var data=ResidenceData.get(level);
         var workers=new java.util.ArrayList<Villager>();
+        var overflow=data.home(level,home.north(200));
+        data.setSize(overflow,11);
+        for(int index=0;index<9;index++)
+            workers.add(resident(h,home,index,index<5?home:overflow.pos));
+        // Reproduce a pre-capacity save with nine links at 11×11 instead of
+        // creating new links above the current capacity.
+        var saved=data.save(new CompoundTag());
+        int tagType=net.minecraft.nbt.Tag.TAG_COMPOUND;
+        var homes=saved.getList("homes",tagType);
+        var legacy=homes.stream().map(CompoundTag.class::cast)
+                .filter(tag->tag.getLong("pos")==home.asLong()).findFirst().orElseThrow();
+        var extra=homes.stream().map(CompoundTag.class::cast)
+                .filter(tag->tag.getLong("pos")==overflow.pos.asLong()).findFirst().orElseThrow();
+        legacy.getList("residents",tagType).addAll(extra.getList("residents",tagType));
+        legacy.remove("height");
+        homes.remove(extra);
+        level.getServer().overworld().getDataStorage().set(ResidenceData.NAME,ResidenceData.load(saved));
+        data=ResidenceData.get(level);
+
         for(int index=0;index<9;index++){
-            var worker=resident(h,home,index);
-            workers.add(worker);
+            var worker=workers.get(index);
             if(index<8 || allEmployed){
                 var post=home.offset(5+index,0,-3);
                 level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
@@ -1113,11 +1131,15 @@ public final class ResidentialMealGameTests {
     }
 
     private static Villager resident(GameTestHelper h, BlockPos home, int offset) {
+        return resident(h,home,offset,home);
+    }
+
+    private static Villager resident(GameTestHelper h, BlockPos home, int offset, BlockPos registration) {
         var resident = h.spawn(EntityType.VILLAGER, new BlockPos(5 + offset, 3, 5));
         resident.setAge(0);
         resident.setVillagerData(resident.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
         resident.setPos(Vec3.atBottomCenterOf(home.south().east(offset).above()));
-        check(ResidenceData.get(h.getLevel()).link(h.getLevel(), home, resident).equals("ok"), "residential fixture link");
+        check(ResidenceData.get(h.getLevel()).link(h.getLevel(), registration, resident).equals("ok"), "residential fixture link");
         return resident;
     }
 
