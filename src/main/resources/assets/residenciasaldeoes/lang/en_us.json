@@ -101,5 +101,8 @@
   "item.residenciasaldeoes.stone_helmet": "Stone Helmet",
   "item.residenciasaldeoes.stone_chestplate": "Stone Chestplate",
   "item.residenciasaldeoes.stone_leggings": "Stone Leggings",
-  "item.residenciasaldeoes.stone_boots": "Stone Boots"
+  "item.residenciasaldeoes.stone_boots": "Stone Boots",
+  "block.residenciasaldeoes.work_aquarist": "Aquarist Workstation",
+  "item.residenciasaldeoes.squid_bucket": "Squid Bucket",
+  "item.residenciasaldeoes.glow_squid_bucket": "Glow Squid Bucket"
 }

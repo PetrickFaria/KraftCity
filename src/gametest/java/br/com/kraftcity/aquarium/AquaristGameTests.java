@@ -1,0 +1,362 @@
+package br.com.kraftcity.aquarium;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.LevelPaymentMenu;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.WorkBlockEntity;
+import br.com.kraftcity.employment.WorkMenu;
+import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import com.mojang.authlib.GameProfile;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("residenciasaldeoes")
+@PrefixGameTestTemplate(false)
+public final class AquaristGameTests {
+    private record Fixture(ServerLevel level, EmploymentData.Station post, Villager worker, ServerPlayer player) {}
+
+    private static void check(boolean value, String description) {
+        if (!value) throw new GameTestAssertException(description);
+    }
+
+    private static Fixture fixture(GameTestHelper h) {
+        return fixture(h, 0);
+    }
+
+    private static Fixture fixture(GameTestHelper h, int elevation) {
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(12000,0,false,false);
+        var home=h.absolutePos(new BlockPos(2,2+elevation,2));
+        var post=h.absolutePos(new BlockPos(6,2+elevation,6));
+        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
+        player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
+        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(6,3+elevation,6));
+        worker.setNoAi(true);
+        worker.setPersistenceRequired();
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Aquarist fixture housing");
+        level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
+        check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist hire or price");
+        check(station.getItem(EmploymentData.PAYMENT).isEmpty()
+                && level.getBlockState(post).is(WorkModule.PROFESSIONAL.get(Profession.AQUARIST).get()),"Professional block conversion");
+        return new Fixture(level,station,worker,player);
+    }
+
+    private static void tank(Fixture f,int height) {
+        var post=f.post.pos;
+        for (var pos : BlockPos.betweenClosed(post.offset(-2,0,-2),post.offset(2,height,2))) {
+            if (pos.equals(post)) continue;
+            int x=Math.abs(pos.getX()-post.getX()), z=Math.abs(pos.getZ()-post.getZ());
+            if (x==2 || z==2 || pos.getY()==post.getY()) f.level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            else f.level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState());
+        }
+        f.worker.setPos(Vec3.atBottomCenterOf(post.above()));
+    }
+
+    private static Mob link(Fixture f,int slot,AquaticSpecies species) {
+        f.post.setItem(slot,new ItemStack(species.bucket()));
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        var linked=AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,slot));
+        check(linked!=null && linked.getType()==species.type && f.post.getItem(slot).isEmpty(),"Could not stock "+species);
+        return linked;
+    }
+
+    private static void progress(Fixture f,int level,long experience) {
+        WorkforceData.get(f.level).setProgress(f.worker.getUUID(),Profession.AQUARIST.id(),level,experience);
+    }
+
+    private static long experience(Fixture f) {
+        return WorkforceData.get(f.level).progress(f.worker.getUUID(),Profession.AQUARIST.id()).xp();
+    }
+
+    @GameTest(template="empty",batch="aquarist_transaction",timeoutTicks=80)
+    public static void aquarium_preserves_buckets_variants_and_slots(GameTestHelper h) {
+        var f=fixture(h);
+        var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
+        check(menu.aquaristCapacity()==3 && menu.getSlot(2).isActive() && !menu.getSlot(3).isActive(),"Lv1 slots");
+        check(menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.KELP))
+                && !menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.SEAGRASS))
+                && !menu.getSlot(0).mayPlace(new ItemStack(Items.COD_BUCKET)),"Slot filters");
+        var fish=new ItemStack(Items.TROPICAL_FISH_BUCKET);
+        fish.getOrCreateTag().putInt("BucketVariantTag",65536);
+        f.post.setItem(0,fish);
+        check(AquariumWater.scan(f.level,f.worker,f.post.pos)==null,"Dry post accepted");
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        check(f.post.getItem(0).is(Items.TROPICAL_FISH_BUCKET) && f.post.getItem(AquaristWork.EMPTY_BUCKETS).isEmpty(),
+                "Dry tank consumed a bucket");
+        tank(f,3);
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        var linked=(net.minecraft.world.entity.animal.TropicalFish) AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,0));
+        check(linked!=null && linked.getVariant()==65536 && linked.isPersistenceRequired(),"Variant or persistence lost");
+        check(!menu.getSlot(0).mayPlace(fish),"Accepted second animal in a linked slot");
+        var axolotl=link(f,1,AquaticSpecies.AXOLOTL);
+        check(!axolotl.canAttack(linked) && AquariumAnimals.protects(axolotl,linked),"Axolotl targets its companion");
+        check(f.post.getItem(AquaristWork.EMPTY_BUCKETS).getCount()==2,"Incorrect return bucket count");
+        AquariumAnimals.unlink(f.level,f.post,1);
+        check(axolotl.isAlive() && !AquariumAnimals.protects(axolotl,linked),"Unlink did not preserve the animal");
+        int[] capacities={3,5,7,9,15};
+        for(int rank=1;rank<=5;rank++){
+            progress(f,rank,0);
+            check(menu.aquaristCapacity()==capacities[rank-1]
+                    && menu.getSlot(capacities[rank-1]-1).isActive(),"Dynamic capacity at rank "+rank);
+        }
+        check(AquariumAnimals.display(f.level,f.post,0)==1,"Promotion cleared an existing bond");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_breeding",timeoutTicks=80)
+    public static void aquarium_authorizes_each_species_and_spawns_only_one_per_alga(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,5);
+        progress(f,5,0);
+        int slot=0;
+        for(var species:AquaticSpecies.values()){
+            link(f,slot++,species);
+            check(!AquaristWork.canQueue(f.level,f.post,species),"Single animal enabled reproduction");
+            link(f,slot++,species);
+            check(AquaristWork.canQueue(f.level,f.post,species),"Adult pair did not enable reproduction");
+            for(int click=0;click<5;click++)check(AquaristWork.adjustQueue(f.level,f.post,species,1),"Could not queue birth");
+            check(AquaristWork.pending(f.post,species)==5,"Queue did not reach five");
+            check(AquaristWork.adjustQueue(f.level,f.post,species,-1)&&AquaristWork.pending(f.post,species)==4,
+                    "Queue decrement affected the wrong species");
+        }
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        check(AquaristWork.status(f.post).equals("Precisa de Alga Marinha"),"Missing kelp status");
+        for(var species:AquaticSpecies.values())check(AquaristWork.pending(f.post,species)==4,"Missing kelp reduced a queue");
+        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,9));
+        for(int operation=0;operation<5;operation++)AquaristWork.maintain(f.level,f.post,f.worker);
+        check(f.post.getItem(AquaristWork.KELP).getCount()==5 && AquariumAnimals.caredFor(f.level,f.post)==8,
+                "Cooldown or the offspring changed the number of paid births or links");
+        for(var species:AquaticSpecies.values()){
+            check(AquaristWork.pending(f.post,species)==3,"Reproduction affected another species");
+            var children=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),
+                    animal -> animal.getType()==species.type && animal.getPersistentData().contains("KraftCityAquariumBirthPost"));
+            check(children.size()==1 && children.get(0).isPersistenceRequired(),"Incorrect newborn for "+species);
+            if(species==AquaticSpecies.AXOLOTL)check(children.get(0).isBaby(),"Axolotl reproduction did not produce a baby");
+            children.get(0).remove(Entity.RemovalReason.KILLED);
+        }
+        check(experience(f)==0 && AquariumAnimals.caredFor(f.level,f.post)==8,"Unlinked births affected career progress");
+        var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
+        for(var species:AquaticSpecies.values()){
+            check(AquaristWork.pending(restored,species)==3
+                    && AquaristWork.state(restored).getCompound("next_birth").getLong(species.key)>f.level.getGameTime(),
+                    "Queue or cooldown lost in world data");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_care",timeoutTicks=80)
+    public static void aquarium_care_days_and_deaths_use_only_live_bonds(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,3);
+        var first=link(f,0,AquaticSpecies.AXOLOTL);
+        AquaristWork.advanceCare(f.level,f.post,f.worker);
+        long one=experience(f);
+        var second=link(f,1,AquaticSpecies.AXOLOTL);
+        AquaristWork.advanceCare(f.level,f.post,f.worker);
+        check(one>0 && experience(f)==one*3,"Expected proportional XP without kelp");
+        var third=link(f,2,AquaticSpecies.TROPICAL_FISH);
+        progress(f,1,0);
+        for(int tick=0;tick<64999;tick++)AquaristWork.advanceCare(f.level,f.post,f.worker);
+        var payment=checkout(f);
+        check(!payment.stillValid(f.player),"Upgrade before five full days");
+        AquaristWork.advanceCare(f.level,f.post,f.worker);
+        check(experience(f)==AquaristWork.experienceGoal(1)&&payment.stillValid(f.player),"Five full days did not unlock payment");
+        f.player.containerMenu=payment;
+        payment.getSlot(0).set(new ItemStack(Items.EMERALD,9));
+        check(!payment.clickMenuButton(f.player,0),"Accepted nine emeralds");
+        payment.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+        check(payment.clickMenuButton(f.player,0)&&payment.deposited()==0,"Upgrade refused ten emeralds");
+        f.player.containerMenu=f.player.inventoryMenu;
+        long floor=AquaristWork.experienceGoal(1);
+        progress(f,2,floor+80);
+        check(AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.AXOLOTL,1),"Expected breeding pair");
+        first.remove(Entity.RemovalReason.KILLED);
+        check(experience(f)==floor+40&&!AquaristWork.canQueue(f.level,f.post,AquaticSpecies.AXOLOTL)
+                &&AquaristWork.pending(f.post,AquaticSpecies.AXOLOTL)==1,"Death reset progression or queue");
+        second.remove(Entity.RemovalReason.KILLED);
+        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,1)==10,"Second death was not applied exactly once");
+        third.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,2)==5,"Chunk unloading was treated as death");
+        Employment.release(f.level,f.worker.getUUID());
+        check(AquaristWork.pending(f.post,AquaticSpecies.AXOLOTL)==0 && f.post.worker==null,"Release left breeding orders");
+        h.succeed();
+    }
+
+    private static LevelPaymentMenu checkout(Fixture f) {
+        var data=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        data.writeUUID(f.post.id);
+        data.writeUUID(f.worker.getUUID());
+        data.writeEnum(Profession.AQUARIST);
+        data.writeVarInt(1);
+        data.writeLong(Employment.epoch(f.post));
+        data.writeUtf("Aquarista");
+        try { return new LevelPaymentMenu(4,f.player.getInventory(),data); }
+        finally { data.release(); }
+    }
+
+    @GameTest(template="empty",batch="aquarist_squid_capture",timeoutTicks=100)
+    public static void aquarium_captures_releases_and_rejects_reused_squid_buckets(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,4);
+        int slot=0;
+        for(var species:new AquaticSpecies[]{AquaticSpecies.SQUID,AquaticSpecies.GLOW_SQUID}){
+            var original=species.type.create(f.level);
+            original.setPos(Vec3.atBottomCenterOf(f.post.pos.north().above()));
+            original.setCustomName(net.minecraft.network.chat.Component.literal(species.label));
+            check(f.level.addFreshEntity(original),"Squid fixture refused spawn");
+            f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
+            check(MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(f.player,InteractionHand.MAIN_HAND,original)),
+                    "Water bucket capture was not recognized");
+            var bucket=f.player.getMainHandItem();
+            check(bucket.is(species.bucket()) && original.isRemoved(),"Capture duplicated or changed species");
+            var dry=f.post.pos.east(3+slot).above();
+            f.level.setBlockAndUpdate(dry,Blocks.AIR.defaultBlockState());
+            check(((BucketItem)bucket.getItem()).emptyContents(f.player,f.level,dry,null,bucket)
+                    &&f.level.getFluidState(dry).is(FluidTags.WATER),"Squid bucket failed to place water and release the animal");
+            var released=f.level.getEntity(original.getUUID());
+            check(released!=null&&released.blockPosition().equals(dry),"Standalone release did not preserve identity");
+            f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
+            check(MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(f.player,InteractionHand.MAIN_HAND,released)),
+                    "Could not capture the released squid again");
+            bucket=f.player.getMainHandItem();
+            int input=slot++;
+            f.post.setItem(input,bucket.copy());
+            var veto=new SpawnVeto(original.getUUID());
+            MinecraftForge.EVENT_BUS.register(veto);
+            try { AquaristWork.maintain(f.level,f.post,f.worker); }
+            finally { MinecraftForge.EVENT_BUS.unregister(veto); }
+            check(f.post.getItem(input).is(species.bucket())&&f.level.getEntity(original.getUUID())==null,
+                    "Rejected spawn lost the bucket or left a squid");
+            AquaristWork.maintain(f.level,f.post,f.worker);
+            var linked=f.level.getEntity(original.getUUID());
+            check(linked!=null&&linked.hasCustomName()&&linked.getType()==original.getType()
+                    &&f.post.getItem(input).isEmpty(),"Aquarist did not recover squid identity");
+            check(!((BucketItem)bucket.getItem()).emptyContents(f.player,f.level,f.post.pos.south().above(),null,bucket),
+                    "Copied capture token spawned a second animal");
+        }
+        check(f.post.getItem(AquaristWork.EMPTY_BUCKETS).getCount()==2,"Squid capture lost or duplicated containers");
+        h.succeed();
+    }
+
+    public record SpawnVeto(UUID identity) {
+        @SubscribeEvent public void joining(EntityJoinLevelEvent event) {
+            if (event.getEntity().getUUID().equals(identity)) event.setCanceled(true);
+        }
+    }
+
+    @GameTest(template="empty",batch="aquarist_water_access",timeoutTicks=250)
+    public static void aquarium_uses_flowing_water_and_enters_from_the_bank(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,26);
+        var overLimit=AquariumWater.scan(f.level,f.worker,f.post.pos);
+        check(overLimit!=null&&overLimit.surfaces().isEmpty(),"A surface above 25 blocks was accepted");
+        for(var cell:BlockPos.betweenClosed(f.post.pos.offset(-2,4,-2),f.post.pos.offset(2,27,2)))
+            f.level.setBlockAndUpdate(cell,Blocks.AIR.defaultBlockState());
+        for(var cell:BlockPos.betweenClosed(f.post.pos.offset(-1,1,-1),f.post.pos.offset(1,2,1)))
+            f.level.setBlockAndUpdate(cell,Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8));
+        var pool=AquariumWater.scan(f.level,f.worker,f.post.pos);
+        check(pool!=null&&!pool.surfaces().isEmpty()&&!f.level.getFluidState(f.post.pos.above()).isSource(),
+                "The working pool demanded water sources in every submerged cell");
+        f.worker.setPos(Vec3.atBottomCenterOf(f.post.pos.east(2).above(4)));
+        f.worker.setNoAi(false);
+        h.succeedWhen(()->{
+            check(f.worker.isEyeInFluid(FluidTags.WATER)&&AquaristWork.state(f.post).getInt("phase_elapsed")>0,
+                    "Worker did not walk into the pool from its rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            f.worker.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",batch="aquarist_five_births",timeoutTicks=80)
+    public static void aquarium_completes_five_authorized_births_without_sharing_a_queue(GameTestHelper h) {
+        var f=fixture(h);
+        var other=fixture(h,20);
+        tank(f,3);
+        tank(other,3);
+        var parent=link(f,0,AquaticSpecies.SQUID);
+        link(f,1,AquaticSpecies.SQUID);
+        var unrelated=link(other,0,AquaticSpecies.SQUID);
+        check(!AquaristWork.canQueue(f.level,other.post,AquaticSpecies.SQUID)
+                && !AquariumAnimals.protects(parent,unrelated),"Neighboring posts shared parents");
+        for(int order=0;order<5;order++)AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.SQUID,1);
+        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,6));
+        var clock=f.level.getServer().getWorldData().overworldData();
+        long start=clock.getGameTime();
+        try {
+            for(int birth=0;birth<5;birth++){
+                clock.setGameTime(start+(long)birth*AquaristWork.BREED_INTERVAL);
+                AquaristWork.maintain(f.level,f.post,f.worker);
+                AquaristWork.maintain(f.level,f.post,f.worker);
+                check(AquaristWork.pending(f.post,AquaticSpecies.SQUID)==4-birth
+                        && f.post.getItem(AquaristWork.KELP).getCount()==5-birth,"Queue or kelp changed twice per birth");
+                check(AquaristWork.pending(other.post,AquaticSpecies.SQUID)==0,"Queue crossed into the other post");
+            }
+        } finally { clock.setGameTime(start); }
+        int offspring=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),animal ->
+                animal.getPersistentData().contains("KraftCityAquariumBirthPost")).size();
+        check(offspring==5&&AquariumAnimals.caredFor(f.level,f.post)==2,"Five authorized births altered professional capacity");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_swim",timeoutTicks=820)
+    public static void aquarium_swims_to_surface_and_back_in_the_work_cycle(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,25);
+        var tank=AquariumWater.scan(f.level,f.worker,f.post.pos);
+        check(tank!=null&&tank.surfaces().keySet().stream().allMatch(pos->pos.getY()==f.post.pos.getY()+25),"Cannot use the 25-block surface");
+        check(AquaristWork.bounds(f.post.pos).getYsize()==3 && AquariumAnimals.territory(f.post.pos).getYsize()==51,
+                "Professional and animal bounds are mixed");
+        f.worker.setNoAi(false);
+        f.worker.setAirSupply(1);
+        check(f.worker.getY() < f.post.pos.getY()+2,"Fixture started at the surface");
+        h.startSequence().thenWaitUntil(()->{
+            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1,
+                    "Aquarist did not hold position breathing underwater: "+f.worker.position()+" "+AquaristWork.status(f.post)
+                    +" elapsed="+AquaristWork.state(f.post).getInt("phase_elapsed")+" air="+f.worker.getAirSupply());
+        }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
+            check(f.worker.getY()>f.post.pos.getY()+10 && f.worker.getY()<f.post.pos.getY()+16,"Did not swim through the middle");
+        }).thenWaitUntil(()->{
+            check(f.worker.getY()>f.post.pos.getY()+24&&AquaristWork.state(f.post).getInt("phase_elapsed")>=15,
+                    "Surface phase did not settle: "+f.worker.position()+" "+AquaristWork.status(f.post));
+        }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
+            check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface"),
+                    "Aquarist did not swim down: "+f.worker.position()+" "+AquaristWork.status(f.post));
+        }).thenExecute(()->{
+            f.level.setDayTime(13000);
+            check(!AquaristWork.tick(f.level,f.post,f.worker),"Work continues during the night");
+            f.worker.setNoAi(true);
+        }).thenSucceed();
+    }
+}

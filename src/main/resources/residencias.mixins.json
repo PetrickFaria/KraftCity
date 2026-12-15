@@ -6,6 +6,7 @@
   "refmap": "residencias.refmap.json",
   "client": [
     "VillagerRendererMixin",
+    "AquaristSwimPoseMixin",
     "EntityRendererNameTagOpacityMixin",
     "LivingEntityRendererOpacityMixin",
     "ResidentSteveModelMixin",
@@ -35,6 +36,8 @@
     "ResidentSleepRecoveryMixin",
     "FullnessEffectInstanceMixin",
     "ResidentEffectColorMixin",
+    "AquaristTravelMixin",
+    "AquariumMovementMixin",
     "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",
     "GoldEquipmentDurabilityMixin",

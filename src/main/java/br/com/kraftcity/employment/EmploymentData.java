@@ -76,7 +76,7 @@ public final class EmploymentData extends SavedData {
         public void organizeStorage(){
             if(!active||profession==null)return;
             int size=switch(sector){
-                case INDUSTRIAL->COMMON;
+                case INDUSTRIAL->profession==Profession.AQUARIST?0:COMMON;
                 case COMMERCIAL->br.com.kraftcity.commerce.BakerWork.STORAGE;
                 case MILITARY->br.com.kraftcity.military.SoldierMenu.STORAGE;
                 case BUILDER->0; // The builder has its own server-wide stock.
@@ -85,7 +85,7 @@ public final class EmploymentData extends SavedData {
         }
         /** The retired third row remains available to recover old saves by index. */
         public boolean recoverIndustrialStorage(){
-            if(sector!=Profession.Sector.INDUSTRIAL)return false;
+            if(sector!=Profession.Sector.INDUSTRIAL||profession==Profession.AQUARIST)return false;
             return recoverOldStock(this);
         }
 

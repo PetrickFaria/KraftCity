@@ -2,6 +2,9 @@ package br.com.kraftcity.employment;
 
 import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.commerce.SpecialtyWork;
+import br.com.kraftcity.aquarium.AquaristWork;
+import br.com.kraftcity.aquarium.AquariumAnimals;
+import br.com.kraftcity.aquarium.AquaticSpecies;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -19,6 +22,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=139, BAKER_RECIPE_Y=40;
     public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
     public static final int WORKSHOP_INPUT_X=94, WORKSHOP_INPUT_STEP=44;
+    public static final int AQUARIUM_WIDTH=306, AQUARIUM_HEIGHT=240, AQUARIUM_PLAYER_Y=163;
+    private static final int[] AQUARIUM_COLUMNS={0,-1,1,-2,2,-1,1,-2,2,0,-2,-1,0,1,2};
     private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
     private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
     public static int pastryInputX(int index){return 25+53*index;}
@@ -29,7 +34,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(profession==Profession.SHEPHERD||profession==Profession.BREEDER)return 100+slot*90;
         return profession==Profession.BUTCHER?35+slot*73:farmAuxX(slot);
     }
-    public final boolean farmer, fieldLayout, bakerLayout;
+    public final boolean farmer, fieldLayout, bakerLayout, aquaristLayout;
     public boolean settingsPage, recoveryPage;
     private final int ownSlots;
     public final BlockPos pos;
@@ -46,6 +51,9 @@ public final class WorkMenu extends AbstractContainerMenu {
     private String status="";
     private int militaryPaymentLimit;
     private DataSlot bakerProgress, bakerInputLocked;
+    private DataSlot aquaristLevel;
+    private final DataSlot[] aquaticAnimals = new DataSlot[AquaristWork.MAX_ANIMALS];
+    private final DataSlot[] breedingQueues = new DataSlot[AquaticSpecies.values().length];
     private long lastSync=Long.MIN_VALUE;
     public WorkMenu(int id,Inventory inv,FriendlyByteBuf b){
         this(id,inv,b.readBlockPos(),b.readUUID(),b.readBoolean(),b.readEnum(Profession.Sector.class),b.readInt(),b.readBoolean()?b.readUUID():null,null);
@@ -71,6 +79,7 @@ public final class WorkMenu extends AbstractContainerMenu {
             }
         }:container;
         farmer=!hiring&&this.profession==Profession.FARMER;
+        aquaristLayout=!hiring&&this.profession==Profession.AQUARIST;
         bakerLayout=!hiring&&this.profession!=null&&sector==Profession.Sector.COMMERCIAL;
         fieldLayout=farmer||!hiring&&(this.profession==Profession.BEEKEEPER||this.profession==Profession.LUMBERJACK||this.profession==Profession.COLLECTOR||br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession));
         if(container instanceof EmploymentData.Station station){
@@ -80,17 +89,19 @@ public final class WorkMenu extends AbstractContainerMenu {
                 br.com.kraftcity.industry.IndustrialWork.normalizeHusbandryInputs(station);
             }
         }
-        if(!hiring){
+        if(aquaristLayout) {
+            addAquariumSlots();
+        } else if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
             int stockY=fieldLayout?FARM_STOCK_Y:bakerLayout?BAKER_STOCK_Y:26;
             for(int row=0;row<(bakerLayout?1:EmploymentData.COMMON/9);row++)for(int col=0;col<9;col++)
                 addSlot(pageSlot(inventory,row*9+col,stockX+col*18,stockY+row*18));
             if(bakerLayout) {
                 addCommercialRecipeSlots();
-                bakerProgress = addDataSlot(bakerData(station -> station.profession==Profession.BAKER
+                bakerProgress = addDataSlot(stationData(station -> station.profession==Profession.BAKER
                         ? BakerWork.displayedProgress(station) : station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()
                         ? station.commerce.getInt("elapsed") : BakerWork.RECIPE_TICKS));
-                bakerInputLocked = addDataSlot(bakerData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
+                bakerInputLocked = addDataSlot(stationData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
             }
             if(fieldLayout){
                 boolean husbandry=br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession);
@@ -126,7 +137,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 }
             }
         }
-        if(!fieldLayout&&!bakerLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
+        if(!fieldLayout&&!bakerLayout&&!aquaristLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
             @Override public boolean isActive(){return !hiring&&!settingsPage;}
             @Override public boolean mayPickup(Player player){return !hiring;}
             @Override public boolean mayPlace(ItemStack stack){
@@ -136,11 +147,54 @@ public final class WorkMenu extends AbstractContainerMenu {
                 return hiring&&sector==Profession.Sector.INDUSTRIAL?PAYMENT_LIMIT:super.getMaxStackSize();}
         });
         ownSlots=slots.size();
-        int playerX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
-        int playerY=fieldLayout?FARM_PLAYER_Y:bakerLayout?BAKER_PLAYER_Y:198+(!hiring&&sector==Profession.Sector.COMMERCIAL?16:0);
+        int playerX=fieldLayout||aquaristLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
+        int playerY=aquaristLayout?AQUARIUM_PLAYER_Y:fieldLayout?FARM_PLAYER_Y:bakerLayout?BAKER_PLAYER_Y:198+(!hiring&&sector==Profession.Sector.COMMERCIAL?16:0);
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
             addSlot(pageSlot(inv,9+row*9+col,playerX+col*18,playerY+row*18));
         for(int col=0;col<9;col++)addSlot(pageSlot(inv,col,playerX+col*18,playerY+58));
+    }
+
+    private void addAquariumSlots() {
+        aquaristLevel = addDataSlot(stationData(station -> station.worker == null ? 0
+                : br.com.kraftcity.industry.IndustrialRules.level(((ServerPlayer)player).getLevel(), station)));
+        for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) {
+            final int index = slot;
+            aquaticAnimals[slot] = addDataSlot(stationData(station -> AquariumAnimals.display(((ServerPlayer) player).getLevel(), station, index)));
+            int row = slot < 5 ? 0 : slot < 10 ? 1 : 2;
+            addSlot(new Slot(inventory, index, AQUARIUM_WIDTH / 2 - 8 + 18 * AQUARIUM_COLUMNS[slot], 63 + 18 * row) {
+                @Override public boolean isActive() { return !settingsPage && (index < aquaristCapacity() || hasItem()); }
+                @Override public boolean mayPlace(ItemStack stack) {
+                    int state = aquaristAnimal(index);
+                    return isActive() && index < aquaristCapacity() && (state == 0 || state >= 9) && AquaticSpecies.of(stack) != null;
+                }
+                @Override public int getMaxStackSize() { return 1; }
+            });
+        }
+        addSlot(new Slot(inventory, AquaristWork.KELP, 145, 43) {
+            @Override public boolean isActive() { return !settingsPage; }
+            @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.KELP); }
+        });
+        addSlot(new Slot(inventory, AquaristWork.EMPTY_BUCKETS, 204, 43) {
+            @Override public boolean isActive() { return !settingsPage; }
+            @Override public boolean mayPlace(ItemStack stack) { return false; }
+        });
+        for (var species : AquaticSpecies.values()) {
+            breedingQueues[species.ordinal()] = addDataSlot(stationData(station ->
+                    AquaristWork.canQueue(((ServerPlayer) player).getLevel(), station, species)
+                            ? AquaristWork.pending(station, species) + 1 : 0));
+        }
+    }
+
+    public int aquaristCapacity() { return AquaristWork.capacity(aquaristLevel.get()); }
+    public int aquaristAnimal(int index) { return aquaticAnimals[index].get(); }
+    public int aquaristQueue(AquaticSpecies species) { return breedingQueues[species.ordinal()].get() - 1; }
+
+    /** Queue widgets depend on the synchronized slot state, even when only data slots change. */
+    @Override public void setData(int index, int value) {
+        super.setData(index, value);
+        if (aquaristLayout && player.level.isClientSide)
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> br.com.kraftcity.employment.client.WorkScreen.refreshAquarium(this));
     }
     private void addCommercialRecipeSlots() {
         boolean baker=profession==Profession.BAKER;
@@ -175,7 +229,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         }
     }
 
-    private DataSlot bakerData(java.util.function.ToIntFunction<EmploymentData.Station> read) {
+    private DataSlot stationData(java.util.function.ToIntFunction<EmploymentData.Station> read) {
         if (!(inventory instanceof EmploymentData.Station station)) return DataSlot.standalone();
         return new DataSlot() {
             @Override public int get() { return read.applyAsInt(station); }
@@ -319,17 +373,23 @@ public final class WorkMenu extends AbstractContainerMenu {
         super.broadcastChanges();
     }
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
-        if(bakerLayout && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
+        if((bakerLayout||aquaristLayout) && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
         super.clicked(slot,button,type,p);}
     @Override public ItemStack quickMoveStack(Player p,int index){
         if(!stillValid(p)||index<0||index>=slots.size())return ItemStack.EMPTY;
-        Slot slot=slots.get(index);if(!slot.hasItem()||bakerLayout&&!slot.mayPickup(p))return ItemStack.EMPTY;
+        Slot slot=slots.get(index);if(!slot.hasItem()||(bakerLayout||aquaristLayout)&&(!slot.isActive()||!slot.mayPickup(p)))return ItemStack.EMPTY;
         ItemStack item=slot.getItem(),before=item.copy();int own=ownSlots;
         if(index<own){if(!moveItemStackTo(item,own,slots.size(),true))return ItemStack.EMPTY;}
         else if(bakerLayout){
             if(settingsPage||recoveryPage)return ItemStack.EMPTY;
             if(profession==Profession.BAKER&&item.is(Items.WHEAT)) slots.get(BAKER_INPUT_INDEX).safeInsert(item);
             if(!item.isEmpty()) moveItemStackTo(item,0,BakerWork.STORAGE,false);
+            if(item.getCount()==before.getCount())return ItemStack.EMPTY;
+        }
+        else if(aquaristLayout){
+            if(settingsPage)return ItemStack.EMPTY;
+            if(item.is(Items.KELP))slots.get(AquaristWork.KELP).safeInsert(item);
+            else if(AquaticSpecies.of(item)!=null)moveItemStackTo(item,0,aquaristCapacity(),false);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }
         else if(!fieldLayout&&item.is(Items.EMERALD)){

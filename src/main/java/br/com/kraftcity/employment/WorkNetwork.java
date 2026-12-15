@@ -16,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"35","35"::equals,"35"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"36","36"::equals,"36"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
@@ -181,6 +181,8 @@ public final class WorkNetwork {
             elapsed=br.com.kraftcity.industry.FishermanWork.displayedElapsed(s,duration);
         }else if(s.profession==Profession.BEEKEEPER){
             operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
+        }else if(s.profession==Profession.AQUARIST){
+            operationStatus=br.com.kraftcity.aquarium.AquaristWork.status(s);
         }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
             int capacity=br.com.kraftcity.industry.IndustrialRules.husbandryCapacity(br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s));
             operationStatus="Animais "+br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(s)+"/"+capacity;

@@ -45,12 +45,22 @@ public final class EmploymentEvents {
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel level){
+            var station = EmploymentData.get(level).assigned(v.getUUID());
+            boolean aquarist = station != null && station.profession == Profession.AQUARIST;
+            if (aquarist) {
+                Employment.flee(level, v);
+                if (br.com.kraftcity.aquarium.AquaristWork.tick(level, station, v)) {
+                    ResidentWaterEscape.release(v);
+                    WorkerGates.openAlongPath(level, v);
+                    return;
+                }
+            }
             if(ResidentWaterEscape.tick(level,v))return;
             if(br.com.kraftcity.builder.BuilderSafety.evacuating(v)){
                 WorkerGates.openAlongPath(level,v);
                 return;
             }
-            Employment.flee(level,v);
+            if (!aquarist) Employment.flee(level,v);
             WorkplaceVisits.tick(level,v);
             WorkerGates.openAlongPath(level,v);
         }

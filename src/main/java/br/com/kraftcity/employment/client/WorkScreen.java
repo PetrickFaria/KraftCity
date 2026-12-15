@@ -4,6 +4,8 @@ import br.com.kraftcity.employment.*;
 import br.com.kraftcity.client.gui.*;
 import br.com.kraftcity.industry.IndustrialRules;
 import br.com.kraftcity.industry.HerdQuotas;
+import br.com.kraftcity.aquarium.AquaticSpecies;
+import br.com.kraftcity.aquarium.AquaristWork;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
@@ -31,10 +33,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     public WorkScreen(WorkMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);
-        imageWidth=menu.fieldLayout?WorkMenu.FARM_WIDTH:menu.bakerLayout?WorkMenu.BAKER_WIDTH:350;
-        imageHeight=menu.fieldLayout?WorkMenu.FARM_HEIGHT:menu.bakerLayout?WorkMenu.BAKER_HEIGHT:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?296:280;
-        inventoryLabelX=menu.fieldLayout?WorkMenu.FARM_GRID_X:menu.bakerLayout?WorkMenu.BAKER_GRID_X:94;
-        inventoryLabelY=menu.fieldLayout?146:menu.bakerLayout?128:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
+        imageWidth=menu.aquaristLayout?WorkMenu.AQUARIUM_WIDTH:menu.fieldLayout?WorkMenu.FARM_WIDTH:menu.bakerLayout?WorkMenu.BAKER_WIDTH:350;
+        imageHeight=menu.aquaristLayout?WorkMenu.AQUARIUM_HEIGHT:menu.fieldLayout?WorkMenu.FARM_HEIGHT:menu.bakerLayout?WorkMenu.BAKER_HEIGHT:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?296:280;
+        inventoryLabelX=menu.fieldLayout||menu.aquaristLayout?WorkMenu.FARM_GRID_X:menu.bakerLayout?WorkMenu.BAKER_GRID_X:94;
+        inventoryLabelY=menu.aquaristLayout?153:menu.fieldLayout?146:menu.bakerLayout?128:!menu.hiring&&menu.sector==Profession.Sector.COMMERCIAL?203:187;
         titleLabelY=6;
     }
     @SubscribeEvent public static void setup(FMLClientSetupEvent event){event.enqueueWork(()->{
@@ -45,6 +47,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var mc=Minecraft.getInstance();if(mc.player!=null&&mc.player.containerMenu instanceof WorkMenu m&&m.containerId==snapshot.menu()&&m.stationId.equals(snapshot.station())){
             m.snapshot=snapshot;if(mc.screen instanceof WorkScreen screen)screen.buttons();
         }
+    }
+    public static void refreshAquarium(WorkMenu menu){
+        if(Minecraft.getInstance().screen instanceof WorkScreen screen&&screen.menu==menu)screen.buttons();
     }
     @Override protected void init(){super.init();buttons();}
     private Button pageButton(boolean previous, Runnable action){
@@ -70,7 +75,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         drawCenteredString(pose,font,"Pág. "+(current+1),x+width/2,156,0xFFFFFF);
     }
     private void buttons(){
-        clearWidgets();if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
+        clearWidgets();if(menu.aquaristLayout){aquariumButtons();return;}if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
             boolean workshop=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN;
             if(menu.profession!=null&&(!workshop||menu.snapshot!=null&&menu.snapshot.employed())){
                 pageButton(menu.settingsPage,()->{menu.settingsPage=!menu.settingsPage;buttons();});
@@ -157,6 +162,70 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
+    }
+    private void aquariumButtons() {
+        var state = menu.snapshot;
+        if (state == null) return;
+        if (!state.employed()) {
+            addRenderableWidget(new KraftButton(leftPos+201,topPos+119,96,16,Component.literal("Contratar"),
+                    button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2))));
+            return;
+        }
+        pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
+        if (menu.settingsPage) {
+            int column = (imageWidth - 152) / 2;
+            addUpgrade(column, 42, 152, state.level());
+            addAppearance(column, 68, 152);
+            addLimits(column, 94, 152);
+            addDismiss(column, 120, 152, state);
+            return;
+        }
+        var available = Arrays.stream(AquaticSpecies.values()).filter(species -> menu.aquaristQueue(species) >= 0).toList();
+        for (int index = 0; index < available.size(); index++) {
+            var species = available.get(index);
+            int queued = menu.aquaristQueue(species);
+            int command = species.ordinal();
+            int row = index / 2;
+            int rowCount = Math.min(2, available.size() - row * 2);
+            int rowWidth = 100 * rowCount + 4 * (rowCount - 1);
+            int top = menu.aquaristCapacity() <= 5 ? 93 : menu.aquaristCapacity() <= 9 ? 106 : 118;
+            String label = queued == 0 ? species.label : species.label + " (" + queued + ")";
+            addRenderableWidget(new KraftButton(leftPos+(imageWidth-rowWidth)/2+(index%2)*104,topPos+top+row*17,
+                    100,16,Component.literal(label),button->option(command,13),
+                    (button,pose,x,y)->renderTooltip(pose,Component.literal("Esquerdo +1 · Direito −1"),x,y),()->queued>0) {
+                @Override protected int faceColor(boolean selected) { return selected ? super.faceColor(true) : 0xFF565452; }
+                @Override public boolean mouseClicked(double x,double y,int button) {
+                    if (button == 1 && active && visible && isMouseOver(x,y)) {
+                        if (queued > 0) {
+                            playDownSound(minecraft.getSoundManager());
+                            option(command,14);
+                        }
+                        return true;
+                    }
+                    return super.mouseClicked(x,y,button);
+                }
+            });
+        }
+    }
+
+    private int aquaticSlot(double mouseX, double mouseY) {
+        if (!menu.aquaristLayout || menu.settingsPage) return -1;
+        for (int index=0;index<menu.aquaristCapacity();index++) {
+            var slot=menu.getSlot(index);
+            if (mouseX>=leftPos+slot.x && mouseX<leftPos+slot.x+16
+                    && mouseY>=topPos+slot.y && mouseY<topPos+slot.y+16) return index;
+        }
+        return -1;
+    }
+
+    @Override protected boolean panelClicked(double x,double y,int button) {
+        int index=aquaticSlot(x,y);
+        if (index>=0 && button==1 && hasShiftDown() && menu.getCarried().isEmpty()
+                && menu.aquaristAnimal(index)>0 && menu.aquaristAnimal(index)<9) {
+            option(index,15);
+            return true;
+        }
+        return super.panelClicked(x,y,button);
     }
     private void bakerButtons(){
         pageButton(menu.settingsPage||menu.recoveryPage,()->bakerPage(menu.settingsPage||menu.recoveryPage?0:1));
@@ -306,7 +375,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         int goal=state==null?0:workshopGoal(state.level());
         if(state!=null&&state.employed()&&goal>0){
             int previous=state.level()<=1?0:workshopGoal(state.level()-1);
-            return (int)Math.max(0,Math.min(goal-previous,state.xp()-previous))*XP_WIDTH/(goal-previous);
+            return (int)(Math.max(0,Math.min(goal-previous,state.xp()-previous))*XP_WIDTH/(goal-previous));
         }
         return state!=null&&state.employed()?IndustrialRules.farmerXpBarWidth(state.level(),state.xp(),XP_WIDTH):0;
     }
@@ -314,11 +383,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private int workshopGoal(int level){
         if(menu.profession==Profession.FISHERMAN)return br.com.kraftcity.industry.FishermanWork.captureGoal(level);
         if(menu.profession==Profession.MINER)return br.com.kraftcity.industry.MinerWork.blockGoal(level);
+        if(menu.profession==Profession.AQUARIST)return AquaristWork.experienceGoal(level);
         if(menu.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
         return 0;
     }
 
     private String workshopExperience(WorkNetwork.Snapshot state){
+        if(menu.aquaristLayout)return AquaristWork.experienceText(state.level(),state.xp());
         int goal=workshopGoal(state.level());
         if(state.level()>=IndustrialRules.MAX_LEVEL&&state.xp()>=goal)
             return "Proficiência máxima: "+goal+"/"+goal;
@@ -338,10 +409,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private void option(int size,int command){WorkNetwork.CHANNEL.sendToServer(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command));}
     @Override protected void renderBg(PoseStack pose,float partial,int mx,int my){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
-        KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout?29:23);
+        KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?29:23);
         if(menu.fieldLayout)drawFarmerBackground(pose);
         if(menu.bakerLayout||!menu.hiring&&!menu.fieldLayout)
-            WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+(menu.bakerLayout?XP_Y:17),farmerXpWidth());
+            WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+(menu.bakerLayout||menu.aquaristLayout?XP_Y:17),farmerXpWidth());
         if(menu.hiring){
             KraftGui.well(pose,leftPos+6,topPos+28,166,160);
             KraftGui.well(pose,leftPos+179,topPos+28,165,160);
@@ -378,6 +449,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
     @Override protected void renderLabels(PoseStack pose,int mx,int my){
+        if (menu.aquaristLayout) {
+            drawAquariumLabels(pose);
+            return;
+        }
         if(menu.fieldLayout){
             drawCenteredString(pose,font,farmerTitle(imageWidth-54),imageWidth/2,8,0xFFF6E8CC);
             if(menu.settingsPage)return;
@@ -457,6 +532,31 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             }
         }
     }
+
+    private void drawAquariumLabels(PoseStack pose) {
+        drawCenteredString(pose,font,farmerTitle(imageWidth-54),imageWidth/2,8,KraftGui.TEXT);
+        if (menu.settingsPage) return;
+        var state=menu.snapshot;
+        if (state!=null && state.employed()) {
+            int living=0;
+            for (int index=0;index<menu.aquaristCapacity();index++) {
+                int animal=menu.aquaristAnimal(index);
+                if (animal>0 && animal<5) living++;
+                if (animal==0 || menu.getSlot(index).hasItem()) continue;
+                var slot=menu.getSlot(index);
+                var species=AquaticSpecies.values()[(animal-1)%4];
+                itemRenderer.renderGuiItem(new net.minecraft.world.item.ItemStack(species.bucket()),slot.x,slot.y);
+                int color=animal<5?0xFF79C684:animal<9?0xFFCABF88:animal<13?0xFFD7675B:0xFFABA6A0;
+                fill(pose,slot.x+12,slot.y+1,slot.x+16,slot.y+4,color);
+            }
+            font.draw(pose,"Animais "+living+"/"+menu.aquaristCapacity(),8,33,KraftGui.TEXT);
+            font.draw(pose,KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);
+            font.draw(pose,KraftGui.fit(font,workshopExperience(state),91),8,48,KraftGui.TEXT);
+        }
+        font.draw(pose,"Alga ("+menu.getSlot(AquaristWork.KELP).getItem().getCount()+")",104,48,KraftGui.SECONDARY);
+        font.draw(pose,"Baldes vazios",224,48,KraftGui.SECONDARY);
+        font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
+    }
     private int quotaOffset;
     private static final int QUOTA_Y=72, VISIBLE_QUOTAS=5;
     private void drawIngredientQuotas(PoseStack pose,WorkNetwork.Snapshot state){
@@ -530,6 +630,21 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         super.renderPanel(pose,mx,my,partial);renderTooltip(pose,mx,my);
         if(menu.snapshot==null||!menu.snapshot.employed())return;
         int x=mx-leftPos,y=my-topPos;
+        if (menu.aquaristLayout && !menu.settingsPage && x>=90 && x<imageWidth-8 && y>=33 && y<42
+                && !menu.snapshot.operationStatus().isBlank()) {
+            renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
+            return;
+        }
+        int aquariumIndex=aquaticSlot(mx,my);
+        if (aquariumIndex>=0 && !menu.getSlot(aquariumIndex).hasItem()) {
+            int animal=menu.aquaristAnimal(aquariumIndex);
+            if(animal>0){
+                var species=AquaticSpecies.values()[(animal-1)%4];
+                String state=animal<5?"Vivo":animal<9?"Descarregado":animal<13?"Morto":"Vínculo removido";
+                renderTooltip(pose,Component.literal(species.label+" · "+state+(animal<9?" · Shift + direito desvincula":"")),mx,my);
+                return;
+            }
+        }
         if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&y>=QUOTA_Y&&y<QUOTA_Y+10&&x>=12){
             var quotas=menu.snapshot.quotas();
             int visible=Math.min(VISIBLE_QUOTAS,quotas.size());
@@ -549,7 +664,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }else if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&y>=114&&y<124
                 &&x>=8&&x<imageWidth-8&&!menu.snapshot.operationStatus().isEmpty()){
             renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
-        }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=(menu.fieldLayout||menu.bakerLayout?XP_Y:17)&&y<(menu.fieldLayout||menu.bakerLayout?XP_Y:17)+5){
+        }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=(menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?XP_Y:17)&&y<(menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?XP_Y:17)+5){
             var state=menu.snapshot;
             String text=workshopGoal(state.level())>0?workshopExperience(state)
                 :state.level()>=IndustrialRules.MAX_LEVEL?"Nível máximo · "+state.xp()+" XP"

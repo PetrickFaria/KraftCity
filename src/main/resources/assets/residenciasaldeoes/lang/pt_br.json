@@ -143,5 +143,8 @@
   "item.residenciasaldeoes.stone_helmet": "Capacete de Pedra",
   "item.residenciasaldeoes.stone_chestplate": "Peitoral de Pedra",
   "item.residenciasaldeoes.stone_leggings": "Calças de Pedra",
-  "item.residenciasaldeoes.stone_boots": "Botas de Pedra"
+  "item.residenciasaldeoes.stone_boots": "Botas de Pedra",
+  "block.residenciasaldeoes.work_aquarist": "Bloco de Aquarista",
+  "item.residenciasaldeoes.squid_bucket": "Balde com Lula",
+  "item.residenciasaldeoes.glow_squid_bucket": "Balde com Lula Brilhante"
 }

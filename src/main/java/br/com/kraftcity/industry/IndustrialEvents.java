@@ -20,6 +20,7 @@ public final class IndustrialEvents {
         var industrial=EmploymentData.get(server.overworld()).stations().stream().filter(IndustrialWork::industrial).toList();
         var stations=new ArrayList<EmploymentData.Station>();
         for(var station:industrial){
+            if (station.profession == Profession.AQUARIST) continue;
             if(station.profession==Profession.LUMBERJACK){
                 var level=server.getLevel(station.dimension);
                 if(level!=null)IndustrialWork.tick(level,station);

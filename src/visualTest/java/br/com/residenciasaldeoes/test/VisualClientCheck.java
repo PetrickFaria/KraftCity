@@ -56,7 +56,8 @@ public final class VisualClientCheck {
         }
         br.com.kraftcity.test.BuilderVisualCheck.restoredTick(mc,++builderRestoreTicks);
         if(builderRestoreTicks>=1160&&(Boolean.getBoolean("kraftcity.commerceVisualOnly")
-            ||fencePassageRestored&&br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
+            ||fencePassageRestored&&br.com.kraftcity.aquarium.AquaristVisualCheck.restored()
+                &&br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
@@ -64,6 +65,13 @@ public final class VisualClientCheck {
         Minecraft mc=Minecraft.getInstance();
         if(!requested&&mc.screen instanceof TitleScreen){requested=true;mc.createWorldOpenFlows().loadLevel(new TitleScreen(),"visual-check");}
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if(!scene&&!Boolean.getBoolean("residencias.visualRestore")
+                &&!Boolean.getBoolean("kraftcity.commerceVisualOnly")
+                &&!Boolean.getBoolean("kraftcity.builderVisualOnly")
+                &&!Boolean.getBoolean("kraftcity.militaryVisualOnly")){
+            if(!br.com.kraftcity.aquarium.AquaristVisualCheck.tick(mc))return;
+            if(Boolean.getBoolean("kraftcity.aquaristVisualOnly")){mc.stop();return;}
+        }
         if(!scene&&mc.screen!=null)return;
         if(Boolean.getBoolean("kraftcity.commerceVisualOnly")){
             if(Boolean.getBoolean("residencias.visualRestore")){
@@ -114,6 +122,10 @@ public final class VisualClientCheck {
                 server.execute(()->{
                     if(!fencePassageRestored)fencePassageRestored=br.com.kraftcity.test.GateRestartVisualCheck.restore(server.overworld());
                 });
+            }
+            if(ticks%20==0&&!br.com.kraftcity.aquarium.AquaristVisualCheck.restored()){
+                var server=mc.getSingleplayerServer();
+                server.execute(()->br.com.kraftcity.aquarium.AquaristVisualCheck.verifyRestore(server.overworld()));
             }
             if(ticks==120){
                 if(!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen))throw new IllegalStateException("Restored anchor GUI did not open");

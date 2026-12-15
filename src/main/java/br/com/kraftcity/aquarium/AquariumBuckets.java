@@ -1,0 +1,180 @@
+package br.com.kraftcity.aquarium;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Squid;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUtils;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+public final class AquariumBuckets {
+    private static final String CONTENT = "KraftCityCapturedSquid";
+    private static final String TOKEN = "KraftCitySquidCaptureToken";
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "residenciasaldeoes");
+    public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false));
+    public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true));
+
+    public static void register(IEventBus bus) {
+        ITEMS.register(bus);
+    }
+
+    @SubscribeEvent
+    public static void capture(PlayerInteractEvent.EntityInteract event) {
+        var player = event.getEntity();
+        var stack = player.getItemInHand(event.getHand());
+        if (!stack.is(Items.WATER_BUCKET) || !(event.getTarget() instanceof Squid squid) || !squid.isAlive()
+                || !player.mayBuild() || player.isSpectator() || !player.level.mayInteract(player, squid.blockPosition())) return;
+        var species = AquaticSpecies.of(squid.getType());
+        if (species == null) return;
+        if (player.level instanceof ServerLevel level) {
+            var output = new ItemStack(species.bucket());
+            var data = squid.saveWithoutId(new CompoundTag());
+            data.remove("Pos");
+            data.remove("Motion");
+            data.remove("Rotation");
+            data.remove("Leash");
+            data.remove("Passengers");
+            var forge = data.getCompound("ForgeData");
+            AquariumAnimals.clearTags(forge);
+            var token = UUID.randomUUID();
+            output.getOrCreateTag().put(CONTENT, data);
+            output.getOrCreateTag().putUUID(TOKEN, token);
+            if (squid.hasCustomName()) output.setHoverName(squid.getCustomName());
+            var ledger = ledger(level);
+            ledger.captured.put(squid.getUUID(), token);
+            ledger.setDirty();
+            player.setItemInHand(event.getHand(), ItemUtils.createFilledResult(stack, player, output, false));
+            squid.playSound(SoundEvents.BUCKET_FILL_FISH, 1, 1);
+            squid.discard();
+        }
+        event.setCancellationResult(InteractionResult.sidedSuccess(player.level.isClientSide));
+        event.setCanceled(true);
+    }
+
+    static void loadSquid(Mob squid, ItemStack stack) {
+        if (stack.hasTag() && stack.getTag().contains(CONTENT, Tag.TAG_COMPOUND))
+            squid.load(stack.getTag().getCompound(CONTENT).copy());
+    }
+
+    static boolean release(ServerLevel level, Mob animal, ItemStack stack, BooleanSupplier commit) {
+        var tag = stack.getTag();
+        if (tag == null || !tag.contains(CONTENT)) return commit.getAsBoolean();
+        if (!tag.hasUUID(TOKEN)) return false;
+        CaptureLedger ledger = ledger(level);
+        UUID id = animal.getUUID(), token = tag.getUUID(TOKEN);
+        if (!ledger.captured.remove(id, token)) return false;
+        boolean finished = false;
+        try {
+            for (var world : level.getServer().getAllLevels())
+                if (world.getEntity(id) != null) return false;
+            finished = commit.getAsBoolean();
+            return finished;
+        } finally {
+            if (!finished) ledger.captured.put(id, token);
+            ledger.setDirty();
+        }
+    }
+
+    private static CaptureLedger ledger(ServerLevel level) {
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(CaptureLedger::load, CaptureLedger::new,
+                "kraftcity_aquarium_captures");
+    }
+
+    private static final class CaptureLedger extends SavedData {
+        final Map<UUID, UUID> captured = new HashMap<>();
+
+        static CaptureLedger load(CompoundTag tag) {
+            var ledger = new CaptureLedger();
+            for (Tag value : tag.getList("captures", Tag.TAG_COMPOUND)) {
+                var entry = (CompoundTag)value;
+                if (entry.hasUUID("animal") && entry.hasUUID("token"))
+                    ledger.captured.put(entry.getUUID("animal"), entry.getUUID("token"));
+            }
+            return ledger;
+        }
+
+        @Override public CompoundTag save(CompoundTag tag) {
+            var entries = new ListTag();
+            captured.forEach((animal, token) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("animal", animal);
+                entry.putUUID("token", token);
+                entries.add(entry);
+            });
+            tag.put("captures", entries);
+            return tag;
+        }
+    }
+
+    private static final class SquidBucket extends BucketItem {
+        private final boolean glowing;
+
+        SquidBucket(boolean glowing) {
+            // BucketItem's vanilla placement reads its concrete fluid field in Forge 43.
+            super(Fluids.WATER, new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET).tab(CreativeModeTab.TAB_MISC));
+            this.glowing = glowing;
+        }
+
+        @Override
+        public boolean emptyContents(Player player, Level world, BlockPos pos, BlockHitResult hit, ItemStack stack) {
+            if (!world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos) || world.dimensionType().ultraWarm()) return false;
+            var state = world.getBlockState(pos);
+            if (!state.getFluidState().is(FluidTags.WATER) && !state.canBeReplaced(Fluids.WATER)) {
+                if (hit == null) return false;
+                var adjacent = hit.getBlockPos().relative(hit.getDirection());
+                return !pos.equals(adjacent) && emptyContents(player, world, adjacent, null, stack);
+            }
+            if (!(world instanceof ServerLevel level)) return true;
+            var species = glowing ? AquaticSpecies.GLOW_SQUID : AquaticSpecies.SQUID;
+            var animal = species.fromBucket(level, stack);
+            if (animal == null) return false;
+            animal.setPos(Vec3.atBottomCenterOf(pos));
+            if (level.getBlockCollisions(animal, animal.getBoundingBox()).iterator().hasNext()) return false;
+            return release(level, animal, stack, () -> {
+                boolean wet = state.getFluidState().is(FluidTags.WATER);
+                if (!wet && !super.emptyContents(player, level, pos, null, stack)) return false;
+                if (level.getFluidState(pos).is(FluidTags.WATER) && level.addFreshEntity(animal)) {
+                    if (wet) playEmptySound(player, level, pos);
+                    return true;
+                }
+                if (!wet && level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.WATER))
+                    level.setBlockAndUpdate(pos, state);
+                return false;
+            });
+        }
+
+        @Override protected void playEmptySound(Player player, LevelAccessor level, BlockPos pos) {
+            level.playSound(player, pos, SoundEvents.BUCKET_EMPTY_FISH, SoundSource.BLOCKS, 1, 1);
+        }
+    }
+
+    private AquariumBuckets() {}
+}

@@ -42,6 +42,10 @@ public final class ResidentWaterEscape {
         return ESCAPES.containsKey(resident);
     }
 
+    static void release(Villager worker) {
+        ESCAPES.remove(worker);
+    }
+
     static boolean tick(ServerLevel level, Villager resident) {
         boolean wet = resident.isInWaterOrBubble();
         var escape = ESCAPES.get(resident);

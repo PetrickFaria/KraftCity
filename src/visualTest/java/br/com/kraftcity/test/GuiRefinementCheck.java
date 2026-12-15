@@ -56,11 +56,11 @@ public final class GuiRefinementCheck {
             int width=screen.width,height=screen.height;
             for(int[] viewport:new int[][]{{960,720},{320,240}}){
                 screen.resize(mc,viewport[0],viewport[1]);
-                checkIndustries(screen,java.util.List.of("Açougueiro","Adestrador","Apicultor","Coletor","Criador","Fazendeiro","Lenhador"));
+                checkIndustries(screen,java.util.List.of("Açougueiro","Adestrador","Apicultor","Aquarista","Coletor","Criador","Fazendeiro"));
                 var next=professionArrow(screen,">");
                 check(!professionArrow(screen,"<").active&&next.active,"Industrial first page boundaries");
                 click(screen,next);
-                checkIndustries(screen,java.util.List.of("Minerador","Pastoreiro","Pescador"));
+                checkIndustries(screen,java.util.List.of("Lenhador","Minerador","Pastoreiro","Pescador"));
                 var previous=professionArrow(screen,"<");
                 check(previous.active&&!professionArrow(screen,">").active,"Industrial last page boundaries");
                 check(screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)

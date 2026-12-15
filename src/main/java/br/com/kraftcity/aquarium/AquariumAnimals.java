@@ -1,0 +1,281 @@
+package br.com.kraftcity.aquarium;
+
+import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.workforce.WorkforceData;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.Squid;
+import net.minecraft.world.entity.animal.TropicalFish;
+import net.minecraft.world.entity.animal.axolotl.Axolotl;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+public final class AquariumAnimals {
+    static final int RANGE = 25;
+    private static final String POST = "KraftCityAquariumPost";
+    private static final String SLOT = "KraftCityAquariumSlot";
+    private static final String NURSERY = "KraftCityAquariumBirthPost";
+    private static final String NURSERY_UNTIL = "KraftCityAquariumBirthUntil";
+
+    private static CompoundTag slots(EmploymentData.Station station) {
+        return AquaristWork.state(station).getCompound("links");
+    }
+
+    static CompoundTag link(EmploymentData.Station station, int slot) {
+        return slots(station).getCompound(Integer.toString(slot));
+    }
+
+    static void bind(EmploymentData.Station station, int slot, AquaticSpecies species, Mob animal) {
+        var entries = slots(station);
+        var link = new CompoundTag();
+        link.putUUID("animal", animal.getUUID());
+        link.putInt("species", species.ordinal());
+        entries.put(Integer.toString(slot), link);
+        AquaristWork.state(station).put("links", entries);
+        animal.getPersistentData().putUUID(POST, station.id);
+        animal.getPersistentData().putInt(SLOT, slot);
+        station.setChanged();
+    }
+
+    static void protectNewborn(EmploymentData.Station station, Mob child, long now) {
+        child.setPersistenceRequired();
+        child.getPersistentData().putUUID(NURSERY, station.id);
+        child.getPersistentData().putLong(NURSERY_UNTIL, now + 200);
+    }
+
+    static void clearTags(CompoundTag tag) {
+        tag.remove(POST);
+        tag.remove(SLOT);
+        tag.remove(NURSERY);
+        tag.remove(NURSERY_UNTIL);
+    }
+
+    private static EmploymentData.Station owner(ServerLevel level, Entity animal) {
+        if (!(animal instanceof Squid || animal instanceof TropicalFish || animal instanceof Axolotl)) return null;
+        var data = animal.getPersistentData();
+        if (!data.hasUUID(POST)) return null;
+        var station = EmploymentData.get(level).station(data.getUUID(POST));
+        if (station != null && station.active && station.worker != null && station.profession == Profession.AQUARIST
+                && station.dimension.equals(level.dimension())) {
+            var entry = link(station, data.getInt(SLOT));
+            if (entry.hasUUID("animal") && entry.getUUID("animal").equals(animal.getUUID())) return station;
+        }
+        clearTags(data);
+        return null;
+    }
+
+    public static AABB territory(BlockPos post) {
+        return new AABB(post.offset(-RANGE, -RANGE, -RANGE), post.offset(RANGE + 1, RANGE + 1, RANGE + 1));
+    }
+
+    static boolean contains(BlockPos post, BlockPos pos) {
+        return Math.abs(pos.getX() - post.getX()) <= RANGE && Math.abs(pos.getY() - post.getY()) <= RANGE
+                && Math.abs(pos.getZ() - post.getZ()) <= RANGE;
+    }
+
+    static Mob linked(ServerLevel level, EmploymentData.Station station, CompoundTag entry) {
+        if (!entry.hasUUID("animal") || !(level.getEntity(entry.getUUID("animal")) instanceof Mob mob)
+                || !mob.isAlive() || owner(level, mob) != station) return null;
+        return mob;
+    }
+
+    static List<Mob> adults(ServerLevel level, EmploymentData.Station station, AquaticSpecies species, boolean ready) {
+        var result = new ArrayList<Mob>();
+        var links = slots(station);
+        for (var key : links.getAllKeys()) {
+            var link = links.getCompound(key);
+            if (link.getInt("species") != species.ordinal()) continue;
+            Mob animal = linked(level, station, link);
+            if (animal == null || animal.isBaby()) continue;
+            if (ready && (!care(level, station, animal) || animal instanceof net.minecraft.world.entity.AgeableMob ageable
+                    && ageable.getAge() != 0)) continue;
+            result.add(animal);
+        }
+        return result;
+    }
+
+    static boolean care(ServerLevel level, EmploymentData.Station station, Mob animal) {
+        return contains(station.pos, animal.blockPosition()) && AquariumWater.wet(level, animal.blockPosition());
+    }
+
+    static int caredFor(ServerLevel level, EmploymentData.Station station) {
+        int count = 0;
+        var links = slots(station);
+        for (var key : links.getAllKeys()) {
+            Mob animal = linked(level, station, links.getCompound(key));
+            if (animal != null && care(level, station, animal)) count++;
+        }
+        return count;
+    }
+
+    // 0 is free, 1–4 are living, 5–8 unloaded, 9–12 dead and 13–16 released, by species.
+    public static int display(ServerLevel level, EmploymentData.Station station, int slot) {
+        var entry = link(station, slot);
+        if (entry.isEmpty()) return 0;
+        int species = entry.getInt("species");
+        if (entry.hasUUID("animal")) return (linked(level, station, entry) != null ? 1 : 5) + species;
+        return (entry.getBoolean("dead") ? 9 : 13) + species;
+    }
+
+    public static void unlink(ServerLevel level, EmploymentData.Station station, int slot) {
+        unlink(level, station, slot, false);
+    }
+
+    private static void unlink(ServerLevel level, EmploymentData.Station station, int slot, boolean dead) {
+        if (slot < 0 || slot >= AquaristWork.MAX_ANIMALS) return;
+        var entry = link(station, slot);
+        if (!entry.hasUUID("animal")) return;
+        var id = entry.getUUID("animal");
+        entry.remove("animal");
+        entry.putBoolean("dead", dead);
+        if (level.getEntity(id) instanceof Mob animal) clearTags(animal.getPersistentData());
+        if (dead && station.worker != null) {
+            var workforce = WorkforceData.get(level);
+            var old = workforce.progress(station.worker, Profession.AQUARIST.id());
+            long floor = AquaristWork.experienceGoal(old.level() - 1);
+            long lost = Math.max(0, old.xp() - floor);
+            workforce.setProgress(station.worker, Profession.AQUARIST.id(), old.level(), old.xp() - lost / 2 - lost % 2);
+        }
+        station.setChanged();
+    }
+
+    static void releaseAll(ServerLevel level, EmploymentData.Station station) {
+        for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) unlink(level, station, slot);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void transferred(EntityJoinLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
+                || !(animal instanceof Squid || animal instanceof TropicalFish || animal instanceof Axolotl)) return;
+        var tag = animal.getPersistentData();
+        if (!tag.hasUUID(POST)) return;
+        var station = EmploymentData.get(level).station(tag.getUUID(POST));
+        if (station == null || station.dimension.equals(level.dimension())) return;
+        var previousWorld = level.getServer().getLevel(station.dimension);
+        if (previousWorld != null) {
+            int slot = tag.getInt(SLOT);
+            var entry = link(station, slot);
+            if (entry.hasUUID("animal") && animal.getUUID().equals(entry.getUUID("animal")))
+                unlink(previousWorld, station, slot);
+        }
+        clearTags(tag);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void removed(EntityLeaveLevelEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
+                || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
+        var station = owner(level, animal);
+        if (station != null) {
+            unlink(level, station, animal.getPersistentData().getInt(SLOT), animal.getRemovalReason() == Entity.RemovalReason.KILLED);
+            clearTags(animal.getPersistentData());
+        }
+    }
+
+    public static boolean protects(LivingEntity attacker, LivingEntity target) {
+        if (target == null || !(attacker.level instanceof ServerLevel level)) return false;
+        var station = owner(level, attacker);
+        if (station == null) return false;
+        if (owner(level, target) == station) return true;
+        var tag = target.getPersistentData();
+        return tag.hasUUID(NURSERY) && tag.getUUID(NURSERY).equals(station.id)
+                && tag.getLong(NURSERY_UNTIL) > level.getGameTime() && contains(station.pos, target.blockPosition());
+    }
+
+    @SubscribeEvent
+    public static void target(LivingChangeTargetEvent event) {
+        if (protects(event.getEntity(), event.getNewTarget())) event.setNewTarget(null);
+    }
+
+    @SubscribeEvent
+    public static void attack(LivingAttackEvent event) {
+        if (event.getSource().getEntity() instanceof LivingEntity attacker && protects(attacker, event.getEntity()))
+            event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void tick(LivingEvent.LivingTickEvent event) {
+        if (!(event.getEntity() instanceof Mob animal) || !(animal.level instanceof ServerLevel level)) return;
+        var station = owner(level, animal);
+        if (station == null) return;
+        if (protects(animal, animal.getTarget())) animal.setTarget(null);
+        if (animal.getBrain().hasMemoryValue(MemoryModuleType.ATTACK_TARGET)
+                && animal.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).filter(target -> protects(animal, target)).isPresent()) {
+            animal.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+            animal.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            animal.getNavigation().stop();
+        }
+        if (protects(animal, animal.getLastHurtByMob())) animal.setLastHurtByMob(null);
+        if (animal.tickCount % 10 == 0) {
+            var inner = territory(station.pos).deflate(1);
+            if (!inner.contains(animal.position()) || !AquariumWater.wet(level, animal.blockPosition())) {
+                guide(level, station, animal);
+            }
+        }
+    }
+
+    private static void guide(ServerLevel level, EmploymentData.Station station, Mob animal) {
+        var cell = animal.blockPosition();
+        var candidates = new ArrayList<BlockPos>();
+        for (var direction : Direction.values()) {
+            var target = cell.relative(direction);
+            if (AquariumWater.wet(level, target)
+                    && AquariumWater.passage(level, animal, animal.position(), Vec3.atCenterOf(target), false))
+                candidates.add(target);
+        }
+        var next = candidates.stream().filter(pos -> pos.distSqr(station.pos) < cell.distSqr(station.pos)
+                        || !contains(station.pos, cell) && contains(station.pos, pos))
+                .min(java.util.Comparator.comparingDouble(pos -> pos.distSqr(station.pos))).orElse(null);
+        if (next == null) return;
+        var point = Vec3.atCenterOf(next);
+        if (animal instanceof Squid squid) {
+            var velocity = point.subtract(animal.position()).normalize().scale(.2);
+            squid.setMovementVector((float)velocity.x, (float)velocity.y, (float)velocity.z);
+        } else {
+            animal.getNavigation().moveTo(point.x, point.y, point.z, 1);
+        }
+    }
+
+    public static Vec3 keepInWater(Entity entity, Vec3 motion) {
+        if (!(entity.level instanceof ServerLevel level) || motion.lengthSqr() < 1.0E-8) return motion;
+        var station = owner(level, entity);
+        if (station == null) return motion;
+        var point = entity.position();
+        var destination = point.add(motion);
+        var bounds = territory(station.pos).deflate(.04);
+        Vec3 bounded = new Vec3(
+                clamp(point.x, destination.x, bounds.minX, bounds.maxX) - point.x,
+                clamp(point.y, destination.y, bounds.minY, bounds.maxY) - point.y,
+                clamp(point.z, destination.z, bounds.minZ, bounds.maxZ) - point.z);
+        // Keep vanilla collision response and currents within the water. Permit a natural return if already stranded.
+        if (AquariumWater.wet(level, new BlockPos(point)) && !AquariumWater.wet(level, new BlockPos(point.add(bounded)))) {
+            var horizontal = new Vec3(bounded.x, 0, bounded.z);
+            if (AquariumWater.wet(level, new BlockPos(point.add(horizontal)))) return horizontal;
+            var vertical = new Vec3(0, bounded.y, 0);
+            return AquariumWater.wet(level, new BlockPos(point.add(vertical))) ? vertical : Vec3.ZERO;
+        }
+        return bounded;
+    }
+
+    private static double clamp(double current, double target, double low, double high) {
+        return Math.max(Math.min(low, current), Math.min(Math.max(high, current), target));
+    }
+
+    private AquariumAnimals() {}
+}

@@ -67,7 +67,7 @@ public final class WorkPreview {
             pose.translate(pos.getX()-cam.x,pos.getY()-cam.y,pos.getZ()-cam.z);
             // Local bounds and a private pose scope prevent one residence from
             // inheriting another entry's world/camera transform.
-            AABB box=e.miner()?br.com.kraftcity.industry.MinerWork.circulation(BlockPos.ZERO):e.fisherman()?br.com.kraftcity.industry.FishermanWork.bounds(BlockPos.ZERO):e.baker()?br.com.kraftcity.commerce.CommercialWork.area(BlockPos.ZERO,e.grill()):e.collector()?br.com.kraftcity.industry.LumberjackWork.collectorBounds(BlockPos.ZERO,e.size()):e.lumberjack()?br.com.kraftcity.industry.LumberjackWork.bounds(BlockPos.ZERO,e.size()):e.farmer()?new AABB(-r,1,-r,r+1,br.com.kraftcity.industry.FarmerWork.HEIGHT+1,r+1):e.apiary()?br.com.kraftcity.industry.IndustrialRules.apiaryBounds(BlockPos.ZERO,e.size()):e.butcher()?br.com.kraftcity.industry.IndustrialRules.butcherBounds(BlockPos.ZERO,e.size()):new AABB(-r,-2,-r,r+1,3,r+1);
+            AABB box=e.aquarist()?br.com.kraftcity.aquarium.AquaristWork.bounds(BlockPos.ZERO):e.miner()?br.com.kraftcity.industry.MinerWork.circulation(BlockPos.ZERO):e.fisherman()?br.com.kraftcity.industry.FishermanWork.bounds(BlockPos.ZERO):e.baker()?br.com.kraftcity.commerce.CommercialWork.area(BlockPos.ZERO,e.grill()):e.collector()?br.com.kraftcity.industry.LumberjackWork.collectorBounds(BlockPos.ZERO,e.size()):e.lumberjack()?br.com.kraftcity.industry.LumberjackWork.bounds(BlockPos.ZERO,e.size()):e.farmer()?new AABB(-r,1,-r,r+1,br.com.kraftcity.industry.FarmerWork.HEIGHT+1,r+1):e.apiary()?br.com.kraftcity.industry.IndustrialRules.apiaryBounds(BlockPos.ZERO,e.size()):e.butcher()?br.com.kraftcity.industry.IndustrialRules.butcherBounds(BlockPos.ZERO,e.size()):new AABB(-r,-2,-r,r+1,3,r+1);
             double playerX=mc.player.getX()-pos.getX(),playerY=mc.player.getY()-pos.getY(),playerZ=mc.player.getZ()-pos.getZ();
             boolean playerInside=playerX>=box.minX&&playerX<box.maxX&&playerY>=box.minY&&playerY<box.maxY&&playerZ>=box.minZ&&playerZ<box.maxZ;
             if(shouldRender(true,playerInside)){
@@ -78,6 +78,8 @@ public final class WorkPreview {
                 planeYZ(fill,matrix,box.minX,box.minY,box.maxY,box.minZ,box.maxZ,alpha,red,green,blue);planeYZ(fill,matrix,box.maxX,box.minY,box.maxY,box.minZ,box.maxZ,alpha,red,green,blue);
                 planeXY(fill,matrix,box.minZ,box.minX,box.maxX,box.minY,box.maxY,alpha,red,green,blue);planeXY(fill,matrix,box.maxZ,box.minX,box.maxX,box.minY,box.maxY,alpha,red,green,blue);
                 LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),box,red,green,blue,0.95F);
+                if(e.aquarist()) LevelRenderer.renderLineBox(pose,lineBuffers.getBuffer(RenderType.lines()),
+                        br.com.kraftcity.aquarium.AquariumAnimals.territory(BlockPos.ZERO),.27F,.79F,.76F,.65F);
             }
             pose.popPose();
         }

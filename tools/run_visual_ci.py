@@ -45,6 +45,10 @@ with log.open('w') as out:
     result=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','runClient'],stdout=out,stderr=subprocess.STDOUT)
 text=log.read_text(errors='replace')
 print('\n'.join(text.splitlines()[-35:]))
+for aquarium_state in ('idle', 'queued'):
+    capture = Path(f'build/screenshots/visual-aquarist-breeding-{aquarium_state}.png')
+    if not capture.is_file() or capture.stat().st_mtime < started or 'AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED' not in text:
+        fail('Aquarist breeding queue did not synchronize after real left and right clicks.')
 regeneration_shot=Path('build/screenshots/visual-resident-regeneration.png')
 if not regeneration_shot.is_file() or regeneration_shot.stat().st_mtime < started or 'RESIDENT_GREEN_REGENERATION_REAL_CLIENT_PASSED' not in text:
     fail('Resident and vanilla regeneration particles did not render in the real Forge client.')
@@ -215,6 +219,8 @@ for marker in ('WORKER_DOUBLE_CHEST_LIDS_AND_SOUNDS_PASSED',
                'PROFESSIONAL_BLACKLIST_CLIENT_PASSED SOLDIER'):
     if marker not in text:fail(f'Client evidence missing: {marker}')
 restored_text=restore_log.read_text(errors='replace')
+if 'AQUARIST_LINKS_QUEUE_WORLD_RESTART_PASSED' not in restored_text:
+    fail('Aquarist bonds and breeding queue did not survive the Forge restart.')
 print('\n'.join(restored_text.splitlines()[-25:]))
 if 'PROFESSIONAL_DISCARD_RESTART_PASSED' not in restored_text or 'BAKER_DISCARD_UNLINK_RESTART_PASSED' not in restored_text:
     fail('Professional discard links or inventories did not survive restart.')
