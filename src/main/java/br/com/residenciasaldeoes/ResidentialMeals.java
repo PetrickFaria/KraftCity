@@ -491,7 +491,7 @@ public final class ResidentialMeals {
     private static BlockPos foodApproach(ServerLevel level,Villager resident,BlockPos target,
                                          Predicate<BlockPos> safePosition,boolean allowPartial,Predicate<BlockPos> bounds){
         return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,target,resident,
-                safePosition.and(bounds),allowPartial,feet->differentFloor(resident,feet)
+                safePosition.and(bounds),allowPartial,feet->needsVerticalFoodRoute(level,resident,feet)
                         &&(ResidentialLadderRoute.canDeliver(level,resident,feet,bounds)
                            ||completeFoodPath(resident,longFoodPath(resident,feet),bounds)),
                 path->safeFoodPath(resident,path,bounds)));
@@ -499,6 +499,11 @@ public final class ResidentialMeals {
 
     private static boolean differentFloor(Villager resident,BlockPos feet){
         return Math.abs(resident.getBlockY()-feet.getY())>=3;
+    }
+
+    private static boolean needsVerticalFoodRoute(ServerLevel level,Villager resident,BlockPos target){
+        return differentFloor(resident,target)
+                ||level.getBlockState(resident.blockPosition()).getBlock() instanceof net.minecraft.world.level.block.LadderBlock;
     }
 
     private static Path longFoodPath(Villager resident,BlockPos feet){
@@ -666,7 +671,7 @@ public final class ResidentialMeals {
             home.contains(candidate)&&!rejected.contains(net.minecraft.nbt.LongTag.valueOf(candidate.asLong()))
                 &&eligiblePosition(level,resident,candidate)&&mealVisible(level,resident,standingAt(level,candidate),plate)
                 &&absentOtherVillager(level,resident,candidate);
-        var feet=differentFloor(resident,plate)?foodApproach(level,resident,plate,seat,false,pos->true)
+        var feet=needsVerticalFoodRoute(level,resident,plate)?foodApproach(level,resident,plate,seat,false,pos->true)
                 :BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,plate,resident,seat,false));
         return feet==null?null:new Target(plate,feet);
     }
@@ -1017,7 +1022,7 @@ public final class ResidentialMeals {
             WALKS.remove(resident);
             return 0;
         }
-        boolean safeRoute=dining?differentFloor(resident,feet):resident.getPersistentData().contains(DELIVERY);
+        boolean safeRoute=dining?needsVerticalFoodRoute(level,resident,feet):resident.getPersistentData().contains(DELIVERY);
         var destination=Vec3.atBottomCenterOf(feet);
         if(eating(resident))destination=new Vec3(destination.x,
                 net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level,feet),destination.z);

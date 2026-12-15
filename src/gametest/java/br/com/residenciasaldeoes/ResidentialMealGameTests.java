@@ -1498,6 +1498,41 @@ public final class ResidentialMealGameTests {
         }).thenExecute(worker::discard).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_meal_near_ladder_landing",timeoutTicks=470)
+    public static void hungry_resident_replans_from_the_last_two_rungs_and_eats(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000,0,false,false);
+        var anchor=home(h,h.absolutePos(new BlockPos(7,14,7)));
+        var shaft=anchor.east(4);
+        level.removeBlock(shaft,false);
+        for(int y=-4;y<=2;y++){
+            var rung=shaft.above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST));
+        }
+        var plate=anchor.offset(1,1,2);
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.ROAST,7);
+        var villager=resident(h,anchor,0);
+        villager.setPos(Vec3.atBottomCenterOf(shaft.below()));
+        villager.setDeltaMovement(Vec3.ZERO);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(villager.getUUID(),8);
+        var previous=new Vec3[]{villager.position()};
+        h.onEachTick(()->{
+            check(villager.position().distanceToSqr(previous[0])<1,"resident bypassed the upper landing");
+            previous[0]=villager.position();
+        });
+        h.succeedWhen(()->{
+            check(data.residentHunger(villager.getUUID())==16,"resident never completed the last rungs to dinner: "+villager.position());
+            check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3&&MealReservations.current(level,villager)==null,
+                    "meal from the upper landing left a reservation or failed to debit the plate");
+            villager.discard();
+        });
+    }
+
     @GameTest(template="empty",batch="residential_courier_handoff",timeoutTicks=1300)
     public static void a_resident_trapped_in_a_room_does_not_prevent_seven_plates_being_served(GameTestHelper h){
         var level=h.getLevel();
