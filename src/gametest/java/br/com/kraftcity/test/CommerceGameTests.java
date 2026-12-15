@@ -198,20 +198,20 @@ public final class CommerceGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="grill_preloaded_quota")
     public static void grill_limits_preloaded_meat_and_applies_a_level_increase_immediately(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
-        f.s.setItem(0,new ItemStack(Items.BEEF,9));
+        f.s.setItem(0,new ItemStack(Items.BEEF,11));
         for(int expected=1;expected<=5;expected++){
             work(f,1200);
             check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"Missing unit "+expected);
         }
         work(f,1200);
-        check(count(f,Items.BEEF)==4&&count(f,Items.COOKED_BEEF)==0,"Preloaded meat bypassed the Lv1 rate");
+        check(count(f,Items.BEEF)==6&&count(f,Items.COOKED_BEEF)==0,"Preloaded meat bypassed the Lv1 rate");
         level(f,2,25);
-        for(int extra=0;extra<2;extra++){
+        for(int extra=0;extra<5;extra++){
             work(f,1200);
             check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"New level did not apply immediately");
         }
         work(f,1200);
-        check(count(f,Items.BEEF)==2&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than seven cooked units");
+        check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than ten cooked units");
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
@@ -234,17 +234,123 @@ public final class CommerceGameTests {
             &&f.s.getItem(0).getCount()==1&&f.s.commerce.getInt("elapsed")==0,"partial ingredient staging");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
-    public static void commercial_levels_derive_from_completed_recipes_at_25_50_75_100(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);for(int i=1;i<=100;i++){
-            f.l.setDayTime(13000);work(f,1);
-            f.l.setDayTime(1000);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,1199);
-            check(count(f,Items.BREAD)==0,"bread completed early at level "+CommercialWork.level(f.l,f.s));
-            work(f,1);
-            var progress=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id());check(progress.xp()==i&&progress.level()==Math.min(5,1+i/25),"commercial threshold "+i);
-            f.s.setItem(EmploymentData.BAKER_OUTPUT,ItemStack.EMPTY);
+    @GameTest(template="empty", timeoutTicks=80, batch="baker_production_levels")
+    public static void baker_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+        verifyCommercialProduction(h, Profession.BAKER, Items.BREAD);
+    }
+
+    @GameTest(template="empty", timeoutTicks=80, batch="grill_production_levels")
+    public static void grill_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+        verifyCommercialProduction(h, Profession.GRILL_COOK, Items.COOKED_BEEF);
+    }
+
+    @GameTest(template="empty", timeoutTicks=80, batch="confectioner_production_levels")
+    public static void confectioner_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+        verifyCommercialProduction(h, Profession.CONFECTIONER, Items.CAKE);
+    }
+
+    private static void supplyRecipe(F f, Profession profession) {
+        switch (profession) {
+            case BAKER -> f.s.setItem(0, new ItemStack(Items.WHEAT, 3));
+            case GRILL_COOK -> f.s.setItem(0, new ItemStack(Items.BEEF));
+            case CONFECTIONER -> {
+                f.s.setItem(0, new ItemStack(Items.WHEAT));
+                f.s.setItem(1, new ItemStack(Items.SUGAR_CANE));
+                f.s.setItem(2, new ItemStack(Items.MILK_BUCKET));
+                f.s.setItem(3, new ItemStack(Items.EGG));
+            }
+            default -> throw new IllegalArgumentException(profession.toString());
         }
-        for(int i=1;i<=5;i++)check(CommercialWork.duration(i)==1200,"commercial seconds Lv"+i);h.succeed();
+    }
+
+    private static LevelPaymentMenu commercialCheckout(F f, int level) {
+        var payload = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        payload.writeUUID(f.s.id);
+        payload.writeUUID(f.v.getUUID());
+        payload.writeEnum(f.s.profession);
+        payload.writeVarInt(level);
+        payload.writeLong(Employment.epoch(f.s));
+        payload.writeUtf(f.s.profession.label);
+        try {
+            return new LevelPaymentMenu(31, f.player.getInventory(), payload);
+        } finally {
+            payload.release();
+        }
+    }
+
+    private static void nextCommercialDay(F f) {
+        long today = Math.floorDiv(f.l.getDayTime(), 24000) * 24000;
+        f.l.setDayTime(today + 22999);
+        BakerShift.observe(f.l);
+        f.l.setDayTime(today + 23000);
+        BakerShift.observe(f.l);
+        f.l.setDayTime(today + 25000);
+    }
+
+    private static void verifyCommercialProduction(GameTestHelper h, Profession profession, Item output) {
+        var f = fixture(h, profession);
+        var id = f.v.getUUID();
+        var data = WorkforceData.get(f.l);
+        int experience = 0;
+        for (int level = 1; level <= 5; level++) {
+            int daily = 5 * level;
+            int goal = 25 * level;
+            int produced = 0;
+            var checkout = commercialCheckout(f, level);
+            check(CommercialWork.productionExperienceGoal(level) == goal, "Wrong production milestone at Lv" + level);
+            do {
+                if (produced == daily) {
+                    supplyRecipe(f, profession);
+                    work(f, 1200);
+                    check(count(f, output) == 0 && f.s.commerce.getInt("elapsed") == 0
+                            && data.progress(id, profession.id()).xp() == experience, "Daily cap at Lv" + level);
+                    Item ingredient = profession == Profession.GRILL_COOK ? Items.BEEF : Items.WHEAT;
+                    check(count(f, ingredient) == (profession == Profession.BAKER ? 3 : 1), "Daily cap consumed inputs");
+                    var saved = new CompoundTag();
+                    f.v.saveWithoutId(saved);
+                    f.v.load(saved);
+                    work(f, 1200);
+                    check(count(f, output) == 0, "Reload renewed the production allowance");
+                    nextCommercialDay(f);
+                    produced = 0;
+                    if (experience >= goal) break;
+                }
+                supplyRecipe(f, profession);
+                work(f, 1199);
+                check(count(f, output) == 0 && data.progress(id, profession.id()).xp() == experience, "Early completion or XP");
+                if (experience + 1 == goal) check(!checkout.stillValid(f.player), "Milestone accepted early: " + goal);
+                work(f, 1);
+                check(f.s.removeItem(EmploymentData.BAKER_OUTPUT, 1).is(output), "Missing unit " + (experience + 1));
+                experience++;
+                produced++;
+                var progress = data.progress(id, profession.id());
+                check(progress.xp() == experience && progress.level() == level, "Invalid XP or automatic level at " + experience);
+            } while (experience < goal || produced == daily);
+
+            check(experience == goal, "Production did not reach milestone " + goal);
+            if (level == 5) {
+                check(!checkout.stillValid(f.player), "Allowed a sixth level");
+            } else {
+                check(checkout.stillValid(f.player) && checkout.price() == 10, "Paid upgrade unavailable at " + goal);
+                f.player.containerMenu = checkout;
+                checkout.getSlot(0).set(new ItemStack(Items.EMERALD, 9));
+                check(!checkout.clickMenuButton(f.player, 0) && checkout.deposited() == 9, "Accepted nine emeralds");
+                checkout.getSlot(0).set(new ItemStack(Items.EMERALD, 10));
+                check(checkout.clickMenuButton(f.player, 0) && checkout.deposited() == 0
+                        && data.progress(id, profession.id()).level() == level + 1, "One payment must buy one level");
+                check(!checkout.clickMenuButton(f.player, 0), "Payment was processed twice");
+                f.player.containerMenu = f.player.inventoryMenu;
+            }
+            if (produced > 0) nextCommercialDay(f);
+        }
+        var restored = WorkforceData.load(data.save(new CompoundTag()));
+        check(restored.progress(id, profession.id()).equals(data.progress(id, profession.id())), "Career XP or level lost on save");
+        var other = fixture(h, profession, 20);
+        supplyRecipe(other, profession);
+        work(other, 1200);
+        check(count(other, output) == 1 && data.progress(other.v.getUUID(), profession.id()).xp() == 1
+                && data.progress(id, profession.id()).xp() == 125, "Commercial records were shared by two workers");
+        h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void occupied_output_preserves_inputs_fuel_and_xp_until_space_exists(GameTestHelper h){

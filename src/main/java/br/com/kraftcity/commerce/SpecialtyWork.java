@@ -12,7 +12,6 @@ import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
-import br.com.kraftcity.workforce.WorkforceData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -99,17 +98,14 @@ public final class SpecialtyWork {
             station.setChanged();
             return;
         }
+        var production = quota(level, worker, station.profession);
+        String product = pastry ? "cakes" : "cooked";
+        if (production.getInt(product) >= CommercialWork.dailyProductionLimit(CommercialWork.level(level, station))) {
+            BakerWork.atPost(level,station,worker);
+            CommercialWork.state(station, pastry ? "Limite diário de bolos atingido." : "Limite diário de carnes assadas atingido.");
+            return;
+        }
         if(pastry)stageAvailableCakeInputs(level,station);
-        if (pastry && quota(level,worker,station.profession).getInt("cakes")>=dailyLimit(CommercialWork.level(level,station))) {
-            BakerWork.atPost(level,station,worker);
-            CommercialWork.state(station,"Limite diário de bolos atingido.");
-            return;
-        }
-        if (!pastry && grillMeatQuota(level,worker).getInt("cooked")>=grillMeatLimit(CommercialWork.level(level,station))) {
-            BakerWork.atPost(level,station,worker);
-            CommercialWork.state(station,"Limite diário de carnes assadas atingido.");
-            return;
-        }
         if (pastry &&station.commerce.getList(RETURNS,Tag.TAG_COMPOUND).size()>=MAX_PENDING_RETURNS) {
             CommercialWork.state(station,"Aguardando espaço para devolver baldes ao fornecedor.");
             return;
@@ -149,20 +145,10 @@ public final class SpecialtyWork {
             if (pastry && !emptyBucket(station)) return;
             for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,1);
             station.setItem(OUTPUT, result);
-            if (pastry) {
-                var counters=quota(level,worker,station.profession);
-                counters.putInt("cakes",counters.getInt("cakes")+1);
-            } else {
-                var counters=grillMeatQuota(level,worker);
-                counters.putInt("cooked",counters.getInt("cooked")+1);
-            }
+            production.putInt(product, production.getInt(product) + 1);
             station.commerce.putInt("elapsed", 0);
             station.setChanged();
-            var data = WorkforceData.get(level);
-            var progress = data.progress(worker.getUUID(), station.profession.id());
-            long xp = progress.xp() + 1;
-            data.setProgress(worker.getUUID(), station.profession.id(),
-                    Math.min(5,Math.max(progress.level(),1+(int)Math.min(4,xp/25))),xp);
+            CommercialWork.recordProductionExperience(level, station, worker);
             return;
         }
 

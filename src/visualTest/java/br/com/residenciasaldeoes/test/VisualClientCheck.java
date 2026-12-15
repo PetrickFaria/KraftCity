@@ -122,6 +122,7 @@ public final class VisualClientCheck {
             restoreOperations(mc);
             return;
         }
+        if(!scene&&!br.com.residenciasaldeoes.ResidentRegenerationVisualCheck.tick(mc))return;
         if(!scene){
             scene=true;
             mc.options.hideGui=false;

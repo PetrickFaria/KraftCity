@@ -45,6 +45,9 @@ with log.open('w') as out:
     result=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','runClient'],stdout=out,stderr=subprocess.STDOUT)
 text=log.read_text(errors='replace')
 print('\n'.join(text.splitlines()[-35:]))
+regeneration_shot=Path('build/screenshots/visual-resident-regeneration.png')
+if not regeneration_shot.is_file() or regeneration_shot.stat().st_mtime < started or 'RESIDENT_GREEN_REGENERATION_REAL_CLIENT_PASSED' not in text:
+    fail('Resident and vanilla regeneration particles did not render in the real Forge client.')
 for name in ["visual-short-stumps-and-cake.png", "visual-worker-inventory-distance.png", "visual-iron-plate-foods.png", "visual-iron-plate-serving-progression.png", "visual-palette-residential-detection.png",
              "visual-palette-industrial-detection.png", "visual-palette-military-detection.png",
              "visual-palette-commercial-detection.png"]:

@@ -823,6 +823,7 @@ public final class ResidentialMealGameTests {
         resident.setHealth(12);
         var id=resident.getUUID();
         var regeneration=net.minecraft.world.effect.MobEffects.REGENERATION;
+        var vanillaRegeneration=new net.minecraft.world.effect.MobEffectInstance(regeneration,400);
         ResidentHunger.feed(data,resident,2);
         check(!resident.hasEffect(regeneration),"Already full triggered an effect");
         data.setResidentHunger(id,14);
@@ -832,7 +833,19 @@ public final class ResidentialMealGameTests {
         var saved=EntityType.VILLAGER.create(level);
         saved.load(resident.saveWithoutId(new CompoundTag()));
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
-        h.startSequence().thenExecuteAfter(290,()->{
+        saved.baseTick();
+        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness tint changed after saving");
+        saved.addEffect(vanillaRegeneration);
+        saved.baseTick();
+        check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==regeneration.getColor(),"Ordinary regeneration retained the fullness tint");
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"RegenerationTest"));
+        player.setPos(resident.position());
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(regeneration,300));
+        player.baseTick();
+        check(((FullnessRegeneration.ParticleColor)player).kraftcity$particleColor()==regeneration.getColor(),"Player regeneration changed color");
+        h.startSequence().thenExecuteAfter(2,()->{
+            check(((FullnessRegeneration.ParticleColor)resident).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness regeneration did not synchronize green");
+        }).thenExecuteAfter(288,()->{
             var remaining=resident.getEffect(regeneration);
             check(remaining!=null&&remaining.getDuration()<15,"Effect did not tick down");
             check(resident.getHealth()>12,"A wounded resident did not heal");

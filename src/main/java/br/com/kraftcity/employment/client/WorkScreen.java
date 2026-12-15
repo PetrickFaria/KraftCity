@@ -314,6 +314,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private int workshopGoal(int level){
         if(menu.profession==Profession.FISHERMAN)return br.com.kraftcity.industry.FishermanWork.captureGoal(level);
         if(menu.profession==Profession.MINER)return br.com.kraftcity.industry.MinerWork.blockGoal(level);
+        if(menu.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
         return 0;
     }
 
@@ -321,7 +322,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         int goal=workshopGoal(state.level());
         if(state.level()>=IndustrialRules.MAX_LEVEL&&state.xp()>=goal)
             return "Proficiência máxima: "+goal+"/"+goal;
-        return (menu.profession==Profession.MINER?"Blocos minerados: ":"Peixes capturados: ")+state.xp()+"/"+goal;
+        String label = menu.sector == Profession.Sector.COMMERCIAL ? "Unidades produzidas: "
+                : menu.profession == Profession.MINER ? "Blocos minerados: " : "Peixes capturados: ";
+        return label + state.xp() + "/" + goal;
     }
     private String farmerTitle(int width){
         var state=menu.snapshot;

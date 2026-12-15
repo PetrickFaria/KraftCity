@@ -33,6 +33,8 @@
     "LumberjackTreeGrowthMixin",
     "LumberjackMegaTreeGrowthMixin",
     "ResidentSleepRecoveryMixin",
+    "FullnessEffectInstanceMixin",
+    "ResidentEffectColorMixin",
     "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",
     "GoldEquipmentDurabilityMixin",

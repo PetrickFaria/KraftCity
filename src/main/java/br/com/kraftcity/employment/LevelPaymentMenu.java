@@ -142,6 +142,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             case FISHERMAN->br.com.kraftcity.industry.FishermanWork.captureGoal(level);
             case MINER->br.com.kraftcity.industry.MinerWork.blockGoal(level);
             case BUILDER->br.com.kraftcity.builder.BuilderWork.levelGoal(level);
+            case BAKER, CONFECTIONER, GRILL_COOK -> br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
             default->0;
         };
         return goal==0||WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp()>=goal;

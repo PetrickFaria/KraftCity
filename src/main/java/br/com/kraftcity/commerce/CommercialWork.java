@@ -39,6 +39,23 @@ public final class CommercialWork {
     }
 
     public static int duration(int level){return BakerWork.RECIPE_TICKS;}
+
+    public static int productionExperienceGoal(int level) {
+        return 25 * Math.max(1, Math.min(5, level));
+    }
+
+    public static int dailyProductionLimit(int level) {
+        return 5 * Math.max(1, Math.min(5, level));
+    }
+
+    static void recordProductionExperience(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        var data = WorkforceData.get(level);
+        var profession = station.profession.id();
+        var progress = data.progress(worker.getUUID(), profession);
+        if (progress.xp() < Long.MAX_VALUE)
+            data.setProgress(worker.getUUID(), profession, progress.level(), progress.xp() + 1);
+    }
+
     public static boolean ownsNavigation(Villager v){
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
         if(!(v.level instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
@@ -135,10 +152,7 @@ public final class CommercialWork {
         station.removeItem(EmploymentData.BAKER_INPUT, BakerWork.WHEAT_PER_LOAF);
         station.setItem(EmploymentData.BAKER_OUTPUT, plan.output());
         BakerWork.recordBread(level, worker);
-        var data = WorkforceData.get(level);
-        var old = data.progress(worker.getUUID(), Profession.BAKER.id());
-        long xp = old.xp() + 1;
-        data.setProgress(worker.getUUID(), Profession.BAKER.id(), Math.min(5, Math.max(old.level(), 1 + (int)Math.min(4, xp / 25))), xp);
+        recordProductionExperience(level, station, worker);
         station.commerce.remove("recipe");
         station.commerce.putInt("elapsed", 0);
         station.commerce.putBoolean("baker_completed", true);
