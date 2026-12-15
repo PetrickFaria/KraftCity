@@ -7,8 +7,10 @@ import br.com.residenciasaldeoes.mixin.DiscardChestLidMixin;
 import br.com.residenciasaldeoes.mixin.DiscardEnderLidMixin;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -42,6 +44,7 @@ public final class DiscardLids {
     private record Open(Map<UUID,Lease> workers, Runnable close) {}
     private static final String BARREL_OPEN="KCDiscardWorkerBarrel";
     private static final Map<BlockEntity,Open> OPEN=new IdentityHashMap<>();
+    private static final Map<ServerLevel,Set<BlockPos>> BARRELS_TO_RESET=new IdentityHashMap<>();
 
     public static boolean accessible(ServerLevel level,Villager worker,BlockPos pos){
         if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
@@ -112,6 +115,7 @@ public final class DiscardLids {
     @SubscribeEvent
     public static void tick(TickEvent.LevelTickEvent event){
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level))return;
+        resetLoadedBarrels(level);
         var closed=new ArrayList<Runnable>();
         OPEN.entrySet().removeIf(entry->{
             var tile=entry.getKey();
@@ -131,22 +135,33 @@ public final class DiscardLids {
     public static void loadChunk(ChunkEvent.Load event){
         if(!(event.getLevel() instanceof ServerLevel level)||!(event.getChunk() instanceof LevelChunk chunk))return;
         for(var tile:chunk.getBlockEntities().values()){
-            if(!tile.getPersistentData().getBoolean(BARREL_OPEN))continue;
-            var pos=tile.getBlockPos();
-            level.getServer().execute(()->{
-                if(!level.hasChunkAt(pos)||level.getBlockEntity(pos)!=tile||OPEN.containsKey(tile))return;
-                var state=tile.getBlockState();
-                if(state.getBlock() instanceof BarrelBlock&&state.getValue(BarrelBlock.OPEN))
-                    level.setBlock(pos,state.setValue(BarrelBlock.OPEN,false),Block.UPDATE_CLIENTS);
-                tile.getPersistentData().remove(BARREL_OPEN);
-                tile.setChanged();
-            });
+            if(tile.getPersistentData().getBoolean(BARREL_OPEN))
+                BARRELS_TO_RESET.computeIfAbsent(level,ignored->new HashSet<>()).add(tile.getBlockPos().immutable());
+        }
+    }
+
+    private static void resetLoadedBarrels(ServerLevel level){
+        var positions=BARRELS_TO_RESET.remove(level);
+        if(positions==null)return;
+        // Chunk-load callbacks run before the chunk can be queried from the server.
+        for(var pos:positions){
+            var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+            if(chunk==null)continue;
+            var tile=chunk.getBlockEntity(pos);
+            if(!(tile instanceof DiscardBarrelLidMixin barrel)||!tile.getPersistentData().getBoolean(BARREL_OPEN)
+                    ||OPEN.containsKey(tile))continue;
+            var state=tile.getBlockState();
+            if(state.getBlock() instanceof BarrelBlock&&state.getValue(BarrelBlock.OPEN)&&barrel.kraftcity$openers().getOpenerCount()==0)
+                level.setBlock(pos,state.setValue(BarrelBlock.OPEN,false),Block.UPDATE_CLIENTS);
+            tile.getPersistentData().remove(BARREL_OPEN);
+            tile.setChanged();
         }
     }
 
     @SubscribeEvent
     public static void unload(net.minecraftforge.event.level.LevelEvent.Unload event){
         OPEN.keySet().removeIf(tile->tile.getLevel()==event.getLevel());
+        BARRELS_TO_RESET.remove(event.getLevel());
     }
 
     private DiscardLids(){}

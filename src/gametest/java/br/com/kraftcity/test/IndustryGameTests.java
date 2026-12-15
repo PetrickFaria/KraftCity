@@ -4123,6 +4123,23 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=40,batch="professional_routines")
+    public static void saved_worker_barrel_closes_after_chunk_load(GameTestHelper h){
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(3,3,3));
+        level.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.OPEN,true));
+        var barrel=(BarrelBlockEntity)level.getBlockEntity(pos);
+        barrel.setItem(0,new ItemStack(Items.COOKED_BEEF,35));
+        barrel.getPersistentData().putBoolean("KCDiscardWorkerBarrel",true);
+        br.com.kraftcity.logistics.DiscardLids.loadChunk(new net.minecraftforge.event.level.ChunkEvent.Load(level.getChunkAt(pos)));
+        check(level.getBlockState(pos).getValue(BarrelBlock.OPEN),"barrel was touched inside its chunk-load callback");
+        h.succeedWhen(()->{
+            check(!level.getBlockState(pos).getValue(BarrelBlock.OPEN),"saved barrel remained open");
+            check(!barrel.getPersistentData().contains("KCDiscardWorkerBarrel"),"barrel retained its stale worker marker");
+            check(barrel.countItem(Items.COOKED_BEEF)==35,"barrel recovery changed its stock");
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=340,batch="trainer_supplier")
     public static void trainer_walks_to_a_soldiers_bound_barrel_for_bones(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
