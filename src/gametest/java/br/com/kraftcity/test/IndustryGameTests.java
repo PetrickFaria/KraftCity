@@ -3613,19 +3613,39 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
     public static void all_jobs_keep_shared_inventory_and_additive_save_data(GameTestHelper h){
         for(Profession p:Profession.values())if(p.sector==Profession.Sector.INDUSTRIAL){
-            var f=fixture(h,p);f.s.setItem(26,new ItemStack(Items.DIAMOND,7));f.s.industry.putLong("fish_elapsed",42);f.s.industry.putBoolean("preview",true);
+            var f=fixture(h,p);
+            if(p==Profession.AQUARIST){
+                f.s.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
+                f.s.setItem(br.com.kraftcity.aquarium.AquaristWork.KELP,new ItemStack(Items.KELP,7));
+                f.s.setItem(br.com.kraftcity.aquarium.AquaristWork.EMPTY_BUCKETS,new ItemStack(Items.BUCKET,2));
+                var aquarium=new CompoundTag();
+                aquarium.putInt("phase_elapsed",42);
+                f.s.industry.put("aquarium",aquarium);
+            }else{
+                f.s.setItem(26,new ItemStack(Items.DIAMOND,7));
+                f.s.industry.putLong("fish_elapsed",42);
+                f.s.industry.putBoolean("preview",true);
+            }
             var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()&&restored.industry.getLong("fish_elapsed")==42&&restored.worker.equals(f.v.getUUID()),"persist "+p);
+            check(restored.worker.equals(f.v.getUUID()),"persist worker "+p);
+            if(p==Profession.AQUARIST){
+                check(restored.getItem(0).is(Items.AXOLOTL_BUCKET)
+                        &&ItemStack.matches(restored.getItem(br.com.kraftcity.aquarium.AquaristWork.KELP),new ItemStack(Items.KELP,7))
+                        &&ItemStack.matches(restored.getItem(br.com.kraftcity.aquarium.AquaristWork.EMPTY_BUCKETS),new ItemStack(Items.BUCKET,2))
+                        &&restored.industry.getCompound("aquarium").getInt("phase_elapsed")==42,"persist aquarium slots and cycle");
+            }else check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()
+                    &&restored.industry.getLong("fish_elapsed")==42,"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
-                case BUTCHER->67;
-                case WOLF_TRAINER->64;
-                case FARMER,BEEKEEPER->66;
-                case LUMBERJACK,SHEPHERD,BREEDER->65;
-                case COLLECTOR->63;
-                default->68;
+                case AQUARIST->53;
+                case BUTCHER->58;
+                case WOLF_TRAINER->55;
+                case FARMER,BEEKEEPER->57;
+                case LUMBERJACK,SHEPHERD,BREEDER->56;
+                case COLLECTOR->54;
+                default->59;
             };
-            check(a.inventory==b.inventory&&a.slots.size()==expectedSlots-9&&b.slots.size()==expectedSlots-9,"dual menu "+p);
+            check(a.inventory==b.inventory&&a.slots.size()==expectedSlots&&b.slots.size()==expectedSlots,"dual menu "+p);
             ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());
             f.v.discard();
         }h.succeed();
@@ -4458,7 +4478,13 @@ public final class IndustryGameTests {
                 default->{}
             }
             step(f,1);check(WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,"free progress without requirement "+p);
-            check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER||p==Profession.MINER),
+            if(p==Profession.AQUARIST){
+                f.v.setNoAi(false);
+                f.l.setBlockAndUpdate(f.p.above(),Blocks.AIR.defaultBlockState());
+                check(!br.com.kraftcity.aquarium.AquaristWork.tick(f.l,f.s,f.v) && br.com.kraftcity.aquarium.AquaristWork.status(f.s).contains("Falta água")
+                        && WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,
+                        "Dry aquarist must report missing water without earning experience");
+            }else check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER||p==Profession.MINER),
                     "indispensable supply warning did not match profession "+p);
             ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());
             f.v.discard();

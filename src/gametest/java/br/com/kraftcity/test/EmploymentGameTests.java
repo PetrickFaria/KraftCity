@@ -49,7 +49,7 @@ public final class EmploymentGameTests {
             check(f.level.getBlockState(pos).is(WorkModule.PROFESSIONAL.get(profession).get())&&station.getItem(31).getCount()==10-price,"Choice did not transform/charge: "+profession);
             Employment.release(f.level,f.resident.getUUID());
         }
-        check(index==10,"Expected all ten industrial choices, including the Miner");h.succeed();
+        check(index==11,"Expected eleven industrial choices, including the Miner and the Aquarist");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="employment")
     public static void candidate_filter_excludes_babies_nitwits_vanilla_workers_and_nonresidents(GameTestHelper h){
