@@ -1441,6 +1441,8 @@ public final class ResidentialMealGameTests {
                     &&meal.courier.getY()<meal.home.getY(),"waiting to save while the courier is ascending with bread");
         }).thenExecute(()->{
             meal.courier.saveWithoutId(saved);
+            // Older saves can contain a trip started long before the route became usable.
+            saved.getCompound("ForgeData").getCompound(delivery).putLong("started",level.getGameTime()-2395);
             meal.courier.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
             level.setDayTime(13600);
         }).thenIdle(12).thenExecute(()->{

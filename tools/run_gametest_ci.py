@@ -22,16 +22,22 @@ run=Path('run-gametest');run.mkdir(exist_ok=True)
 if (run/'world').exists():shutil.rmtree(run/'world')
 (run/'server.properties').write_text('level-type=minecraft:flat\ngenerator-settings={}\ngenerate-structures=false\nview-distance=5\nsimulation-distance=5\n')
 log_path=Path('gametest-console.log')
-started=time.time()
 sources=Path(os.environ.get('KRAFTCITY_GAMETEST_JAVA_DIRECTORY','src/gametest/java'))
 command=['bash','gradlew','--no-daemon','runGameTestServer']
 if 'KRAFTCITY_GAMETEST_JAVA_DIRECTORY' in os.environ:
     command.insert(3,f'-Pgametest_java_directory={sources.resolve()}')
-with log_path.open('w') as out:
-    result=subprocess.run(command,stdout=out,stderr=subprocess.STDOUT)
-text=log_path.read_text(errors='replace')
-print('\n'.join(text.splitlines()[-110:]))
 server_log=Path('run-gametest/logs/latest.log')
+for attempt in range(2):
+    started=time.time()
+    with log_path.open('w') as out:
+        result=subprocess.run(command,stdout=out,stderr=subprocess.STDOUT)
+    text=log_path.read_text(errors='replace')
+    print('\n'.join(text.splitlines()[-110:]))
+    server_started=server_log.exists() and server_log.stat().st_mtime>=started
+    if not (attempt==0 and result.returncode and not server_started
+            and '> Task :downloadAssets FAILED' in text and 'SocketTimeoutException' in text):
+        break
+    print('Minecraft asset download timed out before Forge started. Retrying setup once.')
 if not server_log.exists() or server_log.stat().st_mtime < started:
     fail('Forge did not write a fresh server log for this run.',text)
 evidence=server_log.read_text(errors='replace') if server_log.exists() else ''

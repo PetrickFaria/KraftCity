@@ -18,10 +18,13 @@ import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import br.com.residenciasaldeoes.block.SharedPlateBlock;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -66,7 +69,9 @@ public final class ResidentialMeals {
     private static final String PARTIAL_MEAL_UNTIL = "kraftcity_partial_meal_until";
     private static final String READY_CARGO = "kraftcity_residential_meal_stock";
     private static final WeakHashMap<ResidenceData.Home, Long> NEXT_DELIVERY_SEARCH = new WeakHashMap<>();
+    private static final WeakHashMap<ResidenceData.Home, UUID> UNREACHABLE_FIRST_COURIER = new WeakHashMap<>();
     private static final WeakHashMap<Villager, Long> NEXT_COURIER = new WeakHashMap<>();
+    private static final Set<Villager> STARTED_DELIVERIES = Collections.newSetFromMap(new WeakHashMap<>());
     private static final WeakHashMap<Villager, Map<BlockPos, Long>> REFUSED_SUPPLIERS = new WeakHashMap<>();
     private static final double WALK_SPEED = 0.5;
     private static final WeakHashMap<Villager, Long> NEXT_EAT_SEARCH = new WeakHashMap<>();
@@ -128,7 +133,8 @@ public final class ResidentialMeals {
                 pauseDelivery(resident);
                 return false;
             }
-            if (job.getBoolean("paused")) {
+            // Routes are rebuilt after the entity loads, using the persisted destination and cargo.
+            if (STARTED_DELIVERIES.add(resident) || job.getBoolean("paused")) {
                 job.remove("paused");
                 job.putLong("started",level.getGameTime());
                 ResidentialLadderRoute.takeOverForDelivery(resident);
@@ -198,13 +204,28 @@ public final class ResidentialMeals {
                     &&now>=NEXT_COURIER.getOrDefault(worker,0L)&&allowed(level,worker))
                 .sorted(Comparator.comparingInt(worker->employment.assigned(worker.getUUID())==null?0:1))
                 .toList();
-        if(candidates.isEmpty())return false;
+        if(candidates.isEmpty()){
+            UNREACHABLE_FIRST_COURIER.remove(home);
+            return false;
+        }
         var plates=updateTables(level,data,home);
-        if(plates.isEmpty())return false;
+        if(plates.isEmpty()){
+            UNREACHABLE_FIRST_COURIER.remove(home);
+            return false;
+        }
         var suppliers=Suppliers.memoize(()->ProfessionalSupply.sources(level,home.pos,null,post->true));
+        var first=candidates.get(0);
         for(var candidate:candidates){
             var order=plan(level,home,candidate,plates,suppliers);
-            if(order==null)continue;
+            if(order==null){
+                // Give the preferred resident another search after a brief obstruction or movement.
+                if(candidate==first){
+                    var previous=UNREACHABLE_FIRST_COURIER.put(home,first.getUUID());
+                    if(!first.getUUID().equals(previous))return false;
+                }
+                continue;
+            }
+            UNREACHABLE_FIRST_COURIER.remove(home);
             startDelivery(data,home,candidate,order,now);
             return candidate==resident;
         }
@@ -225,6 +246,7 @@ public final class ResidentialMeals {
         }
         if(order.source!=null)setSource(job,order.source,order.chestApproach);
         candidate.getPersistentData().put(DELIVERY,job);
+        STARTED_DELIVERIES.add(candidate);
         home.mealCourier=candidate.getUUID();
         data.setDirty();
         ResidentialLadderRoute.takeOverForDelivery(candidate);
@@ -1174,6 +1196,7 @@ public final class ResidentialMeals {
             data.setDirty();
         }
         tags.remove(DELIVERY);
+        STARTED_DELIVERIES.remove(resident);
         ResidentialLadderRoute.cancelDelivery(resident);
         WALKS.remove(resident);
         FarmerLogistics.stopRoute(resident);
