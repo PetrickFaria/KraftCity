@@ -220,6 +220,7 @@ public final class ResidentialMeals {
             if(order==null){
                 // Give the preferred resident another search after a brief obstruction or movement.
                 if(candidate==first){
+                    if(employment.assigned(first.getUUID())!=null)return false;
                     var previous=UNREACHABLE_FIRST_COURIER.put(home,first.getUUID());
                     if(!first.getUUID().equals(previous))return false;
                 }
