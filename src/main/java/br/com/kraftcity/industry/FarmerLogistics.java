@@ -112,22 +112,37 @@ public final class FarmerLogistics {
     }
 
     static int approachDockCell(ServerLevel level,Villager worker,BlockPos pos) {
+        return withDryDockSearch(worker,()->approach(level,worker,pos,.68,0,
+                path->dockPathWalkable(level,worker,path)));
+    }
+
+    public static Path planDryDockRoute(ServerLevel level,Villager worker,java.util.function.Supplier<Path> search) {
+        var path=withDryDockSearch(worker,search);
+        return path!=null&&path.canReach()&&dockPathWalkable(level,worker,path)
+                &&startOnSupportedDockPath(level,worker,path)?path:null;
+    }
+
+    private static boolean dockPathWalkable(ServerLevel level,Villager worker,Path path) {
+        var previous=worker.blockPosition();
+        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
+            var feet=path.getNode(i).asBlockPos();
+            if(previous.getY()-feet.getY()>1||!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty())return false;
+            previous=feet;
+        }
+        return walkableRoute(level,worker,path);
+    }
+
+    private static <T> T withDryDockSearch(Villager worker,java.util.function.Supplier<T> search) {
         var water=net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
         float old=worker.getPathfindingMalus(water);
+        var previous=DOCK_PATH.get();
         worker.setPathfindingMalus(water,-1);
         DOCK_PATH.set(worker);
         try {
-            return approach(level,worker,pos,.68,0,path->{
-                var previous=worker.blockPosition();
-                for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
-                    var feet=path.getNode(i).asBlockPos();
-                    if(previous.getY()-feet.getY()>1||!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty())return false;
-                    previous=feet;
-                }
-                return walkableRoute(level,worker,path);
-            });
+            return search.get();
         } finally {
-            DOCK_PATH.remove();
+            if(previous==null)DOCK_PATH.remove();
+            else DOCK_PATH.set(previous);
             worker.setPathfindingMalus(water,old);
         }
     }

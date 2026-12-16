@@ -231,7 +231,8 @@ public final class ResidentialLadderRoute {
         int startY=!toGround&&permitted==null&&!toHome&&onLadder
                 ?Math.max(current.getY(),home.pos.getY()+1):current.getY();
         boolean ascending=permitted==null?toHome:targetY>startY;
-        boolean lookForGroundEntrance=ascending&&toHome&&aquarist(level,worker);
+        var profession=profession(level,worker);
+        boolean lookForGroundEntrance=ascending&&toHome&&(profession==Profession.AQUARIST||profession==Profession.FISHERMAN);
         int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);
         if(permitted!=null&&onLadder){
@@ -287,14 +288,22 @@ public final class ResidentialLadderRoute {
         });
     }
 
-    private static boolean aquarist(ServerLevel level,Villager worker){
+    private static Profession profession(ServerLevel level,Villager worker){
         var station=EmploymentData.get(level).assigned(worker.getUUID());
-        return station!=null&&station.profession==Profession.AQUARIST;
+        return station==null?null:station.profession;
     }
 
     private static Path approachPath(ServerLevel level,Villager worker,Access access){
         // From a raised bank, the path can descend stairs and circle the building before reaching the shaft.
-        float range=access.end.getY()>access.start.getY()&&aquarist(level,worker)?112:0;
+        var profession=profession(level,worker);
+        if(access.end.getY()>access.start.getY()&&profession==Profession.FISHERMAN){
+            double distance=worker.position().distanceTo(Vec3.atBottomCenterOf(access.entrance));
+            // The route may need to walk around the entire pool before it can approach the building.
+            float range=(float)Math.min(176,Math.ceil(distance)+64);
+            return FarmerLogistics.planDryDockRoute(level,worker,
+                    ()->ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range));
+        }
+        float range=access.end.getY()>access.start.getY()&&profession==Profession.AQUARIST?112:0;
         return ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range);
     }
 
