@@ -60,6 +60,7 @@ public final class FarmerLogistics {
     private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
     private static final Map<Villager,Long> LAST_FOREST_PICKUP=new WeakHashMap<>();
     private static final ThreadLocal<Villager> MINING_PATH=new ThreadLocal<>();
+    private static final ThreadLocal<Villager> DOCK_PATH=new ThreadLocal<>();
     private static final ThreadLocal<Villager> PROFESSIONAL_PACE=new ThreadLocal<>();
 
     public static <T> T withProfessionalPace(Villager worker,java.util.function.Supplier<T> action){
@@ -114,6 +115,7 @@ public final class FarmerLogistics {
         var water=net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
         float old=worker.getPathfindingMalus(water);
         worker.setPathfindingMalus(water,-1);
+        DOCK_PATH.set(worker);
         try {
             return approach(level,worker,pos,.68,0,path->{
                 var previous=worker.blockPosition();
@@ -125,8 +127,13 @@ public final class FarmerLogistics {
                 return walkableRoute(level,worker,path);
             });
         } finally {
+            DOCK_PATH.remove();
             worker.setPathfindingMalus(water,old);
         }
+    }
+
+    public static boolean planningDockPath(net.minecraft.world.entity.Mob worker) {
+        return DOCK_PATH.get()==worker;
     }
 
     static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {

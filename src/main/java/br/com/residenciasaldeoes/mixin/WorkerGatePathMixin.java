@@ -12,6 +12,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,6 +28,19 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
     private int kraftcity$reversibleMiningDrop(Mob worker) {
         int limit=worker.getMaxFallDistance();
         return FarmerLogistics.planningMiningPath(worker)?Math.min(limit,1):limit;
+    }
+
+    @Inject(method="getNeighbors",at=@At("RETURN"),cancellable=true)
+    private void kraftcity$keepDockDescentsWalkable(Node[] neighbors,Node current,CallbackInfoReturnable<Integer> callback){
+        if(!FarmerLogistics.planningDockPath(mob))return;
+        // Keep the whole staircase in the search when a shorter route would jump off its side.
+        int count=callback.getReturnValue();
+        int available=0;
+        for(int index=0;index<count;index++){
+            var neighbor=neighbors[index];
+            if(current.y-neighbor.y<=1)neighbors[available++]=neighbor;
+        }
+        callback.setReturnValue(available);
     }
 
     @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/BlockPathTypes;",
