@@ -53,7 +53,7 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         if(menu.current()>0&&menu.current()<5){
             int goal=menu.profession.experienceGoal(menu.current());
             if(menu.profession==Profession.AQUARIST)
-                return AquaristWork.experienceRequirement(menu.current(),menu.experience());
+                return AquaristWork.experienceText(menu.current(),menu.experience());
             if(menu.builderLevel())
                 return BuilderWork.experienceText(menu.builtBlocks(),menu.experienceFraction())+"/"+goal+" XP";
             if(goal>0)return menu.experience()+"/"+goal+(menu.profession==Profession.FISHERMAN?" peixes":" XP");

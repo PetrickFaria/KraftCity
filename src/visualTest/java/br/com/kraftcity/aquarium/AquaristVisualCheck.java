@@ -212,7 +212,8 @@ public final class AquaristVisualCheck {
         var menu=screen.getMenu();
         var confirm=button(screen,"Confirmar");
         if(stage==9&&menu.experience()==AquaristWork.experienceGoal(1)&&menu.getSlot(1).getItem().getCount()==9){
-            check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().contains("5,00/5")
+            check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 100%")
+                    &&client.font.width(screen.progressLabel())<=156
                     &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
             client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
             stage=10;
