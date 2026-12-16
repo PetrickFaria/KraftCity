@@ -2868,6 +2868,9 @@ public final class IndustryGameTests {
         area.include(patrol);
         area.whenReady(h,()->{
             var f=fixture(h,Profession.WOLF_TRAINER,0,area.offset,post->{});
+            // Clearing the weather schedule does not immediately clear the preceding batch's storm.
+            f.l.setRainLevel(0);
+            f.l.setThunderLevel(0);
             f.s.setItem(0,new ItemStack(Items.BEEF,4));
             var onPost=animal(f,EntityType.WOLF,false);
             var onPatrol=EntityType.WOLF.create(f.l);
