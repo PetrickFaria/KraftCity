@@ -131,32 +131,39 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
     public static void soldier_wears_wood_and_stone_in_the_right_slots_and_preserves_equipment(GameTestHelper h){
-        var f=fixture(h);
-        for(var materials : List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR)){
-            var hostile=mob(f,EntityType.ZOMBIE,2);
-            for(int i=0;i<4;i++){
-                var armor=new ItemStack(materials.get(i).get());
-                check(SoldierMenu.validGear(i+2,armor),"Armor slot rejected "+armor);
-                armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,1);
-                f.s.equipment.setItem(i+2,armor);
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.whenReady(h,()->{
+            try {
+                var f=fixture(h);
+                for(var materials : List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR)){
+                    var hostile=mob(f,EntityType.ZOMBIE,2);
+                    for(int i=0;i<4;i++){
+                        var armor=new ItemStack(materials.get(i).get());
+                        check(SoldierMenu.validGear(i+2,armor),"Armor slot rejected "+armor);
+                        armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,1);
+                        f.s.equipment.setItem(i+2,armor);
+                    }
+                    Military.bind(f.s,f.v);
+                    f.v.invulnerableTime=0;
+                    check(f.v.hurt(DamageSource.mobAttack(hostile),4),"Armored soldier did not take a hit");
+                    var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                    for(int i=0;i<4;i++){
+                        var armor=restored.equipment.getItem(i+2);
+                        check(f.v.getItemBySlot(Military.GEAR[i+2]).is(materials.get(i).get())
+                            &&armor.is(materials.get(i).get())&&armor.getDamageValue()==1
+                            &&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==1,
+                            "Equipped armor failed to wear or serialize: "+armor);
+                    }
+                    check(materials.get(0).get().isValidRepairItem(restored.equipment.getItem(2),
+                        new ItemStack(materials==MaterialEquipment.WOOD_ARMOR?Items.OAK_PLANKS:Items.COBBLESTONE)),
+                        "Armor repair ingredient missing");
+                    hostile.discard();
+                }
+                h.succeed();
+            } finally {
+                area.release();
             }
-            Military.bind(f.s,f.v);
-            f.v.invulnerableTime=0;
-            check(f.v.hurt(DamageSource.mobAttack(hostile),4),"Armored soldier did not take a hit");
-            var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            for(int i=0;i<4;i++){
-                var armor=restored.equipment.getItem(i+2);
-                check(f.v.getItemBySlot(Military.GEAR[i+2]).is(materials.get(i).get())
-                    &&armor.is(materials.get(i).get())&&armor.getDamageValue()==1
-                    &&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==1,
-                    "Equipped armor failed to wear or serialize: "+armor);
-            }
-            check(materials.get(0).get().isValidRepairItem(restored.equipment.getItem(2),
-                new ItemStack(materials==MaterialEquipment.WOOD_ARMOR?Items.OAK_PLANKS:Items.COBBLESTONE)),
-                "Armor repair ingredient missing");
-            hostile.discard();
-        }
-        h.succeed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void crossbow_quick_charge_multishot_consumes_one_arrow(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var bow=new ItemStack(Items.CROSSBOW);bow.enchant(Enchantments.MULTISHOT,1);bow.enchant(Enchantments.QUICK_CHARGE,3);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-11);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==3,"Crossbow ammo/wear");check(f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).size()==3,"Multishot projectiles");h.succeed();}
