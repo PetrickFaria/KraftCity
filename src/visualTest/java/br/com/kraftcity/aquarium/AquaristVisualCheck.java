@@ -80,8 +80,9 @@ public final class AquaristVisualCheck {
             check(horizontalCaptured,"Horizontal movement did not receive an aquatic pose");
             swimmingVerified=true;
             server.execute(() -> {
+                // Keep the stationary menu fixture on the rim while the rest of the client suite runs.
                 worker.setNoAi(true);
-                worker.setPos(Vec3.atBottomCenterOf(POST.east(2).above(4)));
+                worker.setPos(Vec3.atBottomCenterOf(POST.west(2).above(8)));
                 br.com.kraftcity.workforce.WorkforceData.get(server.overworld())
                         .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
                 var player=server.getPlayerList().getPlayer(viewer);
