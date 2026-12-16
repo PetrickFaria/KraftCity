@@ -178,11 +178,12 @@ public final class AquaristVisualCheck {
         var player=server.getPlayerList().getPlayer(viewer);
         level.setBlockAndUpdate(POST.offset(4,2,3),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST.offset(11,3,4),Blocks.STONE.defaultBlockState());
-        player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5,114,8);
+        player.teleportTo(level,POST.getX()+6.5,POST.getY()+4,POST.getZ()+2.5,111,12);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist visual fixture hire");
+        player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5,114,8);
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
         firstAnimal=AquariumAnimals.link(station,0).getUUID("animal");
