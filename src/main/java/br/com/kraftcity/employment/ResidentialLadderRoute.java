@@ -67,6 +67,16 @@ public final class ResidentialLadderRoute {
 
     /** A commute can go around the building before it heads toward the post. */
     public static boolean leaveForWork(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        return leaveForWork(level,worker,destination,speed,false);
+    }
+
+    /** The entrance to a raised workplace may be uphill after leaving a lower floor of the residence. */
+    public static boolean leaveForWorkViaGround(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        return leaveForWork(level,worker,destination,speed,true);
+    }
+
+    private static boolean leaveForWork(ServerLevel level,Villager worker,BlockPos destination,double speed,
+                                        boolean tryGroundLanding){
         if(walkingOut(worker,destination)||tick(level,worker,speed))return true;
         confirmFooting(worker);
         var home=ResidenceData.get(level).owner(worker.getUUID());
@@ -75,7 +85,7 @@ public final class ResidentialLadderRoute {
         long now=level.getGameTime();
         var commute=COMMUTES.get(worker);
         if(commute!=null&&destination.equals(commute.destination)&&now<commute.retryAt)
-            return start(level,worker,destination,speed);
+            return start(level,worker,destination,speed,null,tryGroundLanding);
         var distance=worker.position().distanceTo(Vec3.atBottomCenterOf(destination));
         if(distance>128)return false;
         // PathFinder bounds the travelled route length, including the trip out of
@@ -88,7 +98,7 @@ public final class ResidentialLadderRoute {
             return true;
         }
         COMMUTES.put(worker,new Commute(destination.immutable(),null,now+SEARCH_INTERVAL));
-        if(start(level,worker,destination,speed))return true;
+        if(start(level,worker,destination,speed,null,tryGroundLanding))return true;
         com.mojang.logging.LogUtils.getLogger().debug("Resident {} at {} found no walking or residential ladder route to {}",
                 worker.getUUID(),worker.blockPosition(),destination);
         return false;
@@ -145,14 +155,23 @@ public final class ResidentialLadderRoute {
 
     private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
                                  Predicate<BlockPos> permitted){
+        return start(level,worker,destination,speed,permitted,false);
+    }
+
+    private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
+                                 Predicate<BlockPos> permitted,boolean tryGroundLanding){
         long now=level.getGameTime();
-        if(now<NEXT_SEARCH.getOrDefault(worker,0L)||!verticalTrip(level,worker,destination,permitted!=null))return false;
+        if(now<NEXT_SEARCH.getOrDefault(worker,0L))return false;
+        boolean direct=verticalTrip(level,worker,destination,permitted!=null,false);
+        boolean viaGround=tryGroundLanding&&verticalTrip(level,worker,destination,false,true);
+        if(!direct&&!viaGround)return false;
         NEXT_SEARCH.put(worker,now+SEARCH_INTERVAL);
         if(!ladder(level,worker.blockPosition())){
             confirmFooting(worker);
             if(!worker.isOnGround())return false;
         }
-        var approach=findApproach(level,worker,destination,permitted);
+        var approach=direct?findApproach(level,worker,destination,permitted,false):null;
+        if(approach==null&&viaGround)approach=findApproach(level,worker,destination,null,true);
         if(approach==null)return false;
         ROUTES.put(worker,new Route(approach,worker,now,permitted));
         if(approach.path()!=null){
@@ -166,7 +185,8 @@ public final class ResidentialLadderRoute {
         return true;
     }
 
-    private static boolean verticalTrip(ServerLevel level,Villager worker,BlockPos destination,boolean delivery){
+    private static boolean verticalTrip(ServerLevel level,Villager worker,BlockPos destination,boolean delivery,
+                                        boolean toGround){
         var current=worker.blockPosition();
         var home=ResidenceData.get(level).owner(worker.getUUID());
         if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
@@ -177,6 +197,8 @@ public final class ResidentialLadderRoute {
         boolean nearHome=Math.abs(current.getX()-home.pos.getX())<=radius
                 &&Math.abs(current.getZ()-home.pos.getZ())<=radius;
         boolean atHomeHeight=current.getY()>=home.pos.getY()&&current.getY()<=home.maxCorner().getY()+1;
+        if(toGround)return !toHome&&nearHome&&current.getY()>=home.pos.getY()-MAX_SHAFT
+                &&current.getY()<=home.maxCorner().getY()+1;
         if(delivery){
             if(!onLadder&&Math.abs(destination.getY()-current.getY())<3)return false;
             return toHome||nearHome&&(onLadder||atHomeHeight);
@@ -187,7 +209,12 @@ public final class ResidentialLadderRoute {
 
     private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
                                          Predicate<BlockPos> permitted){
-        if(!verticalTrip(level,worker,destination,permitted!=null))return null;
+        return findApproach(level,worker,destination,permitted,false);
+    }
+
+    private static Approach findApproach(ServerLevel level,Villager worker,BlockPos destination,
+                                         Predicate<BlockPos> permitted,boolean toGround){
+        if(!verticalTrip(level,worker,destination,permitted!=null,toGround))return null;
         var current=worker.blockPosition();
         var home=ResidenceData.get(level).owner(worker.getUUID());
         boolean toHome=home.contains(destination);
@@ -196,7 +223,8 @@ public final class ResidentialLadderRoute {
         // An outbound resident can start on any floor within the home.
         // When already in a shaft below the anchor, retain access to its landing.
         int targetY=destination.getY();
-        int startY=permitted==null&&!toHome&&onLadder?Math.max(current.getY(),home.pos.getY()+1):current.getY();
+        int startY=!toGround&&permitted==null&&!toHome&&onLadder
+                ?Math.max(current.getY(),home.pos.getY()+1):current.getY();
         boolean ascending=permitted==null?toHome:targetY>startY;
         int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);
@@ -213,7 +241,7 @@ public final class ResidentialLadderRoute {
             while(top.getY()-bottom.getY()<MAX_SHAFT&&ladder(level,bottom.below())&&clear(level,worker,bottom.below()))
                 bottom=bottom.below();
             if(top.getY()-bottom.getY()<3)continue;
-            var lowerEnd=lowerLanding(level,worker,top,bottom,lowerY,permitted);
+            var lowerEnd=toGround?bottom:lowerLanding(level,worker,top,bottom,lowerY,permitted);
             var upper=landings(level,worker,top);
             var lower=landings(level,worker,lowerEnd);
             if(permitted!=null){

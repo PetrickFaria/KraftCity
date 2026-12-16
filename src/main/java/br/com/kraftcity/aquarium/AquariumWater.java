@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 final class AquariumWater {
     static final int SURFACE_HEIGHT = 25;
-    private static final int BANK_REACH = 4;
+    private static final int SHORE_REACH = 25;
 
     record Tank(BlockPos post, Map<BlockPos, Vec3> cells, Map<BlockPos, Vec3> surfaces, Map<BlockPos, Vec3> entries) {
         Vec3 bottom() {
@@ -27,7 +27,7 @@ final class AquariumWater {
 
         List<Vec3> route(ServerLevel level, Villager worker, boolean surface) {
             var position = worker.position();
-            if (!worker.isInWater()) {
+            if (!inWater(level, position)) {
                 return entries.values().stream().filter(point -> point.distanceToSqr(position) < 2.8
                                 && entryPassage(level, worker, position, point))
                         .min(Comparator.comparingDouble(point -> point.distanceToSqr(position)))
@@ -85,6 +85,10 @@ final class AquariumWater {
     }
 
     static Tank scan(ServerLevel level, Villager worker, BlockPos post) {
+        return scan(level, worker, post, true);
+    }
+
+    static Tank scan(ServerLevel level, Villager worker, BlockPos post, boolean findShore) {
         var cells = new LinkedHashMap<BlockPos, Vec3>();
         var surfaces = new LinkedHashMap<BlockPos, Vec3>();
         var bottom = post.above();
@@ -116,6 +120,7 @@ final class AquariumWater {
             var point = surface(level, worker, entry.getKey(), entry.getValue());
             if (point != null) surfaces.put(entry.getKey(), point);
         }
+        if (!findShore) return new Tank(post, cells, surfaces, surfaces);
         // The swim between the shore and the work column uses connected surface cells only.
         var entries = new LinkedHashMap<>(surfaces);
         open.addAll(surfaces.keySet());
@@ -123,7 +128,7 @@ final class AquariumWater {
             var cell = open.removeFirst();
             for (var direction : Direction.Plane.HORIZONTAL) {
                 var next = cell.relative(direction);
-                if (Math.abs(next.getX() - post.getX()) > BANK_REACH || Math.abs(next.getZ() - post.getZ()) > BANK_REACH
+                if (Math.abs(next.getX() - post.getX()) > SHORE_REACH || Math.abs(next.getZ() - post.getZ()) > SHORE_REACH
                         || entries.containsKey(next) || !wet(level, next)) continue;
                 var nextFeet = feet(next);
                 var point = surface(level, worker, next, nextFeet);

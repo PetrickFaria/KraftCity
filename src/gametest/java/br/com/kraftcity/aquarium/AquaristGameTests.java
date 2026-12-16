@@ -35,6 +35,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
@@ -324,6 +327,112 @@ public final class AquaristGameTests {
         h.succeedWhen(()->{
             check(f.worker.isEyeInFluid(FluidTags.WATER)&&AquaristWork.state(f.post).getInt("phase_elapsed")>0,
                     "Worker did not walk into the pool from its rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            f.worker.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",batch="aquarist_wide_approach",timeoutTicks=720)
+    public static void aquarium_crosses_a_wide_surface_from_the_actual_staircase(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(6,2,6));
+        var home=post.offset(6,0,16);
+        var f=fixture(h,post,home);
+        for(var floor:BlockPos.betweenClosed(post.offset(-8,0,6),post.offset(8,0,18)))
+            if(!floor.equals(home))f.level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(var cell:BlockPos.betweenClosed(post.offset(-6,0,-6),post.offset(6,9,6))){
+            if(cell.equals(post))continue;
+            int height=cell.getY()-post.getY();
+            boolean wall=Math.abs(cell.getX()-post.getX())==6||Math.abs(cell.getZ()-post.getZ())==6;
+            var fill=wall||height==0?Blocks.OAK_PLANKS.defaultBlockState():Blocks.WATER.defaultBlockState()
+                    .setValue(LiquidBlock.LEVEL,height==9?0:8);
+            f.level.setBlockAndUpdate(cell,fill);
+        }
+        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
+        for(int step=1;step<=9;step++)f.level.setBlockAndUpdate(post.offset(0,step,16-step),stairs);
+        f.worker.setPos(Vec3.atBottomCenterOf(post.south(17).above()));
+        f.worker.setNoAi(false);
+        var previous=new Vec3[]{f.worker.position()};
+        var climbed=new boolean[1];
+        h.onEachTick(()->{
+            var position=f.worker.position();
+            check(position.distanceToSqr(previous[0])<=1,"Aquarist skipped part of the physical route");
+            previous[0]=position;
+            if(position.y>post.getY()+8 && position.z>=post.getZ()+7 && !f.worker.isInWater())climbed[0]=true;
+            if(!f.worker.isEyeInFluid(FluidTags.WATER))check(AquaristWork.state(f.post).getInt("phase_elapsed")==0,
+                    "Phase timer advanced before the trip was complete");
+        });
+        h.succeedWhen(()->{
+            check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
+                    && f.worker.position().distanceToSqr(Vec3.atBottomCenterOf(post.above()).add(0,.03,0))<.002
+                    && AquaristWork.state(f.post).getInt("phase_elapsed")>15,
+                    "Aquarist did not reach the submerged post through the outer rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            f.worker.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",batch="aquarist_raised_home",timeoutTicks=820)
+    public static void aquarium_descends_from_a_raised_home_then_swims_to_work(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(18,2,8));
+        var home=post.west(12).above(14);
+        var f=fixture(h,post,home);
+        var level=f.level;
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,-14,-4),post.offset(4,0,15)))
+            if(!floor.equals(post))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,-9,-3),home.offset(3,-9,3)))
+            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var shaft=home.east(4);
+        for(int y=-13;y<=2;y++){
+            var rung=shaft.above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+        }
+        tank(f,9);
+        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
+        for(int step=1;step<=9;step++)level.setBlockAndUpdate(post.offset(0,step,12-step),stairs);
+        f.worker.setPos(Vec3.atBottomCenterOf(home.west(2).below(8)));
+        f.worker.setNoAi(false);
+        float initialHealth=f.worker.getHealth();
+        var climbed=new boolean[1];
+        var previous=new Vec3[]{f.worker.position()};
+        h.onEachTick(()->{
+            var position=f.worker.position();
+            check(position.distanceToSqr(previous[0])<=1,"Aquarist teleported on the commute from the residence");
+            previous[0]=position;
+            if(position.y>post.getY()+1.5 && position.y<post.getY()+5
+                    && f.level.getBlockState(f.worker.blockPosition()).is(Blocks.LADDER))climbed[0]=true;
+        });
+        h.succeedWhen(()->{
+            check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
+                    && AquaristWork.state(f.post).getInt("phase_elapsed")>15 && f.worker.getHealth()>=initialHealth,
+                    "Aquarist did not finish the ladder and water commute: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            f.worker.setNoAi(true);
+        });
+    }
+
+    @GameTest(template="empty",batch="aquarist_recover_entrance",timeoutTicks=520)
+    public static void aquarium_distinguishes_water_obstructions_and_recovers_when_a_bank_opens(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(6,2,6));
+        var home=post.offset(4,0,8);
+        var f=fixture(h,post,home);
+        for(var floor:BlockPos.betweenClosed(post.offset(-4,0,-4),post.offset(4,0,8)))
+            if(!floor.equals(post) && !floor.equals(home))f.level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        tank(f,3);
+        f.level.setBlockAndUpdate(post.above(),Blocks.GLASS.defaultBlockState());
+        f.worker.setPos(Vec3.atBottomCenterOf(post.south(6).above()));
+        f.worker.setNoAi(false);
+        h.runAfterDelay(25,()->{
+            check(AquaristWork.status(f.post).contains("Falta água acessível"),"Missing water was not diagnosed");
+            f.level.setBlockAndUpdate(post.above(),Blocks.WATER.defaultBlockState());
+        });
+        h.runAfterDelay(115,()->{
+            check(AquaristWork.status(f.post).contains("Sem caminho por terra")
+                    && f.worker.getUUID().equals(f.post.worker) && AquaristWork.state(f.post).getInt("phase_elapsed")==0,
+                    "Blocked route misreported or started care: "+AquaristWork.status(f.post));
+            var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
+            for(int step=1;step<=3;step++)f.level.setBlockAndUpdate(post.offset(0,step,6-step),stairs);
+        });
+        h.succeedWhen(()->{
+            check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getInt("phase_elapsed")>15,
+                    "Aquarist did not resume after opening the bank: "+f.worker.position()+" "+AquaristWork.status(f.post));
             f.worker.setNoAi(true);
         });
     }

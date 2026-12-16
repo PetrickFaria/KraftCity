@@ -53,13 +53,17 @@ public final class AquaristWork {
         final UUID post;
         final ArrayDeque<Vec3> route = new ArrayDeque<>();
         AquariumWater.Tank tank;
+        BlockPos bank;
         Vec3 desired;
         long scanAt;
         long pathAt;
         long actionAt;
+        long bankSearchAt;
         long mealCheckAt;
         long mealBreakUntil;
         long lastCare = Long.MIN_VALUE;
+        int nextBank;
+        boolean scannedForShore;
         boolean surface;
         boolean moving;
 
@@ -128,9 +132,14 @@ public final class AquaristWork {
             swim = new Swim(station.id);
             SWIMMERS.put(worker, swim);
         }
-        if (now >= swim.scanAt) {
-            swim.tank = AquariumWater.scan(level, worker, station.pos);
-            swim.scanAt = now + 20;
+        var at = worker.blockPosition();
+        boolean feetInWater = AquariumWater.inWater(level, worker.position());
+        boolean needsShore = !feetInWater || Math.abs(at.getX() - station.pos.getX()) > 1
+                || Math.abs(at.getZ() - station.pos.getZ()) > 1;
+        if (now >= swim.scanAt || needsShore && !swim.scannedForShore) {
+            swim.tank = AquariumWater.scan(level, worker, station.pos, needsShore);
+            swim.scannedForShore = needsShore;
+            swim.scanAt = now + (needsShore ? 60 : 20);
         }
         if (mealBreak(level, worker, swim, now)) {
             stopSteering(worker, swim);
@@ -163,31 +172,35 @@ public final class AquaristWork {
             }
             return true;
         }
-        if (now >= swim.pathAt || swim.surface != surface) {
+        // Start the next swim segment on the same tick as a completed entry.
+        // Yielding navigation at the rim would let the normal water rescue turn the worker back.
+        boolean finishedSegment = !swim.route.isEmpty() && discardReachedWaypoints(worker, swim);
+        if (now >= swim.pathAt || swim.surface != surface || finishedSegment) {
             swim.route.clear();
             swim.route.addAll(swim.tank.route(level, worker, surface));
             swim.surface = surface;
             swim.pathAt = now + 10;
+            discardReachedWaypoints(worker, swim);
         }
-        while (!swim.route.isEmpty() && worker.position().distanceToSqr(swim.route.peekFirst()) <= .016)
-            swim.route.removeFirst();
         var waypoint = swim.route.peekFirst();
-        if (waypoint != null && AquariumWater.passage(level, worker, worker.position(), waypoint, worker.isInWater())) {
+        if (waypoint != null && AquariumWater.passage(level, worker, worker.position(), waypoint, feetInWater)) {
             steer(level, station, worker, swim, waypoint, true);
             status(station, surface ? "Subindo à superfície." : "Nadando até o posto.");
             return true;
         }
         stopSteering(worker, swim);
-        if (!worker.isInWaterOrBubble()) {
-            if (now >= swim.actionAt) {
-                swim.actionAt = now + 20;
-                walkToWater(level, worker, swim);
-            }
-            status(station, "Indo à entrada do aquário.");
+        if (!feetInWater) {
+            return walkToWater(level, station, worker, swim, now);
         } else {
             status(station, "Aguardando passagem aquática livre.");
         }
         return false;
+    }
+
+    private static boolean discardReachedWaypoints(Villager worker, Swim swim) {
+        while (!swim.route.isEmpty() && worker.position().distanceToSqr(swim.route.peekFirst()) <= .016)
+            swim.route.removeFirst();
+        return swim.route.isEmpty();
     }
 
     private static boolean mealBreak(ServerLevel level, Villager worker, Swim swim, long now) {
@@ -214,19 +227,36 @@ public final class AquaristWork {
                 .findFirst().orElse(null);
     }
 
-    private static void walkToWater(ServerLevel level, Villager worker, Swim swim) {
-        for (var bank : swim.tank.banks(level, worker).stream().distinct()
-                .sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position()))).limit(12).toList()) {
-            if (ResidentialLadderRoute.leaveForWork(level, worker, bank, Employment.WORK_SPEED)) return;
-            var path = worker.getNavigation().createPath(bank, 0);
-            if (path != null && path.canReach() && worker.getNavigation().moveTo(path, Employment.WORK_SPEED)) return;
+    private static boolean walkToWater(ServerLevel level, EmploymentData.Station station, Villager worker, Swim swim, long now) {
+        var navigation = worker.getNavigation();
+        if (swim.bank != null && (ResidentialLadderRoute.tick(level, worker, Employment.WORK_SPEED)
+                || swim.bank.equals(navigation.getTargetPos()) && !navigation.isDone())) return true;
+        if (now < swim.bankSearchAt) return false;
+        swim.bankSearchAt = now + 20;
+        swim.bank = null;
+        var banks = swim.tank.banks(level, worker).stream().distinct()
+                .sorted(Comparator.comparingDouble(pos -> pos.distToCenterSqr(worker.position()))).toList();
+        for (int attempt = 0; attempt < Math.min(12, banks.size()); attempt++) {
+            var bank = banks.get(swim.nextBank % banks.size());
+            swim.nextBank = (swim.nextBank + 1) % banks.size();
+            if (!ResidentialLadderRoute.leaveForWorkViaGround(level, worker, bank, Employment.WORK_SPEED)) {
+                var path = navigation.createPath(bank, 0);
+                if (path == null || !path.canReach() || !navigation.moveTo(path, Employment.WORK_SPEED)) continue;
+            }
+            swim.bank = bank;
+            status(station, "Caminhando até a entrada do aquário.");
+            return true;
         }
+        status(station, banks.isEmpty() ? "Água válida, mas sem margem livre para entrar."
+                : "Sem caminho por terra até a entrada do aquário.");
+        return false;
     }
 
     private static void steer(ServerLevel level, EmploymentData.Station station, Villager worker,
                               Swim swim, Vec3 target, boolean moving) {
         worker.getNavigation().stop();
         worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        swim.bank = null;
         worker.setSwimming(moving);
         swim.moving = moving;
         swim.desired = target;
@@ -273,7 +303,9 @@ public final class AquaristWork {
         }
         Vec3 motion = swim.desired.subtract(worker.position());
         if (motion.lengthSqr() > .16 * .16) motion = motion.normalize().scale(.16);
-        if (AquariumWater.passage(level, worker, worker.position(), worker.position().add(motion), worker.isInWater())) {
+        // A body touching the water at the rim still needs to cross above that rim before sinking.
+        boolean feetInWater = AquariumWater.inWater(level, worker.position());
+        if (AquariumWater.passage(level, worker, worker.position(), worker.position().add(motion), feetInWater)) {
             worker.move(MoverType.SELF, motion);
         }
         worker.setDeltaMovement(Vec3.ZERO);
