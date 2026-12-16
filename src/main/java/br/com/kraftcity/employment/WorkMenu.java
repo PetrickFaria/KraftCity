@@ -4,6 +4,8 @@ import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.aquarium.AquaristWork;
 import br.com.kraftcity.aquarium.AquariumAnimals;
+import br.com.kraftcity.aquarium.AquariumBuckets;
+import br.com.kraftcity.aquarium.AquariumStock;
 import br.com.kraftcity.aquarium.AquaticSpecies;
 import java.util.*;
 import net.minecraft.core.BlockPos;
@@ -90,6 +92,8 @@ public final class WorkMenu extends AbstractContainerMenu {
             }
         }
         if(aquaristLayout) {
+            if (container instanceof EmploymentData.Station station && player instanceof ServerPlayer server)
+                AquariumStock.prepare(server.getLevel(), station);
             addAquariumSlots();
         } else if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
@@ -164,19 +168,16 @@ public final class WorkMenu extends AbstractContainerMenu {
             addSlot(new Slot(inventory, index, AQUARIUM_WIDTH / 2 - 8 + 18 * AQUARIUM_COLUMNS[slot], 63 + 18 * row) {
                 @Override public boolean isActive() { return !settingsPage && (index < aquaristCapacity() || hasItem()); }
                 @Override public boolean mayPlace(ItemStack stack) {
-                    int state = aquaristAnimal(index);
-                    return isActive() && index < aquaristCapacity() && (state == 0 || state >= 9) && AquaticSpecies.of(stack) != null;
+                    return isActive() && index < aquaristCapacity() && !aquariumLinked(index)
+                            && !AquariumBuckets.isBound(stack) && AquaticSpecies.of(stack) != null;
                 }
+                @Override public boolean mayPickup(Player player) { return isActive() && !aquariumLinked(index); }
                 @Override public int getMaxStackSize() { return 1; }
             });
         }
         addSlot(new Slot(inventory, AquaristWork.KELP, 145, 43) {
             @Override public boolean isActive() { return !settingsPage; }
             @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.KELP); }
-        });
-        addSlot(new Slot(inventory, AquaristWork.EMPTY_BUCKETS, 204, 43) {
-            @Override public boolean isActive() { return !settingsPage; }
-            @Override public boolean mayPlace(ItemStack stack) { return false; }
         });
         for (var species : AquaticSpecies.values()) {
             breedingQueues[species.ordinal()] = addDataSlot(stationData(station ->
@@ -374,9 +375,62 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
         if((bakerLayout||aquaristLayout) && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
-        super.clicked(slot,button,type,p);}
+        if (aquaristLayout && !settingsPage && p instanceof ServerPlayer server) {
+            if (slot >= 0 && slot < AquaristWork.MAX_ANIMALS && aquariumLinked(slot)) {
+                if (type == ClickType.QUICK_MOVE) quickMoveStack(p, slot);
+                else if (type == ClickType.PICKUP && (button == 0 || button == 1)) exchangeAnimal(server, slot, -1);
+                else if (type == ClickType.SWAP && (button >= 0 && button < 9 || button == 40))
+                    exchangeAnimal(server, slot, button);
+                return;
+            }
+            super.clicked(slot,button,type,p);
+            if (canEditAquarium(server)) AquariumStock.stock(server.getLevel(), station());
+            return;
+        }
+        super.clicked(slot,button,type,p);
+    }
+
+    private boolean aquariumLinked(int slot) {
+        var post = station();
+        return post != null ? AquariumStock.linked(post, slot) : AquariumBuckets.isBound(getSlot(slot).getItem());
+    }
+
+    private boolean canEditAquarium(ServerPlayer player) {
+        return player.mayBuild() && !player.isSpectator() && player.getLevel().mayInteract(player, pos);
+    }
+
+    private void exchangeAnimal(ServerPlayer player, int slot, int hotbar) {
+        if (!canEditAquarium(player)) return;
+        var playerInventory = player.getInventory();
+        var replacement = hotbar < 0 ? getCarried() : playerInventory.getItem(hotbar);
+        if (!replacement.isEmpty() && (slot >= aquaristCapacity() || replacement.getCount() != 1
+                || AquaticSpecies.of(replacement) == null || AquariumBuckets.isBound(replacement))) return;
+        var post = station();
+        if (AquariumStock.collect(player.getLevel(), post, slot, bucket -> {
+            if (hotbar < 0) setCarried(bucket);
+            else playerInventory.setItem(hotbar, bucket);
+            return true;
+        })) {
+            if (!replacement.isEmpty()) {
+                post.setItem(slot, replacement);
+                AquariumStock.stock(player.getLevel(), post);
+            }
+        }
+    }
     @Override public ItemStack quickMoveStack(Player p,int index){
         if(!stillValid(p)||index<0||index>=slots.size())return ItemStack.EMPTY;
+        if (aquaristLayout && index < AquaristWork.MAX_ANIMALS && aquariumLinked(index)) {
+            if (settingsPage || !(p instanceof ServerPlayer server) || !canEditAquarium(server)) return ItemStack.EMPTY;
+            var inventory = server.getInventory();
+            int destination = inventory.getFreeSlot();
+            if (destination < 0) return ItemStack.EMPTY;
+            var before = getSlot(index).getItem().copy();
+            return AquariumStock.collect(server.getLevel(), station(), index, bucket -> {
+                if (!inventory.getItem(destination).isEmpty()) return false;
+                inventory.setItem(destination, bucket);
+                return true;
+            }) ? before : ItemStack.EMPTY;
+        }
         Slot slot=slots.get(index);if(!slot.hasItem()||(bakerLayout||aquaristLayout)&&(!slot.isActive()||!slot.mayPickup(p)))return ItemStack.EMPTY;
         ItemStack item=slot.getItem(),before=item.copy();int own=ownSlots;
         if(index<own){if(!moveItemStackTo(item,own,slots.size(),true))return ItemStack.EMPTY;}

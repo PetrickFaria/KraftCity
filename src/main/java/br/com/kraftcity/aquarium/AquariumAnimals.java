@@ -133,7 +133,7 @@ public final class AquariumAnimals {
         return (entry.getBoolean("dead") ? 9 : 13) + species;
     }
 
-    public static void unlink(ServerLevel level, EmploymentData.Station station, int slot) {
+    static void unlink(ServerLevel level, EmploymentData.Station station, int slot) {
         unlink(level, station, slot, false);
     }
 
@@ -142,8 +142,13 @@ public final class AquariumAnimals {
         var entry = link(station, slot);
         if (!entry.hasUUID("animal")) return;
         var id = entry.getUUID("animal");
-        entry.remove("animal");
-        entry.putBoolean("dead", dead);
+        if (AquariumBuckets.represents(station.getItem(slot), id)) station.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        if (dead) {
+            entry.remove("animal");
+            entry.putBoolean("dead", true);
+        } else {
+            slots(station).remove(Integer.toString(slot));
+        }
         if (level.getEntity(id) instanceof Mob animal) clearTags(animal.getPersistentData());
         if (dead && station.worker != null) {
             var workforce = WorkforceData.get(level);
@@ -156,7 +161,10 @@ public final class AquariumAnimals {
     }
 
     static void releaseAll(ServerLevel level, EmploymentData.Station station) {
-        for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) unlink(level, station, slot);
+        for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) {
+            unlink(level, station, slot);
+            if (AquariumBuckets.isBound(station.getItem(slot))) station.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

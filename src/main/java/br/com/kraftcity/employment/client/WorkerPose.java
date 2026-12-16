@@ -17,6 +17,8 @@ import net.minecraft.client.model.geom.ModelPart;
 public final class WorkerPose {
     private record Activity(Profession profession,boolean working,boolean producing,ItemStack stowed,long expires) {}
     private static final Map<Villager,Activity> ACTIVE=new WeakHashMap<>();
+    private record SwimTilt(int tick, float previous, float angle) {}
+    private static final Map<Villager,SwimTilt> SWIM_TILT=new WeakHashMap<>();
 
     public static void receive(int id,UUID identity,boolean farmer,boolean working,ItemStack stowed){
         receive(id,identity,farmer?Profession.FARMER:null,working,stowed);
@@ -36,6 +38,10 @@ public final class WorkerPose {
         if(!(entity instanceof Villager worker)||worker.isSleeping()||worker.isPassenger())return false;
         var state=current(worker);
         return state!=null&&state.working;
+    }
+
+    public static boolean usesWorkArms(Villager worker) {
+        return active(worker) && profession(worker) != Profession.AQUARIST;
     }
 
     private static Activity current(Villager worker){
@@ -77,12 +83,6 @@ public final class WorkerPose {
                 right.xRot=-.94F+.32F*phase;
                 left.xRot=0;
             }
-            case AQUARIST -> {
-                right.xRot=-.85F+.82F*phase;
-                left.xRot=-.85F-.82F*phase;
-                right.yRot=.24F;
-                left.yRot=-.24F;
-            }
         }
     }
 
@@ -117,6 +117,25 @@ public final class WorkerPose {
     public static boolean aquaristSwimming(Villager worker) {
         var state = current(worker);
         return state != null && state.profession == Profession.AQUARIST && state.working && state.producing;
+    }
+
+    public static float aquaristTilt(Villager worker, float partialTick) {
+        if (profession(worker) != Profession.AQUARIST || worker.isSleeping() || worker.isPassenger()) return 0;
+        var last = SWIM_TILT.get(worker);
+        if (last == null || last.tick != worker.tickCount) {
+            float target = 0;
+            if (aquaristSwimming(worker) && worker.isInWaterOrBubble()) {
+                double horizontal = Math.hypot(worker.getX() - worker.xo, worker.getZ() - worker.zo);
+                double vertical = worker.getY() - worker.yo;
+                float forward = (float) Mth.clamp((horizontal - .012) / .11, 0, 1);
+                float climb = (float) Mth.clamp(vertical / .14, -1, 1);
+                target = -63 * forward + climb * (12 + 11 * forward);
+            }
+            float previous = last == null || worker.tickCount - last.tick > 5 ? 0 : last.angle;
+            last = new SwimTilt(worker.tickCount, previous, Mth.approach(previous, target, 14));
+            SWIM_TILT.put(worker, last);
+        }
+        return Mth.lerp(partialTick, last.previous, last.angle);
     }
 
     public static void aim(Villager worker,ModelPart right,ModelPart left){

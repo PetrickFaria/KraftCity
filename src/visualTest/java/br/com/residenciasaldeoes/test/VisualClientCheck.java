@@ -65,6 +65,14 @@ public final class VisualClientCheck {
         Minecraft mc=Minecraft.getInstance();
         if(!requested&&mc.screen instanceof TitleScreen){requested=true;mc.createWorldOpenFlows().loadLevel(new TitleScreen(),"visual-check");}
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
+        if(Boolean.getBoolean("kraftcity.aquaristVisualOnly")&&Boolean.getBoolean("residencias.visualRestore")){
+            if(br.com.kraftcity.aquarium.AquaristVisualCheck.restored())mc.stop();
+            else if(++ticks%20==0){
+                var server=mc.getSingleplayerServer();
+                server.execute(()->br.com.kraftcity.aquarium.AquaristVisualCheck.verifyRestore(server.overworld()));
+            }
+            return;
+        }
         if(!scene&&!Boolean.getBoolean("residencias.visualRestore")
                 &&!Boolean.getBoolean("kraftcity.commerceVisualOnly")
                 &&!Boolean.getBoolean("kraftcity.builderVisualOnly")

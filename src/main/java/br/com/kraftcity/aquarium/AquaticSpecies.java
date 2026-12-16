@@ -54,6 +54,7 @@ public enum AquaticSpecies {
             AquariumBuckets.loadSquid(animal, stack);
         }
         if (animal != null) {
+            AquariumBuckets.restoreIdentity(animal, stack);
             if (stack.hasCustomHoverName()) animal.setCustomName(stack.getHoverName());
             animal.setPersistenceRequired();
         }

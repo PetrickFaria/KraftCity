@@ -26,7 +26,7 @@ public abstract class BuilderVillagerArmsMixin {
 
     @Inject(method="setupAnim",at=@At("TAIL"))
     private void kraftcity$pose(Entity entity,float swing,float amount,float age,float yaw,float pitch,CallbackInfo ci){
-        if(!(entity instanceof Villager worker)||!WorkerPose.active(worker)&&!BuilderClient.working(worker))return;
+        if(!(entity instanceof Villager worker)||!WorkerPose.usesWorkArms(worker)&&!BuilderClient.working(worker))return;
         var root=((VillagerModel<?>)(Object)this).root();
         var arms=root.getChild("arms");
         var body=root.getChild("body");

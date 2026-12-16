@@ -20,6 +20,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -34,37 +35,70 @@ import net.minecraftforge.fml.common.Mod;
 public final class AquaristVisualCheck {
     private static final BlockPos POST=new BlockPos(15,-59,-40);
     private static final BlockPos HOME=new BlockPos(15,-59,-45);
-    private static int ticks,stage,readyFrames;
+    private static int ticks,stage,readyFrames,motionStage;
     private static Villager worker;
     private static EmploymentData.Station station;
     private static volatile boolean restored;
     private static volatile int workerEntityId = -1;
     private static boolean swimmingVerified;
+    private static boolean horizontalCaptured;
+    private static UUID firstAnimal;
+    private static volatile boolean collected, returned;
 
     @SubscribeEvent
     public static void captureSwimming(TickEvent.RenderTickEvent event) {
         if (event.phase != TickEvent.Phase.END || workerEntityId == -1 || swimmingVerified) return;
         var client = Minecraft.getInstance();
         if (client.level == null || !(client.level.getEntity(workerEntityId) instanceof Villager aquarist)
-                || !WorkerPose.aquaristSwimming(aquarist) || aquarist.getY() <= POST.getY()+3.45
-                || !client.levelRenderer.isChunkCompiled(POST)) return;
-        if (++readyFrames < 4) return;
-        Screenshot.grab(new File("../build"),"visual-aquarist-swimming.png",client.getMainRenderTarget(),message->{});
-        swimmingVerified = true;
-        readyFrames = 0;
+                || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isChunkCompiled(POST)) return;
+        boolean swimming=WorkerPose.aquaristSwimming(aquarist);
+        boolean upright=Math.abs(WorkerPose.aquaristTilt(aquarist,1))<1;
+        double height=aquarist.getY()-POST.getY();
         var server = client.getSingleplayerServer();
         var viewer = client.player.getUUID();
-        server.execute(() -> {
-            worker.setNoAi(true);
-            worker.setPos(Vec3.atBottomCenterOf(POST.east(2).above(4)));
-            br.com.kraftcity.workforce.WorkforceData.get(server.overworld())
-                    .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
-            WorkBlock.open(server.getPlayerList().getPlayer(viewer),station);
-        });
+        if ((motionStage==0 || motionStage==3) && !horizontalCaptured && swimming && Math.abs(aquarist.getX()-aquarist.xo)>.024) {
+            screenshot(client,"visual-aquarist-horizontal.png");
+            horizontalCaptured=true;
+        }
+        if (motionStage==0 && !swimming && upright && height<1.1 && Math.abs(aquarist.getX()-POST.getX()-.5)<.1) {
+            if (++readyFrames<4) return;
+            screenshot(client,"visual-aquarist-bottom.png");
+            server.execute(()->AquaristWork.state(station).putInt("phase_elapsed",AquaristWork.PHASE_TICKS-1));
+        } else if (motionStage==1 && swimming && height>2 && height<6) {
+            screenshot(client,"visual-aquarist-swimming.png");
+        } else if (motionStage==2 && !swimming && upright && height>6.4) {
+            screenshot(client,"visual-aquarist-floating.png");
+            server.execute(()->{
+                // Start the descent from the outer surface to exercise a sustained horizontal segment first.
+                worker.setPos(Vec3.atBottomCenterOf(POST.east(4).above(7)).add(0,.55,0));
+                AquaristWork.state(station).putBoolean("surface",false);
+                AquaristWork.state(station).putInt("phase_elapsed",0);
+            });
+        } else if (motionStage==3 && swimming && height>2 && height<5) {
+            screenshot(client,"visual-aquarist-diving.png");
+        } else if (motionStage==4 && !swimming && upright && height<1.1) {
+            check(horizontalCaptured,"Horizontal movement did not receive an aquatic pose");
+            swimmingVerified=true;
+            server.execute(() -> {
+                worker.setNoAi(true);
+                worker.setPos(Vec3.atBottomCenterOf(POST.east(2).above(4)));
+                br.com.kraftcity.workforce.WorkforceData.get(server.overworld())
+                        .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
+                var player=server.getPlayerList().getPlayer(viewer);
+                player.teleportTo(server.overworld(),POST.getX()+4.5,-56,POST.getZ()+3.5,128,12);
+                WorkBlock.open(player,station);
+            });
+        } else return;
+        motionStage++;
+        readyFrames=0;
+    }
+
+    private static void screenshot(Minecraft client,String name) {
+        Screenshot.grab(new File("../build"),name,client.getMainRenderTarget(),message->{});
     }
 
     public static boolean tick(Minecraft client) {
-        if (stage>=6) return true;
+        if (stage>=8) return true;
         if (ticks==0 && client.screen!=null) return false;
         var server=client.getSingleplayerServer();
         var viewer=client.player.getUUID();
@@ -78,7 +112,8 @@ public final class AquaristVisualCheck {
         var axolotl=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(button->button.getMessage().getString().startsWith("Axolote")).findFirst().orElse(null);
         if (stage==0 && menu.aquaristAnimal(0)==2) {
-            check(axolotl==null && menu.aquaristCapacity()==3 && !menu.getSlot(3).isActive(),
+            check(axolotl==null && menu.aquaristCapacity()==3 && !menu.getSlot(3).isActive()
+                            && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.slots.size()==52,
                     "A single axolotl enabled reproduction or extra slots");
             stage=1;
             server.execute(()->{
@@ -106,36 +141,51 @@ public final class AquaristVisualCheck {
             click(screen,axolotl,0);
             stage=5;
         } else if (stage==5 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
-            client.player.closeContainer();
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
             stage=6;
+        } else if (stage==6 && menu.getSlot(0).getItem().isEmpty() && menu.getCarried().is(Items.AXOLOTL_BUCKET)
+                && axolotl==null) {
+            server.execute(()->collected=server.overworld().getEntity(firstAnimal)==null);
+            if (!collected) return false;
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
+            stage=7;
+        } else if (stage==7 && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.getCarried().isEmpty()
+                && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
+            server.execute(()->returned=server.overworld().getEntity(firstAnimal)!=null
+                    && AquariumAnimals.link(station,0).getUUID("animal").equals(firstAnimal));
+            if (!returned) return false;
+            client.player.closeContainer();
+            stage=8;
             System.out.println("AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED");
+            System.out.println("AQUARIST_REAL_CLIENT_BUCKET_ROUND_TRIP_PASSED");
         }
-        return stage>=6;
+        return stage>=8;
     }
 
     private static void setup(MinecraftServer server,UUID viewer) {
         var level=server.overworld();
         level.setDayTime(1000);
         level.setWeatherParameters(12000,0,false,false);
-        for (var cell:BlockPos.betweenClosed(POST.offset(-2,0,-2),POST.offset(2,3,2))) {
-            boolean wall=Math.abs(cell.getX()-POST.getX())==2||Math.abs(cell.getZ()-POST.getZ())==2;
-            level.setBlockAndUpdate(cell,wall||cell.getY()==POST.getY()?Blocks.STONE.defaultBlockState():Blocks.WATER.defaultBlockState());
+        for (var cell:BlockPos.betweenClosed(POST.offset(-2,0,-2),POST.offset(5,7,2))) {
+            boolean wall=cell.getX()==POST.getX()-2||cell.getX()==POST.getX()+5||Math.abs(cell.getZ()-POST.getZ())==2;
+            level.setBlockAndUpdate(cell,wall?Blocks.GLASS.defaultBlockState():cell.getY()==POST.getY()?Blocks.STONE.defaultBlockState():Blocks.WATER.defaultBlockState());
         }
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         worker=EntityType.VILLAGER.create(level);
-        worker.setPos(Vec3.atBottomCenterOf(POST.above()));
+        worker.setPos(Vec3.atBottomCenterOf(POST.east().above()).add(0,.03,0));
         level.addFreshEntity(worker);
         check(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Aquarist visual fixture housing");
         var player=server.getPlayerList().getPlayer(viewer);
-        level.setBlockAndUpdate(POST.offset(4,2,2),Blocks.STONE.defaultBlockState());
-        player.teleportTo(level,POST.getX()+4.5,-56,POST.getZ()+2.5,119,12);
+        level.setBlockAndUpdate(POST.offset(4,2,3),Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(POST.offset(11,3,4),Blocks.STONE.defaultBlockState());
+        player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5,114,8);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist visual fixture hire");
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
-        AquaristWork.state(station).putBoolean("surface",true);
+        firstAnimal=AquariumAnimals.link(station,0).getUUID("animal");
         workerEntityId=worker.getId();
     }
 
@@ -148,7 +198,9 @@ public final class AquaristVisualCheck {
         var saved = block.station();
         if (AquariumAnimals.caredFor(level, saved) < 2) return;
         check(saved.profession==Profession.AQUARIST && AquaristWork.pending(saved,AquaticSpecies.AXOLOTL)==1
-                && saved.getItem(AquaristWork.EMPTY_BUCKETS).getCount()==2
+                && AquariumBuckets.represents(saved.getItem(0),AquariumAnimals.link(saved,0).getUUID("animal"))
+                && AquariumBuckets.represents(saved.getItem(1),AquariumAnimals.link(saved,1).getUUID("animal"))
+                && saved.getItem(16).isEmpty()
                 && br.com.kraftcity.workforce.WorkforceData.get(level).progress(saved.worker,Profession.AQUARIST.id()).xp()==630,
                 "Aquarist lost the queue, bucket outputs or career progress on restart");
         restored=true;

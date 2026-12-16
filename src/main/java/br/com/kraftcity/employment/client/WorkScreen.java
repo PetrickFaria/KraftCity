@@ -208,25 +208,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         }
     }
 
-    private int aquaticSlot(double mouseX, double mouseY) {
-        if (!menu.aquaristLayout || menu.settingsPage) return -1;
-        for (int index=0;index<menu.aquaristCapacity();index++) {
-            var slot=menu.getSlot(index);
-            if (mouseX>=leftPos+slot.x && mouseX<leftPos+slot.x+16
-                    && mouseY>=topPos+slot.y && mouseY<topPos+slot.y+16) return index;
-        }
-        return -1;
-    }
-
-    @Override protected boolean panelClicked(double x,double y,int button) {
-        int index=aquaticSlot(x,y);
-        if (index>=0 && button==1 && hasShiftDown() && menu.getCarried().isEmpty()
-                && menu.aquaristAnimal(index)>0 && menu.aquaristAnimal(index)<9) {
-            option(index,15);
-            return true;
-        }
-        return super.panelClicked(x,y,button);
-    }
     private void bakerButtons(){
         pageButton(menu.settingsPage||menu.recoveryPage,()->bakerPage(menu.settingsPage||menu.recoveryPage?0:1));
         var state=menu.snapshot;
@@ -542,19 +523,12 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             for (int index=0;index<menu.aquaristCapacity();index++) {
                 int animal=menu.aquaristAnimal(index);
                 if (animal>0 && animal<5) living++;
-                if (animal==0 || menu.getSlot(index).hasItem()) continue;
-                var slot=menu.getSlot(index);
-                var species=AquaticSpecies.values()[(animal-1)%4];
-                itemRenderer.renderGuiItem(new net.minecraft.world.item.ItemStack(species.bucket()),slot.x,slot.y);
-                int color=animal<5?0xFF79C684:animal<9?0xFFCABF88:animal<13?0xFFD7675B:0xFFABA6A0;
-                fill(pose,slot.x+12,slot.y+1,slot.x+16,slot.y+4,color);
             }
             font.draw(pose,"Animais "+living+"/"+menu.aquaristCapacity(),8,33,KraftGui.TEXT);
             font.draw(pose,KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);
             font.draw(pose,KraftGui.fit(font,workshopExperience(state),91),8,48,KraftGui.TEXT);
         }
         font.draw(pose,"Alga ("+menu.getSlot(AquaristWork.KELP).getItem().getCount()+")",104,48,KraftGui.SECONDARY);
-        font.draw(pose,"Baldes vazios",224,48,KraftGui.SECONDARY);
         font.draw(pose,playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
     }
     private int quotaOffset;
@@ -634,16 +608,6 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 && !menu.snapshot.operationStatus().isBlank()) {
             renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
             return;
-        }
-        int aquariumIndex=aquaticSlot(mx,my);
-        if (aquariumIndex>=0 && !menu.getSlot(aquariumIndex).hasItem()) {
-            int animal=menu.aquaristAnimal(aquariumIndex);
-            if(animal>0){
-                var species=AquaticSpecies.values()[(animal-1)%4];
-                String state=animal<5?"Vivo":animal<9?"Descarregado":animal<13?"Morto":"Vínculo removido";
-                renderTooltip(pose,Component.literal(species.label+" · "+state+(animal<9?" · Shift + direito desvincula":"")),mx,my);
-                return;
-            }
         }
         if(menu.bakerLayout&&!menu.settingsPage&&!menu.recoveryPage&&y>=QUOTA_Y&&y<QUOTA_Y+10&&x>=12){
             var quotas=menu.snapshot.quotas();

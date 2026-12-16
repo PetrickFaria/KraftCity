@@ -3617,7 +3617,6 @@ public final class IndustryGameTests {
             if(p==Profession.AQUARIST){
                 f.s.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
                 f.s.setItem(br.com.kraftcity.aquarium.AquaristWork.KELP,new ItemStack(Items.KELP,7));
-                f.s.setItem(br.com.kraftcity.aquarium.AquaristWork.EMPTY_BUCKETS,new ItemStack(Items.BUCKET,2));
                 var aquarium=new CompoundTag();
                 aquarium.putInt("phase_elapsed",42);
                 f.s.industry.put("aquarium",aquarium);
@@ -3631,13 +3630,13 @@ public final class IndustryGameTests {
             if(p==Profession.AQUARIST){
                 check(restored.getItem(0).is(Items.AXOLOTL_BUCKET)
                         &&ItemStack.matches(restored.getItem(br.com.kraftcity.aquarium.AquaristWork.KELP),new ItemStack(Items.KELP,7))
-                        &&ItemStack.matches(restored.getItem(br.com.kraftcity.aquarium.AquaristWork.EMPTY_BUCKETS),new ItemStack(Items.BUCKET,2))
+                        &&restored.getItem(16).isEmpty()
                         &&restored.industry.getCompound("aquarium").getInt("phase_elapsed")==42,"persist aquarium slots and cycle");
             }else check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()
                     &&restored.industry.getLong("fish_elapsed")==42,"persist "+p);
             var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
-                case AQUARIST->53;
+                case AQUARIST->52;
                 case BUTCHER->58;
                 case WOLF_TRAINER->55;
                 case FARMER,BEEKEEPER->57;

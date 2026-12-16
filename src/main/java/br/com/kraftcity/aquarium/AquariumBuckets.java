@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.entity.animal.Squid;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
@@ -38,6 +39,8 @@ import net.minecraftforge.registries.RegistryObject;
 public final class AquariumBuckets {
     private static final String CONTENT = "KraftCityCapturedSquid";
     private static final String TOKEN = "KraftCitySquidCaptureToken";
+    private static final String ANIMAL = "KraftCityCapturedAquaticAnimal";
+    private static final String BOUND = "KraftCityAquariumBound";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "residenciasaldeoes");
     public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false));
     public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true));
@@ -55,22 +58,8 @@ public final class AquariumBuckets {
         var species = AquaticSpecies.of(squid.getType());
         if (species == null) return;
         if (player.level instanceof ServerLevel level) {
-            var output = new ItemStack(species.bucket());
-            var data = squid.saveWithoutId(new CompoundTag());
-            data.remove("Pos");
-            data.remove("Motion");
-            data.remove("Rotation");
-            data.remove("Leash");
-            data.remove("Passengers");
-            var forge = data.getCompound("ForgeData");
-            AquariumAnimals.clearTags(forge);
-            var token = UUID.randomUUID();
-            output.getOrCreateTag().put(CONTENT, data);
-            output.getOrCreateTag().putUUID(TOKEN, token);
-            if (squid.hasCustomName()) output.setHoverName(squid.getCustomName());
-            var ledger = ledger(level);
-            ledger.captured.put(squid.getUUID(), token);
-            ledger.setDirty();
+            var output = captureItem(species, squid);
+            recordCapture(level, squid, output);
             player.setItemInHand(event.getHand(), ItemUtils.createFilledResult(stack, player, output, false));
             squid.playSound(SoundEvents.BUCKET_FILL_FISH, 1, 1);
             squid.discard();
@@ -84,9 +73,80 @@ public final class AquariumBuckets {
             squid.load(stack.getTag().getCompound(CONTENT).copy());
     }
 
+    private static ItemStack bucketWithData(AquaticSpecies species, Mob animal) {
+        var stack = new ItemStack(species.bucket());
+        if (animal instanceof Bucketable vanilla) vanilla.saveToBucketTag(stack);
+        if (animal != null && animal.hasCustomName()) stack.setHoverName(animal.getCustomName());
+        return stack;
+    }
+
+    static ItemStack representation(AquaticSpecies species, UUID animalId, Mob animal) {
+        var stack = bucketWithData(species, animal);
+        stack.getOrCreateTag().putUUID(BOUND, animalId);
+        return stack;
+    }
+
+    public static boolean isBound(ItemStack stack) {
+        return stack.hasTag() && stack.getTag().hasUUID(BOUND);
+    }
+
+    static boolean represents(ItemStack stack, UUID animal) {
+        return isBound(stack) && animal.equals(stack.getTag().getUUID(BOUND));
+    }
+
+    static ItemStack captureItem(AquaticSpecies species, Mob animal) {
+        var stack = bucketWithData(species, animal);
+        var tag = stack.getOrCreateTag();
+        tag.putUUID(ANIMAL, animal.getUUID());
+        tag.putUUID(TOKEN, UUID.randomUUID());
+        if (animal instanceof Squid) {
+            var data = animal.saveWithoutId(new CompoundTag());
+            for (var key : java.util.List.of("Pos", "Motion", "Rotation", "Leash", "Passengers")) data.remove(key);
+            AquariumAnimals.clearTags(data.getCompound("ForgeData"));
+            tag.put(CONTENT, data);
+        }
+        return stack;
+    }
+
+    static void recordCapture(ServerLevel level, Mob animal, ItemStack stack) {
+        var ledger = ledger(level);
+        ledger.captured.put(animal.getUUID(), stack.getTag().getUUID(TOKEN));
+        ledger.setDirty();
+    }
+
+    static void restoreIdentity(Mob animal, ItemStack stack) {
+        if (stack.hasTag() && stack.getTag().hasUUID(ANIMAL)) animal.setUUID(stack.getTag().getUUID(ANIMAL));
+    }
+
+    public static boolean canEmpty(ServerLevel level, ItemStack stack) {
+        if (isBound(stack)) return false;
+        var tag = stack.getTag();
+        if (tag == null || !tag.contains(ANIMAL)) return true;
+        if (!tag.hasUUID(ANIMAL) || !tag.hasUUID(TOKEN)) return false;
+        var id = tag.getUUID(ANIMAL);
+        if (!tag.getUUID(TOKEN).equals(ledger(level).captured.get(id))) return false;
+        for (var world : level.getServer().getAllLevels()) if (world.getEntity(id) != null) return false;
+        return true;
+    }
+
+    public static boolean emptyCapturedVanilla(ServerLevel level, ItemStack stack, BlockPos pos) {
+        if (isBound(stack)) return true;
+        if (!stack.hasTag() || !stack.getTag().contains(ANIMAL)) return false;
+        var species = AquaticSpecies.of(stack);
+        if (species != null && canEmpty(level, stack)) {
+            var animal = species.fromBucket(level, stack);
+            if (animal != null) {
+                animal.setPos(Vec3.atBottomCenterOf(pos));
+                release(level, animal, stack, () -> level.addFreshEntity(animal));
+            }
+        }
+        return true;
+    }
+
     static boolean release(ServerLevel level, Mob animal, ItemStack stack, BooleanSupplier commit) {
         var tag = stack.getTag();
-        if (tag == null || !tag.contains(CONTENT)) return commit.getAsBoolean();
+        if (isBound(stack)) return false;
+        if (tag == null || !tag.contains(CONTENT) && !tag.contains(ANIMAL)) return commit.getAsBoolean();
         if (!tag.hasUUID(TOKEN)) return false;
         CaptureLedger ledger = ledger(level);
         UUID id = animal.getUUID(), token = tag.getUUID(TOKEN);
@@ -145,7 +205,8 @@ public final class AquariumBuckets {
 
         @Override
         public boolean emptyContents(Player player, Level world, BlockPos pos, BlockHitResult hit, ItemStack stack) {
-            if (!world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos) || world.dimensionType().ultraWarm()) return false;
+            if (isBound(stack) || !world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos)
+                    || world.dimensionType().ultraWarm()) return false;
             var state = world.getBlockState(pos);
             if (!state.getFluidState().is(FluidTags.WATER) && !state.canBeReplaced(Fluids.WATER)) {
                 if (hit == null) return false;
@@ -160,7 +221,8 @@ public final class AquariumBuckets {
             if (level.getBlockCollisions(animal, animal.getBoundingBox()).iterator().hasNext()) return false;
             return release(level, animal, stack, () -> {
                 boolean wet = state.getFluidState().is(FluidTags.WATER);
-                if (!wet && !super.emptyContents(player, level, pos, null, stack)) return false;
+                // This phase places only the water. The outer transaction already claimed the animal's token.
+                if (!wet && !super.emptyContents(player, level, pos, null, ItemStack.EMPTY)) return false;
                 if (level.getFluidState(pos).is(FluidTags.WATER) && level.addFreshEntity(animal)) {
                     if (wet) playEmptySound(player, level, pos);
                     return true;

@@ -16,9 +16,12 @@ public abstract class AquaristSwimPoseMixin {
     @Inject(method = "setupRotations", at = @At("RETURN"))
     private void kraftcity$swimmingAquarist(LivingEntity entity, PoseStack pose, float age, float yaw,
                                            float partial, CallbackInfo ci) {
-        if (!(entity instanceof Villager worker) || !WorkerPose.aquaristSwimming(worker)) return;
-        pose.translate(0, .55, 0);
-        pose.mulPose(Vector3f.XP.rotationDegrees(-76));
-        pose.translate(0, -.95, 0);
+        if (!(entity instanceof Villager worker)) return;
+        float angle = WorkerPose.aquaristTilt(worker, partial);
+        if (angle == 0) return;
+        // Pivot around the torso so the base, head, and texture layers share the same transform.
+        pose.translate(0, .8, 0);
+        pose.mulPose(Vector3f.XP.rotationDegrees(angle));
+        pose.translate(0, -.8, 0);
     }
 }

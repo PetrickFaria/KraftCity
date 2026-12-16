@@ -1,7 +1,6 @@
 package br.com.kraftcity.industry;
 
 import br.com.kraftcity.aquarium.AquaristWork;
-import br.com.kraftcity.aquarium.AquariumAnimals;
 import br.com.kraftcity.aquarium.AquaticSpecies;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.military.MilitaryNetwork;
@@ -23,13 +22,11 @@ public final class IndustryNetwork {
         public void handle(Supplier<NetworkEvent.Context> c){var p=c.get().getSender();
             if(p!=null&&p.containerMenu instanceof WorkMenu m&&m.containerId==menu&&m.stationId.equals(station)&&!m.hiring&&m.stillValid(p)){
                 var s=m.station();if(s!=null&&s.profession!=null){
-                    if (command >= 13 && command <= 15) {
+                    if (command == 13 || command == 14) {
                         if (s.profession == Profession.AQUARIST && s.worker != null && p.mayBuild()
                                 && !p.isSpectator() && p.getLevel().mayInteract(p,m.pos)) {
                             var species = AquaticSpecies.values();
-                            if (command == 15 && size >= 0 && size < m.aquaristCapacity())
-                                AquariumAnimals.unlink(p.getLevel(), s, size);
-                            else if (command != 15 && size >= 0 && size < species.length)
+                            if (size >= 0 && size < species.length)
                                 AquaristWork.adjustQueue(p.getLevel(),s,species[size],command==13?1:-1);
                             m.broadcastChanges();
                         }

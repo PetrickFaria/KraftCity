@@ -29,7 +29,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -37,7 +36,6 @@ import net.minecraft.world.phys.Vec3;
 public final class AquaristWork {
     public static final int MAX_ANIMALS = 15;
     public static final int KELP = 15;
-    public static final int EMPTY_BUCKETS = 16;
     public static final int PHASE_TICKS = 3000;
     public static final int BREED_INTERVAL = 6000;
     public static final int MAX_QUEUE = 64;
@@ -104,14 +102,14 @@ public final class AquaristWork {
         return station.industry.getCompound("aquarium").getString("status");
     }
 
-    private static void status(EmploymentData.Station station, String message) {
+    static void status(EmploymentData.Station station, String message) {
         var data = state(station);
         if (message.equals(data.getString("status"))) return;
         data.putString("status", message);
         station.setChanged();
     }
 
-    private static boolean current(ServerLevel level, EmploymentData.Station post, Villager worker) {
+    static boolean current(ServerLevel level, EmploymentData.Station post, Villager worker) {
         return worker.isAlive() && post.at(level, post.pos) && post.profession == Profession.AQUARIST
                 && worker.getUUID().equals(post.worker) && level.getEntity(post.worker) == worker
                 && level.hasChunkAt(post.pos) && level.getBlockEntity(post.pos) instanceof WorkBlockEntity block
@@ -159,7 +157,7 @@ public final class AquaristWork {
                 && AquariumWater.inWater(level, destination) && AquariumWater.clear(level, worker, destination)
                 && (surface || worker.isEyeInFluid(FluidTags.WATER))) {
             swim.route.clear();
-            steer(level, station, worker, swim, destination, surface);
+            steer(level, station, worker, swim, destination, false);
             ProfessionalReturn.complete(worker);
             if (swim.lastCare != now) {
                 swim.lastCare = now;
@@ -260,7 +258,7 @@ public final class AquaristWork {
         worker.setSwimming(moving);
         swim.moving = moving;
         swim.desired = target;
-        if (!moving) {
+        if (!moving && !state(station).getBoolean("surface")) {
             float yaw = level.getBlockState(station.pos).getValue(WorkBlock.FACING).toYRot();
             worker.setYRot(yaw);
             worker.setYHeadRot(yaw);
@@ -363,58 +361,12 @@ public final class AquaristWork {
     static void maintain(ServerLevel level, EmploymentData.Station post, Villager worker) {
         if (!current(level, post, worker) || !TRANSACTIONS.add(post.id)) return;
         try {
-            if (stockAnimal(level, post, worker)) return;
+            AquariumStock.prepare(level, post);
+            if (AquariumStock.stock(level, post)) return;
             status(post, breed(level, post, worker));
         } finally {
             TRANSACTIONS.remove(post.id);
         }
-    }
-
-    private static boolean stockAnimal(ServerLevel level, EmploymentData.Station post, Villager worker) {
-        int capacity = capacity(IndustrialRules.level(level, post));
-        for (int slot = 0; slot < capacity; slot++) {
-            final int index = slot;
-            var stack = post.getItem(index);
-            var species = AquaticSpecies.of(stack);
-            if (species == null || AquariumAnimals.link(post, index).hasUUID("animal")) continue;
-            var original = stack.copy();
-            var empty = post.getItem(EMPTY_BUCKETS);
-            if (!empty.isEmpty() && (!empty.is(Items.BUCKET) || empty.getCount() >= empty.getMaxStackSize())) {
-                status(post, "Retire os baldes vazios para soltar mais animais.");
-                return true;
-            }
-            var animal = species.fromBucket(level, original);
-            if (animal == null) continue;
-            Vec3 point = AquariumWater.birthSite(level, animal, post.pos, null);
-            if (point == null) {
-                status(post, "Aguardando espaço aquático para soltar o animal.");
-                continue;
-            }
-            if (!permitted(level, post, worker, point, "aquarium_release")) continue;
-            animal.setPos(point);
-            if (AquariumBuckets.release(level, animal, original, () -> {
-                if (!level.addFreshEntity(animal)) return false;
-                if (!current(level, post, worker) || !ItemStack.matches(post.getItem(index), original)
-                        || AquariumAnimals.link(post, index).hasUUID("animal") || !sameReturn(post, empty)) {
-                    animal.discard();
-                    return false;
-                }
-                post.removeItem(index, 1);
-                if (empty.isEmpty()) post.setItem(EMPTY_BUCKETS, new ItemStack(Items.BUCKET));
-                else empty.grow(1);
-                AquariumAnimals.bind(post, index, species, animal);
-                return true;
-            })) {
-                status(post, species.label + " vinculado.");
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean sameReturn(EmploymentData.Station post, ItemStack expected) {
-        return post.getItem(EMPTY_BUCKETS) == expected
-                && (expected.isEmpty() || expected.is(Items.BUCKET) && expected.getCount() < expected.getMaxStackSize());
     }
 
     private static boolean permitted(ServerLevel level, EmploymentData.Station post, Villager worker, Vec3 point, String action) {

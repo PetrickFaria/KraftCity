@@ -30,6 +30,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -101,7 +102,7 @@ public final class AquaristGameTests {
         f.post.setItem(slot,new ItemStack(species.bucket()));
         AquaristWork.maintain(f.level,f.post,f.worker);
         var linked=AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,slot));
-        check(linked!=null && linked.getType()==species.type && f.post.getItem(slot).isEmpty(),"Could not stock "+species);
+        check(linked!=null && linked.getType()==species.type && AquariumBuckets.represents(f.post.getItem(slot),linked.getUUID()),"Could not stock "+species);
         return linked;
     }
 
@@ -126,7 +127,7 @@ public final class AquaristGameTests {
         f.post.setItem(0,fish);
         check(AquariumWater.scan(f.level,f.worker,f.post.pos)==null,"Dry post accepted");
         AquaristWork.maintain(f.level,f.post,f.worker);
-        check(f.post.getItem(0).is(Items.TROPICAL_FISH_BUCKET) && f.post.getItem(AquaristWork.EMPTY_BUCKETS).isEmpty(),
+        check(f.post.getItem(0).is(Items.TROPICAL_FISH_BUCKET) && !AquariumStock.linked(f.post,0),
                 "Dry tank consumed a bucket");
         tank(f,3);
         AquaristWork.maintain(f.level,f.post,f.worker);
@@ -135,9 +136,18 @@ public final class AquaristGameTests {
         check(!menu.getSlot(0).mayPlace(fish),"Accepted second animal in a linked slot");
         var axolotl=link(f,1,AquaticSpecies.AXOLOTL);
         check(!axolotl.canAttack(linked) && AquariumAnimals.protects(axolotl,linked),"Axolotl targets its companion");
-        check(f.post.getItem(AquaristWork.EMPTY_BUCKETS).getCount()==2,"Incorrect return bucket count");
-        AquariumAnimals.unlink(f.level,f.post,1);
-        check(axolotl.isAlive() && !AquariumAnimals.protects(axolotl,linked),"Unlink did not preserve the animal");
+        check(f.post.getItem(16).isEmpty() && menu.slots.size()==52,"Stocking generated additional buckets");
+        var originalId=axolotl.getUUID();
+        long xp=experience(f);
+        menu.clicked(1,0,ClickType.PICKUP,f.player);
+        check(menu.getCarried().is(Items.AXOLOTL_BUCKET) && !AquariumBuckets.isBound(menu.getCarried())
+                && f.post.getItem(1).isEmpty() && f.level.getEntity(originalId)==null && experience(f)==xp,
+                "Normal collection lost the filled bucket, animal identity or progress");
+        var duplicate=menu.getCarried().copy();
+        menu.clicked(2,0,ClickType.PICKUP,f.player);
+        check(menu.getCarried().isEmpty() && AquariumStock.linked(f.post,2)
+                && originalId.equals(AquariumAnimals.link(f.post,2).getUUID("animal"))
+                && !AquariumBuckets.canEmpty(f.level,duplicate),"Reinsertion duplicated or changed the animal");
         int[] capacities={3,5,7,9,15};
         for(int rank=1;rank<=5;rank++){
             progress(f,rank,0);
@@ -145,6 +155,55 @@ public final class AquaristGameTests {
                     && menu.getSlot(capacities[rank-1]-1).isActive(),"Dynamic capacity at rank "+rank);
         }
         check(AquariumAnimals.display(f.level,f.post,0)==1,"Promotion cleared an existing bond");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_transaction",timeoutTicks=80)
+    public static void aquarium_transfers_and_migrates_real_inventory_receipts(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,4);
+        var axolotl=link(f,0,AquaticSpecies.AXOLOTL);
+        var id=axolotl.getUUID();
+        axolotl.setHealth(6);
+        f.post.setItem(0,ItemStack.EMPTY);
+        f.post.setItem(16,new ItemStack(Items.BUCKET,2));
+        var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
+        AquariumStock.prepare(f.level,f.post);
+        var oldBuckets=f.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                AquariumAnimals.territory(f.post.pos),e->e.getItem().is(Items.BUCKET));
+        check(f.level.getEntity(id)==axolotl && AquariumBuckets.represents(f.post.getItem(0),id)
+                && f.post.getItem(16).isEmpty() && oldBuckets.stream().mapToInt(e->e.getItem().getCount()).sum()==2,
+                "Legacy migration respawned the animal or duplicated the returned containers");
+        check(!((BucketItem)f.post.getItem(0).getItem()).emptyContents(f.player,f.level,f.post.pos.above(),null,f.post.getItem(0)),
+                "The occupied slot's receipt can be deployed");
+        var playerInventory=f.player.getInventory();
+        for(int index=0;index<playerInventory.items.size();index++)playerInventory.setItem(index,new ItemStack(Items.STONE,64));
+        menu.clicked(0,0,ClickType.QUICK_MOVE,f.player);
+        check(f.level.getEntity(id)==axolotl&&AquariumStock.linked(f.post,0),"Full inventory captured the animal anyway");
+        menu.setCarried(new ItemStack(Items.DIRT));
+        menu.clicked(0,0,ClickType.PICKUP,f.player);
+        check(menu.getCarried().is(Items.DIRT)&&f.level.getEntity(id)==axolotl,"Invalid swap displaced the animal");
+        menu.setCarried(ItemStack.EMPTY);
+        playerInventory.setItem(0,ItemStack.EMPTY);
+        menu.clicked(0,0,ClickType.QUICK_MOVE,f.player);
+        var collected=playerInventory.getItem(0);
+        check(collected.is(Items.AXOLOTL_BUCKET) && collected.getTag().getFloat("Health")==6
+                && f.post.getItem(0).isEmpty() && f.level.getEntity(id)==null,"Shift transfer lost the animal's health or left a copy");
+        menu.setCarried(collected);
+        playerInventory.setItem(0,ItemStack.EMPTY);
+        // Drag visits two slots, but there is one item to place and one animal to spawn.
+        menu.clicked(-999,0,ClickType.QUICK_CRAFT,f.player);
+        menu.clicked(0,1,ClickType.QUICK_CRAFT,f.player);
+        menu.clicked(1,1,ClickType.QUICK_CRAFT,f.player);
+        menu.clicked(-999,2,ClickType.QUICK_CRAFT,f.player);
+        check(menu.getCarried().isEmpty() && AquariumStock.linked(f.post,0)!=AquariumStock.linked(f.post,1)
+                && f.level.getEntity(id)!=null,"Dragging did not preserve a unique bond");
+        int filled=AquariumStock.linked(f.post,0)?0:1;
+        menu.setCarried(new ItemStack(Items.TROPICAL_FISH_BUCKET));
+        menu.clicked(filled,0,ClickType.PICKUP,f.player);
+        check(menu.getCarried().is(Items.AXOLOTL_BUCKET) && f.level.getEntity(id)==null
+                && AquariumAnimals.link(f.post,filled).getInt("species")==AquaticSpecies.TROPICAL_FISH.ordinal(),
+                "Direct swap failed to collect the previous animal and bind the replacement");
         h.succeed();
     }
 
@@ -239,9 +298,14 @@ public final class AquaristGameTests {
         check(experience(f)==floor+40&&!AquaristWork.canQueue(f.level,f.post,AquaticSpecies.AXOLOTL)
                 &&AquaristWork.pending(f.post,AquaticSpecies.AXOLOTL)==1,"Death reset progression or queue");
         second.remove(Entity.RemovalReason.KILLED);
-        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,1)==10,"Second death was not applied exactly once");
+        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,1)==10
+                &&f.post.getItem(1).isEmpty(),"Second death left a live bucket or repeated the penalty");
         third.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,2)==5,"Chunk unloading was treated as death");
+        var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
+        menu.clicked(2,0,ClickType.PICKUP,f.player);
+        check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,2)==5
+                &&menu.getCarried().isEmpty()&&AquariumBuckets.isBound(f.post.getItem(2)),
+                "Chunk unloading was treated as a capture or death");
         Employment.release(f.level,f.worker.getUUID());
         check(AquaristWork.pending(f.post,AquaticSpecies.AXOLOTL)==0 && f.post.worker==null,"Release left breeding orders");
         h.succeed();
@@ -295,11 +359,11 @@ public final class AquaristGameTests {
             AquaristWork.maintain(f.level,f.post,f.worker);
             var linked=f.level.getEntity(original.getUUID());
             check(linked!=null&&linked.hasCustomName()&&linked.getType()==original.getType()
-                    &&f.post.getItem(input).isEmpty(),"Aquarist did not recover squid identity");
+                    &&AquariumBuckets.represents(f.post.getItem(input),original.getUUID()),"Aquarist did not recover squid identity");
             check(!((BucketItem)bucket.getItem()).emptyContents(f.player,f.level,f.post.pos.south().above(),null,bucket),
                     "Copied capture token spawned a second animal");
         }
-        check(f.post.getItem(AquaristWork.EMPTY_BUCKETS).getCount()==2,"Squid capture lost or duplicated containers");
+        check(f.post.getItem(16).isEmpty(),"Stocking squid generated additional buckets");
         h.succeed();
     }
 
@@ -496,7 +560,7 @@ public final class AquaristGameTests {
             check(f.worker.getY()>f.post.pos.getY()+10 && f.worker.getY()<f.post.pos.getY()+16,"Did not swim through the middle");
         }).thenWaitUntil(()->{
             check(f.worker.getY()>f.post.pos.getY()+24&&AquaristWork.state(f.post).getInt("phase_elapsed")>=15
-                            &&AquaristWork.swimming(f.worker),
+                            &&!AquaristWork.swimming(f.worker),
                     "Surface phase did not settle: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
             check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface"),

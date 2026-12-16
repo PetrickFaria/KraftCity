@@ -39,7 +39,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
         var stowed=WorkerPose.stowed(worker);
         if(!stowed.isEmpty()&&!worker.isSleeping())renderBack(pose,buffers,light,worker,getParentModel().root().getChild("body"),3.5F);
         boolean building=BuilderClient.working(worker);
-        if(!building&&!WorkerPose.active(worker))return;
+        if(!building&&!WorkerPose.usesWorkArms(worker))return;
         var right=root.getChild("right");
         var left=root.getChild("left");
         poseArms(worker,right,left,stride,amount,age,building);

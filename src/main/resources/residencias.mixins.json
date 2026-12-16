@@ -37,6 +37,8 @@
     "FullnessEffectInstanceMixin",
     "ResidentEffectColorMixin",
     "AquaristTravelMixin",
+    "AquariumBucketUseMixin",
+    "AquariumMobBucketMixin",
     "AquariumMovementMixin",
     "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",

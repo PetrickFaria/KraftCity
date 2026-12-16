@@ -1,6 +1,7 @@
 package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.builder.client.BuilderClient;
+import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.client.WorkerPose;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.util.Mth;
@@ -16,11 +17,17 @@ public abstract class BuilderSteveArmsMixin {
     private void kraftcity$pose(LivingEntity entity,float swing,float amount,float age,float yaw,float pitch,CallbackInfo ci){
         if(!(entity instanceof Villager worker))return;
         var model=(PlayerModel<?>)(Object)this;
-        if(BuilderClient.working(worker)){
+        if (WorkerPose.profession(worker) == Profession.AQUARIST && worker.isInWaterOrBubble()) {
+            float stroke = WorkerPose.aquaristSwimming(worker) ? .35F * Mth.sin(age * .32F) : 0;
+            model.body.xRot = 0;
+            model.rightArm.xRot = stroke;
+            model.leftArm.xRot = -stroke;
+            model.jacket.copyFrom(model.body);
+        } else if(BuilderClient.working(worker)){
             float cycle=Mth.sin(age*.55F)*.8F;
             model.rightArm.xRot=-.9F+cycle;
             model.leftArm.xRot=-.9F-cycle;
-        }else if(WorkerPose.active(worker)){
+        }else if(WorkerPose.usesWorkArms(worker)){
             float action=WorkerPose.action(worker,age);
             float cycle=WorkerPose.walking(swing,amount)*(1-action);
             model.body.xRot=.27F*action;
