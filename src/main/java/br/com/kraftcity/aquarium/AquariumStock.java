@@ -83,21 +83,23 @@ public final class AquariumStock {
                 var species = AquaticSpecies.of(original);
                 if (species == null || original.getCount() != 1 || linked(post, index)
                         || AquariumBuckets.isBound(original)) continue;
-                var animal = species.fromBucket(level, original);
+                var snapshot = original.copy();
+                var animal = species.fromBucket(level, snapshot);
                 if (animal == null) continue;
                 var point = AquariumWater.birthSite(level, animal, post.pos, null);
                 if (point == null) {
                     AquaristWork.status(post, "Aguardando espaço aquático para soltar o animal.");
-                    return true;
+                    continue;
                 }
                 final int slot = index;
                 if (!br.com.kraftcity.industry.IndustrialWork.allowed(level, post, worker, new BlockPos(point), null, "aquarium_release")
                         || !AquaristWork.current(level, post, worker) || !AquariumWater.wet(level, new BlockPos(point))
-                        || post.getItem(slot) != original) continue;
+                        || !ItemStack.matches(post.getItem(slot), snapshot)) continue;
                 animal.setPos(point);
-                if (AquariumBuckets.release(level, animal, original, () -> {
+                if (AquariumBuckets.release(level, animal, snapshot, () -> {
                     if (!level.addFreshEntity(animal)) return false;
-                    if (!AquaristWork.current(level, post, worker) || post.getItem(slot) != original || linked(post, slot)) {
+                    if (!AquaristWork.current(level, post, worker) || !ItemStack.matches(post.getItem(slot), snapshot)
+                            || linked(post, slot)) {
                         animal.discard();
                         return false;
                     }

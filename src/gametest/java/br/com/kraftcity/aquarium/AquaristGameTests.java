@@ -28,6 +28,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.inventory.ClickType;
@@ -265,6 +266,37 @@ public final class AquaristGameTests {
                     && AquaristWork.state(restored).getCompound("next_birth").getLong(species.key)>f.level.getGameTime(),
                     "Queue or cooldown lost in world data");
         }
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_breeding",timeoutTicks=80)
+    public static void aquarium_breeds_while_an_unplaced_bucket_waits(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,5);
+        var left=link(f,0,AquaticSpecies.AXOLOTL);
+        var right=link(f,1,AquaticSpecies.AXOLOTL);
+        var base=f.post.pos;
+        left.setPos(Vec3.atBottomCenterOf(base.west().above(4)));
+        right.setPos(Vec3.atBottomCenterOf(base.east().above(4)));
+        f.worker.setPos(Vec3.atBottomCenterOf(base.west(2).above(6)));
+        for(var cell:BlockPos.betweenClosed(base.offset(-1,1,-1),base.offset(1,3,1)))
+            f.level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+
+        var waiting=new ItemStack(AquariumBuckets.SQUID.get());
+        f.post.setItem(2,waiting);
+        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP));
+        check(AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.AXOLOTL,1),"Could not queue an axolotl");
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        check(f.post.getItem(2)==waiting&&!AquariumStock.linked(f.post,2),"Unplaced squid bucket changed");
+        check(AquaristWork.pending(f.post,AquaticSpecies.AXOLOTL)==0
+                && f.post.getItem(AquaristWork.KELP).isEmpty(),"Unplaced squid blocked a permitted axolotl birth");
+        var children=f.level.getEntitiesOfClass(Axolotl.class,AquariumAnimals.territory(base),animal->{
+            var data=animal.getPersistentData();
+            return data.hasUUID("KraftCityAquariumBirthPost")
+                    && data.getUUID("KraftCityAquariumBirthPost").equals(f.post.id);
+        });
+        check(children.size()==1 && children.get(0).isBaby(),"Expected one axolotl from this station");
+        children.get(0).discard();
         h.succeed();
     }
 
