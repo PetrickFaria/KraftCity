@@ -2863,26 +2863,39 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",batch="trainer_remote_capacity")
     public static void trainer_counts_unloaded_patrol_and_sitting_wolves_before_breeding(GameTestHelper h){
-        var f=fixture(h,Profession.WOLF_TRAINER);
-        f.s.setItem(0,new ItemStack(Items.BEEF,4));
-        var onPost=animal(f,EntityType.WOLF,false);
-        var onPatrol=animal(f,EntityType.WOLF,true);
-        onPatrol.setPos(Vec3.atBottomCenterOf(f.p.east(20).above()));
-        for(var wolf:List.of(onPost,onPatrol)){
-            wolf.setTame(true);
-            wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-        }
-        WolfTrainerWork.tick(f.l,onPatrol);
-        onPatrol.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-        var seated=animal(f,EntityType.WOLF,false);
-        seated.setTame(true);
-        seated.setOrderedToSit(true);
-        seated.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-        step(f,1);
-        check(count(f,Items.BEEF)==4&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
-            "Unloaded or sitting wolves were lost from the capacity ledger");
-        check(seated.isOrderedToSit(),"Trainer cleared a persistent sit order");
-        h.succeed();
+        var area=new IsolatedGameTestArea(h,new BlockPos(26624,0,19456));
+        var patrol=h.absolutePos(new BlockPos(28,3,8)).offset(area.offset);
+        area.include(patrol);
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,0,area.offset,post->{});
+            f.s.setItem(0,new ItemStack(Items.BEEF,4));
+            var onPost=animal(f,EntityType.WOLF,false);
+            var onPatrol=EntityType.WOLF.create(f.l);
+            onPatrol.setPos(Vec3.atBottomCenterOf(patrol));
+            onPatrol.setNoAi(true);
+            onPatrol.setAge(-24000);
+            check(f.l.addFreshEntity(onPatrol)&&f.l.getEntity(onPatrol.getUUID())==onPatrol,
+                    "The patrol wolf was not registered in the loaded chunk");
+            for(var wolf:List.of(onPost,onPatrol)){
+                wolf.setTame(true);
+                wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            }
+            WolfTrainerWork.tick(f.l,onPatrol);
+            var initial=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+            check(initial.stream().anyMatch(tag->((CompoundTag)tag).getUUID("id").equals(onPatrol.getUUID())),
+                    "The loaded patrol was never recorded before unloading");
+            onPatrol.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            var seated=animal(f,EntityType.WOLF,false);
+            seated.setTame(true);
+            seated.setOrderedToSit(true);
+            seated.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+            step(f,1);
+            check(count(f,Items.BEEF)==4&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
+                "Unloaded or sitting wolves were lost from the capacity ledger");
+            check(seated.isOrderedToSit(),"Trainer cleared a persistent sit order");
+            area.release();
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="trainer_managed_livestock")
