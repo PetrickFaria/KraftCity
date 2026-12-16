@@ -104,6 +104,7 @@ public final class IndustrialWork {
         }
         if(s.profession==Profession.FISHERMAN&&(ProfessionalReturn.pending(s,v)
                 ||v.getPersistentData().getBoolean("KCIndustrialReturnToPost"))){
+            if(br.com.kraftcity.employment.ResidentialLadderRoute.active(v))return;
             if(!FishermanWork.returnToDock(l,s,v))return;
             ProfessionalReturn.complete(v);
             v.getPersistentData().remove("KCIndustrialReturnToPost");

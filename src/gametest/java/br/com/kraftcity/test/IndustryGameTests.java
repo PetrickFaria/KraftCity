@@ -2374,6 +2374,62 @@ public final class IndustryGameTests {
         testFishingDock(h,area,true);
     }
 
+    @GameTest(template="empty",timeoutTicks=680,batch="fisher_intermediate_landing")
+    public static void fisher_descends_from_an_intermediate_landing_and_resumes_fishing(GameTestHelper h){
+        var level=h.getLevel();
+        var post=h.absolutePos(new BlockPos(18,30,8));
+        var home=post.west(12).above(14);
+        var shaft=home.east(4);
+        for(var floor:BlockPos.betweenClosed(home.offset(-4,-14,-3),post.offset(-1,0,3)))
+            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(var floor:BlockPos.betweenClosed(home.offset(-3,-8,-2),home.offset(3,-8,2)))
+            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(int y=-13;y<=2;y++){
+            var rung=shaft.above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+        }
+        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FISHERMAN).get().defaultBlockState()
+                .setValue(WorkBlock.FACING,Direction.EAST));
+        var worker=EntityType.VILLAGER.create(level);
+        worker.setPos(Vec3.atBottomCenterOf(post.west().above()));
+        worker.setNoAi(true);
+        worker.setAge(0);
+        level.addFreshEntity(worker);
+        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the fisherman to his raised home");
+        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"IntermediateLanding"));
+        player.setPos(worker.position());
+        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
+        check(Employment.hire(player,station,worker.getUUID(),Profession.FISHERMAN).equals("ok"),"Could not hire fisherman");
+        var f=new F(level,station,worker,post);
+        for(var cell:BlockPos.betweenClosed(post.offset(-3,-4,-3),post.offset(3,-1,3)))
+            if(cell.getY()==post.getY()-4||Math.abs(cell.getX()-post.getX())==3||Math.abs(cell.getZ()-post.getZ())==3)
+                level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        fishingWater(f);
+        station.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+        worker.setPos(Vec3.atBottomCenterOf(home.east(2).below(7)));
+        ProfessionalReturn.request(level,station,worker,"residential_delivery");
+        level.setDayTime(1000);
+        worker.setNoAi(false);
+        var previous=new Vec3[]{worker.position()};
+        var descended=new boolean[1];
+        h.onEachTick(()->{
+            var current=worker.position();
+            check(current.distanceToSqr(previous[0])<=1,"Fisherman teleported instead of walking to the dock");
+            if(worker.getY()<home.getY()-9&&level.getBlockState(worker.blockPosition()).is(Blocks.LADDER))
+                descended[0]=true;
+            previous[0]=current;
+        });
+        h.startSequence().thenWaitUntil(()->{
+            check(descended[0]&&worker.blockPosition().equals(post.above())
+                    &&station.industry.getInt("fish_elapsed")>0&&!ProfessionalReturn.pending(station,worker),
+                    "Fisherman did not resume fishing after the intermediate floor: "+worker.position());
+            worker.setNoAi(true);
+        }).thenSucceed();
+    }
+
     private static void testFishingDock(GameTestHelper h, IsolatedGameTestArea area, boolean fall){
         area.whenReady(h,()->{
             var f=fixture(h,Profession.FISHERMAN,24,area.offset,post->{});

@@ -49,15 +49,20 @@ public final class ProfessionalReturn {
 
     /** A ladder crossing needs a movement step every tick, independently of workstation scans. */
     public static boolean tickResidentialLadder(ServerLevel level,Villager worker){
-        if(!RESIDENTIAL_DELIVERY.equals(worker.getPersistentData().getCompound(TRIP).getString("action")))return false;
+        var state=worker.getPersistentData();
+        boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompound(TRIP).getString("action"));
+        boolean returnToPost=state.getBoolean("KCIndustrialReturnToPost");
+        if(!delivery&&!returnToPost)return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
-        if(station==null||!pending(station,worker)||(!IndustrialWork.ownsNavigation(worker)&&!CommercialWork.ownsNavigation(worker)))
-            return false;
+        if(station==null)return false;
+        boolean validTrip=delivery&&pending(station,worker);
+        boolean fisherReturning=returnToPost&&station.profession==Profession.FISHERMAN;
+        if((!validTrip&&!fisherReturning)||(!IndustrialWork.ownsNavigation(worker)&&!CommercialWork.ownsNavigation(worker)))return false;
         if(ResidentialLadderRoute.active(worker)){
             ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED);
             return true;
         }
-        return ResidentialLadderRoute.start(level,worker,station.pos.above(),Employment.WALK_SPEED);
+        return ResidentialLadderRoute.descendToWork(level,worker,station.pos.above(),Employment.WALK_SPEED);
     }
 
     public static boolean pending(ServerLevel level, Villager worker) {

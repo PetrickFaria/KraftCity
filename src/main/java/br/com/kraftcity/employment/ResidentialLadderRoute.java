@@ -124,6 +124,11 @@ public final class ResidentialLadderRoute {
         return start(level,worker,destination,speed,null);
     }
 
+    /** A courier may be on a landing below the anchor when the delivery is interrupted. */
+    public static boolean descendToWork(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        return start(level,worker,destination,speed,null,true);
+    }
+
     /** A read-only check for a supplier or a plate before assigning the food trip. */
     public static boolean canDeliver(ServerLevel level,Villager worker,BlockPos destination,Predicate<BlockPos> permitted){
         return findApproach(level,worker,destination,permitted)!=null;
