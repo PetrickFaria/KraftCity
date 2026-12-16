@@ -284,9 +284,34 @@ public final class FarmerLogistics {
         double speed=PROFESSIONAL_PACE.get()==worker?Employment.WORK_SPEED
             :workRoute&&(station==null||station.sector!=Profession.Sector.COMMERCIAL)
                 ?IndustrialWork.professionalSpeed(level,worker):Employment.WALK_SPEED;
+        if (planningDockPath(worker) && !startOnSupportedDockPath(level,worker,path)) return false;
         if (!worker.getNavigation().moveTo(path,speed)) return false;
         ROUTES.put(worker,new Route(target.immutable(),path.getTarget(),remaining(worker),level.getGameTime(),retries));
         return true;
+    }
+
+    private static boolean startOnSupportedDockPath(ServerLevel level,Villager worker,Path path){
+        if(path.getNextNodeIndex()!=0||!worker.blockPosition().equals(path.getNode(0).asBlockPos()))return true;
+        // A villager on the edge of a step can stand on the adjacent block
+        // while the center of its own cell hangs over air.
+        var position=worker.position();
+        var center=path.getEntityPosAtNode(worker,0);
+        double radius=worker.getBbWidth()/2.0-.02;
+        if(hasStepSupport(level,worker,center,radius,position.y-.14,position.y+.01))return true;
+        if(path.getNodeCount()<2)return false;
+        var next=path.getEntityPosAtNode(worker,1);
+        double bottom=Math.min(position.y,next.y)-.14;
+        for(int sample=1;sample<=6;sample++){
+            var point=position.lerp(next,sample/6.0);
+            if(!hasStepSupport(level,worker,point,radius,bottom,position.y+.01))return false;
+        }
+        path.advance();
+        return true;
+    }
+
+    private static boolean hasStepSupport(ServerLevel level,Villager worker,Vec3 point,double radius,double bottom,double top){
+        var footprint=new AABB(point.x-radius,bottom,point.z-radius,point.x+radius,top,point.z+radius);
+        return level.getBlockCollisions(worker,footprint).iterator().hasNext();
     }
 
     private static boolean advancesTowards(Villager worker,Path path,BlockPos destination){

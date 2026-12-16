@@ -2432,27 +2432,36 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=680,batch="fisher_safe_stair_descent")
     public static void fisher_takes_the_complete_staircase_instead_of_an_unsafe_drop(GameTestHelper h){
+        testFishingStairDescent(h,2,false);
+    }
+
+    @GameTest(template="empty",timeoutTicks=680,batch="fisher_supported_stair_start")
+    public static void fisher_with_one_health_walks_from_an_overhang_without_falling(GameTestHelper h){
+        testFishingStairDescent(h,5,true);
+    }
+
+    private static void testFishingStairDescent(GameTestHelper h,int height,boolean overhang){
         var f=fixture(h,Profession.FISHERMAN,36,post->{});
         var supplier=f.p.north(14);
-        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-19),f.p.offset(4,0,4))){
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-21),f.p.offset(4,0,4))){
             if(Math.abs(floor.getX()-f.p.getX())<=2&&Math.abs(floor.getZ()-f.p.getZ())<=2
                     &&floor.getX()<=f.p.getX())continue;
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         }
         var step=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
-        f.l.setBlockAndUpdate(supplier.north().above(2),step);
-        f.l.setBlockAndUpdate(supplier.north(2).above(),step);
-        var start=supplier.above(3);
+        for(int offset=1;offset<=height;offset++)
+            f.l.setBlockAndUpdate(supplier.north(offset).above(height-offset+1),step);
+        var start=supplier.above(height+1);
         f.l.setBlockAndUpdate(start.below(),Blocks.OAK_PLANKS.defaultBlockState());
-        f.l.setBlockAndUpdate(supplier.east().above(2),Blocks.OAK_PLANKS.defaultBlockState());
-        f.l.setBlockAndUpdate(supplier.east().above(3),Blocks.CHEST.defaultBlockState());
+        f.l.setBlockAndUpdate(start.east().below(),Blocks.OAK_PLANKS.defaultBlockState());
+        f.l.setBlockAndUpdate(start.east(),Blocks.CHEST.defaultBlockState());
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.WEST));
         for(var cell:BlockPos.betweenClosed(f.p.offset(-3,-4,-3),f.p.offset(3,-1,3)))
             if(cell.getY()==f.p.getY()-4||Math.abs(cell.getX()-f.p.getX())==3||Math.abs(cell.getZ()-f.p.getZ())==3)
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         fishingWater(f);
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
-        f.v.setPos(Vec3.atBottomCenterOf(start));
+        f.v.setPos(Vec3.atBottomCenterOf(start).add(overhang?-.74:0,0,0));
         f.v.setOnGround(true);
         var shortcut=br.com.kraftcity.commerce.BakerWork.withLongPathSearch(f.v,
                 ()->f.v.getNavigation().createPath(f.p.above(),0));
@@ -2460,17 +2469,22 @@ public final class IndustryGameTests {
         boolean drop=false;
         for(int i=1;i<shortcut.getNodeCount();i++)
             if(shortcut.getNode(i-1).y-shortcut.getNode(i).y>1)drop=true;
-        check(drop,"The unrestricted route must take the shortcut drop");
+        if(overhang){
+            check(shortcut.getNode(0).asBlockPos().equals(start.west())
+                    &&f.l.isEmptyBlock(start.west().below()),"Expected an unsupported center at the edge of the supplier");
+            f.v.setHealth(1);
+        }else check(drop,"The unrestricted route must take the shortcut drop");
+        float initialHealth=f.v.getHealth();
         ProfessionalReturn.request(f.l,f.s,f.v,"residential_delivery");
         f.v.setNoAi(false);
         var walkedAtBottom=new boolean[1];
         h.onEachTick(()->{
-            if(f.v.getBlockZ()<=supplier.getZ()-2&&f.v.getY()<=supplier.getY()+2)
+            if(f.v.getBlockZ()<=supplier.getZ()-height&&f.v.getY()<=supplier.getY()+2)
                 walkedAtBottom[0]=true;
         });
         h.startSequence().thenWaitUntil(()->{
             check(walkedAtBottom[0]&&f.v.blockPosition().equals(f.p.above())
-                    &&f.s.industry.getInt("fish_elapsed")>0&&f.v.getHealth()==f.v.getMaxHealth(),
+                    &&f.s.industry.getInt("fish_elapsed")>0&&f.v.getHealth()>=initialHealth,
                     "Fisherman did not follow the staircase and resume fishing: "+f.v.position());
             f.v.setNoAi(true);
         }).thenSucceed();
