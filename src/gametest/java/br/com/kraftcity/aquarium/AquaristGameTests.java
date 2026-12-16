@@ -375,10 +375,14 @@ public final class AquaristGameTests {
         var home=post.west(12).above(14);
         var f=fixture(h,post,home);
         var level=f.level;
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7,7);
         for (var floor:BlockPos.betweenClosed(home.offset(-4,-14,-4),post.offset(4,0,15)))
             if(!floor.equals(post))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         for (var floor:BlockPos.betweenClosed(home.offset(-4,-9,-3),home.offset(3,-9,3)))
             level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,0,-3),home.offset(3,0,3)))
+            if(!floor.equals(home))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(home.offset(3,-5,0),Blocks.STONE.defaultBlockState());
         var shaft=home.east(4);
         for(int y=-13;y<=2;y++){
             var rung=shaft.above(y);
@@ -400,12 +404,16 @@ public final class AquaristGameTests {
             if(position.y>post.getY()+1.5 && position.y<post.getY()+5
                     && f.level.getBlockState(f.worker.blockPosition()).is(Blocks.LADDER))climbed[0]=true;
         });
-        h.succeedWhen(()->{
+        h.startSequence().thenWaitUntil(()->{
             check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
                     && AquaristWork.state(f.post).getInt("phase_elapsed")>15 && f.worker.getHealth()>=initialHealth,
                     "Aquarist did not finish the ladder and water commute: "+f.worker.position()+" "+AquaristWork.status(f.post));
+        }).thenExecute(()->level.setDayTime(12100)).thenWaitUntil(()->{
+            check(f.worker.getY()>=home.getY()+1 && Math.abs(f.worker.getX()-home.getX()-.5)<=3.5
+                    && Math.abs(f.worker.getZ()-home.getZ()-.5)<=3.5 && f.worker.getHealth()>=initialHealth,
+                    "Aquarist did not walk from the raised bank back to the upper residence: "+f.worker.position());
             f.worker.setNoAi(true);
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",batch="aquarist_recover_entrance",timeoutTicks=520)

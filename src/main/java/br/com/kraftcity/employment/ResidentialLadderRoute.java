@@ -226,6 +226,7 @@ public final class ResidentialLadderRoute {
         int startY=!toGround&&permitted==null&&!toHome&&onLadder
                 ?Math.max(current.getY(),home.pos.getY()+1):current.getY();
         boolean ascending=permitted==null?toHome:targetY>startY;
+        boolean lookForGroundEntrance=ascending&&toHome&&aquarist(level,worker);
         int upperY=permitted==null?(toHome?targetY:startY):Math.max(startY,targetY);
         int lowerY=Math.min(startY,targetY);
         if(permitted!=null&&onLadder){
@@ -260,6 +261,10 @@ public final class ResidentialLadderRoute {
             }
             for(var entrance:ascending?lower:upper)
                 routes.add(new Access(entrance,ascending?lowerEnd:top,end,exit));
+            if(lookForGroundEntrance&&!bottom.equals(lowerEnd)&&(permitted==null||permitted.test(bottom))){
+                for(var entrance:landings(level,worker,bottom))
+                    if(permitted==null||permitted.test(entrance))routes.add(new Access(entrance,bottom,end,exit));
+            }
         }
         if(onLadder)return null;
         routes.sort(Comparator.<Access>comparingDouble(route->route.entrance.distToCenterSqr(worker.position()))
@@ -269,12 +274,23 @@ public final class ResidentialLadderRoute {
                 if(worker.distanceToSqr(Vec3.atBottomCenterOf(route.entrance))<=.3){
                     return new Approach(route,Stage.MOUNT,null);
                 }
-                var path=ResidentWorkplaceRoutes.planResidentialApproach(worker,route.entrance);
+                var path=approachPath(level,worker,route);
                 if(path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path)
                         &&permittedPath(path,permitted))return new Approach(route,Stage.APPROACH,path);
             }
             return null;
         });
+    }
+
+    private static boolean aquarist(ServerLevel level,Villager worker){
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        return station!=null&&station.profession==Profession.AQUARIST;
+    }
+
+    private static Path approachPath(ServerLevel level,Villager worker,Access access){
+        // From a raised bank, the path can descend stairs and circle the building before reaching the shaft.
+        float range=access.end.getY()>access.start.getY()&&aquarist(level,worker)?112:0;
+        return ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range);
     }
 
     private static Approach resumeDelivery(ServerLevel level,Villager worker,BlockPos current,int targetY,
@@ -330,7 +346,7 @@ public final class ResidentialLadderRoute {
             if(worker.distanceToSqr(center)>.3){
                 if(worker.getNavigation().isDone()&&now%10==0)
                     BakerWork.withLongPathSearch(worker,()->{
-                        var path=ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance);
+                        var path=approachPath(level,worker,access);
                         if(path==null||!path.canReach()||!FarmerLogistics.walkableRoute(level,worker,path)
                                 ||!permittedPath(path,route.permitted))return false;
                         if(route.permitted!=null)ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
