@@ -76,6 +76,8 @@ public class VillagerResidenceEvents {
     private static final Map<ServerLevel, ReturnSearchBudget> RETURN_SEARCH_BUDGET = new WeakHashMap<>();
     private record SleepProgress(BlockPos bed,int ticks) {}
     private static final Map<Villager,SleepProgress> SLEEP_PROGRESS=new java.util.WeakHashMap<>();
+    private record FailedBedRoutes(ResidenceData.Home home,BlockPos origin,int width,int height,Map<BlockPos,Long> retries) {}
+    private static final Map<Villager,FailedBedRoutes> FAILED_BED_ROUTES=new WeakHashMap<>();
 
     private static final long RETURN_TIMEOUT_TICKS=300L;
     private static final long THREAT_RETURN_TIMEOUT_TICKS=150L;
@@ -873,17 +875,21 @@ public class VillagerResidenceEvents {
             if(level.noCollision(villager,villager.getBoundingBox().move(offset)))approaches.add(candidate);
         }
         approaches.sort(Comparator.<BlockPos>comparingDouble(p->villager.blockPosition().distSqr(p)).thenComparing(Comparator.naturalOrder()));
+        var partialPaths=new LinkedHashMap<BlockPos,Path>();
         for(BlockPos candidate:approaches){
             Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
-            if(path!=null&&path.canReach()&&usableRoute.test(path))return candidate;
+            if(path==null)continue;
+            if(path.canReach()){
+                if(usableRoute.test(path))return candidate;
+            }else if(allowPartial&&path.getNodeCount()>1){
+                partialPaths.put(candidate,path);
+            }
         }
         for(BlockPos candidate:approaches)if(alternateRoute.test(candidate))return candidate;
         // Partial routes allow physical approach toward a door or a destination outside the initial search range.
         // Collection/deposit still require arrival; a stalled route is bounded and preserves cargo.
-        if(!allowPartial)return null;
-        for(BlockPos candidate:approaches){
-            Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
-            if(path!=null&&path.getNodeCount()>1&&usableRoute.test(path))return candidate;
+        for(var partial:partialPaths.entrySet()){
+            if(usableRoute.test(partial.getValue()))return partial.getKey();
         }
         return null;
     }
@@ -1996,7 +2002,8 @@ public class VillagerResidenceEvents {
     }
     private BlockPos findReachableBedApproach(ServerLevel level,Villager villager,BlockPos bed,ResidenceData.Home home){
         boolean workerRest=ownsWorkerRest(villager);
-        if(workerRest&&villager.blockPosition().equals(bed)&&bedInsideHome(level,bed,home))return bed;
+        BlockPos origin=villager.blockPosition();
+        if(workerRest&&origin.equals(bed)&&bedInsideHome(level,bed,home))return bed;
         List<BlockPos> approaches=new ArrayList<>();
         for(Direction direction:Direction.Plane.HORIZONTAL){
             BlockPos approach=bed.relative(direction);
@@ -2005,9 +2012,18 @@ public class VillagerResidenceEvents {
             approaches.add(approach);
         }
         var nav=villager.getNavigation();
-        if(ownsWorkerRest(villager)&&!nav.isDone()&&approaches.contains(nav.getTargetPos())
+        if(workerRest&&!nav.isDone()&&approaches.contains(nav.getTargetPos())
             &&pathStaysInside(nav.getPath(),home))return nav.getTargetPos();
-        approaches.sort(Comparator.comparingDouble(villager.blockPosition()::distSqr));
+
+        long now=level.getGameTime();
+        var failed=FAILED_BED_ROUTES.get(villager);
+        if(failed!=null&&(failed.home!=home||!failed.origin.equals(origin)||failed.width!=home.size||failed.height!=home.height())){
+            FAILED_BED_ROUTES.remove(villager);
+            failed=null;
+        }
+        if(failed!=null&&now<failed.retries.getOrDefault(bed,0L))return null;
+
+        approaches.sort(Comparator.comparingDouble(origin::distSqr));
         for(BlockPos approach:approaches){
             Path path=villager.getNavigation().createPath(approach,0);
             if(path!=null&&path.canReach()&&pathStaysInside(path,home))return approach;
@@ -2016,6 +2032,13 @@ public class VillagerResidenceEvents {
             Path path=nav.createPath(bed,0);
             if(path!=null&&path.canReach()&&pathStaysInside(path,home))return bed;
         }
+        // A stationary resident can ask for the same failed paths every night tick.
+        // Retry within a second and stagger residents so the searches do not all resume together.
+        if(failed==null){
+            failed=new FailedBedRoutes(home,origin,home.size,home.height(),new HashMap<>());
+            FAILED_BED_ROUTES.put(villager,failed);
+        }
+        failed.retries.put(bed,now+14+Math.floorMod(villager.getId(),7));
         return null;
     }
     private void circulateDuringStorm(ServerLevel level,Villager farmer,ResidenceData.Home home){

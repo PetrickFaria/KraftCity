@@ -23,9 +23,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -280,6 +282,9 @@ public final class ResidentialMeals {
         long now=level.getGameTime();
         for(var key:List.copyOf(retries.getAllKeys()))if(retries.getLong(key)<=now)retries.remove(key);
         if(retries.isEmpty())resident.getPersistentData().remove(PLATE_RETRIES);
+        // A plate or chest can be considered again for another food in the same search.
+        var plateApproaches=new HashMap<BlockPos,Optional<BlockPos>>();
+        var chestApproaches=new HashMap<BlockPos,Optional<BlockPos>>();
         for (var food : MENU) {
             var candidates=deliveryPlates(level,home,resident,food,null,plates);
             if (candidates.isEmpty()) continue;
@@ -290,11 +295,13 @@ public final class ResidentialMeals {
                 availableSources = sources(level, resident, food, suppliers.get());
                 if (availableSources.isEmpty()) continue;
             }
-            var plate=deliveryTarget(level,home,resident,candidates);
+            var plate=deliveryTarget(candidates,candidate -> plateApproaches.computeIfAbsent(candidate,
+                    pos -> Optional.ofNullable(placementApproach(level,home,resident,pos))).orElse(null));
             if (plate == null) continue;
             if (carrying) return new Order(food, null, plate, null);
             for (var source : availableSources) {
-                var route = sourceApproach(level, resident, source.chest);
+                var route=chestApproaches.computeIfAbsent(source.chest,
+                        pos -> Optional.ofNullable(sourceApproach(level,resident,pos))).orElse(null);
                 if (route != null) return new Order(food, source, plate, route);
             }
         }
@@ -317,8 +324,12 @@ public final class ResidentialMeals {
     }
 
     private static Target deliveryTarget(ServerLevel level,ResidenceData.Home home,Villager resident,List<BlockPos> plates){
+        return deliveryTarget(plates,plate -> placementApproach(level,home,resident,plate));
+    }
+
+    private static Target deliveryTarget(List<BlockPos> plates,Function<BlockPos,BlockPos> approach){
         for(var plate:plates){
-            var feet=placementApproach(level,home,resident,plate);
+            var feet=approach.apply(plate);
             if(feet!=null)return new Target(plate,feet);
         }
         return null;

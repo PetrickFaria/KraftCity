@@ -5439,6 +5439,42 @@ public final class IndustryGameTests {
         area.whenReady(h,()->workerSleeps(h,Profession.BAKER,area.offset,area::release));
     }
 
+    @GameTest(template="empty",timeoutTicks=220,batch="worker_bed_blocked_route_retry")
+    public static void worker_keeps_reserved_bed_and_sleeps_after_wall_opens(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(-32768,0,8192));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.BAKER,0,area.offset,post->{});
+            var data=ResidenceData.get(f.l);
+            var home=data.owner(f.v.getUUID()).pos;
+            buildWalkableFloor(f,home);
+            var bed=placeBed(f.l,home.east(3).above());
+            var obstruction=new ArrayList<BlockPos>();
+            for(var block:BlockPos.betweenClosed(bed.offset(-2,0,-1),bed.offset(1,1,1))){
+                if(block.equals(bed)||block.equals(bed.west()))continue;
+                obstruction.add(block.immutable());
+                f.l.setBlockAndUpdate(block,Blocks.STONE.defaultBlockState());
+            }
+            check(data.reserveBed(f.v.getUUID(),f.l.dimension(),home,bed),"Could not reserve test bed");
+            f.v.setPos(Vec3.atBottomCenterOf(home.west(2).above()));
+            f.v.setNoAi(false);
+            f.l.setDayTime(13001);
+            h.startSequence().thenExecuteFor(30,()->{
+                check(!f.v.isSleeping(),"Worker slept through the wall");
+                check(data.ownsBed(f.l.dimension(),bed,f.v.getUUID()),"Blocked route released the bed");
+            }).thenExecute(()->{
+                for(var block:obstruction)f.l.removeBlock(block,false);
+            }).thenWaitUntil(()->{
+                check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Worker did not retry after the obstruction was removed"
+                        +" at "+f.v.position()+", target="+f.v.getNavigation().getTargetPos()+", age="+f.v.tickCount
+                        +", bed="+bed+", phase="+f.l.getDayTime()+", reserved="+data.ownsBed(f.l.dimension(),bed,f.v.getUUID()));
+                check(data.ownsBed(f.l.dimension(),bed,f.v.getUUID()),"Recovered route lost the bed");
+            }).thenExecute(()->{
+                f.l.setDayTime(1000);
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_military")
     public static void off_duty_soldier_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,8192));
