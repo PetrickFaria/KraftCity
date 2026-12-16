@@ -2376,65 +2376,73 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1800,batch="fisher_night_from_dock")
     public static void fisher_leaves_the_raised_dock_and_climbs_home_from_the_ground(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,18432));
         var level=h.getLevel();
-        var post=h.absolutePos(new BlockPos(8,30,8));
+        var post=h.absolutePos(new BlockPos(8,30,8)).offset(area.offset);
         var ground=post.below(4);
         var home=post.offset(8,13,-42);
         var shaft=home.south(4);
-        for(var cell:BlockPos.betweenClosed(ground.offset(-6,0,-50),ground.offset(13,0,8)))
-            level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
-        for(var cell:BlockPos.betweenClosed(ground.offset(-4,-3,-4),ground.offset(4,0,4))){
-            var block=cell.getY()==ground.getY()-3?Blocks.STONE:Blocks.WATER;
-            level.setBlock(cell,block.defaultBlockState(),Block.UPDATE_CLIENTS);
+        for(int z=-50;z<=8;z+=8){
+            area.include(post.offset(-6,0,z));
+            area.include(post.offset(6,0,z));
+            area.include(post.offset(13,0,z));
         }
-        for(var cell:BlockPos.betweenClosed(post.offset(-2,0,0),post.offset(2,0,2)))
-            if(!cell.equals(post))level.setBlockAndUpdate(cell,Blocks.OAK_PLANKS.defaultBlockState());
-        for(int index=0;index<4;index++){
-            var step=post.offset(0,-index,3+index);
-            level.setBlockAndUpdate(step,Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH));
-        }
-        for(var floor:BlockPos.betweenClosed(home.offset(-3,0,-3),home.offset(3,0,3)))
-            level.setBlockAndUpdate(floor,Blocks.OAK_PLANKS.defaultBlockState());
-        for(var rung:BlockPos.betweenClosed(shaft.atY(ground.getY()+1),shaft.above())){
-            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
-        }
-        // It is a valid landing at dock height, but its only access is the shaft.
-        level.setBlockAndUpdate(shaft.west().atY(post.getY()),Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7,5);
-        var bed=placeBed(level,home.east(2).above());
-        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FISHERMAN).get().defaultBlockState()
-                .setValue(WorkBlock.FACING,Direction.SOUTH));
-        var worker=EntityType.VILLAGER.create(level);
-        worker.setPos(Vec3.atBottomCenterOf(post.east().above()).add(0,0,-.38));
-        level.addFreshEntity(worker);
-        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the raised residence");
-        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"DockNightReturn"));
-        player.setPos(worker.position());
-        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
-        check(Employment.hire(player,station,worker.getUUID(),Profession.FISHERMAN).equals("ok"),"Could not hire the fisherman");
-        station.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
-        worker.setHealth(1);
-        level.setDayTime(13000);
-        var previous=new Vec3[]{worker.position()};
-        var reachedGround=new boolean[1];
-        h.onEachTick(()->{
-            var current=worker.position();
-            check(worker.isAlive()&&!worker.isInWaterOrBubble(),
-                    "The fisherman used the flooded shortcut or died leaving his dock: "+current);
-            check(current.distanceToSqr(previous[0])<4,"The fisherman was teleported");
-            if(current.y<=ground.getY()+1.01&&current.distanceToSqr(Vec3.atCenterOf(post))>=25)reachedGround[0]=true;
-            previous[0]=current;
+        area.whenReady(h,()->{
+            for(var cell:BlockPos.betweenClosed(ground.offset(-6,0,-50),ground.offset(13,0,8)))
+                level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(var cell:BlockPos.betweenClosed(ground.offset(-4,-3,-4),ground.offset(4,0,4))){
+                var block=cell.getY()==ground.getY()-3?Blocks.STONE:Blocks.WATER;
+                level.setBlock(cell,block.defaultBlockState(),Block.UPDATE_CLIENTS);
+            }
+            for(var cell:BlockPos.betweenClosed(post.offset(-2,0,0),post.offset(2,0,2)))
+                if(!cell.equals(post))level.setBlockAndUpdate(cell,Blocks.OAK_PLANKS.defaultBlockState());
+            for(int index=0;index<4;index++){
+                var step=post.offset(0,-index,3+index);
+                level.setBlockAndUpdate(step,Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH));
+            }
+            for(var floor:BlockPos.betweenClosed(home.offset(-3,0,-3),home.offset(3,0,3)))
+                level.setBlockAndUpdate(floor,Blocks.OAK_PLANKS.defaultBlockState());
+            for(var rung:BlockPos.betweenClosed(shaft.atY(ground.getY()+1),shaft.above())){
+                level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+            }
+            // It is a valid landing at dock height, but its only access is the shaft.
+            level.setBlockAndUpdate(shaft.west().atY(post.getY()),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7,5);
+            var bed=placeBed(level,home.east(2).above());
+            level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FISHERMAN).get().defaultBlockState()
+                    .setValue(WorkBlock.FACING,Direction.SOUTH));
+            var worker=EntityType.VILLAGER.create(level);
+            worker.setPos(Vec3.atBottomCenterOf(post.east().above()).add(0,0,-.38));
+            level.addFreshEntity(worker);
+            check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the raised residence");
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"DockNightReturn"));
+            player.setPos(worker.position());
+            station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
+            check(Employment.hire(player,station,worker.getUUID(),Profession.FISHERMAN).equals("ok"),"Could not hire the fisherman");
+            station.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
+            worker.setHealth(1);
+            level.setDayTime(13000);
+            var previous=new Vec3[]{worker.position()};
+            var reachedGround=new boolean[1];
+            h.onEachTick(()->{
+                var current=worker.position();
+                check(worker.isAlive()&&!worker.isInWaterOrBubble(),
+                        "The fisherman used the flooded shortcut or died leaving his dock: "+current);
+                check(current.distanceToSqr(previous[0])<4,"The fisherman was teleported");
+                if(current.y<=ground.getY()+1.01&&current.distanceToSqr(Vec3.atCenterOf(post))>=25)reachedGround[0]=true;
+                previous[0]=current;
+            });
+            h.startSequence().thenWaitUntil(()->{
+                check(reachedGround[0]&&worker.getSleepingPos().filter(bed::equals).isPresent(),
+                        "The fisherman has not reached his raised bed on foot: "+worker.position());
+            }).thenExecute(()->level.setDayTime(23000)).thenWaitUntil(()->{
+                check(!worker.isSleeping()&&worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.6,
+                        "The fisherman has not returned to the dock at dawn: "+worker.position());
+            }).thenExecute(area::release).thenSucceed();
         });
-        h.startSequence().thenWaitUntil(()->{
-            check(reachedGround[0]&&worker.getSleepingPos().filter(bed::equals).isPresent(),
-                    "The fisherman has not reached his raised bed on foot: "+worker.position());
-        }).thenExecute(()->level.setDayTime(23000)).thenWaitUntil(()->{
-            check(!worker.isSleeping()&&worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.6,
-                    "The fisherman has not returned to the dock at dawn: "+worker.position());
-        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=680,batch="fisher_intermediate_landing")
