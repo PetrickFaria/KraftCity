@@ -343,9 +343,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private void addUpgrade(int x,int y,int width,int level){
         var button=addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
-                b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
-        int goal=workshopGoal(level);
-        button.active=level<5&&(goal==0||menu.snapshot!=null&&menu.snapshot.xp()>=goal);
+                b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)),
+                (b,pose,mouseX,mouseY)->{
+                    if(!b.active&&level<5&&menu.snapshot!=null){
+                        renderTooltip(pose,Component.literal(workshopExperience(menu.snapshot)),mouseX,mouseY);
+                    }
+                }));
+        button.active=menu.snapshot!=null&&menu.profession!=null&&menu.profession.canLevelUp(level,menu.snapshot.xp());
     }
 
     private void hireAction(int operation){
@@ -362,11 +366,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
 
     private int workshopGoal(int level){
-        if(menu.profession==Profession.FISHERMAN)return br.com.kraftcity.industry.FishermanWork.captureGoal(level);
-        if(menu.profession==Profession.MINER)return br.com.kraftcity.industry.MinerWork.blockGoal(level);
-        if(menu.profession==Profession.AQUARIST)return AquaristWork.experienceGoal(level);
-        if(menu.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
-        return 0;
+        return menu.profession==null?0:menu.profession.experienceGoal(level);
     }
 
     private String workshopExperience(WorkNetwork.Snapshot state){

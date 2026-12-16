@@ -7686,6 +7686,45 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=520,batch="resident_rainy_commute_door")
+    public static void worker_crosses_closed_residential_door_and_resumes_work_after_storm(GameTestHelper h){
+        var f=fixture(h,Profession.COLLECTOR,36,post->{});
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        buildWalkableFloor(f,home);
+        var door=home.east(2).above();
+        for(var wall:BlockPos.betweenClosed(home.offset(-2,1,-2),home.offset(2,3,2))){
+            if(Math.abs(wall.getX()-home.getX())!=2&&Math.abs(wall.getZ()-home.getZ())!=2)continue;
+            if(wall.equals(door)||wall.equals(door.above()))continue;
+            f.l.setBlockAndUpdate(wall,Blocks.STONE.defaultBlockState());
+        }
+        var lower=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
+        f.l.setBlock(door,lower,2);
+        f.l.setBlockAndUpdate(door.above(),lower.setValue(DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        var item=loose(f,f.p.east(2).above(),Items.LEATHER);
+        f.v.setPos(Vec3.atBottomCenterOf(home.east().above()));
+        f.v.setNoAi(false);
+        f.l.setDayTime(23000);
+        f.l.setWeatherParameters(0,10000,true,true);
+        f.l.setRainLevel(1);
+        f.l.setThunderLevel(1);
+        h.startSequence().thenIdle(20).thenExecute(()->{
+            check(item.isAlive()&&!f.l.getBlockState(door).getValue(DoorBlock.OPEN),
+                    "Worker left the shelter through its door during a thunderstorm");
+            f.l.setWeatherParameters(0,10000,true,false);
+            f.l.setThunderLevel(0);
+        }).thenWaitUntil(()->check(!item.isAlive()&&count(f,Items.LEATHER)==1,
+                "Worker did not cross the rainy doorway and resume collection: "+f.v.position()))
+        .thenWaitUntil(()->check(!f.l.getBlockState(door).getValue(DoorBlock.OPEN),
+                "Door stayed open after the commute"))
+        .thenExecute(()->{
+            check(f.l.isRaining()&&f.v.getBlockX()>door.getX(),"Worker did not cross the door in ordinary rain");
+            f.v.setNoAi(true);
+            f.l.setWeatherParameters(10000,0,false,false);
+            f.l.setRainLevel(0);
+        }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=250,batch="collector_reconcile_employment")
     public static void collector_recovers_missing_professional_record_from_bound_block(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,36,post->{});

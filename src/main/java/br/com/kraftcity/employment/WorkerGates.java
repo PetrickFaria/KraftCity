@@ -97,7 +97,18 @@ public final class WorkerGates {
         if(state.getBlock() instanceof FenceGateBlock)return state.getValue(FenceGateBlock.OPEN)||manages(level,worker);
         return state.getBlock() instanceof DoorBlock&&state.is(BlockTags.WOODEN_DOORS)
                 &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
-                    ||br.com.kraftcity.military.Military.guardReturning(level,worker));
+                    ||br.com.kraftcity.military.Military.guardReturning(level,worker)
+                    ||VillagerResidenceEvents.returningFromWork(worker)
+                    ||workingInOrdinaryRain(level,worker));
+    }
+
+    // Weather keeps an unused door closed. A worker following a legitimate route
+    // may open it temporarily, using the same permission and closure checks.
+    private static boolean workingInOrdinaryRain(ServerLevel level,Villager worker){
+        return level.isRaining()&&!level.isThundering()&&IndustrialWork.day(level)
+                &&(IndustrialWork.ownsNavigation(worker)
+                    ||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(worker)
+                    ||br.com.kraftcity.builder.BuilderWork.ownsNavigation(worker));
     }
 
     static void openAlongPath(ServerLevel level,Villager worker){

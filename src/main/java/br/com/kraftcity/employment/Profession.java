@@ -28,4 +28,19 @@ public enum Profession {
     Profession(String path, String label, Sector sector) { this.path=path; this.label=label; this.sector=sector; }
     public ResourceLocation id() { return new ResourceLocation("kraftcity", path); }
     public static Profession byId(String id) { return Arrays.stream(values()).filter(p->p.id().toString().equals(id)).findFirst().orElse(null); }
+
+    public int experienceGoal(int level) {
+        return switch (this) {
+            case AQUARIST -> br.com.kraftcity.aquarium.AquaristWork.experienceGoal(level);
+            case FISHERMAN -> br.com.kraftcity.industry.FishermanWork.captureGoal(level);
+            case MINER -> br.com.kraftcity.industry.MinerWork.blockGoal(level);
+            case BUILDER -> br.com.kraftcity.builder.BuilderWork.levelGoal(level);
+            case BAKER, CONFECTIONER, GRILL_COOK -> br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
+            default -> 0;
+        };
+    }
+
+    public boolean canLevelUp(int level, long experience) {
+        return level >= 1 && level < 5 && experience >= experienceGoal(level);
+    }
 }

@@ -1243,6 +1243,10 @@ public class VillagerResidenceEvents {
             &&level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity;
     }
 
+    public static boolean returningFromWork(Villager resident){
+        return resident.getPersistentData().getBoolean(RETURN_ACTIVE)&&ownsWorkerRest(resident);
+    }
+
     static void healDuringSleep(ServerLevel level,Villager villager){
         var bed=villager.getHealth()<villager.getMaxHealth()&&!ResidentHunger.critical(level,villager)?residentialSleepingBed(level,villager):null;
         if(bed==null){
@@ -1293,6 +1297,7 @@ public class VillagerResidenceEvents {
 
     @SubscribeEvent public void onVillagerTick(LivingEvent.LivingTickEvent event){
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level instanceof ServerLevel level))return;
+        stopExpiredNightWander(level,villager);
         ResidentHunger.tick(level,villager);
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(villager))return;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;
@@ -1767,6 +1772,26 @@ public class VillagerResidenceEvents {
 
     private static long randomWanderDuration(Villager villager){return 60L+villager.getRandom().nextInt(81);}
     private static long randomLookInterval(Villager villager){return 40L+villager.getRandom().nextInt(61);}
+
+    private static void stopExpiredNightWander(ServerLevel level,Villager villager){
+        var tags=villager.getPersistentData();
+        if(!tags.contains(NIGHT_WANDER))return;
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
+        if(phase>=NIGHT_START&&phase<NIGHT_END)return;
+        var wander=tags.getCompound(NIGHT_WANDER);
+        clearNightWander(villager,false);
+        if(!wander.contains("target"))return;
+        var destination=BlockPos.of(wander.getLong("target"));
+        var navigation=villager.getNavigation();
+        if(destination.equals(navigation.getTargetPos()))navigation.stop();
+        var brain=villager.getBrain();
+        if(brain.getMemory(MemoryModuleType.WALK_TARGET)
+                .filter(walk->destination.equals(walk.getTarget().currentBlockPosition())).isPresent()){
+            brain.eraseMemory(MemoryModuleType.WALK_TARGET);
+            brain.eraseMemory(MemoryModuleType.PATH);
+        }
+    }
+
     private static void clearNightWander(Villager villager,boolean stopNavigation){
         if(!villager.getPersistentData().contains(NIGHT_WANDER))return;
         villager.getPersistentData().remove(NIGHT_WANDER);

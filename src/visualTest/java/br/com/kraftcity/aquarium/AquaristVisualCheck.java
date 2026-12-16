@@ -6,8 +6,10 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkModule;
+import br.com.kraftcity.employment.client.LevelPaymentScreen;
 import br.com.kraftcity.employment.client.WorkScreen;
 import br.com.kraftcity.employment.client.WorkerPose;
+import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.io.File;
@@ -15,6 +17,7 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -83,7 +86,7 @@ public final class AquaristVisualCheck {
                 // Keep the stationary menu fixture on the rim while the rest of the client suite runs.
                 worker.setNoAi(true);
                 worker.setPos(Vec3.atBottomCenterOf(POST.west(2).above(8)));
-                br.com.kraftcity.workforce.WorkforceData.get(server.overworld())
+                WorkforceData.get(server.overworld())
                         .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
                 var player=server.getPlayerList().getPlayer(viewer);
                 player.teleportTo(server.overworld(),POST.getX()+4.5,-56,POST.getZ()+3.5,128,12);
@@ -99,13 +102,17 @@ public final class AquaristVisualCheck {
     }
 
     public static boolean tick(Minecraft client) {
-        if (stage>=8) return true;
+        if (stage>=13) return true;
         if (ticks==0 && client.screen!=null) return false;
         var server=client.getSingleplayerServer();
         var viewer=client.player.getUUID();
         if (++ticks==1) server.execute(()->setup(server,viewer));
         if (ticks>400) throw new IllegalStateException("Aquarist menu timed out at step "+stage);
         if (!swimmingVerified) return false;
+        if (stage>=9&&stage<=11) {
+            tickPayment(client);
+            return false;
+        }
         if (!(client.screen instanceof WorkScreen screen) || !screen.getMenu().aquaristLayout
                 || screen.getMenu().snapshot==null) return false;
 
@@ -155,12 +162,55 @@ public final class AquaristVisualCheck {
             server.execute(()->returned=server.overworld().getEntity(firstAnimal)!=null
                     && AquariumAnimals.link(station,0).getUUID("animal").equals(firstAnimal));
             if (!returned) return false;
-            client.player.closeContainer();
-            stage=8;
             System.out.println("AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED");
             System.out.println("AQUARIST_REAL_CLIENT_BUCKET_ROUND_TRIP_PASSED");
+            click(screen,button(screen,"›"),0);
+            check(!button(screen,"Aumentar Nível").active,"The level unlocked below the care goal");
+            server.execute(()->{
+                WorkforceData.get(server.overworld()).setProgress(worker.getUUID(),Profession.AQUARIST.id(),
+                        1,AquaristWork.experienceGoal(1));
+                var inventory=server.getPlayerList().getPlayer(viewer).getInventory();
+                inventory.setItem(9,new ItemStack(Items.EMERALD,9));
+                inventory.setItem(10,new ItemStack(Items.EMERALD));
+            });
+            stage=8;
+        } else if(stage==8&&menu.snapshot.xp()==AquaristWork.experienceGoal(1)){
+            var upgrade=button(screen,"Aumentar Nível");
+            check(upgrade.active&&menu.snapshot.level()==1,"Care unlocked a free level or left the button disabled");
+            click(screen,upgrade,0);
+            stage=9;
+        } else if(stage==12&&menu.snapshot.level()==2&&menu.aquaristCapacity()==5){
+            check(menu.getSlot(4).isActive()&&!menu.getSlot(5).isActive()
+                            &&menu.snapshot.xp()==AquaristWork.experienceGoal(1)
+                            &&menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1
+                            &&menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET)
+                            &&menu.getSlot(1).getItem().is(Items.AXOLOTL_BUCKET)
+                            &&client.player.getInventory().getItem(9).isEmpty()
+                            &&client.player.getInventory().getItem(10).isEmpty(),
+                    "Paid upgrade lost links or XP, kept the emeralds, or did not unlock two slots");
+            screenshot(client,"visual-aquarist-paid-level.png");
+            client.player.closeContainer();
+            stage=13;
+            System.out.println("AQUARIST_PAID_LEVEL_AND_CAPACITY_GRAPHICAL_PASSED");
         }
-        return stage>=8;
+        return stage>=13;
+    }
+
+    private static void tickPayment(Minecraft client) {
+        if(!(client.screen instanceof LevelPaymentScreen screen))return;
+        var menu=screen.getMenu();
+        var confirm=button(screen,"Confirmar");
+        if(stage==9&&menu.experience()==AquaristWork.experienceGoal(1)&&menu.getSlot(1).getItem().getCount()==9){
+            client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
+            stage=10;
+        }else if(stage==10&&menu.deposited()==9){
+            check(!confirm.active,"Nine emeralds enabled payment");
+            client.gameMode.handleInventoryMouseClick(menu.containerId,2,0,ClickType.QUICK_MOVE,client.player);
+            stage=11;
+        }else if(stage==11&&menu.deposited()==10&&confirm.active){
+            click(screen,confirm,0);
+            stage=12;
+        }
     }
 
     private static void setup(MinecraftServer server,UUID viewer) {
@@ -199,18 +249,24 @@ public final class AquaristVisualCheck {
         if (!(level.getBlockEntity(POST) instanceof WorkBlockEntity block)) return;
         var saved = block.station();
         if (AquariumAnimals.caredFor(level, saved) < 2) return;
+        var progress=WorkforceData.get(level).progress(saved.worker,Profession.AQUARIST.id());
         check(saved.profession==Profession.AQUARIST && AquaristWork.pending(saved,AquaticSpecies.AXOLOTL)==1
                 && AquariumBuckets.represents(saved.getItem(0),AquariumAnimals.link(saved,0).getUUID("animal"))
                 && AquariumBuckets.represents(saved.getItem(1),AquariumAnimals.link(saved,1).getUUID("animal"))
                 && saved.getItem(16).isEmpty()
-                && br.com.kraftcity.workforce.WorkforceData.get(level).progress(saved.worker,Profession.AQUARIST.id()).xp()==630,
+                && progress.level()==2 && progress.xp()==AquaristWork.experienceGoal(1),
                 "Aquarist lost the queue, bucket outputs or career progress on restart");
         restored=true;
         level.setChunkForced(POST.getX() >> 4, POST.getZ() >> 4, false);
         System.out.println("AQUARIST_LINKS_QUEUE_WORLD_RESTART_PASSED");
     }
 
-    private static void click(WorkScreen screen,Button button,int mouse) {
+    private static Button button(Screen screen,String label) {
+        return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button->button.getMessage().getString().equals(label)).findFirst().orElseThrow();
+    }
+
+    private static void click(Screen screen,Button button,int mouse) {
         double x=button.x+button.getWidth()/2.0,y=button.y+button.getHeight()/2.0;
         check(screen.mouseClicked(x,y,mouse),"Real client click was not handled");
         screen.mouseReleased(x,y,mouse);

@@ -21,6 +21,7 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         super.init();
         confirm=addRenderableWidget(new KraftButton(leftPos+8,topPos+83,78,18,
                 Component.literal(menu.current()==0?"Contratar":"Confirmar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,0)));
+        confirm.active=menu.canConfirm();
         addRenderableWidget(new KraftButton(leftPos+90,topPos+83,78,18,
                 Component.literal("Cancelar"),b->minecraft.gameMode.handleInventoryButtonClick(menu.containerId,1)));
     }
@@ -44,10 +45,14 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
             drawCenteredString(pose,font,KraftGui.fit(font,payment,154),88,69,0xFFFFFF);
             return;
         }
-        drawCenteredString(pose,font,"Lv"+(menu.current()+1),88,36,0xFFFFFF);
-        int complete=menu.completeSlots();
-        String status=menu.deposited()+" inseridas · "+(complete==0?"mínimo "+menu.price():"Lv"+(menu.current()+complete)
-                +" · custo "+menu.price());
+        String level="Lv"+(menu.current()+1);
+        if(menu.current()>0&&menu.profession==br.com.kraftcity.employment.Profession.AQUARIST){
+            level+=" · "+br.com.kraftcity.aquarium.AquaristWork.experienceText(menu.current(),menu.experience());
+        }else if(menu.current()>0&&menu.profession.experienceGoal(menu.current())>0){
+            level+=" · "+menu.experience()+"/"+menu.profession.experienceGoal(menu.current())+" XP";
+        }
+        drawCenteredString(pose,font,KraftGui.fit(font,level,154),88,36,0xFFFFFF);
+        String status=menu.deposited()+"/"+menu.price()+" esmeraldas";
         drawCenteredString(pose,font,status,88,69,0xFFFFFF);
     }
 
