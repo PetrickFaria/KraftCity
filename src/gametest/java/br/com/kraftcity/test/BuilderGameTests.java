@@ -55,6 +55,28 @@ public final class BuilderGameTests {
     }
     private static void fill(F f,Item item,int count){for(int i=0;i<BuilderData.STORAGE&&count>0;i++)if(f.d.stock.getItem(i).isEmpty()){int n=Math.min(64,count);f.d.stock.setItem(i,new ItemStack(item,n));count-=n;}check(count==0,"Fixture material capacity");}
 
+    @GameTest(template="empty",timeoutTicks=40,batch="builder_progress_missing_schema")
+    public static void work_progress_tolerates_missing_blueprint_and_paper(GameTestHelper h){
+        var f=fixture(h);
+        var blueprint=blueprint(f,2);
+        var job=job(f,blueprint,false);
+        f.l.addNewPlayer(f.p);
+        try{
+            BuilderNetwork.works(f.l);
+            f.d.library.remove(blueprint.id);
+            BuilderNetwork.works(f.l);
+            check(f.d.jobs.get(job.id)==job&&f.d.papers.containsKey(job.paper),"Missing blueprint deleted construction data");
+            f.d.library.put(blueprint.id,blueprint);
+            f.d.papers.remove(job.paper);
+            BuilderNetwork.works(f.l);
+            check(f.d.jobs.get(job.id)==job,"Missing paper deleted construction data");
+        }finally{
+            f.p.discard();
+            f.d.jobs.remove(job.id);
+        }
+        h.succeed();
+    }
+
     private static Villager crewResident(F f,int index){
         var worker=EntityType.VILLAGER.create(f.l);
         worker.setNoAi(true);

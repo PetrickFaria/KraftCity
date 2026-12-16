@@ -338,13 +338,14 @@ public final class BuilderNetwork {
             var jobs=new ListTag();
             for(var job:data.jobs.values()){
                 if(!job.dimension.equals(level.dimension())||job.cancelled||job.verified)continue;
-                var blueprint=data.blueprint(data.papers.get(job.paper));
+                var paper=data.papers.get(job.paper);
+                var blueprint=data.blueprint(paper);
+                if(blueprint==null)continue;
                 var extent=blueprint.transformedSize(job.rotation);
                 var center=blueprint.labelCenter(job.origin,job.rotation,job.mirror);
                 if(player.distanceToSqr(center)>16384&&player.distanceToSqr(Vec3.atCenterOf(job.origin))>16384)continue;
                 var row=new CompoundTag();
                 row.putUUID("id",job.id);
-                var paper=data.papers.get(job.paper);
                 var root=data.root(paper);
                 int ordinal=root==null?1:data.placements(root).indexOf(paper)+1;
                 row.putString("name",blueprint.name+(root!=null&&root.uses()>1?" · "+ordinal+"/"+root.uses():""));
