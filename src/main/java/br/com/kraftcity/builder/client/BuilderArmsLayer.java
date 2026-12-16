@@ -59,11 +59,16 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
     }
 
     public static void poseArms(Villager worker,ModelPart right,ModelPart left,float stride,float amount,float age,boolean building){
+        if(WorkerPose.profession(worker)==br.com.kraftcity.employment.Profession.AQUARIST){
+            WorkerPose.aquaristArms(worker,right,left,age);
+            return;
+        }
         float action=WorkerPose.action(worker,age);
         float cycle=building?Mth.sin(age*.55F)*.8F:WorkerPose.walking(stride,amount)*(1-action);
         right.xRot=building?-.9F+cycle:WorkerPose.rightArmPitch(worker,age,cycle,action);
         left.xRot=building?-.9F-cycle:-cycle;
         right.yRot=left.yRot=0;
+        right.zRot=left.zRot=0;
         WorkerPose.produce(worker,right,left,age);
         WorkerPose.aim(worker,right,left);
     }

@@ -51,19 +51,27 @@ public final class RemoteLevelPaymentGameTests {
             var checkout=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,rank,
                     Employment.epoch(station),profession.label,worker);
             player.containerMenu=checkout;
+            if(profession==Profession.FISHERMAN&&rank==2){
+                workforce.setProgress(worker,profession.id(),2,37);
+                checkout.broadcastChanges();
+                check(checkout.current()==2&&checkout.targetLevel()==3&&checkout.experience()==37
+                        &&!checkout.goalReached()&&!checkout.stillValid(player),"37 fish cannot fund Lv3");
+            }
             workforce.setProgress(worker,profession.id(),rank,goal-1);
             checkout.broadcastChanges();
             check(!checkout.canConfirm()&&!checkout.stillValid(player),"Payment unlocked below the goal");
-            workforce.setProgress(worker,profession.id(),rank,goal);
+            int earned=profession==Profession.FISHERMAN&&rank==1?37:goal;
+            workforce.setProgress(worker,profession.id(),rank,earned);
             checkout.getSlot(0).set(new ItemStack(Items.EMERALD,9));
             checkout.broadcastChanges();
-            check(checkout.experience()==goal&&checkout.stillValid(player)&&!checkout.canConfirm()
+            check(checkout.experience()==earned&&checkout.goalReached()&&checkout.targetLevel()==rank+1
+                    &&checkout.stillValid(player)&&!checkout.canConfirm()
                     &&!checkout.clickMenuButton(player,0)&&checkout.deposited()==9,"Nine emeralds advanced the level");
             checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
             check(checkout.canConfirm()&&checkout.clickMenuButton(player,0)&&checkout.deposited()==0,
                     "Ten emeralds failed through the authenticated resident");
             var saved=WorkforceData.load(workforce.save(new CompoundTag())).progress(worker,profession.id());
-            check(saved.level()==rank+1&&saved.xp()==goal,"Round-trip lost the worker's experience or level");
+            check(saved.level()==rank+1&&saved.xp()==earned,"Round-trip lost the worker's experience or level");
             check(!level.hasChunkAt(distantPosition),"Payment loaded the distant workstation");
         }
         var maximum=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,5,

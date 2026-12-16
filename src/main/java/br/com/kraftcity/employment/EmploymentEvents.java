@@ -88,8 +88,10 @@ public final class EmploymentEvents {
                 boolean producing=working&&!interrupted&&(s.profession==Profession.AQUARIST
                     ?br.com.kraftcity.aquarium.AquaristWork.swimming(worker)
                     :s.sector==Profession.Sector.COMMERCIAL&&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker));
+                boolean floating=working&&!interrupted&&s.profession==Profession.AQUARIST
+                        &&br.com.kraftcity.aquarium.AquaristWork.floating(worker);
                 WorkNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(()->worker),
-                    new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,stowed));
+                    new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,floating,stowed));
             }
         }
         if(server.getTickCount()%20!=0)return;

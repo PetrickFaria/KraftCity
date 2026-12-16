@@ -49,10 +49,12 @@ for aquarium_state in ('idle', 'queued'):
     capture = Path(f'build/screenshots/visual-aquarist-breeding-{aquarium_state}.png')
     if not capture.is_file() or capture.stat().st_mtime < started or 'AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED' not in text:
         fail('Aquarist breeding queue did not synchronize after real left and right clicks.')
-for aquarium_pose in ('bottom', 'horizontal', 'swimming', 'floating', 'diving'):
+for aquarium_pose in ('bottom', 'horizontal', 'swimming', 'floating', 'floating-stroke', 'diving'):
     capture = Path(f'build/screenshots/visual-aquarist-{aquarium_pose}.png')
     if not capture.is_file() or capture.stat().st_mtime < started:
         fail(f'The Forge client did not capture the aquarist {aquarium_pose} pose.')
+if 'AQUARIST_REAL_CLIENT_FLOATING_STROKE_PASSED' not in text:
+    fail('The Forge client did not synchronize floating arms and vertical motion.')
 if 'AQUARIST_REAL_CLIENT_BUCKET_ROUND_TRIP_PASSED' not in text:
     fail('Normal clicks did not collect and reinsert the same aquarium animal.')
 regeneration_shot=Path('build/screenshots/visual-resident-regeneration.png')

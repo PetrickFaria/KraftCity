@@ -16,7 +16,7 @@ import net.minecraftforge.network.*;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"37","37"::equals,"37"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"38","38"::equals,"38"::equals);
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
@@ -72,11 +72,19 @@ public final class WorkNetwork {
         }
         void handle(Supplier<NetworkEvent.Context> ctx){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.get().setPacketHandled(true);}
     }
-    public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,net.minecraft.world.item.ItemStack stowed){
-        void encode(FriendlyByteBuf b){b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);b.writeBoolean(producing);b.writeItem(stowed);}
-        static Activity decode(FriendlyByteBuf b){return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),b.readBoolean(),b.readItem());}
+    public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,
+                           boolean floating,net.minecraft.world.item.ItemStack stowed){
+        void encode(FriendlyByteBuf b){
+            b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);
+            b.writeBoolean(producing);b.writeBoolean(floating);b.writeItem(stowed);
+        }
+        static Activity decode(FriendlyByteBuf b){
+            return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),
+                    b.readBoolean(),b.readBoolean(),b.readItem());
+        }
         void handle(Supplier<NetworkEvent.Context> c){
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkerPose.receive(entity,worker,profession,working,producing,stowed));
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkerPose.receive(
+                    entity,worker,profession,working,producing,floating,stowed));
             c.get().setPacketHandled(true);
         }
     }

@@ -18,10 +18,8 @@ public abstract class BuilderSteveArmsMixin {
         if(!(entity instanceof Villager worker))return;
         var model=(PlayerModel<?>)(Object)this;
         if (WorkerPose.profession(worker) == Profession.AQUARIST && worker.isInWaterOrBubble()) {
-            float stroke = WorkerPose.aquaristSwimming(worker) ? .35F * Mth.sin(age * .32F) : 0;
             model.body.xRot = 0;
-            model.rightArm.xRot = stroke;
-            model.leftArm.xRot = -stroke;
+            WorkerPose.aquaristArms(worker,model.rightArm,model.leftArm,age);
             model.jacket.copyFrom(model.body);
         } else if(BuilderClient.working(worker)){
             float cycle=Mth.sin(age*.55F)*.8F;

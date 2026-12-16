@@ -18,6 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 final class AquariumWater {
     static final int SURFACE_HEIGHT = 25;
+    static final double FLOAT_AMPLITUDE = .06;
     private static final int SHORE_REACH = 25;
 
     record Tank(BlockPos post, Map<BlockPos, Vec3> cells, Map<BlockPos, Vec3> surfaces, Map<BlockPos, Vec3> entries) {
@@ -117,7 +118,7 @@ final class AquariumWater {
                 .map(cell -> cell.atY(0)).distinct().count();
         if (columns < 3) return null;
         for (var entry : cells.entrySet()) {
-            var point = surface(level, worker, entry.getKey(), entry.getValue());
+            var point = surface(level, worker, entry.getKey(), entry.getValue(), true);
             if (point != null) surfaces.put(entry.getKey(), point);
         }
         if (!findShore) return new Tank(post, cells, surfaces, surfaces);
@@ -131,7 +132,7 @@ final class AquariumWater {
                 if (Math.abs(next.getX() - post.getX()) > SHORE_REACH || Math.abs(next.getZ() - post.getZ()) > SHORE_REACH
                         || entries.containsKey(next) || !wet(level, next)) continue;
                 var nextFeet = feet(next);
-                var point = surface(level, worker, next, nextFeet);
+                var point = surface(level, worker, next, nextFeet, false);
                 if (point == null || !passage(level, worker, cells.get(cell), nextFeet, true)) continue;
                 cells.putIfAbsent(next, nextFeet);
                 entries.put(next, point);
@@ -141,11 +142,18 @@ final class AquariumWater {
         return new Tank(post, cells, surfaces, entries);
     }
 
-    private static Vec3 surface(ServerLevel level, Villager worker, BlockPos cell, Vec3 feet) {
+    private static Vec3 surface(ServerLevel level, Villager worker, BlockPos cell, Vec3 feet, boolean resting) {
         if (!loaded(level, cell.above()) || wet(level, cell.above())) return null;
         double height = level.getFluidState(cell).getHeight(level, cell);
-        var floating = Vec3.atBottomCenterOf(cell).add(0, Math.max(.03, height - .30), 0);
-        var eyes = new BlockPos(floating.add(0, worker.getEyeHeight(), 0));
+        double offset = resting ? height - worker.getBbHeight() * .5 : Math.max(.03, height - .30);
+        var floating = Vec3.atBottomCenterOf(cell).add(0, offset, 0);
+        if (resting) {
+            var trough = floating.add(0, -FLOAT_AMPLITUDE, 0);
+            var crest = floating.add(0, FLOAT_AMPLITUDE, 0);
+            if (!passage(level, worker, floating, trough, true)
+                    || !passage(level, worker, floating, crest, true)) return null;
+        }
+        var eyes = new BlockPos(floating.add(0, worker.getEyeHeight() - (resting ? FLOAT_AMPLITUDE : 0), 0));
         return loaded(level, eyes) && level.getFluidState(eyes).isEmpty()
                 && passage(level, worker, feet, floating, true) ? floating : null;
     }

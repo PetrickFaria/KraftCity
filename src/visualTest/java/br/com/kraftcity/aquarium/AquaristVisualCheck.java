@@ -45,6 +45,7 @@ public final class AquaristVisualCheck {
     private static volatile int workerEntityId = -1;
     private static boolean swimmingVerified;
     private static boolean horizontalCaptured;
+    private static double floatingFirstY;
     private static UUID firstAnimal;
     private static volatile boolean collected, returned;
 
@@ -69,8 +70,18 @@ public final class AquaristVisualCheck {
             server.execute(()->AquaristWork.state(station).putInt("phase_elapsed",AquaristWork.PHASE_TICKS-1));
         } else if (motionStage==1 && swimming && height>2 && height<6) {
             screenshot(client,"visual-aquarist-swimming.png");
-        } else if (motionStage==2 && !swimming && upright && height>6.4) {
-            screenshot(client,"visual-aquarist-floating.png");
+        } else if (motionStage==2 && !swimming && upright && WorkerPose.aquaristFloating(aquarist) && height>6.4) {
+            var water=POST.above(7);
+            double waterline=water.getY()+client.level.getFluidState(water).getHeight(client.level,water);
+            double depth=(waterline-aquarist.getY())/aquarist.getBbHeight();
+            check(WorkerPose.usesWorkArms(aquarist)&&depth>.38&&depth<.62,"Client should render a half-submerged aquarist with active arms");
+            if(readyFrames++==0){
+                floatingFirstY=aquarist.getY();
+                screenshot(client,"visual-aquarist-floating.png");
+            }
+            if(Math.abs(aquarist.getY()-floatingFirstY)<.045)return;
+            screenshot(client,"visual-aquarist-floating-stroke.png");
+            System.out.println("AQUARIST_REAL_CLIENT_FLOATING_STROKE_PASSED");
             server.execute(()->{
                 // Start the descent from the outer surface to exercise a sustained horizontal segment first.
                 worker.setPos(Vec3.atBottomCenterOf(POST.east(4).above(7)).add(0,.55,0));
@@ -79,7 +90,7 @@ public final class AquaristVisualCheck {
             });
         } else if (motionStage==3 && swimming && height>2 && height<5) {
             screenshot(client,"visual-aquarist-diving.png");
-        } else if (motionStage==4 && !swimming && upright && height<1.1) {
+        } else if (motionStage==4 && !swimming && !WorkerPose.aquaristFloating(aquarist) && upright && height<1.1) {
             check(horizontalCaptured,"Horizontal movement did not receive an aquatic pose");
             swimmingVerified=true;
             server.execute(() -> {
@@ -201,6 +212,8 @@ public final class AquaristVisualCheck {
         var menu=screen.getMenu();
         var confirm=button(screen,"Confirmar");
         if(stage==9&&menu.experience()==AquaristWork.experienceGoal(1)&&menu.getSlot(1).getItem().getCount()==9){
+            check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().contains("5,00/5")
+                    &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
             client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
             stage=10;
         }else if(stage==10&&menu.deposited()==9){

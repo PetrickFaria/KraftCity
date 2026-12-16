@@ -54,7 +54,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         this.epoch=epoch;
         this.resident=resident;
         funds=new SimpleContainer(1);
-        addSlot(new Slot(funds,0,80,49){
+        addSlot(new Slot(funds,0,80,54){
             @Override public boolean mayPlace(ItemStack stack){
                 return !resolved&&(!builderLevel()||current()<5)&&stack.is(Items.EMERALD);
             }
@@ -79,7 +79,15 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public int experienceFraction(){return blocks.get(2);}
 
     public boolean canConfirm(){
-        return completeSlots()>0&&(current()==0||profession.canLevelUp(current(),experience()));
+        return completeSlots()>0&&goalReached();
+    }
+
+    public boolean goalReached(){
+        return current()==0||profession.canLevelUp(current(),experience());
+    }
+
+    public int targetLevel(){
+        return Math.min(5,current()+1);
     }
 
     @Override public void broadcastChanges(){

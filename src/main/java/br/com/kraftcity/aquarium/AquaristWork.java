@@ -64,6 +64,7 @@ public final class AquaristWork {
         boolean scannedForShore;
         boolean surface;
         boolean moving;
+        boolean floating;
 
         Swim(UUID post) {
             this.post = post;
@@ -86,7 +87,14 @@ public final class AquaristWork {
 
     public static String experienceText(int rank, long experience) {
         long work = Math.max(0, experience - experienceGoal(rank - 1)) / XP_UNITS_PER_TICK;
-        return "XP de cuidado " + Math.min(100, work * 100 / (5 * SHIFT_TICKS)) + "%";
+        return "Cuidado " + Math.min(100, work * 100 / (5 * SHIFT_TICKS)) + "%";
+    }
+
+    public static String experienceRequirement(int rank, long experience) {
+        long total = Math.max(0, experience - experienceGoal(rank - 1));
+        long hundredths = Math.min(XP_PER_LEVEL, total) * 100 / (SHIFT_TICKS * XP_UNITS_PER_TICK);
+        double days = hundredths / 100.0;
+        return String.format(java.util.Locale.forLanguageTag("pt-BR"), "Cuidado: %.2f/5 dias equivalentes", days);
     }
 
     public static AABB bounds(BlockPos post) {
@@ -157,7 +165,9 @@ public final class AquaristWork {
                 && AquariumWater.inWater(level, destination) && AquariumWater.clear(level, worker, destination)
                 && (surface || worker.isEyeInFluid(FluidTags.WATER))) {
             swim.route.clear();
-            steer(level, station, worker, swim, destination, false);
+            Vec3 target = surface ? destination.add(0, AquariumWater.FLOAT_AMPLITUDE * Math.sin(now * .12), 0)
+                    : destination;
+            steer(level, station, worker, swim, target, false, surface);
             ProfessionalReturn.complete(worker);
             if (swim.lastCare != now) {
                 swim.lastCare = now;
@@ -182,7 +192,7 @@ public final class AquaristWork {
         }
         var waypoint = swim.route.peekFirst();
         if (waypoint != null && AquariumWater.passage(level, worker, worker.position(), waypoint, feetInWater)) {
-            steer(level, station, worker, swim, waypoint, true);
+            steer(level, station, worker, swim, waypoint, true, false);
             status(station, surface ? "Subindo à superfície." : "Nadando até o posto.");
             return true;
         }
@@ -251,14 +261,15 @@ public final class AquaristWork {
     }
 
     private static void steer(ServerLevel level, EmploymentData.Station station, Villager worker,
-                              Swim swim, Vec3 target, boolean moving) {
+                              Swim swim, Vec3 target, boolean moving, boolean floating) {
         worker.getNavigation().stop();
         worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         swim.bank = null;
         worker.setSwimming(moving);
         swim.moving = moving;
+        swim.floating = floating;
         swim.desired = target;
-        if (!moving && !state(station).getBoolean("surface")) {
+        if (!moving && !floating) {
             float yaw = level.getBlockState(station.pos).getValue(WorkBlock.FACING).toYRot();
             worker.setYRot(yaw);
             worker.setYHeadRot(yaw);
@@ -289,6 +300,11 @@ public final class AquaristWork {
     public static boolean swimming(Villager worker) {
         var swim = SWIMMERS.get(worker);
         return swim != null && swim.desired != null && swim.moving;
+    }
+
+    public static boolean floating(Villager worker) {
+        var swim = SWIMMERS.get(worker);
+        return swim != null && swim.desired != null && swim.floating;
     }
 
     public static boolean travel(Villager worker) {
@@ -391,7 +407,7 @@ public final class AquaristWork {
                 continue;
             }
             var kelp = post.getItem(KELP);
-            if (!kelp.is(Items.KELP)) return "Precisa de Alga Marinha";
+            if (!kelp.is(Items.KELP)) return "Reprodução aguarda alga marinha.";
             Mob first = parents.get(0), second = parents.get(1);
             var child = species.offspring(level, first, second);
             if (child == null) continue;

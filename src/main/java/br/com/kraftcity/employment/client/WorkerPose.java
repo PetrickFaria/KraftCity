@@ -15,7 +15,7 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.client.model.geom.ModelPart;
 
 public final class WorkerPose {
-    private record Activity(Profession profession,boolean working,boolean producing,ItemStack stowed,long expires) {}
+    private record Activity(Profession profession,boolean working,boolean producing,boolean floating,ItemStack stowed,long expires) {}
     private static final Map<Villager,Activity> ACTIVE=new WeakHashMap<>();
     private record SwimTilt(int tick, float previous, float angle) {}
     private static final Map<Villager,SwimTilt> SWIM_TILT=new WeakHashMap<>();
@@ -29,9 +29,13 @@ public final class WorkerPose {
     }
 
     public static void receive(int id,UUID identity,Profession profession,boolean working,boolean producing,ItemStack stowed){
+        receive(id,identity,profession,working,producing,false,stowed);
+    }
+
+    public static void receive(int id,UUID identity,Profession profession,boolean working,boolean producing,boolean floating,ItemStack stowed){
         var level=Minecraft.getInstance().level;
         if(level!=null&&level.getEntity(id) instanceof Villager worker&&identity.equals(worker.getUUID()))
-            ACTIVE.put(worker,new Activity(profession,working,producing,stowed,level.getGameTime()+18));
+            ACTIVE.put(worker,new Activity(profession,working,producing,floating,stowed,level.getGameTime()+18));
     }
 
     public static boolean active(Entity entity){
@@ -41,7 +45,8 @@ public final class WorkerPose {
     }
 
     public static boolean usesWorkArms(Villager worker) {
-        return active(worker) && profession(worker) != Profession.AQUARIST;
+        return active(worker) && (profession(worker) != Profession.AQUARIST
+                || worker.isInWaterOrBubble() && (aquaristSwimming(worker) || aquaristFloating(worker)));
     }
 
     private static Activity current(Villager worker){
@@ -117,6 +122,24 @@ public final class WorkerPose {
     public static boolean aquaristSwimming(Villager worker) {
         var state = current(worker);
         return state != null && state.profession == Profession.AQUARIST && state.working && state.producing;
+    }
+
+    public static boolean aquaristFloating(Villager worker) {
+        var state = current(worker);
+        return state != null && state.profession == Profession.AQUARIST && state.working && state.floating;
+    }
+
+    public static void aquaristArms(Villager worker, ModelPart right, ModelPart left, float age) {
+        boolean floating = aquaristFloating(worker);
+        float phase = age * .23F;
+        float stroke = aquaristSwimming(worker) || floating ? .35F * Mth.sin(phase) : 0;
+        float pitch = floating ? -.52F : 0;
+        right.xRot = pitch + stroke;
+        left.xRot = pitch - stroke;
+        float spread = floating ? .18F + .08F * Mth.cos(phase) : 0;
+        right.zRot = spread;
+        left.zRot = -spread;
+        right.yRot = left.yRot = 0;
     }
 
     public static float aquaristTilt(Villager worker, float partialTick) {

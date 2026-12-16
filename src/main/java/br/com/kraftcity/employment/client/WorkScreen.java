@@ -346,7 +346,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)),
                 (b,pose,mouseX,mouseY)->{
                     if(!b.active&&level<5&&menu.snapshot!=null){
-                        renderTooltip(pose,Component.literal(workshopExperience(menu.snapshot)),mouseX,mouseY);
+                        String requirement=menu.aquaristLayout
+                                ?AquaristWork.experienceRequirement(level,menu.snapshot.xp())
+                                :workshopExperience(menu.snapshot);
+                        renderTooltip(pose,Component.literal(requirement),mouseX,mouseY);
                     }
                 }));
         button.active=menu.snapshot!=null&&menu.profession!=null&&menu.profession.canLevelUp(level,menu.snapshot.xp());
@@ -516,8 +519,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     private void drawAquariumLabels(PoseStack pose) {
         drawCenteredString(pose,font,farmerTitle(imageWidth-54),imageWidth/2,8,KraftGui.TEXT);
-        if (menu.settingsPage) return;
         var state=menu.snapshot;
+        if (menu.settingsPage) {
+            if(state!=null&&state.employed()&&state.level()<5)
+                drawCenteredString(pose,font,AquaristWork.experienceRequirement(state.level(),state.xp()),
+                        imageWidth/2,32,KraftGui.SECONDARY);
+            return;
+        }
         if (state!=null && state.employed()) {
             int living=0;
             for (int index=0;index<menu.aquaristCapacity();index++) {
@@ -630,7 +638,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             renderTooltip(pose,Component.literal(menu.snapshot.operationStatus()),mx,my);
         }else if(x>=(imageWidth-XP_WIDTH)/2&&x<(imageWidth+XP_WIDTH)/2&&y>=(menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?XP_Y:17)&&y<(menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?XP_Y:17)+5){
             var state=menu.snapshot;
-            String text=workshopGoal(state.level())>0?workshopExperience(state)
+            String text=menu.aquaristLayout?AquaristWork.experienceRequirement(state.level(),state.xp())
+                :workshopGoal(state.level())>0?workshopExperience(state)
                 :state.level()>=IndustrialRules.MAX_LEVEL?"Nível máximo · "+state.xp()+" XP"
                 :IndustrialRules.farmerXpIntoLevel(state.level(),state.xp())+" / "+IndustrialRules.FARMER_XP_PER_LEVEL+" XP";
             renderTooltip(pose,Component.literal(text),mx,my);

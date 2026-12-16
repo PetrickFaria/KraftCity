@@ -245,7 +245,7 @@ public final class AquaristGameTests {
                     "Queue decrement affected the wrong species");
         }
         AquaristWork.maintain(f.level,f.post,f.worker);
-        check(AquaristWork.status(f.post).equals("Precisa de Alga Marinha"),"Missing kelp status");
+        check(AquaristWork.status(f.post).equals("Reprodução aguarda alga marinha."),"Missing breeding kelp status");
         for(var species:AquaticSpecies.values())check(AquaristWork.pending(f.post,species)==4,"Missing kelp reduced a queue");
         f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,9));
         for(int operation=0;operation<5;operation++)AquaristWork.maintain(f.level,f.post,f.worker);
@@ -582,6 +582,7 @@ public final class AquaristGameTests {
                 "Professional and animal bounds are mixed");
         f.worker.setNoAi(false);
         f.worker.setAirSupply(1);
+        double[] surfaceRange={Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY};
         check(f.worker.getY() < f.post.pos.getY()+2,"Fixture started at the surface");
         h.startSequence().thenWaitUntil(()->{
             check(AquaristWork.state(f.post).getInt("phase_elapsed")>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1
@@ -591,11 +592,21 @@ public final class AquaristGameTests {
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
             check(f.worker.getY()>f.post.pos.getY()+10 && f.worker.getY()<f.post.pos.getY()+16,"Did not swim through the middle");
         }).thenWaitUntil(()->{
-            check(f.worker.getY()>f.post.pos.getY()+24&&AquaristWork.state(f.post).getInt("phase_elapsed")>=15
-                            &&!AquaristWork.swimming(f.worker),
+            check(AquaristWork.floating(f.worker)&&!AquaristWork.swimming(f.worker),
                     "Surface phase did not settle: "+f.worker.position()+" "+AquaristWork.status(f.post));
+            var water=f.post.pos.above(25);
+            double waterline=water.getY()+f.level.getFluidState(water).getHeight(f.level,water);
+            double immersed=(waterline-f.worker.getY())/f.worker.getBbHeight();
+            check(immersed>.44&&immersed<.56&&!f.worker.isEyeInFluid(net.minecraft.tags.FluidTags.WATER),
+                    "Aquarist is not half submerged with its head above water");
+            surfaceRange[0]=Math.min(surfaceRange[0],f.worker.getY());
+            surfaceRange[1]=Math.max(surfaceRange[1],f.worker.getY());
+            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=65
+                            &&surfaceRange[1]-surfaceRange[0]>.09&&surfaceRange[1]-surfaceRange[0]<.15,
+                    "Expected gentle physical bobbing: "+(surfaceRange[1]-surfaceRange[0]));
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
-            check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface"),
+            check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface")
+                            &&!AquaristWork.floating(f.worker),
                     "Aquarist did not swim down: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->{
             f.level.setDayTime(13000);
