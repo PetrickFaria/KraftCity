@@ -36,6 +36,12 @@ public final class RemoteLevelPaymentGameTests {
         var aquarist=UUID.randomUUID();
         old.setProgress(fish,Profession.FISHERMAN.id(),1,75);
         old.setProgress(aquarist,Profession.AQUARIST.id(),4,0);
+        var legacy=UUID.randomUUID();
+        var baker=Profession.BAKER;
+        var post=new br.com.kraftcity.workforce.Workstation(baker.id(),helper.getLevel().dimension(),BlockPos.ZERO);
+        old.put(new br.com.kraftcity.workforce.WorkerRecord(legacy,java.util.Optional.of(baker.id()),0,
+                java.util.Optional.of(post),java.util.Optional.empty(),java.util.List.of()));
+        old.setProgress(legacy,baker.id(),0,25);
         var saved=old.save(new CompoundTag());
         saved.remove("earned_levels_restored");
         var migrated=WorkforceData.load(saved);
@@ -43,6 +49,12 @@ public final class RemoteLevelPaymentGameTests {
                 "Migration did not restore the three earned ranks");
         check(migrated.progress(aquarist,Profession.AQUARIST.id()).equals(new WorkforceData.Progress(4,0)),
                 "Migration regressed a prepaid rank");
+        check(migrated.progress(legacy,baker.id()).equals(new WorkforceData.Progress(2,25)),
+                "Legacy active level zero lost its earned rank");
+        migrated.setProgress(legacy,baker.id(),0,24);
+        migrated.awardExperience(legacy,baker,1);
+        check(migrated.progress(legacy,baker.id()).equals(new WorkforceData.Progress(2,25)),
+                "The first new award could not repair effective Lv1");
         var reopened=WorkforceData.load(migrated.save(new CompoundTag()));
         check(reopened.progress(fish,Profession.FISHERMAN.id()).equals(new WorkforceData.Progress(4,75)),
                 "Reopen repeated earned rank migration");

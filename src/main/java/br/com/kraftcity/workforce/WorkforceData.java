@@ -84,9 +84,9 @@ public final class WorkforceData extends SavedData {
     }
 
     private void awardExperience(UUID worker,Profession profession,Progress old,long earned,int fraction){
-        if(old.level()<1)return;
         long xp=old.xp()+Math.min(earned,Long.MAX_VALUE-old.xp());
-        int level=earnedLevel(profession,old.level(),xp);
+        // Some old active records represent effective Lv1 with a stored zero.
+        int level=earnedLevel(profession,Math.max(1,old.level()),xp);
         setProgress(worker,profession.id(),new Progress(level,xp,fraction));
     }
 
@@ -103,7 +103,11 @@ public final class WorkforceData extends SavedData {
                     case FISHERMAN, AQUARIST, MINER, BUILDER, BAKER, CONFECTIONER, GRILL_COOK -> {
                         var progress=entry.getValue().get(profession.id());
                         if(progress==null)continue;
-                        int level=earnedLevel(profession,progress.level(),progress.xp());
+                        var worker=workers.get(entry.getKey());
+                        int savedLevel=progress.level();
+                        if(savedLevel==0&&worker!=null&&worker.workstation().isPresent()
+                                &&worker.profession().filter(profession.id()::equals).isPresent())savedLevel=1;
+                        int level=earnedLevel(profession,savedLevel,progress.xp());
                         if(level>progress.level()){
                             setProgress(entry.getKey(),profession.id(),new Progress(level,progress.xp(),progress.fraction()));
                         }
