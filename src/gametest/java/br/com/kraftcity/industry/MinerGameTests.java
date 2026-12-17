@@ -135,54 +135,61 @@ public final class MinerGameTests {
 
     @GameTest(template="empty",batch="miner_crafting_and_light",timeoutTicks=1500)
     public static void miner_crafts_a_pickaxe_and_lights_both_walls_at_ten_blocks(GameTestHelper h){
-        var level=h.getLevel();
-        level.setDayTime(1100);
-        level.setWeatherParameters(10000,0,false,false);
-        level.setRainLevel(0);
-        level.setThunderLevel(0);
-        var post=h.absolutePos(new BlockPos(4,6,4));
-        var home=post.west(5);
-        var origin=post.east(4).above(2);
-        for(var pos:BlockPos.betweenClosed(post.offset(-6,0,-3),post.offset(16,0,3)))
-            level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
-        for(int depth=0;depth<10;depth++)for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})
-            level.setBlockAndUpdate(origin.east(depth).relative(side,2),Blocks.STONE.defaultBlockState());
-        var first=MinerWork.cell(origin,Direction.EAST,3,0,4);
-        level.setBlockAndUpdate(first,Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(MinerWork.cell(origin,Direction.EAST,3,10,0),Blocks.BEDROCK.defaultBlockState());
-        level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
-        level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState());
-        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(4,7,5));
-        worker.setAge(0);
-        check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
-        var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"TunnelCraftTest"));
-        boss.setPos(worker.position());
-        station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
-        check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
-        station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG,2));
-        station.setItem(EmploymentData.INPUT_B,new ItemStack(Items.COAL));
-        var sample=WorkshopMaterials.snapshot(station);
-        check(WorkshopMaterials.addBoards(level,sample),"oak log recipe unavailable");
-        check(WorkshopMaterials.consume(sample,stack->stack.is(Items.OAK_PLANKS),3)==3,"three boards unavailable");
-        check(WorkshopMaterials.sticks(level,sample,2),"cannot craft sticks from remaining logs");
-        MinerWork.start(station,origin,Direction.EAST,3);
-        h.startSequence().thenWaitUntil(()->{
-            var north=level.getBlockState(origin.east(9).north());
-            var south=level.getBlockState(origin.east(9).south());
-            var facing=net.minecraft.world.level.block.WallTorchBlock.FACING;
-            check(north.is(Blocks.WALL_TORCH)&&north.getValue(facing)==Direction.SOUTH
-                    &&south.is(Blocks.WALL_TORCH)&&south.getValue(facing)==Direction.NORTH,
-                    "paired torches at ten blocks: "+station.industry+" worker="+worker.position()
-                            +" tool="+station.getItem(EmploymentData.TOOL)+" wood="+station.getItem(EmploymentData.INPUT_A));
-            check(station.getItem(EmploymentData.TOOL).is(Items.WOODEN_PICKAXE)
-                    &&station.getItem(EmploymentData.TOOL).getDamageValue()==1
-                    &&station.countItem(Items.COBBLESTONE)==1,"pickaxe crafting and wear accounting");
-            check(station.countItem(Items.OAK_LOG)==0&&station.countItem(Items.COAL)==0
-                    &&station.countItem(Items.OAK_PLANKS)==3&&station.countItem(Items.STICK)==1
-                    &&station.countItem(Items.TORCH)==2,"coal, wood, sticks, or remaining torches were lost or duplicated");
-        }).thenSucceed();
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(0,0,6144));
+        area.whenReady(h,()->{
+            var level=h.getLevel();
+            level.setDayTime(1100);
+            level.setWeatherParameters(10000,0,false,false);
+            level.setRainLevel(0);
+            level.setThunderLevel(0);
+            var post=h.absolutePos(new BlockPos(4,6,4)).offset(area.offset);
+            var home=post.west(5);
+            var origin=post.east(4).above(2);
+            for(var pos:BlockPos.betweenClosed(post.offset(-6,0,-3),post.offset(16,0,3)))
+                level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            for(int depth=0;depth<10;depth++)for(var side:new Direction[]{Direction.NORTH,Direction.SOUTH})
+                level.setBlockAndUpdate(origin.east(depth).relative(side,2),Blocks.STONE.defaultBlockState());
+            var first=MinerWork.cell(origin,Direction.EAST,3,0,4);
+            level.setBlockAndUpdate(first,Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(MinerWork.cell(origin,Direction.EAST,3,10,0),Blocks.BEDROCK.defaultBlockState());
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
+            level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState());
+            var worker=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(4,7,5),area.offset);
+            worker.setAge(0);
+            check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"TunnelCraftTest"));
+            boss.setPos(worker.position());
+            station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
+            String hired=Employment.hire(boss,station,worker.getUUID(),Profession.MINER);
+            check(hired.equals("ok"),"could not hire the miner for the lighting test: "+hired);
+            station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG,2));
+            station.setItem(EmploymentData.INPUT_B,new ItemStack(Items.COAL));
+            var sample=WorkshopMaterials.snapshot(station);
+            check(WorkshopMaterials.addBoards(level,sample),"oak log recipe unavailable");
+            check(WorkshopMaterials.consume(sample,stack->stack.is(Items.OAK_PLANKS),3)==3,"three boards unavailable");
+            check(WorkshopMaterials.sticks(level,sample,2),"cannot craft sticks from remaining logs");
+            MinerWork.start(station,origin,Direction.EAST,3);
+            h.startSequence().thenWaitUntil(()->{
+                var north=level.getBlockState(origin.east(9).north());
+                var south=level.getBlockState(origin.east(9).south());
+                var facing=net.minecraft.world.level.block.WallTorchBlock.FACING;
+                check(north.is(Blocks.WALL_TORCH)&&north.getValue(facing)==Direction.SOUTH
+                        &&south.is(Blocks.WALL_TORCH)&&south.getValue(facing)==Direction.NORTH,
+                        "paired torches at ten blocks: "+station.industry+" worker="+worker.position()
+                                +" tool="+station.getItem(EmploymentData.TOOL)+" wood="+station.getItem(EmploymentData.INPUT_A));
+                check(station.getItem(EmploymentData.TOOL).is(Items.WOODEN_PICKAXE)
+                        &&station.getItem(EmploymentData.TOOL).getDamageValue()==1
+                        &&station.countItem(Items.COBBLESTONE)==1,"pickaxe crafting and wear accounting");
+                check(station.countItem(Items.OAK_LOG)==0&&station.countItem(Items.COAL)==0
+                        &&station.countItem(Items.OAK_PLANKS)==3&&station.countItem(Items.STICK)==1
+                        &&station.countItem(Items.TORCH)==2,"coal, wood, sticks, or remaining torches were lost or duplicated");
+            }).thenExecute(()->{
+                worker.discard();
+                area.release();
+            }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",batch="miner_vertical_up",timeoutTicks=680)
