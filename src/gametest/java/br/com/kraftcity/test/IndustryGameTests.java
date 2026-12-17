@@ -995,49 +995,53 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
     public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
-        var f=butcherPen(h);
-        configure(f,HerdQuotas.Species.COW,2);
-        f.s.setItem(29,new ItemStack(Items.WHEAT,2));
-        var trainerPost=f.p.east(5);
-        f.l.setBlockAndUpdate(trainerPost,WorkModule.generic(Profession.WOLF_TRAINER.sector).defaultBlockState());
-        var trainer=((WorkBlockEntity)f.l.getBlockEntity(trainerPost)).station();
-        var caretaker=h.spawn(EntityType.VILLAGER,new BlockPos(8,3,9));
-        caretaker.setAge(0);
-        caretaker.setNoAi(true);
-        var home=ResidenceData.get(f.l).owner(f.v.getUUID());
-        check(ResidenceData.get(f.l).link(f.l,home.pos,caretaker).equals("ok"),"trainer residence");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OffspringDefense"));
-        player.setPos(Vec3.atBottomCenterOf(trainerPost.south().above()));
-        trainer.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.WOLF_TRAINER.sector)));
-        String hired=Employment.hire(player,trainer,caretaker.getUUID(),Profession.WOLF_TRAINER);
-        check(hired.equals("ok"),"trainer hire "+hired+" (caretaker loaded: "+(f.l.getEntity(caretaker.getUUID())==caretaker)+")");
-        check(WolfTrainerWork.toggleEnemy(trainer,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"cow blacklist");
-        var wolf=penAnimal(f,EntityType.WOLF,f.p.east(2));
-        wolf.getPersistentData().putUUID("KraftCityCaretaker",caretaker.getUUID());
-        wolf.setTame(true);
-        wolf.setNoAi(true);
-        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2));
-        var offspring=new Cow[1];
-        h.startSequence().thenWaitUntil(()->{
-            offspring[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby)
-                .stream().findFirst().orElse(null);
-            check(offspring[0]!=null,"waiting for the legitimate calf");
-        }).thenExecute(()->{
-            var calf=offspring[0];
-            check(WolfTrainerWork.managed(f.l,wolf),"wolf not protected by the trainer's routine");
-            check(!calf.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),"trained wolf damaged a calf");
-            calf.setAge(-1);
-        }).thenWaitUntil(()->{
-            var adult=offspring[0];
-            check(!adult.isBaby(),"waiting for the calf to grow");
-            check(adult.isAlive()&&!adult.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1)
-                &&adult.getHealth()==adult.getMaxHealth(),"trained wolf damaged the pending adult descendant");
-            check(first.isAlive()&&second.isAlive()&&ButcherWork.recordedAnimalCount(f.s)==2,"the permanent herd changed");
-        }).thenExecute(()->{
-            wolf.discard();
-            f.v.setNoAi(true);
-        }).thenSucceed();
+        var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,36864));
+        area.whenReady(h, () -> {
+            var f=animalPen(fixture(h,Profession.BUTCHER,0,area.offset,post->{}));
+            configure(f,HerdQuotas.Species.COW,2);
+            f.s.setItem(29,new ItemStack(Items.WHEAT,2));
+            var trainerPost=f.p.east(5);
+            f.l.setBlockAndUpdate(trainerPost,WorkModule.generic(Profession.WOLF_TRAINER.sector).defaultBlockState());
+            var trainer=((WorkBlockEntity)f.l.getBlockEntity(trainerPost)).station();
+            var caretaker=IsolatedGameTestArea.spawnVillager(h,new BlockPos(13,3,9),area.offset);
+            caretaker.setAge(0);
+            caretaker.setNoAi(true);
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+            check(ResidenceData.get(f.l).link(f.l,home.pos,caretaker).equals("ok"),"trainer residence");
+            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OffspringDefense"));
+            player.setPos(Vec3.atBottomCenterOf(trainerPost.south().above()));
+            trainer.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.WOLF_TRAINER.sector)));
+            String hired=Employment.hire(player,trainer,caretaker.getUUID(),Profession.WOLF_TRAINER);
+            check(hired.equals("ok"),"trainer hire "+hired+" (caretaker loaded: "+(f.l.getEntity(caretaker.getUUID())==caretaker)+")");
+            check(WolfTrainerWork.toggleEnemy(trainer,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"cow blacklist");
+            var wolf=penAnimal(f,EntityType.WOLF,f.p.east(2));
+            wolf.getPersistentData().putUUID("KraftCityCaretaker",caretaker.getUUID());
+            wolf.setTame(true);
+            wolf.setNoAi(true);
+            var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
+            var second=penAnimal(f,EntityType.COW,f.p.south(2));
+            var offspring=new Cow[1];
+            h.startSequence().thenWaitUntil(()->{
+                offspring[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby)
+                    .stream().findFirst().orElse(null);
+                check(offspring[0]!=null,"waiting for the legitimate calf");
+            }).thenExecute(()->{
+                var calf=offspring[0];
+                check(WolfTrainerWork.managed(f.l,wolf),"wolf not protected by the trainer's routine");
+                check(!calf.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),"trained wolf damaged a calf");
+                calf.setAge(-1);
+            }).thenWaitUntil(()->{
+                var adult=offspring[0];
+                check(!adult.isBaby(),"waiting for the calf to grow");
+                check(adult.isAlive()&&!adult.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1)
+                    &&adult.getHealth()==adult.getMaxHealth(),"trained wolf damaged the pending adult descendant");
+                check(first.isAlive()&&second.isAlive()&&ButcherWork.recordedAnimalCount(f.s)==2,"the permanent herd changed");
+            }).thenExecute(()->{
+                wolf.discard();
+                f.v.setNoAi(true);
+                area.release();
+            }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="industry")
@@ -1567,9 +1571,13 @@ public final class IndustryGameTests {
             baby.setAge(-24000);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
             f.v.setNoAi(false);
-            for(var animal:List.of(outsider,sheep)){
-                // Keep the crossing controlled by the butcher once an animal reaches the gate.
-                // A vanilla stroll can send it straight back into the opening after it exits.
+            var animals = new ArrayList<Animal>();
+            animals.addAll(pigs);
+            animals.addAll(chickens);
+            animals.addAll(List.of(outsider,sheep,baby));
+            for(var animal:animals){
+                // Keep the initial herd layout and the off-center approach reproducible.
+                // The butcher still has to walk, attack, collect drops, and guide both outsiders through the gate.
                 var goals=((br.com.residenciasaldeoes.mixin.MobGoalsAccessor)animal).kraftcity$goals();
                 for(var goal:List.copyOf(goals.getAvailableGoals()))
                     if(goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal)
@@ -1595,8 +1603,11 @@ public final class IndustryGameTests {
             });
             h.startSequence().thenWaitUntil(()->{
                 var area=IndustrialWork.area(f.l,f.s);
-                check(pigs.stream().filter(Entity::isAlive).count()==4&&chickens.stream().filter(Entity::isAlive).count()==2,
-                    "Did not process the selected surplus while keeping permanent breeders");
+                long pigsAlive = pigs.stream().filter(Entity::isAlive).count();
+                long chickensAlive = chickens.stream().filter(Entity::isAlive).count();
+                check(pigsAlive==4&&chickensAlive==2,
+                    "Unexpected surplus result: pigs="+pigsAlive+" chickens="+chickensAlive+" worker="+f.v.position()
+                        +" pen="+f.p+" herd="+ButcherWork.recordedAnimalCount(f.s)+" crossing="+pauseAt[0]);
                 check(outsider.isAlive()&&!area.contains(outsider.position())&&sheep.isAlive()&&!area.contains(sheep.position()),
                     "Unselected species were not guided out alive: cow="+outsider.position()+" sheep="+sheep.position()
                         +" gate="+gate+" worker="+f.v.position());
