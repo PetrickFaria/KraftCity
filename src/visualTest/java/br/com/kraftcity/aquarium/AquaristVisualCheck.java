@@ -113,14 +113,14 @@ public final class AquaristVisualCheck {
     }
 
     public static boolean tick(Minecraft client) {
-        if (stage>=13) return true;
+        if (stage>=14) return true;
         if (ticks==0 && client.screen!=null) return false;
         var server=client.getSingleplayerServer();
         var viewer=client.player.getUUID();
         if (++ticks==1) server.execute(()->setup(server,viewer));
         if (ticks>400) throw new IllegalStateException("Aquarist menu timed out at step "+stage);
         if (!swimmingVerified) return false;
-        if (stage>=9&&stage<=11) {
+        if (stage>=9&&stage<=12) {
             tickPayment(client);
             return false;
         }
@@ -190,7 +190,7 @@ public final class AquaristVisualCheck {
             check(upgrade.active&&menu.snapshot.level()==1,"Paid upgrade must be active at Lv1 with zero XP");
             click(screen,upgrade,0);
             stage=9;
-        } else if(stage==12&&menu.snapshot.level()==2&&menu.aquaristCapacity()==5){
+        } else if(stage==13&&menu.snapshot.level()==2&&menu.aquaristCapacity()==5){
             check(menu.getSlot(4).isActive()&&!menu.getSlot(5).isActive()
                             &&menu.snapshot.xp()==0
                             &&menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1
@@ -201,10 +201,10 @@ public final class AquaristVisualCheck {
                     "Paid upgrade lost links or XP, kept the emeralds, or did not unlock two slots");
             screenshot(client,"visual-aquarist-paid-level.png");
             client.player.closeContainer();
-            stage=13;
+            stage=14;
             System.out.println("AQUARIST_PAID_LEVEL_AND_CAPACITY_GRAPHICAL_PASSED");
         }
-        return stage>=13;
+        return stage>=14;
     }
 
     private static void tickPayment(Minecraft client) {
@@ -224,6 +224,12 @@ public final class AquaristVisualCheck {
         }else if(stage==11&&menu.deposited()==10&&confirm.active){
             click(screen,confirm,0);
             stage=12;
+        }else if(stage==12&&menu.current()==2){
+            check(menu.experience()==0&&menu.deposited()==0&&!confirm.active
+                    &&screen.levelLabel().equals("Atual Lv2 → Próximo Lv3"),
+                    "Second checkout has stale funds or an incorrect level after the purchase");
+            click(screen,button(screen,"Cancelar"),0);
+            stage=13;
         }
     }
 
