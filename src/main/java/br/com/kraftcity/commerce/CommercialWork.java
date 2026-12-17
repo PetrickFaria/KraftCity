@@ -142,13 +142,16 @@ public final class CommercialWork {
         }
         int remaining = BakerWork.breadRemaining(level, station, worker);
         if (remaining == 0) return;
-        if (station.commerce.getInt("elapsed") == 0) {
+        int previousElapsed = station.commerce.getInt("elapsed");
+        if (previousElapsed == 0) {
             BakerWork.stageBatch(station, remaining);
+        } else if (station.getItem(EmploymentData.BAKER_INPUT).getCount() < BakerWork.WHEAT_PER_LOAF) {
+            BakerWork.fillInput(station, BakerWork.WHEAT_PER_LOAF);
         }
         var input = station.getItem(EmploymentData.BAKER_INPUT);
         if (!input.is(Items.WHEAT) || input.getCount() < BakerWork.WHEAT_PER_LOAF
                 || !station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) return;
-        int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + ticks);
+        int elapsed = Math.min(BakerWork.RECIPE_TICKS, previousElapsed + ticks);
         if(ticks>0)animateProduction(level,station,worker);
         station.commerce.putString("recipe", plan.id().toString());
         station.commerce.remove("baker_completed");

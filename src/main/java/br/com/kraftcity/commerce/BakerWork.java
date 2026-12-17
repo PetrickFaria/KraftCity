@@ -105,9 +105,12 @@ public final class BakerWork {
     static void stageBatch(EmploymentData.Station station, int remaining) {
         int batch = Math.min(remaining, Food.BREAD.itemsPerPlate());
         int wheat = batch * WHEAT_PER_LOAF;
-        var input = station.getItem(EmploymentData.BAKER_INPUT);
         // Keep the single-loaf cycle for small withdrawals and player-fed recipes.
-        if (stock(station) < wheat) wheat = WHEAT_PER_LOAF;
+        fillInput(station, stock(station) < wheat ? WHEAT_PER_LOAF : wheat);
+    }
+
+    static void fillInput(EmploymentData.Station station, int wheat) {
+        var input = station.getItem(EmploymentData.BAKER_INPUT);
         for (int slot = 0; slot < EmploymentData.PAYMENT && input.getCount() < wheat; slot++) {
             var stack = station.getItem(slot);
             if (!stack.is(Items.WHEAT) || !input.isEmpty() && !ItemStack.isSameItemSameTags(input, stack)) continue;

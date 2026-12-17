@@ -7258,39 +7258,45 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1300,batch="lumberjack_replant")
     public static void lumberjack_replants_only_the_original_species_after_completion(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,36,post->{});
-        var root=f.p.east(6);
-        lumberClearance(f,root);
-        for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
-            f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
-        var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
-        recordSaplingPlacement(f,root,sapling);
-        var random=net.minecraft.util.RandomSource.create(9);
-        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
-        sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
-        check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"Fixture failed to grow the recorded tree");
-        f.v.setPos(Vec3.atBottomCenterOf(root.west(2)));
-        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
-        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_SAPLING,4));
-        // Allow timber pickup while leaving all dropped seedlings on the ground.
-        reserveStorageForLogs(f,Items.BIRCH_LOG);
-        f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
-            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full registered trunk cut"))
-            .thenExecute(()->{
-                f.l.setBlockAndUpdate(root,Blocks.STONE.defaultBlockState());
-            }).thenIdle(130).thenExecute(()->{
-                check(f.l.getBlockState(root).is(Blocks.STONE)
-                    &&f.s.getItem(EmploymentData.INPUT_A).getCount()==4,"Blocked plot or wrong species was used");
-                f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
-            }).thenIdle(75).thenExecute(()->{
-                check(f.l.getBlockState(root).is(Blocks.STONE)&&f.s.getItem(EmploymentData.INPUT_A).getCount()==1,
-                    "Replanting replaced a player block");
-                f.l.removeBlock(root,false);
-                f.l.setBlockAndUpdate(root.south(),Blocks.STONE.defaultBlockState());
-            }).thenWaitUntil(()->check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)
-                &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Waiting for exact replant near an obstacle and boundary"))
-            .thenSucceed();
+        var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,32768));
+        area.whenReady(h, () -> {
+            var f=fixture(h,Profession.LUMBERJACK,36,area.offset,post->{});
+            var root=f.p.east(6);
+            lumberClearance(f,root);
+            for(var soil:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(7,-1,7)))
+                f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
+            var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
+            recordSaplingPlacement(f,root,sapling);
+            var random=net.minecraft.util.RandomSource.create(9);
+            sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+            sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
+            check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"Fixture failed to grow the recorded tree");
+            f.v.setPos(Vec3.atBottomCenterOf(root.west(2)));
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+            f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_SAPLING,4));
+            // Allow timber pickup while leaving all dropped seedlings on the ground.
+            reserveStorageForLogs(f,Items.BIRCH_LOG);
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
+                &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full registered trunk cut"))
+                .thenExecute(()->{
+                    f.l.setBlockAndUpdate(root,Blocks.STONE.defaultBlockState());
+                }).thenIdle(130).thenExecute(()->{
+                    check(f.l.getBlockState(root).is(Blocks.STONE)
+                        &&f.s.getItem(EmploymentData.INPUT_A).getCount()==4,"Blocked plot or wrong species was used");
+                    f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
+                }).thenIdle(75).thenExecute(()->{
+                    check(f.l.getBlockState(root).is(Blocks.STONE)&&f.s.getItem(EmploymentData.INPUT_A).getCount()==1,
+                        "Replanting replaced a player block");
+                    f.l.removeBlock(root,false);
+                    f.l.setBlockAndUpdate(root.south(),Blocks.STONE.defaultBlockState());
+                }).thenWaitUntil(()->check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)
+                    &&f.s.getItem(EmploymentData.INPUT_A).isEmpty(),"Waiting for exact replant near an obstacle and boundary"))
+                .thenExecute(()->{
+                    f.v.discard();
+                    area.release();
+                }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=3600,batch="lumberjack_three_complete_cycles")

@@ -110,7 +110,8 @@ public final class IronPlateBlock extends Block {
     }
 
     public static Food food(BlockState state) {
-        return bites(state) > 0 ? state.getValue(FOOD) : Food.EMPTY;
+        return state.getBlock() instanceof IronPlateBlock && state.getValue(PORTIONS) > 0
+                ? state.getValue(FOOD) : Food.EMPTY;
     }
 
     public static int bites(BlockState state) {

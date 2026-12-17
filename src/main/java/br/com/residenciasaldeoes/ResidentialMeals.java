@@ -384,8 +384,9 @@ public final class ResidentialMeals {
     private static int available(ServerLevel level, IItemHandler inventory, Food food) {
         if (inventory == null) return 0;
         int count = 0;
-        for (int slot = 0; slot < inventory.getSlots() && count < food.itemsPerPlate(); slot++) {
-            var stack = inventory.extractItem(slot, food.itemsPerPlate() - count, true);
+        int limit = food.itemsPerPlate();
+        for (int slot = 0; slot < inventory.getSlots() && count < limit; slot++) {
+            var stack = inventory.extractItem(slot, limit - count, true);
             if (food.accepts(level, stack)) count += stack.getCount();
         }
         return count;

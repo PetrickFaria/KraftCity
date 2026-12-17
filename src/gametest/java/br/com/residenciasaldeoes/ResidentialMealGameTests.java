@@ -147,8 +147,8 @@ public final class ResidentialMealGameTests {
             data.setResidentHunger(first.getUUID(), 8);
             data.setResidentHunger(second.getUUID(), 8);
         }).thenWaitUntil(() -> {
-            check(data.residentHunger(first.getUUID()) + data.residentHunger(second.getUUID()) == 23,
-                    "residents did not share seven single-point bites");
+            check(data.residentHunger(first.getUUID()) + data.residentHunger(second.getUUID()) == 30,
+                    "residents did not share seven two-point bites");
             check(level.getBlockState(valid).is(ResidenciasDosAldeoes.IRON_PLATE.get())
                     && IronPlateBlock.food(level.getBlockState(valid)) == Food.EMPTY, "last bite removed the reusable plate");
         }).thenSucceed();
@@ -192,7 +192,40 @@ public final class ResidentialMealGameTests {
 
     @GameTest(template = "empty", batch = "residential_cake_delivery", timeoutTicks = 560)
     public static void confectioner_supplies_full_cake_to_an_iron_plate(GameTestHelper h) {
-        regionalDelivery(h, Profession.CONFECTIONER, Food.CAKE, new ItemStack(Items.CAKE));
+        var area = new br.com.kraftcity.test.IsolatedGameTestArea(h, new BlockPos(65536,0,28672));
+        var origin = h.absolutePos(new BlockPos(7,2,7)).offset(area.offset);
+        area.include(origin.east(14).south(4));
+        area.whenReady(h, () -> {
+            var level = h.getLevel();
+            level.setDayTime(1000);
+            level.setWeatherParameters(10000,0,false,false);
+            var home = home(h,origin);
+            var diner = resident(h,home,0);
+            var data = ResidenceData.get(level);
+            var plate = home.west(2).above();
+            var dishes = List.of(plate,plate.north(),plate.north(2));
+            for (var dish : dishes) {
+                level.setBlockAndUpdate(dish.below(), Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.TOP));
+                level.setBlockAndUpdate(dish, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+            }
+            var chest = supplier(level, home.east(12), Profession.CONFECTIONER, new ItemStack(Items.CAKE));
+            chest.setItem(9,new ItemStack(Items.BEEF,4));
+            h.startSequence().thenWaitUntil(() -> {
+                var state = level.getBlockState(plate);
+                check(IronPlateBlock.food(state) == Food.CAKE && IronPlateBlock.bites(state) == 7,
+                        "One cake did not fill the intended plate after delivery");
+                check(chest.getItem(0).isEmpty() && chest.getItem(9).is(Items.BEEF) && chest.getItem(9).getCount() == 4,
+                        "Cake delivery did not conserve stock");
+                check(dishes.subList(1,3).stream().allMatch(dish -> IronPlateBlock.bites(level.getBlockState(dish)) == 0),
+                        "One cake stocked more than one plate");
+            }).thenExecute(() -> data.setResidentHunger(diner.getUUID(),8)).thenWaitUntil(() -> {
+                check(data.residentHunger(diner.getUUID()) == 16 && IronPlateBlock.bites(level.getBlockState(plate)) == 5,
+                        "Diner did not use exactly two cake bites");
+            }).thenExecute(() -> {
+                diner.discard();
+                area.release();
+            }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",batch="residential_batch_bread",timeoutTicks=900)
