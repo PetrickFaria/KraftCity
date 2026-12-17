@@ -37,7 +37,7 @@ public final class WorkshopVisualCheck {
     private static final BlockPos HOME=MINER.west(3);
     private static UUID fisher;
     private static int phase,age;
-    private static volatile boolean cut,biting,caught;
+    private static volatile boolean cut,biting,caught,milestoneCaught;
 
     static boolean tick(Minecraft mc) {
         age++;
@@ -143,17 +143,37 @@ public final class WorkshopVisualCheck {
                 require(menu.snapshot.xp()==1&&menu.snapshot.level()==1,"The real catch did not sync to the fishermen's panel");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-capture-progress.png")){
                     button(mc,"›").onPress();
-                    require(!button(mc,"Aumentar Nível").active,"The promotion button unlocked before 25 fish");
-                    server(mc,player->WorkforceData.get(player.getLevel()).setProgress(fisher,Profession.FISHERMAN.id(),1,25));
+                    require(button(mc,"Aumentar Nível").active,"Manual payment is unavailable before the fishing goal");
+                    server(mc,player->{
+                        var level=player.getLevel();
+                        WorkforceData.get(level).setProgress(fisher,Profession.FISHERMAN.id(),1,24);
+                        var post=station(level,FISHER);
+                        post.industry.putInt("fish_elapsed",FishermanWork.duration(1)-25);
+                        post.setChanged();
+                    });
                     next();
                 }
             }
             case 8 -> {
-                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||menu.snapshot.xp()!=25)break;
-                require(button(mc,"Aumentar Nível").active&&menu.snapshot.level()==1,"The capture goal must unlock, not grant, a paid level");
-                if(IndustryVisualCheck.captureReady("visual-fisherman-promotion-unlocked.png")){
+                if(!milestoneCaught&&age%4==0)server(mc,player->{
+                    var level=player.getLevel();
+                    var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
+                    if(progress.xp()<25)return;
+                    var post=station(level,FISHER);
+                    int fish=post.countItem(Items.COD)+post.countItem(Items.SALMON)
+                            +post.countItem(Items.TROPICAL_FISH)+post.countItem(Items.PUFFERFISH);
+                    int wear=post.getItem(EmploymentData.TOOL).getDamageValue();
+                    // Both catches are charged at Lv1, where each consumes six quarter-units.
+                    require(progress.xp()==25&&progress.level()==2&&fish==2
+                            &&wear==3,"Unexpected milestone catch: "+progress+", fish="+fish+", rod wear="+wear);
+                    milestoneCaught=true;
+                });
+                if(!milestoneCaught||!(mc.player.containerMenu instanceof WorkMenu menu)
+                        ||menu.snapshot==null||menu.snapshot.xp()!=25||menu.snapshot.level()!=2)break;
+                require(button(mc,"Aumentar Nível").active,"Manual payment became unavailable after an earned level");
+                if(IndustryVisualCheck.captureReady("visual-fisherman-automatic-promotion.png")){
                     mc.player.closeContainer();
-                    System.out.println("FISHERMAN_CAPTURE_COUNTER_AND_PAID_UNLOCK_GRAPHICAL_PASSED");
+                    System.out.println("FISHERMAN_25TH_CATCH_AND_INDEPENDENT_PAYMENT_GRAPHICAL_PASSED");
                     System.out.println("MINER_FISHERMAN_GRAPHICAL_PASSED");
                     next();
                 }
@@ -243,9 +263,10 @@ public final class WorkshopVisualCheck {
         require(pending.size()==2&&actual.equals(java.util.Set.of(FACE.east(9).north(),FACE.east(9).south())),
                 "The unlit pair did not survive the client restart");
         System.out.println("MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED");
+        var fishingProgress=WorkforceData.get(level).progress(fish.worker,Profession.FISHERMAN.id());
         require(fish.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
-                &&(fish.industry.getInt("fish_elapsed")>=1500||WorkforceData.get(level).progress(fish.worker,Profession.FISHERMAN.id()).xp()>0),
-                "Fishing state was not saved");
+                &&fishingProgress.level()>=2&&fishingProgress.xp()>=25,
+                "Fishing experience or the earned level was not saved");
         System.out.println("MINER_FISHERMAN_WORLD_RESTART_PASSED");
         RegistrationVisualCheck.restore(level);
     }
