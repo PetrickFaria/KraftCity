@@ -186,9 +186,10 @@ public final class CommerceGameTests {
     public static void grill_preserves_species_quantities_without_consuming_fuel(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);level(f,5,100);
         f.s.setItem(30,new ItemStack(Items.COAL));f.s.setItem(0,new ItemStack(Items.BEEF,8));
-        for(int i=0;i<8;i++) {
+        for(int expected : new int[]{5,1,1,1}) {
             work(f,1200);
-            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"coal did not produce unit "+i);
+            var output=f.s.removeItem(EmploymentData.BAKER_OUTPUT,expected);
+            check(output.is(Items.COOKED_BEEF)&&output.getCount()==expected,"wrong quantity in the completed batch");
         }
         check(count(f,Items.BEEF)==0&&f.s.getItem(30).is(Items.COAL)&&f.s.commerce.getLong("heat")==0,"fuel was debited");
         for(var pair:List.of(new Item[]{Items.PORKCHOP,Items.COOKED_PORKCHOP},new Item[]{Items.CHICKEN,Items.COOKED_CHICKEN},new Item[]{Items.MUTTON,Items.COOKED_MUTTON},new Item[]{Items.RABBIT,Items.COOKED_RABBIT})){
@@ -198,20 +199,20 @@ public final class CommerceGameTests {
     @GameTest(template="empty",timeoutTicks=40,batch="grill_preloaded_quota")
     public static void grill_limits_preloaded_meat_and_applies_a_level_increase_immediately(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
-        f.s.setItem(0,new ItemStack(Items.BEEF,11));
-        for(int expected=1;expected<=5;expected++){
+        f.s.setItem(0,new ItemStack(Items.BEEF,21));
+        for(int batch=1;batch<=3;batch++){
             work(f,1200);
-            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"Missing unit "+expected);
+            var cooked=f.s.removeItem(EmploymentData.BAKER_OUTPUT,5);
+            check(cooked.is(Items.COOKED_BEEF)&&cooked.getCount()==5,"Missing batch "+batch);
         }
         work(f,1200);
         check(count(f,Items.BEEF)==6&&count(f,Items.COOKED_BEEF)==0,"Preloaded meat bypassed the Lv1 rate");
         level(f,2,25);
-        for(int extra=0;extra<5;extra++){
-            work(f,1200);
-            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(Items.COOKED_BEEF),"New level did not apply immediately");
-        }
         work(f,1200);
-        check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than ten cooked units");
+        var cooked=f.s.removeItem(EmploymentData.BAKER_OUTPUT,5);
+        check(cooked.is(Items.COOKED_BEEF)&&cooked.getCount()==5,"New level did not apply immediately");
+        work(f,1200);
+        check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than twenty cooked units");
         h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
@@ -293,7 +294,12 @@ public final class CommerceGameTests {
         var data = WorkforceData.get(f.l);
         int experience = 0;
         for (int level = 1; level <= 5; level++) {
-            int daily = 5 * level;
+            int daily = switch (profession) {
+                case BAKER -> 7 * (level + 2);
+                case GRILL_COOK -> 5 * (level + 2);
+                case CONFECTIONER -> level + 2;
+                default -> throw new IllegalArgumentException(profession.toString());
+            };
             int goal = 25 * level;
             int produced = 0;
             var checkout = commercialCheckout(f, level);
@@ -341,6 +347,59 @@ public final class CommerceGameTests {
                 && data.progress(id, profession.id()).xp() == 125, "Commercial records were shared by two workers");
         h.succeed();
     }
+    @GameTest(template="empty", timeoutTicks=80, batch="commercial_plate_batches")
+    public static void plate_sized_batches_preserve_timers_ingredients_and_individual_daily_caps(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,24576));
+        area.whenReady(h, () -> {
+            verifyPlateBatches(h, area, Profession.BAKER, Items.BREAD, new int[]{21, 28, 35, 42, 49}, 7);
+            verifyPlateBatches(h, area, Profession.GRILL_COOK, Items.COOKED_BEEF, new int[]{15, 20, 25, 30, 35}, 5);
+            verifyPlateBatches(h, area, Profession.CONFECTIONER, Items.CAKE, new int[]{3, 4, 5, 6, 7}, 1);
+            area.release();
+            h.succeed();
+        });
+    }
+
+    private static void verifyPlateBatches(GameTestHelper h, IsolatedGameTestArea area, Profession profession,
+                                           Item output, int[] caps, int batch) {
+        var f = fixture(h, profession, profession == Profession.BAKER ? 0 : profession == Profession.GRILL_COOK ? 22 : 44, area.offset);
+        var data = WorkforceData.get(f.l);
+        for (int rank = 1; rank <= caps.length; rank++) {
+            level(f, rank, 0);
+            int cap = caps[rank - 1];
+            for (int produced = 0; produced < cap; produced += batch) {
+                boolean grill = profession == Profession.GRILL_COOK;
+                boolean mutton = grill && produced % 2 != 0;
+                Item ingredient = grill ? (mutton ? Items.MUTTON : Items.BEEF) : Items.WHEAT;
+                Item product = mutton ? Items.COOKED_MUTTON : output;
+                int inputs = profession == Profession.BAKER ? 3 * batch : batch;
+                if (profession == Profession.CONFECTIONER) supplyRecipe(f, profession);
+                else f.s.setItem(0, new ItemStack(ingredient, inputs));
+                work(f, 1199);
+                check(count(f, product) == 0 && count(f, ingredient) == inputs
+                        && f.s.commerce.getInt("elapsed") == 1199, "Incorrect batch progress for " + profession
+                        + " Lv" + rank + " after " + produced + " products: " + f.s.commerce
+                        + " ingredients=" + count(f, ingredient) + " products=" + count(f, product));
+                work(f, 1);
+                var result = f.s.removeItem(EmploymentData.BAKER_OUTPUT, batch);
+                check(result.is(product) && result.getCount() == batch && count(f, ingredient) == 0,
+                        "Batch did not conserve ingredients or preserve its recipe");
+                if (profession == Profession.CONFECTIONER) {
+                    check(count(f, Items.MILK_BUCKET) == 0 && count(f, Items.EGG) == 0
+                            && count(f, Items.SUGAR_CANE) == 0, "Cake left unspent ingredients");
+                }
+                check(data.progress(f.v.getUUID(), profession.id()).xp() == produced + batch,
+                        "XP did not count the actual products");
+            }
+            supplyRecipe(f, profession);
+            work(f, 1200);
+            check(count(f, output) == 0 && f.s.commerce.getInt("elapsed") == 0, "Daily cap was bypassed");
+            nextCommercialDay(f);
+            work(f, 1200);
+            check(f.s.removeItem(EmploymentData.BAKER_OUTPUT, 1).is(output), "Dawn did not restore production");
+            nextCommercialDay(f);
+        }
+    }
+
     @GameTest(template="empty",timeoutTicks=40,batch="commerce")
     public static void occupied_output_preserves_inputs_fuel_and_xp_until_space_exists(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
@@ -493,7 +552,7 @@ public final class CommerceGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="grill_mixed_daily_quota")
-    public static void level_one_grill_walks_to_withdraw_three_beef_and_two_mutton(GameTestHelper h){
+    public static void level_one_grill_walks_to_withdraw_mixed_meats_against_one_quota(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,-4096));
         area.whenReady(h,()->{
             var grill=fixture(h,Profession.GRILL_COOK,34,area.offset);
@@ -504,12 +563,14 @@ public final class CommerceGameTests {
             bind(butcher.s,chest);
             chest.setItem(0,new ItemStack(Items.BEEF,3));
             chest.setItem(1,new ItemStack(Items.MUTTON,2));
-            chest.setItem(2,new ItemStack(Items.CHICKEN,6));
+            chest.setItem(2,new ItemStack(Items.CHICKEN,16));
             check(SpecialtyWork.grillMeatToday(grill.l,grill.v)==0,"Initial count");
             grill.v.setNoAi(false);
             h.startSequence().thenWaitUntil(()->{
-                check(count(grill,Items.BEEF)==3&&count(grill,Items.MUTTON)==2&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==5,
-                    "The mixed supply did not count against one 5-unit limit");
+                check(count(grill,Items.BEEF)==3&&count(grill,Items.MUTTON)==2&&count(grill,Items.CHICKEN)==10&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==15,
+                    "Wrong mixed supply: beef=" + count(grill,Items.BEEF) + " mutton=" + count(grill,Items.MUTTON)
+                        + " chicken=" + count(grill,Items.CHICKEN) + " quota=" + SpecialtyWork.grillMeatToday(grill.l,grill.v)
+                        + " position=" + grill.v.position() + " chest=" + chest.getBlockPos() + " state=" + grill.s.commerce);
                 check(grill.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<=9&&chest.countItem(Items.CHICKEN)==6,
                     "The worker withdrew remotely or exceeded its quota");
             }).thenExecute(()->{
@@ -519,7 +580,7 @@ public final class CommerceGameTests {
                 work(grill,1199);
                 check(count(grill,Items.COOKED_BEEF)==0,"The timer ran faster than 1200 ticks");
                 work(grill,1);
-                check(count(grill,Items.COOKED_BEEF)==1&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==5,
+                check(count(grill,Items.COOKED_BEEF)==1&&SpecialtyWork.grillMeatToday(grill.l,grill.v)==15,
                     "The first collected meat did not cook or changed the withdrawal quota");
                 area.release();
             }).thenSucceed();
@@ -546,7 +607,7 @@ public final class CommerceGameTests {
         var days=List.of(Items.BEEF,Items.CHICKEN,Items.MUTTON,Items.PORKCHOP,Items.RABBIT,Items.BEEF);
         var sequence=h.startSequence();
         for(int day=0;day<days.size();day++){
-            int rank=Math.max(1,day),limit=2*rank+3;
+            int rank=Math.max(1,day),limit=5*(rank+2);
             var item=days.get(day);
             sequence.thenExecute(()->{
                 level(f,rank,(rank-1)*25);
@@ -570,7 +631,7 @@ public final class CommerceGameTests {
         sequence.thenExecute(()->{
             var copy=EntityType.VILLAGER.create(f.l);
             copy.load(f.v.saveWithoutId(new CompoundTag()));
-            check(SpecialtyWork.grillMeatToday(f.l,copy)==13,"The saved count changed on load");
+            check(SpecialtyWork.grillMeatToday(f.l,copy)==35,"The saved count changed on load");
             f.l.setDayTime(22999);
             BakerShift.observe(f.l);
         }).thenWaitUntil(()->check(SpecialtyWork.grillMeatToday(f.l,f.v)==0,"Natural dawn did not renew the common quota"))
@@ -969,7 +1030,7 @@ public final class CommerceGameTests {
                     check(count(f,Items.WHEAT)==9,"waiting for first restock");
                 }).thenExecute(() -> {
                     deliverBakeryTestWave(f,output,9,0);
-                    supply.setItem(0,new ItemStack(Items.WHEAT,64));
+                    supply.setItem(0,new ItemStack(Items.WHEAT,6));
                 }).thenWaitUntil(() -> {
                     f.v.setPos(Vec3.atBottomCenterOf(target.south()));
                     work(f,20);
@@ -978,7 +1039,7 @@ public final class CommerceGameTests {
                     deliverBakeryTestWave(f,output,6,3);
                     f.v.setPos(Vec3.atBottomCenterOf(target.south()));
                     work(f,20);
-                    check(supply.getItem(0).getCount()==58 && supply.getItem(1).getCount()==4
+                    check(supply.getItem(0).isEmpty() && supply.getItem(1).getCount()==4
                             && personal.getItem(0).getCount()==64,"quota or source isolation failed");
                     check(BakerWork.collected(f.l,f.v)==15,"quota is not cumulative");
                 }).thenSucceed();
@@ -1041,13 +1102,14 @@ public final class CommerceGameTests {
         bind(farmer, supply);
         supply.setItem(0, new ItemStack(Items.WHEAT,64));
         supply.setItem(1, new ItemStack(Items.WHEAT,64));
+        supply.setItem(2, new ItemStack(Items.WHEAT,64));
         for (int level = 1; level <= 5; level++) {
             level(f, level, (level-1)*25L);
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(target.south()));
             work(f, 1);
-            check(count(f,Items.WHEAT)==15,"level "+level+" increase reused already-spent quota: stock="+count(f,Items.WHEAT)+" collected="+BakerWork.collected(f.l,f.v)+" "+f.s.commerce);
-            check(br.com.kraftcity.commerce.BakerWork.collected(f.l,f.v)==level*15, "wrong cumulative level quota");
+            check(count(f,Items.WHEAT)==(level==1?63:21),"level "+level+" increase reused already-spent quota: stock="+count(f,Items.WHEAT)+" collected="+BakerWork.collected(f.l,f.v)+" "+f.s.commerce);
+            check(br.com.kraftcity.commerce.BakerWork.collected(f.l,f.v)==21*(level+2), "wrong cumulative level quota");
             f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(f.p.above()));
             work(f, 1);
             for(int slot=0;slot<27;slot++)if(f.s.getItem(slot).is(Items.WHEAT))f.s.setItem(slot,ItemStack.EMPTY);
@@ -1056,9 +1118,9 @@ public final class CommerceGameTests {
         }
         var copy = EntityType.VILLAGER.create(f.l);
         copy.load(f.v.saveWithoutId(new CompoundTag()));
-        check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==75,"same day deserialization lost quota");
+        check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"same day deserialization lost quota");
         f.l.setDayTime(22999);
-        check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==75,"reset before professional day");
+        check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"reset before professional day");
         f.l.setDayTime(23000);
         check(BakerWork.collected(f.l,copy)==0,"did not reset at professional day");
         f.l.setDayTime(1000);
@@ -1239,9 +1301,9 @@ public final class CommerceGameTests {
                 if(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0009)work(f,1200);
                 check(output.countItem(Items.BREAD)==3,"waiting first physical delivery "+f.v.position());
             })
-            .thenExecute(()->supply.setItem(0,new ItemStack(Items.WHEAT,7)))
+            .thenExecute(()->supply.setItem(0,new ItemStack(Items.WHEAT,6)))
             .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"waiting second physical collection "+f.v.position()))
-            .thenExecute(()->check(supply.countItem(Items.WHEAT)==1&&supply.countItem(Items.WHEAT_SEEDS)==4,"quota or source isolation"))
+            .thenExecute(()->check(supply.countItem(Items.WHEAT)==0&&supply.countItem(Items.WHEAT_SEEDS)==4,"wrong supplier withdrawal"))
             .thenWaitUntil(()->check(f.v.blockPosition().equals(f.p.above()),"waiting second physical return "+f.v.position()))
             .thenWaitUntil(()->{
                 if(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.0009)work(f,1200);
@@ -1270,11 +1332,11 @@ public final class CommerceGameTests {
         chest.setItem(0,new ItemStack(Items.WHEAT,64));
         f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
         work(f,1);
-        check(chest.countItem(Items.WHEAT)==54&&BakerWork.collected(f.l,f.v)==10,"five stored wheat should leave a deficit of ten");
-        for(int loaf=0;loaf<2;loaf++){
+        check(chest.countItem(Items.WHEAT)==6&&BakerWork.collected(f.l,f.v)==58,"five stored wheat should leave a deficit of 58");
+        for(int round=0;round<2;round++){
             f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
             work(f,1200);
-            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.BREAD),"could not finish test loaf");
+            check(f.s.getItem(EmploymentData.BAKER_OUTPUT).is(Items.BREAD)&&f.s.getItem(EmploymentData.BAKER_OUTPUT).getCount()==7,"could not finish test batch");
             f.s.setItem(EmploymentData.BAKER_OUTPUT,ItemStack.EMPTY);
         }
         f.s.setItem(0,new ItemStack(Items.WHEAT,3));
@@ -1282,15 +1344,16 @@ public final class CommerceGameTests {
         for(int slot=1;slot<BakerWork.STORAGE;slot++)f.s.setItem(slot,ItemStack.EMPTY);
         f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
         work(f,1);
-        check(chest.countItem(Items.WHEAT)==50&&BakerWork.collected(f.l,f.v)==14,"two loaves and five stock should leave four to collect");
+        check(chest.countItem(Items.WHEAT)==1&&BakerWork.collected(f.l,f.v)==63,"the remaining daily collection allowance was five wheat");
         var restored=EntityType.VILLAGER.create(f.l);
         restored.load(f.v.saveWithoutId(new CompoundTag()));
-        check(BakerWork.collected(f.l,restored)==14,"same-day reload reset the withdrawal counter");
+        check(BakerWork.collected(f.l,restored)==63,"same-day reload reset the withdrawal counter");
         f.l.setDayTime(22999);
         BakerWork.collected(f.l,f.v);
         f.l.setDayTime(23000);
+        chest.setItem(0,new ItemStack(Items.WHEAT,64));
         work(f,1);
-        check(chest.countItem(Items.WHEAT)==44&&count(f,Items.WHEAT)==15,"the new shift ignored its nine carried wheat");
+        check(chest.countItem(Items.WHEAT)==11&&count(f,Items.WHEAT)==63,"the new shift ignored its ten carried wheat");
         h.succeed();
     }
 
@@ -1368,7 +1431,13 @@ public final class CommerceGameTests {
 
     @GameTest(template="empty",timeoutTicks=1600,batch="baker_closed_gates")
     public static void baker_crosses_two_closed_gates_visits_three_sources_and_delivers_individual_loaves(GameTestHelper h) {
-        var f=fixture(h,Profession.BAKER,82);
+        var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,16384));
+        area.include(h.absolutePos(new BlockPos(35,2,8)).offset(area.offset));
+        area.whenReady(h, () -> exerciseThreeGatedSuppliers(h, area));
+    }
+
+    private static void exerciseThreeGatedSuppliers(GameTestHelper h, IsolatedGameTestArea area) {
+        var f=fixture(h,Profession.BAKER,82,area.offset);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-6,-1,-3),f.p.offset(27,-1,3)))
             f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         for(int x=-6;x<=27;x++)for(int z:new int[]{-2,2})
@@ -1380,7 +1449,7 @@ public final class CommerceGameTests {
             f.l.setBlockAndUpdate(gate,gateState);
             for(int z:new int[]{-1,1})f.l.setBlockAndUpdate(gate.south(z),Blocks.OAK_FENCE.defaultBlockState());
         }
-        int[] amount={5,7,20};
+        int[] amount={5,7,3};
         var sources=new java.util.ArrayList<BarrelBlockEntity>();
         for(int i=0;i<amount.length;i++){
             var chest=barrel(f,f.p.offset(13+5*i,0,1));
@@ -1402,7 +1471,7 @@ public final class CommerceGameTests {
             .thenWaitUntil(()->check(sources.get(0).isEmpty(),"First closed gate blocked supply: "+f.v.position()))
             .thenExecute(()->check(sources.get(1).countItem(Items.WHEAT)==7,"Second source visited before first"))
             .thenWaitUntil(()->check(BakerWork.collected(f.l,f.v)==15,"Waiting for multi-source supply: "+f.v.position()))
-            .thenExecute(()->check(sources.get(1).isEmpty()&&sources.get(2).countItem(Items.WHEAT)==17,"Multi-source quota"))
+            .thenExecute(()->check(sources.get(1).isEmpty()&&sources.get(2).isEmpty(),"Incomplete multi-source withdrawal"))
             .thenWaitUntil(()->{
                 if (f.v.position().distanceToSqr(center)<.0009) work(f,1200);
                 int delivered=output.countItem(Items.BREAD);
@@ -1418,6 +1487,7 @@ public final class CommerceGameTests {
                         &&!f.l.getBlockState(gate2).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),"Used gates did not close");
                 check(count(f,Items.WHEAT)==0&&count(f,Items.BREAD)==0,"Bread stock conservation");
                 check(f.v.getYHeadRot()==f.l.getBlockState(f.p).getValue(WorkBlock.FACING).toYRot(),"Baker not facing front");
+                area.release();
             }).thenSucceed();
     }
 
@@ -1483,28 +1553,29 @@ public final class CommerceGameTests {
         var farmer=source(f,Profession.FARMER,f.p.east(6));
         var chest=barrel(f,f.p.east(5));
         bind(farmer,chest);
-        chest.setItem(0,new ItemStack(Items.WHEAT,30));
+        chest.setItem(0,new ItemStack(Items.WHEAT,64));
+        chest.setItem(1,new ItemStack(Items.WHEAT,14));
         f.v.setPos(Vec3.atBottomCenterOf(chest.getBlockPos().south()));
         work(f,1);
-        check(BakerWork.collected(f.l,f.v)==15&&chest.countItem(Items.WHEAT)==15,"first physical withdrawal");
+        check(BakerWork.collected(f.l,f.v)==63&&chest.countItem(Items.WHEAT)==15,"first physical withdrawal");
         var server=f.l.getServer();
         var command=server.createCommandSourceStack().withSuppressedOutput();
         server.getCommands().performPrefixedCommand(command,"time set day");
         server.getCommands().performPrefixedCommand(command,"time set 25000");
-        check(BakerWork.collected(f.l,f.v)==15,"day-to-day changes reset the quota");
+        check(BakerWork.collected(f.l,f.v)==63,"day-to-day changes reset the quota");
         server.getCommands().performPrefixedCommand(command,"time set night");
         work(f,1);
-        check(BakerWork.collected(f.l,f.v)==15&&count(f,Items.WHEAT)==15,"night did not preserve stock and quota");
+        check(BakerWork.collected(f.l,f.v)==63&&count(f,Items.WHEAT)==63,"night did not preserve stock and quota");
         server.getCommands().performPrefixedCommand(command,"time set 1000");
-        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15,"numeric dawn did not reset cleanly");
+        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63,"numeric dawn did not reset cleanly");
         work(f,1);
-        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15&&chest.countItem(Items.WHEAT)==15,
+        check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63&&chest.countItem(Items.WHEAT)==15,
                 "dawn allowed collection despite sufficient carryover stock");
         var wheat=f.s.removeItem(0,3);
         check(wheat.is(Items.WHEAT)&&wheat.getCount()==3,"could not create a three-wheat deficit");
         f.player.getInventory().add(wheat);
         work(f,1);
-        check(BakerWork.collected(f.l,f.v)==3&&count(f,Items.WHEAT)==15&&chest.countItem(Items.WHEAT)==12,
+        check(BakerWork.collected(f.l,f.v)==3&&count(f,Items.WHEAT)==63&&chest.countItem(Items.WHEAT)==12,
                 "second shift did not collect exactly the deficit");
         server.getCommands().performPrefixedCommand(command,"time set day");
         check(BakerWork.collected(f.l,f.v)==3,"repeated daytime command reset quota");
@@ -1514,7 +1585,7 @@ public final class CommerceGameTests {
             daylight.set(false,server);
             server.getCommands().performPrefixedCommand(command,"time set night");
             server.getCommands().performPrefixedCommand(command,"time set day");
-            check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==15,"commands did not reset while daylight was frozen");
+            check(BakerWork.collected(f.l,f.v)==0&&count(f,Items.WHEAT)==63,"commands did not reset while daylight was frozen");
         } finally {
             daylight.set(original,server);
         }

@@ -4,6 +4,7 @@ import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.workforce.WorkforceData;
+import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -44,12 +45,18 @@ public final class CommercialWork {
         return 25 * Math.max(1, Math.min(5, level));
     }
 
-    public static int dailyProductionLimit(int level) {
-        return 5 * Math.max(1, Math.min(5, level));
+    public static int dailyProductionLimit(Profession profession, int level) {
+        int plates = Math.max(1, Math.min(5, level)) + 2;
+        return plates * switch (profession) {
+            case BAKER -> Food.BREAD.itemsPerPlate();
+            case CONFECTIONER -> Food.CAKE.itemsPerPlate();
+            case GRILL_COOK -> Food.ROAST.itemsPerPlate();
+            default -> 0;
+        };
     }
 
-    static void recordProductionExperience(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        WorkforceData.get(level).awardExperience(worker.getUUID(),station.profession,1);
+    static void recordProductionExperience(ServerLevel level, EmploymentData.Station station, Villager worker, int produced) {
+        WorkforceData.get(level).awardExperience(worker.getUUID(),station.profession,produced);
     }
 
     public static boolean ownsNavigation(Villager v){
@@ -133,9 +140,13 @@ public final class CommercialWork {
             state(station, "Proteção/vínculo recusou a operação.");
             return;
         }
-        BakerWork.fillInput(station);
+        int remaining = BakerWork.breadRemaining(level, station, worker);
+        if (remaining == 0) return;
+        if (station.commerce.getInt("elapsed") == 0) {
+            BakerWork.stageBatch(station, remaining);
+        }
         var input = station.getItem(EmploymentData.BAKER_INPUT);
-        if (!input.is(Items.WHEAT) || input.getCount() != BakerWork.WHEAT_PER_LOAF
+        if (!input.is(Items.WHEAT) || input.getCount() < BakerWork.WHEAT_PER_LOAF
                 || !station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) return;
         int elapsed = Math.min(BakerWork.RECIPE_TICKS, station.commerce.getInt("elapsed") + ticks);
         if(ticks>0)animateProduction(level,station,worker);
@@ -145,14 +156,17 @@ public final class CommercialWork {
         state(station, "Produzindo pão.");
         station.setChanged();
         if (elapsed < BakerWork.RECIPE_TICKS) return;
-        station.removeItem(EmploymentData.BAKER_INPUT, BakerWork.WHEAT_PER_LOAF);
-        station.setItem(EmploymentData.BAKER_OUTPUT, plan.output());
-        BakerWork.recordBread(level, worker);
-        recordProductionExperience(level, station, worker);
+        int loaves = Math.min(remaining, Math.min(Food.BREAD.itemsPerPlate(), input.getCount() / BakerWork.WHEAT_PER_LOAF));
+        station.removeItem(EmploymentData.BAKER_INPUT, loaves * BakerWork.WHEAT_PER_LOAF);
+        var bread = plan.output();
+        bread.setCount(loaves);
+        station.setItem(EmploymentData.BAKER_OUTPUT, bread);
+        BakerWork.recordBread(level, worker, loaves);
+        recordProductionExperience(level, station, worker, loaves);
         station.commerce.remove("recipe");
         station.commerce.putInt("elapsed", 0);
         station.commerce.putBoolean("baker_completed", true);
-        state(station, "Pão pronto.");
+        state(station, loaves == 1 ? "Pão pronto." : "Pães prontos.");
         station.setChanged();
     }
 

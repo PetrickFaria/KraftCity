@@ -12,6 +12,7 @@ import br.com.kraftcity.logistics.DiscardBinding;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.kraftcity.logistics.DiscardLids;
 import br.com.kraftcity.logistics.ProfessionalSupply;
+import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -71,9 +72,9 @@ public final class SpecialtyWork {
         return level != null ? meatPlan(level, stack) != null : CommercialRecipes.rawMeat(stack);
     }
 
-    public static int dailyLimit(int level) { return Math.max(1, Math.min(5, level)) + 2; }
+    public static int dailyLimit(int level) { return CommercialWork.dailyProductionLimit(Profession.CONFECTIONER, level); }
 
-    public static int grillMeatLimit(int level) { return 2 * Math.max(1, Math.min(5, level)) + 3; }
+    public static int grillMeatLimit(int level) { return CommercialWork.dailyProductionLimit(Profession.GRILL_COOK, level); }
 
     static void tick(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
         if(!processing.add(worker))return;
@@ -100,7 +101,9 @@ public final class SpecialtyWork {
         }
         var production = quota(level, worker, station.profession);
         String product = pastry ? "cakes" : "cooked";
-        if (production.getInt(product) >= CommercialWork.dailyProductionLimit(CommercialWork.level(level, station))) {
+        int remaining = CommercialWork.dailyProductionLimit(station.profession, CommercialWork.level(level, station))
+                - production.getInt(product);
+        if (remaining <= 0) {
             BakerWork.atPost(level,station,worker);
             CommercialWork.state(station, pastry ? "Limite diário de bolos atingido." : "Limite diário de carnes assadas atingido.");
             return;
@@ -116,7 +119,7 @@ public final class SpecialtyWork {
                 CommercialWork.state(station, "Aguardando acesso ao ponto de fabricação.");
                 return;
             }
-            if (!stageRecipe(level, station)) return;
+            if (!stageRecipe(level, station, remaining)) return;
             if (!allowed(level, station, worker, station.pos, "commercial_produce")
                     || !BakerWork.atPost(level, station, worker)
                     || !ItemStack.matches(result,result(level,station))) return;
@@ -142,13 +145,16 @@ public final class SpecialtyWork {
             }
             if (elapsed < BakerWork.RECIPE_TICKS || !station.getItem(OUTPUT).isEmpty()) return;
 
-            if (pastry && !emptyBucket(station)) return;
-            for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,1);
+            int produced = pastry ? 1 : Math.min(remaining,
+                    Math.min(Food.ROAST.itemsPerPlate(), station.getItem(INPUT).getCount()));
+            if (produced == 0 || pastry && !emptyBucket(station)) return;
+            for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,produced);
+            result.setCount(produced);
             station.setItem(OUTPUT, result);
-            production.putInt(product, production.getInt(product) + 1);
+            production.putInt(product, production.getInt(product) + produced);
             station.commerce.putInt("elapsed", 0);
             station.setChanged();
-            CommercialWork.recordProductionExperience(level, station, worker);
+            CommercialWork.recordProductionExperience(level, station, worker, produced);
             return;
         }
 
@@ -226,7 +232,7 @@ public final class SpecialtyWork {
         }
     }
 
-    private static boolean stageRecipe(ServerLevel level,EmploymentData.Station station) {
+    private static boolean stageRecipe(ServerLevel level, EmploymentData.Station station, int remaining) {
         var slots = inputSlots(level,station);
         if (slots.isEmpty()) return false;
         for (int i=0;i<slots.size();i++) {
@@ -235,7 +241,26 @@ public final class SpecialtyWork {
         }
         for (int i=0;i<slots.size();i++)
             if (slots.get(i)!=INPUT+i) station.setItem(INPUT+i,station.removeItem(slots.get(i),1));
+        if (station.profession == Profession.GRILL_COOK && station.commerce.getInt("elapsed") == 0) {
+            stageGrillBatch(station, Math.min(remaining, Food.ROAST.itemsPerPlate()));
+        }
         return true;
+    }
+
+    private static void stageGrillBatch(EmploymentData.Station station, int quantity) {
+        var input = station.getItem(INPUT);
+        int available = input.getCount();
+        for (int slot = 0; slot < EmploymentData.SLOTS && available < quantity; slot++) {
+            var stock = station.getItem(slot);
+            if (ItemStack.isSameItemSameTags(input, stock)) available += stock.getCount();
+        }
+        // A partially stocked recipe can still run the original single-piece cycle.
+        if (available < quantity) return;
+        for (int slot = 0; slot < EmploymentData.SLOTS && input.getCount() < quantity; slot++) {
+            if (ItemStack.isSameItemSameTags(input, station.getItem(slot))) {
+                input.grow(station.removeItem(slot, quantity - input.getCount()).getCount());
+            }
+        }
     }
 
     private static CompoundTag quota(ServerLevel level,Villager worker,Profession profession) {
@@ -536,7 +561,7 @@ public final class SpecialtyWork {
             return false;
         }
         var offered=new int[EmploymentData.COMMERCIAL_SLOTS];
-        offered[OUTPUT]=1;
+        offered[OUTPUT]=station.getItem(OUTPUT).getCount();
         int travel=visit(level,worker,pos,()->FarmerLogistics.approachBakeryDiscard(level,worker,station,pos,offered));
         if(travel<0) {
             if(returnToPost)BakerWork.atPost(level,station,worker);

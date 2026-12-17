@@ -500,7 +500,7 @@ public final class AquaristGameTests {
         var f=raisedHomeAndTank(h,post,home);
         var plate=home.west(2).above();
         f.level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
-        IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7);
+        IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.BREAD,7);
         link(f,0,AquaticSpecies.AXOLOTL);
         var data=ResidenceData.get(f.level);
         var diner=h.spawn(EntityType.VILLAGER,h.relativePos(home.south().above()));
@@ -530,9 +530,9 @@ public final class AquaristGameTests {
                         +" eating="+ResidentialMeals.eating(diner)+" stock="+f.level.getBlockState(plate)))
             .thenExecute(()->data.setResidentHunger(f.worker.getUUID(),7))
             .thenWaitUntil(()->check(data.residentHunger(diner.getUUID())==16,"First diner did not finish"))
-            .thenExecute(()->IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7))
+            .thenExecute(()->IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,5))
             .thenWaitUntil(()->check(queued[0]&&fed[0]&&usedLadder[0]&&!f.worker.isInWater()
-                        &&f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,
+                        &&f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==4,
                     "Aquarist did not eat in the tower: "+f.worker.position()+" "+AquaristWork.status(f.post)))
             .thenExecute(()->mealExperience[0]=experience(f))
             .thenWaitUntil(()->check(f.worker.isEyeInFluid(FluidTags.WATER)&&experience(f)>mealExperience[0],
@@ -703,7 +703,7 @@ public final class AquaristGameTests {
             residences.setResidentHunger(f.worker.getUUID(),7);
         }).thenWaitUntil(()->{
             check(residences.residentHunger(f.worker.getUUID())==16 && !f.worker.isInWater()
-                    && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,
+                    && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==4,
                     "Aquarist did not eat from its plate: "+f.worker.position()+" "+AquaristWork.status(f.post));
             elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
         }).thenWaitUntil(()->{

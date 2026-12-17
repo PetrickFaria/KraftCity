@@ -31,6 +31,7 @@ public final class FoundationVisualCheck {
     private static final BlockPos SECOND = new BlockPos(40, -58, 8);
     private static final UUID WORKER = UUID.nameUUIDFromBytes("kraftcity-foundation-visual".getBytes(StandardCharsets.UTF_8));
     private static final BlockPos PLATES = new BlockPos(32, -58, 17);
+    private static final BlockPos FRACTIONAL_ROAST = PLATES.west(2);
     private static final BlockPos SERVINGS = new BlockPos(28, -58, 20);
     private static final List<Food> FOODS = List.of(Food.EMPTY, Food.BREAD, Food.ROAST, Food.CAKE);
     private static final List<Integer> PORTIONS = List.of(0, 3, 7, 4);
@@ -80,11 +81,18 @@ public final class FoundationVisualCheck {
             for (int servings=0;servings<=IronPlateBlock.CAPACITY;servings++) {
                 for (var food : List.of(Food.BREAD,Food.ROAST)) {
                     var plate=SERVINGS.east(servings*2).south(food==Food.ROAST?3:0);
-                    level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState()
-                            .setValue(IronPlateBlock.FOOD,servings==0?Food.EMPTY:food)
-                            .setValue(IronPlateBlock.PORTIONS,servings));
+                    level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+                    if (servings > 0) {
+                        IronPlateBlock.add(level, plate, food, food.itemsPerPlate());
+                        for (int removed = servings; removed < IronPlateBlock.CAPACITY; removed++) {
+                            IronPlateBlock.take(level, plate);
+                        }
+                    }
                 }
             }
+            level.setBlockAndUpdate(FRACTIONAL_ROAST, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+            IronPlateBlock.add(level, FRACTIONAL_ROAST, Food.ROAST, 1);
+            IronPlateBlock.take(level, FRACTIONAL_ROAST);
             for(int i=0;i<WOODS.size();i++){
                 var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",WOODS.get(i)+"_stump"));
                 var post=STUMPS.east(i*2);
@@ -243,6 +251,19 @@ public final class FoundationVisualCheck {
         if(IronPlateBlock.food(cake)!=Food.CAKE||cake.getValue(IronPlateBlock.PORTIONS)!=7)
             throw new IllegalStateException("Cake with table vanished after re-opening");
         System.out.println("SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED");
+        if (IronPlateBlock.bites(level.getBlockState(FRACTIONAL_ROAST)) != 0
+                || IronPlateBlock.needed(level.getBlockState(FRACTIONAL_ROAST), Food.ROAST) != 4
+                || IronPlateBlock.add(level, FRACTIONAL_ROAST, Food.ROAST, 4) != 4
+                || IronPlateBlock.bites(level.getBlockState(FRACTIONAL_ROAST)) != 6)
+            throw new IllegalStateException("Fractional roast changed after restarting Forge");
+        for (int bite = 0; bite < 6; bite++) {
+            if (IronPlateBlock.take(level, FRACTIONAL_ROAST) != Food.ROAST)
+                throw new IllegalStateException("Restart removed a paid roast bite");
+        }
+        if (IronPlateBlock.take(level, FRACTIONAL_ROAST) != Food.EMPTY
+                || IronPlateBlock.needed(level.getBlockState(FRACTIONAL_ROAST), Food.BREAD) != 7)
+            throw new IllegalStateException("Restart created extra roast credit");
+        System.out.println("FRACTIONAL_ROAST_WORLD_RESTART_PASSED");
         System.out.println("IRON_PLATES_WORLD_RESTART_PASSED");
     }
 }

@@ -247,6 +247,8 @@ if 'FENCE_PASSAGE_OPEN_WITH_OCCUPANT_BEFORE_RESTART' not in text or 'FENCE_PASSA
     fail('The pending fence passage did not close after the saved occupant cleared it in a new JVM.')
 if 'SHORT_STUMPS_AND_CAKE_WORLD_RESTART_PASSED' not in restored_text:
     fail('Short stumps and cake tables did not persist in the second Forge process.')
+if 'FRACTIONAL_ROAST_WORLD_RESTART_PASSED' not in restored_text:
+    fail('Fractional roast credit did not survive the Forge restart.')
 if 'IRON_PLATES_WORLD_RESTART_PASSED' not in restored_text:
     fail('Iron plate portions or placement changed after reopening.')
 if 'WORKFORCE_WORLD_RESTART_PASSED' not in restored_text:

@@ -13,7 +13,8 @@
               "block": "residenciasaldeoes:iron_plate",
               "properties": [
                 "food",
-                "portions"
+                "portions",
+                "roast_credit"
               ],
               "conditions": [
                 {

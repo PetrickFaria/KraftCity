@@ -384,8 +384,8 @@ public final class ResidentialMeals {
     private static int available(ServerLevel level, IItemHandler inventory, Food food) {
         if (inventory == null) return 0;
         int count = 0;
-        for (int slot = 0; slot < inventory.getSlots() && count < IronPlateBlock.CAPACITY; slot++) {
-            var stack = inventory.extractItem(slot, IronPlateBlock.CAPACITY - count, true);
+        for (int slot = 0; slot < inventory.getSlots() && count < food.itemsPerPlate(); slot++) {
+            var stack = inventory.extractItem(slot, food.itemsPerPlate() - count, true);
             if (food.accepts(level, stack)) count += stack.getCount();
         }
         return count;
@@ -932,7 +932,7 @@ public final class ResidentialMeals {
             var state = level.getBlockState(pos);
             var food = type(state);
             if (takePortion(level, pos, state)) {
-                ResidentHunger.feed(data, resident, food.nutrition);
+                ResidentHunger.feed(data, resident, food.residentNutrition());
                 tags.putLong(PARTIAL_MEAL_UNTIL,now+3*SEARCH_INTERVAL);
                 long dayTime=level.getDayTime();
                 if(!VillagerResidenceEvents.civilianWorkHours(dayTime))tags.putLong(LAST_DUSK_MEAL,Math.floorDiv(dayTime,24_000));

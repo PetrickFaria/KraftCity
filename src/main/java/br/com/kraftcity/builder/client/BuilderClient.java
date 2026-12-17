@@ -366,7 +366,7 @@ public final class BuilderClient {
             var c=group.get(groupCursor++);
             var pose=new PoseStack();
             pose.translate(c.pos().getX(),c.pos().getY(),c.pos().getZ());
-            var out=new Alpha(building,.55F);
+            var out=new Alpha(building,.50F);
             var state=c.state();
             if(state.getBlock() instanceof LiquidBlock)fluid(state,pose,out);
             else if(state.getRenderShape()==RenderShape.MODEL)

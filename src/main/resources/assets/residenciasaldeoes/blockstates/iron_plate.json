@@ -99,18 +99,17 @@
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_3"
       },
-      "when": {
-        "food": "roast",
-        "portions": "3"
-      }
+      "when": {"food": "roast", "portions": "3", "roast_credit": "!0"}
     },
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_4"
       },
       "when": {
-        "food": "roast",
-        "portions": "4"
+        "OR": [
+          {"food": "roast", "portions": "4", "roast_credit": "!0"},
+          {"food": "roast", "portions": "3", "roast_credit": "0"}
+        ]
       }
     },
     {
@@ -118,26 +117,27 @@
         "model": "residenciasaldeoes:block/iron_plate_roast_5"
       },
       "when": {
-        "food": "roast",
-        "portions": "5"
+        "OR": [
+          {"food": "roast", "portions": "5", "roast_credit": "!0"},
+          {"food": "roast", "portions": "4", "roast_credit": "0"}
+        ]
       }
     },
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_6"
       },
-      "when": {
-        "food": "roast",
-        "portions": "6"
-      }
+      "when": {"food": "roast", "portions": "6", "roast_credit": "!0"}
     },
     {
       "apply": {
         "model": "residenciasaldeoes:block/iron_plate_roast_7"
       },
       "when": {
-        "food": "roast",
-        "portions": "7"
+        "OR": [
+          {"food": "roast", "portions": "7", "roast_credit": "!0"},
+          {"food": "roast", "portions": "5|6|7", "roast_credit": "0"}
+        ]
       }
     },
     {

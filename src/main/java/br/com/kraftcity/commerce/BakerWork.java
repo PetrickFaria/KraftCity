@@ -2,6 +2,7 @@ package br.com.kraftcity.commerce;
 
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.residenciasaldeoes.block.IronPlateBlock.Food;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkplaceVisits;
@@ -101,12 +102,16 @@ public final class BakerWork {
         return Math.max(0, Math.min(limit - collected, limit - baked * WHEAT_PER_LOAF - stock));
     }
 
-    static void fillInput(EmploymentData.Station station) {
+    static void stageBatch(EmploymentData.Station station, int remaining) {
+        int batch = Math.min(remaining, Food.BREAD.itemsPerPlate());
+        int wheat = batch * WHEAT_PER_LOAF;
         var input = station.getItem(EmploymentData.BAKER_INPUT);
-        for (int slot = 0; slot < EmploymentData.PAYMENT && input.getCount() < WHEAT_PER_LOAF; slot++) {
+        // Keep the single-loaf cycle for small withdrawals and player-fed recipes.
+        if (stock(station) < wheat) wheat = WHEAT_PER_LOAF;
+        for (int slot = 0; slot < EmploymentData.PAYMENT && input.getCount() < wheat; slot++) {
             var stack = station.getItem(slot);
             if (!stack.is(Items.WHEAT) || !input.isEmpty() && !ItemStack.isSameItemSameTags(input, stack)) continue;
-            var moved = station.removeItem(slot, WHEAT_PER_LOAF - input.getCount());
+            var moved = station.removeItem(slot, wheat - input.getCount());
             if (input.isEmpty()) input = moved;
             else input.grow(moved.getCount());
             station.setItem(EmploymentData.BAKER_INPUT, input);
@@ -122,7 +127,7 @@ public final class BakerWork {
     private BakerWork() {}
 
     public static int wheatLimit(int level) {
-        return 15 * Math.max(1, Math.min(5, level));
+        return CommercialWork.dailyProductionLimit(Profession.BAKER, level) * WHEAT_PER_LOAF;
     }
 
     private static long day(ServerLevel level) {
@@ -163,8 +168,13 @@ public final class BakerWork {
         data.putInt(key, data.getInt(key) + count);
     }
 
-    static void recordBread(ServerLevel level, Villager worker) {
-        increment(level, worker, "bread", 1);
+    static int breadRemaining(ServerLevel level, EmploymentData.Station station, Villager worker) {
+        int limit = CommercialWork.dailyProductionLimit(Profession.BAKER, CommercialWork.level(level, station));
+        return Math.max(0, limit - quota(level, worker).getInt("bread"));
+    }
+
+    static void recordBread(ServerLevel level, Villager worker, int loaves) {
+        increment(level, worker, "bread", loaves);
     }
 
     static boolean atPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
@@ -273,7 +283,8 @@ public final class BakerWork {
         }
         boolean carrying = station.getItem(EmploymentData.BAKER_CARGO).is(Items.BREAD);
         var offers = new int[EmploymentData.COMMERCIAL_SLOTS];
-        offers[carrying ? EmploymentData.BAKER_CARGO : EmploymentData.BAKER_OUTPUT] = 1;
+        int slot = carrying ? EmploymentData.BAKER_CARGO : EmploymentData.BAKER_OUTPUT;
+        offers[slot] = station.getItem(slot).getCount();
         long now = level.getGameTime();
         if (now < NEXT_DEPOSIT.getOrDefault(worker, Long.MIN_VALUE)) return false;
         if (!DiscardChests.accepts(level, station, worker, target, offers)) {
@@ -292,11 +303,12 @@ public final class BakerWork {
             return false;
         }
         if (!carrying) {
-            station.setItem(EmploymentData.BAKER_CARGO, station.removeItem(EmploymentData.BAKER_OUTPUT, 1));
+            station.setItem(EmploymentData.BAKER_CARGO, station.removeItemNoUpdate(EmploymentData.BAKER_OUTPUT));
             offers[EmploymentData.BAKER_OUTPUT] = 0;
-            offers[EmploymentData.BAKER_CARGO] = 1;
+            offers[EmploymentData.BAKER_CARGO] = station.getItem(EmploymentData.BAKER_CARGO).getCount();
         }
-        CommercialWork.state(station, "Levando um pão ao baú vinculado.");
+        CommercialWork.state(station, offers[EmploymentData.BAKER_CARGO] == 1
+                ? "Levando um pão ao baú vinculado." : "Levando pães ao baú vinculado.");
         if (travel > 0) {
             DiscardChests.deposit(level, station, worker, target, offers, "commercial_deposit");
             if (offers[EmploymentData.BAKER_CARGO] != 0) {
@@ -311,7 +323,7 @@ public final class BakerWork {
 
     public static void releaseCargo(EmploymentData.Station station) {
         if (!station.getItem(EmploymentData.BAKER_CARGO).isEmpty() && station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()) {
-            station.setItem(EmploymentData.BAKER_OUTPUT, station.removeItem(EmploymentData.BAKER_CARGO, 1));
+            station.setItem(EmploymentData.BAKER_OUTPUT, station.removeItemNoUpdate(EmploymentData.BAKER_CARGO));
         }
     }
 
@@ -334,14 +346,16 @@ public final class BakerWork {
         int bread = quota.getInt("bread");
         int stock = stock(station);
         int remaining = wheatToCollect(limit, quota.getInt("wheat"), bread, stock);
-        boolean processing = station.commerce.getInt("elapsed") > 0 || station.getItem(EmploymentData.BAKER_INPUT).getCount() == WHEAT_PER_LOAF;
+        boolean processing = station.commerce.getInt("elapsed") > 0 || station.getItem(EmploymentData.BAKER_INPUT).getCount() >= WHEAT_PER_LOAF;
         int excess = stock - Math.max(0, limit - bread * WHEAT_PER_LOAF);
         if (!processing && excess > 0 && depositExcess(level, station, worker, excess)) return true;
         if (bread < limit / WHEAT_PER_LOAF && remaining > 0 && (!processing || stock < WHEAT_PER_LOAF)
                 && IndustrialWork.insert(station, new ItemStack(Items.WHEAT), false)
                 && findSupply(level, station, worker)) return true;
         if (bread < limit / WHEAT_PER_LOAF && stock >= WHEAT_PER_LOAF) return false;
-        if (atPost(level, station, worker) && bread < limit / WHEAT_PER_LOAF) fillInput(station);
+        if (atPost(level, station, worker) && bread < limit / WHEAT_PER_LOAF) {
+            stageBatch(station, limit / WHEAT_PER_LOAF - bread);
+        }
         CommercialWork.state(station, bread >= limit / WHEAT_PER_LOAF ? "Limite diário de pães atingido."
                 : remaining <= 0 ? "Cota de coleta atingida." : "Aguardando trigo no descarte profissional.");
         return true;

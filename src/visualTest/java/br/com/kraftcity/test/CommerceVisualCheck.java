@@ -373,7 +373,7 @@ public final class CommerceVisualCheck {
                                 "Pastry ingredient counters did not synchronize");
                         }else{
                             check(quotas.isEmpty()&&menu.snapshot.grillMeatToday()==1
-                                    &&SpecialtyWork.grillMeatLimit(menu.snapshot.level())==13,
+                                    &&SpecialtyWork.grillMeatLimit(menu.snapshot.level())==35,
                                 "Shared grill meat quota did not synchronize after processing");
                         }
                         System.out.println("COMMERCE_"+JOBS[i].name()+"_QUOTAS_VISIBLE_PASSED");
@@ -496,7 +496,7 @@ public final class CommerceVisualCheck {
                 var l=mc.getSingleplayerServer().overworld();var s=station(l,0);
                 if(!bakerNightStarted){
                     if (!(l.getEntity(s.worker) instanceof Villager baker)) return;
-                    check(BakerWork.collected(l,baker)==15,"Expected the original quota to be exhausted");
+                    check(BakerWork.collected(l,baker)==15,"Expected both initial withdrawals to count toward the quota");
                     timeCommand(l,"night");
                     check(!IndustrialWork.day(l),"Night command did not end the work shift");
                     bakerNightStarted=true;
@@ -520,7 +520,7 @@ public final class CommerceVisualCheck {
                 }
                 if(s.commerce.getInt("elapsed")>=1100){
                     var baker=(Villager)l.getEntity(s.worker);
-                    check(baker!=null&&BakerWork.collected(l,baker)==15,"Baker did not physically refill the quota after the command");
+                    check(baker!=null&&BakerWork.collected(l,baker)==15,"Baker did not physically retrieve the next batch of wheat");
                     timeCommand(l,"day");
                     check(BakerWork.collected(l,baker)==15,"Day-to-day command restored the quota");
                     System.out.println("BAKER_VISUAL_COMMAND_TRANSITION_PASSED");
