@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.employment.Profession;
+
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.WorkBlock;
 import java.util.List;
@@ -390,8 +392,7 @@ public final class FishermanWork {
         var catcher=station.industry.hasUUID(OWNER)?station.industry.getUUID(OWNER):worker.getUUID();
         if(catcher.equals(worker.getUUID()))IndustrialRules.wear(level,station,rod);
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
-        var progress=workforce.progress(catcher,station.profession.id());
-        workforce.setProgress(catcher,station.profession.id(),Math.max(1,progress.level()),progress.xp()+1);
+        workforce.awardExperience(catcher,Profession.FISHERMAN,1);
         station.industry.putInt(DISCARD_COUNT,Math.min(DISCARD_INTERVAL,
                 Math.max(0,station.industry.getInt(DISCARD_COUNT))+1));
         station.industry.remove(PENDING);

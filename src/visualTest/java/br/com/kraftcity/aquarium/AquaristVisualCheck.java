@@ -176,23 +176,23 @@ public final class AquaristVisualCheck {
             System.out.println("AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED");
             System.out.println("AQUARIST_REAL_CLIENT_BUCKET_ROUND_TRIP_PASSED");
             click(screen,button(screen,"›"),0);
-            check(!button(screen,"Aumentar Nível").active,"The level unlocked below the care goal");
+            check(button(screen,"Aumentar Nível").active,"The paid upgrade still requires care XP");
             server.execute(()->{
                 WorkforceData.get(server.overworld()).setProgress(worker.getUUID(),Profession.AQUARIST.id(),
-                        1,AquaristWork.experienceGoal(1));
+                        1,0);
                 var inventory=server.getPlayerList().getPlayer(viewer).getInventory();
                 inventory.setItem(9,new ItemStack(Items.EMERALD,9));
                 inventory.setItem(10,new ItemStack(Items.EMERALD));
             });
             stage=8;
-        } else if(stage==8&&menu.snapshot.xp()==AquaristWork.experienceGoal(1)){
+        } else if(stage==8&&menu.snapshot.xp()==0){
             var upgrade=button(screen,"Aumentar Nível");
-            check(upgrade.active&&menu.snapshot.level()==1,"Care unlocked a free level or left the button disabled");
+            check(upgrade.active&&menu.snapshot.level()==1,"Paid upgrade must be active at Lv1 with zero XP");
             click(screen,upgrade,0);
             stage=9;
         } else if(stage==12&&menu.snapshot.level()==2&&menu.aquaristCapacity()==5){
             check(menu.getSlot(4).isActive()&&!menu.getSlot(5).isActive()
-                            &&menu.snapshot.xp()==AquaristWork.experienceGoal(1)
+                            &&menu.snapshot.xp()==0
                             &&menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1
                             &&menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET)
                             &&menu.getSlot(1).getItem().is(Items.AXOLOTL_BUCKET)
@@ -211,8 +211,8 @@ public final class AquaristVisualCheck {
         if(!(client.screen instanceof LevelPaymentScreen screen))return;
         var menu=screen.getMenu();
         var confirm=button(screen,"Confirmar");
-        if(stage==9&&menu.experience()==AquaristWork.experienceGoal(1)&&menu.getSlot(1).getItem().getCount()==9){
-            check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 100%")
+        if(stage==9&&menu.experience()==0&&menu.getSlot(1).getItem().getCount()==9){
+            check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 0%")
                     &&client.font.width(screen.progressLabel())<=156
                     &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
             client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
@@ -268,7 +268,7 @@ public final class AquaristVisualCheck {
                 && AquariumBuckets.represents(saved.getItem(0),AquariumAnimals.link(saved,0).getUUID("animal"))
                 && AquariumBuckets.represents(saved.getItem(1),AquariumAnimals.link(saved,1).getUUID("animal"))
                 && saved.getItem(16).isEmpty()
-                && progress.level()==2 && progress.xp()==AquaristWork.experienceGoal(1),
+                && progress.level()==2 && progress.xp()==0,
                 "Aquarist lost the queue, bucket outputs or career progress on restart");
         restored=true;
         level.setChunkForced(POST.getX() >> 4, POST.getZ() >> 4, false);

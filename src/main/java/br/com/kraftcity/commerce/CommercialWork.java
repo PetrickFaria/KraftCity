@@ -49,11 +49,7 @@ public final class CommercialWork {
     }
 
     static void recordProductionExperience(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        var data = WorkforceData.get(level);
-        var profession = station.profession.id();
-        var progress = data.progress(worker.getUUID(), profession);
-        if (progress.xp() < Long.MAX_VALUE)
-            data.setProgress(worker.getUUID(), profession, progress.level(), progress.xp() + 1);
+        WorkforceData.get(level).awardExperience(worker.getUUID(),station.profession,1);
     }
 
     public static boolean ownsNavigation(Villager v){

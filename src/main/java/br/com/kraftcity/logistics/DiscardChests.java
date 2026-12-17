@@ -295,13 +295,13 @@ public final class DiscardChests {
     }
 
     private static void transfer(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos pos,Container stock,int[] offers,String action){
-        if(!level.hasChunkAt(pos)||!exposed(level,pos)||!IndustrialWork.allowed(level,station,worker,pos,null,action))return;
+        if(!DiscardLids.accessible(level,worker,pos)||!exposed(level,pos)||!IndustrialWork.allowed(level,station,worker,pos,null,action))return;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos))return;
         var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),interactionSide(pos,worker),pos,false);
         var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(actor,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
         if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
-            ||!level.hasChunkAt(pos)||!worker.getUUID().equals(station.worker)||!Employment.valid(level,worker.getUUID())
+            ||!DiscardLids.accessible(level,worker,pos)||!station.hasWorker(worker.getUUID())||!Employment.valid(level,worker.getUUID())
             || !DiscardBinding.permitsDestination(level,station,pos))return;
         var container=at(level,pos);
         var be=container==null?capability(level,pos):null;
@@ -320,10 +320,16 @@ public final class DiscardChests {
                 count=Math.min(count,accepted);
                 stack.setCount(count);
             }
-            if(!activated){DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);activated=true;}
             var rest=container==null?ItemHandlerHelper.insertItemStacked(handler,stack,false):IndustrialWork.transfer(container,stack);
             int moved=count-Math.min(count,rest.getCount());
-            if(moved>0){stock.removeItem(i,moved);offers[i]-=moved;}
+            if(moved>0){
+                if(!activated){
+                    DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
+                    activated=true;
+                }
+                stock.removeItem(i,moved);
+                offers[i]-=moved;
+            }
         }
     }
 

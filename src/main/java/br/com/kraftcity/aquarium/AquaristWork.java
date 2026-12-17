@@ -138,6 +138,11 @@ public final class AquaristWork {
             swim = new Swim(station.id);
             SWIMMERS.put(worker, swim);
         }
+        if (mealBreak(level, worker, swim, now)) {
+            stopSteering(worker, swim);
+            status(station, "Saindo da água para a refeição.");
+            return false;
+        }
         var at = worker.blockPosition();
         boolean feetInWater = AquariumWater.inWater(level, worker.position());
         boolean needsShore = !feetInWater || Math.abs(at.getX() - station.pos.getX()) > 1
@@ -146,11 +151,6 @@ public final class AquaristWork {
             swim.tank = AquariumWater.scan(level, worker, station.pos, needsShore);
             swim.scannedForShore = needsShore;
             swim.scanAt = now + (needsShore ? 60 : 20);
-        }
-        if (mealBreak(level, worker, swim, now)) {
-            stopSteering(worker, swim);
-            status(station, "Saindo da água para a refeição.");
-            return false;
         }
         if (swim.tank == null || swim.tank.surfaces().isEmpty()) {
             boolean water = swim.tank != null;
@@ -220,7 +220,7 @@ public final class AquaristWork {
             }
             return true;
         }
-        if (!inWater || swim.tank == null || swim.tank.surfaces().isEmpty() || now < swim.mealCheckAt) return false;
+        if (!inWater || now < swim.mealCheckAt) return false;
         swim.mealCheckAt = now + MEAL_CHECK_INTERVAL;
         if (!ResidentialMeals.hasMealToApproach(level, worker)) return false;
         swim.mealBreakUntil = now + MEAL_EXIT_TICKS;
@@ -346,9 +346,10 @@ public final class AquaristWork {
         var old = workforce.progress(worker.getUUID(), profession);
         int rank = Math.max(1, old.level());
         int animals = Math.min(capacity(rank), AquariumAnimals.caredFor(level, station));
-        if (animals == 0 || old.xp() >= experienceGoal(rank)) return;
-        long xp = Math.min(experienceGoal(rank), old.xp() + animals * (XP_UNITS_PER_TICK / capacity(rank)));
-        workforce.setProgress(worker.getUUID(), profession, rank, xp);
+        if (animals == 0) return;
+        long earned = animals * (XP_UNITS_PER_TICK / capacity(rank));
+        if(rank==IndustrialRules.MAX_LEVEL)earned=Math.min(earned,experienceGoal(rank)-old.xp());
+        if(earned>0)workforce.awardExperience(worker.getUUID(),Profession.AQUARIST,earned);
     }
 
     public static int pending(EmploymentData.Station post, AquaticSpecies species) {

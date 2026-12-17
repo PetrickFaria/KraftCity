@@ -235,17 +235,17 @@ public final class CommerceGameTests {
         h.succeed();
     }
     @GameTest(template="empty", timeoutTicks=80, batch="baker_production_levels")
-    public static void baker_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+    public static void baker_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.BAKER, Items.BREAD);
     }
 
     @GameTest(template="empty", timeoutTicks=80, batch="grill_production_levels")
-    public static void grill_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+    public static void grill_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.GRILL_COOK, Items.COOKED_BEEF);
     }
 
     @GameTest(template="empty", timeoutTicks=80, batch="confectioner_production_levels")
-    public static void confectioner_daily_production_and_paid_cumulative_levels(GameTestHelper h) {
+    public static void confectioner_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.CONFECTIONER, Items.CAKE);
     }
 
@@ -318,29 +318,18 @@ public final class CommerceGameTests {
                 supplyRecipe(f, profession);
                 work(f, 1199);
                 check(count(f, output) == 0 && data.progress(id, profession.id()).xp() == experience, "Early completion or XP");
-                if (experience + 1 == goal) check(!checkout.stillValid(f.player), "Milestone accepted early: " + goal);
+                if (experience + 1 == goal) check(data.progress(id, profession.id()).level()==level, "Milestone accepted early: " + goal);
                 work(f, 1);
                 check(f.s.removeItem(EmploymentData.BAKER_OUTPUT, 1).is(output), "Missing unit " + (experience + 1));
                 experience++;
                 produced++;
                 var progress = data.progress(id, profession.id());
-                check(progress.xp() == experience && progress.level() == level, "Invalid XP or automatic level at " + experience);
-            } while (experience < goal || produced == daily);
+                int expectedLevel=experience==goal?Math.min(5,level+1):level;
+                check(progress.xp()==experience&&progress.level()==expectedLevel,"Invalid XP or automatic level at "+experience);
+            } while (experience < goal || level==5&&produced==daily);
 
             check(experience == goal, "Production did not reach milestone " + goal);
-            if (level == 5) {
-                check(!checkout.stillValid(f.player), "Allowed a sixth level");
-            } else {
-                check(checkout.stillValid(f.player) && checkout.price() == 10, "Paid upgrade unavailable at " + goal);
-                f.player.containerMenu = checkout;
-                checkout.getSlot(0).set(new ItemStack(Items.EMERALD, 9));
-                check(!checkout.clickMenuButton(f.player, 0) && checkout.deposited() == 9, "Accepted nine emeralds");
-                checkout.getSlot(0).set(new ItemStack(Items.EMERALD, 10));
-                check(checkout.clickMenuButton(f.player, 0) && checkout.deposited() == 0
-                        && data.progress(id, profession.id()).level() == level + 1, "One payment must buy one level");
-                check(!checkout.clickMenuButton(f.player, 0), "Payment was processed twice");
-                f.player.containerMenu = f.player.inventoryMenu;
-            }
+            check(!checkout.stillValid(f.player),"Checkout for an obsolete or maximum level remained valid");
             if (produced > 0) nextCommercialDay(f);
         }
         var restored = WorkforceData.load(data.save(new CompoundTag()));

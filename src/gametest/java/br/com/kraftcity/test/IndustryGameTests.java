@@ -2147,6 +2147,7 @@ public final class IndustryGameTests {
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
         var center=fishingWater(f);
         check(IndustrialWork.validWater(f.l,center),"water 5x5x3 rejected");
+        level(f,1,24);
         int duration=FishermanWork.duration(1);
         int interval=EmploymentConfig.ACTION_TICKS.get();
         f.s.industry.putInt("fish_elapsed",duration-2*interval);
@@ -2165,6 +2166,8 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             step(f,1);
             check(countFish(f)==1&&f.s.industry.getInt("fish_elapsed")<interval,"Lv1 catch or cycle reset failed");
+            var progress=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.FISHERMAN.id());
+            check(progress.equals(new WorkforceData.Progress(2,25)),"The 25th real catch did not increase the level");
         }).thenSucceed();
     }
 
@@ -4360,6 +4363,35 @@ public final class IndustryGameTests {
                 check(ChestBlockEntity.getOpenCount(f.l,pos)==0,"chest retained an opener");
                 check(!f.l.getBlockState(pos.east()).getValue(BarrelBlock.OPEN),"barrel remained open");
             }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="professional_container_transfer")
+    public static void only_real_nearby_transfer_opens_both_halves_of_a_trapped_chest(GameTestHelper h){
+        var f=fixture(h,Profession.FARMER);
+        var first=f.p.south(3).above();
+        var second=first.east();
+        var facing=Blocks.TRAPPED_CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH);
+        f.l.setBlock(first,facing.setValue(ChestBlock.TYPE,net.minecraft.world.level.block.state.properties.ChestType.RIGHT),2);
+        f.l.setBlock(second,facing.setValue(ChestBlock.TYPE,net.minecraft.world.level.block.state.properties.ChestType.LEFT),2);
+        var chest=br.com.kraftcity.logistics.DiscardChests.at(f.l,first);
+        check(chest!=null&&chest.getContainerSize()==54,"Expected a trapped double chest");
+        f.s.setItem(0,new ItemStack(Items.WHEAT,3));
+        int[] offered=new int[]{3};
+        f.v.setPos(Vec3.atBottomCenterOf(first.south(5)));
+        br.com.kraftcity.logistics.DiscardChests.deposit(f.l,f.s,f.v,first,offered,"deposit");
+        check(offered[0]==3&&ChestBlockEntity.getOpenCount(f.l,first)==0,"Remote deposit opened a chest");
+        f.v.setPos(Vec3.atBottomCenterOf(first.south()));
+        for(int i=0;i<chest.getContainerSize();i++)chest.setItem(i,new ItemStack(Items.DIRT,64));
+        br.com.kraftcity.logistics.DiscardChests.deposit(f.l,f.s,f.v,first,offered,"deposit");
+        check(offered[0]==3&&ChestBlockEntity.getOpenCount(f.l,first)==0,"Full chest showed an interaction");
+        chest.setItem(0,ItemStack.EMPTY);
+        br.com.kraftcity.logistics.DiscardChests.deposit(f.l,f.s,f.v,first,offered,"deposit");
+        check(offered[0]==0&&f.s.getItem(0).isEmpty()&&chest.countItem(Items.WHEAT)==3
+            &&ChestBlockEntity.getOpenCount(f.l,first)==1&&ChestBlockEntity.getOpenCount(f.l,second)==1,
+            "The real deposit did not open both trapped halves");
+        h.startSequence().thenIdle(23).thenExecute(()->check(
+            ChestBlockEntity.getOpenCount(f.l,first)==0&&ChestBlockEntity.getOpenCount(f.l,second)==0,
+            "Double chest retained a worker")).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="professional_routines")

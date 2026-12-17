@@ -1707,7 +1707,7 @@ public final class BuilderGameTests {
             var departed=new int[]{0};
             actions.thenWaitUntil(()->check(job[0].placed>=2+cycle*5&&stand.equals(f.v.blockPosition()),
                 "The builder did not work from its original stand: "+job[0].status))
-              .thenExecute(()->home.setResidentHunger(id,8))
+              .thenExecute(()->home.setResidentHunger(id,7))
               .thenWaitUntil(()->check(!stand.equals(f.v.blockPosition())
                     &&br.com.residenciasaldeoes.ResidentialMeals.eating(f.v),"The daytime trip did not start"))
               .thenExecute(()->departed[0]=job[0].placed)

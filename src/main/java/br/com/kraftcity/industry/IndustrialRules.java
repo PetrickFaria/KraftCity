@@ -168,10 +168,10 @@ public final class IndustrialRules {
     public static int capacity(int level){return 2*Math.min(5,Math.max(1,level));}
     /** A completed action is one unit; cumulative thresholds are 25/50/75/100. */
     public static void progress(ServerLevel l,EmploymentData.Station s){
-        if(s.worker==null||s.profession==null)return;if(s.profession==Profession.FARMER)size(l,s);var data=WorkforceData.get(l);var old=data.progress(s.worker,s.profession.id());
-        long xp=old.xp()+1;int step=s.profession==Profession.FARMER||s.profession==Profession.SHEPHERD||s.profession==Profession.BEEKEEPER||s.profession==Profession.LUMBERJACK?FARMER_XP_PER_LEVEL:EmploymentConfig.OTHER_LEVEL_ACTIONS.get();
-        int level=Math.min(5,Math.max(old.level(),1+(int)Math.min(4,xp/step)));
-        data.setProgress(s.worker,s.profession.id(),level,xp);s.setChanged();
+        if(s.worker==null||s.profession==null)return;
+        if(s.profession==Profession.FARMER)size(l,s);
+        WorkforceData.get(l).awardExperience(s.worker,s.profession,1);
+        s.setChanged();
     }
     /** Quarter durability units survive saves. Per-tool fractions travel with the tool item. */
     public static void wear(ServerLevel l,EmploymentData.Station s,ItemStack tool){

@@ -56,7 +56,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         funds=new SimpleContainer(1);
         addSlot(new Slot(funds,0,80,54){
             @Override public boolean mayPlace(ItemStack stack){
-                return !resolved&&(!builderLevel()||current()<5)&&stack.is(Items.EMERALD);
+                return !resolved&&current()<5&&stack.is(Items.EMERALD);
             }
             @Override public int getMaxStackSize(){return Math.max(0,price());}
         });
@@ -79,11 +79,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     public int experienceFraction(){return blocks.get(2);}
 
     public boolean canConfirm(){
-        return completeSlots()>0&&goalReached();
-    }
-
-    public boolean goalReached(){
-        return current()==0||profession.canLevelUp(current(),experience());
+        return !resolved&&current()<5&&completeSlots()>0;
     }
 
     public int targetLevel(){
@@ -146,12 +142,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         var source=viaWorker==null?null:level.getEntity(viaWorker);
         boolean access=viaWorker!=null?source!=null&&p.distanceToSqr(source)<64&&Employment.validWorkerMenu(p,post,viaWorker,epoch)
                 :(atPost||entity!=null&&p.distanceToSqr(entity)<64)&&Employment.valid(level,worker);
-        return post.hasWorker(worker)&&profession==post.profession&&access&&level(post,p,worker)==current()
-                &&(builderLevel()||hasLevelExperience(p,current()));
-    }
-
-    private boolean hasLevelExperience(ServerPlayer player,int level){
-        return profession.canLevelUp(level,WorkforceData.get(player.getLevel()).progress(worker,profession.id()).xp());
+        return post.hasWorker(worker)&&profession==post.profession&&access&&current()<5&&level(post,p,worker)==current();
     }
 
     static int level(EmploymentData.Station post,ServerPlayer player){
@@ -179,10 +170,6 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             if(current()>0)showUnavailable(p);
             p.closeContainer();return false;
         }
-        if(builderLevel()&&(current()>=5||!hasLevelExperience(p,current()))){
-            feedback(p,current()>=5?"O Construtor já está no nível máximo.":"O Construtor ainda não atingiu a meta de blocos.");
-            return false;
-        }
         if(completeSlots()==0){
             feedback(p,"Insira "+price()+" esmeraldas para confirmar.");
             return false;
@@ -190,7 +177,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(post.pos),
                 net.minecraft.core.Direction.UP,post.pos,false);
         var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,net.minecraft.world.InteractionHand.MAIN_HAND,post.pos,hit);
-        if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY||!valid(p,post)){
+        if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
+                ||p.containerMenu!=this||!canConfirm()||!valid(p,station(p))){
             feedback(p,"O pagamento não está disponível para este posto.");
             p.closeContainer();
             return false;
@@ -206,7 +194,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
                 br.com.kraftcity.military.Military.stats(p.getLevel(),living);
         }
         funds.setItem(0,ItemStack.EMPTY);
-        if(previous>0&&previous<4&&(builderLevel()||hasLevelExperience(p,previous+1))){
+        if(previous>0&&previous<4){
             current.set(previous+1);
             broadcastChanges();
             return true;
@@ -247,7 +235,11 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     static void open(ServerPlayer player,EmploymentData.Station post,UUID worker,Profession profession,int current,UUID viaWorker){
-        if(post==null||profession==null||worker==null||current>=5&&profession!=Profession.BUILDER)return;
+        if(post==null||profession==null||worker==null)return;
+        if(current>=5){
+            feedback(player,"O trabalhador já está no nível máximo.");
+            return;
+        }
         var name=br.com.residenciasaldeoes.data.ResidenceData.get(player.getLevel()).residentName(worker);
         if(name.length()>128)name=name.substring(0,128);
         String label=name;
@@ -266,11 +258,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     private void showUnavailable(ServerPlayer player){
-        if(!builderLevel()&&!hasLevelExperience(player,current())){
-            feedback(player,"O trabalhador ainda não atingiu a meta de experiência.");
-        }else{
-            feedback(player,"O vínculo profissional mudou ou o posto está inacessível.");
-        }
+        feedback(player,"O nível ou o vínculo profissional mudou, ou o posto está inacessível.");
     }
 
     static void feedback(ServerPlayer player,String text){player.displayClientMessage(Component.literal(text),true);}

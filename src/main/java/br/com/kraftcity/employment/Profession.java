@@ -36,11 +36,16 @@ public enum Profession {
             case MINER -> br.com.kraftcity.industry.MinerWork.blockGoal(level);
             case BUILDER -> br.com.kraftcity.builder.BuilderWork.levelGoal(level);
             case BAKER, CONFECTIONER, GRILL_COOK -> br.com.kraftcity.commerce.CommercialWork.productionExperienceGoal(level);
-            default -> 0;
+            case FARMER, SHEPHERD, BEEKEEPER, LUMBERJACK ->
+                level * br.com.kraftcity.industry.IndustrialRules.FARMER_XP_PER_LEVEL;
+            case BUTCHER, BREEDER, COLLECTOR, WOLF_TRAINER -> level * EmploymentConfig.OTHER_LEVEL_ACTIONS.get();
+            case SOLDIER -> 0; // Military progression uses the separate kill count.
         };
     }
 
     public boolean canLevelUp(int level, long experience) {
-        return level >= 1 && level < 5 && experience >= experienceGoal(level);
+        if(level<1||level>=5)return false;
+        int goal=experienceGoal(level);
+        return goal>0&&experience>=goal;
     }
 }

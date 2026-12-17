@@ -363,13 +363,13 @@ public final class SpecialtyWork {
         var tagged=preview.copy();
         if(tagged.is(Items.MILK_BUCKET))tagged.getOrCreateTag().put(RECEIPT,receipt(level,source));
         if(!IndustrialWork.insert(station,tagged,false))return false;
-        DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         var actual=inventory.extractItem(slot,1,false);
         if(!ItemStack.matches(actual,preview)||!CommercialWork.stillWorker(level,station,worker)
                 ||!validSource(level,source)||!IndustrialWork.insert(station,tagged,true)) {
             restoreExtracted(worker,inventory,slot,actual);
             return false;
         }
+        DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getInt(key)+1);
@@ -393,7 +393,6 @@ public final class SpecialtyWork {
             wanted.setCount(Math.min(remaining,wanted.getCount()));
             while(!wanted.isEmpty()&&!IndustrialWork.insert(station,wanted,false))wanted.shrink(1);
             if(wanted.isEmpty())continue;
-            DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
             var actual=inventory.extractItem(slot,wanted.getCount(),false);
             if(!ItemStack.matches(actual,wanted)||!CommercialWork.stillWorker(level,station,worker)
                     ||!validSource(level,source)||!IndustrialWork.insert(station,actual,true)){
@@ -403,6 +402,7 @@ public final class SpecialtyWork {
             quota.putInt("meat",quota.getInt("meat")+actual.getCount());
             tookMeat=true;
         }
+        if(tookMeat)DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         return tookMeat;
     }
 
@@ -519,11 +519,11 @@ public final class SpecialtyWork {
                 ||!identity.equals(DiscardBinding.bindingIdentity(source.station)))return -1;
         var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         if(!accepts.test(inventory))return -1;
-        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
         int count=offered.getCount();
         var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offered,false);
         int deposited=count-remainder.getCount();
         if(deposited<=0)return -1;
+        DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
         CommercialWork.state(station,"Baldes devolvidos ao fornecedor.");
         return deposited;
     }
@@ -601,10 +601,10 @@ public final class SpecialtyWork {
                 if(expected.isEmpty()||!desired.test(expected))continue;
                 while(!expected.isEmpty()&&!receive.test(expected,false))expected.shrink(1);
                 if(expected.isEmpty())continue;
-                DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
                 if(acceptExtracted(worker,inv,slot,expected,stack->receive.test(stack,true)))remaining-=expected.getCount();
             }
             if(remaining!=requested){
+                DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
                 FarmerLogistics.stopRoute(worker);
                 if(returnsToJob&&remaining==0)
                     br.com.kraftcity.industry.ProfessionalReturn.request(level,station,worker,action);
@@ -633,8 +633,9 @@ public final class SpecialtyWork {
         var inv=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         int slot=first(inv,buckets);
         if(slot<0||!IndustrialWork.insert(station,new ItemStack(Items.BUCKET),false))return false;
+        if(!acceptExtracted(worker,inv,slot,station,inv.extractItem(slot,1,true)))return false;
         DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);
-        return acceptExtracted(worker,inv,slot,station,inv.extractItem(slot,1,true));
+        return true;
     }
 
     public static boolean acceptExtracted(Villager worker,IItemHandler inventory,int slot,

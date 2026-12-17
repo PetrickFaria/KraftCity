@@ -90,10 +90,15 @@ public final class ResidentialMeals {
         return tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompound(DELIVERY).getBoolean("paused");
     }
 
+    private static boolean belowMealThreshold(ServerLevel level,Villager resident,int hunger) {
+        return hunger<ResidentHunger.MEAL_THRESHOLD
+            ||hunger==ResidentHunger.MEAL_THRESHOLD&&EmploymentData.get(level).assigned(resident.getUUID())==null;
+    }
+
     public static boolean hasMealToApproach(ServerLevel level, Villager resident) {
         var data = ResidenceData.get(level);
         int hunger = data.residentHunger(resident.getUUID());
-        if (hunger >= ResidentHunger.MAX || hunger > ResidentHunger.MEAL_THRESHOLD
+        if (hunger >= ResidentHunger.MAX || !belowMealThreshold(level,resident,hunger)
                 && resident.getPersistentData().getLong(PARTIAL_MEAL_UNTIL) <= level.getGameTime()) return false;
         var home = data.owner(resident.getUUID());
         if (home == null || !home.dimension.equals(level.dimension()) || !level.hasChunkAt(home.pos)
@@ -132,7 +137,8 @@ public final class ResidentialMeals {
         var delivery=tags.getCompound(DELIVERY);
         boolean placingCargo=delivery.getBoolean("returning")&&cargoCount(delivery)>0
                 &&home.pos.asLong()==delivery.getLong("anchor")&&resident.getUUID().equals(home.mealCourier)
-                &&allowed(level,resident)&&!VillagerResidenceEvents.deliveringFragments(resident);
+                &&allowed(level,resident)&&!VillagerResidenceEvents.deliveringFragments(resident)
+                &&data.residentHunger(resident.getUUID())>=ResidentHunger.MEAL_THRESHOLD;
         if(placingCargo)stopEating(resident);
         else if (!VillagerResidenceEvents.deliveringFragments(resident) && eat(level,data,home,resident)) {
             pauseDelivery(resident);
@@ -166,9 +172,12 @@ public final class ResidentialMeals {
         return allowed(level,resident)&&selectCourier(level,data,home,resident);
     }
 
-    static boolean interruptForCriticalHunger(ServerLevel level,Villager resident) {
-        if(!ResidentHunger.critical(level,resident)||!safeToEat(level,resident))return false;
+    static boolean interruptForHunger(ServerLevel level,Villager resident) {
         var data=ResidenceData.get(level);
+        if(!safeToEat(level,resident)
+                ||!(ResidentHunger.critical(level,resident)
+                    ||data.residentHunger(resident.getUUID())<ResidentHunger.MEAL_THRESHOLD
+                        &&EmploymentData.get(level).assigned(resident.getUUID())!=null))return false;
         var home=data.owner(resident.getUUID());
         if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
                 ||!eat(level,data,home,resident))return false;
@@ -408,11 +417,15 @@ public final class ResidentialMeals {
                 var handler = inventory(level, resident, source, pos, DiscardChests.interactionSide(pos, resident));
                 if (available(level, handler, food) > 0) {
                     if (approvesChest(level, resident, pos) && validSource(level, source, pos)) {
-                        DiscardLids.afterApproval(level, level.getBlockEntity(pos), resident);
+                        int before=cargoCount(job);
                         handler = inventory(level, resident, source, pos, DiscardChests.interactionSide(pos, resident));
                         int batch=Math.min(CARGO_CAPACITY,deliveryPlates(level,home,resident,food,null).stream()
                                 .mapToInt(table->IronPlateBlock.needed(level.getBlockState(table),food)).sum());
                         extract(level, resident, handler, food, job, batch);
+                        if(cargoCount(job)>before){
+                            resetWalk(resident);
+                            DiscardLids.afterApproval(level,level.getBlockEntity(pos),resident);
+                        }
                         if (batch>0&&cargoCount(job)>=batch) return returnToPlate(level, home, resident, job, food);
                     } else {
                         REFUSED_SUPPLIERS.computeIfAbsent(resident, unused -> new HashMap<>())
@@ -793,6 +806,9 @@ public final class ResidentialMeals {
                                       CompoundTag task,MealReservations.Ticket ticket){
         var food=foodIn(level,home,resident);
         if(food.isEmpty()){
+            var station=EmploymentData.get(level).assigned(resident.getUUID());
+            if(station!=null&&station.worker!=null&&data.residentHunger(resident.getUUID())<ResidentHunger.MEAL_THRESHOLD)
+                br.com.kraftcity.industry.IndustrialWork.alert(level,station,"meal_stock","Sem alimento nos pratos da residência.");
             resident.getPersistentData().remove(PARTIAL_MEAL_UNTIL);
             return finishMeal(level,data,resident,task);
         }
@@ -844,7 +860,7 @@ public final class ResidentialMeals {
             boolean critical = ResidentHunger.critical(level, resident);
             boolean finishingMeal=tags.getLong(PARTIAL_MEAL_UNTIL)>now;
             if(!finishingMeal)tags.remove(PARTIAL_MEAL_UNTIL);
-            if (!duskVisit && !critical && !finishingMeal && hunger > ResidentHunger.MEAL_THRESHOLD) return false;
+            if(!duskVisit&&!critical&&!finishingMeal&&!belowMealThreshold(level,resident,hunger))return false;
             if (now < NEXT_EAT_SEARCH.getOrDefault(resident, 0L)) return false;
             NEXT_EAT_SEARCH.put(resident, now + (critical ? 20 : SEARCH_INTERVAL));
             if (Military.isSoldier(resident) && !safeMilitaryMeal(level, resident)) return false;
@@ -852,8 +868,10 @@ public final class ResidentialMeals {
             tags.put(EATING,task);
             ticket=MealReservations.request(level,resident,home.pos,task);
             if(!chooseMeal(level,data,home,resident,task,ticket))return false;
+            pauseDelivery(resident);
             ResidentialLadderRoute.takeOverForDelivery(resident);
             resetWalk(resident);
+            resident.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET);
         }else if(ticket==null){
             // Reloaded and legacy tasks rebuild live claims and must confirm a fresh bite.
             ticket=MealReservations.request(level,resident,home.pos,task);

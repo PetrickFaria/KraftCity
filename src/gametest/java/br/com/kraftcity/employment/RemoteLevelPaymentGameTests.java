@@ -21,15 +21,68 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 public final class RemoteLevelPaymentGameTests {
     @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
     public static void fisherman_levels_through_villager_with_workstation_unloaded(GameTestHelper helper) {
-        levelsThroughVillager(helper, Profession.FISHERMAN, new int[]{25, 50, 75, 100});
+        levelsThroughVillager(helper, Profession.FISHERMAN, 37);
     }
 
     @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
     public static void aquarist_levels_through_villager_with_workstation_unloaded(GameTestHelper helper) {
-        levelsThroughVillager(helper, Profession.AQUARIST, new int[]{20475000, 40950000, 61425000, 81900000});
+        levelsThroughVillager(helper, Profession.AQUARIST, 0);
     }
 
-    private static void levelsThroughVillager(GameTestHelper helper, Profession profession, int[] experienceGoals) {
+    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    public static void migration_restores_earned_ranks_without_consuming_xp(GameTestHelper helper) {
+        var old=new WorkforceData();
+        var fish=UUID.randomUUID();
+        var aquarist=UUID.randomUUID();
+        old.setProgress(fish,Profession.FISHERMAN.id(),1,75);
+        old.setProgress(aquarist,Profession.AQUARIST.id(),4,0);
+        var saved=old.save(new CompoundTag());
+        saved.remove("earned_levels_restored");
+        var migrated=WorkforceData.load(saved);
+        check(migrated.progress(fish,Profession.FISHERMAN.id()).equals(new WorkforceData.Progress(4,75)),
+                "Migration did not restore the three earned ranks");
+        check(migrated.progress(aquarist,Profession.AQUARIST.id()).equals(new WorkforceData.Progress(4,0)),
+                "Migration regressed a prepaid rank");
+        var reopened=WorkforceData.load(migrated.save(new CompoundTag()));
+        check(reopened.progress(fish,Profession.FISHERMAN.id()).equals(new WorkforceData.Progress(4,75)),
+                "Reopen repeated earned rank migration");
+        helper.succeed();
+    }
+
+    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    public static void automatic_level_invalidates_a_funded_checkout_and_refunds(GameTestHelper helper) {
+        var level=helper.getLevel();
+        var home=new BlockPos(2,2,2);
+        helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
+        var resident=helper.spawn(EntityType.VILLAGER,home.east());
+        resident.setNoAi(true);
+        resident.setAge(0);
+        var worker=resident.getUUID();
+        check(ResidenceData.get(level).link(level,helper.absolutePos(home),resident).equals("ok"),"Expected residence");
+        var profession=Profession.FISHERMAN;
+        var station=EmploymentData.get(level).create(profession.sector,level,helper.absolutePos(home).east(8192));
+        station.profession=profession;
+        station.hireWorker(worker);
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EarnedLevelPayment"));
+        player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
+        var data=WorkforceData.get(level);
+        data.setProgress(worker,profession.id(),1,24);
+        var checkout=new LevelPaymentMenu(16,player.getInventory(),station.id,worker,profession,1,
+                Employment.epoch(station),profession.label,worker);
+        player.containerMenu=checkout;
+        checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+        check(checkout.stillValid(player)&&checkout.canConfirm(),"The original payment was not possible");
+        data.awardExperience(worker,profession,1);
+        check(!checkout.stillValid(player)&&!checkout.clickMenuButton(player,0),"Stale level bought another advancement");
+        check(data.progress(worker,profession.id()).equals(new WorkforceData.Progress(2,25)),"The automatic award was lost");
+        check(player.getInventory().countItem(Items.EMERALD)==10&&checkout.deposited()==0,"Stale checkout lost or duplicated funds");
+        checkout.removed(player);
+        check(player.getInventory().countItem(Items.EMERALD)==10,"Closing again duplicated emeralds");
+        Employment.release(level,worker);
+        helper.succeed();
+    }
+
+    private static void levelsThroughVillager(GameTestHelper helper, Profession profession, int earned) {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
         helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
@@ -47,29 +100,19 @@ public final class RemoteLevelPaymentGameTests {
         player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
         var workforce=WorkforceData.get(level);
         for(int rank=1;rank<=4;rank++){
-            int goal=experienceGoals[rank-1];
+            workforce.setProgress(worker,profession.id(),rank,earned);
             var checkout=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,rank,
                     Employment.epoch(station),profession.label,worker);
             player.containerMenu=checkout;
-            if(profession==Profession.FISHERMAN&&rank==2){
-                workforce.setProgress(worker,profession.id(),2,37);
-                checkout.broadcastChanges();
-                check(checkout.current()==2&&checkout.targetLevel()==3&&checkout.experience()==37
-                        &&!checkout.goalReached()&&!checkout.stillValid(player),"37 fish cannot fund Lv3");
-            }
-            workforce.setProgress(worker,profession.id(),rank,goal-1);
-            checkout.broadcastChanges();
-            check(!checkout.canConfirm()&&!checkout.stillValid(player),"Payment unlocked below the goal");
-            int earned=profession==Profession.FISHERMAN&&rank==1?37:goal;
-            workforce.setProgress(worker,profession.id(),rank,earned);
             checkout.getSlot(0).set(new ItemStack(Items.EMERALD,9));
             checkout.broadcastChanges();
-            check(checkout.experience()==earned&&checkout.goalReached()&&checkout.targetLevel()==rank+1
+            check(checkout.experience()==earned&&checkout.targetLevel()==rank+1
                     &&checkout.stillValid(player)&&!checkout.canConfirm()
                     &&!checkout.clickMenuButton(player,0)&&checkout.deposited()==9,"Nine emeralds advanced the level");
             checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
             check(checkout.canConfirm()&&checkout.clickMenuButton(player,0)&&checkout.deposited()==0,
                     "Ten emeralds failed through the authenticated resident");
+            check(!checkout.clickMenuButton(player,0),"Repeated packet paid for a second level");
             var saved=WorkforceData.load(workforce.save(new CompoundTag())).progress(worker,profession.id());
             check(saved.level()==rank+1&&saved.xp()==earned,"Round-trip lost the worker's experience or level");
             check(!level.hasChunkAt(distantPosition),"Payment loaded the distant workstation");

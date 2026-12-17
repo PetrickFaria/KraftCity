@@ -51,6 +51,7 @@ public final class FarmerLogistics {
     }
 
     private static final Map<Villager,Route> ROUTES=new WeakHashMap<>();
+    private static final Map<Villager,Long> INVENTORY_TRIPS=new WeakHashMap<>();
     private static final Map<Villager,Pickup> PICKUPS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_DISCARD=new WeakHashMap<>();
     private static final Map<Villager,Long> AIRBORNE_SINCE=new WeakHashMap<>();
@@ -999,6 +1000,7 @@ public final class FarmerLogistics {
         boolean customInventory=DiscardChests.capability(level,pos)!=null;
         if(!useAccessCells&&!customInventory){
             int result=approach(level,worker,pos,1.65,1,permitted);
+            if(result==0)INVENTORY_TRIPS.put(worker,level.getGameTime()+20);
             return result==1&&!visible(level,worker,Vec3.atCenterOf(pos),pos)?-1:result;
         }
         var center=Vec3.atCenterOf(pos);
@@ -1026,7 +1028,10 @@ public final class FarmerLogistics {
         for(var feet:access){
             int travel=approach(level,worker,feet,.68,0,
                 customInventory?path->permitted.test(path)&&collisionClear(level,worker,path,true):permitted);
-            if(travel==0)return 0;
+            if(travel==0){
+                INVENTORY_TRIPS.put(worker,level.getGameTime()+20);
+                return 0;
+            }
             // Vanilla containers can be reached from an adjacent step below the container center.
             if(travel==1&&(!customInventory||worker.distanceToSqr(center)<=2.72)
                 &&canUseInventory(level,worker,pos,inventory,accepts))return 1;
@@ -1089,7 +1094,13 @@ public final class FarmerLogistics {
             &&s.industry.getLong("farmer_discard_until")>l.getGameTime();
     }
 
+    public static boolean inventoryTrip(Villager worker){
+        var until=INVENTORY_TRIPS.get(worker);
+        return until!=null&&worker.level.getGameTime()<until;
+    }
+
     public static void stopRoute(Villager v){
+        INVENTORY_TRIPS.remove(v);
         ROUTES.remove(v);
         AIRBORNE_SINCE.remove(v);
         v.getNavigation().stop();

@@ -345,14 +345,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
                 b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)),
                 (b,pose,mouseX,mouseY)->{
-                    if(!b.active&&level<5&&menu.snapshot!=null){
-                        String requirement=menu.aquaristLayout
-                                ?AquaristWork.experienceRequirement(level,menu.snapshot.xp())
-                                :workshopExperience(menu.snapshot);
-                        renderTooltip(pose,Component.literal(requirement),mouseX,mouseY);
-                    }
+                    if(b.active)renderTooltip(pose,Component.literal("10 esmeraldas por nível"),mouseX,mouseY);
                 }));
-        button.active=menu.snapshot!=null&&menu.profession!=null&&menu.profession.canLevelUp(level,menu.snapshot.xp());
+        button.active=menu.snapshot!=null&&menu.snapshot.employed()&&level<IndustrialRules.MAX_LEVEL;
     }
 
     private void hireAction(int operation){
@@ -362,6 +357,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         var state=menu.snapshot;
         int goal=state==null?0:workshopGoal(state.level());
         if(state!=null&&state.employed()&&goal>0){
+            if(state.level()>=IndustrialRules.MAX_LEVEL)return XP_WIDTH;
             int previous=state.level()<=1?0:workshopGoal(state.level()-1);
             return (int)(Math.max(0,Math.min(goal-previous,state.xp()-previous))*XP_WIDTH/(goal-previous));
         }
@@ -375,10 +371,14 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private String workshopExperience(WorkNetwork.Snapshot state){
         if(menu.aquaristLayout)return AquaristWork.experienceText(state.level(),state.xp());
         int goal=workshopGoal(state.level());
-        if(state.level()>=IndustrialRules.MAX_LEVEL&&state.xp()>=goal)
-            return "Proficiência máxima: "+goal+"/"+goal;
+        if(state.level()>=IndustrialRules.MAX_LEVEL)
+            return "Nível máximo · "+state.xp()+" XP";
         String label = menu.sector == Profession.Sector.COMMERCIAL ? "Unidades produzidas: "
-                : menu.profession == Profession.MINER ? "Blocos minerados: " : "Peixes capturados: ";
+                : switch(menu.profession){
+                    case MINER -> "Blocos minerados: ";
+                    case FISHERMAN -> "Peixes capturados: ";
+                    default -> "XP: ";
+                };
         return label + state.xp() + "/" + goal;
     }
     private String farmerTitle(int width){

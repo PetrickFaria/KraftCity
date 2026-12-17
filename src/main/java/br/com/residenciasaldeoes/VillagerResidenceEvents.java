@@ -976,7 +976,6 @@ public class VillagerResidenceEvents {
                     return true;
                 }
                 if(chest!=null)chest.refreshCourierDeposit(villager.getUUID());
-                else br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
                 List<ItemStack> remainder=new ArrayList<>();
                 int delivered=0;
                 for(ItemStack stack:readTransferCargo(job)){
@@ -989,6 +988,7 @@ public class VillagerResidenceEvents {
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.deliverResidentFragments(readTransferSources(job),delivered));
                 if(chest!=null)chest.finishCourierDeposit(villager.getUUID());
+                else if(delivered>0)br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
                 job.remove("deposit_started");
                 if(remainder.isEmpty()){job.remove("cargo");job.putInt("stage",0);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
                 else{ListTag items=new ListTag();for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));job.put("cargo",items);job.putInt("stage",2);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
@@ -1314,7 +1314,7 @@ public class VillagerResidenceEvents {
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         boolean workerRest=ownsWorkerRest(villager);
         if(villager.getPersistentData().contains(EMERALD_TRANSFER)){
-            if(ResidentialMeals.interruptForCriticalHunger(level,villager))return;
+            if(ResidentialMeals.interruptForHunger(level,villager))return;
             tickEmeraldTransfer(level,villager);
             return;
         }

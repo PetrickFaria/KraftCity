@@ -1,7 +1,10 @@
 package br.com.kraftcity.logistics;
 
 import br.com.kraftcity.KraftCity;
+import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.ResidentWaterEscape;
+import br.com.residenciasaldeoes.ResidentialMeals;
 import br.com.residenciasaldeoes.mixin.DiscardBarrelLidMixin;
 import br.com.residenciasaldeoes.mixin.DiscardChestLidMixin;
 import br.com.residenciasaldeoes.mixin.DiscardEnderLidMixin;
@@ -43,18 +46,18 @@ public final class DiscardLids {
     private record Lease(long until, UUID station, int hurtAt) {}
     private record Open(Map<UUID,Lease> workers, Runnable close) {}
     private static final String BARREL_OPEN="KCDiscardWorkerBarrel";
-    private static final Map<BlockEntity,Open> OPEN=new IdentityHashMap<>();
+    private static final Map<ServerLevel,Map<BlockEntity,Open>> OPEN=new IdentityHashMap<>();
     private static final Map<ServerLevel,Set<BlockPos>> BARRELS_TO_RESET=new IdentityHashMap<>();
 
     public static boolean accessible(ServerLevel level,Villager worker,BlockPos pos){
-        if(!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
+        if(!worker.isAlive()||worker.level!=level||!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
         var hit=level.clip(new ClipContext(worker.getEyePosition(),Vec3.atCenterOf(pos),
             ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
         return hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(pos);
     }
 
     public static void afterApproval(ServerLevel level,BlockEntity tile,Villager worker){
-        if(tile==null||!accessible(level,worker,tile.getBlockPos()))return;
+        if(tile==null||tile.isRemoved()||tile.getLevel()!=level||!accessible(level,worker,tile.getBlockPos()))return;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         var lease=new Lease(level.getGameTime()+16,station==null?null:station.id,worker.getLastHurtByMobTimestamp());
         worker.getLookControl().setLookAt(Vec3.atCenterOf(tile.getBlockPos()));
@@ -62,18 +65,23 @@ public final class DiscardLids {
         var state=tile.getBlockState();
         if(tile instanceof ChestBlockEntity&&state.hasProperty(ChestBlock.TYPE)&&state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE){
             var other=tile.getBlockPos().relative(ChestBlock.getConnectedDirection(state));
-            if(level.hasChunkAt(other)&&level.getBlockEntity(other) instanceof ChestBlockEntity half)
-                activate(level,half,worker.getUUID(),lease);
+            if(level.hasChunkAt(other)&&level.getBlockEntity(other) instanceof ChestBlockEntity half){
+                var otherState=half.getBlockState();
+                if(otherState.is(state.getBlock())&&otherState.getValue(ChestBlock.TYPE)!=ChestType.SINGLE
+                        &&other.relative(ChestBlock.getConnectedDirection(otherState)).equals(tile.getBlockPos()))
+                    activate(level,half,worker.getUUID(),lease);
+            }
         }
     }
 
     private static void activate(ServerLevel level,BlockEntity tile,UUID worker,Lease lease){
-        var existing=OPEN.get(tile);
+        var openTiles=OPEN.computeIfAbsent(level,key->new IdentityHashMap<>());
+        var existing=openTiles.get(tile);
         if(existing==null){
             var close=open(level,tile);
             if(close==null)return;
             existing=new Open(new HashMap<>(),close);
-            OPEN.put(tile,existing);
+            openTiles.put(tile,existing);
         }
         existing.workers.put(worker,lease);
     }
@@ -106,7 +114,8 @@ public final class DiscardLids {
 
     private static boolean expired(ServerLevel level,BlockPos pos,UUID id,Lease lease){
         if(level.getGameTime()>=lease.until||!(level.getEntity(id) instanceof Villager worker)||!worker.isAlive()
-            ||worker.isSleeping()||worker.getLastHurtByMobTimestamp()!=lease.hurtAt
+            ||worker.isSleeping()||Employment.fleeing(worker)||ResidentWaterEscape.active(worker)
+            ||ResidentialMeals.eating(worker)||worker.getLastHurtByMobTimestamp()!=lease.hurtAt
             ||worker.distanceToSqr(Vec3.atCenterOf(pos))>16)return true;
         var current=EmploymentData.get(level).assigned(id);
         return lease.station!=null&&(current==null||!lease.station.equals(current.id));
@@ -116,10 +125,11 @@ public final class DiscardLids {
     public static void tick(TickEvent.LevelTickEvent event){
         if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level))return;
         resetLoadedBarrels(level);
+        var openTiles=OPEN.get(level);
+        if(openTiles==null)return;
         var closed=new ArrayList<Runnable>();
-        OPEN.entrySet().removeIf(entry->{
+        openTiles.entrySet().removeIf(entry->{
             var tile=entry.getKey();
-            if(tile.getLevel()!=level)return false;
             var access=entry.getValue();
             if(!tile.isRemoved()){
                 access.workers.entrySet().removeIf(user->expired(level,tile.getBlockPos(),user.getKey(),user.getValue()));
@@ -128,6 +138,7 @@ public final class DiscardLids {
             closed.add(access.close);
             return true;
         });
+        if(openTiles.isEmpty())OPEN.remove(level);
         closed.forEach(Runnable::run);
     }
 
@@ -149,7 +160,7 @@ public final class DiscardLids {
             if(chunk==null)continue;
             var tile=chunk.getBlockEntity(pos);
             if(!(tile instanceof DiscardBarrelLidMixin barrel)||!tile.getPersistentData().getBoolean(BARREL_OPEN)
-                    ||OPEN.containsKey(tile))continue;
+                    ||OPEN.getOrDefault(level,Map.of()).containsKey(tile))continue;
             var state=tile.getBlockState();
             if(state.getBlock() instanceof BarrelBlock&&state.getValue(BarrelBlock.OPEN)&&barrel.kraftcity$openers().getOpenerCount()==0)
                 level.setBlock(pos,state.setValue(BarrelBlock.OPEN,false),Block.UPDATE_CLIENTS);
@@ -160,7 +171,7 @@ public final class DiscardLids {
 
     @SubscribeEvent
     public static void unload(net.minecraftforge.event.level.LevelEvent.Unload event){
-        OPEN.keySet().removeIf(tile->tile.getLevel()==event.getLevel());
+        OPEN.remove(event.getLevel());
         BARRELS_TO_RESET.remove(event.getLevel());
     }
 

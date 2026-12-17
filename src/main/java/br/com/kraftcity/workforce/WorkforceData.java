@@ -62,7 +62,7 @@ public final class WorkforceData extends SavedData {
         WorkerRecord current=workers.get(worker);
         return new Progress(current!=null&&current.profession().filter(profession::equals).isPresent()?current.level():0,0);
     }
-    /** Explicit server API; no XP earning or level progression rules are introduced here. */
+    /** Restores an exact saved or administrative value. Earned work goes through awardExperience. */
     public void setProgress(UUID worker,ResourceLocation profession,int level,long xp){
         setProgress(worker,profession,new Progress(level,xp));
     }
@@ -72,11 +72,47 @@ public final class WorkforceData extends SavedData {
         setProgress(worker,profession,new Progress(level,old.xp(),old.fraction()));
     }
 
+    public void awardExperience(UUID worker,Profession profession,long earned){
+        var old=progress(worker,profession.id());
+        awardExperience(worker,profession,old,earned,old.fraction());
+    }
+
     public void addBuilderExperience(UUID worker,int parts){
-        var profession=Profession.BUILDER.id();
-        var old=progress(worker,profession);
+        var old=progress(worker,Profession.BUILDER.id());
         int total=old.fraction()+parts;
-        setProgress(worker,profession,new Progress(old.level(),old.xp()+total/XP_PARTS,total%XP_PARTS));
+        awardExperience(worker,Profession.BUILDER,old,total/XP_PARTS,total%XP_PARTS);
+    }
+
+    private void awardExperience(UUID worker,Profession profession,Progress old,long earned,int fraction){
+        if(old.level()<1)return;
+        long xp=old.xp()+Math.min(earned,Long.MAX_VALUE-old.xp());
+        int level=earnedLevel(profession,old.level(),xp);
+        setProgress(worker,profession.id(),new Progress(level,xp,fraction));
+    }
+
+    private static int earnedLevel(Profession profession,int level,long xp){
+        while(profession.canLevelUp(level,xp))level++;
+        return level;
+    }
+
+    private void restoreEarnedLevels(){
+        for(var entry:history.entrySet()){
+            for(var profession:Profession.values()){
+                // These professions stored accumulated XP while automatic advancement was disabled.
+                switch(profession){
+                    case FISHERMAN, AQUARIST, MINER, BUILDER, BAKER, CONFECTIONER, GRILL_COOK -> {
+                        var progress=entry.getValue().get(profession.id());
+                        if(progress==null)continue;
+                        int level=earnedLevel(profession,progress.level(),progress.xp());
+                        if(level>progress.level()){
+                            setProgress(entry.getKey(),profession.id(),new Progress(level,progress.xp(),progress.fraction()));
+                        }
+                    }
+                    default -> {}
+                }
+            }
+        }
+        setDirty();
     }
 
     private void setProgress(UUID worker,ResourceLocation profession,Progress progress){
@@ -114,6 +150,7 @@ public final class WorkforceData extends SavedData {
     @Override public CompoundTag save(CompoundTag tag) {
         tag.putInt("schema", SCHEMA);
         tag.putBoolean("wolf_trainer_split",true);
+        tag.putBoolean("earned_levels_restored",true);
         ListTag entries = new ListTag();
         for (WorkerRecord worker : workers.values()) {
             CompoundTag entry = new CompoundTag();
@@ -191,6 +228,7 @@ public final class WorkforceData extends SavedData {
         var kills=tag.getCompound("soldier_kills");
         for(var key:kills.getAllKeys())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLong(key)));
         data.setDirty(oldWolfProfession);
+        if(!tag.getBoolean("earned_levels_restored"))data.restoreEarnedLevels();
         return data;
     }
 

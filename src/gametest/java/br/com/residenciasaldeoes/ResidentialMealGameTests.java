@@ -436,7 +436,7 @@ public final class ResidentialMealGameTests {
         boss.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),profession).equals("ok"),"employment fixture: "+profession);
-        ResidenceData.get(level).setResidentHunger(worker.getUUID(),8);
+        ResidenceData.get(level).setResidentHunger(worker.getUUID(),7);
         return station;
     }
 
@@ -451,7 +451,7 @@ public final class ResidentialMealGameTests {
                     check(ResidentialMeals.eating(worker)||data.residentHunger(worker.getUUID())==16,"job took over before the meal ended");
                     check(data.residentHunger(worker.getUUID())==16,"worker did not eat at the corner: "+worker.position());
                     check(opened[0]&&data.owner(worker.getUUID()).pos.equals(home)
-                            &&level.getBlockState(table).getValue(IronPlateBlock.PORTIONS)==3,"gate passage or four consumed portions missing");
+                            &&level.getBlockState(table).getValue(IronPlateBlock.PORTIONS)==2,"gate passage or five consumed portions missing");
                 }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9
                         &&EmploymentData.get(level).assigned(worker.getUUID())==station,"worker did not return to the collector post"))
                 .thenSucceed();
@@ -500,7 +500,7 @@ public final class ResidentialMealGameTests {
         h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(worker),
                     "soldier did not leave for food outside its territory: "+worker.position()+" at age "+worker.tickCount))
                 .thenWaitUntil(()->check(data.residentHunger(worker.getUUID())==16
-                        &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,"soldier did not eat four portions"))
+                        &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,"soldier did not eat five portions"))
                 .thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35
                         &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
                         "soldier did not resume at the same guard post: "+worker.position()))
@@ -919,7 +919,7 @@ public final class ResidentialMealGameTests {
         check(Employment.hire(boss,station,soldier.getUUID(),Profession.SOLDIER).equals("ok"),"soldier fixture");
         station.military.putString("mode","GUARD");
         station.military.putUUID("player",boss.getUUID());
-        data.setResidentHunger(soldier.getUUID(),8);
+        data.setResidentHunger(soldier.getUUID(),7);
         h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(soldier),"garrison did not suspend its job at "
                 +soldier.position()+", hunger="+data.residentHunger(soldier.getUUID())+" station="+station.military
                 +" safety="+br.com.kraftcity.military.Military.mealIsSafe(level,station,soldier)
@@ -1487,7 +1487,7 @@ public final class ResidentialMealGameTests {
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         var plate=meal.plates.get(0);
         IronPlateBlock.add(level,plate,Food.ROAST,7);
-        data.setResidentHunger(worker.getUUID(),8);
+        data.setResidentHunger(worker.getUUID(),7);
         var previous=new Vec3[]{worker.position()};
         var witnessed=new boolean[2];
         var drop=new net.minecraft.world.entity.item.ItemEntity[1];
@@ -1500,7 +1500,7 @@ public final class ResidentialMealGameTests {
         });
         h.runAfterDelay(160,()->check(witnessed[0],"worker never started the ladder route to its plated meal"));
         h.startSequence().thenWaitUntil(()->{
-            check(data.residentHunger(worker.getUUID())==16&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,
+            check(data.residentHunger(worker.getUUID())==16&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,
                     "worker did not finish the upstairs meal: "+worker.position());
         }).thenExecute(()->{
             var cell=Vec3.atBottomCenterOf(station.pos.east().above());
@@ -1716,6 +1716,7 @@ public final class ResidentialMealGameTests {
         if(employed){
             var post=floor.west(2).south(3);
             hireMealWorker(level,courier,post,Profession.COLLECTOR);
+            ResidenceData.get(level).setResidentHunger(courier.getUUID(),8);
             courier.setPos(Vec3.atBottomCenterOf(atWork?post.east().above():anchor.south().above()));
             var coworker=resident(h,anchor,1);
             hireMealWorker(level,coworker,floor.west(3).south(3),Profession.LUMBERJACK);

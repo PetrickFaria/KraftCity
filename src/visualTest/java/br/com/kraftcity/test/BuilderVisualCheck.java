@@ -426,12 +426,11 @@ public final class BuilderVisualCheck {
             check(menu.current()==1&&menu.builtBlocks()==0&&!menu.canConfirm(),"Builder checkout below goal");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-below-goal.png"))return false;
             server(mc,p->{
-                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,250);
                 p.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
             });
             paymentStage++;
         }else if(paymentStage==2){
-            if(menu.builtBlocks()!=250)return false;
+            if(menu.builtBlocks()!=0)return false;
             if(menu.deposited()==0){
                 if(PaymentVisualCheck.ready(mc,9))PaymentVisualCheck.fund(mc,9);
                 return false;
@@ -441,7 +440,7 @@ public final class BuilderVisualCheck {
             paymentStage++;
         }else{
             if(menu.current()!=2)return false;
-            check(menu.builtBlocks()==250&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
+            check(menu.builtBlocks()==0&&menu.deposited()==0&&!menu.canConfirm(),"Builder checkout double payment or skipped level");
             if(!IndustryVisualCheck.captureReady("visual-builder-payment-next-goal.png"))return false;
             GuiRefinementCheck.click(mc.screen,"Cancelar");
             paymentStage++;

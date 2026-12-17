@@ -679,8 +679,7 @@ public final class MinerWork {
         worker.swing(InteractionHand.MAIN_HAND);
         IndustrialRules.wear(level,station,tool);
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
-        var progress=workforce.progress(worker.getUUID(),Profession.MINER.id());
-        workforce.setProgress(worker.getUUID(),Profession.MINER.id(),Math.max(1,progress.level()),progress.xp()+1);
+        workforce.awardExperience(worker.getUUID(),Profession.MINER,1);
         advance(station,task,index,revisiting,pending,distance);
         if(!vertical)approachNextHorizontalCell(level,station,worker,task,origin,direction,size,depth,pending);
         return true;

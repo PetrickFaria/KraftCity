@@ -313,16 +313,14 @@ public final class AquaristGameTests {
         var third=link(f,2,AquaticSpecies.TROPICAL_FISH);
         progress(f,1,0);
         for(int tick=0;tick<64999;tick++)AquaristWork.advanceCare(f.level,f.post,f.worker);
+        var data=WorkforceData.get(f.level);
         var payment=checkout(f);
-        check(!payment.stillValid(f.player),"Upgrade before five full days");
+        check(data.progress(f.worker.getUUID(),Profession.AQUARIST.id()).level()==1
+                &&payment.stillValid(f.player),"Care advanced early or the manual menu still required XP");
         AquaristWork.advanceCare(f.level,f.post,f.worker);
-        check(experience(f)==AquaristWork.experienceGoal(1)&&payment.stillValid(f.player),"Five full days did not unlock payment");
-        f.player.containerMenu=payment;
-        payment.getSlot(0).set(new ItemStack(Items.EMERALD,9));
-        check(!payment.clickMenuButton(f.player,0),"Accepted nine emeralds");
-        payment.getSlot(0).set(new ItemStack(Items.EMERALD,10));
-        check(payment.clickMenuButton(f.player,0)&&payment.deposited()==0,"Upgrade refused ten emeralds");
-        f.player.containerMenu=f.player.inventoryMenu;
+        check(experience(f)==AquaristWork.experienceGoal(1)
+                &&data.progress(f.worker.getUUID(),Profession.AQUARIST.id()).level()==2
+                &&!payment.stillValid(f.player),"Five days did not advance once and invalidate the old payment");
         long floor=AquaristWork.experienceGoal(1);
         progress(f,2,floor+80);
         check(AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.AXOLOTL,1),"Expected breeding pair");
@@ -646,9 +644,13 @@ public final class AquaristGameTests {
         h.startSequence().thenWaitUntil(()->{
             check(AquaristWork.state(f.post).getInt("phase_elapsed")>=30 && f.worker.isEyeInFluid(FluidTags.WATER),
                     "Aquarist did not begin submerged care: "+AquaristWork.status(f.post));
-        }).thenExecute(()->residences.setResidentHunger(f.worker.getUUID(),8)).thenWaitUntil(()->{
+        }).thenExecute(()->residences.setResidentHunger(f.worker.getUUID(),8)).thenExecuteAfter(100,()->{
+            check(residences.residentHunger(f.worker.getUUID())==8&&f.worker.isEyeInFluid(FluidTags.WATER),
+                    "Exactly half fullness started a daytime meal");
+            residences.setResidentHunger(f.worker.getUUID(),7);
+        }).thenWaitUntil(()->{
             check(residences.residentHunger(f.worker.getUUID())==16 && !f.worker.isInWater()
-                    && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,
+                    && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,
                     "Aquarist did not eat from its plate: "+f.worker.position()+" "+AquaristWork.status(f.post));
             elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
         }).thenWaitUntil(()->{

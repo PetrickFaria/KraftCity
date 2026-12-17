@@ -326,7 +326,7 @@ public final class EmploymentGameTests {
         check(reconnected.slots.get(0).getItem().getCount()==7,"Reconnect lost block items");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=40,batch="fisher_paid_progress")
-    public static void fisherman_payment_requires_each_capture_goal_and_never_skips_a_level(GameTestHelper h){
+    public static void fisherman_payment_is_independent_of_catches_and_never_skips_a_level(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.FISHERMAN).equals("ok"),"Fishing fixture hire");
         var fish=Profession.FISHERMAN;
@@ -337,7 +337,7 @@ public final class EmploymentGameTests {
             var checkout=captureCheckout(f,fish,level);
             data.setProgress(worker,fish.id(),level,target-1);
             f.station.setItem(0,new ItemStack(Items.COD,64));
-            check(!checkout.stillValid(f.player),"items in the stock skipped the experience requirement");
+            check(checkout.stillValid(f.player)&&!checkout.canConfirm(),"Stock counted as payment");
             data.setProgress(worker,fish.id(),level,target);
             check(checkout.stillValid(f.player),"eligible payment refused at "+target);
         }
@@ -357,7 +357,7 @@ public final class EmploymentGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=40,batch="kc178_miner_payment")
-    public static void mined_blocks_unlock_paid_levels_at_each_hundred(GameTestHelper h){
+    public static void mined_blocks_unlock_free_levels_at_each_hundred(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var miner=Profession.MINER;
         check(attempt(f,miner).equals("ok"),"Miner fixture hire");
@@ -368,9 +368,11 @@ public final class EmploymentGameTests {
             check(br.com.kraftcity.industry.MinerWork.blockGoal(rank)==goal,"Wrong mining milestone");
             var checkout=captureCheckout(f,miner,rank);
             data.setProgress(worker,miner.id(),rank,goal-1);
-            check(!checkout.stillValid(f.player),"Payment available below "+goal);
-            data.setProgress(worker,miner.id(),rank,goal);
-            check(checkout.stillValid(f.player)==(rank<5),"Payment availability at "+goal);
+            check(checkout.stillValid(f.player)==(rank<5),"Invalid payment menu at rank "+rank);
+            data.awardExperience(worker,miner,1);
+            check(data.progress(worker,miner.id()).level()==Math.min(5,rank+1)
+                &&data.progress(worker,miner.id()).xp()==goal,"Mining milestone at "+goal);
+            check(!checkout.stillValid(f.player),"Old level was still payable");
         }
         data.setProgress(worker,miner.id(),1,501);
         var checkout=captureCheckout(f,miner,1);
@@ -385,7 +387,7 @@ public final class EmploymentGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=60,batch="builder_paid_levels")
-    public static void builder_payment_consults_all_milestones_and_requires_fresh_payment_per_level(GameTestHelper h){
+    public static void builder_retains_fractional_progress_and_requires_fresh_payment_per_level(GameTestHelper h){
         var f=fixture(h,Profession.Sector.BUILDER);
         f.station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.BUILDER)));
         check(attempt(f,Profession.BUILDER).equals("ok"),"Builder fixture hire");
@@ -401,18 +403,20 @@ public final class EmploymentGameTests {
             check(menu.stillValid(f.player)&&!menu.canConfirm(),"Consultation blocked or payment accepted under the goal");
             menu.getSlot(0).set(new ItemStack(Items.EMERALD,10));
             menu.broadcastChanges();
-            check(menu.builtBlocks()==goal-1&&!menu.canConfirm()&&!menu.clickMenuButton(f.player,0)
-                &&menu.deposited()==10,"Unauthorized payment changed the balance at "+goal);
-            data.setProgress(worker,profession.id(),level,goal);
-            menu.broadcastChanges();
-            check(menu.canConfirm()&&menu.clickMenuButton(f.player,0)&&menu.deposited()==0
-                &&data.progress(worker,profession.id()).level()==level+1
-                &&data.progress(worker,profession.id()).xp()==goal,"One paid level did not preserve blocks at "+goal);
+            check(menu.builtBlocks()==goal-1&&menu.canConfirm()&&menu.clickMenuButton(f.player,0)
+                &&menu.deposited()==0&&data.progress(worker,profession.id()).level()==level+1
+                &&data.progress(worker,profession.id()).xp()==goal-1,"Payment lost progress at "+goal);
+            data.setProgress(worker,profession.id(),level,goal-1);
+            data.addBuilderExperience(worker,11);
+            check(data.progress(worker,profession.id()).level()==level,"Fraction passed the milestone early");
+            data.addBuilderExperience(worker,1);
+            check(data.progress(worker,profession.id()).level()==level+1
+                &&data.progress(worker,profession.id()).xp()==goal,"Fractional units did not finish the milestone");
             check(!menu.clickMenuButton(f.player,0),"Repeated confirmation advanced without another payment");
         }
         var maximum=captureCheckout(f,profession,5);
         f.player.containerMenu=maximum;
-        check(maximum.stillValid(f.player)&&!maximum.getSlot(0).mayPlace(new ItemStack(Items.EMERALD))
+        check(!maximum.stillValid(f.player)&&!maximum.getSlot(0).mayPlace(new ItemStack(Items.EMERALD))
             &&!maximum.clickMenuButton(f.player,0),"Maximum level could not be consulted safely");
         f.player.containerMenu=f.player.inventoryMenu;
         h.succeed();
