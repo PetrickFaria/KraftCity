@@ -3924,10 +3924,16 @@ public final class IndustryGameTests {
             public void protect(WorkActionEvent event){if(event.position.equals(protectedPos))event.setCanceled(true);}
         };
         MinecraftForge.EVENT_BUS.register(protection);
-        try{IndustrialWork.deposit(f.l,f.s,f.v);}
-        finally{MinecraftForge.EVENT_BUS.unregister(protection);}
-        check(blocked.isEmpty()&&distant.isEmpty()&&left.countItem(Items.CARROT)==64
-            &&right.countItem(Items.CARROT)==3&&count(f,Items.CARROT)==10,"priority/remainder or conservation failed");
+        try{
+            f.v.setPos(Vec3.atBottomCenterOf(nearLeft.east().north()));
+            IndustrialWork.deposit(f.l,f.s,f.v);
+            check(blocked.isEmpty()&&distant.isEmpty()&&left.countItem(Items.CARROT)==64
+                &&right.isEmpty()&&count(f,Items.CARROT)==13,"First visit lost the remainder or opened a remote chest");
+            f.v.setPos(Vec3.atBottomCenterOf(nearRight.west()));
+            IndustrialWork.deposit(f.l,f.s,f.v);
+            check(distant.isEmpty()&&right.countItem(Items.CARROT)==3&&count(f,Items.CARROT)==10,
+                "Second visit did not deposit the remainder while preserving the reserve");
+        }finally{MinecraftForge.EVENT_BUS.unregister(protection);}
         h.succeed();
     }
 

@@ -86,8 +86,8 @@ public final class MinerContinuityGameTests {
                 .thenExecute(()->{
                     long measured=cutTimes[1]-cutTimes[0]+1;
                     check(cutTimes[0]>=0&&measured==ticks,"Physical cut took "+measured+" active ticks, expected "+ticks);
-                    check(data.progress(worker,Profession.MINER.id()).equals(new br.com.kraftcity.workforce.WorkforceData.Progress(1,100)),
-                        "Stone did not count once or upgraded without payment");
+                    check(data.progress(worker,Profession.MINER.id()).equals(new br.com.kraftcity.workforce.WorkforceData.Progress(2,100)),
+                        "The hundredth mined block did not advance once to Lv2 with exactly 100 XP");
                     check(pickaxe.getDamageValue()>0&&mine.station.countItem(Items.COBBLESTONE)==1,
                         "Durability or stone output incorrect");
                     net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record);

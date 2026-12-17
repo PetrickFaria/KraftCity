@@ -137,7 +137,10 @@ public final class CommerceVisualCheck {
             supplier.setNoAi(true);
             l.setDayTime(1000);
             check(((BarrelBlockEntity)l.getBlockEntity(chestPos)).countItem(Items.BEEF)==1,"Nightly butcher delivery missing");
-        }else IndustrialWork.deposit(l,src,supplier);
+        }else if(i==0){
+            supplier.setPos(Vec3.atBottomCenterOf(chestPos.south()));
+            IndustrialWork.deposit(l,src,supplier);
+        }
         if(i==0){
             var source=(BarrelBlockEntity)l.getBlockEntity(chestPos);
             check(source.hasAnyOf(java.util.Set.of(Items.WHEAT)),"Farmer discard did not receive harvested wheat");
@@ -230,7 +233,10 @@ public final class CommerceVisualCheck {
         if(i==1&&s.commerce.hasUUID("visual_cane_post")){
             var source=EmploymentData.get(l).station(s.commerce.getUUID("visual_cane_post"));
             if(count(source,Items.SUGAR_CANE)>=12&&l.getEntity(source.worker) instanceof Villager supplier){
+                var sourceChest=BlockPos.of(s.commerce.getLong("visual_source"));
+                if(br.com.kraftcity.industry.FarmerLogistics.approachDiscard(l,supplier,sourceChest)!=1)return;
                 IndustrialWork.deposit(l,source,supplier);
+                if(count(source,Items.SUGAR_CANE)>10)return;
                 supplier.setNoAi(true);
                 s.commerce.remove("visual_cane_post");
                 s.setChanged();

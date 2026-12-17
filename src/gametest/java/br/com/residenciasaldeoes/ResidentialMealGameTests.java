@@ -703,11 +703,11 @@ public final class ResidentialMealGameTests {
                     &&IronPlateBlock.food(level.getBlockState(plate))==Food.EMPTY,"player did not take the final portion");
             }).thenWaitUntil(()->{
                 check(reservedPlate(level,worker)==null&&!ResidentialMeals.eating(worker),"empty plate kept the worker waiting");
-                check(data.residentHunger(worker.getUUID())==8,"player's portion also fed the worker");
+                check(data.residentHunger(worker.getUUID())==7,"player's portion also fed the worker");
             }).thenExecute(()->supplier.setItem(0,new ItemStack(Items.COOKED_BEEF,7)))
             .thenWaitUntil(()->check(courier.getUUID().equals(data.owner(courier.getUUID()).mealCourier),"wrong refill courier"))
             .thenWaitUntil(()->check(data.residentHunger(worker.getUUID())==16&&supplier.isEmpty()
-                &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==3,"refill or four worker servings missing"))
+                &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,"refill or five worker servings missing"))
             .thenWaitUntil(()->check(reservedPlate(level,worker)==null&&worker.distanceToSqr(Vec3.atCenterOf(post))<=9
                 &&EmploymentData.get(level).assigned(worker.getUUID())==station,"worker did not return after the refill"))
             .thenSucceed();

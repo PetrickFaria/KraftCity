@@ -296,15 +296,16 @@ public final class ResidentialLadderRoute {
     private static Path approachPath(ServerLevel level,Villager worker,Access access){
         // From a raised bank, the path can descend stairs and circle the building before reaching the shaft.
         var profession=profession(level,worker);
-        if(access.end.getY()>access.start.getY()&&profession==Profession.FISHERMAN){
-            double distance=worker.position().distanceTo(Vec3.atBottomCenterOf(access.entrance));
-            // The route may need to walk around the entire pool before it can approach the building.
+        if(access.end.getY()>access.start.getY()&&(profession==Profession.FISHERMAN||profession==Profession.AQUARIST)){
+            double distance=profession==Profession.AQUARIST
+                ?worker.blockPosition().distManhattan(access.entrance)
+                :worker.position().distanceTo(Vec3.atBottomCenterOf(access.entrance));
+            // Leave room for the detour around the rim and down the staircase.
             float range=(float)Math.min(176,Math.ceil(distance)+64);
             return FarmerLogistics.planDryDockRoute(level,worker,
                     ()->ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range));
         }
-        float range=access.end.getY()>access.start.getY()&&profession==Profession.AQUARIST?112:0;
-        return ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,range);
+        return ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance);
     }
 
     private static Approach resumeDelivery(ServerLevel level,Villager worker,BlockPos current,int targetY,

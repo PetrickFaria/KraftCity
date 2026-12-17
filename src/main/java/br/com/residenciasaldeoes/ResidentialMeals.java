@@ -781,6 +781,7 @@ public final class ResidentialMeals {
         ready.sort(Comparator.<BlockPos>comparingDouble(pos->pos.distToCenterSqr(resident.position())).thenComparing(Comparator.naturalOrder()));
         candidates.addAll(ready);
         return BakerWork.withLongPathSearch(resident,()->{
+            var checkedLandings=new java.util.HashSet<Integer>();
             for(var candidate:candidates){
                 if(!home.contains(candidate)||food.stream().anyMatch(plate->plate.distSqr(candidate)<=2)
                         ||!eligiblePosition(level,resident,candidate)
@@ -796,7 +797,16 @@ public final class ResidentialMeals {
                 }
                 if(doorway||exits<3)continue;
                 var path=ResidentWorkplaceRoutes.planResidentialApproach(resident,candidate);
-                if(path!=null&&path.canReach())return candidate;
+                if(!needsVerticalFoodRoute(level,resident,candidate)){
+                    if(path!=null&&path.canReach())return candidate;
+                    continue;
+                }
+                if(completeFoodPath(resident,path,pos->true))return candidate;
+                // A diner on a lower floor still needs a waiting position while the plate is occupied.
+                // All waiting positions on one floor can use the same ladder entrance and landing.
+                if(checkedLandings.add(candidate.getY())&&checkedLandings.size()<=3
+                        &&(ResidentialLadderRoute.canDeliver(level,resident,candidate,pos->true)
+                            ||completeFoodPath(resident,longFoodPath(resident,candidate),pos->true)))return candidate;
             }
             return null;
         });

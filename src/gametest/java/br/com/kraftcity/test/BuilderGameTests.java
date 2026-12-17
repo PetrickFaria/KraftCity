@@ -1262,7 +1262,7 @@ public final class BuilderGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=100,batch="builder")
-    public static void builder_experience_unlocks_payment_without_raising_speed_automatically(GameTestHelper h){
+    public static void builder_advances_and_applies_the_new_speed_at_the_250th_block(GameTestHelper h){
         var f=fixture(h);
         var b=blueprint(f,1);
         var job=job(f,b,false);
@@ -1272,8 +1272,9 @@ public final class BuilderGameTests {
         data.setProgress(f.v.getUUID(),Profession.BUILDER.id(),1,249);
         action(f,b,job,0);
         var progress=data.progress(f.v.getUUID(),Profession.BUILDER.id());
-        check(progress.level()==1&&progress.xp()==250&&BuilderWork.levelGoal(progress.level())==progress.xp(),
-            "A placement bypassed the paid level upgrade");
+        check(progress.level()==2&&progress.xp()==250&&BuilderWork.levelGoal(progress.level())==500
+                &&BuilderWork.ticksPerBlock(progress.level())==40,
+            "The 250th placement did not advance once or expose the Lv2 speed and next milestone");
         h.succeed();
     }
 

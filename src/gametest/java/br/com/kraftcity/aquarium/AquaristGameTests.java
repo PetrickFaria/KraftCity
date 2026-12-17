@@ -467,25 +467,8 @@ public final class AquaristGameTests {
     public static void aquarium_descends_from_a_raised_home_then_swims_to_work(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(18,2,8));
         var home=post.west(12).above(14);
-        var f=fixture(h,post,home);
+        var f=raisedHomeAndTank(h,post,home);
         var level=f.level;
-        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7,7);
-        for (var floor:BlockPos.betweenClosed(home.offset(-4,-14,-4),post.offset(4,0,15)))
-            if(!floor.equals(post))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        for (var floor:BlockPos.betweenClosed(home.offset(-4,-9,-3),home.offset(3,-9,3)))
-            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        for (var floor:BlockPos.betweenClosed(home.offset(-4,0,-3),home.offset(3,0,3)))
-            if(!floor.equals(home))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        level.setBlockAndUpdate(home.offset(3,-5,0),Blocks.STONE.defaultBlockState());
-        var shaft=home.east(4);
-        for(int y=-13;y<=2;y++){
-            var rung=shaft.above(y);
-            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
-            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
-        }
-        tank(f,9);
-        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
-        for(int step=1;step<=9;step++)level.setBlockAndUpdate(post.offset(0,step,12-step),stairs);
         f.worker.setPos(Vec3.atBottomCenterOf(home.west(2).below(8)));
         f.worker.setNoAi(false);
         float initialHealth=f.worker.getHealth();
@@ -508,6 +491,76 @@ public final class AquaristGameTests {
                     "Aquarist did not walk from the raised bank back to the upper residence: "+f.worker.position());
             f.worker.setNoAi(true);
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_tower_meal",timeoutTicks=1250)
+    public static void aquarium_uses_the_dry_staircase_for_a_daytime_meal_in_the_tower(GameTestHelper h) {
+        var post=h.absolutePos(new BlockPos(18,2,8));
+        var home=post.west(12).above(14);
+        var f=raisedHomeAndTank(h,post,home);
+        var plate=home.west(2).above();
+        f.level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7);
+        link(f,0,AquaticSpecies.AXOLOTL);
+        var data=ResidenceData.get(f.level);
+        var diner=h.spawn(EntityType.VILLAGER,h.relativePos(home.south().above()));
+        diner.setAge(0);
+        diner.setVillagerData(diner.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
+        diner.setPos(Vec3.atBottomCenterOf(home.south().above()));
+        diner.setNoAi(true);
+        check(data.link(f.level,home,diner).equals("ok"),"Tower dining companion could not link to the residence");
+        data.setResidentHunger(diner.getUUID(),2);
+        var queued=new boolean[1];
+        var usedLadder=new boolean[1];
+        var fed=new boolean[1];
+        long[] mealExperience=new long[1];
+        f.worker.setNoAi(false);
+        h.onEachTick(()->{
+            if(ResidentialMeals.seated(diner)&&ResidentialMeals.eating(f.worker)
+                    &&!ResidentialMeals.seated(f.worker)&&!f.worker.isInWater())queued[0]=true;
+            if(f.level.getBlockState(f.worker.blockPosition()).is(Blocks.LADDER)
+                    &&ResidentialMeals.eating(f.worker))usedLadder[0]=true;
+            if(data.residentHunger(f.worker.getUUID())==16&&usedLadder[0])fed[0]=true;
+        });
+        h.startSequence().thenWaitUntil(()->check(AquaristWork.state(f.post).getInt("phase_elapsed")>20,
+                    "Aquarist did not start work before the meal"))
+            .thenExecute(()->diner.setNoAi(false))
+            .thenWaitUntil(()->check(ResidentialMeals.seated(diner),
+                    "The tower plate was never occupied: "+diner.position()+" hunger="+data.residentHunger(diner.getUUID())
+                        +" eating="+ResidentialMeals.eating(diner)+" stock="+f.level.getBlockState(plate)))
+            .thenExecute(()->data.setResidentHunger(f.worker.getUUID(),7))
+            .thenWaitUntil(()->check(data.residentHunger(diner.getUUID())==16,"First diner did not finish"))
+            .thenExecute(()->IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7))
+            .thenWaitUntil(()->check(queued[0]&&fed[0]&&usedLadder[0]&&!f.worker.isInWater()
+                        &&f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,
+                    "Aquarist did not eat in the tower: "+f.worker.position()+" "+AquaristWork.status(f.post)))
+            .thenExecute(()->mealExperience[0]=experience(f))
+            .thenWaitUntil(()->check(f.worker.isEyeInFluid(FluidTags.WATER)&&experience(f)>mealExperience[0],
+                    "Aquarist did not resume underwater care after the meal: "+f.worker.position()))
+            .thenExecute(()->f.worker.setNoAi(true)).thenSucceed();
+    }
+
+    private static Fixture raisedHomeAndTank(GameTestHelper h,BlockPos post,BlockPos home){
+        var f=fixture(h,post,home);
+        var level=f.level;
+        ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7,7);
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,-14,-4),post.offset(4,0,15)))
+            if(!floor.equals(post))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,-9,-3),home.offset(3,-9,3)))
+            level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for (var floor:BlockPos.betweenClosed(home.offset(-4,0,-3),home.offset(3,0,3)))
+            if(!floor.equals(home))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(home.offset(3,-5,0),Blocks.STONE.defaultBlockState());
+        var shaft=home.east(4);
+        for(int y=-13;y<=2;y++){
+            var rung=shaft.above(y);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.WEST));
+        }
+        tank(f,9);
+        var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
+        for(int step=1;step<=9;step++)level.setBlockAndUpdate(post.offset(0,step,12-step),stairs);
+        return f;
     }
 
     @GameTest(template="empty",batch="aquarist_recover_entrance",timeoutTicks=520)
