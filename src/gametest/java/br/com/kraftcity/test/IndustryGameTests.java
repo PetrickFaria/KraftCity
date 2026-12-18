@@ -2966,6 +2966,47 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=160,batch="wolf_butcher_boundary")
+    public static void unregistered_cow_is_protected_at_the_butchers_boundary_until_it_leaves(GameTestHelper h){
+        var f=fixture(h,Profession.WOLF_TRAINER,24,post->{});
+        var post=f.p.east(9);
+        for(var cell:BlockPos.betweenClosed(f.p.offset(-3,0,-4),post.offset(6,0,4)))
+            if(!cell.equals(f.p)&&!f.l.getBlockState(cell).is(ResidenciasDosAldeoes.ANCHOR.get()))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+        f.l.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
+        var butcher=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        var worker=EntityType.VILLAGER.create(f.l);
+        worker.setAge(0);
+        worker.setNoAi(true);
+        worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
+        f.l.addFreshEntity(worker);
+        check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,worker).equals("ok"),
+            "Butcher residence");
+        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerBoundary"));
+        player.setPos(worker.position());
+        butcher.setItem(31,new ItemStack(Items.EMERALD,30));
+        check(Employment.hire(player,butcher,worker.getUUID(),Profession.BUTCHER).equals("ok"),"Butcher hire");
+        var cow=penAnimal(f,EntityType.COW,post.west(3).south());
+        cow.setNoAi(true);
+        var wolf=penAnimal(f,EntityType.WOLF,post.west(6).south());
+        wolf.setTame(true);
+        wolf.setNoAi(true);
+        wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow blacklist");
+        float health=cow.getHealth();
+        h.startSequence().thenIdle(20).thenExecute(()->{
+            check(wolf.getTarget()==null&&cow.getHealth()==health
+                    &&!cow.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),
+                "A cow on the valid pen boundary was not protected");
+            cow.setPos(Vec3.atBottomCenterOf(post.west(5).south().above()));
+        }).thenWaitUntil(()->check(wolf.getTarget()==cow,"A cow outside the pen should be eligible again"))
+            .thenExecute(()->{
+                wolf.discard();
+                cow.discard();
+                worker.discard();
+            }).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=100,batch="trainer_restored_taming")
     public static void trained_wolves_remain_active_after_loading_without_a_vanilla_owner(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);

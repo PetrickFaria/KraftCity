@@ -376,7 +376,14 @@ public final class BuilderVisualCheck {
             activationBlocked=true;
         });
         if(age==320){if(!activationBlocked){age=319;return;}click(mc,"Construir");}
-        if(age==335){mc.player.closeContainer();server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.values().stream().filter(x->d.papers.get(x.paper).schema.equals(schema)).findFirst().orElseThrow();job=j.id;
+        if(age==329){
+            mc.player.closeContainer();
+            server(mc,p->WorkBlock.open(p,station(p.getLevel(),0)));
+        }
+        if(age==335){
+            if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().snapshot.isEmpty()){age=334;return;}
+            check(screen.getMenu().page==BuilderMenu.PROJECTS,"Active work must reopen on the management page");
+            mc.player.closeContainer();server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.values().stream().filter(x->d.papers.get(x.paper).schema.equals(schema)).findFirst().orElseThrow();job=j.id;
             var paper=d.papers.get(j.paper);
             check(paper.plan!=null&&paper.rotation==1&&paper.mirror==1&&paper.origin.equals(DEST.east()),"Confirmed transform/receipt");
             check(BuilderPlanning.approved(paper.plan).get(DEST.east())==Blocks.DIRT.defaultBlockState(),"the accepted block was not recorded");
@@ -864,6 +871,12 @@ public final class BuilderVisualCheck {
 
     public static void restoredTick(Minecraft mc,int tick){
         if(tick>170&&tick<1000)observeFlight(mc,tick);
+        if(tick==130)server(mc,p->{
+            p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
+            WorkBlock.open(p,station(p.getLevel(),0));
+        });
+        if(tick==150)check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PROJECTS
+            &&job.equals(screen.getMenu().selectedJob),"Paused work must reopen on the management page");
         if(tick==160){
             mc.player.closeContainer();
             server(mc,p->{
@@ -925,7 +938,7 @@ public final class BuilderVisualCheck {
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");
-        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PROJECTS,"Paused work must reopen on the management page");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
         var listed=history.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast).toList();
         check(listed.stream().noneMatch(row->row.getUUID("id").equals(job)
                 ||row.getUUID("id").equals(completedHistory)),"Completed jobs leaked to the active interface");

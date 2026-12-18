@@ -1387,6 +1387,11 @@ public final class ResidentialMealGameTests {
         concurrentMeals(h,5);
     }
 
+    @GameTest(template="empty",batch="residential_load_10",timeoutTicks=850)
+    public static void ten_residents_finish_concurrent_meals(GameTestHelper h){
+        concurrentMeals(h,10);
+    }
+
     @GameTest(template="empty",batch="residential_load_15",timeoutTicks=850)
     public static void fifteen_residents_finish_concurrent_meals(GameTestHelper h){
         concurrentMeals(h,15);
