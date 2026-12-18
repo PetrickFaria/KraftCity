@@ -11,6 +11,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -270,7 +271,13 @@ public final class ResidentWorkplaceGameTests {
                     &&ResidentialLadderRoute.active(worker))
                 startTowerJob(level,data,worker,employer.getUUID(),construction,true);
             if(worker.blockPosition().getX()==shaft.getX()&&worker.blockPosition().getZ()==shaft.getZ()
-                    &&position.y<home.getY()-3&&position.y>post.getY()+3)sawLadder[0]=true;
+                    &&position.y<home.getY()-3&&position.y>post.getY()+3){
+                sawLadder[0]=true;
+                float yaw=Direction.EAST.toYRot();
+                check(Math.abs(net.minecraft.util.Mth.wrapDegrees(worker.getYHeadRot()-yaw))<1
+                        &&Math.abs(net.minecraft.util.Mth.wrapDegrees(worker.yBodyRot-yaw))<1,
+                        "Builder looked away from the west-facing ladder while descending");
+            }
             previous[0]=position;
         });
         h.succeedWhen(()->{
@@ -316,6 +323,53 @@ public final class ResidentWorkplaceGameTests {
             level.setBlockAndUpdate(at,Blocks.LADDER.defaultBlockState().setValue(
                 net.minecraft.world.level.block.LadderBlock.FACING,net.minecraft.core.Direction.WEST));
         }
+    }
+
+    @GameTest(template="empty",timeoutTicks=240,batch="residential_ladder_facing")
+    public static void residents_face_all_four_ladders_on_ascent_and_descent(GameTestHelper h){
+        var level=h.getLevel();
+        var home=center(h);
+        floor(level,home.offset(-5,0,-5),home.offset(5,0,5));
+        floor(level,home.offset(-5,-9,-5),home.offset(5,-9,5));
+        var workers=new java.util.LinkedHashMap<Direction,Villager>();
+        var observed=new java.util.HashSet<Direction>();
+        for(var backing:Direction.Plane.HORIZONTAL){
+            var shaft=home.relative(backing,4);
+            for(int y=-8;y<=1;y++){
+                var rung=shaft.above(y);
+                level.setBlockAndUpdate(rung.relative(backing),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,backing.getOpposite()));
+            }
+            var resident=resident(level,shaft.relative(backing.getOpposite()).above(),home);
+            resident.setPos(Vec3.atBottomCenterOf(shaft.below(7)));
+            resident.setNoAi(false);
+            check(ResidentialLadderRoute.startDelivery(level,resident,shaft.relative(backing.getOpposite()).above(),1,pos->true),
+                "Could not start the climb toward "+backing);
+            workers.put(backing,resident);
+        }
+        h.onEachTick(()->workers.forEach((backing,resident)->{
+            if(!ResidentialLadderRoute.active(resident))return;
+            ResidentialLadderRoute.tick(level,resident,1);
+            if(resident.getY()<=home.getY()-6||resident.getY()>=home.getY()-1)return;
+            check(Math.abs(net.minecraft.util.Mth.wrapDegrees(resident.getYHeadRot()-backing.toYRot()))<1
+                    &&Math.abs(net.minecraft.util.Mth.wrapDegrees(resident.yBodyRot-backing.toYRot()))<1,
+                "Resident turned away from ladder facing "+backing.getOpposite());
+            observed.add(backing);
+        }));
+        h.startSequence().thenWaitUntil(()->check(observed.size()==4&&workers.values().stream()
+                .allMatch(resident->!ResidentialLadderRoute.active(resident)&&resident.getY()>home.getY()),
+                "Waiting for four ascents")).thenExecute(()->{
+            observed.clear();
+            workers.forEach((backing,resident)->{
+                ResidentialLadderRoute.takeOverForDelivery(resident);
+                var bottom=home.relative(backing,3).below(8);
+                check(ResidentialLadderRoute.startDelivery(level,resident,bottom,1,pos->true),
+                    "Could not start the descent from the "+backing+" ladder");
+            });
+        }).thenWaitUntil(()->check(observed.size()==4&&workers.values().stream()
+                .allMatch(resident->!ResidentialLadderRoute.active(resident)&&resident.getY()<home.getY()-7),
+                "Waiting for four descents")).thenExecute(()->workers.values().forEach(Villager::discard)).thenSucceed();
     }
 
     @GameTest(template="empty", timeoutTicks=100, batch="resident_workplace_professions")

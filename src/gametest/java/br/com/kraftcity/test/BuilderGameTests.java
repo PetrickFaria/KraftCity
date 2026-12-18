@@ -509,10 +509,58 @@ public final class BuilderGameTests {
         for(int i=0;i<duration;i+=20)BuilderWork.step(f.l,f.d,j,b,f.s,f.v,task,Math.min(20,duration-i));
     }
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void builder_contract_five_real_block_one_worker_no_double_charge(GameTestHelper h){var f=fixture(h);check(f.s.getItem(31).getCount()==25&&f.l.getBlockState(f.s.pos).is(WorkModule.PROFESSIONAL.get(Profession.BUILDER).get()),"Builder price/block");check(!Employment.hire(f.p,f.s,f.v.getUUID(),Profession.BUILDER).equals("ok")&&f.s.getItem(31).getCount()==25,"Double builder hire");check(ResidenceData.get(f.l).owner(f.v.getUUID())!=null,"Builder lost residence");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BUILDER.id()).level()==1,"Builder starts at Lv1");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void shared_global_example_fifty_blocks_and_menus(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));f.d.stock.setItem(28,new ItemStack(Items.EMERALD,15));f.d.stock.setItem(0,new ItemStack(Items.STONE,64));f.d.refill();var far=f.s.pos.east(50);f.l.setBlock(far,WorkModule.PROFESSIONAL.get(Profession.BUILDER).get().defaultBlockState(),3);var other=((WorkBlockEntity)f.l.getBlockEntity(far)).station();var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,f.p.getInventory(),other,null);var c=new BuilderMenu(3,f.p.getInventory(),f.s,f.v.getUUID());check(a.stock==b.stock&&b.stock==c.stock&&a.stock==f.d.stock,"Independent builder stock");check(f.d.ink==1000&&f.d.charge==1000&&b.stock.getItem(27).getCount()==5&&b.stock.getItem(28).getCount()==11&&b.stock.getItem(0).getCount()==64,"Mandatory refill example");var nether=f.l.getServer().getLevel(net.minecraft.world.level.Level.NETHER);check(nether!=null&&BuilderData.get(nether)==f.d,"Global authority split by dimension");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void shared_global_example_fifty_blocks_and_menus(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));f.d.stock.setItem(28,new ItemStack(Items.EMERALD,15));f.d.stock.setItem(0,new ItemStack(Items.STONE,64));f.d.refill();var far=f.s.pos.east(50);f.l.setBlock(far,WorkModule.PROFESSIONAL.get(Profession.BUILDER).get().defaultBlockState(),3);var other=((WorkBlockEntity)f.l.getBlockEntity(far)).station();var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,f.p.getInventory(),other,null);var c=new BuilderMenu(3,f.p.getInventory(),f.s,f.v.getUUID());check(a.stock==b.stock&&b.stock==c.stock&&a.stock==f.d.stock,"Independent builder stock");check(f.d.ink==1000&&f.d.charge==1000&&b.stock.getItem(27).getCount()==11&&b.stock.getItem(28).getCount()==13&&b.stock.getItem(0).getCount()==64,"Mandatory refill example");var nether=f.l.getServer().getLevel(net.minecraft.world.level.Level.NETHER);check(nether!=null&&BuilderData.get(nether)==f.d,"Global authority split by dimension");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void two_players_withdraw_shared_stack_once(GameTestHelper h){var f=fixture(h);var other=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"BuilderOther"));other.setPos(f.p.position());var a=new BuilderMenu(1,f.p.getInventory(),f.s,null);var b=new BuilderMenu(2,other.getInventory(),f.s,null);f.d.stock.setItem(0,new ItemStack(Items.STONE,17));var first=a.stock.removeItem(0,12);var second=b.stock.removeItem(0,12);check(first.getCount()==12&&second.getCount()==5&&f.d.stock.getItem(0).isEmpty(),"Concurrent withdrawal duplication");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void ink_250_blocks_quarter_bar_and_five_seconds_print_once(GameTestHelper h){var f=fixture(h);var b=blueprint(f,250);f.d.ink=1000;f.d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),2));check(f.d.print(b.id,f.p.getUUID())&&!f.d.print(b.id,f.p.getUUID()),"Double print");for(int i=0;i<99;i++)f.d.printTick();check(f.d.stock.getItem(30).isEmpty(),"Print completed early");f.d.printTick();check(f.d.ink==750&&f.d.stock.getItem(29).getCount()==1&&f.d.stock.getItem(30).is(BuilderModule.PAPER.get())&&!f.d.stock.getItem(30).hasFoil(),"Ink cost/paper/foil");for(int i=0;i<100;i++)f.d.printTick();check(f.d.ink==750&&f.d.stock.getItem(30).getCount()==1,"Repeated print result");h.succeed();}
-    @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void print_larger_than_bar_progressive_ink_and_restart(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1500);f.d.ink=1000;f.d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get()));check(f.d.print(b.id,f.p.getUUID()),"Large print start");f.d.printTick();check(f.d.printPaid==1000&&f.d.stock.getItem(30).isEmpty(),"Ink reservation");var restored=BuilderData.load(f.d.save(new CompoundTag()));restored.stock.setItem(27,new ItemStack(Items.INK_SAC,5));for(int i=0;i<100;i++)restored.printTick();check(restored.stock.getItem(30).is(BuilderModule.PAPER.get())&&restored.ink==0&&restored.stock.getItem(27).isEmpty()&&restored.printing==null,"Large print restart/charge");h.succeed();}
+    @GameTest(template="empty",timeoutTicks=80,batch="builder")
+    public static void print_reserves_exact_ink_and_survives_restart(GameTestHelper h){
+        var f=fixture(h);
+        var schema=blueprint(f,1500);
+        f.d.ink=1000;
+        f.d.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
+        f.d.stock.setItem(BuilderData.INK,new ItemStack(Items.INK_SAC));
+        check(!f.d.print(schema.id,f.p.getUUID())&&f.d.ink==1000&&f.d.papers.isEmpty()
+                &&f.d.stock.getItem(BuilderData.BLANK).getCount()==1
+                &&f.d.stock.getItem(BuilderData.INK).getCount()==1,"Insufficient ink mutated the transaction");
+        f.d.stock.getItem(BuilderData.INK).grow(1);
+        check(f.d.print(schema.id,f.p.getUUID()),"Print that exceeds the bar did not reserve the stock");
+        for(int tick=0;tick<40;tick++)f.d.printTick();
+        check(f.d.printPaid==1500&&f.d.stock.getItem(BuilderData.OUTPUT).isEmpty(),"Wrong reservation or early receipt");
+        var restored=BuilderData.load(f.d.save(new CompoundTag()));
+        for(int tick=0;tick<100;tick++)restored.printTick();
+        check(restored.stock.getItem(BuilderData.OUTPUT).getCount()==1
+                &&restored.stock.getItem(BuilderData.OUTPUT).is(BuilderModule.PAPER.get())
+                &&restored.ink==0&&restored.stock.getItem(BuilderData.INK).isEmpty()
+                &&restored.stock.getItem(BuilderData.BLANK).isEmpty()&&restored.printing==null,
+                "Restart lost or duplicated ink or the printed paper");
+        h.succeed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=80,batch="builder_ink_stock")
+    public static void large_nine_use_print_funds_all_ink_without_a_single_stack_limit(GameTestHelper h){
+        var f=fixture(h);
+        var schema=blueprint(f,2250);
+        f.d.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
+        f.d.stock.setItem(BuilderData.INK,new ItemStack(Items.INK_SAC,64));
+        check(!f.d.print(schema.id,f.p.getUUID(),null,9),"One stack cannot pay 20,250 ink");
+        f.d.storeInkSacs();
+        var saved=BuilderData.load(f.d.save(new CompoundTag()));
+        check(saved.storedInkSacs()==64&&saved.stock.getItem(BuilderData.INK).isEmpty(),
+            "Stacked ink did not survive reloading");
+        saved.withdrawInkSacs(f.p.getInventory());
+        check(saved.storedInkSacs()==0&&f.p.getInventory().countItem(Items.INK_SAC)==64,
+            "Recovering stored ink lost or duplicated items");
+        saved.stock.setItem(BuilderData.INK,f.p.getInventory().removeItem(0,64));
+        saved.storeInkSacs();
+        saved.stock.setItem(BuilderData.INK,new ItemStack(Items.INK_SAC,17));
+        check(saved.print(schema.id,f.p.getUUID(),null,9)&&saved.storedInkSacs()==0&&saved.ink==0
+            &&saved.stock.getItem(BuilderData.INK).isEmpty(),"The large print did not debit 81 sacs");
+        for(int tick=0;tick<100;tick++)saved.printTick();
+        var output=saved.stock.getItem(BuilderData.OUTPUT);
+        check(output.getCount()==1&&output.is(BuilderModule.PAPER.get())
+            &&saved.papers.get(output.getTag().getUUID("KraftCityPaper")).uses()==9,"Missing nine-use receipt");
+        h.succeed();
+    }
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void paper_without_server_issue_or_confirmation_cannot_start_job(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=new BuilderData.Paper(UUID.randomUUID(),b.id,f.p.getUUID());f.d.papers.put(p.id,p);p.confirmed=true;check(!f.d.start(p.id,false).equals("Obra iniciada."),"Unissued paper accepted");p.issued=true;p.confirmed=false;check(!f.d.start(p.id,false).equals("Obra iniciada."),"Unconfirmed paper accepted");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void confirmed_paper_replay_cannot_duplicate_job(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);check(f.d.start(p.id,false).equals("Obra iniciada."),"Valid paper");check(!f.d.start(p.id,false).equals("Obra iniciada.")&&f.d.jobs.size()==1,"Paper replay");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void native_create_format_roundtrip_states_rotation_and_mirror(GameTestHelper h){var f=fixture(h);var state=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST);var b=new Blueprint(UUID.randomUUID(),"Escada",new BlockPos(2,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,state),new Blueprint.Cell(new BlockPos(1,0,0),Blocks.STONE.defaultBlockState())),"native");var r=Blueprint.read(b.save(),"Native Create","x");check(r.cells.size()==2&&r.cells.get(0).state()==state,"Native state roundtrip");check(Blueprint.transform(new BlockPos(1,0,0),b.size,1,0).equals(new BlockPos(0,0,1)),"Position rotation");check(Blueprint.transform(state,1,0).getValue(StairBlock.FACING)==Direction.SOUTH,"Facing rotation");check(Blueprint.transform(state,0,1).getValue(StairBlock.FACING)==Direction.WEST,"Facing mirror");h.succeed();}
@@ -869,19 +917,20 @@ public final class BuilderGameTests {
     }
     @GameTest(template="empty",timeoutTicks=80,batch="builder") public static void missing_material_or_charge_pauses_without_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);f.d.charge=5;action(f,b,j,0);check(j.placed==0&&f.d.charge==5,"No-material placement");fill(f,Items.STONE,1);f.d.charge=0;action(f,b,j,0);check(f.d.stock.getItem(0).getCount()==1&&j.placed==0,"No-charge placement");h.succeed();}
     @GameTest(template="empty",timeoutTicks=80,batch="builder")
-    public static void automatic_charge_waits_for_a_full_emerald_and_adds_exactly_250(GameTestHelper h){
+    public static void automatic_charge_waits_for_a_full_emerald_and_adds_exactly_500(GameTestHelper h){
         var f=fixture(h);
         for(int emeralds=1;emeralds<=4;emeralds++){
             f.d.charge=0;
             f.d.stock.setItem(BuilderData.EMERALDS,new ItemStack(Items.EMERALD,emeralds));
             f.d.refill();
-            check(f.d.charge==emeralds*250&&f.d.stock.getItem(BuilderData.EMERALDS).isEmpty(),"Wrong charge per emerald");
+            check(f.d.charge==Math.min(2,emeralds)*500
+                    &&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==Math.max(0,emeralds-2),"Wrong charge per emerald");
         }
         f.d.charge=800;
         f.d.stock.setItem(BuilderData.EMERALDS,new ItemStack(Items.EMERALD,2));
         f.d.refill();
         check(f.d.charge==800&&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==2,"Partial refill lost energy");
-        f.d.charge=750;
+        f.d.charge=500;
         f.d.refill();
         check(f.d.charge==1000&&f.d.stock.getItem(BuilderData.EMERALDS).getCount()==1,"Exact refill used the wrong amount");
         var b=blueprint(f,1);
@@ -915,6 +964,7 @@ public final class BuilderGameTests {
         for(int i=18;i<27;i++)check(restored.stock.getItem(i).isEmpty(),"The third row should be empty in a normal old save");
         f.l.getServer().overworld().getDataStorage().set(BuilderData.NAME,restored);
         var menu=new BuilderMenu(41,f.p.getInventory(),f.s,null);
+        menu.page=BuilderMenu.PROJECTS;
         for(int i=18;i<27;i++){
             f.p.getInventory().setItem(0,new ItemStack(Items.COBBLESTONE,64));
             check(menu.getSlot(i).isActive()&&!menu.quickMoveStack(f.p,60).isEmpty()

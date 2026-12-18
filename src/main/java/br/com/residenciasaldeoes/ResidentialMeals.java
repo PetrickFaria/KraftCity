@@ -979,7 +979,16 @@ public final class ResidentialMeals {
         var tags = resident.getPersistentData();
         int hunger = data.residentHunger(resident.getUUID());
         tags.remove("kraftcity_partial_meal_hunger");
-        NEXT_EAT_SEARCH.put(resident, level.getGameTime() + (hunger <= 1 ? 20 : SEARCH_INTERVAL));
+        long now = level.getGameTime();
+        int interval = hunger <= 1 ? 20 : SEARCH_INTERVAL;
+        if (!task.getBoolean("committed")) {
+            // Separate unsuccessful searches that began together at dusk or after loading.
+            // Once their phases differ, each resident retains its regular retry interval.
+            int spread = hunger <= 1 ? 5 : 20;
+            int phase = Math.floorMod(resident.getUUID().hashCode(), spread);
+            interval -= (int)Math.floorMod(now - phase, spread);
+        }
+        NEXT_EAT_SEARCH.put(resident, now + interval);
         if(task.getBoolean("committed")){
             stopEating(resident);
             resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);

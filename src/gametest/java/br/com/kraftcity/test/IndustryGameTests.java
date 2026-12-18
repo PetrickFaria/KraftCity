@@ -2838,7 +2838,8 @@ public final class IndustryGameTests {
     }
 
     private static boolean sittingAtRest(Wolf wolf){
-        return wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING;
+        return wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING
+                &&((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting();
     }
 
     private static void exerciseNightReturn(GameTestHelper h,Direction front,int rank,int size,int number,Set<BlockPos> slots) {
@@ -2916,7 +2917,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="trainer_managed_livestock")
-    public static void trainer_abandons_a_blacklisted_cow_once_a_breeder_admits_it(GameTestHelper h){
+    public static void trainer_protects_a_cow_crossing_into_a_breeders_area_before_admission(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,24,post->{});
         var post=f.p.east(9);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-5,0,-5),post.offset(6,0,6)))
@@ -2935,25 +2936,30 @@ public final class IndustryGameTests {
         breeder.setItem(31,new ItemStack(Items.EMERALD,30));
         check(Employment.hire(player,breeder,breederWorker.getUUID(),Profession.BREEDER).equals("ok"),"Breeder hire");
         check(HerdQuotas.adjust(f.l,breeder,HerdQuotas.Species.COW,1),"Cow quota");
-        var cow=penAnimal(f,EntityType.COW,post.west().south());
+        var cow=penAnimal(f,EntityType.COW,post.west(5).south());
         cow.setNoAi(true);
         var wolf=penAnimal(f,EntityType.WOLF,post.west(4).south());
         wolf.setTame(true);
         wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
         check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow blacklist");
-        var health=new float[1];
-        h.startSequence().thenWaitUntil(()->check(cow.getHealth()<cow.getMaxHealth(),"Blacklisted wild cow was never pursued/bitten"))
+        float health=cow.getHealth();
+        var inside=Vec3.atBottomCenterOf(post.west().south().above());
+        h.startSequence().thenWaitUntil(()->check(wolf.getTarget()==cow,"Blacklisted wild cow outside the pen was never pursued"))
             .thenExecute(()->{
-                health[0]=cow.getHealth();
+                cow.setPos(inside);
+                check(!cow.getPersistentData().hasUUID("KCHerdWorker"),"Cow must cross the boundary before admission");
+            }).thenWaitUntil(()->check(wolf.getTarget()!=cow,"Wolf held its reservation inside the protected area"))
+            .thenExecute(()->{
+                check(!wolf.doHurtTarget(cow)&&cow.getHealth()==health,"A cow inside the area must be protected before admission");
+                check(!cow.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),
+                        "Direct wolf damage bypassed the area's protection");
                 breederWorker.setNoAi(false);
             }).thenWaitUntil(()->check(cow.getPersistentData().hasUUID("KCHerdWorker")
                 &&breederWorker.getUUID().equals(cow.getPersistentData().getUUID("KCHerdWorker"))&&wolf.getTarget()!=cow,"Wolf continued targeting the admitted cow"))
             .thenExecute(()->{
-                check(!wolf.doHurtTarget(cow)&&cow.getHealth()==health[0],"Bite damaged the newly protected cow");
-                check(!cow.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wolf),1),
-                    "Direct wolf damage bypassed professional protection");
+                check(!wolf.doHurtTarget(cow)&&cow.getHealth()==health,"Bite damaged the protected cow");
             }).thenIdle(30).thenExecute(()->{
-                check(cow.isAlive()&&cow.getHealth()==health[0],"Wolf re-acquired a protected animal");
+                check(cow.isAlive()&&cow.getHealth()==health,"Wolf re-acquired a protected animal");
                 wolf.discard();
                 cow.discard();
                 breederWorker.setNoAi(true);
@@ -4457,7 +4463,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=450,batch="wolf_intimidation")
-    public static void trained_wolves_share_the_bite_interval_and_retaliate_at_full_damage(GameTestHelper h){
+    public static void one_wolf_claims_a_passive_target_and_the_pack_retaliates_at_full_damage(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         var first=animal(f,EntityType.WOLF,false);
         var second=animal(f,EntityType.WOLF,false);
@@ -4472,21 +4478,19 @@ public final class IndustryGameTests {
         second.setPos(first.position().add(-4,0,0));
         check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
         float max=target.getHealth();
-        check(!second.doHurtTarget(target)&&first.getTarget()==target&&second.getTarget()!=target&&third.getTarget()!=target,
+        WolfTrainerWork.tick(f.l,first);
+        check(first.getTarget()==target&&second.getTarget()!=target&&third.getTarget()!=target,
                 "the single target was not reserved by the closest wolf");
-        check(first.doHurtTarget(target)&&target.getHealth()==max-1,"first territorial bite was not half a heart");
-        check(!second.doHurtTarget(target),"a second wolf bypassed the shared wait");
-        h.startSequence().thenIdle(185).thenExecute(()->check(!second.doHurtTarget(target)&&target.getHealth()==max-1,
-                "a bite occurred before ten seconds")).thenIdle(20).thenExecute(()->{
-            check(!second.doHurtTarget(target)&&first.doHurtTarget(target)&&target.getHealth()==max-3,
-                "the original claimant did not retain its target for the second bite");
+        h.startSequence().thenIdle(205).thenExecute(()->{
+            check(!first.doHurtTarget(target)&&!second.doHurtTarget(target)&&target.getHealth()==max,
+                "territorial pursuit must not escalate into repeated attacks");
             check(first.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(target),1),"retaliation failed");
             var retaliation=WolfTrainerWork.territorialBite(second,target);
             check(retaliation==null&&List.of(first,second,third).stream().allMatch(wolf->wolf.getTarget()==target),
                 "real incoming damage did not trigger collective defense");
             target.invulnerableTime=0;
             float defense=(float)second.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
-            check(second.doHurtTarget(target)&&target.getHealth()==max-3-defense,"defensive strike did not use normal damage");
+            check(second.doHurtTarget(target)&&target.getHealth()==max-defense,"defensive strike did not use normal damage");
         }).thenSucceed();
     }
 
@@ -4513,6 +4517,7 @@ public final class IndustryGameTests {
             wolves.add(wolf);
         }
         var outward=penAnimal(f,EntityType.COW,f.p.offset(46,0,-4));
+        wolves.get(0).setNoAi(false);
         cows.add(outward);
         for(int i=0;i<9;i++){
             var cow=penAnimal(f,EntityType.COW,f.p.offset(9+i,0,i%4+1));
@@ -4522,15 +4527,16 @@ public final class IndustryGameTests {
         check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
         var leading=wolves.get(0);
         var center=Vec3.atCenterOf(f.p);
-        h.startSequence().thenIdle(3).thenExecute(()->{
-            check(leading.doHurtTarget(outward)&&outward.getHealth()==outward.getMaxHealth()-1,
-                "near-border cow was not frightened: "+leading.getTarget()+" / "+leading.position()+" / "+outward.position()
-                    +" line of sight="+leading.hasLineOfSight(outward));
+        WolfTrainerWork.tick(f.l,leading);
+        h.startSequence().thenExecute(()->{
+            check(leading.getTarget()==outward&&outward.getHealth()==outward.getMaxHealth(),
+                "the closest wolf did not take the near-border cow without attacking");
             check(wolves.stream().map(Wolf::getTarget).filter(Objects::nonNull).distinct().count()==3,
                 "three wolves did not claim distinct animals");
         }).thenWaitUntil(()->check(outward.distanceToSqr(center)>2500&&outward.isAlive(),
             "frightened animal did not cross the territorial border: "+outward.position()))
-            .thenWaitUntil(()->check(leading.getTarget()!=outward,"wolf retained a target outside the territory"))
+            .thenWaitUntil(()->check(leading.getTarget()!=outward&&outward.getHealth()==outward.getMaxHealth(),
+                "wolf retained or damaged the fleeing mob outside the territory"))
             .thenExecute(()->{cows.forEach(Entity::discard);wolves.forEach(Entity::discard);isolated.release();}).thenSucceed();
     }
 
@@ -4619,8 +4625,11 @@ public final class IndustryGameTests {
                 check(cow.getHealth()==health,"wolf hit an unselected passive animal");
                 cow.setPos(wolf.position().add(0,0,5));
                 check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow blacklist");
-            }).thenWaitUntil(()->check(cow.getHealth()==health-1&&wolf.distanceToSqr(cow)<5,
-                "wolf did not walk to a listed animal and deal the initial damage")).thenSucceed();
+            }).thenWaitUntil(()->check(wolf.getTarget()==cow&&wolf.distanceToSqr(cow)<=4.41,
+                "wolf did not approach a listed animal to within two blocks"))
+            .thenExecute(()->cow.setNoAi(false))
+            .thenWaitUntil(()->check(cow.getNavigation().getTargetPos()!=null&&cow.getHealth()==health,
+                "the cow did not begin fleeing without damage")).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=340,batch="breeder_wheat_supply")

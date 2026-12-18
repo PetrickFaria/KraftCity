@@ -40,13 +40,13 @@ public class WorkBlock extends BaseEntityBlock {
         open(player,s,null);
     }
     public static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker){
-        open(player,s,viaWorker,s.profession==null);
+        open(player,s,viaWorker,s.profession==null&&s.sector!=Profession.Sector.BUILDER);
     }
     public static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker,boolean hiring){
         open(player,s,viaWorker,hiring,false);
     }
     static void open(ServerPlayer player,EmploymentData.Station s,java.util.UUID viaWorker,boolean hiring,boolean settings){
-        if(s.sector==Profession.Sector.BUILDER&&s.profession!=null&&!hiring){br.com.kraftcity.builder.BuilderMenu.open(player,s,viaWorker);return;}
+        if(s.sector==Profession.Sector.BUILDER&&!hiring){br.com.kraftcity.builder.BuilderMenu.open(player,s,viaWorker);return;}
         if(s.sector==Profession.Sector.MILITARY&&s.profession!=null&&!hiring){br.com.kraftcity.military.SoldierMenu.open(player,s,viaWorker);return;}
         var provider=new SimpleMenuProvider((id,inventory,p)->{
             var menu=new WorkMenu(id,inventory,s,hiring,viaWorker);

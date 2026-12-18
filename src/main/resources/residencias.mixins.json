@@ -20,6 +20,8 @@
     "SoldierArmorLayerInvoker",
     "BuilderVillagerArmsMixin",
     "BuilderSteveArmsMixin",
+    "WolfSleepingModelMixin",
+    "WolfSleepingTextureMixin",
     "LumberjackSwingMixin",
     "FarmerHoeLayerMixin"
   ],
@@ -55,6 +57,7 @@
     "ButcherEggMixin",
     "TrainedWolfBiteMixin",
     "TrainedWolfSitMixin",
+    "WolfSleepingDataMixin",
     "MobGoalsAccessor",
     "WorkerGatePathMixin",
     "ResidentialPathFinderMixin",

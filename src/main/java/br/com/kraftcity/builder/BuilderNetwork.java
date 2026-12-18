@@ -21,7 +21,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.api.distmarker.Dist;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"11","11"::equals,"11"::equals);
+    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","builder"),()->"12","12"::equals,"12"::equals);
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
     public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121, PAPER_COPY=124;
     public record Command(int menu,UUID station,int op,String value){
@@ -54,23 +54,20 @@ public final class BuilderNetwork {
         case 3->{var stack=d.stock.getItem(BuilderData.PLAN);if(stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")){var id=stack.getTag().getUUID("KraftCityPaper");var paper=d.papers.get(id);if(paper!=null&&paper.owner.equals(p.getUUID())){BuilderDrafts.activate(p,m,paper);}}}
         case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
         case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
-        case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
+        case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())&&(value.isEmpty()||j.id.toString().equals(value))){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
         case 8->{var s=m.station();if(s.canHire()&&p.distanceToSqr(Vec3.atCenterOf(s.pos))<64){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
         case 9->{
-            m.showingMaterials=true;
-            m.pendingMaterials=value.equals("job");
             m.planMaterials=value.equals("plan");
             m.sentMaterials=new CompoundTag();
             m.refreshRequirements=0;
-            sendMaterials(p,m,m.pendingMaterials);
+            sendMaterials(p,m,value.equals("job"));
             return;
         }
         case 10->{br.com.kraftcity.logistics.DiscardBinding.begin(p,m.station());return;}
         case 11->{
             int page=Integer.parseInt(value);
-            if(!m.getCarried().isEmpty()||page<BuilderMenu.MANAGEMENT||page>BuilderMenu.SETTINGS)return;
+            if(!m.getCarried().isEmpty()||page<BuilderMenu.PREPARATION||page>BuilderMenu.SETTINGS)return;
             m.page=page;
-            m.showingMaterials=false;
             m.unknownConsent=null;
         }
         case 12->br.com.kraftcity.logistics.DiscardBinding.unlink(p,m.station());
@@ -84,7 +81,7 @@ public final class BuilderNetwork {
                 useSchema(p,m,blueprint,pending.operation(),pending.plank());
             return;
         }
-        case 15->{m.unknownConsent=null;m.showingMaterials=false;}
+        case 15->m.unknownConsent=null;
         case 16->{sendUnknownBlocks(p,m,Integer.parseInt(value));return;}
         case 17->{
             if(!m.getCarried().isEmpty())return;
@@ -92,7 +89,7 @@ public final class BuilderNetwork {
             UUID selected=value.isEmpty()?m.selectedWorker:UUID.fromString(value);
             if(!post.hasWorker(selected))return;
             p.closeContainer();
-            BuilderMenu.open(p,post,m.viaWorker(),selected,!value.isEmpty());
+            BuilderMenu.open(p,post,m.viaWorker(),selected,!value.isEmpty(),BuilderMenu.PROJECTS);
             return;
         }
         case 18->{
@@ -105,13 +102,20 @@ public final class BuilderNetwork {
             if(op==21&&request.length!=2)return;
             WorkNetwork.manageBuilder(p,m,UUID.fromString(request[0]),op,op==21?Long.parseLong(request[1]):0);
         }
+        case 22,23->{
+            if(m.page!=BuilderMenu.PREPARATION||!m.getCarried().isEmpty())return;
+            if(op==22)d.storeInkSacs();
+            else d.withdrawInkSacs(p.getInventory());
+        }
         default->{return;}}
     }catch(IllegalArgumentException ignored){}m.sync(p);}
     private static void useSchema(ServerPlayer p,BuilderMenu menu,Blueprint blueprint,int operation,
                                   net.minecraft.world.level.block.Block plank){
         var data=BuilderData.get(p.getLevel());
         if(operation==1){
-            if(!data.print(blueprint.id,p.getUUID(),plank,menu.uses))notice(p,"Insira papel vazio, tinta suficiente e libere a saída.");
+            int cost=blueprint.cells.size()*menu.uses;
+            if(data.inkAvailable()<cost)notice(p,"Tinta insuficiente. Necessária: "+cost+" · disponível: "+data.inkAvailable()+".");
+            else if(!data.print(blueprint.id,p.getUUID(),plank,menu.uses))notice(p,"Insira papel vazio e libere a saída.");
             else data.papers.get(data.printing).sourceStation=menu.stationId;
             menu.sync(p);
             return;
@@ -153,6 +157,7 @@ public final class BuilderNetwork {
 
     public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.getLevel());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.putUUID("station",m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().hasWorker(m.selectedWorker));t.putInt("page",m.page);
         var selected=d.jobs.get(m.selectedJob);
+        t.putInt("inkSacs",d.storedInkSacs());
         if(selected!=null&&selected.verified){
             m.selectedJob=null;
             var finished=d.papers.get(selected.paper);
@@ -165,6 +170,10 @@ public final class BuilderNetwork {
             }
             t.remove("selectedJob");
             if(m.selectedJob!=null)t.putUUID("selectedJob",m.selectedJob);
+        }
+        if(m.page==BuilderMenu.PROJECTS&&m.selectedJob==null){
+            var active=d.activeJob(m.station());
+            if(active!=null)m.selectedJob=active.id;
         }
         t.putInt("uses",m.uses);
         if(planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.parent==null){
@@ -220,7 +229,10 @@ public final class BuilderNetwork {
             summary.putString("name",blueprint.name+(uses>1?" · "+ordinal+"/"+uses:""));
             summary.putInt("uses",uses);
             summary.putInt("use",ordinal);
-            summary.putInt("completed",Math.max(0,ordinal-1));
+            int completed=root==null?0:(int)d.placements(root).stream()
+                .map(use->d.jobs.get(use.job)).filter(java.util.Objects::nonNull).filter(use->use.verified).count();
+            summary.putInt("completed",completed);
+            summary.putInt("queued",Math.max(0,uses-completed-1));
             summary.putString("status",j.cancelled?"Cancelada"
                 :j.paused&&!j.status.equals(BuilderSafety.EVACUATION_STATUS)?"Pausada":j.status);
             var missing=BuilderWork.confirmedShortage(d,j);
@@ -235,6 +247,7 @@ public final class BuilderNetwork {
             summary.putBoolean("verified",j.verified);
             summary.putBoolean("paused",j.paused);
             summary.putBoolean("cancelled",j.cancelled);
+            summary.putBoolean("canManage",j.owner.equals(p.getUUID()));
             jobs.add(summary);
         }
         t.put("jobs",jobs);
@@ -262,6 +275,7 @@ public final class BuilderNetwork {
         packet.putInt("menu",menu.containerId);
         packet.putUUID("station",menu.stationId);
         packet.putBoolean("pending",pending);
+        packet.putBoolean("plan",menu.planMaterials);
         packet.putString("name",blueprint==null?"Selecione um esquema":blueprint.name+(plan!=null?" · "+plan.uses()+" construções":""));
         if(blueprint!=null){
             var totals=job==null?blueprint.plannedMaterials(Blueprint.replacementFor(data)):blueprint.materials;

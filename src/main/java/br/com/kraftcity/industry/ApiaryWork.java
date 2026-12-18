@@ -629,6 +629,13 @@ public final class ApiaryWork {
         return data.hasUUID(OWNER)?EmploymentData.get(level).station(data.getUUID(OWNER)):null;
     }
 
+    static boolean protectedFromWolves(ServerLevel level, Bee bee) {
+        var station = owner(level, bee);
+        return station != null && station.profession == Profession.BEEKEEPER && station.at(level, station.pos)
+                && owned(bee.getPersistentData(), station)
+                && IndustrialWork.area(level, station).intersects(bee.getBoundingBox());
+    }
+
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void onBirth(BabyEntitySpawnEvent event){
         if(!(event.getParentA() instanceof Bee first)||!(event.getParentB() instanceof Bee second)

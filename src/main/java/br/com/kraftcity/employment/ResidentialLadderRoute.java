@@ -378,7 +378,20 @@ public final class ResidentialLadderRoute {
         worker.getNavigation().stop();
         worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
         worker.setDeltaMovement(Vec3.ZERO);
-        if(ladder(level,worker.blockPosition()))worker.fallDistance=0;
+        var feet=worker.blockPosition();
+        if(ladder(level,feet))worker.fallDistance=0;
+        if(route.stage==Stage.MOUNT||route.stage==Stage.CLIMB){
+            var ladder=ladder(level,feet)?feet:route.stage==Stage.MOUNT?access.start:access.end;
+            if(!ladder(level,ladder)){
+                ROUTES.remove(worker);
+                return false;
+            }
+            float yaw=level.getBlockState(ladder).getValue(LadderBlock.FACING).getOpposite().toYRot();
+            worker.setYRot(yaw);
+            worker.setYBodyRot(yaw);
+            worker.setYHeadRot(yaw);
+            worker.setXRot(0);
+        }
         var target=switch(route.stage){
             case MOUNT->access.start;
             case CLIMB->access.end;

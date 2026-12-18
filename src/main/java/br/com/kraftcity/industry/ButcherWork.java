@@ -81,6 +81,20 @@ public final class ButcherWork {
             &&livestock(station,animal)&&owns(station,animal)&&registered(station,animal);
     }
 
+    static boolean protectedFromWolves(ServerLevel level, Animal animal) {
+        if (protectedAnimal(level, animal)) return true;
+        var position = animal.blockPosition();
+        for (var station : EmploymentData.get(level).stations()) {
+            if (station.profession != Profession.BUTCHER && station.profession != Profession.BREEDER
+                    && station.profession != Profession.SHEPHERD) continue;
+            if (station.worker == null || !station.at(level, station.pos)
+                    || Math.abs(position.getX() - station.pos.getX()) > 8
+                    || Math.abs(position.getZ() - station.pos.getZ()) > 8 || !livestock(station, animal)) continue;
+            if (IndustrialWork.area(level, station).intersects(animal.getBoundingBox())) return true;
+        }
+        return false;
+    }
+
     private static boolean linkedWolf(EmploymentData.Station station,Animal animal){
         return station.profession==Profession.WOLF_TRAINER&&animal instanceof Wolf wolf&&wolf.isTame()
             &&wolf.getOwnerUUID()==null&&wolf.getPersistentData().hasUUID("KraftCityCaretaker")

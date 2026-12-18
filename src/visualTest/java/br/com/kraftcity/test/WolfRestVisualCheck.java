@@ -7,6 +7,7 @@ import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.industry.IndustrialRules;
+import br.com.kraftcity.industry.WolfSleeping;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.WolfRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.Tag;
@@ -50,11 +52,13 @@ final class WolfRestVisualCheck {
         var area=new net.minecraft.world.phys.AABB(POST).inflate(7);
         var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
             wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING&&wolf.isTame()
+                &&((WolfSleeping)wolf).kraftcity$isResting()
                 &&wolf.getOwnerUUID()==null&&REST.contains(wolf.blockPosition())
                 &&facesFront(wolf.yBodyRot)&&facesFront(wolf.yBodyRotO));
         if(wolves.stream().map(Wolf::blockPosition).distinct().count()!=4)return false;
         if(!IndustryVisualCheck.captureReady(CAPTURE))return false;
         verifyGroundRotation(mc,wolves.get(0));
+        verifySleepingModel(mc,wolves.get(0));
         System.out.println("WOLF_BLUE_SQUARES_AND_REST_POSE_PASSED");
         return true;
     }
@@ -77,6 +81,30 @@ final class WolfRestVisualCheck {
         up.transform(poses.last().pose());
         if(Math.abs(up.y()-1)>.001)throw new IllegalStateException("A professional wolf was rotated as if it slept in a bed");
         System.out.println("WOLF_GROUND_REST_ROTATION_PASSED");
+    }
+
+    private static void verifySleepingModel(Minecraft mc,Wolf wolf){
+        var renderer=(WolfRenderer)mc.getEntityRenderDispatcher().getRenderer(wolf);
+        var model=renderer.getModel();
+        if(!renderer.getTextureLocation(wolf).getPath().startsWith("sleeping_wolf/"))
+            throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
+        var regular=EntityType.WOLF.create(mc.level);
+        regular.setTame(true);
+        try{
+            var field=model.getClass().getDeclaredField("body");
+            field.setAccessible(true);
+            var body=(net.minecraft.client.model.geom.ModelPart)field.get(model);
+            model.prepareMobModel(wolf,0,0,0);
+            model.setupAnim(wolf,0,0,0,0,0);
+            float restingY=body.y;
+            model.prepareMobModel(regular,0,0,0);
+            model.setupAnim(regular,0,0,0,0,0);
+            if(restingY-body.y<4||renderer.getTextureLocation(regular).getPath().startsWith("sleeping_wolf/"))
+                throw new IllegalStateException("The resting pose is not prone or leaked into an ordinary wolf");
+        }catch(ReflectiveOperationException error){
+            throw new IllegalStateException("Could not inspect the vanilla wolf model",error);
+        }
+        System.out.println("WOLF_PRONE_POSE_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
     }
 
     private static void setup(ServerPlayer player) {

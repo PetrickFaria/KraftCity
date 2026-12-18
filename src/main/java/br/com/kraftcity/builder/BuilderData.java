@@ -14,7 +14,8 @@ import net.minecraft.world.level.saveddata.SavedData;
 public final class BuilderData extends SavedData {
     public static final String NAME="kraftcity_builder";
     public static final int STORAGE=27;
-    public static final int MAX_CHARGE=1_000, CHARGE_PER_EMERALD=250;
+    public static final int MAX_CHARGE=1_000, CHARGE_PER_EMERALD=500;
+    public static final int MAX_INK=1_000, INK_PER_SAC=250;
     private static final int PREVIOUS_MAX_CHARGE=500, DATA_SCHEMA=2;
     public static final int INK=27,EMERALDS=28,BLANK=29,OUTPUT=30,PLAN=31;
     private final br.com.kraftcity.employment.ProfessionalInventoryOrder stockOrder=new br.com.kraftcity.employment.ProfessionalInventoryOrder();
@@ -42,6 +43,7 @@ public final class BuilderData extends SavedData {
     public final Map<UUID,Paper> papers=new LinkedHashMap<>();
     public final Map<UUID,Job> jobs=new LinkedHashMap<>();
     private final Set<UUID> paperReturns=new LinkedHashSet<>();
+    private int storedInkSacs;
     public int ink,charge;public UUID printing;public int printTicks,printPaid;public String libraryStatus="Biblioteca pronta.";
     public static final class Paper {
         public static final int MAX_USES=9;
@@ -144,9 +146,86 @@ public final class BuilderData extends SavedData {
         return placements.size()==paper.uses()&&placements.stream().allMatch(p->p.confirmed);
     }
 
-    public void refill(){while(ink<=900&&stock.getItem(INK).is(Items.INK_SAC)){stock.removeItem(INK,1);ink+=100;setDirty();}while(charge<=MAX_CHARGE-CHARGE_PER_EMERALD&&stock.getItem(EMERALDS).is(Items.EMERALD)){stock.removeItem(EMERALDS,1);charge+=CHARGE_PER_EMERALD;setDirty();}}
-    public long inkAvailable(){return (long)ink+(stock.getItem(INK).is(Items.INK_SAC)?stock.getItem(INK).getCount()*100L:0);}
-    public boolean spendInk(int amount){if(amount<0||inkAvailable()<amount)return false;while(amount>0){refill();int n=Math.min(amount,ink);ink-=n;amount-=n;}setDirty();return true;}
+    Job activeJob(br.com.kraftcity.employment.EmploymentData.Station station){
+        for(var job:jobs.values()){
+            if(job.cancelled||job.verified||!station.dimension.equals(job.dimension))continue;
+            var paper=papers.get(job.paper);
+            if(paper!=null&&station.id.equals(paper.sourceStation))return job;
+            for(var worker:station.workers())if(job.workers.getOrDefault(worker,-1)>=0)return job;
+        }
+        return null;
+    }
+
+    public void refill(){
+        refillInk();
+        var emeralds=stock.getItem(EMERALDS);
+        if(!emeralds.is(Items.EMERALD))return;
+        int added=Math.min(emeralds.getCount(),(MAX_CHARGE-charge)/CHARGE_PER_EMERALD);
+        if(added<=0)return;
+        stock.removeItem(EMERALDS,added);
+        charge+=added*CHARGE_PER_EMERALD;
+        setDirty();
+    }
+
+    private void refillInk(){
+        int added=(int)Math.min(availableSacs(),(MAX_INK-ink)/INK_PER_SAC);
+        if(added<=0)return;
+        consumeSacs(added);
+        ink+=added*INK_PER_SAC;
+        setDirty();
+    }
+
+    public int storedInkSacs(){return storedInkSacs;}
+
+    public void storeInkSacs(){
+        var stack=stock.getItem(INK);
+        if(!stack.is(Items.INK_SAC)||stack.hasTag())return;
+        int amount=Math.min(stack.getCount(),Integer.MAX_VALUE-storedInkSacs);
+        if(amount<=0)return;
+        stock.removeItem(INK,amount);
+        storedInkSacs+=amount;
+        setDirty();
+    }
+
+    public void withdrawInkSacs(net.minecraft.world.entity.player.Inventory inventory){
+        int amount=Math.min(storedInkSacs,Items.INK_SAC.getMaxStackSize());
+        if(amount==0)return;
+        var stack=new ItemStack(Items.INK_SAC,amount);
+        var remaining=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(
+            new net.minecraftforge.items.wrapper.PlayerMainInvWrapper(inventory),stack,false);
+        storedInkSacs-=amount-remaining.getCount();
+        setDirty();
+    }
+
+    private long availableSacs(){
+        var slot=stock.getItem(INK);
+        return (long)storedInkSacs+(slot.is(Items.INK_SAC)?slot.getCount():0);
+    }
+
+    private void consumeSacs(int amount){
+        var slot=stock.getItem(INK);
+        int fromSlot=slot.is(Items.INK_SAC)?Math.min(amount,slot.getCount()):0;
+        if(fromSlot>0)stock.removeItem(INK,fromSlot);
+        storedInkSacs-=amount-fromSlot;
+    }
+
+    public long inkAvailable(){
+        return ink+availableSacs()*INK_PER_SAC;
+    }
+
+    public boolean spendInk(int amount){
+        if(amount<0||inkAvailable()<amount)return false;
+        if(amount>ink){
+            int sacs=1+(amount-ink-1)/INK_PER_SAC;
+            consumeSacs(sacs);
+            ink=(int)(ink+(long)sacs*INK_PER_SAC-amount);
+        }else{
+            ink-=amount;
+        }
+        setDirty();
+        return true;
+    }
+
     public boolean print(UUID schema,UUID owner){return print(schema,owner,null);}
     boolean print(UUID schema,UUID owner,net.minecraft.world.level.block.Block replacement){
         return print(schema,owner,replacement,1);
@@ -155,8 +234,9 @@ public final class BuilderData extends SavedData {
         var bp=library.get(schema);
         if(uses<1||uses>Paper.MAX_USES||bp==null||!bp.hardProblems.isEmpty()
                 ||bp.hasUnknownBlocks()&&!Blueprint.canReplaceWith(replacement)||printing!=null
-                ||!stock.getItem(BLANK).is(BuilderModule.BLANK.get())||!stock.getItem(OUTPUT).isEmpty()
-                ||inkAvailable()<Math.min(1000,(long)uses*bp.cells.size()))return false;
+                ||!stock.getItem(BLANK).is(BuilderModule.BLANK.get())||!stock.getItem(OUTPUT).isEmpty())return false;
+        int cost=uses*bp.cells.size();
+        if(!spendInk(cost))return false;
         var paper=new Paper(UUID.randomUUID(),schema,owner);
         paper.replacement=replacement;
         if(replacement!=null)paper.replacementPositions=Set.copyOf(bp.unknownPositions());
@@ -169,8 +249,7 @@ public final class BuilderData extends SavedData {
             paper.copies.add(copy.id);
             papers.put(copy.id,copy);
         }
-        printing=paper.id;printTicks=0;printPaid=0;
-        if(uses>1&&spendInk(uses*bp.cells.size()))printPaid=uses*bp.cells.size();
+        printing=paper.id;printTicks=0;printPaid=cost;
         stock.removeItem(BLANK,1);setDirty();return true;
     }
 
@@ -356,6 +435,7 @@ public final class BuilderData extends SavedData {
     }
     public UUID assigned(UUID worker){for(var j:jobs.values())if(!j.cancelled&&j.workers.containsKey(worker))return j.id;return null;}
     @Override public CompoundTag save(CompoundTag root){root.putInt("schema",DATA_SCHEMA);root.putInt("ink",ink);root.putInt("charge",charge);root.put("stock",items(stock));if(printing!=null)root.putUUID("printing",printing);root.putInt("printTicks",printTicks);root.putInt("printPaid",printPaid);
+        if(storedInkSacs>0)root.putInt("storedInkSacs",storedInkSacs);
         var personal=new ListTag();
         personalStock.forEach((id,inventory)->{
             var contents=items(inventory);
@@ -410,8 +490,9 @@ public final class BuilderData extends SavedData {
         d.ink=root.getInt("ink");
         int capacity=schema==1?PREVIOUS_MAX_CHARGE:MAX_CHARGE;
         int charge=root.getInt("charge");
-        if(d.ink<0||d.ink>1000||charge<0||charge>capacity)throw new IllegalArgumentException("Invalid builder charge");
+        if(d.ink<0||d.ink>MAX_INK||charge<0||charge>capacity)throw new IllegalArgumentException("Invalid builder charge");
         d.charge=charge*MAX_CHARGE/capacity;
+        d.storedInkSacs=Math.max(0,root.getInt("storedInkSacs"));
         for(var raw:root.getList("stock",Tag.TAG_COMPOUND)){var e=(CompoundTag)raw;int slot=e.getInt("slot");if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
         for(var raw:root.getList("worker_stock",Tag.TAG_COMPOUND)){
             var row=(CompoundTag)raw;

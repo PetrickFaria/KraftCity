@@ -17,11 +17,11 @@ public final class BuilderMenu extends AbstractContainerMenu {
     public final UUID stationId,via;public final BlockPos pos;public final Container stock,contract;private final Player player;
     private final long workerEpoch;
     public UUID viaWorker(){return via;}
-    public static final int MANAGEMENT=0, PROJECTS=1, SETTINGS=2;
-    public int page=MANAGEMENT;
+    public static final int PREPARATION=0, PROJECTS=1, SETTINGS=2;
+    public int page=PREPARATION;
     record UnknownConsent(UUID token, UUID schema, int operation, net.minecraft.world.level.block.Block plank){}
     UnknownConsent unknownConsent;
-    boolean showingMaterials, pendingMaterials, planMaterials;
+    boolean planMaterials;
     CompoundTag sentMaterials=new CompoundTag();
     UUID requirementsJob;
     long refreshRequirements;
@@ -59,30 +59,30 @@ public final class BuilderMenu extends AbstractContainerMenu {
         inventory=viewingPersonal?(data==null?new SimpleContainer(BuilderData.STORAGE):data.personalStock(selected)):stock;
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
             addSlot(new Slot(inventory,row*9+col,258+18*col,38+18*row){
-                @Override public boolean isActive(){return page==MANAGEMENT;}
+                @Override public boolean isActive(){return page==PROJECTS;}
             });
-        addSlot(new Slot(stock,BuilderData.INK,240,108){
-            @Override public boolean isActive(){return page==PROJECTS;}
+        addSlot(new Slot(stock,BuilderData.INK,258,68){
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.INK_SAC);}
         });
-        addSlot(new Slot(stock,BuilderData.EMERALDS,240,166){
-            @Override public boolean isActive(){return page==MANAGEMENT;}
+        addSlot(new Slot(stock,BuilderData.EMERALDS,258,41){
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
         addSlot(new Slot(stock,BuilderData.BLANK,204,108){
-            @Override public boolean isActive(){return page==PROJECTS;}
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(BuilderModule.BLANK.get());}
         });
         addSlot(new Slot(stock,BuilderData.OUTPUT,396,108){
-            @Override public boolean isActive(){return page==PROJECTS;}
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return false;}
         });
         addSlot(new Slot(stock,BuilderData.PLAN,204,166){
-            @Override public boolean isActive(){return page==PROJECTS;}
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return confirmedPaper(stack);}
         });
         addSlot(new Slot(contract,EmploymentData.PAYMENT,8,241){
-            @Override public boolean isActive(){return page==MANAGEMENT;}
+            @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
@@ -106,13 +106,16 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal){
-        open(p,s,via,selected,personal,MANAGEMENT);
+        var active=BuilderData.get(p.getLevel()).activeJob(s);
+        open(p,s,via,selected,personal,personal||active!=null?PROJECTS:PREPARATION);
     }
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal,int page){
+        var active=BuilderData.get(p.getLevel()).activeJob(s);
         NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->{
             var menu=new BuilderMenu(id,inv,s.id,s.pos,via,selected,personal,s);
             menu.page=page;
+            menu.selectedJob=active==null?null:active.id;
             return menu;
         },Component.literal("Construtores")),b->{
                 b.writeUUID(s.id);
@@ -130,14 +133,14 @@ public final class BuilderMenu extends AbstractContainerMenu {
         if(p.level.isClientSide)return true;
         if(p!=player||!(p.level instanceof ServerLevel level))return false;
         var post=station();
-        if(post==null||!post.at(level,pos)||!BuilderWork.builder(post)
+        if(post==null||!post.at(level,pos)||post.sector!=Profession.Sector.BUILDER
                 ||selectedWorker!=null&&!post.hasWorker(selectedWorker))return false;
         if(via!=null)return Employment.validWorkerMenu(p,post,via,workerEpoch);
         return level.hasChunkAt(pos)&&level.getBlockEntity(pos) instanceof WorkBlockEntity be&&post.id.equals(be.identity())
             &&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;
     }
     public void sync(ServerPlayer p){var d=BuilderData.get(p.getLevel());boolean lib=lastLibrary!=d.library.size();lastLibrary=d.library.size();BuilderNetwork.send(p,this,lib);}
-    @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)sync(p);if(showingMaterials&&p.tickCount%20==0)BuilderNetwork.sendMaterials(p,this,pendingMaterials);}super.broadcastChanges();}
+    @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)sync(p);}super.broadcastChanges();}
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
     @Override public boolean canDragTo(Slot slot){return slot.isActive()&&super.canDragTo(slot);}
     @Override public boolean canTakeItemForPickAll(ItemStack item,Slot slot){
@@ -153,12 +156,11 @@ public final class BuilderMenu extends AbstractContainerMenu {
         int playerStart=BuilderData.PLAN+2;
         boolean moved;
         if(index<playerStart)moved=moveItemStackTo(stack,playerStart,slots.size(),true);
-        else if(page==PROJECTS){
+        else if(page==PREPARATION){
             int target=stack.is(Items.INK_SAC)?BuilderData.INK:stack.is(BuilderModule.BLANK.get())?BuilderData.BLANK:
-                confirmedPaper(stack)?BuilderData.PLAN:-1;
+                confirmedPaper(stack)?BuilderData.PLAN:stack.is(Items.EMERALD)?BuilderData.EMERALDS:-1;
             moved=target>=0&&moveItemStackTo(stack,target,target+1,false);
-        }else if(!viewingPersonal&&stack.is(Items.EMERALD))moved=moveItemStackTo(stack,BuilderData.EMERALDS,BuilderData.EMERALDS+1,false);
-        else moved=moveItemStackTo(stack,0,BuilderData.STORAGE,false);
+        }else moved=moveItemStackTo(stack,0,BuilderData.STORAGE,false);
         if(!moved)return ItemStack.EMPTY;
         if(stack.isEmpty())source.set(ItemStack.EMPTY);
         else source.setChanged();

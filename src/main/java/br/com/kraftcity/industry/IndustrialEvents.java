@@ -117,9 +117,9 @@ public final class IndustrialEvents {
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
-        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level
+        if(event.getEntity() instanceof net.minecraft.world.entity.Mob animal&&animal.level instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof Wolf wolf&&WolfTrainerWork.managed(level,wolf)
-                &&ButcherWork.protectedAnimal(level,animal)){
+                &&WolfTrainerWork.protectedTarget(level,animal)){
             event.setCanceled(true);
             if(wolf.getTarget()==animal){
                 wolf.setTarget(null);

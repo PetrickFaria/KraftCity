@@ -84,6 +84,11 @@ public final class AquariumAnimals {
         return new AABB(post.offset(-RANGE, -RANGE, -RANGE), post.offset(RANGE + 1, RANGE + 1, RANGE + 1));
     }
 
+    public static boolean protectedFromWolves(ServerLevel level, Mob animal) {
+        var station = owner(level, animal);
+        return station != null && AquaristWork.bounds(station.pos).intersects(animal.getBoundingBox());
+    }
+
     static boolean contains(BlockPos post, BlockPos pos) {
         return Math.abs(pos.getX() - post.getX()) <= RANGE && Math.abs(pos.getY() - post.getY()) <= RANGE
                 && Math.abs(pos.getZ() - post.getZ()) <= RANGE;

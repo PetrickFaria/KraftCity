@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.client.BuilderScreen;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.employment.client.WorkScreen;
@@ -138,16 +139,19 @@ public final class GuiRefinementCheck {
                     &&screen.screenY(top+slot.y)>=0&&screen.screenY(top+slot.y+16)<=screen.height,
                     "Builder slot exceeds the viewport");
             }
-            check(screen.getMenu().slots.subList(0,27).stream().allMatch(net.minecraft.world.inventory.Slot::isActive),
-                "Builder management does not expose all 27 slots");
+            check(screen.getMenu().page==BuilderMenu.PREPARATION,"An unused post did not open on preparation");
+            check(button(screen,"Contratar residente").active&&screen.getMenu().slots.get(27).isActive()
+                &&screen.getMenu().slots.get(28).isActive(),"Preparation did not expose hiring and resources");
             click(screen,button(screen,"›"));
-            check(button(screen,"Materiais").active,"Builder projects page is unavailable");
+            check(screen.getMenu().slots.subList(0,27).stream().allMatch(net.minecraft.world.inventory.Slot::isActive)
+                && !screen.getMenu().slots.get(27).isActive(),"Builder management does not expose its 27 slots");
             click(screen,button(screen,"›"));
             builderSettings(screen);
             click(screen,button(screen,"‹"));
-            check(button(screen,"Materiais").active,"Builder did not return to projects");
+            check(screen.getMenu().slots.get(26).isActive(),"Builder did not return to management stock");
             click(screen,button(screen,"‹"));
-            check(screen.getMenu().slots.get(26).isActive(),"Builder did not return to the inventory");
+            check(!screen.getMenu().slots.get(26).isActive()&&screen.getMenu().slots.get(27).isActive(),
+                "Builder did not return to preparation");
         }
         screen.resize(mc,initialWidth,initialHeight);
         System.out.println("GUI_REFINEMENT_BUILDER_SCALE_AND_INPUT_PASSED");
@@ -242,7 +246,7 @@ public final class GuiRefinementCheck {
                 case 2 -> {
                     if(capture!=null)return false;
                     click(screen,button(screen,"›"));
-                    check(button(screen,"Materiais").active,"project controls unavailable at scale "+option);
+                    check(screen.getMenu().getSlot(26).isActive(),"management stock unavailable at scale "+option);
                     if(option==3)capture("builder-projects");
                 }
                 case 3 -> {
@@ -255,7 +259,7 @@ public final class GuiRefinementCheck {
                     if(capture!=null)return false;
                     click(screen,button(screen,"‹"));
                     click(screen,button(screen,"‹"));
-                    check(screen.getMenu().getSlot(26).isActive(),"third row unavailable at scale "+option);
+                    check(screen.getMenu().getSlot(27).isActive(),"preparation resources unavailable at scale "+option);
                 }
                 default -> throw new IllegalStateException("Unexpected Builder scale phase");
             }

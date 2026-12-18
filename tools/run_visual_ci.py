@@ -169,6 +169,8 @@ for job in ('BUTCHER', 'BREEDER'):
         fail('Herd control left/right click was not verified for ' + job)
 if 'WOLF_BLUE_SQUARES_AND_REST_POSE_PASSED' not in text:fail('The wolf rest scene was not validated.')
 if 'WOLF_GROUND_REST_ROTATION_PASSED' not in text:fail('The wolf rest scene used the bed rotation.')
+if 'WOLF_PRONE_POSE_CLOSED_EYES_AND_VANILLA_RESET_PASSED' not in text:
+    fail('The Forge client did not verify the prone model and closed-eye texture.')
 if 'INDUSTRY_BLUE_LIMITS_PASSED' not in text:fail('Blue work area toggle was not validated.')
 for marker in ('PROFESSIONAL_XP_SHADING_AND_OPAQUE_SLEEVES_PASSED','WORKER_STOWED_TOOL_RENDERED','FARMER_HELD_HOE_RENDERED_AT_NORMAL_SCALE','FARMER_ZIGZAG_HARVEST_JUMP_DISCARD_AND_SLEEP_PASSED',
                'FARMER_VISITOR_EXIT_AND_BLOCKED_ROUTE_RECOVERY_PASSED','FARMER_THREE_DISTINCT_BEDS_PASSED',

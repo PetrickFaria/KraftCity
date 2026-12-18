@@ -4,13 +4,13 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.employment.WorkerGates;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -20,7 +20,6 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.Vec3;
 
 final class WolfRest extends Goal {
-    private static final Map<Wolf,Boolean> SITTING_FOR_REST = new WeakHashMap<>();
     private static final List<List<BlockPos>> SLOTS = List.of(
             List.of(offset(0, -2), offset(0, 2)),
             List.of(offset(-3, -3), offset(3, -3), offset(0, -1)),
@@ -32,6 +31,7 @@ final class WolfRest extends Goal {
     private final Function<ServerLevel, EmploymentData.Station> workplace;
     private BlockPos destination;
     private long nextPath;
+    private long nextSpotCheck;
     private BlockPos refusedGate;
     private long gateRetry;
 
@@ -53,7 +53,8 @@ final class WolfRest extends Goal {
 
     @Override public boolean canUse() {
         return wolf.level instanceof ServerLevel level && !IndustrialWork.day(level)
-                && wolf.getTarget() == null && !wolf.isOrderedToSit() && workplace.apply(level) != null;
+                && wolf.getTarget() == null && !wolf.isOrderedToSit() && !wolf.isPassenger()
+                && !wolf.isLeashed() && workplace.apply(level) != null;
     }
 
     @Override public boolean canContinueToUse() {
@@ -69,10 +70,14 @@ final class WolfRest extends Goal {
         wolf.getNavigation().stop();
         destination = null;
         nextPath = 0;
+        nextSpotCheck = 0;
     }
 
     static void wake(Wolf wolf) {
-        if (SITTING_FOR_REST.remove(wolf)!=null && !wolf.isOrderedToSit()) wolf.setInSittingPose(false);
+        if (wolf instanceof WolfSleeping sleeping && sleeping.kraftcity$isResting()) {
+            sleeping.kraftcity$setResting(false);
+            if (!wolf.isOrderedToSit()) wolf.setInSittingPose(false);
+        }
         if (wolf.getPose() == Pose.SLEEPING) wolf.setPose(Pose.STANDING);
     }
 
@@ -90,21 +95,19 @@ final class WolfRest extends Goal {
         var state = level.getBlockState(station.pos);
         if (!state.hasProperty(WorkBlock.FACING)) return;
         var front = state.getValue(WorkBlock.FACING);
-        var slots = positions(station.pos, front, IndustrialRules.husbandryCapacity(level, station));
-        int index = ButcherWork.recordedWolfIds(station).indexOf(wolf.getUUID());
-        if (index < 0) return;
-        var spot = index < slots.size() ? footPosition(level, station, slots.get(index)) : null;
-        if (spot == null) {
-            if (destination!=null) stop();
-            return;
+        long now = level.getGameTime();
+        if (now >= nextSpotCheck) {
+            var spot = assignedPosition(level, station, front);
+            if (!java.util.Objects.equals(spot, destination)) {
+                stop();
+                destination = spot;
+            }
+            nextSpotCheck = now + 20;
         }
-        var target = spot;
+        var target = destination;
+        if (target == null) return;
         var center = Vec3.atBottomCenterOf(target);
         double distance = wolf.distanceToSqr(center);
-        if (!target.equals(destination)) {
-            stop();
-            destination = target;
-        }
         if (distance <= .09 && Math.abs(center.y-wolf.getY()) < .15
                 && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
             wolf.getNavigation().stop();
@@ -114,7 +117,7 @@ final class WolfRest extends Goal {
             wolf.setYHeadRot(front.toYRot());
             wolf.setYBodyRot(front.toYRot());
             wolf.setXRot(0);
-            SITTING_FOR_REST.put(wolf,true);
+            ((WolfSleeping)wolf).kraftcity$setResting(true);
             wolf.setInSittingPose(true);
             return;
         }
@@ -130,8 +133,8 @@ final class WolfRest extends Goal {
             openGateAhead(level,station);
             return;
         }
-        if (level.getGameTime() < nextPath) return;
-        nextPath = level.getGameTime() + 20;
+        if (now < nextPath) return;
+        nextPath = now + 20;
         navigation.setMaxVisitedNodesMultiplier(4);
         try {
             var path = navigation.createPath(target, 0, (int) Math.ceil(Math.sqrt(distance)) + 16);
@@ -147,6 +150,30 @@ final class WolfRest extends Goal {
         } finally {
             navigation.resetMaxVisitedNodesMultiplier();
         }
+    }
+
+    private BlockPos assignedPosition(ServerLevel level, EmploymentData.Station station, Direction front) {
+        var wolves = ButcherWork.recordedWolfIds(station);
+        int index = wolves.indexOf(wolf.getUUID());
+        if (index < 0) return null;
+        var positions = positions(station.pos, front, IndustrialRules.husbandryCapacity(level, station));
+        var bounds = IndustrialWork.area(level, station);
+        var used = new HashSet<>(positions);
+        for (int i = 0; i <= index; i++) {
+            var column = i < positions.size() ? positions.get(i) : station.pos;
+            BlockPos foot = i < positions.size() ? footPosition(level, bounds, station.pos.getY() + 1, column) : null;
+            if (foot == null) {
+                for (var candidate : BlockPos.spiralAround(column, 2, front, front.getClockWise())) {
+                    if (candidate.equals(station.pos) || used.contains(candidate)) continue;
+                    foot = footPosition(level, bounds, station.pos.getY() + 1, candidate);
+                    if (foot == null) continue;
+                    used.add(candidate.immutable());
+                    break;
+                }
+            }
+            if (i == index) return foot;
+        }
+        return null;
     }
 
     private void openGateAhead(ServerLevel level, EmploymentData.Station station){
@@ -165,17 +192,17 @@ final class WolfRest extends Goal {
         }
     }
 
-    private BlockPos footPosition(ServerLevel level, EmploymentData.Station station, BlockPos column) {
-        var bounds = IndustrialWork.area(level, station);
-        int preferredY = station.pos.getY()+1;
+    private BlockPos footPosition(ServerLevel level, net.minecraft.world.phys.AABB bounds, int preferredY, BlockPos column) {
         for (int i=0; i<=2*(int)bounds.getYsize(); i++) {
             int y = preferredY + (i+1)/2*(i%2==0 ? -1 : 1);
             if (y<bounds.minY || y>=bounds.maxY) continue;
             var foot = new BlockPos(column.getX(), y, column.getZ());
-            if (!level.hasChunkAt(foot) || !level.getFluidState(foot).isEmpty()) continue;
+            if (!bounds.contains(Vec3.atBottomCenterOf(foot)) || !level.hasChunkAt(foot)
+                    || !level.getFluidState(foot).isEmpty() || level.getBlockState(foot).isBurning(level, foot)
+                    || level.getBlockState(foot.below()).isBurning(level, foot.below())) continue;
             if (!level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP)) continue;
-            var movement = Vec3.atBottomCenterOf(foot).subtract(wolf.position());
-            if (!level.getBlockCollisions(wolf,wolf.getBoundingBox().move(movement)).iterator().hasNext()) return foot;
+            var adultBox = EntityType.WOLF.getDimensions().makeBoundingBox(Vec3.atBottomCenterOf(foot));
+            if (!level.getBlockCollisions(wolf,adultBox).iterator().hasNext()) return foot;
         }
         return null;
     }
