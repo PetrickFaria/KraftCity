@@ -1,8 +1,9 @@
 package br.com.kraftcity.industry;
 
-import br.com.kraftcity.employment.Profession;
-
+import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
+import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.kraftcity.employment.WorkBlock;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -269,6 +270,9 @@ public final class FishermanWork {
             ACCESS.remove(worker);
             int direct=FarmerLogistics.approachDockCell(level,worker,target);
             if(direct>=0)return direct;
+
+            // A landing at dock height can still be isolated from the dock by a drop.
+            if(ResidentialLadderRoute.descendToWork(level,worker,target,Employment.WALK_SPEED))return 0;
 
             // Prefer the dry landing at the foot of stairs that ascend toward the post.
             // A route directly across a recessed pool can discard the accessible staircase.
