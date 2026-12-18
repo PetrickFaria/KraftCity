@@ -1693,7 +1693,9 @@ public final class BuilderGameTests {
             .thenExecute(()->{
                 fixed[0]=j.standingPosition(f.v.getUUID());
                 check(fixed[0]!=null&&f.v.blockPosition().equals(fixed[0]),"Fuel collection did not return to the fixed stand");
-                check(chest.getItem(0).getCount()==2&&opened[0]&&data.charge==992,"Fuel was not physically withdrawn or accounting failed");
+                check(chest.getItem(0).getCount()==4&&opened[0]&&data.charge==992,
+                    "Two emeralds must be withdrawn physically to fill the bar, remaining="
+                        +chest.getItem(0).getCount()+", charge="+data.charge);
                 for(int slot=0;slot<BuilderData.STORAGE;slot++)data.stock.setItem(slot,new ItemStack(Items.DIRT,64));
             })
             .thenWaitUntil(()->check(discard.countItem(Items.DIRT)==BuilderData.STORAGE*64

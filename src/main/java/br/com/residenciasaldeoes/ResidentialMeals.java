@@ -218,7 +218,8 @@ public final class ResidentialMeals {
             data.setDirty();
         }
         if(resident.isBaby()||now<NEXT_DELIVERY_SEARCH.getOrDefault(home,0L))return false;
-        NEXT_DELIVERY_SEARCH.put(home,now+SEARCH_INTERVAL);
+        // Keep the normal replenishment interval after homes first check on the same tick.
+        NEXT_DELIVERY_SEARCH.put(home,now+SEARCH_INTERVAL+Math.floorMod(home.pos.hashCode()-now,20));
         // Fragment transfer retains its owner until the current trip finishes.
         if(home.residents.stream().map(level::getEntity).anyMatch(entity ->
                 entity instanceof Villager worker&&VillagerResidenceEvents.deliveringFragments(worker)))return false;
@@ -981,14 +982,8 @@ public final class ResidentialMeals {
         tags.remove("kraftcity_partial_meal_hunger");
         long now = level.getGameTime();
         int interval = hunger <= 1 ? 20 : SEARCH_INTERVAL;
-        if (!task.getBoolean("committed")) {
-            // Separate unsuccessful searches that began together at dusk or after loading.
-            // Once their phases differ, each resident retains its regular retry interval.
-            int spread = hunger <= 1 ? 5 : 20;
-            int phase = Math.floorMod(resident.getUUID().hashCode(), spread);
-            interval -= (int)Math.floorMod(now - phase, spread);
-        }
-        NEXT_EAT_SEARCH.put(resident, now + interval);
+        NEXT_EAT_SEARCH.put(resident, task.getBoolean("committed") ? now+interval
+                :nextSearch(now,interval,hunger<=1?5:20,resident.getUUID().hashCode()));
         if(task.getBoolean("committed")){
             stopEating(resident);
             resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
@@ -998,6 +993,11 @@ public final class ResidentialMeals {
             releaseMealPosition(level,resident);
         }
         return false;
+    }
+
+    private static long nextSearch(long now,int interval,int spread,int phase){
+        // After loading or a simultaneous request, phase the next search within its normal interval.
+        return now+interval-Math.floorMod(now-phase,spread);
     }
 
     private static boolean foodBlock(BlockState state){

@@ -52,13 +52,15 @@ public final class ProfessionalReturn {
         var state=worker.getPersistentData();
         boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompound(TRIP).getString("action"));
         boolean returnToPost=state.getBoolean("KCIndustrialReturnToPost");
-        if(!delivery&&!returnToPost)return false;
+        boolean usingLadder=ResidentialLadderRoute.active(worker);
+        if(!delivery&&!returnToPost&&!usingLadder)return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(station==null)return false;
         boolean validTrip=delivery&&pending(station,worker);
         boolean fisherReturning=returnToPost&&station.profession==Profession.FISHERMAN;
-        if((!validTrip&&!fisherReturning)||(!IndustrialWork.ownsNavigation(worker)&&!CommercialWork.ownsNavigation(worker)))return false;
-        if(ResidentialLadderRoute.active(worker)){
+        if((!validTrip&&!fisherReturning&&!usingLadder)
+                ||(!IndustrialWork.ownsNavigation(worker)&&!CommercialWork.ownsNavigation(worker)))return false;
+        if(usingLadder){
             ResidentialLadderRoute.tick(level,worker,Employment.WALK_SPEED);
             return true;
         }

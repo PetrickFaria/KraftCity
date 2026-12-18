@@ -144,7 +144,9 @@ public final class ResidentWorkplaceGameTests {
         float health=worker.getHealth();
         h.onEachTick(()->{
             var position=worker.position();
-            check(position.distanceToSqr(previous[0])<1,"Collector teleported during the commute");
+            check(position.distanceToSqr(previous[0])<1,"Collector teleported during the commute: "
+                +previous[0]+" -> "+position+", movement="+worker.getDeltaMovement()
+                +", ladder="+ResidentialLadderRoute.active(worker)+", target="+worker.getNavigation().getTargetPos());
             if(position.distanceToSqr(previous[0])>.001)lastAdvance[0]=level.getGameTime();
             check(level.getGameTime()-lastAdvance[0]<180,"Collector stalled on the upper-floor commute at "+position);
             lowest[0]=Math.min(lowest[0],position.y);

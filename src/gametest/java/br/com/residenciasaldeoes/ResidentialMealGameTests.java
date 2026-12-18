@@ -653,10 +653,15 @@ public final class ResidentialMealGameTests {
 
     @GameTest(template="empty",batch="residential_interrupted_dusk_meal",timeoutTicks=410)
     public static void dusk_meal_is_retried_when_the_first_claim_ends_without_a_bite(GameTestHelper h){
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(143360,0,143360));
+        area.whenReady(h,()->exerciseInterruptedDuskMeal(h,area));
+    }
+
+    private static void exerciseInterruptedDuskMeal(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area){
         var level=h.getLevel();
         level.setDayTime(12100);
         level.setWeatherParameters(10000,0,false,false);
-        var home=home(h);
+        var home=home(h,h.absolutePos(new BlockPos(5,2,5)).offset(area.offset));
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.ROAST,5);
@@ -674,7 +679,7 @@ public final class ResidentialMealGameTests {
                 }).thenWaitUntil(()->{
                     check(data.residentHunger(diner.getUUID())==16,"dusk meal was counted before the diner ate");
                     check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==6,"dusk retry did not consume one portion");
-                }).thenExecute(diner::discard).thenSucceed();
+                }).thenExecute(()->{diner.discard();area.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",batch="residential_partial_meal_retry",timeoutTicks=560)
@@ -1409,7 +1414,8 @@ public final class ResidentialMealGameTests {
 
     private static void concurrentMeals(GameTestHelper h,int count){
         var level=h.getLevel();
-        var offset=new BlockPos(0,0,256);
+        // Keep each load scenario outside the supply and residence range of every other fixture.
+        var offset=new BlockPos(131072,0,131072+count*128);
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,offset);
         var origin=h.absolutePos(new BlockPos(8,2,8)).offset(offset);
         var anchors=new ArrayList<BlockPos>();
@@ -1447,7 +1453,7 @@ public final class ResidentialMealGameTests {
                     residents.add(villager);
                 }
             }
-            // Each of five hungry diners needs four of the 21 servings available in its house.
+            // Five diners need two roast servings each, leaving eleven portions per home.
             var paths=new java.util.IdentityHashMap<Villager,net.minecraft.world.level.pathfinder.Path>();
             var observedPaths=new int[1];
             var peakReservations=new int[1];
@@ -1480,7 +1486,10 @@ public final class ResidentialMealGameTests {
                 }
                 check(residents.stream().allMatch(villager->MealReservations.current(level,villager)==null),"meal load leaked a reservation");
                 int remaining=plates.stream().mapToInt(plate->level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)).sum();
-                check(remaining==11*anchors.size(),"meal load did not debit exactly two portions per resident");
+                check(remaining==11*anchors.size(),"meal load did not debit exactly two portions per resident, "
+                    +"remaining="+remaining+", expected="+11*anchors.size()+", plates="+plates.stream()
+                    .map(plate->IronPlateBlock.food(level.getBlockState(plate)).name()+"/"
+                        + IronPlateBlock.bites(level.getBlockState(plate))).toList());
                 tickNanos.sort(Long::compare);
                 double mspt=tickNanos.stream().mapToLong(Long::longValue).average().orElse(0)/1_000_000;
                 double p95=tickNanos.isEmpty()?0:tickNanos.get((tickNanos.size()-1)*95/100)/1_000_000.0;

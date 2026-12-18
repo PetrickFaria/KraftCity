@@ -69,20 +69,24 @@ public final class AquaristGameTests {
     }
 
     private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home) {
+        return fixture(h,post,home,h.spawn(EntityType.VILLAGER,h.relativePos(post.above())));
+    }
+
+    private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home, Villager worker) {
         var level=h.getLevel();
         level.setDayTime(1000);
         level.setWeatherParameters(12000,0,false,false);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
         player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
-        var worker=h.spawn(EntityType.VILLAGER,h.relativePos(post.above()));
         worker.setNoAi(true);
         worker.setPersistenceRequired();
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Aquarist fixture housing");
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
-        check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist hire or price");
+        var hire=Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST);
+        check(hire.equals("ok"),"Aquarist hire or price: "+hire);
         check(station.getItem(EmploymentData.PAYMENT).isEmpty()
                 && level.getBlockState(post).is(WorkModule.PROFESSIONAL.get(Profession.AQUARIST).get()),"Professional block conversion");
         return new Fixture(level,station,worker,player);
@@ -117,7 +121,16 @@ public final class AquaristGameTests {
 
     @GameTest(template="empty",batch="aquarist_transaction",timeoutTicks=80)
     public static void aquarium_preserves_buckets_variants_and_slots(GameTestHelper h) {
-        var f=fixture(h);
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(139264,0,139264));
+        area.whenReady(h,()->exerciseBucketTransaction(h,area));
+    }
+
+    private static void exerciseBucketTransaction(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area) {
+        var post=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
+        var worker=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(6,3,6),area.offset);
+        worker.setAge(0);
+        worker.setVillagerData(worker.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
+        var f=fixture(h,post,post.offset(-4,0,-4),worker);
         var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
         check(menu.aquaristCapacity()==3 && menu.getSlot(2).isActive() && !menu.getSlot(3).isActive(),"Lv1 slots");
         check(menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.KELP))
@@ -133,7 +146,9 @@ public final class AquaristGameTests {
         tank(f,3);
         AquaristWork.maintain(f.level,f.post,f.worker);
         var linked=(net.minecraft.world.entity.animal.TropicalFish) AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,0));
-        check(linked!=null && linked.getVariant()==65536 && linked.isPersistenceRequired(),"Variant or persistence lost");
+        check(linked!=null && linked.getVariant()==65536 && linked.isPersistenceRequired(),
+            "Variant or persistence lost: fish="+(linked==null?"absent":linked.getVariant()+"/"+linked.isPersistenceRequired())
+                +", slot="+f.post.getItem(0)+", status="+AquaristWork.state(f.post).getString("status"));
         check(!menu.getSlot(0).mayPlace(fish),"Accepted second animal in a linked slot");
         var axolotl=link(f,1,AquaticSpecies.AXOLOTL);
         check(!axolotl.canAttack(linked) && AquariumAnimals.protects(axolotl,linked),"Axolotl targets its companion");
@@ -156,6 +171,7 @@ public final class AquaristGameTests {
                     && menu.getSlot(capacities[rank-1]-1).isActive(),"Dynamic capacity at rank "+rank);
         }
         check(AquariumAnimals.display(f.level,f.post,0)==1,"Promotion cleared an existing bond");
+        area.release();
         h.succeed();
     }
 

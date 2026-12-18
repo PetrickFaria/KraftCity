@@ -265,6 +265,7 @@ public final class FarmerLogistics {
             return now-AIRBORNE_SINCE.computeIfAbsent(v,key->now)<20?0:-1;
         }
         AIRBORNE_SINCE.remove(v);
+        if(v.getBlockY()-pos.getY()>=3&&ResidentialLadderRoute.start(l,v,pos,pace))return 0;
         var blocked=BLOCKED.computeIfAbsent(v,k->new HashMap<>());
         blocked.values().removeIf(until->until<=now);
         if(blocked.containsKey(pos))return ResidentialLadderRoute.start(l,v,pos,pace)?0:-1;
