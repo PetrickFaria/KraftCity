@@ -57,6 +57,15 @@ public final class CommerceVisualCheck {
         readyTicks--;
         return false;
     }
+    private static boolean discardSelectionReady(Minecraft mc){
+        if(mc.screen==null){
+            discardSyncWait=0;
+            return true;
+        }
+        check(++discardSyncWait<120,"Selecting a new chest did not close the bakery menu");
+        readyTicks--;
+        return false;
+    }
     private static void bind(EmploymentData.Station station, BarrelBlockEntity barrel){
         var id=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
@@ -450,25 +459,44 @@ public final class CommerceVisualCheck {
                     var screen=(WorkScreen)mc.screen;
                     exactButton(screen,"Vincular Baú").onPress();
                 }
-                if(i==0&&readyTicks==79)mc.getSingleplayerServer().execute(()->{
-                    var server=mc.getSingleplayerServer();
-                    var player=server.getPlayerList().getPlayer(mc.player.getUUID());
-                    var l=server.overworld();
-                    var s=station(l,0);
-                    var previous=post(0).west(2).south(2);
-                    var replacement=previous.west();
-                    var invalid=previous.above(3);
-                    useDiscard(player,invalid);
-                    check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
-                            &&((BarrelBlockEntity)l.getBlockEntity(previous)).countItem(Items.BREAD)==5,
-                            "Unlink or invalid selection modified the old chest");
-                    l.setBlock(replacement,Blocks.BARREL.defaultBlockState(),3);
-                    useDiscard(player,replacement);
-                    check(replacement.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
-                            "Selecting the barrel did not create the link");
-                    WorkBlock.open(player,s);
-                });
+                if(i==0&&readyTicks==79){
+                    if(!discardSelectionReady(mc))return;
+                    mc.getSingleplayerServer().execute(()->{
+                        var server=mc.getSingleplayerServer();
+                        var player=server.getPlayerList().getPlayer(mc.player.getUUID());
+                        var l=server.overworld();
+                        var s=station(l,0);
+                        var previous=post(0).west(2).south(2);
+                        var replacement=previous.west();
+                        l.setBlock(replacement,Blocks.BARREL.defaultBlockState(),3);
+                        check(useDiscard(player,previous.above(3)),"The click outside a chest was not consumed");
+                        check(!useDiscard(player,replacement),"The click after cancellation was still intercepted");
+                        check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
+                                &&((BarrelBlockEntity)l.getBlockEntity(previous)).countItem(Items.BREAD)==5,
+                                "Unlink or invalid selection modified the old chest");
+                        WorkBlock.open(player,s);
+                    });
+                }
+                if(i==0&&readyTicks==85){
+                    if(!discardViewReady(mc,false,"Cancelled selection changed the bakery menu"))return;
+                    var screen=(WorkScreen)mc.screen;
+                    if(!screen.getMenu().settingsPage)click(screen,"›");
+                    exactButton(screen,"Vincular Baú").onPress();
+                }
                 if(i==0&&readyTicks==92){
+                    if(!discardSelectionReady(mc))return;
+                    mc.getSingleplayerServer().execute(()->{
+                        var server=mc.getSingleplayerServer();
+                        var player=server.getPlayerList().getPlayer(mc.player.getUUID());
+                        var l=server.overworld();
+                        var s=station(l,0);
+                        var replacement=post(0).west(3).south(2);
+                        check(useDiscard(player,replacement)&&replacement.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)),
+                                "A fresh selection did not bind the barrel");
+                        WorkBlock.open(player,s);
+                    });
+                }
+                if(i==0&&readyTicks==106){
                     if(!discardViewReady(mc,true,"Rebind did not synchronize in the open menu"))return;
                     var screen=(WorkScreen)mc.screen;
                     if(!screen.getMenu().settingsPage)click(screen,"›");
@@ -478,13 +506,13 @@ public final class CommerceVisualCheck {
                         check(l.removeBlock(post(0).west(3).south(2),false),"Replacement barrel was not removed");
                     });
                 }
-                if(i==0&&readyTicks==106){
+                if(i==0&&readyTicks==120){
                     if(!discardViewReady(mc,false,"Destroyed barrel left a stale snapshot"))return;
                     var screen=(WorkScreen)mc.screen;
                     exactButton(screen,"Vincular Baú");
                     System.out.println("BAKER_DYNAMIC_DISCARD_GUI_PASSED");
                 }
-                if(readyTicks==(i==0?110:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
+                if(readyTicks==(i==0?125:25)){mc.player.closeContainer();stage++;ticks=0;readyTicks=0;paymentWait=0;done=false;
                     preloaded=false;
                     setupComplete=false;
                     setupWait=0;
@@ -596,9 +624,9 @@ public final class CommerceVisualCheck {
             }
         });
     }
-    private static void useDiscard(ServerPlayer player,BlockPos pos){
-        net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
-                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
+    private static boolean useDiscard(ServerPlayer player,BlockPos pos){
+        return net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,
+                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false)).isCanceled();
     }
 
     private static void timeCommand(ServerLevel level, String value) {
