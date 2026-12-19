@@ -24,7 +24,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public static final int BAKER_STOCK_Y=94, BAKER_PLAYER_Y=139, BAKER_RECIPE_Y=40;
     public static final int BAKER_WHEAT_X=111, BAKER_BREAD_X=179;
     public static final int WORKSHOP_INPUT_X=94, WORKSHOP_INPUT_STEP=44;
-    public static final int AQUARIUM_WIDTH=306, AQUARIUM_HEIGHT=240, AQUARIUM_PLAYER_Y=163;
+    public static final int AQUARIUM_WIDTH=306, AQUARIUM_HEIGHT=258, AQUARIUM_PLAYER_Y=181;
     private static final int[] AQUARIUM_COLUMNS={0,-1,1,-2,2,-1,1,-2,2,0,-2,-1,0,1,2};
     private static final int BAKER_INPUT_INDEX=BakerWork.STORAGE;
     private static final int BAKER_RECOVERY_START=BAKER_INPUT_INDEX+2;
@@ -169,7 +169,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 @Override public boolean isActive() { return !settingsPage && (index < aquaristCapacity() || hasItem()); }
                 @Override public boolean mayPlace(ItemStack stack) {
                     return isActive() && index < aquaristCapacity() && !aquariumLinked(index)
-                            && !AquariumBuckets.isBound(stack) && AquaticSpecies.of(stack) != null;
+                            && aquariumAccepts(stack);
                 }
                 @Override public boolean mayPickup(Player player) { return isActive() && !aquariumLinked(index); }
                 @Override public int getMaxStackSize() { return 1; }
@@ -399,12 +399,20 @@ public final class WorkMenu extends AbstractContainerMenu {
         return player.mayBuild() && !player.isSpectator() && player.getLevel().mayInteract(player, pos);
     }
 
+    private boolean aquariumAccepts(ItemStack stack) {
+        if (!(player instanceof ServerPlayer server)) return AquariumBuckets.supports(stack);
+        if (AquariumBuckets.canInsert(server.getLevel(),stack)) return true;
+        if (!stack.isEmpty() && stack.getItem() instanceof net.minecraft.world.item.BucketItem)
+            server.displayClientMessage(net.minecraft.network.chat.Component.literal("Esse balde de animal ainda não é compatível."),true);
+        return false;
+    }
+
     private void exchangeAnimal(ServerPlayer player, int slot, int hotbar) {
         if (!canEditAquarium(player)) return;
         var playerInventory = player.getInventory();
         var replacement = hotbar < 0 ? getCarried() : playerInventory.getItem(hotbar);
         if (!replacement.isEmpty() && (slot >= aquaristCapacity() || replacement.getCount() != 1
-                || AquaticSpecies.of(replacement) == null || AquariumBuckets.isBound(replacement))) return;
+                || !aquariumAccepts(replacement))) return;
         var post = station();
         if (AquariumStock.collect(player.getLevel(), post, slot, bucket -> {
             if (hotbar < 0) setCarried(bucket);
@@ -443,7 +451,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         else if(aquaristLayout){
             if(settingsPage)return ItemStack.EMPTY;
             if(item.is(Items.KELP))slots.get(AquaristWork.KELP).safeInsert(item);
-            else if(AquaticSpecies.of(item)!=null)moveItemStackTo(item,0,aquaristCapacity(),false);
+            else if(aquariumAccepts(item))moveItemStackTo(item,0,aquaristCapacity(),false);
             if(item.getCount()==before.getCount())return ItemStack.EMPTY;
         }
         else if(!fieldLayout&&item.is(Items.EMERALD)){

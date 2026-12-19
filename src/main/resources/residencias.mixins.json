@@ -20,8 +20,9 @@
     "SoldierArmorLayerInvoker",
     "BuilderVillagerArmsMixin",
     "BuilderSteveArmsMixin",
-    "WolfSleepingModelMixin",
     "WolfSleepingTextureMixin",
+    "WolfRestEmfContextMixin",
+    "WolfRestEmfModelMixin",
     "LumberjackSwingMixin",
     "FarmerHoeLayerMixin"
   ],
@@ -42,6 +43,7 @@
     "AquaristTravelMixin",
     "AquariumBucketUseMixin",
     "AquariumMobBucketMixin",
+    "MobBucketTypeAccessor",
     "AquariumMovementMixin",
     "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",

@@ -34,10 +34,11 @@ public final class AquariumStock {
             if (AquariumBuckets.represents(stack, animalId)) continue;
             int species = bond.getInt("species");
             var types = AquaticSpecies.values();
-            if (species < 0 || species >= types.length) continue;
+            var receipt=species<0?ItemStack.of(bond.getCompound("receipt"))
+                :species<types.length?new ItemStack(types[species].bucket()):ItemStack.EMPTY;
+            if(receipt.isEmpty()) continue;
             if (!stack.isEmpty() && !AquariumBuckets.isBound(stack) && !returnLegacyItem(level, post, slot)) continue;
-            var animal = AquariumAnimals.linked(level, post, bond);
-            post.setItem(slot, AquariumBuckets.representation(types[species], animalId, animal));
+            post.setItem(slot, AquariumBuckets.representation(receipt,animalId));
         }
     }
 
@@ -55,18 +56,21 @@ public final class AquariumStock {
         if (slot < 0 || slot >= AquaristWork.MAX_ANIMALS || !CHANGING.add(post.id)) return false;
         try {
             var animal = AquariumAnimals.linked(level, post, AquariumAnimals.link(post, slot));
-            var species = animal == null ? null : AquaticSpecies.of(animal.getType());
-            if (species == null) {
+            if (animal == null) {
                 if (linked(post, slot)) AquaristWork.status(post, "Aguardando o carregamento do animal vinculado.");
                 return false;
             }
-            var output = AquariumBuckets.captureItem(species, animal);
+            var output = AquariumBuckets.captureItem(post.getItem(slot),animal);
+            if(output.isEmpty()){
+                AquaristWork.status(post,"O animal vinculado não oferece um balde compatível para recolhimento.");
+                return false;
+            }
             // Both the destination and the entity change on the server thread, before the menu is synchronized.
             if (!accept.test(output)) return false;
             AquariumBuckets.recordCapture(level, animal, output);
             AquariumAnimals.unlink(level, post, slot);
             animal.discard();
-            AquaristWork.status(post, species.label + " recolhido.");
+            AquaristWork.status(post, animal.getType().getDescription().getString() + " recolhido.");
             return true;
         } finally {
             CHANGING.remove(post.id);
@@ -80,12 +84,15 @@ public final class AquariumStock {
             int capacity = AquaristWork.capacity(IndustrialRules.level(level, post));
             for (int index = 0; index < capacity; index++) {
                 var original = post.getItem(index);
-                var species = AquaticSpecies.of(original);
-                if (species == null || original.getCount() != 1 || linked(post, index)
+                if (original.getCount() != 1 || linked(post, index)
                         || AquariumBuckets.isBound(original)) continue;
                 var snapshot = original.copy();
-                var animal = species.fromBucket(level, snapshot);
-                if (animal == null) continue;
+                var animal = AquariumBuckets.fromBucket(level,snapshot);
+                if (animal == null) {
+                    AquaristWork.status(post,"Esse balde de animal ainda não é compatível.");
+                    continue;
+                }
+                var species = AquaticSpecies.of(original);
                 var point = AquariumWater.birthSite(level, animal, post.pos, null);
                 if (point == null) {
                     AquaristWork.status(post, "Aguardando espaço aquático para soltar o animal.");
@@ -103,11 +110,12 @@ public final class AquariumStock {
                         animal.discard();
                         return false;
                     }
-                    AquariumAnimals.bind(post, slot, species, animal);
-                    post.setItem(slot, AquariumBuckets.representation(species, animal.getUUID(), animal));
+                    var receipt=AquariumBuckets.representation(snapshot,animal.getUUID());
+                    AquariumAnimals.bind(post,slot,species,animal,receipt);
+                    post.setItem(slot,receipt);
                     return true;
                 })) {
-                    AquaristWork.status(post, species.label + " vinculado.");
+                    AquaristWork.status(post, animal.getType().getDescription().getString() + " vinculado.");
                     return true;
                 }
             }

@@ -51,6 +51,19 @@ public final class Military {
         return (int)(width*Math.max(0,Math.min(end-start,kills-start))/(end-start));
     }
     private static boolean rangedWeapon(ItemStack stack){return stack.getItem() instanceof BowItem||stack.getItem() instanceof CrossbowItem;}
+
+    private static boolean rangedGuard(EmploymentData.Station station,ItemStack weapon){
+        return mode(station)==Mode.GUARD&&rangedWeapon(weapon);
+    }
+
+    private static boolean withinWeaponRange(ItemStack weapon,double distanceSquared){
+        double range=guardWeaponRange(weapon);
+        return distanceSquared<=range*range;
+    }
+
+    private static int guardWeaponRange(ItemStack weapon){
+        return Math.max(0,Math.min(50,((ProjectileWeaponItem)weapon.getItem()).getDefaultProjectileRange()));
+    }
     public static double health(int level){return 14+4*(Math.min(5,Math.max(1,level))-1);}
     public static void trained(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player){
         if(!s.military.hasUUID("player"))s.military.putUUID("player",player.getUUID());
@@ -208,16 +221,20 @@ public final class Military {
         var area=new MilitaryArea(s);
         LivingEntity best=null;
         int rank=Integer.MAX_VALUE;
-        boolean ranged=rangedWeapon(s.equipment.getItem(0));
+        var weapon=s.equipment.getItem(0);
+        boolean ranged=rangedWeapon(weapon);
+        boolean stationary=rangedGuard(s,weapon)&&onDuty(l,s);
         UUID previous=s.military.hasUUID("target")?s.military.getUUID("target"):null;
         double distance=Double.POSITIVE_INFINITY;
         var mode=mode(s);
         boolean protectsTerritory=mode==Mode.FREE||mode==Mode.GUARD;
-        var search=protectsTerritory?area.bounds():v.getBoundingBox().inflate(Math.min(32,MilitaryModule.DETECTION.get()));
+        var search=stationary?v.getBoundingBox().inflate(guardWeaponRange(weapon))
+            :protectsTerritory?area.bounds():v.getBoundingBox().inflate(Math.min(32,MilitaryModule.DETECTION.get()));
         for(var candidate:l.getEntitiesOfClass(Mob.class,search,mob->mob!=v&&selected(s,mob.getType()))){
             int nextRank=priority(l,s,v,candidate,area);
             if(!eligible(l,s,v,candidate,area))continue;
             boolean visible=v.hasLineOfSight(candidate);
+            if(stationary&&(!visible||!withinWeaponRange(weapon,v.distanceToSqr(candidate))))continue;
             boolean remembered=!visible&&candidate.getUUID().equals(previous)&&MilitaryPursuit.remembered(v,candidate);
             if(nextRank==Integer.MAX_VALUE&&!remembered)continue;
             boolean territorial=protectsTerritory&&nextRank<=2;
@@ -230,7 +247,7 @@ public final class Military {
                 ?local&&(!previousLocal||nextDistance<distance)
                 :nextRank<rank||nextRank==rank&&nextDistance<distance;
             if(best==null||better){
-                if(!territorial&&!remembered&&!canEngage(s,v,candidate,area,nextDistance,true))continue;
+                if(!stationary&&!territorial&&!remembered&&!canEngage(s,v,candidate,area,nextDistance,true))continue;
                 best=candidate;rank=nextRank;distance=nextDistance;
             }
         }
@@ -458,6 +475,9 @@ public final class Military {
         LivingEntity threat=s.military.hasUUID("target")&&l.getEntity(s.military.getUUID("target")) instanceof LivingEntity current
             &&eligible(l,s,v,current,area)&&(priority(l,s,v,current,area)!=Integer.MAX_VALUE||MilitaryPursuit.remembered(v,current))
             ?current:null;
+        var weapon=s.equipment.getItem(0);
+        boolean stationary=rangedGuard(s,weapon);
+        if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!withinWeaponRange(weapon,v.distanceToSqr(threat))))threat=null;
         if(threat!=null&&!v.hasLineOfSight(threat)&&MilitaryPursuit.seenBefore(v,threat)
             &&!MilitaryPursuit.remembered(v,threat))threat=null;
         if(v.tickCount%10==0||threat==null&&s.military.hasUUID("target")){
@@ -483,7 +503,7 @@ public final class Military {
         }
         if(s.military.hasUUID("target"))clearTask(v,s);
         if(prepareWeapon(l,s,v))return;
-        if(rangedWeapon(s.equipment.getItem(0))&&retreat(l,s,v,area))return;
+        if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
         if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
             if(!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
             var post=Vec3.atBottomCenterOf(s.pos.above());
@@ -589,7 +609,24 @@ public final class Military {
         double distance=v.distanceToSqr(t);ItemStack weapon=s.equipment.getItem(0);
         boolean ranged=rangedWeapon(weapon);
         faceThreat(v,t,ranged||distance<=4);
-        if(ranged&&(ammo(s)>=0||weapon.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(weapon))){ranged(l,s,v,t,weapon,distance);return;}
+        boolean stationary=rangedGuard(s,weapon)&&onDuty(l,s)&&!Employment.fleeing(v);
+        boolean loaded=ranged&&(ammo(s)>=0||weapon.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(weapon));
+        if(stationary){
+            MilitaryLoot.finish(v);
+            var post=Vec3.atBottomCenterOf(s.pos.above());
+            if(v.distanceToSqr(post)>.25){
+                stopAim(s,v);
+                area.approach(v,post,MilitaryArea.CHASE);
+                return;
+            }
+            v.getNavigation().stop();
+            v.getMoveControl().setWantedPosition(v.getX(),v.getY(),v.getZ(),0);
+            if(!loaded||!withinWeaponRange(weapon,distance)||!v.hasLineOfSight(t)){
+                stopAim(s,v);
+                return;
+            }
+        }
+        if(loaded){ranged(l,s,v,t,weapon,distance,stationary);return;}
         MilitaryCombatMovement.clear(v);
         long now=l.getGameTime();
         if(now<s.military.getLong("retreatUntil")){Vec3 away=v.position().subtract(t.position()).normalize().scale(3);area.move(v,area.nearest(v.position().add(away.x,0,away.z)),MilitaryArea.CHASE);return;}
@@ -621,18 +658,24 @@ public final class Military {
 
     private static void shield(Villager v,boolean enabled){if(enabled&&v.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)&&!v.isUsingItem())v.startUsingItem(InteractionHand.OFF_HAND);}
     private static int ammo(EmploymentData.Station s){for(int i=0;i<31;i++)if(s.getItem(i).getItem() instanceof ArrowItem)return i;return -1;}
-    private static void ranged(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t,ItemStack weapon,double distance){
+    private static void stopAim(EmploymentData.Station station,Villager soldier){
+        station.military.remove("drawAt");
+        soldier.stopUsingItem();
+        MilitaryCombatMovement.clear(soldier);
+    }
+
+    private static void ranged(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t,ItemStack weapon,double distance,boolean stationary){
         var area=new MilitaryArea(s);
-        boolean retreating=retreat(l,s,v,area);
+        boolean retreating=!stationary&&retreat(l,s,v,area);
         MilitaryCombatMovement.aim(v,t);
-        if(!retreating){
+        if(!stationary&&!retreating){
             MilitaryLoot.finish(v);
             if(distance>36)area.approach(v,t.position(),MilitaryArea.CHASE);
             else v.getNavigation().stop();
         }
         if(!v.hasLineOfSight(t)){
             s.military.remove("drawAt");v.stopUsingItem();
-            if(!retreating)area.approach(v,t.position(),MilitaryArea.CHASE);
+            if(!stationary&&!retreating)area.approach(v,t.position(),MilitaryArea.CHASE);
             return;
         }
         if(weapon.getItem() instanceof BowItem&&l.getGameTime()<MilitaryBow.readyAt(s,v)-20){
@@ -642,11 +685,20 @@ public final class Military {
         if(crossbow&&l.getGameTime()<s.military.getLong("crossbowReadyAt")-CrossbowItem.getChargeDuration(weapon)){
             s.military.remove("drawAt");v.stopUsingItem();return;
         }
+        int load=crossbow?CrossbowItem.getChargeDuration(weapon):20;
+        if(stationary&&!(crossbow&&CrossbowItem.isCharged(weapon))){
+            if(!s.military.contains("drawAt")){
+                s.military.putLong("drawAt",l.getGameTime());
+                v.stopUsingItem();v.startUsingItem(InteractionHand.MAIN_HAND);
+                return;
+            }
+            if(l.getGameTime()-s.military.getLong("drawAt")<load)return;
+        }
         float speed=crossbow?3.15F:1.6F;
         var direction=MilitaryAim.trajectory(l,v,t,speed);
         if(direction==null){
             s.military.remove("drawAt");v.stopUsingItem();
-            if(!retreating)area.approach(v,t.position(),MilitaryArea.CHASE);
+            if(!stationary&&!retreating)area.approach(v,t.position(),MilitaryArea.CHASE);
             return;
         }
         var lookPoint=v.getEyePosition().add(direction.scale(8));
@@ -667,7 +719,8 @@ public final class Military {
             s.military.remove("drawAt");v.stopUsingItem();s.setChanged();return;
         }
         if(!s.military.contains("drawAt")){s.military.putLong("drawAt",l.getGameTime());v.stopUsingItem();v.startUsingItem(InteractionHand.MAIN_HAND);return;}
-        int quick=EnchantmentHelper.getItemEnchantmentLevel(Enchantments.QUICK_CHARGE,weapon);int load=weapon.getItem() instanceof CrossbowItem?Math.max(5,25-5*quick):20;
+        int quick=EnchantmentHelper.getItemEnchantmentLevel(Enchantments.QUICK_CHARGE,weapon);
+        load=crossbow?Math.max(5,25-5*quick):20;
         if(l.getGameTime()-s.military.getLong("drawAt")<load
             ||weapon.getItem() instanceof BowItem&&l.getGameTime()<MilitaryBow.readyAt(s,v)
             ||crossbow&&l.getGameTime()<s.military.getLong("crossbowReadyAt"))return;
@@ -677,6 +730,7 @@ public final class Military {
         for(int i=0;i<shots;i++){
             var arrow=((ArrowItem)ammunition.getItem()).createArrow(l,ammunition,v);arrow.setEnchantmentEffectsFromEntity(v,1F);arrow.setBaseDamage(weapon.getItem() instanceof CrossbowItem?2:arrow.getBaseDamage());
             if (weapon.getItem() instanceof MaterialBow bow) bow.customArrow(arrow);
+            else if(stationary&&weapon.getItem() instanceof BowItem bow)arrow=bow.customArrow(arrow);
             if(weapon.getItem() instanceof CrossbowItem){arrow.setShotFromCrossbow(true);arrow.setPierceLevel((byte)EnchantmentHelper.getItemEnchantmentLevel(Enchantments.PIERCING,weapon));}
             if(EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FLAMING_ARROWS,weapon)>0)arrow.setSecondsOnFire(100);
             arrow.pickup=net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED;

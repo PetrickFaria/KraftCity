@@ -135,7 +135,7 @@ public final class AquaristGameTests {
         check(menu.aquaristCapacity()==3 && menu.getSlot(2).isActive() && !menu.getSlot(3).isActive(),"Lv1 slots");
         check(menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.KELP))
                 && !menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.SEAGRASS))
-                && !menu.getSlot(0).mayPlace(new ItemStack(Items.COD_BUCKET)),"Slot filters");
+                && !menu.getSlot(0).mayPlace(new ItemStack(Items.MILK_BUCKET)),"Slot filters");
         var fish=new ItemStack(Items.TROPICAL_FISH_BUCKET);
         fish.getOrCreateTag().putInt("BucketVariantTag",65536);
         f.post.setItem(0,fish);
@@ -172,6 +172,60 @@ public final class AquaristGameTests {
         }
         check(AquariumAnimals.display(f.level,f.post,0)==1,"Promotion cleared an existing bond");
         area.release();
+        h.succeed();
+    }
+
+    @GameTest(template="empty",batch="aquarist_extended_buckets",timeoutTicks=120)
+    public static void aquarium_round_trips_cod_salmon_pufferfish_and_tadpole(GameTestHelper h) {
+        var f=fixture(h);
+        tank(f,4);
+        progress(f,2,0);
+        var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
+        var items=java.util.List.of(Items.COD_BUCKET,Items.SALMON_BUCKET,Items.PUFFERFISH_BUCKET,Items.TADPOLE_BUCKET);
+        var types=java.util.List.of(EntityType.COD,EntityType.SALMON,EntityType.PUFFERFISH,EntityType.TADPOLE);
+        check(!menu.getSlot(0).mayPlace(new ItemStack(Items.WATER_BUCKET))
+                && !menu.getSlot(0).mayPlace(new ItemStack(Items.STICK).setHoverName(net.minecraft.network.chat.Component.literal("Fish Bucket"))),
+                "A water bucket or lookalike was accepted as an animal");
+        for(int slot=0;slot<items.size();slot++){
+            var input=new ItemStack(items.get(slot));
+            input.setHoverName(net.minecraft.network.chat.Component.literal("Peixe "+slot));
+            input.getOrCreateTag().putInt("CustomBucketMarker",100+slot);
+            if(input.is(Items.TADPOLE_BUCKET))input.getOrCreateTag().putInt("Age",1234);
+            menu.setCarried(input);
+            check(menu.getSlot(slot).mayPlace(input),"Rejected "+items.get(slot));
+            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            var bond=AquariumAnimals.link(f.post,slot);
+            var animal=AquariumAnimals.linked(f.level,f.post,bond);
+            check(animal!=null&&animal.getType()==types.get(slot)&&animal.isPersistenceRequired()
+                    &&AquariumBuckets.represents(f.post.getItem(slot),animal.getUUID())
+                    &&AquariumAnimals.displayLiving(AquariumAnimals.display(f.level,f.post,slot)),"Failed live link for "+items.get(slot));
+            var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
+            check(AquariumAnimals.link(restored,slot).getUUID("animal").equals(animal.getUUID())
+                    && AquariumBuckets.isBound(restored.getItem(slot)),"The save lost the extended bucket bond");
+            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            var held=menu.getCarried();
+            check(held.is(items.get(slot))&&held.getTag().getInt("CustomBucketMarker")==100+slot
+                    &&held.getHoverName().getString().equals("Peixe "+slot)&&f.level.getEntity(animal.getUUID())==null,
+                    "Return lost data or left a duplicate for "+items.get(slot));
+            if(held.is(Items.TADPOLE_BUCKET))check(held.getTag().getInt("Age")==1234,"Tadpole age was lost");
+            var copy=held.copy();
+            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            check(AquariumAnimals.link(f.post,slot).getUUID("animal").equals(animal.getUUID())
+                    &&!AquariumBuckets.canEmpty(f.level,copy),"Reinsertion duplicated the aquatic animal");
+            if(items.get(slot)==Items.TADPOLE_BUCKET){
+                AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,slot)).remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                menu.clicked(slot,0,ClickType.PICKUP,f.player);
+                check(menu.getCarried().isEmpty()&&AquariumStock.linked(f.post,slot)&&AquariumBuckets.isBound(f.post.getItem(slot)),
+                        "An unloaded tadpole lost its receipt or returned a duplicate bucket");
+            }
+        }
+        check(!AquaristWork.canQueue(f.level,f.post,AquaticSpecies.COD),"A single cod qualified for breeding");
+        var next=link(f,4,AquaticSpecies.COD);
+        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP));
+        check(AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.COD,1),"Two cod did not enable their queue");
+        AquaristWork.maintain(f.level,f.post,f.worker);
+        check(f.post.getItem(AquaristWork.KELP).isEmpty()&&AquaristWork.pending(f.post,AquaticSpecies.COD)==0
+                &&AquariumAnimals.link(f.post,4).getUUID("animal").equals(next.getUUID()),"Cod breeding changed the parents or failed to debit exactly one kelp");
         h.succeed();
     }
 

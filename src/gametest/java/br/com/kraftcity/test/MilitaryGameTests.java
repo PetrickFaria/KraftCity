@@ -765,6 +765,66 @@ public final class MilitaryGameTests {
         }
         h.succeed();
     }
+
+    @GameTest(template="empty",batch="military_stationary_projectiles",timeoutTicks=120)
+    public static void guard_waits_for_range_and_fires_bow_and_crossbow_from_post(GameTestHelper h){
+        var f=fixture(h,18);
+        mode(f,Military.Mode.GUARD);
+        clearTestHostiles(f);
+        for(int x=1;x<=20;x++)f.l.setBlockAndUpdate(f.p.east(x),Blocks.STONE.defaultBlockState());
+        var enemy=mob(f,EntityType.COW,18);
+        Military.select(f.s,EntityType.COW,true);
+        f.v.setLastHurtByMob(enemy);
+        var post=f.v.position();
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,3));
+        Military.bind(f.s,f.v);
+        f.s.military.putLong("drawAt",f.l.getGameTime()-25);
+        Military.combat(f.l,f.s,f.v,enemy);
+        check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&f.s.getItem(0).getCount()==3,
+                "Bow initiated a pursuit or a shot outside its range");
+        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(6).above()));
+        for(int y=1;y<=3;y++)f.l.setBlockAndUpdate(f.p.east(2).above(y),Blocks.STONE.defaultBlockState());
+        Military.combat(f.l,f.s,f.v,enemy);
+        check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Bow pursued an enemy behind a wall");
+        for(int y=1;y<=3;y++)f.l.removeBlock(f.p.east(2).above(y),false);
+        h.startSequence().thenIdle(1).thenExecute(()->{
+            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target did not enter bow range");
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(f.v.isUsingItem()&&f.s.getItem(0).getCount()==3,"The bow skipped its draw");
+        }).thenIdle(21).thenExecute(()->{
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(f.s.getItem(0).getCount()==2&&f.v.position().distanceToSqr(post)<.01,"Guard bow fired incorrectly or abandoned the post");
+            f.s.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
+            Military.bind(f.s,f.v);
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(10).above()));
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone(),"Crossbow chased a target beyond its own range");
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(4).above()));
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(f.v.isUsingItem()&&f.s.getItem(0).getCount()==2,"The crossbow skipped its load");
+        }).thenIdle(26).thenExecute(()->{
+            Military.combat(f.l,f.s,f.v,enemy);
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(f.s.getItem(0).getCount()==1&&f.v.position().distanceToSqr(post)<.01,"Crossbow failed to fire once and stay put");
+            f.s.setItem(0,ItemStack.EMPTY);
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+            float health=enemy.getHealth();
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(enemy.getHealth()==health&&f.v.getNavigation().isDone(),"An unloaded ranged guard switched to melee");
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            Military.bind(f.s,f.v);
+            enemy.invulnerableTime=0;
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(enemy.getHealth()<health,"Sword switch did not restore guard melee");
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            Military.bind(f.s,f.v);
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(18).above()));
+            Military.combat(f.l,f.s,f.v,enemy);
+            check(f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Sword-to-bow switch did not restore stationary guard rules");
+            enemy.discard();
+        }).thenSucceed();
+    }
     @GameTest(template="empty",timeoutTicks=1100,batch="military_live_loot")
     public static void guard_walks_to_loot_at_10_and_25_keeps_stock_and_returns(GameTestHelper h){
         var f=fixture(h,20);

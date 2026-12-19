@@ -71,6 +71,7 @@ public final class BuilderClient {
         }
     }
     private static final MultiBufferSource.BufferSource OUTLINES=MultiBufferSource.immediate(new BufferBuilder(4096));
+    private static final MultiBufferSource.BufferSource OVERLAYS=MultiBufferSource.immediate(new BufferBuilder(4096));
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
     private static String jobsDimension="";
     private static final Map<Integer,Component> MISSING=new HashMap<>();
@@ -405,7 +406,29 @@ public final class BuilderClient {
                 15728880,OverlayTexture.NO_OVERLAY,ModelData.EMPTY,layer);
     }
     private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(new net.minecraft.resources.ResourceLocation("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
-    private static boolean shadows(){if(!net.minecraftforge.fml.ModList.get().isLoaded("oculus"))return false;try{return (Boolean)Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered").invoke(null);}catch(ReflectiveOperationException|LinkageError e){return true;}}
+    private static final class OculusShadows {
+        private static final boolean INSTALLED=net.minecraftforge.fml.ModList.get().isLoaded("oculus");
+        private static final java.lang.reflect.Method ACTIVE=find();
+
+        private static java.lang.reflect.Method find(){
+            if(!INSTALLED)return null;
+            try {
+                return Class.forName("net.coderbot.iris.shadows.ShadowRenderingState").getMethod("areShadowsCurrentlyBeingRendered");
+            } catch (ReflectiveOperationException | LinkageError unavailable) {
+                return null;
+            }
+        }
+    }
+
+    private static boolean shadows(){
+        if(!OculusShadows.INSTALLED)return false;
+        if(OculusShadows.ACTIVE==null)return true;
+        try {
+            return (Boolean)OculusShadows.ACTIVE.invoke(null);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return true;
+        }
+    }
     @SubscribeEvent public static void render(RenderLevelStageEvent event){if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||shadows())return;var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;var pose=event.getPoseStack();var cam=event.getCamera().getPosition();
         renderedProjections=0;
         if(schema!=null&&showProjection&&mc.level.dimension().location().toString().equals(previewDimension)
@@ -418,8 +441,9 @@ public final class BuilderClient {
             if(display!=null)drawProjection(event,pose,cam,display,false,false);
         }else if(!GEOMETRY.isEmpty()||bakingKey!=-1)clearMeshes();
         EngineerPaperClient.render(mc,event);
-        var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));long now=mc.level.getGameTime();FLIGHTS.removeIf(f->now-f.start>f.duration+2);for(var f:FLIGHTS){float p=Math.max(0,Math.min(1,(now+event.getPartialTick()-f.start)/f.duration));var at=f.from.lerp(f.to,p).add(0,Math.sin(p*Math.PI)*Math.min(4,f.from.distanceTo(f.to)/4),0);pose.pushPose();pose.translate(at.x-cam.x,at.y-cam.y,at.z-cam.z);pose.scale(.3F,.3F,.3F);pose.translate(-.5,-.5,-.5);if(f.state.getBlock() instanceof LiquidBlock)fluid(f.state,pose,buffers.getBuffer(HOLOGRAM));else mc.getBlockRenderer().renderSingleBlock(f.state,pose,buffers,15728880,OverlayTexture.NO_OVERLAY);pose.popPose();}buffers.endBatch();
+        renderFlights(mc,pose,cam,event.getPartialTick());
         if(!mc.level.dimension().location().toString().equals(jobsDimension))return;
+        var buffers=OVERLAYS;
         for(var j:jobs){
             for(long post:j.getLongArray("posts")){
                 if(br.com.kraftcity.employment.client.LimitRenderer.mode(BlockPos.of(post))!=br.com.kraftcity.logistics.LimitViews.Mode.AREA)continue;
@@ -453,6 +477,26 @@ public final class BuilderClient {
             pose.popPose();
         }
         buffers.endBatch();
+    }
+
+    private static void renderFlights(Minecraft mc,PoseStack pose,Vec3 camera,float partialTick){
+        if(FLIGHTS.isEmpty())return;
+        long now=mc.level.getGameTime();
+        FLIGHTS.removeIf(flight->now-flight.start>flight.duration+2);
+        if(FLIGHTS.isEmpty())return;
+        for(var flight:FLIGHTS){
+            float progress=Math.max(0,Math.min(1,(now+partialTick-flight.start)/flight.duration));
+            var at=flight.from.lerp(flight.to,progress)
+                .add(0,Math.sin(progress*Math.PI)*Math.min(4,flight.from.distanceTo(flight.to)/4),0);
+            pose.pushPose();
+            pose.translate(at.x-camera.x,at.y-camera.y,at.z-camera.z);
+            pose.scale(.3F,.3F,.3F);
+            pose.translate(-.5,-.5,-.5);
+            if(flight.state.getBlock() instanceof LiquidBlock)fluid(flight.state,pose,OVERLAYS.getBuffer(HOLOGRAM));
+            else mc.getBlockRenderer().renderSingleBlock(flight.state,pose,OVERLAYS,15728880,OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+        }
+        OVERLAYS.endBatch();
     }
     private static void progressRect(PoseStack pose,VertexConsumer out,float x,float y,float right,float bottom,int color){
         var matrix=pose.last().pose();

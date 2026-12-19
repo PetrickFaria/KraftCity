@@ -14,8 +14,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.Squid;
-import net.minecraft.world.entity.animal.TropicalFish;
-import net.minecraft.world.entity.animal.axolotl.Axolotl;
+import net.minecraft.world.entity.animal.Bucketable;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
@@ -41,11 +41,12 @@ public final class AquariumAnimals {
         return slots(station).getCompound(Integer.toString(slot));
     }
 
-    static void bind(EmploymentData.Station station, int slot, AquaticSpecies species, Mob animal) {
+    static void bind(EmploymentData.Station station, int slot, AquaticSpecies species, Mob animal, ItemStack receipt) {
         var entries = slots(station);
         var link = new CompoundTag();
         link.putUUID("animal", animal.getUUID());
-        link.putInt("species", species.ordinal());
+        link.putInt("species", species==null?-1:species.ordinal());
+        if(species==null) link.put("receipt",receipt.save(new CompoundTag()));
         entries.put(Integer.toString(slot), link);
         AquaristWork.state(station).put("links", entries);
         animal.getPersistentData().putUUID(POST, station.id);
@@ -67,7 +68,7 @@ public final class AquariumAnimals {
     }
 
     private static EmploymentData.Station owner(ServerLevel level, Entity animal) {
-        if (!(animal instanceof Squid || animal instanceof TropicalFish || animal instanceof Axolotl)) return null;
+        if (!(animal instanceof Bucketable || animal instanceof Squid)) return null;
         var data = animal.getPersistentData();
         if (!data.hasUUID(POST)) return null;
         var station = EmploymentData.get(level).station(data.getUUID(POST));
@@ -129,11 +130,19 @@ public final class AquariumAnimals {
         return count;
     }
 
-    // 0 is free, 1–4 are living, 5–8 unloaded, 9–12 dead and 13–16 released, by species.
+    // The original four species keep their old display codes for existing clients and saves.
+    public static boolean displayLiving(int value) {
+        return value>0&&value<5||value==17;
+    }
+
     public static int display(ServerLevel level, EmploymentData.Station station, int slot) {
         var entry = link(station, slot);
         if (entry.isEmpty()) return 0;
         int species = entry.getInt("species");
+        if(species<0||species>=4) {
+            if(entry.hasUUID("animal")) return linked(level,station,entry)!=null?17:18;
+            return entry.getBoolean("dead")?19:20;
+        }
         if (entry.hasUUID("animal")) return (linked(level, station, entry) != null ? 1 : 5) + species;
         return (entry.getBoolean("dead") ? 9 : 13) + species;
     }
@@ -175,7 +184,7 @@ public final class AquariumAnimals {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void transferred(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
-                || !(animal instanceof Squid || animal instanceof TropicalFish || animal instanceof Axolotl)) return;
+                || !(animal instanceof Bucketable || animal instanceof Squid)) return;
         var tag = animal.getPersistentData();
         if (!tag.hasUUID(POST)) return;
         var station = EmploymentData.get(level).station(tag.getUUID(POST));

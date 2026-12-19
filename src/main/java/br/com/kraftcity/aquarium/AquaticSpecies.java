@@ -15,7 +15,10 @@ public enum AquaticSpecies {
     TROPICAL_FISH("tropical_fish", "Peixe Tropical", EntityType.TROPICAL_FISH, () -> Items.TROPICAL_FISH_BUCKET),
     AXOLOTL("axolotl", "Axolote", EntityType.AXOLOTL, () -> Items.AXOLOTL_BUCKET),
     SQUID("squid", "Lula", EntityType.SQUID, () -> AquariumBuckets.SQUID.get()),
-    GLOW_SQUID("glow_squid", "Lula Brilhante", EntityType.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get());
+    GLOW_SQUID("glow_squid", "Lula Brilhante", EntityType.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
+    COD("cod", "Bacalhau", EntityType.COD, () -> Items.COD_BUCKET),
+    SALMON("salmon", "Salmão", EntityType.SALMON, () -> Items.SALMON_BUCKET),
+    PUFFERFISH("pufferfish", "Baiacu", EntityType.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
 
     final String key;
     public final String label;

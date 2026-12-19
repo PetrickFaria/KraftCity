@@ -16,7 +16,7 @@ abstract class WolfSleepingTextureMixin {
             at=@At("RETURN"), cancellable=true)
     private void kraftcity$closeEyes(Wolf wolf, CallbackInfoReturnable<ResourceLocation> cir) {
         if (wolf instanceof WolfSleeping sleeping && sleeping.kraftcity$isResting()) {
-            cir.setReturnValue(SleepingWolfTexture.get(cir.getReturnValue()));
+            cir.setReturnValue(SleepingWolfTexture.get(wolf,cir.getReturnValue()));
         }
     }
 }

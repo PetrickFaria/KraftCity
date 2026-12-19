@@ -181,17 +181,19 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             return;
         }
         var available = Arrays.stream(AquaticSpecies.values()).filter(species -> menu.aquaristQueue(species) >= 0).toList();
+        int columns=available.size()>4?3:2;
+        int buttonWidth=columns==3?96:100;
         for (int index = 0; index < available.size(); index++) {
             var species = available.get(index);
             int queued = menu.aquaristQueue(species);
             int command = species.ordinal();
-            int row = index / 2;
-            int rowCount = Math.min(2, available.size() - row * 2);
-            int rowWidth = 100 * rowCount + 4 * (rowCount - 1);
+            int row = index / columns;
+            int rowCount = Math.min(columns, available.size() - row * columns);
+            int rowWidth = buttonWidth * rowCount + 4 * (rowCount - 1);
             int top = menu.aquaristCapacity() <= 5 ? 93 : menu.aquaristCapacity() <= 9 ? 106 : 118;
             String label = queued == 0 ? species.label : species.label + " (" + queued + ")";
-            addRenderableWidget(new KraftButton(leftPos+(imageWidth-rowWidth)/2+(index%2)*104,topPos+top+row*17,
-                    100,16,Component.literal(label),button->option(command,13),
+            addRenderableWidget(new KraftButton(leftPos+(imageWidth-rowWidth)/2+(index%columns)*(buttonWidth+4),topPos+top+row*17,
+                    buttonWidth,16,Component.literal(label),button->option(command,13),
                     (button,pose,x,y)->renderTooltip(pose,Component.literal("Esquerdo +1 · Direito −1"),x,y),()->queued>0) {
                 @Override protected int faceColor(boolean selected) { return selected ? super.faceColor(true) : 0xFF565452; }
                 @Override public boolean mouseClicked(double x,double y,int button) {
@@ -530,7 +532,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             int living=0;
             for (int index=0;index<menu.aquaristCapacity();index++) {
                 int animal=menu.aquaristAnimal(index);
-                if (animal>0 && animal<5) living++;
+                if (br.com.kraftcity.aquarium.AquariumAnimals.displayLiving(animal)) living++;
             }
             font.draw(pose,"Animais "+living+"/"+menu.aquaristCapacity(),8,33,KraftGui.TEXT);
             font.draw(pose,KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);

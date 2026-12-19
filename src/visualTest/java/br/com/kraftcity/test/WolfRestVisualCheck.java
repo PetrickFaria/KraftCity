@@ -91,20 +91,35 @@ final class WolfRestVisualCheck {
         var regular=EntityType.WOLF.create(mc.level);
         regular.setTame(true);
         try{
-            var field=model.getClass().getDeclaredField("body");
-            field.setAccessible(true);
-            var body=(net.minecraft.client.model.geom.ModelPart)field.get(model);
-            model.prepareMobModel(wolf,0,0,0);
-            model.setupAnim(wolf,0,0,0,0,0);
-            float restingY=body.y;
-            model.prepareMobModel(regular,0,0,0);
-            model.setupAnim(regular,0,0,0,0,0);
-            if(restingY-body.y<4||renderer.getTextureLocation(regular).getPath().startsWith("sleeping_wolf/"))
-                throw new IllegalStateException("The resting pose is not prone or leaked into an ordinary wolf");
+            regular.setInSittingPose(true);
+            var resting=modelPose(model,wolf);
+            var sitting=modelPose(model,regular);
+            if(!java.util.Arrays.equals(resting,sitting)
+                    ||renderer.getTextureLocation(regular).getPath().startsWith("sleeping_wolf/"))
+                throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose or daytime eyes are closed");
+            regular.setInSittingPose(false);
+            if(java.util.Arrays.equals(resting,modelPose(model,regular)))
+                throw new IllegalStateException("The sitting pose leaked into a standing wolf");
         }catch(ReflectiveOperationException error){
             throw new IllegalStateException("Could not inspect the vanilla wolf model",error);
         }
-        System.out.println("WOLF_PRONE_POSE_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
+        System.out.println("WOLF_VANILLA_SIT_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
+    }
+
+    private static float[] modelPose(net.minecraft.client.model.WolfModel<Wolf> model,Wolf wolf) throws ReflectiveOperationException {
+        model.prepareMobModel(wolf,0,0,0);
+        model.setupAnim(wolf,0,0,0,0,0);
+        var names=java.util.List.of("head","body","upperBody","tail","rightHindLeg","leftHindLeg","rightFrontLeg","leftFrontLeg");
+        var pose=new float[names.size()*6];
+        int index=0;
+        for(var name:names){
+            var field=model.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            var part=(net.minecraft.client.model.geom.ModelPart)field.get(model);
+            pose[index++]=part.x; pose[index++]=part.y; pose[index++]=part.z;
+            pose[index++]=part.xRot; pose[index++]=part.yRot; pose[index++]=part.zRot;
+        }
+        return pose;
     }
 
     private static void setup(ServerPlayer player) {

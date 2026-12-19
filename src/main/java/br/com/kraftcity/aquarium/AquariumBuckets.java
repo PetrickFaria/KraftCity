@@ -1,5 +1,7 @@
 package br.com.kraftcity.aquarium;
 
+import br.com.residenciasaldeoes.mixin.MobBucketTypeAccessor;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -13,6 +15,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.entity.animal.Squid;
@@ -23,6 +26,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MobBucketItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.material.Fluids;
@@ -44,6 +48,22 @@ public final class AquariumBuckets {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "residenciasaldeoes");
     public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false));
     public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true));
+
+    private static final ClassValue<Boolean> STANDARD_RELEASE = new ClassValue<>() {
+        @Override protected Boolean computeValue(Class<?> type) {
+            for (var parent=type; parent!=MobBucketItem.class; parent=parent.getSuperclass()) {
+                for (var method:parent.getDeclaredMethods()) {
+                    var parameters=method.getParameterTypes();
+                    // The descriptors also identify overrides in an obfuscated client.
+                    if (Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,ItemStack.class,BlockPos.class})
+                            || Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,BlockPos.class,BlockHitResult.class})
+                            || Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,BlockPos.class,BlockHitResult.class,ItemStack.class})
+                            || Arrays.equals(parameters,new Class<?>[]{Level.class,Player.class,InteractionHand.class})) return false;
+                }
+            }
+            return true;
+        }
+    };
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
@@ -73,15 +93,47 @@ public final class AquariumBuckets {
             squid.load(stack.getTag().getCompound(CONTENT).copy());
     }
 
-    private static ItemStack bucketWithData(AquaticSpecies species, Mob animal) {
-        var stack = new ItemStack(species.bucket());
-        if (animal instanceof Bucketable vanilla) vanilla.saveToBucketTag(stack);
-        if (animal != null && animal.hasCustomName()) stack.setHoverName(animal.getCustomName());
-        return stack;
+    public static boolean supports(ItemStack stack) {
+        if (stack.isEmpty() || isBound(stack)) return false;
+        if (AquaticSpecies.of(stack)!=null) return true;
+        if (!(stack.getItem() instanceof MobBucketItem bucket)) return false;
+        try {
+            return bucket.getFluid().is(FluidTags.WATER)&&STANDARD_RELEASE.get(bucket.getClass());
+        } catch (RuntimeException | LinkageError incompatible) {
+            return false;
+        }
     }
 
-    static ItemStack representation(AquaticSpecies species, UUID animalId, Mob animal) {
-        var stack = bucketWithData(species, animal);
+    public static boolean canInsert(ServerLevel level,ItemStack stack) {
+        if(!canEmpty(level,stack))return false;
+        return AquaticSpecies.of(stack)!=null||fromBucket(level,stack)!=null;
+    }
+
+    static Mob fromBucket(ServerLevel level,ItemStack stack) {
+        if (!supports(stack)) return null;
+        try {
+            var species=AquaticSpecies.of(stack);
+            if (species!=null) return species.fromBucket(level,stack);
+            var type=((MobBucketTypeAccessor)stack.getItem()).kraftcity$bucketEntityType();
+            if (type==null||!(type.create(level) instanceof Mob animal)||!(animal instanceof Bucketable bucketable)
+                    || !animal.canBreatheUnderwater()) return null;
+            if (stack.hasTag()) bucketable.loadFromBucketTag(stack.getTag().copy());
+            if (!bucketable.getBucketItemStack().is(stack.getItem())) return null;
+            bucketable.setFromBucket(true);
+            restoreIdentity(animal,stack);
+            if (stack.hasCustomHoverName()) animal.setCustomName(stack.getHoverName());
+            animal.setPersistenceRequired();
+            return animal;
+        } catch (RuntimeException | LinkageError incompatible) {
+            return null;
+        }
+    }
+
+    static ItemStack representation(ItemStack source, UUID animalId) {
+        var stack=source.copy();
+        var tag=stack.getOrCreateTag();
+        tag.remove(ANIMAL);
+        tag.remove(TOKEN);
         stack.getOrCreateTag().putUUID(BOUND, animalId);
         return stack;
     }
@@ -95,8 +147,23 @@ public final class AquariumBuckets {
     }
 
     static ItemStack captureItem(AquaticSpecies species, Mob animal) {
-        var stack = bucketWithData(species, animal);
-        var tag = stack.getOrCreateTag();
+        return captureItem(new ItemStack(species.bucket()),animal);
+    }
+
+    static ItemStack captureItem(ItemStack receipt, Mob animal) {
+        var stack=receipt.copy();
+        stack.getOrCreateTag().remove(BOUND);
+        if (animal instanceof Bucketable bucketable) {
+            try {
+                if (!bucketable.getBucketItemStack().is(stack.getItem())) return ItemStack.EMPTY;
+                bucketable.saveToBucketTag(stack);
+            } catch (RuntimeException | LinkageError incompatible) {
+                return ItemStack.EMPTY;
+            }
+        } else if (!(animal instanceof Squid)) return ItemStack.EMPTY;
+        if (animal.hasCustomName()) stack.setHoverName(animal.getCustomName());
+        else stack.resetHoverName();
+        var tag=stack.getOrCreateTag();
         tag.putUUID(ANIMAL, animal.getUUID());
         tag.putUUID(TOKEN, UUID.randomUUID());
         if (animal instanceof Squid) {
@@ -132,9 +199,8 @@ public final class AquariumBuckets {
     public static boolean emptyCapturedVanilla(ServerLevel level, ItemStack stack, BlockPos pos) {
         if (isBound(stack)) return true;
         if (!stack.hasTag() || !stack.getTag().contains(ANIMAL)) return false;
-        var species = AquaticSpecies.of(stack);
-        if (species != null && canEmpty(level, stack)) {
-            var animal = species.fromBucket(level, stack);
+        if (canEmpty(level, stack)) {
+            var animal = fromBucket(level, stack);
             if (animal != null) {
                 animal.setPos(Vec3.atBottomCenterOf(pos));
                 release(level, animal, stack, () -> level.addFreshEntity(animal));
