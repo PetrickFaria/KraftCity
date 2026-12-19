@@ -2,6 +2,7 @@ package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.logistics.DiscardChests;
+import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import java.util.*;
 import java.util.function.Predicate;
@@ -110,6 +111,7 @@ public final class IndustrialWork {
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
         if(ProfessionalReturn.afterTrip(l,s,v))return;
+        if(s.profession==Profession.LUMBERJACK&&!v.isNoAi()&&leaveOverlappingHome(l,s,v))return;
         if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
             boolean resumesOwnRoute=s.profession==Profession.MINER&&s.industry.contains("mining_task")
                     ||FarmerLogistics.reachedField(l,s,v)
@@ -171,6 +173,18 @@ public final class IndustrialWork {
         else if(s.profession==Profession.MINER)ProfessionalReturn.idleOnPost(l,s,v);
         else IndustrialIdle.tick(l,s,v);
     }
+
+    private static boolean leaveOverlappingHome(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var destination=station.pos.above();
+        if(ResidentialLadderRoute.walkingOut(worker,destination))return true;
+        var home=ResidenceData.get(level).owner(worker.getUUID());
+        // On the overlap, a forestry path already considers the worker inside its area.
+        // Leave the residence before that path can reject the detour around its wall.
+        return home!=null&&home.dimension.equals(level.dimension())&&!home.contains(destination)
+                &&home.contains(worker.blockPosition())&&area(level,station).contains(worker.position())
+                &&ResidentialLadderRoute.leaveForWork(level,worker,destination,Employment.WALK_SPEED);
+    }
+
     static boolean resumeAtPost(ServerLevel level,EmploymentData.Station station,Villager worker){
         return ProfessionalReturn.toPost(level,station,worker);
     }

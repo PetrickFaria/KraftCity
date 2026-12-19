@@ -7694,36 +7694,77 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_plant_buffer")
     public static void lumberjack_replants_and_deposits_before_cutting_the_next_natural_tree(GameTestHelper h){
-        var f=fixture(h,Profession.LUMBERJACK,32,post->{});
-        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var root=lumberTree(f,f.p.east(2).above(),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
-        var next=lumberTree(f,f.p.west(5).above(),Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
-        var box=f.p.south(4).above();
-        f.l.setBlockAndUpdate(box,Blocks.BARREL.defaultBlockState());
-        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(box);
-        var identity=UUID.randomUUID();
-        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-        f.s.industry.putLong("discard_binding_pos",box.asLong());
-        f.s.industry.putUUID("discard_binding_id",identity);
-        f.v.setPos(Vec3.atBottomCenterOf(root.south()));
-        f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
-        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
-        f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->{
-            if (!f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)){
-                check(barrel.isEmpty(),"The lumberjack deposited before planting");
-                check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The second tree was felled before replanting");
-                check(false,"Waiting for the original birch root to be replanted");
+        var area=new IsolatedGameTestArea(h,new BlockPos(15360,0,-9216));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.LUMBERJACK,32,area.offset,post->{});
+            buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+            var root=lumberTree(f,f.p.east(2).above(),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
+            var next=lumberTree(f,f.p.west(5).above(),Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
+            var box=f.p.south(4).above();
+            f.l.setBlockAndUpdate(box,Blocks.BARREL.defaultBlockState());
+            var barrel=(BarrelBlockEntity)f.l.getBlockEntity(box);
+            var identity=UUID.randomUUID();
+            barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+            f.s.industry.putLong("discard_binding_pos",box.asLong());
+            f.s.industry.putUUID("discard_binding_id",identity);
+            f.v.setPos(Vec3.atBottomCenterOf(root.south()));
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+            f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                if (!f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)){
+                    check(barrel.isEmpty(),"The lumberjack deposited before planting");
+                    check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The second tree was felled before replanting");
+                    check(false,"Waiting for the original birch root to be replanted");
+                }
+                check(f.s.industry.getLong("lumberjack_cut_count")==4,"The second tree was started before replanting");
+            }).thenWaitUntil(()->{
+                check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The lumberjack cut the second tree before depositing");
+                check(barrel.countItem(Items.BIRCH_LOG)==4,"Waiting for four physically collected logs in the bound barrel");
+            }).thenWaitUntil(()->{
+                check(f.s.industry.getLong("lumberjack_cut_count")>4,"Waiting for the second cut");
+                check(barrel.countItem(Items.BIRCH_LOG)==4&&count(f,Items.BIRCH_LOG)==0,"Logs lost or duplicated");
+                f.v.setNoAi(true);
+                area.release();
+            }).thenSucceed();
+        });
+    }
+
+    // The outbound detour precedes four 100-tick cuts, pickup, and replanting.
+    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_plant_buffer")
+    public static void lumberjack_walks_out_of_a_home_overlapping_its_work_area(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(15104,0,-8704));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.LUMBERJACK,32,area.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID());
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-13,0,-13),f.p.offset(5,0,5)))
+                if(!floor.equals(home.pos)&&!floor.equals(f.p))
+                    f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var exit=f.p.offset(-11,1,-6);
+            for(var wall:BlockPos.betweenClosed(f.p.offset(-11,1,-11),f.p.offset(-3,1,-3))){
+                if(wall.equals(exit))continue;
+                if(wall.getX()==f.p.getX()-11||wall.getX()==f.p.getX()-3
+                        ||wall.getZ()==f.p.getZ()-11||wall.getZ()==f.p.getZ()-3){
+                    f.l.setBlockAndUpdate(wall,Blocks.OAK_PLANKS.defaultBlockState());
+                    f.l.setBlockAndUpdate(wall.above(),Blocks.OAK_PLANKS.defaultBlockState());
+                }
             }
-            check(f.s.industry.getLong("lumberjack_cut_count")==4,"The second tree was started before replanting");
-        }).thenWaitUntil(()->{
-            check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The lumberjack cut the second tree before depositing");
-            check(barrel.countItem(Items.BIRCH_LOG)==4,"Waiting for four physically collected logs in the bound barrel");
-        }).thenWaitUntil(()->{
-            check(f.s.industry.getLong("lumberjack_cut_count")>4,"Waiting for the second cut");
-            check(barrel.countItem(Items.BIRCH_LOG)==4&&count(f,Items.BIRCH_LOG)==0,"Logs lost or duplicated");
-            f.v.setNoAi(true);
-        }).thenSucceed();
+            var root=lumberTree(f,f.p.east(2).above(),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
+            f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
+            f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
+            var start=f.p.offset(-5,1,-5);
+            f.v.setPos(Vec3.atBottomCenterOf(start));
+            var work=IndustrialWork.area(f.l,f.s);
+            check(home.contains(start)&&work.contains(f.v.position())&&!home.contains(f.p.above()),"The home must overlap the work area without containing the post");
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(f.v.getX()<f.p.getX()-9,"The worker did not walk outside the work area to reach the exit: "+f.v.position());
+                check(f.s.industry.getLong("lumberjack_cut_count")==0,"The worker cut a tree from the residence");
+            }).thenWaitUntil(()->{
+                check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)&&count(f,Items.BIRCH_LOG)==4,
+                    "The worker did not return, cut, collect and replant: "+f.v.position());
+            }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=400,batch="butcher_idle_discard")

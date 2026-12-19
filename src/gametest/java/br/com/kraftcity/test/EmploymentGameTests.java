@@ -510,10 +510,23 @@ public final class EmploymentGameTests {
     }
     @GameTest(template="empty",timeoutTicks=40,batch="profession_menu_distance")
     public static void a_worker_menu_survives_distance_and_rejects_replacement_or_unloaded_worker(GameTestHelper h){
-        var chunks=new IsolatedGameTestArea(h,BlockPos.ZERO);
-        chunks.include(h.absolutePos(new BlockPos(8,2,2)).east(20));
+        var chunks=new IsolatedGameTestArea(h,new BlockPos(16384,0,12288));
+        var post=h.absolutePos(new BlockPos(8,2,2)).offset(chunks.offset);
+        for(int distance:new int[]{5,10,20})chunks.include(post.east(distance));
         chunks.whenReady(h,()->{
-            var f=fixture(h,Profession.Sector.INDUSTRIAL);
+            var level=h.getLevel();
+            var home=h.absolutePos(new BlockPos(2,2,2)).offset(chunks.offset);
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11,11);
+            level.setBlockAndUpdate(post,WorkModule.generic(Profession.Sector.INDUSTRIAL).defaultBlockState());
+            var resident=IsolatedGameTestArea.spawnVillager(h,new BlockPos(3,2,2),chunks.offset);
+            resident.setNoAi(true);
+            check(ResidenceData.get(level).link(level,home,resident).equals("ok"),"Fixture resident link failed");
+            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EmployerTest"));
+            player.setPos(Vec3.atBottomCenterOf(post.south()));
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,30));
+            var f=new Fixture(level,player,resident,home,post,station);
             check(attempt(f,Profession.FARMER).equals("ok"),"Distance fixture hire");
             var worker=f.resident.getUUID();
             var menu=new WorkMenu(40,f.player.getInventory(),f.station,false,worker);
@@ -521,6 +534,7 @@ public final class EmploymentGameTests {
             check(menu.stillValid(f.player)&&blockMenu.stillValid(f.player),"Menus not initially valid");
             for(int distance:new int[]{5,10,20}){
                 f.resident.setPos(Vec3.atBottomCenterOf(f.pos.east(distance)));
+                check(f.level.getEntity(worker)==f.resident,"The worker left the loaded test corridor at "+distance+" blocks");
                 check(menu.stillValid(f.player),"Menu closed when the worker moved "+distance+" blocks");
             }
             f.player.setPos(Vec3.atBottomCenterOf(f.pos.west(20)));
