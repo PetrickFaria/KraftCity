@@ -74,7 +74,8 @@ public final class AquaristVisualCheck {
             var water=POST.above(7);
             double waterline=water.getY()+client.level.getFluidState(water).getHeight(client.level,water);
             double depth=(waterline-aquarist.getY())/aquarist.getBbHeight();
-            check(WorkerPose.usesWorkArms(aquarist)&&depth>.38&&depth<.62,"Client should render a half-submerged aquarist with active arms");
+            // The floating pose packet can arrive before the entity finishes interpolating to the waterline.
+            if(!WorkerPose.usesWorkArms(aquarist)||depth<=.38||depth>=.62)return;
             if(readyFrames++==0){
                 floatingFirstY=aquarist.getY();
                 screenshot(client,"visual-aquarist-floating.png");
@@ -118,7 +119,8 @@ public final class AquaristVisualCheck {
         var server=client.getSingleplayerServer();
         var viewer=client.player.getUUID();
         if (++ticks==1) server.execute(()->setup(server,viewer));
-        if (ticks>400) throw new IllegalStateException("Aquarist menu timed out at step "+stage);
+        if (ticks>400) throw new IllegalStateException(swimmingVerified?"Aquarist menu timed out at step "+stage
+                :"Aquarist did not render the required swimming pose at step "+motionStage);
         if (!swimmingVerified) return false;
         if (stage>=9&&stage<=12) {
             tickPayment(client);
