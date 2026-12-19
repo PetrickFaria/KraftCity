@@ -134,6 +134,7 @@ for marker in ('GUI_REFINEMENT_HIRING_NO_OVERLAP', 'GUI_REFINEMENT_BUILDER_SCALE
     if marker not in text:fail('GUI refinement check missing '+marker)
 for marker in ('INDUSTRIAL_HIRING_SEVEN_PER_PAGE_AND_COMPACT_INPUT_PASSED',
                'CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED',
+               'DISCARD_SINGLE_CLICK_CANCELLATION_AND_REPLACEMENT_PASSED',
                'RESIDENTIAL_DIMENSION_CONTROLS_PASSED',
                'FISHERMAN_CAST_MODEL_WITHOUT_STOWED_HOOK_PASSED'):
     if marker not in text:fail('New client evidence missing '+marker)

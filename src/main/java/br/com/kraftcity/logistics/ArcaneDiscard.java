@@ -17,29 +17,51 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/** Optional bridge to the public methods in Baús Arcanos 1.0.5. */
+/** Optional bridge to Baús Arcanos. */
 final class ArcaneDiscard {
     private static final String MOD = "bausarcanos";
     private static final String CHEST_CLASS = "br.com.petrick.bausarcanos.ArcaneChest";
     private static final ResourceLocation ENDER = new ResourceLocation(MOD, "bau_ender");
     private static final String OWNER = "discard_arcane_owner";
     private static final String CHANNEL = "discard_arcane_channel";
-    private record Api(Field channel, Method get, Method inventory, Method open, Method close) {}
+    private record Api(Field channel, Method get, Method inventory) {}
+    private record Lid(Field openers, Method open, Method close, boolean quietClose) {}
+
+    private static boolean knownProtocol(String version) {
+        return version.equals("1.0.5") || version.equals("1.0.13");
+    }
 
     private static final class Integration {
         private static final Api API = load();
 
         private static Api load() {
             var mod = ModList.get().getModContainerById(MOD);
-            if (mod.isEmpty() || !mod.get().getModInfo().getVersion().toString().equals("1.0.5")) return null;
+            if (mod.isEmpty() || !knownProtocol(mod.get().getModInfo().getVersion().toString())) return null;
             try {
                 ClassLoader loader = mod.get().getMod().getClass().getClassLoader();
                 Class<?> chest = Class.forName(CHEST_CLASS, false, loader);
                 Class<?> storage = Class.forName("br.com.petrick.bausarcanos.EnderStorage", false, loader);
                 return new Api(chest.getField("channel"), storage.getMethod("get", MinecraftServer.class),
-                    storage.getMethod("inventory", UUID.class, int.class), chest.getMethod("open"), chest.getMethod("close"));
+                    storage.getMethod("inventory", UUID.class, int.class));
             } catch (ReflectiveOperationException | LinkageError failure) {
-                LogUtils.getLogger().warn("Baús Arcanos 1.0.5 storage API unavailable", failure);
+                LogUtils.getLogger().warn("Baús Arcanos storage API unavailable", failure);
+                return null;
+            }
+        }
+    }
+
+    private static final class Animation {
+        private static final Lid API=load();
+
+        private static Lid load(){
+            var mod=ModList.get().getModContainerById(MOD);
+            if(mod.isEmpty())return null;
+            try {
+                var chest=Class.forName(CHEST_CLASS,false,mod.get().getMod().getClass().getClassLoader());
+                return new Lid(chest.getField("openers"),chest.getMethod("open"),chest.getMethod("close"),
+                        knownProtocol(mod.get().getModInfo().getVersion().toString()));
+            } catch(ReflectiveOperationException | LinkageError failure) {
+                LogUtils.getLogger().warn("Baús Arcanos lid API unavailable",failure);
                 return null;
             }
         }
@@ -141,14 +163,20 @@ final class ArcaneDiscard {
     }
 
     static Runnable open(BlockEntity tile) {
-        var api = Integration.API;
-        if (api==null || !api.channel.getDeclaringClass().isInstance(tile)) return null;
+        var api = Animation.API;
+        if (api==null || !api.openers.getDeclaringClass().isInstance(tile)) return null;
         try {
             api.open.invoke(tile);
             return ()->{
                 if (!tile.isRemoved()) {
                     try {
-                        api.close.invoke(tile);
+                        int openers=api.openers.getInt(tile);
+                        if(api.quietClose&&openers==2&&tile.getLevel()!=null){
+                            // The native close() plays its opening sound at count 1.
+                            // Sync the native lid counter quietly while a player still has it open.
+                            api.openers.setInt(tile,1);
+                            tile.getLevel().blockEvent(tile.getBlockPos(),tile.getBlockState().getBlock(),1,1);
+                        }else if(openers>0)api.close.invoke(tile);
                     } catch (ReflectiveOperationException failure) {
                         LogUtils.getLogger().warn("Could not close Baús Arcanos lid", failure);
                     }

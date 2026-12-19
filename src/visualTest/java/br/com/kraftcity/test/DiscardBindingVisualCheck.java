@@ -35,7 +35,10 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class DiscardBindingVisualCheck {
@@ -47,7 +50,10 @@ final class DiscardBindingVisualCheck {
     private static int waited;
     private static int areaStep, blacklistStep, lidStep, openingSounds, closingSounds;
     private static boolean observedOpen;
-    private static boolean triedCancellation, soldierRebinding, setupPreloaded;
+    private static boolean soldierRebinding, setupPreloaded;
+    private static final int CANCEL_CASES=6;
+    private static int cancelTarget;
+    private static BlockPos alternateBox(int index) { return post(index).north().east(); }
     private static volatile boolean serverReady, trackingWorkerChunk;
     private static volatile RuntimeException failure;
 
@@ -74,6 +80,7 @@ final class DiscardBindingVisualCheck {
         level.setDayTime(13001);
         for(var floor:BlockPos.betweenClosed(pos.offset(-4,-1,-4),pos.offset(4,-1,4)))
             level.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
+        player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180,20);
         var home=pos.west(3).below();
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
@@ -92,7 +99,8 @@ final class DiscardBindingVisualCheck {
                 +" tracked="+(level.getEntity(worker.getUUID())==worker));
         if(checkArea(profession))WorkforceData.get(level).setProgress(worker.getUUID(),profession.id(),5,0);
         station.setItem(0,new ItemStack(Items.BRICKS,7));
-        level.setBlock(pos.north().east(),Blocks.BARREL.defaultBlockState(),3);
+        level.setBlock(alternateBox(index),Blocks.BARREL.defaultBlockState(),3);
+        if(index==1)level.setBlock(pos.south(2).west(),Blocks.STONE.defaultBlockState(),3);
         var target=box(index);
         if(profession==Profession.LUMBERJACK) {
             var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
@@ -295,6 +303,69 @@ final class DiscardBindingVisualCheck {
                 &&station.getItem(0).getCount()==7,"Discard modified container or worker items "+JOBS.get(index));
     }
 
+    private static boolean selectionActive() {
+        try {
+            var active=br.com.kraftcity.employment.client.ChestSelectionInput.class.getDeclaredField("active");
+            active.setAccessible(true);
+            return active.get(null)!=null;
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    private static void click(Minecraft mc, String methodName, HitResult target) {
+        var original=mc.hitResult;
+        try {
+            mc.hitResult=target;
+            var method=Minecraft.class.getDeclaredMethod(methodName);
+            method.setAccessible(true);
+            method.invoke(mc);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not exercise Minecraft's "+methodName,error);
+        } finally {
+            mc.hitResult=original;
+        }
+    }
+
+    private static void mouseClick(Minecraft mc,int button,HitResult target) {
+        var original=mc.hitResult;
+        try {
+            mc.hitResult=target;
+            var method=net.minecraft.client.MouseHandler.class.getDeclaredMethod("onPress",long.class,int.class,int.class,int.class);
+            method.setAccessible(true);
+            method.invoke(mc.mouseHandler,mc.getWindow().getWindow(),button,org.lwjgl.glfw.GLFW.GLFW_PRESS,0);
+            method.invoke(mc.mouseHandler,mc.getWindow().getWindow(),button,org.lwjgl.glfw.GLFW.GLFW_RELEASE,0);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not exercise Minecraft mouse handling",error);
+        } finally {
+            mc.hitResult=original;
+        }
+    }
+
+    private static BlockHitResult hit(BlockPos pos,Direction face) {
+        return new BlockHitResult(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getNormal()).scale(.5)),face,pos,false);
+    }
+
+    private static void cancelThroughInput(Minecraft mc,int index) {
+        var pos=post(index);
+        var wall=pos.south(2).west();
+        var floor=pos.south(2).east().below();
+        var air=BlockHitResult.miss(mc.player.getEyePosition().add(0,3,0),Direction.UP,pos);
+        switch(cancelTarget){
+            case 0 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_RIGHT,air);
+            case 1 -> click(mc,"startUseItem",hit(floor,Direction.UP));
+            case 2 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT,hit(wall,Direction.EAST));
+            case 3 -> {
+                var entity=mc.level.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class,
+                    new AABB(pos).inflate(4)).stream().findFirst().orElseThrow();
+                click(mc,"startAttack",new EntityHitResult(entity));
+            }
+            case 4 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE,air);
+            default -> click(mc,"startUseItem",hit(pos,Direction.SOUTH));
+        }
+        check(!selectionActive(),"The first "+cancelTarget+" click did not clear the client selection");
+    }
+
     static boolean tick(Minecraft mc) {
         if(failure!=null)throw failure;
         if(job==JOBS.size())return true;
@@ -333,27 +404,16 @@ final class DiscardBindingVisualCheck {
             }
             case 2 -> {
                 if(mc.screen!=null)return false;
-                if(index==1&&!triedCancellation) {
-                    onServer(mc,p->{
-                        var pos=post(index);
-                        p.setShiftKeyDown(true);
-                        try { net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,InteractionHand.MAIN_HAND,pos,
-                                new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false)); }
-                        finally { p.setShiftKeyDown(false); }
-                        var target=box(index);
-                        net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,InteractionHand.MAIN_HAND,target,
-                                new BlockHitResult(Vec3.atCenterOf(target),Direction.UP,target,false));
-                        var station=station(p.getLevel(),index);
-                        check(!DiscardBinding.linked(p.getLevel(),station),"Cancelled selection created a link");
-                        WorkBlock.open(p,station);
-                    });
-                    triedCancellation=true;
-                    phase=1;
+                if(!selectionActive())return false;
+                if(index==1&&cancelTarget<CANCEL_CASES) {
+                    cancelThroughInput(mc,index);
+                    phase=7;
                     waited=0;
                     return false;
                 }
                 var pos=box(index);
-                mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,
+                if(index==1)click(mc,"startUseItem",hit(pos,Direction.SOUTH));
+                else mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,
                         new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
             }
             case 3 -> {
@@ -371,6 +431,15 @@ final class DiscardBindingVisualCheck {
                 if(JOBS.get(index)==Profession.LUMBERJACK&&!verifyDoubleChest(mc,index))return false;
                 var unlink=discardButton(mc,unlinkLabel);
                 if(unlink==null)return false;
+                if(index==1&&cancelTarget==CANCEL_CASES){
+                    unlink.onPress();
+                    var replace=button(mc,"Trocar Baú");
+                    check(replace!=null,"Replacement action missing");
+                    replace.onPress();
+                    phase=8;
+                    waited=0;
+                    return false;
+                }
                 if(!soldierRebinding) {
                     unlink.onPress();
                     var confirm=button(mc,"Desvincular");
@@ -410,6 +479,91 @@ final class DiscardBindingVisualCheck {
                 phase=0;
                 waited=0;
                 return job==JOBS.size();
+            }
+            case 7 -> {
+                if(waited<4)return false;
+                var target=box(index);
+                // A normal use on the next click must recover the normal chest menu.
+                click(mc,"startUseItem",hit(target,Direction.SOUTH));
+                phase=9;
+                waited=0;
+                return false;
+            }
+            case 8 -> {
+                if(mc.screen!=null||!selectionActive())return false;
+                click(mc,"startUseItem",BlockHitResult.miss(mc.player.getEyePosition().add(0,3,0),Direction.UP,post(index)));
+                phase=10;
+                waited=0;
+                return false;
+            }
+            case 9 -> {
+                if(!(mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen))return false;
+                onServer(mc,p->{
+                    var level=p.getLevel();
+                    var station=station(level,index);
+                    check(!DiscardBinding.linked(level,station),"A cancelled selection accepted a later click");
+                    check(level.getBlockState(post(index).south(2).west()).is(Blocks.STONE),"The cancellation broke the wall");
+                    p.closeContainer();
+                    WorkBlock.open(p,station);
+                });
+                cancelTarget++;
+                phase=1;
+                waited=0;
+                return false;
+            }
+            case 10 -> {
+                if(waited<4)return false;
+                onServer(mc,p->{
+                    var level=p.getLevel();
+                    var station=station(level,index);
+                    check(box(index).equals(DiscardBinding.boundPosition(level,station)),
+                            "Cancelling the replacement lost the old binding");
+                    WorkBlock.open(p,station);
+                });
+                cancelTarget++;
+                phase=11;
+                waited=0;
+                return false;
+            }
+            case 11 -> {
+                if(!serverReady)return false;
+                var unlink=discardButton(mc,unlinkLabel);
+                if(unlink==null)return false;
+                unlink.onPress();
+                button(mc,"Trocar Baú").onPress();
+                phase=12;
+                waited=0;
+                return false;
+            }
+            case 12 -> {
+                if(mc.screen!=null||!selectionActive())return false;
+                var target=alternateBox(index);
+                // The post stands between the old position and the new chest.
+                onServer(mc,p->p.teleportTo(p.getLevel(),target.getX()+.5,target.getY()+1,target.getZ()-1.5,0,20));
+                phase=13;
+                waited=0;
+                return false;
+            }
+            case 13 -> {
+                if(!serverReady||waited<4)return false;
+                click(mc,"startUseItem",hit(alternateBox(index),Direction.NORTH));
+                phase=14;
+                waited=0;
+                return false;
+            }
+            case 14 -> {
+                if(waited<4)return false;
+                onServer(mc,p->{
+                    var level=p.getLevel();
+                    var station=station(level,index);
+                    check(alternateBox(index).equals(DiscardBinding.boundPosition(level,station)),
+                            "The newly selected chest did not replace the old link");
+                    WorkBlock.open(p,station);
+                    System.out.println("DISCARD_SINGLE_CLICK_CANCELLATION_AND_REPLACEMENT_PASSED");
+                });
+                phase=4;
+                waited=0;
+                return false;
             }
             default -> throw new IllegalStateException("Unexpected discard phase");
         }

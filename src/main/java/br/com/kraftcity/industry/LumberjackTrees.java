@@ -15,6 +15,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -31,7 +32,7 @@ final class LumberjackTrees extends SavedData {
     private final Set<Long> constructed = new HashSet<>();
 
     record Log(BlockPos pos, CompoundTag state) {}
-    record Tree(BlockPos base, List<Log> logs) {}
+    record Tree(BlockPos base, List<Log> logs, Block sapling) {}
 
     private static LumberjackTrees read(CompoundTag nbt) {
         var result = new LumberjackTrees();
@@ -157,7 +158,20 @@ final class LumberjackTrees extends SavedData {
         if (!validRoots(roots)) return rejected(base, "multiple unrelated roots", base);
         logs.sort(Comparator.comparingInt((Log log) -> log.pos().getY())
                 .thenComparingInt(log -> log.pos().getX()).thenComparingInt(log -> log.pos().getZ()));
-        return new Tree(base.immutable(), List.copyOf(logs));
+        return new Tree(base.immutable(), List.copyOf(logs), sapling(level,trunk,leaves,roots.size()));
+    }
+
+    private static Block sapling(ServerLevel level,BlockState trunk,Set<BlockPos> leaves,int roots){
+        if(trunk.is(Blocks.OAK_LOG)&&leaves.stream().noneMatch(pos->
+                level.getBlockState(pos).is(Blocks.AZALEA_LEAVES)||level.getBlockState(pos).is(Blocks.FLOWERING_AZALEA_LEAVES)))
+            return Blocks.OAK_SAPLING;
+        if(trunk.is(Blocks.BIRCH_LOG))return Blocks.BIRCH_SAPLING;
+        if(trunk.is(Blocks.SPRUCE_LOG))return Blocks.SPRUCE_SAPLING;
+        if(trunk.is(Blocks.JUNGLE_LOG))return Blocks.JUNGLE_SAPLING;
+        if(trunk.is(Blocks.ACACIA_LOG))return Blocks.ACACIA_SAPLING;
+        if(trunk.is(Blocks.DARK_OAK_LOG)&&roots==4)return Blocks.DARK_OAK_SAPLING;
+        if(trunk.is(Blocks.MANGROVE_LOG))return Blocks.MANGROVE_PROPAGULE;
+        return null;
     }
 
     static boolean halfInside(AABB area, long[] footprint) {

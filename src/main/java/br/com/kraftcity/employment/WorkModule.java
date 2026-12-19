@@ -47,7 +47,7 @@ public final class WorkModule {
         MinecraftForge.EVENT_BUS.register(br.com.kraftcity.industry.MinerWork.class);
         MinecraftForge.EVENT_BUS.register(new br.com.kraftcity.commerce.CommercialEvents());
         MinecraftForge.EVENT_BUS.register(new EmploymentEvents());
-        MinecraftForge.EVENT_BUS.register(br.com.kraftcity.logistics.DiscardBinding.class);WorkNetwork.register();br.com.kraftcity.industry.IndustryNetwork.register();
+        WorkNetwork.register();br.com.kraftcity.industry.IndustryNetwork.register();
     }
     private WorkModule(){}
 }

@@ -173,7 +173,8 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         previewButton=addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+actionRowLeft,
                 topPos+PREVIEW_BUTTON_Y,actionWidth,20,menu.getPos(),br.com.kraftcity.logistics.LimitViews.System.RESIDENTIAL));
         chestButton=addStyledButton(rightColumn,topPos+PREVIEW_BUTTON_Y,actionWidth,20,chestLabel(),
-            b->ModNetwork.action(menu.getPos(),menu.chestLinked()?14:13,0));
+            b->br.com.kraftcity.employment.client.DiscardBindingButton.select(this,menu.chestLinked(),
+                "Baú da Residência",()->ModNetwork.action(menu.getPos(),13,0),()->ModNetwork.action(menu.getPos(),14,0)));
         // Pull an authoritative snapshot when a screen opens; the client cache is
         // only a fast initial display and may belong to an earlier menu session.
         ModNetwork.requestResidents(menu.getPos());

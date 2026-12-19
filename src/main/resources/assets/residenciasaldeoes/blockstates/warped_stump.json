@@ -1,10 +1,15 @@
 {
-  "variants": {
-    "table=false": {
-      "model": "residenciasaldeoes:block/warped_stump"
-    },
-    "table=true": {
-      "model": "residenciasaldeoes:block/warped_stump_table"
-    }
-  }
+  "multipart": [
+    {"when": {"table": "false"}, "apply": {"model": "residenciasaldeoes:block/warped_stump"}},
+    {"when": {"table": "true", "top": "matching|warped"}, "apply": {"model": "residenciasaldeoes:block/warped_stump_table"}},
+    {"when": {"table": "true", "top": "oak|spruce|birch|jungle|acacia|dark_oak|mangrove|crimson"}, "apply": {"model": "residenciasaldeoes:block/warped_stump"}},
+    {"when": {"table": "true", "top": "oak"}, "apply": {"model": "minecraft:block/oak_slab_top"}},
+    {"when": {"table": "true", "top": "spruce"}, "apply": {"model": "minecraft:block/spruce_slab_top"}},
+    {"when": {"table": "true", "top": "birch"}, "apply": {"model": "minecraft:block/birch_slab_top"}},
+    {"when": {"table": "true", "top": "jungle"}, "apply": {"model": "minecraft:block/jungle_slab_top"}},
+    {"when": {"table": "true", "top": "acacia"}, "apply": {"model": "minecraft:block/acacia_slab_top"}},
+    {"when": {"table": "true", "top": "dark_oak"}, "apply": {"model": "minecraft:block/dark_oak_slab_top"}},
+    {"when": {"table": "true", "top": "mangrove"}, "apply": {"model": "minecraft:block/mangrove_slab_top"}},
+    {"when": {"table": "true", "top": "crimson"}, "apply": {"model": "minecraft:block/crimson_slab_top"}}
+  ]
 }

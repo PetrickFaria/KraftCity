@@ -1,17 +1,15 @@
 package br.com.residenciasaldeoes.block;
 
+import br.com.kraftcity.logistics.ChestSelection;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -20,10 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.items.wrapper.InvWrapper;
@@ -32,8 +27,6 @@ public final class ResidenceChestBinding {
     private static final String POSITION="residence_chest_pos";
     private static final String ID="residence_chest_id";
     private static final String TILE_ID="KraftCityDiscardIdentity";
-    private record Selection(ResidentialAnchorBlockEntity anchor,long expires) {}
-    private static final WeakHashMap<ServerPlayer,Selection> SELECTIONS=new WeakHashMap<>();
     public record Target(BlockPos pos,UUID id) {}
 
     public static Target target(ServerLevel level,ResidentialAnchorBlockEntity anchor) {
@@ -51,10 +44,8 @@ public final class ResidenceChestBinding {
     }
 
     public static void begin(ServerPlayer player,ResidentialAnchorBlockEntity anchor) {
-        if(!canEdit(player,anchor)||target(player.getLevel(),anchor)!=null)return;
-        SELECTIONS.put(player,new Selection(anchor,player.getLevel().getGameTime()+600));
-        player.closeContainer();
-        say(player,"Clique no baú em até 30 segundos. Agache e clique na residência para cancelar.");
+        if(!canEdit(player,anchor))return;
+        ChestSelection.begin(player, (actor, pos) -> select(actor, anchor, pos));
     }
 
     public static void unlink(ServerPlayer player,ResidentialAnchorBlockEntity anchor) {
@@ -62,41 +53,27 @@ public final class ResidenceChestBinding {
         anchor.getPersistentData().remove(POSITION);
         anchor.getPersistentData().remove(ID);
         anchor.setChanged();
-        SELECTIONS.remove(player);
-        say(player,"Baú da residência desvinculado.");
+        ChestSelection.cancel(player);
+        ChestSelection.message(player, "Baú da residência desvinculado.");
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true)
-    public static void select(PlayerInteractEvent.RightClickBlock event) {
-        if(event.getHand()!=InteractionHand.MAIN_HAND||!(event.getEntity() instanceof ServerPlayer player))return;
-        var selection=SELECTIONS.get(player);
-        if(selection==null)return;
-        var anchor=selection.anchor;
+    private static void select(ServerPlayer player,ResidentialAnchorBlockEntity anchor,BlockPos pos) {
+        if(!canEdit(player,anchor)){
+            ChestSelection.message(player, "Seleção encerrada. Abra a residência para tentar novamente.");
+            return;
+        }
         var level=player.getLevel();
-        if(selection.expires<level.getGameTime()||!canEdit(player,anchor)||target(level,anchor)!=null){
-            SELECTIONS.remove(player);
-            return;
-        }
-        if(event.isCanceled()||event.getUseBlock()==Event.Result.DENY||event.getUseItem()==Event.Result.DENY)return;
-        event.setCancellationResult(InteractionResult.SUCCESS);
-        event.setCanceled(true);
-        var pos=event.getPos();
-        if(player.isShiftKeyDown()&&pos.equals(anchor.getBlockPos())){
-            SELECTIONS.remove(player);
-            return;
-        }
         if(!br.com.kraftcity.logistics.ProfessionalSupply.withinRange(anchor.getBlockPos(),pos)){
-            say(player,"O recipiente deve estar a até 100 blocos da residência.");
+            ChestSelection.message(player,"O recipiente deve estar a até 100 blocos da residência.");
             return;
         }
         var tile=level.getBlockEntity(pos);
         if(!level.mayInteract(player,pos)||!DiscardChests.canOpen(level,pos,player)||!compatible(level,tile)){
-            say(player,"O recipiente está bloqueado ou não oferece um inventário local compatível.");
+            ChestSelection.message(player,"O recipiente está bloqueado ou não oferece um inventário local compatível.");
             return;
         }
         bind(anchor,tile);
-        SELECTIONS.remove(player);
-        say(player,"Baú da residência vinculado.");
+        ChestSelection.message(player,"Baú da residência vinculado.");
     }
 
     private static boolean compatible(ServerLevel level,BlockEntity tile) {
@@ -177,10 +154,6 @@ public final class ResidenceChestBinding {
         return player.mayBuild()&&!player.isSpectator()&&!(player instanceof FakePlayer)
             &&level.hasChunkAt(anchor.getBlockPos())&&level.getBlockEntity(anchor.getBlockPos())==anchor
             &&level.mayInteract(player,anchor.getBlockPos());
-    }
-
-    private static void say(ServerPlayer player,String message) {
-        player.sendSystemMessage(Component.literal(message));
     }
 
     private ResidenceChestBinding() {}

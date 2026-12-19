@@ -63,6 +63,7 @@ public final class LumberjackWork {
         Path path;
         long routeAfter;
         long stockAfter;
+        long finishRetry;
         LumberjackPlantings.Plot planting;
         int seed = -1;
         int selectedWidth;
@@ -213,6 +214,7 @@ public final class LumberjackWork {
             }
             if(changed){
                 job.remove("planting");
+                job.remove("planting_seed");
                 station.setChanged();
             }
             if(logs.isEmpty()){
@@ -286,10 +288,12 @@ public final class LumberjackWork {
                 // movement again. The phase also survives a storm or a world restart.
                 finishCollecting(station,finishing);
             }
-            if(session.planting==null&&finishing.hasUUID("plot")){
-                selectPlanting(level,station,worker,session,area,finishing.getUUID("plot"));
+            if(!finishing.getBoolean("planting_checked")){
+                if(finishPlanting(level,station,worker,session,area,finishing))return true;
+                finishing.putBoolean("planting_checked",true);
+                station.setChanged();
             }
-            if(session.planting!=null&&plant(level,station,worker,session,area))return true;
+            if(now<session.finishRetry||finishDelivery(level,station,worker,session))return true;
             station.industry.remove(FINISHING);
             station.setChanged();
             session.scanAfter=now;
@@ -326,6 +330,60 @@ public final class LumberjackWork {
     private static void finishCollecting(EmploymentData.Station station,CompoundTag finishing){
         finishing.putBoolean("collected",true);
         station.setChanged();
+    }
+
+    private static boolean finishPlanting(ServerLevel level,EmploymentData.Station station,Villager worker,
+                                          Session session,AABB area,CompoundTag finishing){
+        if(!finishing.hasUUID("plot"))return false;
+        var id=finishing.getUUID("plot");
+        var plot=LumberjackPlantings.get(level).ready(id);
+        if(plot==null)return false;
+        var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(plot.block());
+        if(block!=null){
+            var seed=new ItemStack(block,plot.roots().size());
+            if(plantable(level,area,plot,seed)){
+                int needed=plot.roots().size()-preparePlantingStock(station,seed,plot.roots().size());
+                if(needed>0&&WorkshopMaterials.supply(level,station,worker,stack->stack.is(seed.getItem()),needed,
+                        "lumberjack_sapling"))return true;
+                if(session.planting==null)selectPlanting(level,station,worker,session,area,id);
+                if(session.planting!=null&&plant(level,station,worker,session,area))return true;
+            }
+        }
+        // The recorded plot stays ready. A missing sapling or an obstructed plot can be retried.
+        IndustrialWork.alert(level,station,"lumberjack_replant","Replantio pendente no tronco original: falta muda compatível ou acesso.");
+        return false;
+    }
+
+    private static int preparePlantingStock(EmploymentData.Station station,ItemStack seed,int needed){
+        int target=-1;
+        for(int slot=0;slot<=EmploymentData.INPUT_A;slot++){
+            if(slot==EmploymentData.TOOL)continue;
+            var stack=station.getItem(slot);
+            if(!stack.is(seed.getItem()))continue;
+            if(stack.getCount()>=needed)return needed;
+            if(target<0){target=slot;continue;}
+            var stored=station.getItem(target);
+            if(!ItemStack.isSameItemSameTags(stored,stack))continue;
+            int move=Math.min(needed-stored.getCount(),stack.getCount());
+            stored.grow(move);
+            station.removeItem(slot,move);
+            station.setChanged();
+            if(stored.getCount()>=needed)return needed;
+        }
+        return target<0?0:station.getItem(target).getCount();
+    }
+
+    private static boolean finishDelivery(ServerLevel level,EmploymentData.Station station,Villager worker,Session session){
+        if(!br.com.kraftcity.logistics.DiscardChests.hasOffers(FarmerLogistics.offers(station)))return false;
+        if(br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station)==null){
+            IndustrialWork.alert(level,station,"lumberjack_discard","Vincule um baú de descarte. Os recursos permanecem no posto.");
+            return false;
+        }
+        if(!FarmerLogistics.deliverCollected(level,station,worker)){
+            IndustrialWork.alert(level,station,"lumberjack_discard","O descarte aguarda espaço e acesso ao baú vinculado.");
+            session.finishRetry=level.getGameTime()+40;
+        }
+        return true;
     }
 
     private static LumberjackTrees.Tree selectTree(ServerLevel level, EmploymentData.Station station, Villager worker, Session session, AABB area) {
@@ -392,6 +450,8 @@ public final class LumberjackWork {
                 .filter(pos -> pos.getY()==tree.base().getY()).mapToLong(BlockPos::asLong).toArray();
         job.putLongArray("roots",roots);
         LumberjackPlantings.get(level).claim(job);
+        if(!job.hasUUID("planting")&&tree.sapling()!=null)
+            job.putString("planting_seed",net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(tree.sapling()).toString());
         var logs = new ListTag();
         for (var log : tree.logs()) {
             var row = new CompoundTag();

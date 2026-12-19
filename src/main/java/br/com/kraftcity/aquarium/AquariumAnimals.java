@@ -214,6 +214,7 @@ public final class AquariumAnimals {
         if (target == null || !(attacker.level instanceof ServerLevel level)) return false;
         var station = owner(level, attacker);
         if (station == null) return false;
+        if (target instanceof net.minecraft.world.entity.player.Player || target.getUUID().equals(station.worker)) return true;
         if (owner(level, target) == station) return true;
         var tag = target.getPersistentData();
         return tag.hasUUID(NURSERY) && tag.getUUID(NURSERY).equals(station.id)

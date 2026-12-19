@@ -3,6 +3,7 @@ package br.com.residenciasaldeoes.block;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.StringRepresentable;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -20,6 +21,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -30,6 +32,7 @@ import net.minecraftforge.event.ForgeEventFactory;
 
 public final class StumpBlock extends Block {
     public static final BooleanProperty TABLE=BooleanProperty.create("table");
+    private static final EnumProperty<Top> TOP=EnumProperty.create("top",Top.class);
     private static final VoxelShape STUMP=Block.box(6,0,6,10,8,10);
     private static final VoxelShape TABLE_SHAPE=Shapes.or(STUMP,Block.box(0,8,0,16,16,16));
     private final Block slab;
@@ -38,7 +41,7 @@ public final class StumpBlock extends Block {
         super(BlockBehaviour.Properties.of(flammable?Material.WOOD:Material.NETHER_WOOD)
                 .strength(2).sound(SoundType.WOOD));
         this.slab=slab;
-        registerDefaultState(stateDefinition.any().setValue(TABLE,false));
+        registerDefaultState(stateDefinition.any().setValue(TABLE,false).setValue(TOP,Top.MATCHING));
     }
 
     public static void registerVariants() {
@@ -62,7 +65,7 @@ public final class StumpBlock extends Block {
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {
-        builder.add(TABLE);
+        builder.add(TABLE,TOP);
     }
 
     @Override
@@ -77,21 +80,52 @@ public final class StumpBlock extends Block {
     @Override
     public InteractionResult use(BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit) {
         var stack=player.getItemInHand(hand);
-        if(isTable(state)||hit.getDirection()!=Direction.UP||!stack.is(slab.asItem())||!player.mayBuild()
+        if(hit.getDirection()!=Direction.UP||!player.mayBuild()
                 ||!level.mayInteract(player,pos)||!player.mayUseItemAt(pos,Direction.UP,stack))return InteractionResult.PASS;
-        var next=state.setValue(TABLE,true);
+        if(isTable(state)){
+            if(hand!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||!stack.isEmpty()||!level.isEmptyBlock(pos.above()))
+                return InteractionResult.PASS;
+            if(!level.isClientSide){
+                var top=state.getValue(TOP);
+                if(!update(level,pos,player,state.setValue(TABLE,false).setValue(TOP,Top.MATCHING)))return InteractionResult.FAIL;
+                if(!player.getAbilities().instabuild)net.minecraftforge.items.ItemHandlerHelper.giveItemToPlayer(
+                        player,new ItemStack(top==Top.MATCHING?slab:top.block));
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        var top=Top.of(stack);
+        if(top==null)return InteractionResult.PASS;
+        var next=state.setValue(TABLE,true).setValue(TOP,top.block==slab?Top.MATCHING:top);
         if(!level.isUnobstructed(next,pos,CollisionContext.of(player)))return InteractionResult.FAIL;
         if(!level.isClientSide){
-            var snapshot=BlockSnapshot.create(level.dimension(),level,pos);
-            if(!level.setBlock(pos,next,Block.UPDATE_ALL))return InteractionResult.FAIL;
-            if(ForgeEventFactory.onBlockPlace(player,snapshot,Direction.UP)){
-                snapshot.restore(true,false);
-                return InteractionResult.FAIL;
-            }
+            if(!update(level,pos,player,next))return InteractionResult.FAIL;
             if(!player.getAbilities().instabuild)stack.shrink(1);
-            var sound=slab.defaultBlockState().getSoundType(level,pos,player);
+            var sound=top.block.defaultBlockState().getSoundType(level,pos,player);
             level.playSound(null,pos,sound.getPlaceSound(),SoundSource.BLOCKS,(sound.getVolume()+1)/2,sound.getPitch()*.8F);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static boolean update(Level level,BlockPos pos,Player player,BlockState next){
+        var snapshot=BlockSnapshot.create(level.dimension(),level,pos);
+        if(!level.setBlock(pos,next,Block.UPDATE_ALL))return false;
+        if(!ForgeEventFactory.onBlockPlace(player,snapshot,Direction.UP))return true;
+        snapshot.restore(true,false);
+        return false;
+    }
+
+    private enum Top implements StringRepresentable {
+        MATCHING(null), OAK(Blocks.OAK_SLAB), SPRUCE(Blocks.SPRUCE_SLAB), BIRCH(Blocks.BIRCH_SLAB),
+        JUNGLE(Blocks.JUNGLE_SLAB), ACACIA(Blocks.ACACIA_SLAB), DARK_OAK(Blocks.DARK_OAK_SLAB),
+        MANGROVE(Blocks.MANGROVE_SLAB), CRIMSON(Blocks.CRIMSON_SLAB), WARPED(Blocks.WARPED_SLAB);
+
+        private final Block block;
+        Top(Block block){this.block=block;}
+        @Override public String getSerializedName(){return name().toLowerCase(java.util.Locale.ROOT);}
+
+        static Top of(ItemStack stack){
+            for(var top:values())if(top.block!=null&&stack.is(top.block.asItem()))return top;
+            return null;
+        }
     }
 }

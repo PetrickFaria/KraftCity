@@ -7,23 +7,37 @@ import net.minecraft.network.chat.Component;
 
 public final class KraftConfirmScreen extends ConfirmScreen {
     private final Component explanation;
+    private final Component alternate;
+    private final Runnable alternateAction;
     private int left, top, panelWidth, panelHeight;
     private int buttonY;
 
     public KraftConfirmScreen(BooleanConsumer callback, Component heading, Component explanation,
                               Component yes, Component no) {
+        this(callback,heading,explanation,yes,no,null,null);
+    }
+
+    public KraftConfirmScreen(BooleanConsumer callback, Component heading, Component explanation,
+                              Component yes, Component no, Component alternate, Runnable alternateAction) {
         super(callback, heading, explanation, yes, no);
         this.explanation = explanation;
+        this.alternate = alternate;
+        this.alternateAction = alternateAction;
     }
 
     @Override protected void addButtons(int ignored) {
         panelWidth = Math.min(300, width - 12);
         int lines = explanation.getString().isEmpty() ? 0 : font.split(explanation, panelWidth - 24).size();
         buttonY = 35 + lines * 10;
-        panelHeight = buttonY + 29;
+        panelHeight = buttonY + 29 + (alternate == null ? 0 : 22);
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
         int buttonWidth = (panelWidth - 30) / 2;
+        if (alternate != null) {
+            addExitButton(new KraftButton(left + 12, top + buttonY, panelWidth - 24, 18,
+                    alternate, b -> alternateAction.run()));
+            buttonY += 22;
+        }
         addExitButton(new KraftButton(left + 12, top + buttonY, buttonWidth, 18, yesButton, b -> callback.accept(true)));
         addExitButton(new KraftButton(left + panelWidth - 12 - buttonWidth, top + buttonY,
                 buttonWidth, 18, noButton, b -> callback.accept(false)));

@@ -197,7 +197,7 @@ public final class ButcherWork {
             }
             if (ButcherFoodSupply.replenish(level, station, worker, stack -> true, "butcher_reserve")) return true;
         }
-        return ButcherFence.returnInside(level,station,worker);
+        return FarmerLogistics.deliverCollected(level,station,worker)||ButcherFence.returnInside(level,station,worker);
     }
 
     public static ItemStack reservedFoodInTransit(EmploymentData.Station station) {

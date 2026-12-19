@@ -899,11 +899,15 @@ public final class FarmerLogistics {
     }
 
     static boolean deliverCollected(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(IndustrialWork.eveningOnly(station.profession))return false;
+        boolean butcher=station.profession==Profession.BUTCHER;
+        if(IndustrialWork.eveningOnly(station.profession)&&!butcher)return false;
         long now=level.getGameTime();
         if(now<NEXT_DISCARD.getOrDefault(worker,0L))return false;
         var items=offers(station);
-        if(!DiscardChests.hasOffers(items))return false;
+        if(!DiscardChests.hasOffers(items)){
+            if(butcher)NEXT_DISCARD.put(worker,now+20);
+            return false;
+        }
         var binding=br.com.kraftcity.logistics.DiscardBinding.boundPosition(level,station);
         var destinations=station.profession==Profession.LUMBERJACK||station.profession==Profession.FISHERMAN
             ?binding==null?List.<BlockPos>of():List.of(binding)
@@ -926,6 +930,8 @@ public final class FarmerLogistics {
         }
         if(ROUTES.containsKey(worker))stopRoute(worker);
         NEXT_DISCARD.put(worker,now+40);
+        if(butcher)
+            IndustrialWork.alert(level,station,"butcher_discard","O descarte do Açougueiro aguarda espaço e acesso ao baú.");
         return false;
     }
 

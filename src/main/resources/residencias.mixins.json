@@ -44,6 +44,7 @@
     "AquariumMobBucketMixin",
     "MobBucketTypeAccessor",
     "AquariumMovementMixin",
+    "AquariumEffectSourceMixin",
     "ResidentWakeUpMixin",
     "IndustrialIrrigationMixin",
     "GoldEquipmentDurabilityMixin",

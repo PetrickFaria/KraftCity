@@ -175,6 +175,34 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",batch="aquarist_pufferfish_contact",timeoutTicks=80)
+    public static void linked_pufferfish_cannot_hurt_or_poison_its_caretaker_player_or_companion(GameTestHelper h){
+        var f=fixture(h);
+        tank(f,3);
+        var puffer=(net.minecraft.world.entity.animal.Pufferfish)link(f,0,AquaticSpecies.PUFFERFISH);
+        var companion=link(f,1,AquaticSpecies.AXOLOTL);
+        puffer.setPuffState(2);
+        var poison=net.minecraft.world.effect.MobEffects.POISON;
+        for(var target:java.util.List.of(f.worker,companion,f.player)){
+            var health=target.getHealth();
+            check(!target.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(puffer),3)
+                &&target.getHealth()==health,"Linked pufferfish hurt a protected target");
+            check(!target.addEffect(new net.minecraft.world.effect.MobEffectInstance(poison,60),puffer)
+                &&!target.hasEffect(poison),"Linked pufferfish poisoned a protected target");
+        }
+        puffer.playerTouch(f.player);
+        check(!f.player.hasEffect(poison)&&f.player.getHealth()==f.player.getMaxHealth(),
+                "Vanilla contact harmed a player");
+        var wild=EntityType.PUFFERFISH.create(f.level);
+        check(f.worker.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wild),1)
+            &&f.worker.addEffect(new net.minecraft.world.effect.MobEffectInstance(poison,60),wild),
+            "Wild pufferfish were accidentally made harmless");
+        var link=AquariumAnimals.link(f.post,0);
+        link.putUUID("animal",UUID.randomUUID());
+        check(!AquariumAnimals.protects(puffer,f.worker),"Protection persisted after the bond was invalidated");
+        h.succeed();
+    }
+
     @GameTest(template="empty",batch="aquarist_extended_buckets",timeoutTicks=120)
     public static void aquarium_round_trips_cod_salmon_pufferfish_and_tadpole(GameTestHelper h) {
         var f=fixture(h);

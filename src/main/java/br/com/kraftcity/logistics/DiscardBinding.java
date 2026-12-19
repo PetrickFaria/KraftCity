@@ -6,25 +6,16 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.industry.IndustrialWork;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 public final class DiscardBinding {
     private static final String TARGET = "discard_binding_pos";
@@ -33,8 +24,6 @@ public final class DiscardBinding {
     private static final String SOURCE_ID = "collector_source_id";
     private static final String MANUAL_ONLY = "discard_manual_only";
     private static final String TILE_ID = "KraftCityDiscardIdentity";
-    private record Selection(ServerLevel level, UUID station, long expires, long epoch, boolean source) {}
-    private static final Map<ServerPlayer, Selection> SELECTIONS = new WeakHashMap<>();
 
     public static void begin(ServerPlayer player, EmploymentData.Station station) {
         begin(player, station, false);
@@ -48,73 +37,51 @@ public final class DiscardBinding {
         var level = player.getLevel();
         if (!valid(level, station) || source && station.profession != Profession.COLLECTOR
                 || !level.mayInteract(player, station.pos) || !realPlayer(player)) {
-            message(player, "Você não tem acesso para vincular um recipiente a este trabalhador.");
+            ChestSelection.message(player, "Você não tem acesso para vincular um recipiente a este trabalhador.");
             return;
         }
-        if (linked(level, station, source)) {
-            message(player, "Desvincule o recipiente atual antes de escolher outro.");
-            return;
-        }
-        SELECTIONS.put(player, new Selection(level, station.id, level.getGameTime()+600, Employment.epoch(station), source));
-        player.closeContainer();
-        message(player, "Clique com o botão direito no recipiente em até 30 segundos. Agache e clique no posto para cancelar.");
+        var id = station.id;
+        long epoch = Employment.epoch(station);
+        ChestSelection.begin(player, (actor, pos) -> select(actor, id, epoch, source, pos));
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
-    public static void select(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand()!=InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return;
-        var selection = SELECTIONS.get(player);
-        if (selection==null) return;
+    private static void select(ServerPlayer player, UUID id, long epoch, boolean source, BlockPos pos) {
         var level = player.getLevel();
-        var station = EmploymentData.get(level).station(selection.station);
-        boolean source = selection.source;
-        if (!realPlayer(player) || selection.level!=level || selection.expires<level.getGameTime() || !valid(level, station)
-            || !level.mayInteract(player, station.pos) || Employment.epoch(station)!=selection.epoch
-            || source && station.profession != Profession.COLLECTOR || linked(level,station,source)) {
-            SELECTIONS.remove(player);
-            message(player, "Seleção encerrada. Abra o posto para tentar novamente.");
-            return;
-        }
-        if (event.isCanceled() || event.getUseBlock()==Event.Result.DENY || event.getUseItem()==Event.Result.DENY) {
-            message(player, "O acesso ao recipiente foi bloqueado.");
-            return;
-        }
-        event.setCancellationResult(InteractionResult.SUCCESS);
-        event.setCanceled(true);
-        var pos = event.getPos();
-        if (player.isShiftKeyDown() && pos.equals(station.pos)) {
-            SELECTIONS.remove(player);
-            message(player, "Seleção cancelada.");
+        var station = EmploymentData.get(level).station(id);
+        if (!realPlayer(player) || !valid(level, station) || !level.mayInteract(player, station.pos)
+                || Employment.epoch(station) != epoch || source && station.profession != Profession.COLLECTOR) {
+            ChestSelection.message(player, "Seleção encerrada. Abra o posto para tentar novamente.");
             return;
         }
         if (!inRange(level,station,pos,source)) {
-            message(player, source ? "O baú de coleta deve estar dentro da área do Coletor."
+            ChestSelection.message(player, source ? "O baú de coleta deve estar dentro da área do Coletor."
                 : "O recipiente deve estar a até cinco blocos da área de trabalho.");
             return;
         }
         if (!level.mayInteract(player, pos) || !DiscardChests.canOpen(level, pos, player)) {
-            message(player, "Você não tem acesso a este recipiente.");
+            ChestSelection.message(player, "Você não tem acesso a este recipiente.");
             return;
         }
         var tile = level.getBlockEntity(pos);
         if (station.sector==Profession.Sector.COMMERCIAL && (tile instanceof EnderChestBlockEntity || ArcaneDiscard.isEnder(tile))) {
-            message(player, "Vincule um recipiente de descarte com inventário local.");
+            ChestSelection.message(player, "Vincule um recipiente de descarte com inventário local.");
             return;
         }
         if (tile instanceof EnderChestBlockEntity chest && tile.getBlockState().is(Blocks.ENDER_CHEST)) {
             if (!EnderDiscard.authorize(chest, player)) {
-                message(player, "Este Baú do Ender pertence a outro jogador.");
+                ChestSelection.message(player, "Este Baú do Ender pertence a outro jogador.");
                 return;
             }
         } else if (ArcaneDiscard.isEnder(tile)) {
             if (!ArcaneDiscard.authorize(tile, player, station, source)) {
-                message(player, "Baú Arcano (Fim) bloqueado ou versão/canal incompatível.");
+                ChestSelection.message(player, "Baú Arcano (Fim) bloqueado ou versão/canal incompatível.");
                 return;
             }
         } else if (!supports(level, station, pos)) {
-            message(player, "O recipiente está bloqueado ou não oferece um inventário de automação acessível.");
+            ChestSelection.message(player, "O recipiente está bloqueado ou não oferece um inventário de automação acessível.");
             return;
         }
+        if (!ArcaneDiscard.isEnder(tile)) ArcaneDiscard.clear(station, source);
         var data = tile.getPersistentData();
         if (!data.hasUUID(TILE_ID)) {
             data.putUUID(TILE_ID, UUID.randomUUID());
@@ -123,8 +90,7 @@ public final class DiscardBinding {
         station.industry.putLong(source ? SOURCE_TARGET : TARGET, pos.asLong());
         station.industry.putUUID(source ? SOURCE_ID : ID, data.getUUID(TILE_ID));
         station.setChanged();
-        SELECTIONS.remove(player);
-        message(player, source ? "Baú de Coleta vinculado." : station.profession==Profession.COLLECTOR
+        ChestSelection.message(player, source ? "Baú de Coleta vinculado." : station.profession==Profession.COLLECTOR
             ? "Baú de Depósito vinculado." : "Baú de Descarte vinculado.");
     }
 
@@ -240,7 +206,8 @@ public final class DiscardBinding {
             || source && station.profession!=Profession.COLLECTOR
             || !player.getLevel().mayInteract(player, station.pos) || !linked(player.getLevel(), station,source)) return;
         clear(station,source);
-        message(player,source?"Baú de Coleta desvinculado.":station.profession==Profession.COLLECTOR
+        ChestSelection.cancel(player);
+        ChestSelection.message(player,source?"Baú de Coleta desvinculado.":station.profession==Profession.COLLECTOR
             ?"Baú de Depósito desvinculado.":"Baú de Descarte desvinculado.");
     }
 
@@ -270,10 +237,6 @@ public final class DiscardBinding {
     static boolean permitsDestination(ServerLevel level, EmploymentData.Station station, BlockPos pos) {
         var target = boundPosition(level, station);
         return target != null ? target.equals(pos) : allowsAutomaticDestination(station);
-    }
-
-    private static void message(ServerPlayer player, String message) {
-        player.sendSystemMessage(Component.literal(message));
     }
 
     private DiscardBinding() {}

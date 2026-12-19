@@ -313,15 +313,9 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     private void addCollectorChest(int x,int y,String label,boolean linked,int bind,int unlink) {
         var button=new KraftButton(leftPos+x,topPos+y,152,18,Component.literal(label+(linked?" ✓":"")),
-            pressed->{
-                if(!linked){option(0,bind);return;}
-                minecraft.setScreen(new KraftConfirmScreen(confirmed->{
-                    minecraft.setScreen(this);
-                    if(confirmed)option(0,unlink);
-                },Component.literal("Desvincular "+label+"?"),Component.empty(),
-                    Component.literal("Desvincular"),Component.literal("Cancelar")));
-            },(pressed,pose,mouseX,mouseY)->renderTooltip(pose,
-                Component.literal(linked?"Clique para desvincular":"Clique para vincular"),mouseX,mouseY));
+            pressed->DiscardBindingButton.select(this,linked,label,()->option(0,bind),()->option(0,unlink)),
+            (pressed,pose,mouseX,mouseY)->renderTooltip(pose,
+                Component.literal(linked?"Trocar ou desvincular":"Clique para vincular"),mouseX,mouseY));
         addRenderableWidget(button);
     }
 

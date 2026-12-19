@@ -404,6 +404,33 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
+    @GameTest(template="empty",batch="stump_mixed_woods",timeoutTicks=45)
+    public static void oak_stump_supports_and_returns_a_spruce_top(GameTestHelper h){
+        var level=h.getLevel();
+        var pos=h.absolutePos(new BlockPos(4,4,4));
+        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
+        player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
+        var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes","oak_stump"));
+        level.setBlockAndUpdate(pos,stump.defaultBlockState());
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+        var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
+        player.setItemInHand(hand,new ItemStack(Items.SPRUCE_SLAB));
+        check(stump.use(level.getBlockState(pos),level,pos,player,hand,top).consumesAction(),
+                "A vanilla spruce slab could not attach to the oak stump");
+        var table=level.getBlockState(pos);
+        var saved=net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.nbt.NbtUtils.writeBlockState(table));
+        check(table==saved&&level.isEmptyBlock(pos.above()),"The mixed tabletop did not persist in one block");
+        var drops=Block.getDrops(saved,level,pos,null);
+        check(drops.stream().anyMatch(stack->stack.is(Items.SPRUCE_SLAB))
+            &&drops.stream().noneMatch(stack->stack.is(Items.OAK_SLAB)),"Breaking the table would give the wrong slab");
+        player.setShiftKeyDown(true);
+        check(player.getMainHandItem().isEmpty()&&stump.use(table,level,pos,player,hand,top).consumesAction(),
+            "The mixed top could not be detached");
+        check(level.getBlockState(pos)==stump.defaultBlockState()&&player.getInventory().countItem(Items.SPRUCE_SLAB)==1,
+            "Detachment did not restore the stump and return exactly one spruce slab");
+        h.succeed();
+    }
+
     @GameTest(template="empty",batch="residential_food_worker",timeoutTicks=420)
     public static void hungry_worker_eats_multiple_portions_and_retains_employment(GameTestHelper h){
         var level=h.getLevel();
@@ -1663,6 +1690,32 @@ public final class ResidentialMealGameTests {
             check(!drop[0].isAlive()&&station.countItem(Items.BRICK)==1,"worker failed to restart collection");
             check(witnessed[1]&&MealReservations.current(level,worker)==null,"return skipped the ladder or kept a plate claim");
         }).thenExecute(worker::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_elevated_guard_return",timeoutTicks=950)
+    public static void garrison_finishes_an_upstairs_meal_and_descends_to_guard(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,0,false);
+        var soldier=meal.courier;
+        var data=ResidenceData.get(level);
+        var post=meal.lowerFloor.west(2).south(3);
+        var apartment=soldier.position();
+        var station=hireMealWorker(level,soldier,post,Profession.SOLDIER);
+        soldier.setPos(apartment);
+        station.military.putString("mode","GUARD");
+        var plate=meal.plates.get(0);
+        IronPlateBlock.add(level,plate,Food.CAKE,1);
+        data.setResidentHunger(soldier.getUUID(),7);
+        h.startSequence().thenWaitUntil(()->{
+            check(data.residentHunger(soldier.getUUID())==16&&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==5,
+                    "waiting for the guard to finish its upstairs meal "+soldier.position());
+        }).thenWaitUntil(()->{
+            var military=br.com.kraftcity.military.Military.mode(station);
+            check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35&&military==br.com.kraftcity.military.Military.Mode.GUARD,
+                    "waiting for the same garrison post after the meal: "+soldier.position()+" "+station.military);
+            check(meal.ladderTrips[1]&&MealReservations.current(level,soldier)==null,
+                    "The guard skipped the ladder or retained the meal claim");
+        }).thenExecute(soldier::discard).thenSucceed();
     }
 
     @GameTest(template="empty",batch="residential_meal_near_ladder_landing",timeoutTicks=470)

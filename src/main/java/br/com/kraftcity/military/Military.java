@@ -369,7 +369,17 @@ public final class Military {
     public static void returnFromMeal(ServerLevel level, Villager soldier) {
         var station = station(soldier);
         if(!military(station)||!onDuty(level,station))return;
-        if(!insideArea(station,soldier.position()))station.military.putBoolean("meal_return",true);
+        if(mode(station)==Mode.GUARD){
+            clearTask(soldier,station);
+            soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+            soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+        }
+        resumeAfterMeal(station,soldier);
+    }
+
+    private static void resumeAfterMeal(EmploymentData.Station station,Villager soldier){
+        if(mode(station)==Mode.GUARD||!insideArea(station,soldier.position()))
+            station.military.putBoolean("meal_return",true);
         if(mode(station)==Mode.GUARD){
             station.military.putBoolean("guard_order",true);
             station.military.remove("guard_exit_checked");
@@ -394,7 +404,7 @@ public final class Military {
             boolean eating=br.com.residenciasaldeoes.ResidentialMeals.eating(v);
             if(mealIsSafe(l,s,v)&&(eating||area.contains(v.position())&&onDuty(l,s)&&mode(s)!=Mode.FOLLOW))return;
             br.com.residenciasaldeoes.ResidentialMeals.pause(v);
-            if(eating)returnFromMeal(l,v);
+            if(eating&&onDuty(l,s))resumeAfterMeal(s,v);
         }
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.deliveringFragments(v)){
             if(onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&area.contains(v.position())&&target(l,s,v)==null)return;
@@ -443,7 +453,9 @@ public final class Military {
         var navigation=v.getNavigation();
         boolean availableForCommute=!Employment.fleeing(v)&&!s.military.hasUUID("target");
         if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.tick(l,v,MilitaryArea.WALK))return;
-        if(s.military.getBoolean("meal_return")){
+        if(availableForCommute&&s.military.getBoolean("meal_return")){
+            if(br.com.kraftcity.employment.ResidentialLadderRoute.descendToWork(l,v,
+                    s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
             if(!area.contains(v.position())){
                 if(area.returnFromMeal(v,s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
             }else{

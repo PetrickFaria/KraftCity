@@ -92,8 +92,16 @@ public final class LumberjackPlantings extends SavedData {
     }
 
     void completed(CompoundTag job){
-        if(!job.hasUUID("planting"))return;
-        var plot=plots.get(job.getUUID("planting"));
+        Plot plot;
+        if(job.hasUUID("planting")){
+            plot=plots.get(job.getUUID("planting"));
+        }else if(job.contains("planting_seed",Tag.TAG_STRING)){
+            var block=ResourceLocation.tryParse(job.getString("planting_seed"));
+            var roots=Arrays.stream(job.getLongArray("roots")).mapToObj(BlockPos::of).distinct().toList();
+            if(block==null||roots.size()!=1&&roots.size()!=4)return;
+            plot=new Plot(UUID.randomUUID(),block,roots,false);
+            job.putUUID("planting",plot.id());
+        }else return;
         if(plot==null||plot.ready())return;
         remove(plot);
         var conflicts=plots.values().stream().filter(Plot::ready)
@@ -104,6 +112,11 @@ public final class LumberjackPlantings extends SavedData {
 
     List<Plot> ready(){
         return plots.values().stream().filter(Plot::ready).toList();
+    }
+
+    Plot ready(UUID id){
+        var plot=plots.get(id);
+        return plot!=null&&plot.ready()?plot:null;
     }
 
     boolean pending(Plot plot){return plot.equals(plots.get(plot.id()));}

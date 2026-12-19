@@ -7674,19 +7674,70 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=720,batch="lumberjack_plant_buffer")
-    public static void lumberjack_harvests_a_natural_tree_without_creating_a_plot(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_plant_buffer")
+    public static void lumberjack_replants_and_deposits_before_cutting_the_next_natural_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var root=lumberTree(f,f.p.east(2).above(),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
+        var next=lumberTree(f,f.p.west(5).above(),Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
+        var box=f.p.south(4).above();
+        f.l.setBlockAndUpdate(box,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(box);
+        var identity=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        f.s.industry.putLong("discard_binding_pos",box.asLong());
+        f.s.industry.putUUID("discard_binding_id",identity);
         f.v.setPos(Vec3.atBottomCenterOf(root.south()));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
-            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the natural trunk cut"))
-            .thenIdle(140).thenExecute(()->check(f.l.isEmptyBlock(root)&&f.s.industry.getLong("lumberjack_plant_count")==0,
-                "Natural tree was assigned a replant plot")).thenSucceed();
+        h.startSequence().thenWaitUntil(()->{
+            if (!f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)){
+                check(barrel.isEmpty(),"The lumberjack deposited before planting");
+                check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The second tree was felled before replanting");
+                check(false,"Waiting for the original birch root to be replanted");
+            }
+            check(f.s.industry.getLong("lumberjack_cut_count")==4,"The second tree was started before replanting");
+        }).thenWaitUntil(()->{
+            check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The lumberjack cut the second tree before depositing");
+            check(barrel.countItem(Items.BIRCH_LOG)==4,"Waiting for four physically collected logs in the bound barrel");
+        }).thenWaitUntil(()->{
+            check(f.s.industry.getLong("lumberjack_cut_count")>4,"Waiting for the second cut");
+            check(barrel.countItem(Items.BIRCH_LOG)==4&&count(f,Items.BIRCH_LOG)==0,"Logs lost or duplicated");
+            f.v.setNoAi(true);
+        }).thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=400,batch="butcher_idle_discard")
+    public static void idle_butcher_returns_after_a_full_barrel_has_room_and_keeps_food(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER,32,post->{});
+        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+        var box=f.p.south(4).above();
+        f.l.setBlockAndUpdate(box,Blocks.BARREL.defaultBlockState());
+        var barrel=(BarrelBlockEntity)f.l.getBlockEntity(box);
+        var identity=UUID.randomUUID();
+        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+        f.s.industry.putLong("discard_binding_pos",box.asLong());
+        f.s.industry.putUUID("discard_binding_id",identity);
+        for(int slot=0;slot<barrel.getContainerSize();slot++)barrel.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
+        f.s.setItem(0,new ItemStack(Items.BEEF,4));
+        f.s.setItem(1,new ItemStack(Items.LEATHER,3));
+        f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.WHEAT_SEEDS,5));
+        f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.WHEAT,5));
+        f.s.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.CARROT,5));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenIdle(55).thenExecute(()->{
+            check(count(f,Items.BEEF)==4&&count(f,Items.LEATHER)==3,"Full barrel lost slaughter drops");
+            barrel.setItem(0,ItemStack.EMPTY);
+            barrel.setItem(1,ItemStack.EMPTY);
+        }).thenWaitUntil(()->{
+            check(barrel.countItem(Items.BEEF)==4&&barrel.countItem(Items.LEATHER)==3,"Waiting for the daytime deposit");
+            check(count(f,Items.BEEF)==0&&count(f,Items.LEATHER)==0,"The items were duplicated");
+            check(f.s.getItem(EmploymentData.INPUT_A).getCount()==5&&f.s.getItem(EmploymentData.INPUT_B).getCount()==5
+                &&f.s.getItem(EmploymentData.EQUIPMENT).getCount()==5,"Breeding inputs were deposited");
+            f.v.setNoAi(true);
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=380,batch="lumberjack_bound_barrel")

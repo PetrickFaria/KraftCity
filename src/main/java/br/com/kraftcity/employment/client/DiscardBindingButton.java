@@ -9,18 +9,24 @@ import net.minecraft.network.chat.Component;
 public final class DiscardBindingButton {
     public static Button create(int x, int y, int width, Screen parent, boolean linked, Runnable bind, Runnable unlink) {
         return new KraftButton(x, y, width, 18, Component.literal(linked ? "Desvincular Baú" : "Vincular Baú"), button -> {
-            if (!linked) {
-                bind.run();
-                return;
-            }
-            var minecraft = Minecraft.getInstance();
-            minecraft.setScreen(new KraftConfirmScreen(confirmed -> {
-                minecraft.setScreen(parent);
-                if (confirmed) unlink.run();
-            }, Component.literal("Desvincular o Baú de Descarte?"),
-                Component.literal("Os itens permanecem no contêiner."),
-                Component.literal("Desvincular"), Component.literal("Cancelar")));
+            select(parent, linked, "Baú de Descarte", bind, unlink);
         });
+    }
+
+    public static void select(Screen parent, boolean linked, String label, Runnable bind, Runnable unlink) {
+        if (!linked) {
+            bind.run();
+            return;
+        }
+        var minecraft = Minecraft.getInstance();
+        minecraft.setScreen(new KraftConfirmScreen(confirmed -> {
+            minecraft.setScreen(parent);
+            if (confirmed) unlink.run();
+        }, Component.literal(label), Component.literal("Os itens permanecem no contêiner."),
+                Component.literal("Desvincular"), Component.literal("Cancelar"), Component.literal("Trocar Baú"), () -> {
+                    minecraft.setScreen(parent);
+                    bind.run();
+                }));
     }
 
     private DiscardBindingButton() {}

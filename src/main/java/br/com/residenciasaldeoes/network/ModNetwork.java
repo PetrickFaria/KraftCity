@@ -26,7 +26,7 @@ import javax.imageio.ImageIO;
 import java.util.function.Supplier;
 
 public final class ModNetwork {
- private static final String VERSION="17";
+ private static final String VERSION="18";
  public static final int MAX_SKIN_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
  public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation(ResidenciasDosAldeoes.MODID,"main"),()->VERSION,VERSION::equals,VERSION::equals);
  private static int id; private ModNetwork(){}
@@ -52,6 +52,7 @@ public final class ModNetwork {
   CHANNEL.messageBuilder(WidthRejected.class,id++,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
       .encoder(WidthRejected::encode).decoder(WidthRejected::decode)
       .consumerMainThread(WidthRejected::handle).add();
+  br.com.kraftcity.logistics.ChestSelection.register(id++,id++);
  }
  public static void registrationMode(ServerPlayer player,boolean enabled){
   CHANNEL.send(PacketDistributor.PLAYER.with(()->player),new RegistrationMode(enabled));
