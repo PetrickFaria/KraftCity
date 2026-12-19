@@ -308,22 +308,28 @@ public final class AquaristGameTests {
 
     @GameTest(template="empty",batch="aquarist_water_boundary",timeoutTicks=40)
     public static void aquarium_vanilla_step_cannot_climb_out_of_the_water(GameTestHelper h) {
-        var f=fixture(h);
-        tank(f,3);
-        var fish=link(f,0,AquaticSpecies.TROPICAL_FISH);
-        var position=new Vec3(f.post.pos.getX()+1.72,f.post.pos.getY()+3.81,f.post.pos.getZ()+.5);
-        check(AquariumWater.inWater(f.level,position),"Boundary fixture starts outside the water");
-        var motion=new Vec3(.24,0,0);
-        var wild=EntityType.TROPICAL_FISH.create(f.level);
-        wild.setPos(position);
-        wild.setOnGround(true);
-        wild.move(MoverType.SELF,motion);
-        check(!AquariumWater.inWater(f.level,wild.position()),"Aquarium boundary affected an unlinked fish");
-        fish.setPos(position);
-        fish.setOnGround(true);
-        fish.move(MoverType.SELF,motion);
-        check(AquariumWater.inWater(f.level,fish.position()),"Vanilla collision pushed a linked fish onto the rim: "+fish.position());
-        h.succeed();
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(140288,0,139264));
+        area.whenReady(h,()->{
+            var post=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
+            var worker=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(6,3,6),area.offset);
+            var f=fixture(h,post,post.offset(-4,0,-4),worker);
+            tank(f,3);
+            var fish=link(f,0,AquaticSpecies.TROPICAL_FISH);
+            var position=new Vec3(f.post.pos.getX()+1.72,f.post.pos.getY()+3.81,f.post.pos.getZ()+.5);
+            check(AquariumWater.inWater(f.level,position),"Boundary fixture starts outside the water");
+            var motion=new Vec3(.24,0,0);
+            var wild=EntityType.TROPICAL_FISH.create(f.level);
+            wild.setPos(position);
+            wild.setOnGround(true);
+            wild.move(MoverType.SELF,motion);
+            check(!AquariumWater.inWater(f.level,wild.position()),"Aquarium boundary affected an unlinked fish");
+            fish.setPos(position);
+            fish.setOnGround(true);
+            fish.move(MoverType.SELF,motion);
+            check(AquariumWater.inWater(f.level,fish.position()),"Vanilla collision pushed a linked fish onto the rim: "+fish.position());
+            area.release();
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",batch="aquarist_breeding",timeoutTicks=80)

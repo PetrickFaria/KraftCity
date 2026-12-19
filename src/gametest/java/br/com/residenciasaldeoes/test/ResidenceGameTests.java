@@ -737,27 +737,49 @@ public final class ResidenceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=1000,batch="doors")
     public static void night_door_task_wakes_leader_then_returns_to_same_bed(GameTestHelper h){
-        floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand sleeping residence");
-        for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
-        Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
-        check(data.link(level,absoluteHome,leader).equals("ok"),"Could not link sleeping leader");
-        BlockPos bedLocal=new BlockPos(5,3,5),bed=h.absolutePos(bedLocal);var bedHead=Blocks.WHITE_BED.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD)
-                .setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.NORTH);
-        h.setBlock(bedLocal.relative(Direction.SOUTH),bedHead.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT));h.setBlock(bedLocal,bedHead);
-        ResidenceData.Home residentHome=data.owner(leader.getUUID());BlockPos bedFoot=bed.relative(Direction.SOUTH);
-        boolean bedIsInside=(Boolean)invoke("bedInsideHome",new Class[]{net.minecraft.server.level.ServerLevel.class,BlockPos.class,ResidenceData.Home.class},level,bed,residentHome);
-        check(bedIsInside,"Fixture bed is outside the registered residential volume; home="+residentHome.pos+" size="+residentHome.size+" head="+bed+" headState="+level.getBlockState(bed)+" foot="+bedFoot+" footState="+level.getBlockState(bedFoot)+" chunk="+level.hasChunkAt(bed));
-        check(data.reserveBed(leader.getUUID(),level.dimension(),absoluteHome,bed),"Could not reserve leader's current bed");
-        leader.startSleeping(bed);BlockPos doorLocal=new BlockPos(7,3,6);placeOpenDoor(h,doorLocal,Blocks.OAK_DOOR);level.setDayTime(13_001L);
-        invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,300_000L+level.getGameTime());
-        check(!leader.isSleeping(),"Sleeping leader was not woken when no other resident was available");
-        check(leader.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Woken leader did not receive the bounded door task");
-        check(data.bedClaim(leader.getUUID())!=null&&data.bedClaim(leader.getUUID()).bed().equals(bed),"The original bed claim was not preserved while waking the leader; sleeping="+leader.isSleeping()+" position="+leader.getSleepingPos()+" owner="+data.owner(leader.getUUID())+" state="+level.getBlockState(bed));
-        h.succeedWhen(()->{
-            check(!level.getBlockState(h.absolutePos(doorLocal)).getValue(DoorBlock.OPEN),"Resident did not physically close the nighttime door");
-            check(leader.isSleeping()&&leader.getSleepingPos().orElse(null)!=null&&leader.getSleepingPos().orElseThrow().equals(bed),"Resident did not return to its original bed after closing the door");
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18432,0,17408));
+        area.whenReady(h,()->{
+            var level=h.getLevel();
+            var home=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
+            var anchor=ResidenciasDosAldeoes.ANCHOR.get();
+            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2)))
+                if(!pos.equals(home))level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            var bed=home.offset(-1,1,-1);
+            var bedHead=Blocks.WHITE_BED.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD)
+                    .setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.NORTH);
+            level.setBlockAndUpdate(bed.south(),bedHead.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT));
+            level.setBlockAndUpdate(bed,bedHead);
+            var door=home.offset(1,1,0);
+            var open=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.OPEN,true);
+            level.setBlock(door,open,net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            level.setBlock(door.above(),open.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            check(level.getBlockState(door).is(Blocks.OAK_DOOR)&&level.getBlockState(door).getValue(DoorBlock.OPEN),
+                    "The isolated fixture must begin with an open wooden door");
+
+            level.setBlockAndUpdate(home,anchor.defaultBlockState());
+            check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5,5),"Could not expand sleeping residence");
+            var leader=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(5,3,7),area.offset);
+            var data=ResidenceData.get(level);
+            check(data.link(level,home,leader).equals("ok")&&level.getEntity(leader.getUUID())==leader,"Could not link sleeping leader");
+            var residentHome=data.owner(leader.getUUID());
+            check((Boolean)invoke("bedInsideHome",new Class[]{net.minecraft.server.level.ServerLevel.class,BlockPos.class,ResidenceData.Home.class},level,bed,residentHome),
+                    "Fixture bed is outside the registered residential volume: "+bed);
+            check(data.reserveBed(leader.getUUID(),level.dimension(),home,bed),"Could not reserve leader's current bed");
+            leader.startSleeping(bed);
+            level.setDayTime(13_001L);
+            invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,300_000L+level.getGameTime());
+            check(!leader.isSleeping(),"Sleeping leader was not woken when no other resident was available");
+            check(leader.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Woken leader did not receive the bounded door task");
+            check(data.bedClaim(leader.getUUID())!=null&&data.bedClaim(leader.getUUID()).bed().equals(bed),
+                    "The original bed claim was not preserved while waking the leader");
+            h.startSequence().thenWaitUntil(()->{
+                check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Resident did not physically close the nighttime door");
+                check(leader.isSleeping()&&leader.getSleepingPos().filter(bed::equals).isPresent(),
+                        "Resident did not return to its original bed after closing the door: "+leader.position()
+                        +" target="+leader.getSleepingPos()+" claim="+data.bedClaim(leader.getUUID())
+                        +" day="+level.getDayTime());
+            }).thenExecute(area::release).thenSucceed();
         });
     }
     @GameTest(template="empty",timeoutTicks=900,batch="doors")
