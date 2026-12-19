@@ -372,7 +372,10 @@ public final class ResidenceGameTests {
         var level=h.getLevel();
         clearFixtureWorld(level);
         level.setDayTime(1000);
-        // Let the world process any clock jump before creating this new residence.
+        // Restore the clear corridor expected by floor(h) before creating this residence.
+        for(int x=1;x<15;x++)for(int z=1;z<15;z++)for(int y=2;y<=4;y++)
+            h.setBlock(new BlockPos(x,y,z),Blocks.AIR);
+        // Let the world process any clock jump before creating the residence.
         h.runAfterDelay(6,()->exerciseEmployedCourier(h));
     }
 

@@ -510,33 +510,38 @@ public final class EmploymentGameTests {
     }
     @GameTest(template="empty",timeoutTicks=40,batch="profession_menu_distance")
     public static void a_worker_menu_survives_distance_and_rejects_replacement_or_unloaded_worker(GameTestHelper h){
-        var f=fixture(h,Profession.Sector.INDUSTRIAL);
-        check(attempt(f,Profession.FARMER).equals("ok"),"Distance fixture hire");
-        var worker=f.resident.getUUID();
-        var menu=new WorkMenu(40,f.player.getInventory(),f.station,false,worker);
-        var blockMenu=new WorkMenu(41,f.player.getInventory(),f.station,false,null);
-        check(menu.stillValid(f.player)&&blockMenu.stillValid(f.player),"Menus not initially valid");
-        for(int distance:new int[]{5,10,20}){
-            f.resident.setPos(Vec3.atBottomCenterOf(f.pos.east(distance)));
-            check(menu.stillValid(f.player),"Menu closed when the worker moved "+distance+" blocks");
-        }
-        f.player.setPos(Vec3.atBottomCenterOf(f.pos.west(20)));
-        check(menu.stillValid(f.player)&&!blockMenu.stillValid(f.player),"Remote session lost worker or granted post access");
-        f.player.getInventory().setItem(9,new ItemStack(Items.OAK_LOG,6));
-        int input=EmploymentData.COMMON+3;
-        check(!menu.quickMoveStack(f.player,input).isEmpty()&&f.station.countItem(Items.OAK_LOG)==6,
-                "Remote quick-move did not use authoritative inventory");
-        var outsider=FakePlayerFactory.get(f.level,new GameProfile(UUID.randomUUID(),"OtherViewer"));
-        check(!menu.stillValid(outsider),"another player inherited the session");
-        Employment.release(f.level,worker);
-        check(!menu.stillValid(f.player),"unlinked session was retained");
-        f.player.setPos(Vec3.atBottomCenterOf(f.pos.south()));
-        check(attempt(f,Profession.FARMER).equals("ok")&&!menu.stillValid(f.player),"stale menu restored on rehire");
-        var rehired=new WorkMenu(42,f.player.getInventory(),f.station,false,worker);
-        check(rehired.stillValid(f.player),"new session unavailable");
-        f.resident.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
-        check(!rehired.stillValid(f.player)&&f.station.worker.equals(worker),"menu unload lost persisted assignment");
-        h.succeed();
+        var chunks=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        chunks.include(h.absolutePos(new BlockPos(8,2,2)).east(20));
+        chunks.whenReady(h,()->{
+            var f=fixture(h,Profession.Sector.INDUSTRIAL);
+            check(attempt(f,Profession.FARMER).equals("ok"),"Distance fixture hire");
+            var worker=f.resident.getUUID();
+            var menu=new WorkMenu(40,f.player.getInventory(),f.station,false,worker);
+            var blockMenu=new WorkMenu(41,f.player.getInventory(),f.station,false,null);
+            check(menu.stillValid(f.player)&&blockMenu.stillValid(f.player),"Menus not initially valid");
+            for(int distance:new int[]{5,10,20}){
+                f.resident.setPos(Vec3.atBottomCenterOf(f.pos.east(distance)));
+                check(menu.stillValid(f.player),"Menu closed when the worker moved "+distance+" blocks");
+            }
+            f.player.setPos(Vec3.atBottomCenterOf(f.pos.west(20)));
+            check(menu.stillValid(f.player)&&!blockMenu.stillValid(f.player),"Remote session lost worker or granted post access");
+            f.player.getInventory().setItem(9,new ItemStack(Items.OAK_LOG,6));
+            int input=EmploymentData.COMMON+3;
+            check(!menu.quickMoveStack(f.player,input).isEmpty()&&f.station.countItem(Items.OAK_LOG)==6,
+                    "Remote quick-move did not use authoritative inventory");
+            var outsider=FakePlayerFactory.get(f.level,new GameProfile(UUID.randomUUID(),"OtherViewer"));
+            check(!menu.stillValid(outsider),"another player inherited the session");
+            Employment.release(f.level,worker);
+            check(!menu.stillValid(f.player),"unlinked session was retained");
+            f.player.setPos(Vec3.atBottomCenterOf(f.pos.south()));
+            check(attempt(f,Profession.FARMER).equals("ok")&&!menu.stillValid(f.player),"stale menu restored on rehire");
+            var rehired=new WorkMenu(42,f.player.getInventory(),f.station,false,worker);
+            check(rehired.stillValid(f.player),"new session unavailable");
+            f.resident.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            check(!rehired.stillValid(f.player)&&f.station.worker.equals(worker),"menu unload lost persisted assignment");
+            chunks.release();
+            h.succeed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=60,batch="profession_stock_order")

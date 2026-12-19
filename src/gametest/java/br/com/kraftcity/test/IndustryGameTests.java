@@ -3636,45 +3636,51 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=270,batch="kc130_hive_stock")
     public static void apiary_saves_occupied_nest_and_replaces_it_on_an_isolated_fence(GameTestHelper h){
-        // The wider apiary can otherwise see fences and hives left by nearby batches.
-        var f=fixture(h,Profession.BEEKEEPER,68,post->{});
-        buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var start=Vec3.atBottomCenterOf(f.p.above());
-        f.v.setPos(start);
-        var active=f.p.east().above();
-        var extra=f.p.east(2).above();
-        var fence=f.p.south(2).above();
-        f.l.setBlock(active,Blocks.BEEHIVE.defaultBlockState(),3);
-        f.l.setBlock(extra,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,3),3);
-        var honey=(BeehiveBlockEntity)f.l.getBlockEntity(extra);
-        honey.addOccupant(EntityType.BEE.create(f.l),false);
-        step(f,1);
-        f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->{
-            check(f.l.isEmptyBlock(extra)&&count(f,Items.BEE_NEST)==1,"Waiting for occupied nest to reach stock");
-            check(f.l.getBlockState(active).is(Blocks.BEEHIVE),"The active hive was removed");
-        }).thenExecute(()->{
-            var saved=f.s.getItem(0);
-            check(saved.getTagElement("BlockEntityTag").getList("Bees",Tag.TAG_COMPOUND).size()==1,"Nest occupant lost");
-            check(saved.getTagElement("BlockStateTag").getString("honey_level").equals("3"),"Nest honey lost");
-            level(f,2,25);
-            f.l.setBlock(f.p,f.l.getBlockState(f.p).setValue(br.com.kraftcity.employment.WorkBlock.FACING,Direction.EAST),3);
-            f.l.setBlock(fence,Blocks.OAK_FENCE.defaultBlockState(),3);
-        }).thenIdle(30).thenExecute(()->{
-            check(f.l.isEmptyBlock(fence.above()),"Promotion alone placed a second hive");
-            check(IndustrialRules.selectSize(f.l,f.s,13),"Lv2 could not select 13x13");
-            f.l.setBlock(fence.east(),Blocks.OAK_FENCE.defaultBlockState(),3);
-        }).thenIdle(30).thenExecute(()->{
-            check(f.l.isEmptyBlock(fence.above())&&f.l.isEmptyBlock(fence.east().above()),"A connected fence was used");
-            f.l.removeBlock(fence.east(),false);
-        }).thenWaitUntil(()->{
-            check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement"
-                +" worker="+f.v.position()+" stock="+count(f,Items.BEE_NEST)
-                +" active hives="+f.s.industry.getList("apiary_hives",Tag.TAG_LONG));
-            check(f.l.getBlockState(fence.above()).getValue(BeehiveBlock.FACING)==Direction.EAST,"hive did not face the work block front");
-            check(count(f,Items.BEE_NEST)==0&&f.l.getBlockState(fence.above()).getValue(BeehiveBlock.HONEY_LEVEL)==3
-                &&((BeehiveBlockEntity)f.l.getBlockEntity(fence.above())).getOccupantCount()==1,"Placement lost data or duplicated stock");
-        }).thenSucceed();
+        var area=new IsolatedGameTestArea(h,new BlockPos(102400,0,106496));
+        area.whenReady(h,()->{
+            // The wider apiary can otherwise see fences and hives left by nearby batches.
+            var f=fixture(h,Profession.BEEKEEPER,68,area.offset,post->{});
+            buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
+            var start=Vec3.atBottomCenterOf(f.p.above());
+            f.v.setPos(start);
+            var active=f.p.east().above();
+            var extra=f.p.east(2).above();
+            var fence=f.p.south(2).above();
+            f.l.setBlock(active,Blocks.BEEHIVE.defaultBlockState(),3);
+            f.l.setBlock(extra,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,3),3);
+            var honey=(BeehiveBlockEntity)f.l.getBlockEntity(extra);
+            honey.addOccupant(EntityType.BEE.create(f.l),false);
+            step(f,1);
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->{
+                check(f.l.isEmptyBlock(extra)&&count(f,Items.BEE_NEST)==1,"Waiting for occupied nest to reach stock");
+                check(f.l.getBlockState(active).is(Blocks.BEEHIVE),"The active hive was removed");
+            }).thenExecute(()->{
+                var saved=f.s.getItem(0);
+                check(saved.getTagElement("BlockEntityTag").getList("Bees",Tag.TAG_COMPOUND).size()==1,"Nest occupant lost");
+                check(saved.getTagElement("BlockStateTag").getString("honey_level").equals("3"),"Nest honey lost");
+                level(f,2,25);
+                f.l.setBlock(f.p,f.l.getBlockState(f.p).setValue(br.com.kraftcity.employment.WorkBlock.FACING,Direction.EAST),3);
+                f.l.setBlock(fence,Blocks.OAK_FENCE.defaultBlockState(),3);
+            }).thenIdle(30).thenExecute(()->{
+                check(f.l.isEmptyBlock(fence.above()),"Promotion alone placed a second hive");
+                check(IndustrialRules.selectSize(f.l,f.s,13),"Lv2 could not select 13x13");
+                f.l.setBlock(fence.east(),Blocks.OAK_FENCE.defaultBlockState(),3);
+            }).thenIdle(30).thenExecute(()->{
+                check(f.l.isEmptyBlock(fence.above())&&f.l.isEmptyBlock(fence.east().above()),"A connected fence was used");
+                f.l.removeBlock(fence.east(),false);
+            }).thenWaitUntil(()->{
+                check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement"
+                    +" worker="+f.v.position()+" stock="+count(f,Items.BEE_NEST)
+                    +" active hives="+f.s.industry.getList("apiary_hives",Tag.TAG_LONG));
+                check(f.l.getBlockState(fence.above()).getValue(BeehiveBlock.FACING)==Direction.EAST,"hive did not face the work block front");
+                check(count(f,Items.BEE_NEST)==0&&f.l.getBlockState(fence.above()).getValue(BeehiveBlock.HONEY_LEVEL)==3
+                    &&((BeehiveBlockEntity)f.l.getBlockEntity(fence.above())).getOccupantCount()==1,"Placement lost data or duplicated stock");
+            }).thenExecute(()->{
+                f.v.discard();
+                area.release();
+            }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=360,batch="apiary_hive_front")
@@ -7368,15 +7374,18 @@ public final class IndustryGameTests {
         f.v.getPersistentData().putLong("residenciasaldeoes_courier_retry_after",f.l.getGameTime()+2600);
         var roots=List.of(f.p.east(4),f.p.east(4).south(5),f.p.east(4).north(5));
         var sapling=(SaplingBlock)Blocks.BIRCH_SAPLING;
+        int[] trunks=new int[roots.size()];
         for(var root:roots)lumberClearance(f,root);
         for(var soil:BlockPos.betweenClosed(f.p.offset(-12,-1,-12),f.p.offset(12,-1,12)))
             f.l.setBlockAndUpdate(soil,Blocks.DIRT.defaultBlockState());
-        for(var root:roots){
+        for(int tree=0;tree<roots.size();tree++){
+            var root=roots.get(tree);
             recordSaplingPlacement(f,root,sapling);
             var random=net.minecraft.util.RandomSource.create(9);
             sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
             sapling.advanceTree(f.l,root,f.l.getBlockState(root),random);
             check(f.l.getBlockState(root).is(Blocks.BIRCH_LOG),"tree fixture did not grow");
+            while(f.l.getBlockState(root.above(trunks[tree])).is(Blocks.BIRCH_LOG))trunks[tree]++;
         }
         var chest=f.p.west(3);
         f.l.setBlockAndUpdate(chest,Blocks.BARREL.defaultBlockState());
@@ -7389,12 +7398,18 @@ public final class IndustryGameTests {
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING,3));
         f.v.setPos(Vec3.atBottomCenterOf(roots.get(0).west(2)));
         f.v.setNoAi(false);
+        int totalLogs=Arrays.stream(trunks).sum();
+        var interruptedDrop=new ItemEntity[1];
         h.onEachTick(()->{
-            if(f.s.industry.getLong("lumberjack_plant_count")<3)
-                check(barrel.isEmpty(),"partial inventory was unloaded during the shift");
+            if(f.s.industry.getLong("lumberjack_plant_count")==0)
+                check(barrel.isEmpty(),"timber was unloaded before the first replant");
             if(!f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING))
                 check(roots.subList(1,3).stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_LOG)),
                     "a second trunk was started before first replant");
+            long cut=f.s.industry.getLong("lumberjack_cut_count");
+            if(cut>trunks[0])check(barrel.countItem(Items.BIRCH_LOG)>=trunks[0],"the second tree started before the first deposit");
+            if(cut>trunks[0]+trunks[1])
+                check(barrel.countItem(Items.BIRCH_LOG)>=trunks[0]+trunks[1],"the third tree started before the second deposit");
         });
         h.startSequence().thenWaitUntil(()->{
             check(f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING),"waiting for the first exact replant");
@@ -7402,14 +7417,17 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->check(roots.stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)),
             "waiting for exact replants, worker at "+f.v.position()+" roots="+roots.stream().map(f.l::getBlockState).toList()
                 +" seeds="+f.s.getItem(EmploymentData.INPUT_A)+" finishing="+f.s.industry.getCompound("lumberjack_finishing")))
+          .thenWaitUntil(()->check(barrel.countItem(Items.BIRCH_LOG)==totalLogs&&count(f,Items.BIRCH_LOG)==0,
+              "all three replanting cycles must deposit exactly their harvested timber"))
           .thenExecute(()->{
               for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
               // Recreate a drop from this station at the location of the last replant.
               var drop=loose(f,f.v.blockPosition(),Items.STICK);
               drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,f.s.id);
+              interruptedDrop[0]=drop;
           }).thenWaitUntil(()->{
-              check(barrel.countItem(Items.BIRCH_LOG)>0,"waiting for delivery caused by a blocked pickup");
-              check(count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");
+              check(barrel.countItem(Items.BIRCH_LOG)>totalLogs,"waiting for delivery caused by a blocked pickup");
+              check(!interruptedDrop[0].isAlive()&&count(f,Items.STICK)>0,"waiting for the interrupted pickup to resume");
               check(f.s.getItem(EmploymentData.TOOL).is(Items.NETHERITE_AXE),"delivery moved the worker's axe");
           }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }

@@ -1792,6 +1792,9 @@ public final class BuilderGameTests {
     public static void one_builder_finishes_far_and_high_targets_without_leaving_the_front(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
+        // The neighboring batches can leave residents in the tower's safety footprint.
+        var footprint=new AABB(f.origin.offset(-1,0,-1),f.origin.offset(14,12,12));
+        f.l.getEntitiesOfClass(Villager.class,footprint,resident->resident!=f.v).forEach(Villager::discard);
         var cells=new ArrayList<Blueprint.Cell>();
         for(int x=0;x<13;x++)cells.add(new Blueprint.Cell(new BlockPos(x,0,0),Blocks.STONE.defaultBlockState()));
         for(int z=1;z<11;z++)cells.add(new Blueprint.Cell(new BlockPos(12,0,z),Blocks.STONE.defaultBlockState()));
