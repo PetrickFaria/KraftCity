@@ -1600,14 +1600,20 @@ public final class MilitaryGameTests {
         station.military.putString("mode",Military.Mode.GUARD.name());
         final var center=Vec3.atBottomCenterOf(secondPost.above());
         check(!f.v.hasLineOfSight(zombie)&&!second.hasLineOfSight(zombie),"Fence did not hide the hostile from both posts");
-        check(Military.target(f.l,f.s,f.v)==zombie&&Military.target(f.l,station,second)==zombie,"Unseen threat near resident was not selected");
+        check(Military.target(f.l,f.s,f.v)==zombie,"Free patrol ignored the blocked threat near the resident");
+        check(Military.target(f.l,station,second)==null,"Ranged guard selected a threat behind the fence");
         f.v.setNoAi(false);
         second.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-                check(f.s.getItem(0).getCount()<8&&station.getItem(0).getCount()<8,
-                    "Both soldiers must navigate to a clear shot: "+f.v.position()+" / "+second.position());
-                check(zombie.getHealth()<60,"No projectile hit the fenced threat");
-                check(Military.insideArea(f.s,f.v.position())&&Military.insideArea(station,second.position()),"Pursuit exceeded the military area");
+                check(f.s.getItem(0).getCount()<8&&zombie.getHealth()<60,"Free patrol did not navigate and hit the threat");
+                check(Military.insideArea(f.s,f.v.position()),"Free patrol pursued outside the military area");
+            }).thenExecute(()->{
+                check(station.getItem(0).getCount()==8&&second.position().distanceToSqr(center)<.01&&second.getNavigation().isDone(),
+                    "Ranged guard left the post or fired at the blocked threat");
+                zombie.setPos(Vec3.atBottomCenterOf(secondPost.offset(3,1,4)));
+            }).thenWaitUntil(()->{
+                check(station.getItem(0).getCount()<8,"Ranged guard failed to fire after the threat came into view and range");
+                check(second.position().distanceToSqr(center)<.01&&second.getNavigation().isDone(),"Ranged guard moved during its shot");
             }).thenExecute(()->zombie.discard())
             .thenWaitUntil(()->{
                 check(!f.s.military.hasUUID("target")&&!station.military.hasUUID("target"),"Defense target was retained");

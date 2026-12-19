@@ -303,8 +303,9 @@ public final class AquaristGameTests {
         var f=fixture(h);
         tank(f,5);
         progress(f,5,0);
+        var speciesList=AquaticSpecies.values();
         int slot=0;
-        for(var species:AquaticSpecies.values()){
+        for(var species:speciesList){
             link(f,slot++,species);
             check(!AquaristWork.canQueue(f.level,f.post,species),"Single animal enabled reproduction");
             link(f,slot++,species);
@@ -316,12 +317,14 @@ public final class AquaristGameTests {
         }
         AquaristWork.maintain(f.level,f.post,f.worker);
         check(AquaristWork.status(f.post).equals("Reprodução aguarda alga marinha."),"Missing breeding kelp status");
-        for(var species:AquaticSpecies.values())check(AquaristWork.pending(f.post,species)==4,"Missing kelp reduced a queue");
-        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,9));
-        for(int operation=0;operation<5;operation++)AquaristWork.maintain(f.level,f.post,f.worker);
-        check(f.post.getItem(AquaristWork.KELP).getCount()==5 && AquariumAnimals.caredFor(f.level,f.post)==8,
+        for(var species:speciesList)check(AquaristWork.pending(f.post,species)==4,"Missing kelp reduced a queue");
+        int initialKelp=speciesList.length+5;
+        f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,initialKelp));
+        for(int operation=0;operation<speciesList.length+1;operation++)AquaristWork.maintain(f.level,f.post,f.worker);
+        check(f.post.getItem(AquaristWork.KELP).getCount()==initialKelp-speciesList.length
+                && AquariumAnimals.caredFor(f.level,f.post)==slot,
                 "Cooldown or the offspring changed the number of paid births or links");
-        for(var species:AquaticSpecies.values()){
+        for(var species:speciesList){
             check(AquaristWork.pending(f.post,species)==3,"Reproduction affected another species");
             var children=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),
                     animal -> animal.getType()==species.type && animal.getPersistentData().contains("KraftCityAquariumBirthPost"));
@@ -329,9 +332,9 @@ public final class AquaristGameTests {
             if(species==AquaticSpecies.AXOLOTL)check(children.get(0).isBaby(),"Axolotl reproduction did not produce a baby");
             children.get(0).remove(Entity.RemovalReason.KILLED);
         }
-        check(experience(f)==0 && AquariumAnimals.caredFor(f.level,f.post)==8,"Unlinked births affected career progress");
+        check(experience(f)==0 && AquariumAnimals.caredFor(f.level,f.post)==slot,"Unlinked births affected career progress");
         var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
-        for(var species:AquaticSpecies.values()){
+        for(var species:speciesList){
             check(AquaristWork.pending(restored,species)==3
                     && AquaristWork.state(restored).getCompound("next_birth").getLong(species.key)>f.level.getGameTime(),
                     "Queue or cooldown lost in world data");
