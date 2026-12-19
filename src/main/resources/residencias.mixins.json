@@ -21,7 +21,6 @@
     "BuilderVillagerArmsMixin",
     "BuilderSteveArmsMixin",
     "WolfSleepingTextureMixin",
-    "WolfRestEmfContextMixin",
     "WolfRestEmfModelMixin",
     "LumberjackSwingMixin",
     "FarmerHoeLayerMixin"

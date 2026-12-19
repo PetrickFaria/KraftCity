@@ -1,6 +1,5 @@
 package br.com.kraftcity.industry.client;
 
-import br.com.kraftcity.industry.WolfSleeping;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.TextureUtil;
 import java.io.IOException;
@@ -20,19 +19,12 @@ import net.minecraftforge.fml.ModList;
 public final class SleepingWolfTexture extends AbstractTexture {
     private static final Map<ResourceLocation, ResourceLocation> TEXTURES = new HashMap<>();
     private static final Map<Wolf,Selection> SELECTED = new WeakHashMap<>();
-    private static boolean emfResting;
     private record Selection(ResourceLocation original,ResourceLocation resting,int readyAt) {}
     private final ResourceLocation original;
 
     private SleepingWolfTexture(ResourceLocation original) {
         this.original = original;
     }
-
-    public static void emfEntity(Object entity) {
-        emfResting=entity instanceof Wolf&&entity instanceof WolfSleeping rest&&rest.kraftcity$isResting();
-    }
-
-    public static boolean emfResting() { return emfResting; }
 
     public static ResourceLocation get(Wolf wolf,ResourceLocation original) {
         var cached=SELECTED.get(wolf);

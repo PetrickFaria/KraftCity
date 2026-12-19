@@ -1,17 +1,24 @@
 package br.com.residenciasaldeoes.mixin;
 
-import br.com.kraftcity.industry.client.SleepingWolfTexture;
+import br.com.kraftcity.industry.WolfSleeping;
+import br.com.kraftcity.industry.client.WolfEmfModel;
+import net.minecraft.client.model.WolfModel;
+import net.minecraft.world.entity.animal.Wolf;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Pseudo
-@Mixin(targets="traben.entity_model_features.models.EMFModelPartRoot",remap=false)
+@Mixin(WolfModel.class)
 abstract class WolfRestEmfModelMixin {
-    @ModifyArg(method="doVariantCheck",at=@At(value="INVOKE",
-            target="Ltraben/entity_model_features/models/EMFModelPartRoot;setVariantStateTo(I)V"),index=0,require=0)
-    private int kraftcity$useVanillaSittingModel(int variant){
-        return SleepingWolfTexture.emfResting()?0:variant;
+    @Unique private int kraftcity$emfVariantBeforeRest=-1;
+
+    @Inject(method="prepareMobModel(Lnet/minecraft/world/entity/animal/Wolf;FFF)V",at=@At("HEAD"))
+    private void kraftcity$selectSittingModel(Wolf wolf,float swing,float amount,float partialTick,CallbackInfo callback){
+        boolean resting=wolf instanceof WolfSleeping state&&state.kraftcity$isResting();
+        if(!resting&&kraftcity$emfVariantBeforeRest<0)return;
+        int previous=WolfEmfModel.select(this,resting,kraftcity$emfVariantBeforeRest);
+        kraftcity$emfVariantBeforeRest=resting?previous:-1;
     }
 }
