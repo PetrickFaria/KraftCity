@@ -784,23 +784,41 @@ public final class ResidenceGameTests {
     }
     @GameTest(template="empty",timeoutTicks=900,batch="doors")
     public static void night_door_task_resumes_inside_wandering_without_bed(GameTestHelper h){
-        floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setDimensions(5, 5),"Could not configure bedless residence");
-        // The home bounds start one block above the anchor. Give the resident a real,
-        // walkable interior floor at that height instead of testing from below it.
-        for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));var data=ResidenceData.get(level);
-        check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Could not link bedless door resident");
-        placeOpenDoor(h,new BlockPos(7,3,6),Blocks.OAK_DOOR);level.setDayTime(13_001L);
-        invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,350_000L+level.getGameTime());
-        h.succeedWhen(()->{
-            BlockPos door=h.absolutePos(new BlockPos(7,3,6));
-            check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Resident did not close the door");
-            check(!resident.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Door route remained active after closing");
-            var target=resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).orElse(null);
-            check(target!=null,"Bedless resident did not receive an interior stroll after the route ended");
-            check((Boolean)invoke("insideResidence",new Class[]{BlockPos.class,ResidenceData.Home.class},target.getTarget().currentBlockPosition(),data.owner(resident.getUUID())),
-                    "Post-door stroll target escaped the residential bounds");
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18944,0,17408));
+        area.whenReady(h,()->{
+            var level=h.getLevel();
+            var home=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
+            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2)))
+                if(!pos.equals(home))level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5,5),"Could not configure bedless residence");
+            var door=home.offset(1,1,0);
+            var open=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.OPEN,true);
+            level.setBlock(door,open,net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            level.setBlock(door.above(),open.setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+            var resident=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(5,3,7),area.offset);
+            var data=ResidenceData.get(level);
+            check(!resident.isSleeping()&&data.link(level,home,resident).equals("ok"),"Could not link bedless door resident");
+            level.setDayTime(13_001L);
+            invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,350_000L+level.getGameTime());
+            var closedAt=new net.minecraft.world.phys.Vec3[1];
+            h.startSequence().thenWaitUntil(()->{
+                check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Resident did not close the door");
+                check(!resident.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Door route remained active after closing");
+                closedAt[0]=resident.position();
+            }).thenWaitUntil(()->{
+                var target=resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).orElse(null);
+                check(target!=null,"Bedless resident did not receive an interior stroll after the route ended");
+                check((Boolean)invoke("insideResidence",new Class[]{BlockPos.class,ResidenceData.Home.class},
+                        target.getTarget().currentBlockPosition(),data.owner(resident.getUUID())),"Post-door stroll target escaped the residential bounds");
+            }).thenWaitUntil(()->{
+                check(data.owner(resident.getUUID()).contains(resident.blockPosition())
+                        &&resident.position().distanceToSqr(closedAt[0])>.16,"Bedless resident did not physically stroll inside");
+                check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Post-door stroll reopened the door");
+            }).thenExecute(()->{
+                resident.discard();
+                area.release();
+            }).thenSucceed();
         });
     }
     @GameTest(template="empty",timeoutTicks=950,batch="doors")
