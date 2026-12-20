@@ -19,32 +19,40 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
-/** Connects two ordinary walking routes through a physically accessible residential ladder. */
+/** Connects ordinary walking routes through physically accessible ladders. */
 public final class ResidentialLadderRoute {
     private static final int SEARCH_INTERVAL = 60;
     private static final int MAX_SHAFT = 64;
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Long> NEXT_SEARCH = new WeakHashMap<>();
     private static final Map<Villager, Commute> COMMUTES = new WeakHashMap<>();
+    private static final Map<Villager, WorkplaceSearch> WORKPLACE_SEARCHES = new WeakHashMap<>();
 
     private enum Stage { APPROACH, MOUNT, CLIMB, EXIT }
 
     private record Access(BlockPos entrance, BlockPos start, BlockPos end, BlockPos exit) {}
     private record Approach(Access access,Stage stage,Path path) {}
     private record Commute(BlockPos destination, Path path, long retryAt) {}
+    private record WorkplaceSearch(BlockPos post, boolean ascending, long retryAt) {}
 
     private static final class Route {
         final Access access;
         final Predicate<BlockPos> permitted;
+        final boolean workplace;
         Stage stage;
         Vec3 lastPosition;
         long lastMove;
         long lastTick = Long.MIN_VALUE;
 
         Route(Approach approach, Villager worker, long now, Predicate<BlockPos> permitted){
+            this(approach,worker,now,permitted,false);
+        }
+
+        Route(Approach approach, Villager worker, long now, Predicate<BlockPos> permitted, boolean workplace){
             access=approach.access();
             stage=approach.stage();
             this.permitted=permitted;
+            this.workplace=workplace;
             lastPosition=worker.position();
             lastMove=now;
         }
@@ -120,6 +128,11 @@ public final class ResidentialLadderRoute {
         return route!=null&&route.stage==Stage.APPROACH&&route.access.entrance.equals(target);
     }
 
+    public static boolean leavingWorkplace(Villager worker){
+        var route=ROUTES.get(worker);
+        return route!=null&&route.workplace&&route.access.start.getY()>route.access.end.getY();
+    }
+
     public static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed){
         return start(level,worker,destination,speed,null);
     }
@@ -161,6 +174,80 @@ public final class ResidentialLadderRoute {
     public static void cancelCommute(Villager worker){
         takeOverForDelivery(worker);
         COMMUTES.remove(worker);
+    }
+
+    /** Connects the normal walking route to a shaft near a raised professional block. */
+    public static boolean startWorkplace(ServerLevel level,Villager worker,BlockPos post,
+                                         boolean ascending,double speed){
+        int vertical=post.getY()-worker.getBlockY();
+        if(worker.isNoAi()||worker.isSleeping()||worker.isPassenger()||!level.hasChunkAt(post)
+                ||!ascending&&worker.blockPosition().distSqr(post)>144)
+            return false;
+        long now=level.getGameTime();
+        var previous=WORKPLACE_SEARCHES.get(worker);
+        if(previous!=null&&previous.post().equals(post)&&previous.ascending()==ascending&&now<previous.retryAt())
+            return false;
+        WORKPLACE_SEARCHES.put(worker,new WorkplaceSearch(post.immutable(),ascending,
+                now+SEARCH_INTERVAL+Math.floorMod(worker.getId(),13)));
+        var current=worker.blockPosition();
+        boolean onLadder=ladder(level,current);
+        if(!ascending&&vertical>0&&!onLadder)return false;
+        confirmFooting(worker);
+        if(!onLadder&&!worker.isOnGround())return false;
+
+        var candidates=new ArrayList<Access>();
+        for(var cell:BlockPos.betweenClosed(post.offset(-6,-2,-6),post.offset(6,1,6))){
+            var top=cell.immutable();
+            if(!ladder(level,top)||ladder(level,top.above())||!clear(level,worker,top))continue;
+            var bottom=top;
+            while(top.getY()-bottom.getY()<MAX_SHAFT&&ladder(level,bottom.below())&&clear(level,worker,bottom.below()))
+                bottom=bottom.below();
+            if(bottom.equals(top))continue;
+
+            var upper=new ArrayList<BlockPos>();
+            for(int rise=0;rise<=2;rise++){
+                var opening=top.above(rise);
+                if(!clear(level,worker,opening))break;
+                upper.addAll(landings(level,worker,opening));
+            }
+            upper.removeIf(exit->Math.abs(exit.getY()-post.getY())>1);
+            var lower=landings(level,worker,bottom);
+            if(upper.isEmpty()||lower.isEmpty())continue;
+            var start=ascending?bottom:top;
+            var end=ascending?top:bottom;
+            var exits=ascending?upper:lower;
+            var exit=exits.stream().min(Comparator.comparingDouble(pos->
+                    pos.distSqr(ascending?post:worker.blockPosition()))).orElseThrow();
+            if(onLadder&&current.getX()==top.getX()&&current.getZ()==top.getZ()
+                    &&current.getY()>=bottom.getY()&&current.getY()<=top.getY()){
+                ROUTES.put(worker,new Route(new Approach(new Access(null,current,end,exit),Stage.CLIMB,null),
+                        worker,now,null,true));
+                return true;
+            }
+            for(var entrance:ascending?lower:upper)
+                candidates.add(new Access(entrance,start,end,exit));
+        }
+
+        candidates.sort(Comparator.<Access>comparingDouble(access->access.entrance.distToCenterSqr(worker.position()))
+                .thenComparingDouble(access->access.exit.distSqr(post)));
+        for(var access:candidates.stream().limit(12).toList()){
+            boolean arrived=worker.distanceToSqr(Vec3.atBottomCenterOf(access.entrance))<=.16;
+            var path=arrived?null:workplaceApproach(level,worker,access);
+            if(!arrived&&(path==null||!worker.getNavigation().moveTo(path,speed)))continue;
+            worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+            worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+            ROUTES.put(worker,new Route(new Approach(access,arrived?Stage.MOUNT:Stage.APPROACH,path),
+                    worker,now,null,true));
+            return true;
+        }
+        return false;
+    }
+
+    private static Path workplaceApproach(ServerLevel level,Villager worker,Access access){
+        double distance=worker.position().distanceTo(Vec3.atBottomCenterOf(access.entrance));
+        if(distance>128)return null;
+        var path=ResidentWorkplaceRoutes.planResidentialApproach(worker,access.entrance,(float)Math.ceil(distance)+32);
+        return path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path)?path:null;
     }
 
     private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
@@ -366,7 +453,7 @@ public final class ResidentialLadderRoute {
             if(worker.distanceToSqr(center)>.3){
                 if(worker.getNavigation().isDone()&&now%10==0)
                     BakerWork.withLongPathSearch(worker,()->{
-                        var path=approachPath(level,worker,access);
+                        var path=route.workplace?workplaceApproach(level,worker,access):approachPath(level,worker,access);
                         if(path==null||!path.canReach()||!FarmerLogistics.walkableRoute(level,worker,path)
                                 ||!permittedPath(path,route.permitted))return false;
                         if(route.permitted!=null)ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
@@ -403,6 +490,18 @@ public final class ResidentialLadderRoute {
             case EXIT->access.exit;
             default->throw new IllegalStateException();
         };
+        if(route.workplace){
+            var passage=route.stage==Stage.MOUNT?access.entrance:route.stage==Stage.EXIT?access.exit:null;
+            if(passage!=null&&!WorkerGates.useRoutePassage(level,worker,passage))return true;
+            if(route.stage==Stage.MOUNT&&access.entrance.getY()>target.getY()){
+                var top=Vec3.atBottomCenterOf(target.atY(access.entrance.getY()));
+                var step=new Vec3(top.x-worker.getX(),0,top.z-worker.getZ());
+                if(step.lengthSqr()>.005){
+                    worker.move(MoverType.SELF,step.scale(Math.min(1,.13/step.length())));
+                    return true;
+                }
+            }
+        }
         // Clear the ledge before moving sideways from the shaft. Gravity can settle
         // the worker slightly below the landing between its final climb and exit.
         if(route.stage==Stage.EXIT&&worker.getY()<target.getY()){

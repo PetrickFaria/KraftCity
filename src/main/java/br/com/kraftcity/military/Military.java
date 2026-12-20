@@ -3,6 +3,7 @@ package br.com.kraftcity.military;
 import br.com.kraftcity.equipment.MaterialBow;
 
 import br.com.kraftcity.employment.*;
+import br.com.kraftcity.industry.ProfessionalReturn;
 import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -54,6 +55,14 @@ public final class Military {
 
     private static boolean rangedGuard(EmploymentData.Station station,ItemStack weapon){
         return mode(station)==Mode.GUARD&&rangedWeapon(weapon);
+    }
+
+    private static Vec3 guardPost(EmploymentData.Station station){
+        return Vec3.atBottomCenterOf(station.pos.above());
+    }
+
+    private static boolean atGuardPost(EmploymentData.Station station,Villager soldier){
+        return soldier.distanceToSqr(guardPost(station))<=.0025;
     }
 
     private static boolean withinWeaponRange(ItemStack weapon,double distanceSquared){
@@ -224,6 +233,7 @@ public final class Military {
         var weapon=s.equipment.getItem(0);
         boolean ranged=rangedWeapon(weapon);
         boolean stationary=rangedGuard(s,weapon)&&onDuty(l,s);
+        if(stationary&&!atGuardPost(s,v))return null;
         UUID previous=s.military.hasUUID("target")?s.military.getUUID("target"):null;
         double distance=Double.POSITIVE_INFINITY;
         var mode=mode(s);
@@ -286,7 +296,7 @@ public final class Military {
             if(access.contains(Vec3.atBottomCenterOf(supply))&&access.contains(soldier.position().add(movement)))
                 return MilitaryLoot.limitMovement(soldier,movement);
         }
-        return MilitaryLoot.limitMovement(soldier,new MilitaryArea(station).limit(soldier.position(),movement));
+        return MilitaryLoot.limitMovement(soldier,new MilitaryArea(station).limit(soldier,movement));
     }
 
     public static AABB areaBounds(BlockPos post){
@@ -365,6 +375,13 @@ public final class Military {
 
     public static void prepareMealNavigation(Villager resident) {
         if (isSoldier(resident)) MilitaryArea.ensureGroundContact(resident);
+    }
+
+    public static boolean leaveGuardPostForMeal(ServerLevel level,Villager soldier){
+        var station=station(soldier);
+        return military(station)&&mode(station)==Mode.GUARD
+                &&(ResidentialLadderRoute.leavingWorkplace(soldier)
+                    ||ResidentialLadderRoute.startWorkplace(level,soldier,station.pos.above(),false,MilitaryArea.WALK));
     }
 
     public static void returnFromMeal(ServerLevel level, Villager soldier) {
@@ -477,9 +494,10 @@ public final class Military {
             }
         }
         if(s.military.getBoolean("wooden_weapon_trip")){
-            if(!Employment.fleeing(v)&&target(l,s,v)==null){
-                if(br.com.kraftcity.industry.ProfessionalReturn.pending(s,v)
-                        &&br.com.kraftcity.industry.ProfessionalReturn.toPost(l,s,v))return;
+            if(SoldierMenu.validGear(0,s.equipment.getItem(0))){
+                ProfessionalReturn.completeSupply(v,s,"soldier_craft_sword");
+            }else if(target(l,s,v)==null){
+                if(ProfessionalReturn.pending(s,v)&&ProfessionalReturn.toPost(l,s,v))return;
                 if(prepareWeapon(l,s,v))return;
             }
             s.military.remove("wooden_weapon_trip");
@@ -493,7 +511,7 @@ public final class Military {
             if(mode(s)==Mode.GUARD&&!s.military.getBoolean("guard_order"))orderGuardReturn(s,v);
             if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,
                     mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
-            if(guardReturning(l,v)&&area.returnToGuard(v,workFeet,MilitaryArea.CHASE))return;
+            if(guardReturning(l,v)&&approachGuardPost(l,v,workFeet,area,MilitaryArea.CHASE))return;
             if(!area.move(v,area.nearest(v.position()),MilitaryArea.WALK)&&availableForCommute)
                 br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,workFeet,MilitaryArea.WALK);
             return;
@@ -503,6 +521,7 @@ public final class Military {
             ?current:null;
         var weapon=s.equipment.getItem(0);
         boolean stationary=rangedGuard(s,weapon);
+        if(stationary&&!atGuardPost(s,v))threat=null;
         if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!withinWeaponRange(weapon,v.distanceToSqr(threat))))threat=null;
         if(threat!=null&&!v.hasLineOfSight(threat)&&MilitaryPursuit.seenBefore(v,threat)
             &&!MilitaryPursuit.remembered(v,threat))threat=null;
@@ -539,14 +558,14 @@ public final class Military {
         MilitaryLoot.finish(v);
         if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
         if(returningToGuard){
-            var post=Vec3.atBottomCenterOf(s.pos.above());
+            var post=guardPost(s);
             if(v.distanceToSqr(post)>.25){
                 var home=ResidenceData.get(l).owner(v.getUUID());
                 var otherFloor=home!=null&&home.dimension.equals(l.dimension())
                         &&Math.abs(workFeet.getY()-home.pos.getY()-1)>=3;
                 if(availableForCommute&&otherFloor
                         &&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,MilitaryArea.CHASE))return;
-                area.returnToGuard(v,workFeet,MilitaryArea.CHASE);
+                approachGuardPost(l,v,workFeet,area,MilitaryArea.CHASE);
                 return;
             }
             s.military.remove("guard_order");
@@ -566,17 +585,15 @@ public final class Military {
             navigation.stop();
             MilitaryLoot.collect(l,s,v,area,false);
         }else if(mode(s)==Mode.GUARD){
-            var point=Vec3.atBottomCenterOf(s.pos.above());
+            var point=guardPost(s);
             if(v.distanceToSqr(point)>.25){
                 orderGuardReturn(s,v);
-                area.returnToGuard(v,s.pos.above(),MilitaryArea.WALK);
+                approachGuardPost(l,v,workFeet,area,MilitaryArea.WALK);
             }
-            else if(v.distanceToSqr(point)>.0025){
-                navigation.stop();
-                v.getMoveControl().setWantedPosition(point.x,point.y,point.z,MilitaryArea.WALK);
+            else if(v.distanceToSqr(point)>1e-8){
+                centerGuard(s,v);
             }else{
                 navigation.stop();
-                if(v.distanceToSqr(point)>1e-8)v.setPos(point.x,point.y,point.z);
                 v.setDeltaMovement(Vec3.ZERO);
                 if(l.hasChunkAt(s.pos)&&l.getBlockState(s.pos).hasProperty(WorkBlock.FACING)){
                     var facing=l.getBlockState(s.pos).getValue(WorkBlock.FACING);
@@ -593,6 +610,26 @@ public final class Military {
             }
         }
     }
+    private static boolean approachGuardPost(ServerLevel level,Villager soldier,BlockPos post,MilitaryArea area,double speed){
+        if(soldier.getBlockY()>=post.getY())
+            return area.returnToGuard(soldier,post,speed)
+                    ||ResidentialLadderRoute.startWorkplace(level,soldier,post,true,speed);
+        return ResidentialLadderRoute.startWorkplace(level,soldier,post,true,speed)
+                ||area.returnToGuard(soldier,post,speed);
+    }
+
+    private static void centerGuard(EmploymentData.Station station,Villager soldier){
+        soldier.getNavigation().stop();
+        soldier.getMoveControl().setWantedPosition(soldier.getX(),soldier.getY(),soldier.getZ(),0);
+        var offset=guardPost(station).subtract(soldier.position());
+        if(Math.abs(offset.y)<.15){
+            var step=new Vec3(offset.x,0,offset.z);
+            if(step.lengthSqr()>.0144)step=step.normalize().scale(.12);
+            soldier.move(MoverType.SELF,step);
+            soldier.setDeltaMovement(0,soldier.getDeltaMovement().y,0);
+        }
+    }
+
     private static boolean prepareWeapon(ServerLevel level, EmploymentData.Station station, Villager soldier){
         if(soldier.isNoAi()||soldier.isTrading()||soldier.isPassenger()
                 ||Employment.fleeing(soldier)||SoldierMenu.validGear(0,station.equipment.getItem(0)))return false;
@@ -644,10 +681,15 @@ public final class Military {
         boolean loaded=ranged&&(ammo(s)>=0||weapon.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(weapon));
         if(stationary){
             MilitaryLoot.finish(v);
-            var post=Vec3.atBottomCenterOf(s.pos.above());
-            if(v.distanceToSqr(post)>.25){
+            var post=guardPost(s);
+            if(!atGuardPost(s,v)){
                 stopAim(s,v);
-                area.approach(v,post,MilitaryArea.CHASE);
+                if(v.distanceToSqr(post)<=.25)centerGuard(s,v);
+                else{
+                    if(!s.military.getBoolean("guard_order"))orderGuardReturn(s,v);
+                    if(!ResidentialLadderRoute.tick(l,v,MilitaryArea.CHASE))
+                        approachGuardPost(l,v,s.pos.above(),area,MilitaryArea.CHASE);
+                }
                 return;
             }
             v.getNavigation().stop();

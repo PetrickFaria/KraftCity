@@ -55,12 +55,20 @@ final class MilitaryArea {
             Math.max(bounds.minZ+.5,Math.min(bounds.maxZ-.5,point.z)));
     }
 
-    Vec3 limit(Vec3 origin,Vec3 movement){
+    Vec3 limit(Villager soldier,Vec3 movement){
+        var origin=soldier.position();
         if(!contains(origin)||contains(origin.add(movement)))return movement;
         var next=origin.add(movement);
-        return new Vec3(Math.max(bounds.minX,Math.min(bounds.maxX-.001,next.x))-origin.x,
+        var bounded=new Vec3(Math.max(bounds.minX,Math.min(bounds.maxX-.001,next.x))-origin.x,
             Math.max(bounds.minY,Math.min(bounds.maxY-.001,next.y))-origin.y,
             Math.max(bounds.minZ,Math.min(bounds.maxZ-.001,next.z))-origin.z);
+        if(movement.y>=bounded.y)return bounded;
+        // Let the collision solver record contact with a floor at the lower military boundary.
+        // Clamping downward movement exactly to zero leaves ground navigation airborne.
+        var floorProbe=soldier.getBoundingBox().move(bounded.x,bounded.y-.02,bounded.z);
+        if(soldier.level.getBlockCollisions(soldier,floorProbe).iterator().hasNext())
+            return new Vec3(bounded.x,Math.max(movement.y,bounded.y-.02),bounded.z);
+        return bounded;
     }
 
     boolean leaveGuardPost(BlockPos post,Villager soldier,Vec3 target){

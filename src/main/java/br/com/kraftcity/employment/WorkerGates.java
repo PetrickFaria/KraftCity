@@ -169,6 +169,18 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,soldier,station,pos,state,true);
     }
 
+    static boolean useRoutePassage(ServerLevel level,Villager worker,BlockPos pos){
+        var state=level.getBlockState(pos);
+        if(!(state.getBlock() instanceof FenceGateBlock)&&!(state.getBlock() instanceof DoorBlock))return true;
+        if(state.getValue(BlockStateProperties.OPEN))return true;
+        long now=level.getGameTime();
+        if(!passable(level,worker,pos)||NEXT_OPEN.getOrDefault(worker,Long.MIN_VALUE)>now
+                ||worker.distanceToSqr(Vec3.atCenterOf(pos))>6.25)return false;
+        if(state.getBlock() instanceof FenceGateBlock)return openFenceGate(level,worker,pos);
+        if(state.getValue(DoorBlock.HALF)==DoubleBlockHalf.UPPER)pos=pos.below();
+        return open(level,worker,EmploymentData.get(level).assigned(worker.getUUID()),pos,level.getBlockState(pos),true);
+    }
+
     public static boolean restoreFenceGateLease(ServerLevel level,Villager worker,BlockPos pos,long crossingUntil){
         if(!level.hasChunkAt(pos))return true;
         var state=level.getBlockState(pos);

@@ -6654,6 +6654,36 @@ public final class IndustryGameTests {
         .thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=800,batch="apiary_elevated_commute")
+    public static void beekeeper_descends_from_residence_and_harvests_a_ready_hive(GameTestHelper h){
+        var f=fixture(h,Profession.BEEKEEPER,38,post->{});
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        var low=home.west(5).south(10);
+        for(var floor:BlockPos.betweenClosed(low.offset(-2,-1,-2),f.p.offset(5,-1,5)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        for(int rise=0;rise<6;rise++){
+            var step=low.north(rise).above(rise);
+            f.l.setBlockAndUpdate(step,Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH));
+            f.l.setBlockAndUpdate(step.east(),Blocks.OAK_PLANKS.defaultBlockState());
+            f.l.setBlockAndUpdate(step.west(),Blocks.OAK_PLANKS.defaultBlockState());
+            f.l.setBlockAndUpdate(step.east().above(),Blocks.OAK_FENCE.defaultBlockState());
+            f.l.setBlockAndUpdate(step.west().above(),Blocks.OAK_FENCE.defaultBlockState());
+        }
+        var landing=low.north(6).above(5);
+        for(var floor:BlockPos.betweenClosed(landing.north(3),landing))
+            f.l.setBlockAndUpdate(floor,Blocks.OAK_PLANKS.defaultBlockState());
+        var hive=hive(f,true);
+        f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE));
+        f.v.setPos(Vec3.atBottomCenterOf(landing.north(2).above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            check(count(f,Items.HONEY_BOTTLE)==1,"Waiting for beekeeper at "+f.v.position()
+                    +" with destination "+f.v.getNavigation().getTargetPos());
+            check(f.l.getBlockState(hive).getValue(BeehiveBlock.HONEY_LEVEL)==0,"Harvest did not update the hive");
+            check(f.s.getItem(28).isEmpty(),"Harvest did not consume the bottle");
+        }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
+    }
+
     private static BlockPos lumberTree(F f, BlockPos root, Block log, Block leaf, int height) {
         f.l.setBlockAndUpdate(root.below(),Blocks.DIRT.defaultBlockState());
         for (int y=0;y<height;y++) f.l.setBlockAndUpdate(root.above(y),log.defaultBlockState());

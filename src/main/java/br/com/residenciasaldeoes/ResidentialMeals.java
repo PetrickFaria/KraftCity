@@ -837,7 +837,13 @@ public final class ResidentialMeals {
                 setMealTarget(task,ticket,target);
                 return true;
             }
-            if(!occupied)return finishMeal(level,data,resident,task);
+            if(!occupied){
+                if(Military.leaveGuardPostForMeal(level,resident)){
+                    task.putBoolean("committed",true);
+                    return true;
+                }
+                return finishMeal(level,data,resident,task);
+            }
         }
         if(ticket.position==null){
             var waiting=waitingPlace(level,home,resident,food);
@@ -881,8 +887,10 @@ public final class ResidentialMeals {
             ticket=MealReservations.request(level,resident,home.pos,task);
             if(!chooseMeal(level,data,home,resident,task,ticket))return false;
             pauseDelivery(resident);
-            ResidentialLadderRoute.takeOverForDelivery(resident);
-            resetWalk(resident);
+            if(!ResidentialLadderRoute.leavingWorkplace(resident)){
+                ResidentialLadderRoute.takeOverForDelivery(resident);
+                resetWalk(resident);
+            }
             resident.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET);
         }else if(ticket==null){
             // Reloaded and legacy tasks rebuild live claims and must confirm a fresh bite.
@@ -895,6 +903,10 @@ public final class ResidentialMeals {
             if(!chooseMeal(level,data,home,resident,task,ticket))return false;
         }
 
+        if(ResidentialLadderRoute.leavingWorkplace(resident)&&ResidentialLadderRoute.tick(level,resident,WALK_SPEED)){
+            WALKS.remove(resident);
+            return true;
+        }
         if(ticket.plate==null){
             if(now%5==0&&!chooseMeal(level,data,home,resident,task,ticket))return false;
             if(ticket.plate==null){

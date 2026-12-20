@@ -1650,7 +1650,13 @@ public class VillagerResidenceEvents {
         Path destinationPath=planHomeReturn(villager,destinations,home.pos,workerRest||storm);
         if(destinationPath==null||!destinationPath.canReach()){
             tag.remove(RETURN_TARGET);
-            br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,destinations.iterator().next(),speed);
+            var station=br.com.kraftcity.military.Military.station(villager);
+            boolean leavingGuardPost=br.com.kraftcity.military.Military.military(station)
+                    &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
+                    &&br.com.kraftcity.employment.ResidentialLadderRoute.startWorkplace(level,villager,
+                        station.pos.above(),false,speed);
+            if(!leavingGuardPost)
+                br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,destinations.iterator().next(),speed);
             if(storm)com.mojang.logging.LogUtils.getLogger().debug("No walking route to storm shelter {} from {}",home.pos,villager.blockPosition());
             return;
         }

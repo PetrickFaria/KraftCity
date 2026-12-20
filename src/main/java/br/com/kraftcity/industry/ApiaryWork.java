@@ -3,6 +3,8 @@ package br.com.kraftcity.industry;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
+import br.com.kraftcity.employment.ResidentialLadderRoute;
+import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -102,6 +104,7 @@ public final class ApiaryWork {
         if(!work.expandTowards(0,-1,0).contains(worker.position().add(0,.125,0))&&!worker.isNoAi()){
             if(mobGriefing&&ApiaryHiveStock.fetchingWood(worker)
                     &&ApiaryHiveStock.work(level,station,worker,work,registeredHives(level,station,work)))return true;
+            if(commuteFromHome(level,station,worker))return true;
             FarmerLogistics.stayInField(level,station,worker);
             return true;
         }
@@ -169,6 +172,17 @@ public final class ApiaryWork {
             if(mobGriefing&&breed(level,station,worker,bees,flowers,hives))return true;
         }
         return !pending.isEmpty()&&otherWork(level,station,worker,work,hives,mobGriefing);
+    }
+
+    static boolean commuteFromHome(ServerLevel level,EmploymentData.Station station,Villager worker){
+        var home=ResidenceData.get(level).owner(worker.getUUID());
+        if(home==null||!home.dimension.equals(level.dimension()))return false;
+        var feet=station.pos.above();
+        return ResidentialLadderRoute.walkingOut(worker,feet)
+                ||Math.abs(worker.getBlockY()-feet.getY())>=3
+                    &&Math.abs(worker.getX()-home.pos.getX()-.5)<=home.size/2+6
+                    &&Math.abs(worker.getZ()-home.pos.getZ()-.5)<=home.size/2+6
+                    &&ResidentialLadderRoute.leaveForWork(level,worker,feet,Employment.WALK_SPEED);
     }
 
     private static boolean otherWork(ServerLevel level,EmploymentData.Station station,Villager worker,

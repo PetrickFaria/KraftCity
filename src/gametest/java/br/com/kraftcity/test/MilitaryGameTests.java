@@ -825,6 +825,81 @@ public final class MilitaryGameTests {
             enemy.discard();
         }).thenSucceed();
     }
+    @GameTest(template="empty",timeoutTicks=650,batch="military_elevated_archer")
+    public static void archer_opens_door_climbs_and_only_fires_from_the_guard_post(GameTestHelper h){
+        verifyRaisedArcher(h,3,false);
+    }
+
+    @GameTest(template="empty",timeoutTicks=850,batch="military_tall_archer")
+    public static void archer_retries_a_temporarily_blocked_five_floor_ladder(GameTestHelper h){
+        verifyRaisedArcher(h,15,true);
+    }
+
+    private static void verifyRaisedArcher(GameTestHelper h,int height,boolean temporaryObstruction){
+        var f=fixture(h,56);
+        var shaft=f.p.north();
+        var entry=shaft.below(height).north();
+        var start=entry.north(5);
+        for(var at:BlockPos.betweenClosed(entry.offset(-3,-1,-8),entry.offset(3,-1,5)))
+            f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        for(var at:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
+            if(!at.equals(f.p)&&!at.equals(shaft))f.l.setBlockAndUpdate(at,Blocks.STONE.defaultBlockState());
+        f.l.removeBlock(shaft,false);
+        var ladder=Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING,Direction.NORTH);
+        for(int y=1;y<=height;y++){
+            f.l.setBlockAndUpdate(shaft.below(y).south(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(shaft.below(y),ladder);
+            f.l.setBlockAndUpdate(shaft.below(y).west(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(shaft.below(y).east(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(shaft.below(y).north().east(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(shaft.below(y).north().west(),Blocks.STONE.defaultBlockState());
+        }
+        var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.SOUTH);
+        f.l.setBlock(entry,door,3);
+        f.l.setBlock(entry.above(),door.setValue(DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER),3);
+        mode(f,Military.Mode.GUARD);
+        clearTestHostiles(f);
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,8));
+        f.s.military.putBoolean("guard_order",true);
+        f.s.military.putBoolean("wooden_weapon_trip",true);
+        br.com.kraftcity.industry.ProfessionalReturn.request(f.l,f.s,f.v,"soldier_craft_sword_wood");
+        f.v.setPos(Vec3.atBottomCenterOf(start));
+        var enemy=mob(f,EntityType.COW,5);
+        enemy.setNoGravity(true);
+        Military.select(f.s,EntityType.COW,true);
+        f.v.setLastHurtByMob(enemy);
+        f.v.setNoAi(false);
+        var goal=Vec3.atBottomCenterOf(f.p.above());
+        var doorOpened=new java.util.concurrent.atomic.AtomicBoolean();
+        var shaftUsed=new java.util.concurrent.atomic.AtomicBoolean();
+        if(temporaryObstruction){
+            var barrier=shaft.below(height/2);
+            f.l.setBlockAndUpdate(barrier,Blocks.STONE.defaultBlockState());
+            h.runAfterDelay(85,()->{
+                check(f.v.getY()<barrier.getY()&&f.s.getItem(0).getCount()==8,"Archer passed a solid obstruction");
+                f.l.setBlockAndUpdate(barrier,ladder);
+            });
+        }
+        h.onEachTick(()->{
+            if(f.l.getBlockState(entry).getValue(DoorBlock.OPEN))doorOpened.set(true);
+            var feet=f.v.blockPosition();
+            if(feet.getX()==shaft.getX()&&feet.getZ()==shaft.getZ()
+                    &&feet.getY()>entry.getY()&&feet.getY()<shaft.getY())shaftUsed.set(true);
+            if(f.v.distanceToSqr(goal)>.0025)
+                check(f.s.getItem(0).getCount()==8,"Archer fired before reaching the raised guard post");
+        });
+        h.startSequence().thenWaitUntil(()->{
+            check(f.v.distanceToSqr(goal)<=.0025,"Waiting for guard at "+f.v.position()
+                    +" with destination "+f.v.getNavigation().getTargetPos());
+            check(doorOpened.get()&&shaftUsed.get(),"Archer did not cross the door and ladder");
+            check(!br.com.kraftcity.industry.ProfessionalReturn.pending(f.s,f.v),"Old sword supply trip survived equipping a bow");
+        }).thenWaitUntil(()->check(f.s.getItem(0).getCount()<8&&f.v.distanceToSqr(goal)<=.0025,
+                "Archer did not fire from the guard post"))
+            .thenExecute(()->{enemy.discard();f.v.setNoAi(true);}).thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=1100,batch="military_live_loot")
     public static void guard_walks_to_loot_at_10_and_25_keeps_stock_and_returns(GameTestHelper h){
         var f=fixture(h,20);

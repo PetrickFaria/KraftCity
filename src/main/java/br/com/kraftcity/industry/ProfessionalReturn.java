@@ -84,6 +84,8 @@ public final class ProfessionalReturn {
 
     static boolean afterTrip(ServerLevel level, EmploymentData.Station station, Villager worker) {
         if (!pending(station, worker)) return false;
+        if(station.profession==Profession.BEEKEEPER&&!worker.isNoAi()
+                &&ApiaryWork.commuteFromHome(level,station,worker))return true;
         var trip = worker.getPersistentData().getCompound(TRIP);
         String action = trip.getString("action");
         // A distant active mine resumes at the face after a delivery or lighting supply.
@@ -177,6 +179,11 @@ public final class ProfessionalReturn {
         if (old != null && old.feet != null && old.feet.equals(worker.getNavigation().getTargetPos()))
             FarmerLogistics.stopRoute(worker);
         worker.getPersistentData().remove(TRIP);
+    }
+
+    public static void completeSupply(Villager worker, EmploymentData.Station station, String action) {
+        if (pending(station, worker) && worker.getPersistentData().getCompound(TRIP).getString("action").startsWith(action+"_"))
+            complete(worker);
     }
 
     private static boolean route(ServerLevel level, EmploymentData.Station station, Villager worker, AABB area,
