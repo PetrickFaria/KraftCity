@@ -1800,11 +1800,14 @@ public final class ResidentialMealGameTests {
         tags.put("kraftcity_residential_meal_eating", task);
         MealReservations.request(level, resident, home, task).use(plate, plate.east());
         var brain = resident.getBrain();
-        var panic = net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_PANICKING;
+        var hostile = net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_HOSTILE;
         var looking = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
         var walking = net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET;
         var escapeLook = new net.minecraft.world.entity.ai.behavior.BlockPosTracker(escape);
-        brain.setMemory(panic, true);
+        var zombie = h.spawn(EntityType.ZOMBIE,new BlockPos(4,3,5));
+        zombie.setNoAi(true);
+        brain.setMemory(hostile, zombie);
+        check(brain.hasMemoryValue(hostile), "hostile fixture was not registered in the resident's brain");
         brain.setMemory(looking, escapeLook);
         brain.setMemory(walking, new net.minecraft.world.entity.ai.memory.WalkTarget(escape, .7F, 0));
         resident.getLookControl().setLookAt(Vec3.atCenterOf(escape));
@@ -1814,9 +1817,11 @@ public final class ResidentialMealGameTests {
         ResidentialMeals.releaseSatiatedMeal(level, resident);
         check(!ResidentialMeals.eating(resident) && MealReservations.diner(level, plate) == null,
                 "panic could not release the old plate reservation");
-        check(brain.getMemory(looking).orElseThrow() == escapeLook && brain.hasMemoryValue(walking)
-                && resident.getMoveControl().getSpeedModifier() == .7 && resident.getLookControl().isLookingAtTarget(),
-                "an unrelated emergency movement or gaze was cleared by the meal");
+        check(brain.getMemory(looking).orElseThrow() == escapeLook && resident.getLookControl().isLookingAtTarget(),
+                "an unrelated emergency gaze was cleared by the meal");
+        check(brain.hasMemoryValue(walking) && resident.getMoveControl().getSpeedModifier() == .7,
+                "an unrelated emergency movement was cleared by the meal");
+        zombie.discard();
         resident.discard();
         h.succeed();
     }
