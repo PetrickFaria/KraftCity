@@ -51,6 +51,11 @@ public final class IndustrialWork {
     public static boolean eveningOnly(Profession profession){
         return profession==Profession.BUTCHER||profession==Profession.SHEPHERD;
     }
+    public static boolean leadsOutOfShepherdPen(ServerLevel level,Villager worker,net.minecraft.world.level.pathfinder.Path path){
+        var station=EmploymentData.get(level).assigned(worker.getUUID());
+        return station!=null&&station.profession==Profession.SHEPHERD
+            &&ButcherFence.leadsOutThroughGate(level,station,worker,path);
+    }
     public static double professionalSpeed(ServerLevel level,Villager worker){
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         return station!=null&&eveningOnly(station.profession)?Employment.WALK_SPEED:Employment.WORK_SPEED;

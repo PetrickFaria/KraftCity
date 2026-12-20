@@ -164,34 +164,34 @@ final class ButcherFence {
             }
         }
         Direction front=level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING);
-        boolean hasGate = !gates.isEmpty();
+        boolean hasGate = gates.stream().anyMatch(pos->usableGate(level,center,pos,r));
         if (perimeter.isEmpty()) {
             if(relocateGate(level,station,worker,center,r,gates,front))return true;
-            boolean passage=gates.stream().anyMatch(pos->usableGate(level,center,pos,r));
-            if(!passage){
-                IndustrialWork.alert(level,station,"fence_gate",hasGate
-                    ?"O portão do novo perímetro precisa de uma passagem livre e alinhada dos dois lados."
-                    :"Cercado sem portão. Instale um portão para liberar a passagem.");
-                return false;
+            if(hasGate){
+                if(station.industry.contains("husbandry_previous_radius")){
+                    station.industry.remove("husbandry_previous_radius");
+                    station.setChanged();
+                }
+                return recoverOldFence(level,station,worker,center,r,gates);
             }
-            if(station.industry.contains("husbandry_previous_radius")){
-                station.industry.remove("husbandry_previous_radius");
-                station.setChanged();
+            var frontCenter=center.relative(front,r);
+            var side=front.getClockWise();
+            for(int offset=1-r;offset<r;offset++){
+                var pos=frontCenter.relative(side,offset);
+                if(ownedRail(level,station,pos))openings.add(pos);
             }
-            return recoverOldFence(level,station,worker,center,r,gates);
         }
         if (openings.size() < perimeter.size())
             IndustrialWork.alert(level, station, "fence_terrain", "Há posições do cercado bloqueadas ou sem apoio no nível do posto.");
-        if (openings.isEmpty()) return false;
-
         var gatePos = hasGate ? null : gateSite(level, center, r, openings, front);
         if (!hasGate && gatePos == null) {
             IndustrialWork.alert(level, station, "fence_gate", "O perímetro externo tem obstáculos, desníveis ou falta de apoio junto à passagem.");
             return false;
         }
+        if (openings.isEmpty()) return false;
         boolean gate = gatePos != null;
         String productKey = gate ? GATE : FENCES;
-        int fencesNeeded=openings.size()-(gate?1:0);
+        int fencesNeeded=perimeter.isEmpty()?0:openings.size()-(gate?1:0);
         int readiness=prepare(level,station,worker,fencesNeeded,gate);
         if(readiness<=0)return readiness==0;
         var stack=stock(station,productKey);
@@ -702,11 +702,23 @@ final class ButcherFence {
     private static boolean place(ServerLevel level, EmploymentData.Station station, Villager worker,
                                  ItemStack stack, BlockPos target, int r, boolean gate, String productKey) {
         var state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
-        if (gate) state = state.setValue(FenceGateBlock.FACING, inward(station.pos, target, r));
-        if (!vacant(level, target) || !canBuild(level, target) || !state.canSurvive(level, target)
+        var previous=level.getBlockState(target);
+        boolean replacingRail=gate&&ownedRail(level,station,target);
+        if (gate) {
+            var direction=inward(station.pos,target,r);
+            if(!safePassage(level,target,direction))return false;
+            state=state.setValue(FenceGateBlock.FACING,direction);
+        }
+        if (!vacant(level, target) || (!replacingRail&&!canBuild(level, target)) || !state.canSurvive(level, target)
+                || (replacingRail&&!IndustrialWork.breakAllowed(level,station,worker,target))
                 || !IndustrialWork.placeAllowed(level, station, worker, target, state, "build_fence")
-                || !canBuild(level, target)) return false;
+                || level.getBlockState(target)!=previous || !vacant(level,target)
+                || (!replacingRail&&!canBuild(level,target))) return false;
         if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
+        if(replacingRail){
+            var recovered=new ItemStack(previous.getBlock());
+            if(!recovered.isEmpty())reserved(station).add(recovered.save(new CompoundTag()));
+        }
         stack.shrink(1);
         store(station, productKey, stack);
         var owned=station.industry.getCompound("husbandry_fence_placements");
@@ -714,6 +726,25 @@ final class ButcherFence {
         station.industry.put("husbandry_fence_placements",owned);
         station.setChanged();
         return true;
+    }
+
+    private static boolean ownedRail(ServerLevel level,EmploymentData.Station station,BlockPos pos){
+        return level.getBlockState(pos).is(BlockTags.WOODEN_FENCES)
+                &&ownsBlock(level,station.industry.getCompound("husbandry_fence_placements"),pos);
+    }
+
+    static boolean leadsOutThroughGate(ServerLevel level,EmploymentData.Station station,Villager worker,Path path){
+        var center=station.pos;
+        int radius=IndustrialRules.size(level,station)/2+1;
+        if(outsideRing(center,worker.blockPosition(),radius)||!outsideRing(center,path.getTarget(),radius)
+                ||worker.blockPosition().getY()!=center.getY()+1)return false;
+        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
+            var pos=path.getNode(i).asBlockPos();
+            int edge=Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()));
+            if(edge==radius&&pos.getY()==center.getY()+1&&level.hasChunkAt(pos)
+                    &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock&&usableGate(level,center,pos,radius))return true;
+        }
+        return false;
     }
 
     /** Guide the villager through aligned gates one cell at a time. */

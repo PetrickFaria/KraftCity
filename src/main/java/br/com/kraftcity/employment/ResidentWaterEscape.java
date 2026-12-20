@@ -22,8 +22,10 @@ public final class ResidentWaterEscape {
     private static final WeakHashMap<Villager, Escape> ESCAPES = new WeakHashMap<>();
     private static final Direction[] SIDES = {Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST};
     private static final int[] HEIGHTS = {0, 1, -1};
+    private static final int[] BANK_HEIGHTS = {0, 1, -1, 2};
     private static final int NORMAL_SEARCH = 10;
     private static final int EXPANDED_SEARCH = 24;
+    private static final double MAX_BANK_STEP = 1.5;
 
     private static final class Escape {
         final ArrayDeque<Vec3> waypoints = new ArrayDeque<>();
@@ -86,7 +88,10 @@ public final class ResidentWaterEscape {
         if (wet) {
             double depth = resident.getFluidHeight(FluidTags.WATER);
             // Keep the normal fluid forces, collisions and air supply. Lift the feet for a bank step.
-            if (target != null && target.y - resident.getY() > .08) vertical = Math.max(vertical, .25);
+            if (target != null && target.y - resident.getY() > .08) {
+                double lift = target.y - resident.getY() > 1 ? .52 : .25;
+                vertical = Math.max(vertical, lift);
+            }
             else if (rise) vertical = Math.max(vertical, .19);
             else if (!submerged && depth > .52 && clear(level, resident, resident.position().add(0, .12, 0))) {
                 vertical = Math.max(vertical, .09);
@@ -141,11 +146,13 @@ public final class ResidentWaterEscape {
             if (submerged && node.previous != null && clear(level, resident, node.feet.add(0, .75, 0))) return path(node);
             for (var side : SIDES) {
                 var adjacent = node.cell.relative(side);
-                for (int dy : HEIGHTS) {
+                // Feet near the surface can still round down into the water block.
+                // The adjacent bank may be two cells up but within one physical step.
+                for (int dy : BANK_HEIGHTS) {
                     var cell = adjacent.above(dy);
                     if (!level.hasChunkAt(cell) || level.isOutsideBuildHeight(cell)) continue;
                     var landing = bank(level, resident, cell);
-                    if (landing != null && landing.y - node.feet.y <= 1.35 && node.feet.y - landing.y <= .75
+                    if (landing != null && landing.y - node.feet.y <= MAX_BANK_STEP && node.feet.y - landing.y <= .75
                             && edge(level, resident, node.feet, landing)) return path(new Node(cell, landing, node));
                 }
                 for (int dy : HEIGHTS) {

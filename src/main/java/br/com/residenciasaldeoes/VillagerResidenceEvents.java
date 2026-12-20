@@ -1573,7 +1573,7 @@ public class VillagerResidenceEvents {
                                 // Vanilla navigation can complete just outside the final block at walking speed.
                                 if(!finishWalkingTo(villager,bedApproach,bedWalkSpeed)){
                                     Path path=villager.getNavigation().createPath(bedApproach,0);
-                                    if(path!=null&&path.canReach()&&pathStaysInside(path,home))
+                                    if(validBedRoute(level,villager,path,home))
                                         villager.getNavigation().moveTo(path,bedWalkSpeed);
                                 }
                             }
@@ -2114,7 +2114,7 @@ public class VillagerResidenceEvents {
         }
         var nav=villager.getNavigation();
         if(workerRest&&!nav.isDone()&&approaches.contains(nav.getTargetPos())
-            &&pathStaysInside(nav.getPath(),home))return nav.getTargetPos();
+            &&validBedRoute(level,villager,nav.getPath(),home))return nav.getTargetPos();
 
         long now=level.getGameTime();
         var failed=FAILED_BED_ROUTES.get(villager);
@@ -2127,11 +2127,11 @@ public class VillagerResidenceEvents {
         approaches.sort(Comparator.comparingDouble(origin::distSqr));
         for(BlockPos approach:approaches){
             Path path=villager.getNavigation().createPath(approach,0);
-            if(path!=null&&path.canReach()&&pathStaysInside(path,home))return approach;
+            if(validBedRoute(level,villager,path,home))return approach;
         }
         if(workerRest&&bedInsideHome(level,bed,home)){
             Path path=nav.createPath(bed,0);
-            if(path!=null&&path.canReach()&&pathStaysInside(path,home))return bed;
+            if(validBedRoute(level,villager,path,home))return bed;
         }
         // A stationary resident can ask for the same failed paths every night tick.
         // Retry within a second and stagger residents so the searches do not all resume together.
@@ -2141,6 +2141,11 @@ public class VillagerResidenceEvents {
         }
         failed.retries.put(bed,now+14+Math.floorMod(villager.getId(),7));
         return null;
+    }
+    private boolean validBedRoute(ServerLevel level,Villager worker,Path path,ResidenceData.Home home){
+        // When a pasture overlaps the residential bounds, the safe way to bed can leave those bounds through its gate.
+        return path!=null&&path.canReach()&&(pathStaysInside(path,home)
+            ||br.com.kraftcity.industry.IndustrialWork.leadsOutOfShepherdPen(level,worker,path));
     }
     private void circulateDuringStorm(ServerLevel level,Villager farmer,ResidenceData.Home home){
         if(farmer.isNoAi()||farmer.isTrading()||farmer.isPassenger())return;

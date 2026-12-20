@@ -555,25 +555,23 @@ public final class IndustryGameTests {
         chicken.setNoAi(true);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         f.s.setItem(28,new ItemStack(Items.WHEAT,2));
-        h.runAfterDelay(150,()->{
+        var replacement=new Cow[1];
+        h.startSequence().thenWaitUntil(()->{
             check(cow.getPersistentData().hasUUID("KCHerdWorker")&&chicken.getPersistentData().hasUUID("KCHerdWorker"),
                     "mixed pair was not admitted");
+        }).thenExecute(()->{
             check(f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
                 &&f.s.getItem(EmploymentData.INPUT_B).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
             chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5).above()));
-        });
-        var replacement=new Cow[1];
-        h.runAfterDelay(200,()->{
+        }).thenIdle(50).thenExecute(()->{
             replacement[0]=penAnimal(f,EntityType.COW,f.p.south(2).east());
             replacement[0].setNoAi(true);
-        });
-        h.runAfterDelay(450,()->{
+        }).thenIdle(250).thenExecute(()->{
             check(chicken.isAlive()&&f.v.getUUID().equals(chicken.getPersistentData().getUUID("KCHerdWorker")),
                     "A live animal lost its reserved space outside the pen");
             check(!replacement[0].getPersistentData().hasUUID("KCHerdWorker"),"Another cow filled a reserved or different species slot");
             area.release();
-            h.succeed();
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=280,batch="butcher_herd")
@@ -1097,6 +1095,51 @@ public final class IndustryGameTests {
                 .thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=420,batch="shepherd_recovers_wrong_axis_gate")
+    public static void shepherd_adds_an_exit_without_replacing_the_manual_gate(GameTestHelper h){
+        var f=fixture(h,Profession.SHEPHERD);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        buildWalkableFloor(f,home);
+        var bed=placeBed(f.l,home.west().above());
+        f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.WEST));
+        var manual=f.p.south(4).above();
+        var exit=f.p.west(4).above();
+        var owned=new CompoundTag();
+        for(var floor:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,6))){
+            if(!floor.equals(f.p)&&!floor.equals(home))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            if(Math.max(Math.abs(floor.getX()-f.p.getX()),Math.abs(floor.getZ()-f.p.getZ()))!=4)continue;
+            var fence=floor.above();
+            f.l.setBlockAndUpdate(fence,Blocks.OAK_FENCE.defaultBlockState());
+            if(!fence.equals(manual))owned.putString(Long.toString(fence.asLong()),"minecraft:oak_fence");
+        }
+        var original=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.WEST);
+        f.l.setBlockAndUpdate(manual,original);
+        f.s.industry.put("husbandry_fence_placements",owned);
+        f.s.setItem(0,new ItemStack(Items.OAK_FENCE_GATE));
+        f.v.setPos(Vec3.atBottomCenterOf(f.p.west(3).above()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(()->{
+            var placed=f.l.getBlockState(exit);
+            check(placed.is(Blocks.OAK_FENCE_GATE)&&placed.getValue(FenceGateBlock.FACING).getAxis()==Direction.Axis.X,
+                "The worker did not create a walkable exit from its own fence: worker="+f.v.position()
+                    +" exit="+exit+" block="+placed+" post="+f.l.getBlockState(f.p)
+                    +" adjacent="+f.l.getBlockState(exit.east())+"/"+f.l.getBlockState(exit.west())
+                    +" stock="+f.s.getItem(0)+" state="+f.s.industry);
+            check(f.l.getBlockState(manual)==original&&f.s.countItem(Items.OAK_FENCE_GATE)==0,
+                "Repair changed the player's gate or failed to consume the new gate");
+            var recovered=f.s.industry.getList("husbandry_fence_parts",Tag.TAG_COMPOUND);
+            check(recovered.size()==1&&ItemStack.of(recovered.getCompound(0)).is(Items.OAK_FENCE),
+                "The replaced fence was lost");
+        }).thenExecute(()->f.l.setDayTime(13000)).thenWaitUntil(()->check(
+            f.v.getX()<exit.getX()-.1,
+            "The worker did not cross its completed exit at "+exit+": "+f.v.position()
+                +" path="+f.v.getNavigation().getTargetPos()+" home="+home+" state="+f.v.getPersistentData()))
+          .thenWaitUntil(()->check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
+            "The worker crossed the gate but did not reach bed "+bed+" at "+f.v.position()
+                +" path="+f.v.getNavigation().getTargetPos()+" claim="+ResidenceData.get(f.l).bedClaim(f.v.getUUID())))
+          .thenSucceed();
+    }
+
     @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
     public static void shepherd_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=animalPen(h,Profession.SHEPHERD);
@@ -1522,7 +1565,13 @@ public final class IndustryGameTests {
                     "Area change did not clamp species limits deterministically");
                 // A wide animal can reach the neighborhood of the opening while still off center.
                 extras.get(0).setPos(gate.getX()+.63,gate.getY(),gate.getZ()-.39);
-                extras.forEach(animal->animal.setNoAi(false));
+                for(var animal:extras){
+                    var goals=((br.com.residenciasaldeoes.mixin.MobGoalsAccessor)animal).kraftcity$goals();
+                    for(var goal:List.copyOf(goals.getAvailableGoals()))
+                        if(goal.getGoal() instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal)
+                            goals.removeGoal(goal.getGoal());
+                    animal.setNoAi(false);
+                }
             }).thenWaitUntil(()->{
                 for(var animal:extras)
                     if(Math.abs(animal.getX()-gate.getX()-.5)<.5
@@ -6233,6 +6282,33 @@ public final class IndustryGameTests {
         h.startSequence().thenWaitUntil(()->{
             check(!f.v.isInWaterOrBubble()&&f.v.getY()>start.y+1.8,"farmer has not surfaced from the deep channel at "+f.v.position());
         }).thenWaitUntil(()->check(f.l.getBlockState(ripe).getValue(CropBlock.AGE)==0,"farmer did not return to work after surfacing"))
+            .thenSucceed();
+    }
+
+    @GameTest(template="empty",timeoutTicks=300,batch="resident_raised_pond_bank")
+    public static void worker_climbs_the_raised_pond_bank_and_returns_to_bed(GameTestHelper h){
+        var f=fixture(h,Profession.BUTCHER);
+        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+        buildWalkableFloor(f,home);
+        var bed=placeBed(f.l,home.east(2).above());
+        var water=f.p.offset(4,-1,0);
+        for(var block:BlockPos.betweenClosed(water.offset(-1,-2,-1),water.offset(1,1,1))){
+            boolean shaft=block.getX()==water.getX()&&block.getZ()==water.getZ();
+            var state=shaft&&block.getY()>=water.getY()-1
+                    ?block.getY()==water.getY()+1?Blocks.AIR:Blocks.WATER:Blocks.STONE;
+            f.l.setBlockAndUpdate(block,state.defaultBlockState());
+        }
+        for(var side:List.of(Direction.NORTH,Direction.SOUTH,Direction.WEST))
+            f.l.setBlockAndUpdate(water.relative(side).above(2),Blocks.OAK_FENCE.defaultBlockState());
+        f.v.setPos(Vec3.atBottomCenterOf(water).add(0,.7,0));
+        f.v.setNoAi(false);
+        f.l.setDayTime(13000);
+        h.startSequence().thenWaitUntil(()->check(ResidentWaterEscape.active(f.v),"The worker did not enter the pond"))
+            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.isOnGround()&&f.v.getY()>=water.getY()+2,
+                "The worker could not climb the raised bank: "+f.v.position()))
+            .thenWaitUntil(()->check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
+                "The worker left the water but did not return to bed: "+f.v.position()))
+            .thenExecute(()->check(f.v.getHealth()==f.v.getMaxHealth(),"The worker was injured leaving the pond"))
             .thenSucceed();
     }
 
