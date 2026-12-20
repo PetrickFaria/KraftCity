@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 public final class ResidentialLadderRoute {
     private static final int SEARCH_INTERVAL = 60;
     private static final int MAX_SHAFT = 64;
+    private static final int VERTICAL_COMMUTE_RANGE = 90;
     private static final Map<Villager, Route> ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Long> NEXT_SEARCH = new WeakHashMap<>();
     private static final Map<Villager, Commute> COMMUTES = new WeakHashMap<>();
@@ -98,7 +99,10 @@ public final class ResidentialLadderRoute {
         if(distance>128)return false;
         // PathFinder bounds the travelled route length, including the trip out of
         // the building and around its walls.
-        var path=walkingPath(worker,Set.of(destination),(int)Math.ceil(distance)+48);
+        int range=(int)Math.ceil(distance)+48;
+        // A nearby upper floor can still require reaching a staircase at the far end of the building.
+        if(Math.abs(worker.getBlockY()-destination.getY())>=3)range=Math.max(range,VERTICAL_COMMUTE_RANGE);
+        var path=walkingPath(worker,Set.of(destination),range);
         if(path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path)
                 &&worker.getNavigation().moveTo(path,speed)){
             worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);

@@ -123,7 +123,10 @@ public final class ResidentDistrictGameTests {
             }
             previousHunger = hunger;
             if (ate && !returned && !ResidentialMeals.eating(worker)
-                    && IndustrialWork.area(level, station).contains(worker.position()) && !data.owner(worker.getUUID()).contains(worker.blockPosition())) {
+                    && !data.owner(worker.getUUID()).contains(worker.blockPosition())
+                    && (station.profession == Profession.SOLDIER
+                        ? worker.distanceToSqr(Vec3.atBottomCenterOf(station.pos.above())) < .35
+                        : IndustrialWork.area(level, station).contains(worker.position()))) {
                 returned = true;
                 recordAction("at_post", now);
             }
@@ -192,6 +195,8 @@ public final class ResidentDistrictGameTests {
                                     Scenario scenario, int duration) {
         level.setDayTime(10650);
         level.setWeatherParameters(10000, 0, false, false);
+        level.setRainLevel(0);
+        level.setThunderLevel(0);
         var residents = new ArrayList<Observation>();
         for (int row = scenario.firstDistrict; row < scenario.lastDistrict; row++) {
             var base = origin.east(row * 38);
@@ -211,6 +216,7 @@ public final class ResidentDistrictGameTests {
             }
         }
         var collector = residents.stream().filter(resident -> resident.station.profession == Profession.COLLECTOR).findFirst().orElse(null);
+        var guard = residents.stream().filter(resident -> resident.station.profession == Profession.SOLDIER).findFirst().orElse(null);
         if (collector != null) {
             var post = collector.station.pos;
             level.addFreshEntity(new ItemEntity(level, post.getX() + .5, post.getY() + 1.1,
@@ -248,6 +254,10 @@ public final class ResidentDistrictGameTests {
                 check(collector.worked, "the ground-floor collector never collected its real item");
                 check(collector.ate && collector.returned && collector.slept,
                         "the collector did not complete the meal, commute and bed cycle");
+            }
+            if (guard != null) {
+                check(guard.ate && guard.returned, "the guard did not take the long staircase after the meal: "
+                        + guard.worker.position() + " -> " + guard.station.pos.above());
             }
             if (scenario == Scenario.PROFESSIONS || scenario == Scenario.DENSE) {
                 check(residents.stream().map(resident -> resident.station.profession).distinct().count() == Profession.values().length,
@@ -349,6 +359,8 @@ public final class ResidentDistrictGameTests {
                 home.south().above().subtract(h.absolutePos(BlockPos.ZERO)).subtract(OFFSET), OFFSET);
         worker.setAge(0);
         check("ok".equals(ResidenceData.get(level).link(level, home, worker)), "home link: " + job);
+        // The smoker is used from the block in front, at the same height as the smoker.
+        if (job == Profession.GRILL_COOK) post = post.above();
         level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
         var station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
         var boss = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "DistrictAudit"));
