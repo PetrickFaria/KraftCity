@@ -869,6 +869,20 @@ public class VillagerResidenceEvents {
                                 java.util.function.Predicate<BlockPos> permitted,boolean allowPartial,
                                 java.util.function.Predicate<BlockPos> alternateRoute,
                                 java.util.function.Predicate<Path> usableRoute){
+        return findApproach(level,target,villager,permitted,allowPartial,alternateRoute,usableRoute,false);
+    }
+
+    static BlockPos findFoodApproach(ServerLevel level,BlockPos target,Villager villager,
+                                    java.util.function.Predicate<BlockPos> permitted,boolean allowPartial,
+                                    java.util.function.Predicate<BlockPos> alternateRoute,
+                                    java.util.function.Predicate<Path> usableRoute){
+        return findApproach(level,target,villager,permitted,allowPartial,alternateRoute,usableRoute,true);
+    }
+
+    private static BlockPos findApproach(ServerLevel level,BlockPos target,Villager villager,
+                                         java.util.function.Predicate<BlockPos> permitted,boolean allowPartial,
+                                         java.util.function.Predicate<BlockPos> alternateRoute,
+                                         java.util.function.Predicate<Path> usableRoute, boolean food){
         List<BlockPos> approaches=new ArrayList<>();
         // A floor-embedded anchor is approached one block ABOVE its own Y.
         // Allow passable non-air blocks, while checking the villager's full body clearance.
@@ -880,6 +894,19 @@ public class VillagerResidenceEvents {
             if(level.noCollision(villager,villager.getBoundingBox().move(offset)))approaches.add(candidate);
         }
         approaches.sort(Comparator.<BlockPos>comparingDouble(p->villager.blockPosition().distSqr(p)).thenComparing(Comparator.naturalOrder()));
+        if (food && approaches.size() > 1) {
+            // These targets are adjacent to the same serving block. Share the A* search and
+            // its navigation region instead of exploring the same inaccessible floor for each seat.
+            var path = br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,
+                    new java.util.LinkedHashSet<>(approaches));
+            if (path != null && path.canReach() && usableRoute.test(path)) return path.getTarget();
+            if (path == null || !path.canReach()) {
+                for (var candidate : approaches) if (alternateRoute.test(candidate)) return candidate;
+                if (allowPartial && path != null && path.getNodeCount() > 1 && usableRoute.test(path)) return path.getTarget();
+                if (!allowPartial) return null;
+            }
+            // Another seat can have a safe route even if the combined result uses an unsafe drop.
+        }
         var partialPaths=new LinkedHashMap<BlockPos,Path>();
         for(BlockPos candidate:approaches){
             Path path=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,candidate);
@@ -1310,6 +1337,7 @@ public class VillagerResidenceEvents {
     @SubscribeEvent public void onVillagerTick(LivingEvent.LivingTickEvent event){
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level instanceof ServerLevel level))return;
         stopExpiredNightWander(level,villager);
+        ResidentialMeals.releaseSatiatedMeal(level,villager);
         ResidentHunger.tick(level,villager);
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(villager))return;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;

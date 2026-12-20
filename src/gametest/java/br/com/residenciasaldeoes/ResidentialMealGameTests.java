@@ -1718,6 +1718,109 @@ public final class ResidentialMealGameTests {
         }).thenExecute(soldier::discard).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_guard_meal_open_exit",timeoutTicks=600)
+    public static void garrison_leaves_meal_through_open_exit_when_a_gate_is_unreachable(GameTestHelper h) {
+        var level = h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000, 0, false, false);
+        var home = home(h);
+        var gate = home.offset(-4, 4, 0);
+        level.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING, Direction.WEST));
+        level.setBlockAndUpdate(gate.west(2).below(), Blocks.STONE.defaultBlockState());
+        var plate = home.west(2).above();
+        level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level, plate, Food.CAKE, 1);
+        var soldier = resident(h, home, 0);
+        var post = home.east(12);
+        var station = hireMealWorker(level, soldier, post, Profession.SOLDIER);
+        station.military.putString("mode", "GUARD");
+        h.startSequence().thenWaitUntil(() -> {
+            check(ResidenceData.get(level).residentHunger(soldier.getUUID()) == ResidentHunger.MAX
+                    && level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS) == 5,
+                    "guard never reached fullness at the plate");
+            check(MealReservations.current(level, soldier) == null, "finished guard kept a meal reservation");
+        }).thenWaitUntil(() -> {
+            check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above())) < .35,
+                    "guard did not take the open route after eating: " + soldier.position() + " " + station.military);
+            check(!level.getBlockState(gate).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
+                    "inaccessible gate should be left closed");
+        }).thenExecute(soldier::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_reloaded_meal_owner",timeoutTicks=300)
+    public static void full_resident_releases_legacy_meal_focus_and_returns_to_work(GameTestHelper h) {
+        var level = h.getLevel();
+        level.setDayTime(1000);
+        level.setWeatherParameters(10000, 0, false, false);
+        var home = home(h);
+        var worker = resident(h, home, 0);
+        var post = home.east(12);
+        var station = hireMealWorker(level, worker, post, Profession.COLLECTOR);
+        var feet = home.west().above();
+        var plate = feet.west();
+        level.setBlockAndUpdate(plate, ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level, plate, Food.BREAD, 7);
+        worker.setPos(Vec3.atBottomCenterOf(feet));
+        var data = ResidenceData.get(level);
+        data.setResidentHunger(worker.getUUID(), ResidentHunger.MAX);
+        var task = new CompoundTag();
+        task.putLong("anchor", home.asLong());
+        task.putLong("block", plate.asLong());
+        task.putLong("feet", feet.asLong());
+        worker.getPersistentData().put("kraftcity_residential_meal_eating", task);
+        var gaze = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
+        worker.getBrain().setMemory(gaze, new net.minecraft.world.entity.ai.behavior.BlockPosTracker(plate));
+        worker.getLookControl().setLookAt(Vec3.atCenterOf(plate));
+
+        ResidentialMeals.tick(level, worker);
+        check(!ResidentialMeals.ownsNavigation(worker) && MealReservations.current(level, worker) == null,
+                "a full resident still owns a meal");
+        check(!worker.getBrain().hasMemoryValue(gaze) && !worker.getLookControl().isLookingAtTarget(),
+                "legacy meal focus still points at the plate");
+        check(br.com.kraftcity.industry.ProfessionalReturn.pending(station, worker),
+                "a stale committed destination must yield a return to the existing post");
+        check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS) == 7, "full resident consumed additional food");
+        h.startSequence().thenWaitUntil(() -> check(worker.distanceToSqr(Vec3.atCenterOf(post)) < 9,
+                "resident did not resume work after yielding the legacy meal")).thenExecute(worker::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty", batch="residential_meal_emergency_handoff", timeoutTicks=40)
+    public static void a_stale_full_meal_does_not_erase_panic_movement_or_focus(GameTestHelper h) {
+        var level = h.getLevel();
+        var home = home(h);
+        var resident = resident(h, home, 0);
+        var plate = home.west(2).above();
+        var escape = home.east(6).above();
+        var tags = resident.getPersistentData();
+        var task = new CompoundTag();
+        task.putBoolean("committed", true);
+        task.putLong("block", plate.asLong());
+        task.putLong("feet", plate.east().asLong());
+        tags.put("kraftcity_residential_meal_eating", task);
+        MealReservations.request(level, resident, home, task).use(plate, plate.east());
+        var brain = resident.getBrain();
+        var panic = net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_PANICKING;
+        var looking = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
+        var walking = net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET;
+        var escapeLook = new net.minecraft.world.entity.ai.behavior.BlockPosTracker(escape);
+        brain.setMemory(panic, true);
+        brain.setMemory(looking, escapeLook);
+        brain.setMemory(walking, new net.minecraft.world.entity.ai.memory.WalkTarget(escape, .7F, 0));
+        resident.getLookControl().setLookAt(Vec3.atCenterOf(escape));
+        resident.getMoveControl().setWantedPosition(escape.getX(), escape.getY(), escape.getZ(), .7);
+        ResidenceData.get(level).setResidentHunger(resident.getUUID(), ResidentHunger.MAX);
+
+        ResidentialMeals.releaseSatiatedMeal(level, resident);
+        check(!ResidentialMeals.eating(resident) && MealReservations.diner(level, plate) == null,
+                "panic could not release the old plate reservation");
+        check(brain.getMemory(looking).orElseThrow() == escapeLook && brain.hasMemoryValue(walking)
+                && resident.getMoveControl().getSpeedModifier() == .7 && resident.getLookControl().isLookingAtTarget(),
+                "an unrelated emergency movement or gaze was cleared by the meal");
+        resident.discard();
+        h.succeed();
+    }
+
     @GameTest(template="empty",batch="residential_meal_near_ladder_landing",timeoutTicks=470)
     public static void hungry_resident_replans_from_the_last_two_rungs_and_eats(GameTestHelper h){
         var level=h.getLevel();

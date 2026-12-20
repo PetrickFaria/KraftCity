@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "residenciasaldeoes:block/work_wolf_trainer"
+    },
+    "facing=east": {
+      "model": "residenciasaldeoes:block/work_wolf_trainer",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "residenciasaldeoes:block/work_wolf_trainer",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "residenciasaldeoes:block/work_wolf_trainer",
+      "y": 270
     }
   }
 }

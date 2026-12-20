@@ -163,7 +163,9 @@ final class MilitaryArea {
             station.setChanged();
             return true;
         }
-        if(exits.isEmpty()){
+        // A passage in the preview can belong to a different floor or enclosure.
+        // Try a physical route to the same post before retrying inaccessible gates.
+        if(exits.isEmpty()||returnFromMeal(soldier,station.pos.above(),CHASE)){
             finishResidenceExit(station);
             return false;
         }

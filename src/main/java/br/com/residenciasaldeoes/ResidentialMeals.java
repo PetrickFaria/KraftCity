@@ -553,7 +553,7 @@ public final class ResidentialMeals {
 
     private static BlockPos foodApproach(ServerLevel level,Villager resident,BlockPos target,
                                          Predicate<BlockPos> safePosition,boolean allowPartial,Predicate<BlockPos> bounds){
-        return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,target,resident,
+        return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findFoodApproach(level,target,resident,
                 safePosition.and(bounds),allowPartial,feet->needsVerticalFoodRoute(level,resident,feet)
                         &&(ResidentialLadderRoute.canDeliver(level,resident,feet,bounds)
                            ||completeFoodPath(resident,longFoodPath(resident,feet),bounds)),
@@ -735,7 +735,8 @@ public final class ResidentialMeals {
                 &&eligiblePosition(level,resident,candidate)&&mealVisible(level,resident,standingAt(level,candidate),plate)
                 &&absentOtherVillager(level,resident,candidate);
         var feet=needsVerticalFoodRoute(level,resident,plate)?foodApproach(level,resident,plate,seat,false,pos->true)
-                :BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findApproach(level,plate,resident,seat,false));
+                :BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findFoodApproach(level,plate,resident,
+                        seat,false,pos->false,path->true));
         return feet==null?null:new Target(plate,feet);
     }
 
@@ -980,6 +981,7 @@ public final class ResidentialMeals {
             failed.add(net.minecraft.nbt.LongTag.valueOf(ticket.plate.asLong()));
             task.put("unreachable",failed);
         }
+        if (ticket.plate != null) clearMealFocus(resident, ticket.plate);
         ticket.use(null,null);
         task.remove("block");
         task.remove("feet");
@@ -989,20 +991,38 @@ public final class ResidentialMeals {
     }
 
     private static boolean finishMeal(ServerLevel level, ResidenceData data, Villager resident, CompoundTag task) {
+        return finishMeal(level, data, resident, task, true);
+    }
+
+    static void releaseSatiatedMeal(ServerLevel level, Villager resident) {
+        if (!eating(resident)) return;
+        var data = ResidenceData.get(level);
+        if (data.residentHunger(resident.getUUID()) < ResidentHunger.MAX) return;
+        var tags = resident.getPersistentData();
+        tags.remove(PARTIAL_MEAL_UNTIL);
+        boolean mayResumeWork = safeToEat(level, resident)
+                && !br.com.kraftcity.builder.BuilderSafety.evacuating(resident)
+                && !br.com.kraftcity.employment.ResidentWaterEscape.active(resident)
+                && !VillagerResidenceEvents.deliveringFragments(resident);
+        finishMeal(level, data, resident, tags.getCompound(EATING), mayResumeWork);
+    }
+
+    private static boolean finishMeal(ServerLevel level, ResidenceData data, Villager resident, CompoundTag task,
+                                      boolean mayResumeWork) {
         var tags = resident.getPersistentData();
         int hunger = data.residentHunger(resident.getUUID());
         tags.remove("kraftcity_partial_meal_hunger");
         long now = level.getGameTime();
         int interval = hunger <= 1 ? 20 : SEARCH_INTERVAL;
-        NEXT_EAT_SEARCH.put(resident, task.getBoolean("committed") ? now+interval
+        // Older saves can have a destination without the newer commitment flag.
+        boolean hadDestination = task.getBoolean("committed") || task.contains("block") || task.contains("feet");
+        NEXT_EAT_SEARCH.put(resident, hadDestination ? now+interval
                 :nextSearch(now,interval,hunger<=1?5:20,resident.getUUID().hashCode()));
-        if(task.getBoolean("committed")){
-            stopEating(resident);
-            resident.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
+        releaseEating(resident, task, hadDestination && mayResumeWork);
+        if (hadDestination && mayResumeWork) {
+            if (EmploymentData.get(level).assigned(resident.getUUID()) != null)
+                tags.putBoolean("KCIndustrialReturnToPost", true);
             br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level,resident);
-        }else{
-            tags.remove(EATING);
-            releaseMealPosition(level,resident);
         }
         return false;
     }
@@ -1220,10 +1240,29 @@ public final class ResidentialMeals {
     }
 
     private static void stopEating(Villager resident) {
-        if(!resident.getPersistentData().contains(EATING))return;
+        var tags = resident.getPersistentData();
+        if (!tags.contains(EATING)) return;
+        releaseEating(resident, tags.getCompound(EATING), true);
+    }
+
+    private static void releaseEating(Villager resident, CompoundTag task, boolean stopMovement) {
         resident.getPersistentData().remove(EATING);
-        if(resident.level instanceof ServerLevel level)releaseMealPosition(level,resident);
-        resetWalk(resident);
+        if (resident.level instanceof ServerLevel level) releaseMealPosition(level, resident);
+        if (task.contains("block")) clearMealFocus(resident, BlockPos.of(task.getLong("block")));
+        if (stopMovement) resetWalk(resident);
+    }
+
+    private static void clearMealFocus(Villager resident, BlockPos plate) {
+        var brain = resident.getBrain();
+        var memory = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
+        if (brain.getMemory(memory).orElse(null) instanceof net.minecraft.world.entity.ai.behavior.BlockPosTracker target
+                && plate.equals(target.currentBlockPosition())) brain.eraseMemory(memory);
+        var look = resident.getLookControl();
+        var point = Vec3.atCenterOf(plate);
+        if (look.isLookingAtTarget() && look.getWantedX() == point.x && look.getWantedY() == point.y
+                && look.getWantedZ() == point.z) {
+            ((br.com.residenciasaldeoes.mixin.MealLookControlAccessor) look).kraftcity$setLookAtCooldown(0);
+        }
     }
 
     private static void resetWalk(Villager resident) {

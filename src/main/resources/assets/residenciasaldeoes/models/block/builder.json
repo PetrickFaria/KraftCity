@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "residenciasaldeoes:block/workshop_bench",
   "textures": {
-    "top": "minecraft:block/cartography_table_top",
-    "front": "minecraft:block/cartography_table_side3",
-    "side": "minecraft:block/blue_concrete"
+    "front": "residenciasaldeoes:block/workshops/builder_front",
+    "side": "residenciasaldeoes:block/workshops/builder_side",
+    "top": "residenciasaldeoes:block/workshops/builder_top",
+    "bottom": "minecraft:block/dark_oak_planks"
   }
 }

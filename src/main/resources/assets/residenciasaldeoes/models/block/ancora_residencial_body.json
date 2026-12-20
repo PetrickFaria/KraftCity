@@ -3,14 +3,15 @@
   "ambientocclusion": true,
   "gui_light": "side",
   "textures": {
-    "particle": "residenciasaldeoes:block/residential_emerald_panel",
+    "particle": "residenciasaldeoes:block/workshops/ancora_residencial_side",
     "wood": "residenciasaldeoes:block/wood_trim",
     "corner": "residenciasaldeoes:block/corner_trim",
-    "side": "residenciasaldeoes:block/residential_emerald_panel",
-    "top": "residenciasaldeoes:block/emerald_top",
+    "side": "residenciasaldeoes:block/workshops/ancora_residencial_side",
+    "top": "residenciasaldeoes:block/workshops/ancora_residencial_top",
     "bottom": "residenciasaldeoes:block/wood_bottom",
     "gem": "residenciasaldeoes:block/emerald_facet",
-    "gemshade": "residenciasaldeoes:block/emerald_shade"
+    "gemshade": "residenciasaldeoes:block/emerald_shade",
+    "front": "residenciasaldeoes:block/workshops/ancora_residencial_front"
   },
   "elements": [
     {
@@ -32,7 +33,7 @@
             16,
             16
           ],
-          "texture": "#side"
+          "texture": "#front"
         },
         "south": {
           "uv": [

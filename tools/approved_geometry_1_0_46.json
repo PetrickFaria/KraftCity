@@ -319,7 +319,7 @@
                 16,
                 16
               ],
-              "texture": "#side"
+              "texture": "#front"
             },
             "south": {
               "uv": [

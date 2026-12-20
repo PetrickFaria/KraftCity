@@ -1,9 +1,9 @@
 {
-  "parent": "minecraft:block/orientable_with_bottom",
+  "parent": "residenciasaldeoes:block/workshop_bench",
   "textures": {
-    "front": "residenciasaldeoes:block/work_butcher_front",
-    "side": "minecraft:block/polished_deepslate",
-    "top": "minecraft:block/smooth_stone",
-    "bottom": "minecraft:block/deepslate_tiles"
+    "front": "residenciasaldeoes:block/workshops/work_butcher_front",
+    "side": "residenciasaldeoes:block/workshops/work_butcher_side",
+    "top": "residenciasaldeoes:block/workshops/work_butcher_top",
+    "bottom": "minecraft:block/polished_deepslate"
   }
 }

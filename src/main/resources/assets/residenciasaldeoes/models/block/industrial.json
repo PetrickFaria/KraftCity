@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "residenciasaldeoes:block/workshop_bench",
   "textures": {
-    "bottom": "minecraft:block/oak_planks",
-    "side": "minecraft:block/iron_block",
-    "top": "minecraft:block/crafting_table_top"
+    "front": "residenciasaldeoes:block/workshops/industrial_front",
+    "side": "residenciasaldeoes:block/workshops/industrial_side",
+    "top": "residenciasaldeoes:block/workshops/industrial_top",
+    "bottom": "minecraft:block/polished_deepslate"
   }
 }

@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
-    "bottom": "minecraft:block/oak_planks",
-    "side": "minecraft:block/brown_wool",
-    "top": "minecraft:block/crafting_table_top"
+    "front": "residenciasaldeoes:block/workshops/work_breeder_front",
+    "side": "residenciasaldeoes:block/workshops/work_breeder_side",
+    "top": "residenciasaldeoes:block/workshops/work_breeder_top",
+    "bottom": "minecraft:block/spruce_planks"
   }
 }

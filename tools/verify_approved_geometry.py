@@ -1,5 +1,7 @@
 from pathlib import Path
-import json,hashlib
+import hashlib
+import json
+import struct
 root=Path('src/main/resources');expected=json.loads(Path('tools/approved_geometry_1_0_46.json').read_text())
 for rel,entry in expected.items():
     p=root/rel
@@ -9,9 +11,44 @@ for rel,entry in expected.items():
             if 'parent' in child:child['parent']=child['parent'].replace('emerald_chest_finished_emerald_top_','emerald_top_')
         assert data==entry['json'],rel
     else:assert hashlib.sha256(p.read_bytes()).hexdigest()==entry['sha256'],rel
-print('Approved geometry remains unchanged except for the reinforced door anti-z-fighting epsilon and GUI icon transform requested in 1.0.48.')
-
 for name in ['emerald_top_crystal','emerald_top_trim']:
     a=json.loads((root/'assets/residenciasaldeoes/models/block'/('emerald_chest_finished_'+name+'.json')).read_text());a.pop('textures',None)
     b=json.loads((root/'assets/residenciasaldeoes/models/block'/(name+'.json')).read_text());b.pop('textures',None)
     assert a==b,name
+
+assets=root/'assets/residenciasaldeoes'
+aquarist={
+    'blockstates/work_aquarist.json': '83c8435864e7df9bfa078f8b7a22ca172229f340d800453e4769fa87e33d8a37',
+    'models/block/work_aquarist.json': 'edc3d7d16ba2a11876b65f1fd9304831d252b3452c7842f43f94b9f2ff9514cf',
+    'models/item/work_aquarist.json': '772230a25cb32280a7553ebf438054d59843743252c0836478d56f585a2a8e82',
+    'textures/block/aquarist_side.png': '944c4f6f40a9cd63f5ceaea9de97024543cb2ad9339186659f81ac578abc72c4',
+    'textures/block/aquarist_top.png': '82beed5149c09f54f4e9e254a8ee891c187161aa627623e09969679ed2540155',
+}
+for path, digest in aquarist.items():
+    assert hashlib.sha256((assets/path).read_bytes()).hexdigest()==digest, path
+
+states=assets/'blockstates'
+specs=[states/f'{name}.json' for name in ('ancora_residencial','industrial','commercial','military','builder')]
+specs.extend(path for path in states.glob('work_*.json') if path.stem!='work_aquarist')
+fronts=set()
+for path in specs:
+    variants=json.loads(path.read_text())['variants']
+    assert {(key.split(',')[0].split('=')[-1],value.get('y',0)) for key,value in variants.items()}=={
+        ('north',0),('east',90),('south',180),('west',270)
+    }, path
+    for model in {variant['model'].split(':')[1] for variant in variants.values()}:
+        if model=='block/ancora_residencial':
+            model='block/ancora_residencial_body'
+        textures=json.loads((assets/f'models/{model}.json').read_text())['textures']
+        for face in ('front','side','top'):
+            if face=='side' and model=='block/work_grill_cook_lit':
+                continue  # The lit oven inherits the same side as the cool one.
+            texture=textures[face].split(':')[1]
+            assert texture.startswith('block/workshops/'), (model,face)
+            pixels=(assets/f'textures/{texture}.png').read_bytes()
+            assert pixels[:8]==bytes.fromhex('89504e470d0a1a0a') and struct.unpack('>II',pixels[16:24])==(16,16), texture
+            if face=='front':
+                assert pixels not in fronts, model
+                fronts.add(pixels)
+
+print('Approved geometry, directional workshop pixel art and unchanged Aquarist assets verified.')

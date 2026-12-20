@@ -70,6 +70,7 @@
     "HusbandryGateCollisionMixin",
     "WorkerWaypointNavigationMixin",
     "MealSeatingCollisionMixin",
+    "MealLookControlAccessor",
     "MilitaryEquipmentMixin",
     "SoldierBoundaryMixin",
     "ApiaryBeeMovementMixin",

@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
-    "top": "minecraft:block/iron_block",
-    "front": "minecraft:block/target_side",
-    "side": "minecraft:block/green_concrete"
+    "front": "residenciasaldeoes:block/workshops/work_soldier_front",
+    "side": "residenciasaldeoes:block/workshops/work_soldier_side",
+    "top": "residenciasaldeoes:block/workshops/work_soldier_top",
+    "bottom": "minecraft:block/polished_deepslate"
   }
 }

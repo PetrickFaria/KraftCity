@@ -1,8 +1,9 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/orientable_with_bottom",
   "textures": {
-    "bottom": "minecraft:block/oak_planks",
-    "side": "minecraft:block/blue_wool",
-    "top": "minecraft:block/crafting_table_top"
+    "front": "residenciasaldeoes:block/workshops/work_fisherman_front",
+    "side": "residenciasaldeoes:block/workshops/work_fisherman_side",
+    "top": "residenciasaldeoes:block/workshops/work_fisherman_top",
+    "bottom": "minecraft:block/dark_oak_planks"
   }
 }

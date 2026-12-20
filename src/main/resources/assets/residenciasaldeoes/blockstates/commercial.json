@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "residenciasaldeoes:block/commercial"
+    },
+    "facing=east": {
+      "model": "residenciasaldeoes:block/commercial",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "residenciasaldeoes:block/commercial",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "residenciasaldeoes:block/commercial",
+      "y": 270
     }
   }
 }

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,7 +34,7 @@ public final class ResidentWorkplaceRoutes {
 
     private static final Map<ServerLevel, Snapshot> SNAPSHOTS = new WeakHashMap<>();
     private static final Map<Path, Boolean> HOME_TRANSITS = new WeakHashMap<>();
-    private static final Map<Villager, BlockPos> RESIDENTIAL_APPROACH = new WeakHashMap<>();
+    private static final Map<Villager, Set<BlockPos>> RESIDENTIAL_APPROACH = new WeakHashMap<>();
     private static final Map<Villager, Visit> VISITS = new WeakHashMap<>();
     private static final Map<Villager, Long> NEXT_VISIT = new WeakHashMap<>();
     private static final Map<Villager, Rejected> REJECTED = new WeakHashMap<>();
@@ -101,7 +102,7 @@ public final class ResidentWorkplaceRoutes {
     public static boolean residentialDestination(ServerLevel level, Villager resident, BlockPos destination) {
         var home = ResidenceData.get(level).owner(resident.getUUID());
         return home != null && home.dimension.equals(level.dimension())
-            && (destination.equals(RESIDENTIAL_APPROACH.get(resident))
+            && (RESIDENTIAL_APPROACH.getOrDefault(resident, Set.of()).contains(destination)
                 || VillagerResidenceEvents.isResidentialTaskDestination(resident, destination)
                 || home.contains(destination) && VillagerResidenceEvents.needsResidentialRoute(level, resident));
     }
@@ -111,10 +112,20 @@ public final class ResidentWorkplaceRoutes {
     }
 
     public static Path planResidentialApproach(Villager resident, BlockPos target, float range) {
-        RESIDENTIAL_APPROACH.put(resident, target);
+        var targets = Set.of(target);
+        RESIDENTIAL_APPROACH.put(resident, targets);
         try {
-            return range>0?ResidentialLadderRoute.walkingPath(resident,java.util.Set.of(target),range)
+            return range>0?ResidentialLadderRoute.walkingPath(resident,targets,range)
                     :resident.getNavigation().createPath(target,0);
+        } finally {
+            RESIDENTIAL_APPROACH.remove(resident);
+        }
+    }
+
+    public static Path planResidentialApproach(Villager resident, Set<BlockPos> targets) {
+        RESIDENTIAL_APPROACH.put(resident, targets);
+        try {
+            return resident.getNavigation().createPath(targets, 0);
         } finally {
             RESIDENTIAL_APPROACH.remove(resident);
         }

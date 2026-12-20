@@ -2,7 +2,7 @@
   "parent": "minecraft:block/block",
   "loader": "forge:composite",
   "textures": {
-    "particle": "residenciasaldeoes:block/residential_emerald_panel"
+    "particle": "residenciasaldeoes:block/workshops/ancora_residencial_side"
   },
   "children": {
     "body": {
