@@ -1079,7 +1079,7 @@ public final class MilitaryGameTests {
         var guardBarrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(guardChest);
         var patrolBarrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(patrolChest);
         for(var station:List.of(f.s,patrolStation)){
-            station.equipment.setItem(0,new ItemStack(station==f.s?Items.BOW:Items.CROSSBOW));
+            station.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
             station.equipment.setItem(2,new ItemStack(Items.IRON_HELMET));
             station.equipment.setItem(3,new ItemStack(Items.IRON_CHESTPLATE));
             station.equipment.setItem(4,new ItemStack(Items.IRON_LEGGINGS));

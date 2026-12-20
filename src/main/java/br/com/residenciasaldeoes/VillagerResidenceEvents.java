@@ -709,9 +709,13 @@ public class VillagerResidenceEvents {
                     &&!villager.getNavigation().isDone())return true;
             if(now-routeAttempt<20L)return true;
             task.putLong("last_route_attempt",now);
-            BlockPos approach=findApproach(level,doorPos,villager);
-            Path path=approach==null?null:villager.getNavigation().createPath(approach,0);
-            if(path==null||path.getNodeCount()<=1){
+            // Keep door duties on the residential floor when an interior approach exists.
+            BlockPos approach=insideResidence(villager.blockPosition(),home)
+                    ?findApproach(level,doorPos,villager,pos->insideResidence(pos,home),false,
+                        pos->false,path->pathStaysInside(path,home)):null;
+            if(approach==null)approach=findApproach(level,doorPos,villager,pos->true,false);
+            Path path=approach==null?null:br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(villager,approach);
+            if(path==null||!path.canReach()||path.getNodeCount()<=1){
                 int attempts=task.getInt("attempts")+1;task.putInt("attempts",attempts);
                 if(attempts>=3){RESIDENTIAL_DOOR_COOLDOWNS.computeIfAbsent(level,ignored->new HashMap<>())
                         .put(doorPos.asLong(),now+DOOR_RETRY_COOLDOWN);index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");}

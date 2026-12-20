@@ -108,7 +108,11 @@ assert "Release the stale reservation and search the remaining beds" in events
 assert "level.hasChunkAt(pos)" in events and "state.is(net.minecraft.tags.BlockTags.WOODEN_DOORS)" in events
 assert "door.setOpen(villager,level,state,doorPos,opening)" in events
 assert "distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(doorPos))<=2.25D" in events
-assert "findApproach(level,doorPos,villager)" in events and "NIGHT_DOOR_WALK_SPEED" in events
+door_route = events.split("private boolean tickNightDoorClosure", 1)[1].split(
+    "private static void finishNightDoorClosure", 1
+)[0]
+assert "findApproach(level,doorPos,villager" in door_route and "NIGHT_DOOR_WALK_SPEED" in door_route
+assert "pathStaysInside(path,home)" in door_route and "path.canReach()" in door_route
 assert "villager.getNavigation().stop();" in events and "door.setOpen(villager,level,state,doorPos,opening)" in events
 assert "now-task.getLong(\"last_progress\")>=200L" in events and "attempts>=3" in events
 assert "NIGHT_DOOR_RESUME" in events and "putBoolean(NIGHT_DOOR_RESUME,true)" in events

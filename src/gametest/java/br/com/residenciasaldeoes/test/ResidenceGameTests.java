@@ -774,12 +774,16 @@ public final class ResidenceGameTests {
             check(leader.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Woken leader did not receive the bounded door task");
             check(data.bedClaim(leader.getUUID())!=null&&data.bedClaim(leader.getUUID()).bed().equals(bed),
                     "The original bed claim was not preserved while waking the leader");
+            h.onEachTick(()->check(leader.getY()>=bed.getY()-.05,
+                    "The door round trip left the residential floor at "+leader.position()
+                    +" while targeting "+leader.getNavigation().getTargetPos()+" with "+leader.getPersistentData()));
             h.startSequence().thenWaitUntil(()->{
                 check(!level.getBlockState(door).getValue(DoorBlock.OPEN),"Resident did not physically close the nighttime door");
                 check(leader.isSleeping()&&leader.getSleepingPos().filter(bed::equals).isPresent(),
                         "Resident did not return to its original bed after closing the door: "+leader.position()
-                        +" target="+leader.getSleepingPos()+" claim="+data.bedClaim(leader.getUUID())
-                        +" day="+level.getDayTime());
+                        +" bed="+bed+" anchor="+home+" claim="+data.bedClaim(leader.getUUID())
+                        +" target="+leader.getNavigation().getTargetPos()+" ground="+leader.isOnGround()
+                        +" state="+leader.getPersistentData()+" day="+level.getDayTime());
             }).thenExecute(area::release).thenSucceed();
         });
     }

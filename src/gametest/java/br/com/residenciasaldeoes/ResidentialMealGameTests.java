@@ -681,21 +681,20 @@ public final class ResidentialMealGameTests {
     @GameTest(template="empty",batch="residential_interrupted_dusk_meal",timeoutTicks=410)
     public static void dusk_meal_is_retried_when_the_first_claim_ends_without_a_bite(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(143360,0,143360));
-        area.whenReady(h,()->exerciseInterruptedDuskMeal(h,area));
-    }
-
-    private static void exerciseInterruptedDuskMeal(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area){
-        var level=h.getLevel();
-        level.setDayTime(12100);
-        level.setWeatherParameters(10000,0,false,false);
-        var home=home(h,h.absolutePos(new BlockPos(5,2,5)).offset(area.offset));
-        var plate=home.west(2).above();
-        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
-        IronPlateBlock.add(level,plate,Food.ROAST,5);
-        var diner=resident(h,home,0);
-        var data=ResidenceData.get(level);
-        data.setResidentHunger(diner.getUUID(),12);
-        h.startSequence().thenWaitUntil(()->check(plate.equals(reservedPlate(level,diner)),"dusk claim did not start"))
+        area.whenReady(h,()->{
+            var level=h.getLevel();
+            level.setDayTime(12100);
+            level.setWeatherParameters(10000,0,false,false);
+            var home=home(h,h.absolutePos(new BlockPos(5,2,5)).offset(area.offset));
+            var plate=home.west(2).above();
+            level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+            IronPlateBlock.add(level,plate,Food.ROAST,5);
+            var diner=br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h,new BlockPos(5,3,6),area.offset);
+            var data=ResidenceData.get(level);
+            check(data.link(level,home,diner).equals("ok")&&data.owner(diner.getUUID()).contains(diner.blockPosition()),
+                "Sunset diner was not registered inside the isolated residence");
+            data.setResidentHunger(diner.getUUID(),12);
+            h.startSequence().thenWaitUntil(()->check(plate.equals(reservedPlate(level,diner)),"dusk claim did not start"))
                 .thenExecute(()->level.removeBlock(plate,false))
                 .thenWaitUntil(()->{
                     check(!ResidentialMeals.eating(diner)&&MealReservations.diner(level,plate)==null,"removed plate still owned");
@@ -707,6 +706,7 @@ public final class ResidentialMealGameTests {
                     check(data.residentHunger(diner.getUUID())==16,"dusk meal was counted before the diner ate");
                     check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==6,"dusk retry did not consume one portion");
                 }).thenExecute(()->{diner.discard();area.release();}).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",batch="residential_partial_meal_retry",timeoutTicks=560)

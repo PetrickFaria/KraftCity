@@ -920,7 +920,9 @@ public final class IndustryGameTests {
                 f.l.setDayTime(12000);
             }).thenWaitUntil(()->{
                 check(own.countItem(Items.WHEAT)==7&&f.s.countItem(Items.WHEAT)==10,
-                    "Expected seven surplus in the barrel and ten kept, found "+own.countItem(Items.WHEAT)+"/"+f.s.countItem(Items.WHEAT));
+                    "Expected seven surplus in the barrel and ten kept, found "+own.countItem(Items.WHEAT)+"/"
+                        +f.s.countItem(Items.WHEAT)+" at "+f.v.position()+" with station "+f.s.industry
+                        +" and resident "+f.v.getPersistentData());
                 check(f.s.countItem(Items.CARROT)==10&&f.s.countItem(Items.WHEAT_SEEDS)==10,"evening discard touched other reserves");
             }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
         });
@@ -5370,8 +5372,12 @@ public final class IndustryGameTests {
         f.v.setPos(start.x,start.y,start.z);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));
         f.v.setNoAi(false);
-        f.l.getServer().getCommands().performPrefixedCommand(f.l.getServer().createCommandSourceStack(),"time set night");
+        f.l.setDayTime(12000);
         h.startSequence().thenWaitUntil(()->{
+            check(chest.countItem(Items.CARROT)==5&&count(f,Items.CARROT)==10,
+                "Farmer did not discard five surplus carrots during Sunset");
+            check(!f.v.isSleeping(),"Farmer fell asleep during Sunset");
+        }).thenExecute(()->f.l.setDayTime(13000)).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"waiting for actual bed sleep, worker at "+f.v.position()
                 +" target "+f.v.getNavigation().getTargetPos()+" claim "+ResidenceData.get(f.l).bedClaim(f.v.getUUID()));
             check(chest.countItem(Items.CARROT)==5&&count(f,Items.CARROT)==10,"farmer slept before discarding carrots: chest="+chest.countItem(Items.CARROT)+" stock="+count(f,Items.CARROT)

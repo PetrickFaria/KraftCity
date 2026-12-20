@@ -541,11 +541,14 @@ public final class BuilderGameTests {
     public static void large_nine_use_print_funds_all_ink_without_a_single_stack_limit(GameTestHelper h){
         var f=fixture(h);
         var schema=blueprint(f,2250);
-        f.d.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
-        f.d.stock.setItem(BuilderData.INK,new ItemStack(Items.INK_SAC,64));
-        check(!f.d.print(schema.id,f.p.getUUID(),null,9),"One stack cannot pay 20,250 ink");
-        f.d.storeInkSacs();
-        var saved=BuilderData.load(f.d.save(new CompoundTag()));
+        // Ink kept in the world ledger would carry over to later printing tests.
+        var data=new BuilderData();
+        data.library.put(schema.id,schema);
+        data.stock.setItem(BuilderData.BLANK,new ItemStack(BuilderModule.BLANK.get()));
+        data.stock.setItem(BuilderData.INK,new ItemStack(Items.INK_SAC,64));
+        check(!data.print(schema.id,f.p.getUUID(),null,9),"One stack cannot pay 20,250 ink");
+        data.storeInkSacs();
+        var saved=BuilderData.load(data.save(new CompoundTag()));
         check(saved.storedInkSacs()==64&&saved.stock.getItem(BuilderData.INK).isEmpty(),
             "Stacked ink did not survive reloading");
         saved.withdrawInkSacs(f.p.getInventory());
