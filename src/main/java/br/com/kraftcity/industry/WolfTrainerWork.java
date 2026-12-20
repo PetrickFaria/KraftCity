@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -18,14 +19,16 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Bee;
@@ -60,9 +63,7 @@ public final class WolfTrainerWork {
         long outsideSince=-1;
         long nextPatrol;
         long nextApproach;
-        long firstBark = -1;
         long nextBark;
-        boolean warningBite;
         java.lang.ref.WeakReference<WolfRest> rest;
     }
 
@@ -156,7 +157,7 @@ public final class WolfTrainerWork {
     }
 
     private static boolean eligible(LivingEntity entity){
-        return entity instanceof Mob mob&&mob.isAlive()&&catalogTarget(mob)
+        return entity instanceof Mob mob&&mob.isAlive()&&notProtectedKinds(mob)
             &&(!(mob.level instanceof ServerLevel level)||!protectedTarget(level,mob));
     }
 
@@ -167,7 +168,7 @@ public final class WolfTrainerWork {
     }
 
     private static boolean validTarget(Vec3 center,LivingEntity entity){
-        return entity!=null&&within(center,entity.position())&&eligible(entity);
+        return entity instanceof Mob mob&&catalogTarget(mob)&&within(center,entity.position())&&eligible(entity);
     }
 
     private static Map<UUID,Reservation> reservations(ServerLevel level){
@@ -200,10 +201,8 @@ public final class WolfTrainerWork {
             if(level.getEntity(control.intimidation) instanceof Mob target)endFlight(target,true);
         }
         control.intimidation=null;
-        control.firstBark=-1;
         control.nextBark=0;
         control.nextApproach=0;
-        control.warningBite=false;
     }
 
     private static void assign(ServerLevel level,EmploymentData.Station station,Vec3 center){
@@ -370,14 +369,8 @@ public final class WolfTrainerWork {
         if (now >= control.nextBark) {
             wolf.playSound(SoundEvents.WOLF_AMBIENT,1,1);
             control.nextBark = now + 35;
-            if (control.firstBark < 0) control.firstBark = now;
+            WolfTerritory.mark(level,target,station);
             startFlight(target,wolf,station);
-        }
-        var flight = FLIGHTS.get(target);
-        if (!control.warningBite && flight != null && !flight.started
-                && now-control.firstBark >= 40 && target.getHealth() > 1
-                && authorizedBite(level,station,target,"wolf_intimidate")) {
-            control.warningBite = target.hurt(DamageSource.mobAttack(wolf),1);
         }
     }
 
@@ -428,7 +421,6 @@ public final class WolfTrainerWork {
         private final Vec3 center;
         private Path path;
         private long retryAt;
-        private boolean started;
 
         Flight(Mob target,Wolf wolf,BlockPos post){
             this.target=target;
@@ -445,7 +437,7 @@ public final class WolfTrainerWork {
 
         @Override public boolean canUse(){
             if(!active()||target.level.getGameTime()<retryAt)return false;
-            retryAt=target.level.getGameTime()+10;
+            retryAt=target.level.getGameTime()+25;
             double distance=target.position().distanceToSqr(center);
             var outward=target.position().subtract(center).multiply(1,0,1).normalize();
             if(outward.lengthSqr()<.001&&target.level instanceof ServerLevel level&&level.getEntity(source) instanceof Wolf wolf)
@@ -463,7 +455,7 @@ public final class WolfTrainerWork {
                                 ||!target.level.getFluidState(pos).isEmpty()
                                 ||!target.level.getBlockState(pos).getCollisionShape(target.level,pos).isEmpty()
                                 ||target.level.getBlockState(pos.below()).getCollisionShape(target.level,pos.below()).isEmpty())continue;
-                        if(++paths>24)return false;
+                        if(++paths>8)return false;
                         var candidate=target.getNavigation().createPath(pos,0);
                         if(candidate!=null&&candidate.canReach()&&safe(candidate)&&candidate.getEndNode()!=null
                                 &&center.distanceToSqr(Vec3.atBottomCenterOf(candidate.getEndNode().asBlockPos()))>distance+1){
@@ -488,7 +480,7 @@ public final class WolfTrainerWork {
             return true;
         }
 
-        @Override public void start(){started|=target.getNavigation().moveTo(path,1.25);}
+        @Override public void start(){target.getNavigation().moveTo(path,1.25);}
         @Override public boolean canContinueToUse(){return active()&&!target.getNavigation().isDone();}
         @Override public void stop(){if(target.getNavigation().getPath()==path)target.getNavigation().stop();}
     }
@@ -513,12 +505,26 @@ public final class WolfTrainerWork {
     }
 
     public static boolean catalogTarget(Mob entity){
+        return notProtectedKinds(entity)&&entity.getNavigation() instanceof GroundPathNavigation
+                &&(entity.getType().getCategory()!=MobCategory.MONSTER||entity instanceof NeutralMob)
+                &&(!(entity instanceof net.minecraft.world.entity.monster.Enemy)||entity instanceof NeutralMob);
+    }
+
+    private static boolean notProtectedKinds(Mob entity){
         return !(entity instanceof TamableAnimal||entity instanceof AbstractHorse||entity instanceof AbstractVillager
             ||entity instanceof br.com.kraftcity.military.SoldierZombie);
     }
 
     public static boolean toggleEnemy(EmploymentData.Station station,ResourceLocation type){
-        if(!Registry.ENTITY_TYPE.containsKey(type)||type.equals(Registry.ENTITY_TYPE.getKey(EntityType.PLAYER)))return false;
+        var entry=Registry.ENTITY_TYPE.getOptional(type).orElse(null);
+        return entry!=null&&entry!=EntityType.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
+    }
+
+    static boolean toggleEnemy(EmploymentData.Station station,ResourceLocation type,Mob probe){
+        return catalogTarget(probe)&&toggle(station,type);
+    }
+
+    private static boolean toggle(EmploymentData.Station station,ResourceLocation type){
         var list=station.industry.getCompound(BLACKLIST);
         if(list.contains(type.toString()))list.remove(type.toString());
         else {
@@ -527,7 +533,26 @@ public final class WolfTrainerWork {
         }
         station.industry.put(BLACKLIST,list);
         station.setChanged();
+        WolfTerritory.policyChanged();
         return true;
+    }
+
+    static void migrateBlacklist(ServerLevel level,EmploymentData.Station station){
+        var list=station.industry.getCompound(BLACKLIST);
+        for(var key:List.copyOf(list.getAllKeys())){
+            var id=ResourceLocation.tryParse(key);
+            var type=id==null?null:Registry.ENTITY_TYPE.getOptional(id).orElse(null);
+            // Retain unavailable mod registrations in case the mod is added back.
+            if(type==null&&id!=null&&!id.getNamespace().equals("minecraft"))continue;
+            boolean allowed=false;
+            if(type!=null)try{allowed=type.create(level) instanceof Mob mob&&catalogTarget(mob);}
+            catch(RuntimeException ignored){continue;}
+            if(!allowed){
+                list.remove(key);
+                station.setChanged();
+                WolfTerritory.policyChanged();
+            }
+        }
     }
 
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){

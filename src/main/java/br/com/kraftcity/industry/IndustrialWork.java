@@ -35,6 +35,7 @@ public final class IndustrialWork {
 
     public static void stationLoaded(ServerLevel level,EmploymentData.Station station){
         ButcherFence.retire(level,station);
+        if(station.profession==Profession.WOLF_TRAINER)WolfTrainerWork.migrateBlacklist(level,station);
     }
 
     public static boolean industrial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.INDUSTRIAL;}

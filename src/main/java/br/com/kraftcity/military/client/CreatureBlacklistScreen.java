@@ -19,6 +19,7 @@ public final class CreatureBlacklistScreen extends Screen {
     private final String back;
     private final Runnable requestCatalog;
     private final Consumer<String> toggle;
+    private final boolean includeHostile;
     private final List<Button> rows=new ArrayList<>();
     private List<MilitaryNetwork.Entry> entries=List.of();
     private int left,top,category=2,origin,page;
@@ -26,11 +27,17 @@ public final class CreatureBlacklistScreen extends Screen {
     private EditBox search;
 
     public CreatureBlacklistScreen(Screen previous,String back,Runnable requestCatalog,Consumer<String> toggle){
-        super(Component.literal("Blacklist — inimigos autorizados"));
+        this(previous,back,requestCatalog,toggle,true);
+    }
+
+    public CreatureBlacklistScreen(Screen previous,String back,Runnable requestCatalog,Consumer<String> toggle,boolean includeHostile){
+        super(Component.literal(includeHostile?"Blacklist — inimigos autorizados":"Blacklist — proteção territorial"));
         this.previous=previous;
         this.back=back;
         this.requestCatalog=requestCatalog;
         this.toggle=toggle;
+        this.includeHostile=includeHostile;
+        category=includeHostile?2:0;
     }
 
     public void receive(List<MilitaryNetwork.Entry> catalog){
@@ -49,10 +56,11 @@ public final class CreatureBlacklistScreen extends Screen {
     private void initFilters(){
         clearWidgets();
         rows.clear();
-        String[] categories={"Pacíficos","Neutros","Hostis"};
+        String[] categories=includeHostile?new String[]{"Pacíficos","Neutros","Hostis"}:new String[]{"Pacíficos","Neutros"};
+        int tabWidth=234/categories.length;
         for(int i=0;i<categories.length;i++){
             int selected=i;
-            button(8+78*i,24,74,(category==i?"> ":"")+categories[i],()->{
+            button(8+tabWidth*i,24,tabWidth-4,(category==i?"> ":"")+categories[i],()->{
                 category=selected;
                 page=0;
                 initFilters();

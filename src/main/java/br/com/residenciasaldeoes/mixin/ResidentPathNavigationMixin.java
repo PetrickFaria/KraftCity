@@ -2,6 +2,7 @@ package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.builder.BuilderSafety;
 import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
+import br.com.kraftcity.industry.WolfTerritory;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
@@ -40,6 +41,10 @@ abstract class ResidentPathNavigationMixin {
 
     @Inject(method = "moveTo(Lnet/minecraft/world/level/pathfinder/Path;D)Z", at = @At("HEAD"), cancellable = true)
     private void kraftcity$checkResidentRoute(Path proposed, double speed, CallbackInfoReturnable<Boolean> callback) {
+        if(!WolfTerritory.permitsPath(mob,proposed)){
+            callback.setReturnValue(false);
+            return;
+        }
         if (proposed != null && mob instanceof Villager resident && resident.level instanceof ServerLevel level
                 && !ResidentWorkplaceRoutes.canFollow(level, resident, proposed, false)) callback.setReturnValue(false);
         if(proposed!=null&&mob instanceof net.minecraft.world.entity.animal.Wolf wolf&&wolf.level instanceof ServerLevel level
@@ -48,6 +53,10 @@ abstract class ResidentPathNavigationMixin {
 
     @Inject(method = "shouldTargetNextNodeInDirection", at = @At("HEAD"), cancellable = true)
     private void kraftcity$keepResidentOutsideOnShortcuts(Vec3 position, CallbackInfoReturnable<Boolean> callback) {
+        if(!WolfTerritory.permitsPath(mob,path)){
+            callback.setReturnValue(false);
+            return;
+        }
         if (path != null && mob instanceof Villager resident && resident.level instanceof ServerLevel level
                 && !ResidentWorkplaceRoutes.canFollow(level, resident, path, true)) callback.setReturnValue(false);
     }

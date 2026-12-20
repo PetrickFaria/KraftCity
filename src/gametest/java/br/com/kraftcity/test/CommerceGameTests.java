@@ -67,6 +67,40 @@ public final class CommerceGameTests {
         station.setChanged();
     }
     private static EmploymentData.Station source(F f,Profession prof,BlockPos p){f.l.setBlock(p,WorkModule.PROFESSIONAL.get(prof).get().defaultBlockState(),3);return ((WorkBlockEntity)f.l.getBlockEntity(p)).station();}
+
+    @GameTest(template="empty",batch="confectioner_platform_supply",timeoutTicks=470)
+    public static void confectioner_waits_for_a_bridge_between_supplier_platforms(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(148480,0,153600));
+        var origin=h.absolutePos(new BlockPos(8,34,8)).offset(area.offset);
+        area.include(origin.east(16));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.CONFECTIONER,32,area.offset);
+            for(var tile:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(5,0,5)))
+                if(!tile.equals(f.p)&&!tile.equals(f.home))f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            for(var tile:BlockPos.betweenClosed(f.p.offset(9,0,-3),f.p.offset(16,0,5)))
+                f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            var chest=barrel(f,f.p.east(14).above());
+            var farm=source(f,Profession.FARMER,f.p.east(15));
+            bind(farm,chest);
+            chest.setItem(0,new ItemStack(Items.WHEAT,5));
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(3).above()));
+            f.v.setNoAi(false);
+            h.startSequence().thenExecuteFor(120,()->{
+                check(f.v.isAlive()&&f.v.getBlockY()>=f.p.getY(),"Confectioner fell while the supplier was unreachable");
+                check(chest.countItem(Items.WHEAT)==5,"Confectioner took stock across a gap");
+            }).thenExecute(()->{
+                for(var tile:BlockPos.betweenClosed(f.p.offset(6,0,-1),f.p.offset(8,0,1)))
+                    f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            }).thenWaitUntil(()->{
+                check(count(f,Items.WHEAT)>0&&chest.countItem(Items.WHEAT)<5,
+                    "Confectioner did not reach the supplier after the bridge opened at "+f.v.position());
+                check(f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<9,"Stock was taken remotely");
+            }).thenExecute(()->{
+                f.v.discard();
+                area.release();
+            }).thenSucceed();
+        });
+    }
     @GameTest(template="empty")
     public static void professional_supply_matches_the_201_square_including_all_four_corners(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(1,1,1));
@@ -729,7 +763,7 @@ public final class CommerceGameTests {
         }).thenWaitUntil(()->{
             check(count(butcher,Items.BEEF)>0,"adult loot did not reach the butcher's stock");
             check(chest.countItem(Items.BEEF)==0,"adult loot was discarded during the shift");
-        }).thenExecute(()->grill.l.setDayTime(13000))
+        }).thenExecute(()->grill.l.setDayTime(12000))
             .thenWaitUntil(()->{
                 FarmerLogistics.beforeHome(grill.l,butcher.v);
                 check(chest.countItem(Items.BEEF)>0,"adult loot did not reach the evening discard: worker="+butcher.v.position()

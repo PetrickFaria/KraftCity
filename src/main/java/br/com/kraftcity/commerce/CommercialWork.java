@@ -67,10 +67,9 @@ public final class CommercialWork {
             &&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean beforeHome(ServerLevel level,Villager worker){
-        long phase=Math.floorMod(level.getDayTime(),24000);
-        if(phase<br.com.residenciasaldeoes.VillagerResidenceEvents.SUNSET||phase>=13000
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())
                 ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker)
-                ||br.com.residenciasaldeoes.ResidentialMeals.eating(worker))return false;
+                ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker))return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID()))return false;
         if(station.profession==Profession.BAKER)BakerWork.migrate(station);
@@ -82,7 +81,10 @@ public final class CommercialWork {
             station.commerce.putLong("sunset_delivery_until",now+220);
             station.setChanged();
         }
-        if(now>=station.commerce.getLong("sunset_delivery_until"))return false;
+        if(now>=station.commerce.getLong("sunset_delivery_until")){
+            IndustrialWork.alert(level,station,"discard_pending","Descarte pendente. Os produtos foram preservados no posto.");
+            return false;
+        }
         return station.profession==Profession.BAKER?BakerWork.deposit(level,station,worker)
             :SpecialtyWork.deliver(level,station,worker,false);
     }

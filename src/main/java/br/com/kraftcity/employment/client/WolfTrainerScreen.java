@@ -25,7 +25,7 @@ public final class WolfTrainerScreen extends Screen {
     @Override protected void init(){
         int x=width/2-112,y=height/2-62;
         addRenderableWidget(new KraftButton(x,y+24,224,18,Component.literal("Blacklist"),b->minecraft.setScreen(
-            new CreatureBlacklistScreen(this,"Voltar ao adestrador",()->send(3,""),id->send(0,id)))));
+            new CreatureBlacklistScreen(this,"Voltar ao adestrador",()->send(3,""),id->send(0,id),false))));
         addRenderableWidget(new KraftButton(x,y+48,110,18,Component.literal("Coleira anterior"),b->send(1,"")));
         addRenderableWidget(new KraftButton(x+114,y+48,110,18,Component.literal("Próxima coleira"),b->send(2,"")));
         addRenderableWidget(new KraftButton(x+54,y+72,116,18,Component.literal("Voltar"),b->onClose()));

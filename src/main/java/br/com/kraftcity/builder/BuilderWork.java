@@ -32,6 +32,37 @@ public final class BuilderWork {
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     public static boolean builder(EmploymentData.Station s){return s!=null&&s.profession==Profession.BUILDER;}
     public static boolean ownsNavigation(Villager v){return !BuilderSafety.evacuating(v)&&!br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");}
+
+    public static boolean beforeHome(ServerLevel level,EmploymentData.Station station,Villager worker){
+        if(!builder(station))return false;
+        var tags=worker.getPersistentData();
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())||level.isThundering()){
+            if(tags.contains("KCBuilderClosingUntil")){
+                tags.remove("KCBuilderClosingUntil");
+                FarmerLogistics.stopRoute(worker);
+            }
+            return false;
+        }
+        if(worker.isSleeping()||worker.isNoAi()||Employment.fleeing(worker)||!Employment.valid(level,worker.getUUID()))return false;
+        long day=Math.floorDiv(level.getDayTime(),24000);
+        long now=level.getGameTime();
+        var data=BuilderData.get(level);
+        if(!tags.contains("KCBuilderClosingDay")||tags.getLong("KCBuilderClosingDay")!=day){
+            tags.putLong("KCBuilderClosingDay",day);
+            tags.putLong("KCBuilderClosingUntil",now+220);
+            BuilderSupply.stopFetching(worker);
+            FarmerLogistics.stopRoute(worker);
+            for(var job:data.jobs.values()){
+                if(job.workers.containsKey(worker.getUUID()))suspend(job,worker.getUUID());
+            }
+            data.setDirty();
+        }
+        if(!tags.contains("KCBuilderClosingUntil"))return false;
+        if(now<tags.getLong("KCBuilderClosingUntil")&&BuilderSupply.clearStock(level,data,station,worker,true))return true;
+        tags.remove("KCBuilderClosingUntil");
+        FarmerLogistics.stopRoute(worker);
+        return false;
+    }
     public static int level(long xp){return xp>=1000?5:xp>=725?4:xp>=500?3:xp>=250?2:1;}
     public static int levelGoal(int level){return switch(level){case 1->250;case 2->500;case 3->725;case 4->1000;default->0;};}
     public static int duration(long xp){return ticksPerBlock(level(xp));}
@@ -119,17 +150,17 @@ public final class BuilderWork {
                 if(job.verified)data.advanceQueues();
                 continue;
             }
+            if(!IndustrialWork.day(level)){
+                job.status="Expediente interrompido. Aguardando retorno.";
+                for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
+                continue;
+            }
             reconcile(level,data,job);
             refreshMissing(data,job);
             if(level.getGameTime()>=job.nextRecruit){
                 job.retry.values().removeIf(until->until<=level.getGameTime());
                 recruit(level,data,job,blueprint);
                 job.nextRecruit=level.getGameTime()+20;
-            }
-            if(!IndustrialWork.day(level)){
-                job.status="Expediente interrompido. Aguardando retorno.";
-                for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
-                continue;
             }
             if(budget<=0)continue;
             if(job.workers.isEmpty()||job.status.startsWith("Construindo"))job.status="Aguardando trabalhadores disponíveis.";

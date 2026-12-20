@@ -107,8 +107,10 @@ public final class IndustrialEvents {
             IndustrialIdle.enforceDeadline(worker);
         if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level)
             ButcherWork.observeMovement(level,animal);
-        if(event.getEntity() instanceof net.minecraft.world.entity.Mob mob&&mob.level instanceof ServerLevel)
+        if(event.getEntity() instanceof net.minecraft.world.entity.Mob mob&&mob.level instanceof ServerLevel level){
             WolfTrainerWork.endFlight(mob,false);
+            WolfTerritory.tick(level,mob);
+        }
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
@@ -137,6 +139,8 @@ public final class IndustrialEvents {
 
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+        if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel)
+            WolfTerritory.joined(mob);
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
             if(animal instanceof Wolf wolf)WolfTrainerWork.restoreTaming(wolf);
             ButcherWork.joined(level,animal);
@@ -176,8 +180,10 @@ public final class IndustrialEvents {
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
             ButcherWork.removed(level,animal);
         }
-        if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel)
+        if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel){
             WolfTrainerWork.endFlight(mob,true);
+            WolfTerritory.removed(mob);
+        }
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel){
             LumberjackWork.unloaded(v);
             MinerWork.pause(v);

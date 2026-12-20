@@ -5,6 +5,7 @@ import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
 import br.com.residenciasaldeoes.ResidentialMeals;
+import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -56,6 +57,7 @@ abstract class WorkerWaypointNavigationMixin {
     private boolean kraftcity$needsCenteredWaypoint() {
         if(!(mob instanceof Villager worker)||!(mob.level instanceof ServerLevel level)||path==null||path.isDone())return false;
         int next=path.getNextNodeIndex();
+        if(next==path.getNodeCount()-1&&VillagerResidenceEvents.returningFromWork(worker))return true;
         if(next==path.getNodeCount()-1&&ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;
         if(ResidentialMeals.eating(worker)){
             if(next>=path.getNodeCount()-1)return true;

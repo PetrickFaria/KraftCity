@@ -1975,6 +1975,35 @@ public final class ResidentialMealGameTests {
           }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_sunset_tables_and_sleep",timeoutTicks=990)
+    public static void sunset_courier_fills_five_plates_then_eats_and_sleeps(GameTestHelper h){
+        var level=h.getLevel();
+        var meal=apartmentMeal(h,12,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,25,false);
+        var foot=meal.home.north(2).above();
+        var bed=foot.east();
+        var state=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(foot,state);
+        level.setBlockAndUpdate(bed,state.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var data=ResidenceData.get(level);
+        level.setDayTime(VillagerResidenceEvents.SUNSET);
+        h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.ROAST))
+            .thenExecute(()->{
+                check(VillagerResidenceEvents.sunsetHours(level.getDayTime()),"The courier filled the plates outside Sunset");
+                data.setResidentHunger(meal.courier.getUUID(),12);
+            }).thenWaitUntil(()->{
+                check(data.residentHunger(meal.courier.getUUID())==16&&!ResidentialMeals.eating(meal.courier),
+                    "The courier did not finish the Sunset meal");
+            }).thenExecute(()->{
+                check(!meal.courier.isSleeping()&&VillagerResidenceEvents.sunsetHours(level.getDayTime()),
+                    "Sleeping began before Night or hunger was handled too late");
+                for(var table:meal.plates)check(MealReservations.diner(level,table)==null,"A dinner claim remained after fullness");
+                level.setDayTime(VillagerResidenceEvents.NIGHT_START);
+            }).thenWaitUntil(()->check(meal.courier.isSleeping()&&meal.courier.getSleepingPos().orElseThrow().equals(bed),
+                "The courier did not sleep in the assigned residential bed"))
+            .thenSucceed();
+    }
+
     @GameTest(template="empty",batch="residential_elevated_blocked_ladder",timeoutTicks=1050)
     public static void blocked_ladder_keeps_supplier_stock_until_the_route_reopens(GameTestHelper h){
         var level=h.getLevel();
@@ -2085,7 +2114,8 @@ public final class ResidentialMealGameTests {
         var ladderTrips=new boolean[2];
         h.onEachTick(()->{
             var at=courier.position();
-            check(at.distanceToSqr(position[0])<1,"courier jumped from "+position[0]+" to "+at);
+            // Vanilla positions the body in the bed when the walk has already reached its approach.
+            if(!courier.isSleeping())check(at.distanceToSqr(position[0])<1,"courier jumped from "+position[0]+" to "+at);
             var selected=ResidenceData.get(level).owner(courier.getUUID()).mealCourier;
             check(selected==null||selected.equals(courier.getUUID()),"the wrong resident took the food job");
             if(level.getBlockState(courier.blockPosition()).is(Blocks.LADDER)

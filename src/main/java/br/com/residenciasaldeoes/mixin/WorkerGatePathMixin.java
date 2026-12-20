@@ -2,6 +2,7 @@ package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.employment.WorkerGates;
 import br.com.kraftcity.industry.FarmerLogistics;
+import br.com.kraftcity.industry.WolfTerritory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
@@ -46,6 +47,10 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
     @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/BlockPathTypes;",
             at=@At("RETURN"),cancellable=true)
     private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<BlockPathTypes> callback){
+        if(WolfTerritory.blocksStep(mob,x,y,z)){
+            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            return;
+        }
         if(!(mob instanceof Villager)&&!(mob instanceof Wolf))return;
         if(!(mob.level instanceof ServerLevel world))return;
         var pos=new BlockPos(x,y,z);

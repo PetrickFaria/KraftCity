@@ -1125,12 +1125,6 @@ public final class FarmerLogistics {
         station.setChanged();
     }
 
-    public static boolean nightFarmer(ServerLevel level,Villager worker){
-        if(IndustrialWork.day(level))return false;
-        var station=EmploymentData.get(level).assigned(worker.getUUID());
-        return station!=null&&IndustrialWork.industrial(station);
-    }
-
     /** Called before the resident sleep routine, after emergency navigation. */
     public static boolean beforeHome(ServerLevel l,Villager v){
         if(v.isNoAi())return false;
@@ -1142,6 +1136,10 @@ public final class FarmerLogistics {
                 s.industry.remove("farmer_discard_day");
                 s.setChanged();
             }
+            return false;
+        }
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(l.getDayTime())){
+            if(s.industry.contains("farmer_discard_until"))finishDiscard(l,s,v);
             return false;
         }
         if(Employment.fleeing(v)||v.isSleeping()||l.isThundering()
@@ -1182,7 +1180,7 @@ public final class FarmerLogistics {
     }
 
     private static void finishDiscard(ServerLevel level,EmploymentData.Station station,Villager worker){
-        if(IndustrialWork.eveningOnly(station.profession)&&DiscardChests.hasOffers(offers(station)))
+        if(DiscardChests.hasOffers(offers(station)))
             IndustrialWork.alert(level,station,"discard_pending","Descarte pendente: os recursos serão mantidos até o próximo expediente encerrar.");
         finishClosing(station,worker);
     }

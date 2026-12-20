@@ -7,6 +7,7 @@ import br.com.kraftcity.industry.ProfessionalReturn;
 import br.com.kraftcity.logistics.ProfessionalSupply;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.data.ResidenceData;
+import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import java.util.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
@@ -57,6 +58,24 @@ public final class Military {
         return mode(station)==Mode.GUARD&&rangedWeapon(weapon);
     }
 
+    private static final double GUARD_BOW_REACH=15;
+
+    private static boolean bowGuard(EmploymentData.Station station){
+        return mode(station)==Mode.GUARD&&station.equipment.getItem(0).getItem() instanceof BowItem;
+    }
+
+    private static boolean inTargetArea(EmploymentData.Station station,MilitaryArea area,Vec3 target){
+        if(!bowGuard(station))return area.contains(target);
+        var offset=target.subtract(guardPost(station));
+        return Math.abs(offset.x)<=GUARD_BOW_REACH&&Math.abs(offset.y)<=GUARD_BOW_REACH
+                &&Math.abs(offset.z)<=GUARD_BOW_REACH;
+    }
+
+    private static boolean inGuardRange(EmploymentData.Station station,MilitaryArea area,Villager guard,LivingEntity target){
+        return bowGuard(station)?inTargetArea(station,area,target.position())
+                :withinWeaponRange(station.equipment.getItem(0),guard.distanceToSqr(target));
+    }
+
     private static Vec3 guardPost(EmploymentData.Station station){
         return Vec3.atBottomCenterOf(station.pos.above());
     }
@@ -86,9 +105,21 @@ public final class Military {
         var a=v.getAttribute(Attributes.MAX_HEALTH);if(a!=null)a.setBaseValue(health(level(l,v.getUUID())));if(v.getHealth()>v.getMaxHealth())v.setHealth(v.getMaxHealth());}
     public static boolean onDuty(ServerLevel l,EmploymentData.Station s){
         long t=Math.floorMod(l.getDayTime(),24000);
-        if(shift(s)==Shift.NIGHT)return t>=13000&&t<23000;
-        long end=mode(s)==Mode.GUARD?br.com.residenciasaldeoes.VillagerResidenceEvents.SUNSET:13000;
-        return t<end||t>=23000;
+        if(shift(s)==Shift.NIGHT)return t>=VillagerResidenceEvents.SUNSET&&t<VillagerResidenceEvents.NIGHT_END;
+        return VillagerResidenceEvents.civilianWorkHours(t);
+    }
+
+    public static boolean restTransition(ServerLevel level,EmploymentData.Station station){
+        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getDayTime());
+        return Math.floorMod(level.getDayTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
+    }
+
+    public static boolean preparingNightShift(ServerLevel level,EmploymentData.Station station){
+        return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getDayTime());
+    }
+
+    public static boolean canCarryResidentialSupplies(EmploymentData.Station station){
+        return !bowGuard(station)&&mode(station)!=Mode.FOLLOW;
     }
     public static void residentHealth(ServerLevel level,Villager villager){
         if(isSoldier(villager)){
@@ -191,7 +222,7 @@ public final class Military {
     }
 
     private static int priority(ServerLevel level,EmploymentData.Station station,Villager soldier,LivingEntity candidate,MilitaryArea area){
-        if(!(candidate instanceof Mob)||!candidate.isAlive()||candidate.isInvulnerable()||!area.contains(candidate.position())||ally(level,soldier,candidate))
+        if(!(candidate instanceof Mob)||!candidate.isAlive()||candidate.isInvulnerable()||!inTargetArea(station,area,candidate.position())||ally(level,soldier,candidate))
             return Integer.MAX_VALUE;
         if(!selected(station,candidate.getType()))return Integer.MAX_VALUE;
         if(mode(station)==Mode.FOLLOW){
@@ -216,6 +247,7 @@ public final class Military {
         if(nearResident)return 1;
         if(protectedArea(level,candidate,area))return 2;
         if(struck(soldier,candidate))return 3;
+        if(bowGuard(station))return 4;
         int localRange=Math.min(10,MilitaryModule.DETECTION.get());
         return soldier.distanceToSqr(candidate)<=localRange*localRange?4:Integer.MAX_VALUE;
     }
@@ -238,13 +270,13 @@ public final class Military {
         double distance=Double.POSITIVE_INFINITY;
         var mode=mode(s);
         boolean protectsTerritory=mode==Mode.FREE||mode==Mode.GUARD;
-        var search=stationary?v.getBoundingBox().inflate(guardWeaponRange(weapon))
+        var search=stationary?v.getBoundingBox().inflate(bowGuard(s)?GUARD_BOW_REACH:guardWeaponRange(weapon))
             :protectsTerritory?area.bounds():v.getBoundingBox().inflate(Math.min(32,MilitaryModule.DETECTION.get()));
         for(var candidate:l.getEntitiesOfClass(Mob.class,search,mob->mob!=v&&selected(s,mob.getType()))){
-            int nextRank=priority(l,s,v,candidate,area);
             if(!eligible(l,s,v,candidate,area))continue;
             boolean visible=v.hasLineOfSight(candidate);
-            if(stationary&&(!visible||!withinWeaponRange(weapon,v.distanceToSqr(candidate))))continue;
+            if(stationary&&(!visible||!inGuardRange(s,area,v,candidate)))continue;
+            int nextRank=priority(l,s,v,candidate,area);
             boolean remembered=!visible&&candidate.getUUID().equals(previous)&&MilitaryPursuit.remembered(v,candidate);
             if(nextRank==Integer.MAX_VALUE&&!remembered)continue;
             boolean territorial=protectsTerritory&&nextRank<=2;
@@ -265,7 +297,7 @@ public final class Military {
     }
 
     private static boolean eligible(ServerLevel level,EmploymentData.Station station,Villager soldier,LivingEntity candidate,MilitaryArea area){
-        return candidate instanceof Mob&&candidate.isAlive()&&!candidate.isInvulnerable()&&area.contains(candidate.position())
+        return candidate instanceof Mob&&candidate.isAlive()&&!candidate.isInvulnerable()&&inTargetArea(station,area,candidate.position())
             &&!ally(level,soldier,candidate)&&selected(station,candidate.getType());
     }
 
@@ -341,7 +373,7 @@ public final class Military {
     private static boolean continueRestDiscard(ServerLevel level,EmploymentData.Station station,Villager worker){
         var state=station.military;
         if(!state.contains("discard_rest_until"))return false;
-        if(level.getGameTime()<state.getLong("discard_rest_until")
+        if(restTransition(level,station)&&level.getGameTime()<state.getLong("discard_rest_until")
                 &&target(level,station,worker)==null
                 &&MilitaryDiscard.tick(level,station,worker,new MilitaryArea(station),null,true))return true;
         state.remove("discard_rest_until");
@@ -360,7 +392,8 @@ public final class Military {
     }
 
     private static LivingEntity guardThreatAtRest(ServerLevel level,EmploymentData.Station station,Villager soldier){
-        if(mode(station)!=Mode.GUARD||soldier.isSleeping()||onDuty(level,station))return null;
+        if(mode(station)!=Mode.GUARD||soldier.isSleeping()||onDuty(level,station)
+                ||bowGuard(station)&&!atGuardPost(station,soldier))return null;
         var area=new MilitaryArea(station);
         return level.getEntitiesOfClass(Mob.class,soldier.getBoundingBox().inflate(8),candidate->
                 eligible(level,station,soldier,candidate,area)
@@ -522,7 +555,7 @@ public final class Military {
         var weapon=s.equipment.getItem(0);
         boolean stationary=rangedGuard(s,weapon);
         if(stationary&&!atGuardPost(s,v))threat=null;
-        if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!withinWeaponRange(weapon,v.distanceToSqr(threat))))threat=null;
+        if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!inGuardRange(s,area,v,threat)))threat=null;
         if(threat!=null&&!v.hasLineOfSight(threat)&&MilitaryPursuit.seenBefore(v,threat)
             &&!MilitaryPursuit.remembered(v,threat))threat=null;
         if(v.tickCount%10==0||threat==null&&s.military.hasUUID("target")){
@@ -554,9 +587,9 @@ public final class Military {
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
         boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order");
         if(returningToGuard&&!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
-        if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
+        if(!bowGuard(s)&&mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
         MilitaryLoot.finish(v);
-        if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
+        if(!bowGuard(s)&&MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
         if(returningToGuard){
             var post=guardPost(s);
             if(v.distanceToSqr(post)>.25){
@@ -673,11 +706,11 @@ public final class Military {
     }
     public static void combat(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t){
         var area=new MilitaryArea(s);
-        if(!area.contains(v.position())||!area.contains(t.position()))return;
+        if(!area.contains(v.position())||!inTargetArea(s,area,t.position()))return;
         double distance=v.distanceToSqr(t);ItemStack weapon=s.equipment.getItem(0);
         boolean ranged=rangedWeapon(weapon);
         faceThreat(v,t,ranged||distance<=4);
-        boolean stationary=rangedGuard(s,weapon)&&onDuty(l,s)&&!Employment.fleeing(v);
+        boolean stationary=rangedGuard(s,weapon)&&(onDuty(l,s)||bowGuard(s))&&!Employment.fleeing(v);
         boolean loaded=ranged&&(ammo(s)>=0||weapon.getItem() instanceof CrossbowItem&&CrossbowItem.isCharged(weapon));
         if(stationary){
             MilitaryLoot.finish(v);
@@ -694,7 +727,7 @@ public final class Military {
             }
             v.getNavigation().stop();
             v.getMoveControl().setWantedPosition(v.getX(),v.getY(),v.getZ(),0);
-            if(!loaded||!withinWeaponRange(weapon,distance)||!v.hasLineOfSight(t)){
+            if(!loaded||!inGuardRange(s,area,v,t)||!v.hasLineOfSight(t)){
                 stopAim(s,v);
                 return;
             }

@@ -917,7 +917,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->{
                 f.s.setItem(EmploymentData.INPUT_B,new ItemStack(Items.WHEAT,13));
                 f.s.setItem(7,new ItemStack(Items.WHEAT,4));
-                f.l.setDayTime(13000);
+                f.l.setDayTime(12000);
             }).thenWaitUntil(()->{
                 check(own.countItem(Items.WHEAT)==7&&f.s.countItem(Items.WHEAT)==10,
                     "Expected seven surplus in the barrel and ten kept, found "+own.countItem(Items.WHEAT)+"/"+f.s.countItem(Items.WHEAT));
@@ -1947,7 +1947,7 @@ public final class IndustryGameTests {
             FarmerLogistics.beforeHome(f.l,f.v);
             check(barrel.isEmpty()&&count(f,product)==5,"daytime discard");
         }
-        f.l.setDayTime(13000);
+        f.l.setDayTime(12000);
         // The full batch can place the test across a chunk edge. The server must
         // update the villager's section before the residence tick can own its route.
         h.startSequence().thenWaitUntil(()->check(barrel.countItem(product)==5&&count(f,product)==0,
@@ -4253,7 +4253,7 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,9));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
         f.v.setNoAi(false);
-        f.l.setDayTime(13000);
+        f.l.setDayTime(12000);
         step(f,1);
         check(!sheep.isSheared()&&count(f,Items.WHITE_WOOL)==9,"night produced wool or deposited remotely");
         h.startSequence().thenWaitUntil(()->{
@@ -4584,7 +4584,19 @@ public final class IndustryGameTests {
             "frightened animal did not cross the territorial border: "+outward.position()))
             .thenWaitUntil(()->check(leading.getTarget()!=outward&&outward.getHealth()==outward.getMaxHealth(),
                 "wolf retained or damaged the fleeing mob outside the territory"))
-            .thenExecute(()->{cows.forEach(Entity::discard);wolves.forEach(Entity::discard);isolated.release();}).thenSucceed();
+            .thenExecute(()->{
+                check(outward.getPersistentData().getCompound("KraftCityWolfTerritories").contains(f.s.id.toString()),
+                    "The mark vanished as soon as the animal escaped");
+                var distance=outward.position().distanceTo(center);
+                var inward=center.subtract(outward.position()).multiply(1,0,1).normalize()
+                        .scale(Math.max(1.5,distance-48));
+                outward.move(net.minecraft.world.entity.MoverType.SELF,inward);
+                check(outward.distanceToSqr(center)>2500,"The marked animal passed back through the boundary");
+                check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Could not remove the cow policy");
+                outward.move(net.minecraft.world.entity.MoverType.SELF,inward);
+                check(outward.distanceToSqr(center)<2500&&outward.getHealth()==outward.getMaxHealth(),
+                    "Removing the species did not restore ordinary movement");
+            }).thenExecute(()->{cows.forEach(Entity::discard);wolves.forEach(Entity::discard);isolated.release();}).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=250,batch="butcher_egg_pickup")
@@ -4753,10 +4765,17 @@ public final class IndustryGameTests {
             check(f.l.addFreshEntity(creeper),"Creeper fixture");
             WolfTrainerWork.tick(f.l,wolf);
             check(wolf.getTarget()!=creeper,"A default creeper overrode trainer policy");
-            check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:creeper")),"Blacklist");
+            check(!WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:creeper")),"Hostile type entered the territorial blacklist");
+            var oldPolicy=new CompoundTag();
+            oldPolicy.putBoolean("minecraft:creeper",true);
+            oldPolicy.putBoolean("minecraft:cow",true);
+            f.s.industry.put("wolf_blacklist",oldPolicy);
+            ((br.com.kraftcity.employment.WorkBlockEntity)f.l.getBlockEntity(f.p)).onLoad();
+            check(!WolfTrainerWork.selected(f.s,EntityType.CREEPER)&&WolfTrainerWork.selected(f.s,EntityType.COW),
+                    "Legacy migration kept a hostile type or erased a valid species");
             WolfTrainerWork.changeCollar(f.s,1);
             WolfTrainerWork.tick(f.l,wolf);
-            check(wolf.getTarget()==creeper&&wolf.getCollarColor()==DyeColor.BLACK,"Blacklist or collar not applied");
+            check(wolf.getTarget()!=creeper&&wolf.getCollarColor()==DyeColor.BLACK,"Territorial exclusion or collar not applied");
             creeper.setPos(f.p.getX()+51.5,wolf.getY(),wolf.getZ());
             WolfTrainerWork.tick(f.l,wolf);
             WolfTrainerWork.tick(f.l,pet);
@@ -4894,11 +4913,11 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,40));
         f.s.setItem(1,new ItemStack(Items.MELON_SEEDS,2));
         f.s.setItem(2,new ItemStack(Items.STICK,7));
-        f.l.setDayTime(13001);f.v.setNoAi(false);
+        f.l.setDayTime(12001);f.v.setNoAi(false);
         FarmerLogistics.beforeHome(f.l,f.v);
         check(count(f,Items.WHEAT_SEEDS)==10&&count(f,Items.MELON_SEEDS)==2&&count(f,Items.STICK)==0,"night transfer/reserve");
         f.s.setItem(2,new ItemStack(Items.STICK,3));
-        f.l.setDayTime(1000);f.l.setDayTime(13001);
+        f.l.setDayTime(1000);f.l.setDayTime(12001);
         FarmerLogistics.beforeHome(f.l,f.v);
         check(count(f,Items.STICK)==3&&!barrel.isEmpty(),"night jump repeated the same discard");
         f.v.setNoAi(true);f.l.setDayTime(1000);
@@ -5392,8 +5411,10 @@ public final class IndustryGameTests {
             }).thenExecute(()->{
                 check(IndustrialWork.insert(f.s,new ItemStack(Items.CARROT,15-count(f,Items.CARROT)),true),
                     "Fixture could not top up carrots for the evening discard");
-                f.l.setDayTime(13000+24000L*(completed-1));
+                f.l.setDayTime(12000+24000L*(completed-1));
             }).thenWaitUntil(()->{
+                check(barrel.countItem(Items.CARROT)==5*completed,"Sunset delivery did not reach the barrel");
+            }).thenExecute(()->f.l.setDayTime(13000+24000L*(completed-1))).thenWaitUntil(()->{
                 check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Did not return to bed on day "+completed);
                 check(barrel.countItem(Items.CARROT)==5*completed&&f.s.countItem(Items.CARROT)==10,
                     "Evening discard on day "+completed+" put "+barrel.countItem(Items.CARROT)+" in the barrel and kept "+count(f,Items.CARROT));
@@ -5408,7 +5429,7 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="empty",timeoutTicks=550,batch="farmer_blocked_home_recovery")
-    public static void stranded_farmer_uses_safe_home_recovery_only_after_timeout(GameTestHelper h){
+    public static void stranded_farmer_waits_for_a_real_route_to_the_bed(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var homes=ResidenceData.get(f.l);
         var home=homes.owner(f.v.getUUID()).pos;
@@ -5425,10 +5446,13 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_HOE));
         f.l.setDayTime(13000);
-        h.startSequence().thenExecuteFor(285,()->{
-            check(f.v.position().distanceToSqr(start)<4,"Worker recovered before the residential timeout");
+        h.startSequence().thenExecuteFor(320,()->{
+            check(f.v.position().distanceToSqr(start)<4&&!f.v.isSleeping(),"The closed route was bypassed");
+        }).thenExecute(()->{
+            f.l.removeBlock(feet.north(),false);
+            f.l.removeBlock(feet.north().above(),false);
         }).thenWaitUntil(()->{
-            check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Waiting for safe residential recovery from closed cage");
+            check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Waiting for physical residential return after opening the passage");
         }).thenExecute(()->check(EmploymentData.get(f.l).assigned(f.v.getUUID())==f.s
             &&f.s.getItem(EmploymentData.TOOL).is(Items.IRON_HOE)&&homes.owner(f.v.getUUID()).pos.equals(home),
             "Emergency recovery changed profession, home or tools")).thenSucceed();
@@ -5480,9 +5504,10 @@ public final class IndustryGameTests {
         level.setBlockAndUpdate(target,Blocks.BARREL.defaultBlockState());
         var barrel=(BarrelBlockEntity)level.getBlockEntity(target);
         station.setItem(0,new ItemStack(Items.COBBLESTONE,3));
-        level.setDayTime(13000);
+        level.setDayTime(12000);
         var previous=new Vec3[]{worker.position()};
         h.startSequence().thenWaitUntil(()->check(barrel.countItem(Items.COBBLESTONE)==3,"No twilight discard"))
+            .thenExecute(()->level.setDayTime(13000))
             .thenWaitUntil(()->{
                 var current=worker.position();
                 if(!worker.isSleeping()&&current.distanceToSqr(previous[0])>300
@@ -5536,6 +5561,12 @@ public final class IndustryGameTests {
     public static void builder_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,8192));
         area.whenReady(h,()->workerSleeps(h,Profession.BUILDER,area.offset,area::release));
+    }
+
+    @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_breeder")
+    public static void breeder_leaves_at_sunset_and_sleeps_in_the_registered_bed(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,12288));
+        area.whenReady(h,()->workerSleeps(h,Profession.BREEDER,area.offset,area::release));
     }
 
     @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_commerce")
@@ -5597,8 +5628,11 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        f.l.setDayTime(13001);
+        f.l.setDayTime(12001);
         h.startSequence().thenWaitUntil(()->{
+            check(f.v.position().distanceToSqr(start)>1,"Worker did not begin returning during Sunset");
+            check(f.l.getDayTime()<13000&&!f.v.isSleeping(),"Worker slept before Night");
+        }).thenExecute(()->f.l.setDayTime(13001)).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(head::equals).isPresent(),profession+" has not reached bed "+head
                 +" from "+f.v.position()+" (entityTicks="+f.v.tickCount+", navigation="+f.v.getNavigation().getTargetPos()
                 +", time="+f.l.getDayTime()+", rest="+br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v)
@@ -5762,7 +5796,7 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        f.l.setDayTime(13001);
+        f.l.setDayTime(12001);
         h.startSequence().thenWaitUntil(()->{
             check(mod.storage.getStackInSlot(0).getCount()==64,"waiting for partial insertion from east");
             check(count(f,Items.CARROT)==13&&count(f,Items.STICK)==3,"partial acceptance lost or duplicated items");
@@ -5931,8 +5965,10 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south(2).above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        f.l.setDayTime(13001);
+        f.l.setDayTime(12001);
         h.startSequence().thenWaitUntil(()->{
+            check(!item.isAlive()&&barrel.countItem(Items.BEETROOT)==6,"Sunset pickup did not reach the barrel");
+        }).thenExecute(()->f.l.setDayTime(13001)).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker did not get to bed: "+f.v.position()
                 +" target="+f.v.getNavigation().getTargetPos()+" state="+f.v.getPersistentData());
             check(!item.isAlive()&&barrel.countItem(Items.BEETROOT)==6,"drop on farmland did not reach the barrel");
@@ -6033,7 +6069,7 @@ public final class IndustryGameTests {
         zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
         var atTransfer=new Vec3[1];
         float health=f.v.getHealth();
-        f.l.setDayTime(13000);
+        f.l.setDayTime(12000);
         h.startSequence().thenWaitUntil(()->check(barrel.countItem(Items.COBBLESTONE)==3,"closing discard did not reach the barrel"))
             .thenExecute(()->{
                 atTransfer[0]=f.v.position();

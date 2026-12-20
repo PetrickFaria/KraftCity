@@ -59,6 +59,7 @@
     "ButcherEggMixin",
     "TrainedWolfBiteMixin",
     "TrainedWolfSitMixin",
+    "WolfTerritoryMovementMixin",
     "WolfSleepingDataMixin",
     "MobGoalsAccessor",
     "WorkerGatePathMixin",

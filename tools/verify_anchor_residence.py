@@ -50,13 +50,14 @@ for name in ("wood_trim.png", "corner_trim.png"):
 
 events = (ROOT / "src/main/java/br/com/residenciasaldeoes/VillagerResidenceEvents.java").read_text(encoding="utf-8")
 anchor = (ROOT / "src/main/java/br/com/residenciasaldeoes/block/ResidentialAnchorBlockEntity.java").read_text(encoding="utf-8")
-assert "RETURN_TIMEOUT_TICKS=300L" in events and "RETURN_RETRY_TICKS=20L" in events
-assert "elapsed>=returnTimeout" in events
-assert "THREAT_RETURN_TIMEOUT_TICKS=150L" in events
+home_return = events.split("private void returnResidentToHome(",1)[1].split("private static boolean finishWalkingTo",1)[0]
+assert "RETURN_RETRY_TICKS=20L" in events
+assert "allowReturnSearch" in home_return and "destinationPath.canReach()" in home_return
+assert "teleport" not in home_return
 assert "level.noCollision(villager" in events and "floor.isFaceSturdy" in events
 assert "at.getFluidState().isEmpty()" in events and "above.getFluidState().isEmpty()" in events
 assert "onResidenceSizeChanged(sl,home,data)" in anchor
 assert "villager.stopSleeping()" in events and "data.releaseBed(id)" in events
 assert "addRegionTicket" not in events, "Resident recovery must not force-load chunks"
 
-print("Anchor checks passed: geometry hashes, green panel parity, gold trim lighting, safe return timer, bed wake-up, and no forced chunk loading.")
+print("Anchor checks passed: geometry hashes, green panel parity, gold trim lighting, physical return, bed wake-up, and no forced chunk loading.")

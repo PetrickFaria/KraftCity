@@ -89,7 +89,7 @@ public final class IndustryNetwork {
                         boolean changed=false;
                         if(entity!=null)try{
                             if(entity.create(player.getLevel()) instanceof net.minecraft.world.entity.Mob mobEntity
-                                &&WolfTrainerWork.catalogTarget(mobEntity))changed=WolfTrainerWork.toggleEnemy(post,type);
+                                &&WolfTrainerWork.catalogTarget(mobEntity))changed=WolfTrainerWork.toggleEnemy(post,type,mobEntity);
                         }catch(RuntimeException ignored){}
                         if(!changed)player.sendSystemMessage(Component.literal("Tipo de criatura inválido ou lista cheia."));
                         sendTrainerCatalog(player,opened,post);

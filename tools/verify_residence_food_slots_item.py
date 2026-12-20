@@ -19,10 +19,11 @@ assert "boolean food" in network
 assert "for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++)" in menu and "mayPlace(ItemStack stack){return false;}" in menu
 assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,outputItems)" in be and "ContainerHelper.loadAllItems(tag,outputItems)" in be
 assert "setOutputItem(int slot,ItemStack stack)" in be
-assert "RETURN_TIMEOUT_TICKS=300L" in events and "THREAT_RETURN_TIMEOUT_TICKS=150L" in events
-assert "MemoryModuleType.NEAREST_HOSTILE" in events and "villager.hasLineOfSight(entity)" in events
+home_return = events.split("private void returnResidentToHome(",1)[1].split("private static boolean finishWalkingTo",1)[0]
+assert "teleport" not in home_return and "moveTo(destinationPath,speed)" in home_return
+assert "clearOfThreat(current,threat)" in events and "clearOfThreat(path,threat)" in events
 assert "if(night||dusk||forced||weather)" in events, "Sunset, night and rain must use the same home-return path"
-assert "boolean dusk=employed&&!military&&time>=SUNSET&&time<NIGHT_START;" in events
+assert "boolean dusk=military?militaryRest&&!night:employed&&sunsetHours(time);" in events
 assert "if(!night&&!dusk&&!weather&&!forced)" in events, "Sunset must reach the shared return rather than clearing it"
 assert "LivingConversionEvent.Post" in events and "unlinkConverted(level,villager,event.getOutcome())" in events
 register_start=events.index("@SubscribeEvent public void onRegister(PlayerInteractEvent.EntityInteract event)")
@@ -61,4 +62,4 @@ assert 'ResidentHunger.MAX/2-1' in screen
 plate_recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipes/iron_plate.json").read_text())
 assert plate_recipe["pattern"]==["III"] and plate_recipe["key"]["I"]["item"]=="minecraft:iron_ingot"
 assert plate_recipe["result"]=={"item":"residenciasaldeoes:iron_plate"}
-print("Residence food, output slots, item, recipe, localization, and threat timeout checks passed.")
+print("Residence food, output slots, item, recipe, localization, and physical return checks passed.")

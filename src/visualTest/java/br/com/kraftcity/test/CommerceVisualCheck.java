@@ -141,11 +141,11 @@ public final class CommerceVisualCheck {
         if(i==2){
             supplier.setPos(chestPos.getX()+.5,chestPos.getY(),chestPos.getZ()+1.5);
             supplier.setNoAi(false);
-            l.setDayTime(13000);
+            l.setDayTime(12000);
             br.com.kraftcity.industry.FarmerLogistics.beforeHome(l,supplier);
             supplier.setNoAi(true);
             l.setDayTime(1000);
-            check(((BarrelBlockEntity)l.getBlockEntity(chestPos)).countItem(Items.BEEF)==1,"Nightly butcher delivery missing");
+            check(((BarrelBlockEntity)l.getBlockEntity(chestPos)).countItem(Items.BEEF)==1,"Sunset butcher delivery missing");
         }else if(i==0){
             supplier.setPos(Vec3.atBottomCenterOf(chestPos.south()));
             IndustrialWork.deposit(l,src,supplier);

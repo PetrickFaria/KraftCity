@@ -120,6 +120,12 @@ public final class ButcherWork {
                 .map(record -> record.getUUID("id")).sorted().toList();
     }
 
+    static boolean hasLinkedWolves(EmploymentData.Station station) {
+        for(var tag:records(station,HERD))
+            if(((CompoundTag)tag).getBoolean("linked_wolf"))return true;
+        return false;
+    }
+
     static void recordLinkedWolf(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
         if (!linkedWolf(station, wolf)) return;
         ensureHerdOwner(station);
@@ -1033,6 +1039,7 @@ public final class ButcherWork {
             if (cycle.hasUUID("child") && animal.getUUID().equals(cycle.getUUID("child"))) cycle.putBoolean("dead", true);
         }
         station.setChanged();
+        if(animal instanceof Wolf)WolfTerritory.policyChanged();
     }
 
     private static boolean validChild(EmploymentData.Station station, Animal child, CompoundTag cycle) {

@@ -476,7 +476,7 @@ public final class MilitaryGameTests {
         Military.tick(f.l,f.s,f.v);
         check(chest.isEmpty()&&f.s.countItem(Items.BONE)==3,"A soldier delivered partial stock during the day");
         f.v.setNoAi(false);
-        f.l.setDayTime(13000);
+        f.l.setDayTime(12000);
         h.succeedWhen(()->{
             check(chest.countItem(Items.BONE)==3&&f.s.countItem(Items.BONE)==0,
                 "waiting for delivery at the bound chest");
@@ -824,6 +824,58 @@ public final class MilitaryGameTests {
             check(f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Sword-to-bow switch did not restore stationary guard rules");
             enemy.discard();
         }).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="military_guard_bow_volume",timeoutTicks=170)
+    public static void guard_bow_reaches_each_side_and_ignores_drops(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(151552,0,157696));
+        var anticipated=h.absolutePos(new BlockPos(8,48,8)).offset(area.offset);
+        for(int x=-16;x<=16;x+=16)for(int z=-16;z<=16;z+=16)area.include(anticipated.offset(x,0,z));
+        area.whenReady(h,()->{
+            var f=fixture(h,48,area.offset);
+            clearTestHostiles(f);
+            for(var tile:BlockPos.betweenClosed(f.p.offset(-16,0,-16),f.p.offset(16,0,16)))
+                if(!tile.equals(f.p)&&!tile.equals(f.home))f.l.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+            mode(f,Military.Mode.GUARD);
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            f.s.setItem(0,new ItemStack(Items.ARROW,8));
+            Military.bind(f.s,f.v);
+            var center=Vec3.atBottomCenterOf(f.p.above());
+            var enemy=mob(f,EntityType.COW,4);
+            enemy.setNoGravity(true);
+            Military.select(f.s,EntityType.COW,true);
+            for(var delta:List.of(new Vec3(15,0,0),new Vec3(-15,0,0),new Vec3(0,0,15),
+                    new Vec3(0,0,-15),new Vec3(15,0,-15),new Vec3(6,15,0),new Vec3(6,-15,0))){
+                enemy.setPos(center.add(delta));
+                check(Military.authorized(f.l,f.s,f.v,enemy),"Enemy inside the guard volume was excluded: "+delta);
+            }
+            for(var delta:List.of(new Vec3(16,0,0),new Vec3(0,0,-16),new Vec3(0,16,0),new Vec3(0,-16,0))){
+                enemy.setPos(center.add(delta));
+                check(!Military.authorized(f.l,f.s,f.v,enemy),"Enemy outside the guard volume was authorized: "+delta);
+            }
+            enemy.setPos(center.add(15,0,15));
+            var loot=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x+4,center.y,center.z,new ItemStack(Items.BONE,3));
+            loot.setNoPickUpDelay();
+            recordMobDrops(f.v,loot);
+            check(f.l.addFreshEntity(loot),"Could not register enemy loot");
+            h.startSequence().thenIdle(1).thenExecute(()->{
+                check(Military.target(f.l,f.s,f.v)==enemy,"A visible diagonal target was dropped as if the guard used a circle");
+                Military.combat(f.l,f.s,f.v,enemy);
+            }).thenIdle(22).thenExecute(()->{
+                Military.combat(f.l,f.s,f.v,enemy);
+                check(f.s.getItem(0).getCount()==7&&f.v.position().distanceToSqr(center)<.01,"Bow failed to fire from the post at a diagonal");
+                enemy.discard();
+                Military.clearTask(f.v,f.s);
+                f.v.setNoAi(false);
+            }).thenExecuteFor(26,()->{
+                check(loot.isAlive()&&f.s.countItem(Items.BONE)==0,"Guard collected a kill drop");
+                check(f.v.distanceToSqr(center)<.01&&f.v.getNavigation().isDone(),"Guard left the post for loot");
+            }).thenExecute(()->{
+                loot.discard();
+                f.v.discard();
+                area.release();
+            }).thenSucceed();
+        });
     }
     @GameTest(template="empty",timeoutTicks=650,batch="military_elevated_archer")
     public static void archer_opens_door_climbs_and_only_fires_from_the_guard_post(GameTestHelper h){
@@ -1297,7 +1349,7 @@ public final class MilitaryGameTests {
 
     @GameTest(template="empty",timeoutTicks=550,batch="military_guard_daytime_sleep")
     public static void night_guard_stays_asleep_during_daylight_and_leaves_at_shift_start(GameTestHelper h){
-        exerciseGuardShift(h,Military.Shift.NIGHT,22990,23000,12999);
+        exerciseGuardShift(h,Military.Shift.NIGHT,22990,23000,11999);
     }
 
     private static void exerciseGuardShift(GameTestHelper h,Military.Shift shift,long dutyEnd,
@@ -1318,9 +1370,12 @@ public final class MilitaryGameTests {
         check(Military.onDuty(f.l,f.s),"Guard ended before shift change");
         h.startSequence().thenWaitUntil(()->{
             check(f.l.getDayTime()>=restStart&&!Military.onDuty(f.l,f.s),"Guard did not go off duty");
-            check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))>1,"Guard remained at the station");
+            check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))>1,"Guard remained at the station "
+                    +f.v.position()+" grounded="+f.v.isOnGround()+" target="+f.v.getNavigation().getTargetPos()
+                    +" path="+f.v.getNavigation().getPath()+" state="+f.v.getPersistentData()+" station="+f.s.military);
         }).thenExecute(()->{
-            if(shift==Military.Shift.NIGHT)f.l.setDayTime(25000);
+            check(!f.v.isSleeping(),"Guard slept during the shift transition");
+            f.l.setDayTime(shift==Military.Shift.NIGHT?25000:13000);
         }).thenWaitUntil(()->check(f.v.isSleeping(),"Guard never reached a residential bed: "+f.v.position()))
             .thenIdle(25)
             .thenExecute(()->{
