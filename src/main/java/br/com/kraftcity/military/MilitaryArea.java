@@ -25,10 +25,12 @@ final class MilitaryArea {
     private static final java.util.function.Predicate<Vec3> UNRESTRICTED=point->true;
     private static final Map<Villager,Map<BlockPos,Long>> FAILED_ROUTES=new WeakHashMap<>();
     private static final Map<Villager,Long> RESIDENCE_RETRY=new WeakHashMap<>();
+    private static final Map<Villager,Long> GUARD_RETRY=new WeakHashMap<>();
 
     static void clearRoutes(Villager soldier){
         FAILED_ROUTES.remove(soldier);
         RESIDENCE_RETRY.remove(soldier);
+        GUARD_RETRY.remove(soldier);
     }
     static final double WALK=.5;
     static final double CHASE=.75;
@@ -226,6 +228,19 @@ final class MilitaryArea {
         if(path==null||!path.canReach()||!loaded(soldier,path))return false;
         br.com.kraftcity.employment.ResidentWorkplaceRoutes.authorizeResidentialTransit(path);
         return navigation.moveTo(path,speed);
+    }
+
+    boolean returnToGuard(Villager soldier,BlockPos post,double speed){
+        var navigation=soldier.getNavigation();
+        if(!navigation.isDone()&&post.equals(navigation.getTargetPos()))return true;
+        long now=soldier.level.getGameTime();
+        if(now<GUARD_RETRY.getOrDefault(soldier,Long.MIN_VALUE))return false;
+        if(move(soldier,Vec3.atBottomCenterOf(post),speed)){
+            GUARD_RETRY.remove(soldier);
+            return true;
+        }
+        GUARD_RETRY.put(soldier,now+10+Math.floorMod(soldier.getId(),7));
+        return false;
     }
 
     boolean permits(Path path){

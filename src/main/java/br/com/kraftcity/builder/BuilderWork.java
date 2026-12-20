@@ -104,6 +104,11 @@ public final class BuilderWork {
                 job.status="Chunk da obra indisponível.";
                 continue;
             }
+            if(level.isThundering()){
+                job.status="Expediente interrompido. Aguardando retorno.";
+                for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
+                continue;
+            }
             if(budget<=0)continue;
             if(job.reconcileCursor>=0){
                 budget-=audit(level,data,job,blueprint,budget,false);
@@ -121,7 +126,7 @@ public final class BuilderWork {
                 recruit(level,data,job,blueprint);
                 job.nextRecruit=level.getGameTime()+20;
             }
-            if(!IndustrialWork.day(level)||level.isThundering()){
+            if(!IndustrialWork.day(level)){
                 job.status="Expediente interrompido. Aguardando retorno.";
                 for(UUID worker:job.workers.keySet())CLOCKS.remove(worker);
                 continue;

@@ -300,6 +300,7 @@ public final class Military {
     public static void clearTask(Villager soldier,EmploymentData.Station station){
         MilitaryLoot.finish(soldier);
         MilitaryCombatMovement.clear(soldier);
+        MilitaryMelee.clear(soldier);
         MilitaryArea.clearRoutes(soldier);
         soldier.getNavigation().stop();
         soldier.stopUsingItem();
@@ -380,13 +381,22 @@ public final class Military {
     private static void resumeAfterMeal(EmploymentData.Station station,Villager soldier){
         if(mode(station)==Mode.GUARD||!insideArea(station,soldier.position()))
             station.military.putBoolean("meal_return",true);
-        if(mode(station)==Mode.GUARD){
-            station.military.putBoolean("guard_order",true);
-            station.military.remove("guard_exit_checked");
-            station.military.remove("guard_residence_exit");
-            station.military.remove("guard_residence_gate");
-        }
+        if(mode(station)==Mode.GUARD)orderGuardReturn(station,soldier);
         station.setChanged();
+    }
+
+    private static void orderGuardReturn(EmploymentData.Station station,Villager soldier){
+        station.military.putBoolean("guard_order",true);
+        clearGuardExit(station);
+        soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        soldier.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.PATH);
+        station.setChanged();
+    }
+
+    private static void clearGuardExit(EmploymentData.Station station){
+        station.military.remove("guard_exit_checked");
+        station.military.remove("guard_residence_exit");
+        station.military.remove("guard_residence_gate");
     }
 
     public static void tick(ServerLevel l,EmploymentData.Station s,Villager v){
@@ -441,16 +451,19 @@ public final class Military {
             if(v.isSleeping())v.stopSleeping();
             clearTask(v,s);
             br.com.residenciasaldeoes.VillagerResidenceEvents.finishMilitaryRest(v);
-            if(mode(s)==Mode.GUARD){
-                s.military.putBoolean("guard_order",true);
-                s.military.remove("guard_exit_checked");
-                s.military.remove("guard_residence_exit");
-                s.military.remove("guard_residence_gate");
-            }
+            if(mode(s)==Mode.GUARD)orderGuardReturn(s,v);
             s.setChanged();
         }
         heal(l,v);
         var navigation=v.getNavigation();
+        if(Employment.fleeing(v)){
+            MilitaryMelee.clear(v);
+            return;
+        }
+        if(mode(s)==Mode.GUARD&&!area.contains(v.position())&&s.military.hasUUID("target")){
+            clearTask(v,s);
+            orderGuardReturn(s,v);
+        }
         boolean availableForCommute=!Employment.fleeing(v)&&!s.military.hasUUID("target");
         if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.tick(l,v,MilitaryArea.WALK))return;
         if(availableForCommute&&s.military.getBoolean("meal_return")){
@@ -477,9 +490,10 @@ public final class Military {
         if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(v,workFeet))return;
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){
+            if(mode(s)==Mode.GUARD&&!s.military.getBoolean("guard_order"))orderGuardReturn(s,v);
             if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,
                     mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
-            if(guardReturning(l,v)&&area.approach(v,Vec3.atBottomCenterOf(workFeet),MilitaryArea.CHASE))return;
+            if(guardReturning(l,v)&&area.returnToGuard(v,workFeet,MilitaryArea.CHASE))return;
             if(!area.move(v,area.nearest(v.position()),MilitaryArea.WALK)&&availableForCommute)
                 br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,workFeet,MilitaryArea.WALK);
             return;
@@ -513,7 +527,10 @@ public final class Military {
             s.setChanged();
             return;
         }
-        if(s.military.hasUUID("target"))clearTask(v,s);
+        if(s.military.hasUUID("target")){
+            clearTask(v,s);
+            if(mode(s)==Mode.GUARD)orderGuardReturn(s,v);
+        }
         if(prepareWeapon(l,s,v))return;
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
         if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
@@ -525,13 +542,11 @@ public final class Military {
                         &&Math.abs(workFeet.getY()-home.pos.getY()-1)>=3;
                 if(availableForCommute&&otherFloor
                         &&br.com.kraftcity.employment.ResidentialLadderRoute.leaveForWork(l,v,workFeet,MilitaryArea.CHASE))return;
-                area.approach(v,post,MilitaryArea.CHASE);
+                area.returnToGuard(v,workFeet,MilitaryArea.CHASE);
                 return;
             }
             s.military.remove("guard_order");
-            s.military.remove("guard_exit_checked");
-            s.military.remove("guard_residence_exit");
-            s.military.remove("guard_residence_gate");
+            clearGuardExit(s);
             s.setChanged();
         }
         if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
@@ -551,7 +566,10 @@ public final class Military {
             MilitaryLoot.collect(l,s,v,area,false);
         }else if(mode(s)==Mode.GUARD){
             var point=Vec3.atBottomCenterOf(s.pos.above());
-            if(v.distanceToSqr(point)>.25)area.approach(v,point,MilitaryArea.WALK);
+            if(v.distanceToSqr(point)>.25){
+                orderGuardReturn(s,v);
+                area.returnToGuard(v,s.pos.above(),MilitaryArea.WALK);
+            }
             else if(v.distanceToSqr(point)>.0025){
                 navigation.stop();
                 v.getMoveControl().setWantedPosition(point.x,point.y,point.z,MilitaryArea.WALK);
@@ -575,7 +593,7 @@ public final class Military {
         }
     }
     private static boolean prepareWeapon(ServerLevel level, EmploymentData.Station station, Villager soldier){
-        if(soldier.isNoAi()||soldier.isTrading()||soldier.isPassenger()||level.isThundering()
+        if(soldier.isNoAi()||soldier.isTrading()||soldier.isPassenger()
                 ||Employment.fleeing(soldier)||SoldierMenu.validGear(0,station.equipment.getItem(0)))return false;
         var result=br.com.kraftcity.industry.WorkerTools.obtain(level,station,soldier,station.equipment,0,
                 br.com.kraftcity.industry.WorkerTools.Tool.SWORD,stack->SoldierMenu.validGear(0,stack),
@@ -639,6 +657,10 @@ public final class Military {
             }
         }
         if(loaded){ranged(l,s,v,t,weapon,distance,stationary);return;}
+        if(!ranged&&SoldierMenu.validGear(0,weapon)){
+            MilitaryMelee.tick(l,s,v,t,area,weapon);
+            return;
+        }
         MilitaryCombatMovement.clear(v);
         long now=l.getGameTime();
         if(now<s.military.getLong("retreatUntil")){Vec3 away=v.position().subtract(t.position()).normalize().scale(3);area.move(v,area.nearest(v.position().add(away.x,0,away.z)),MilitaryArea.CHASE);return;}
@@ -668,7 +690,7 @@ public final class Military {
         }
     }
 
-    private static void shield(Villager v,boolean enabled){if(enabled&&v.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)&&!v.isUsingItem())v.startUsingItem(InteractionHand.OFF_HAND);}
+    static void shield(Villager v,boolean enabled){if(enabled&&v.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)&&!v.isUsingItem())v.startUsingItem(InteractionHand.OFF_HAND);}
     private static int ammo(EmploymentData.Station s){for(int i=0;i<31;i++)if(s.getItem(i).getItem() instanceof ArrowItem)return i;return -1;}
     private static void stopAim(EmploymentData.Station station,Villager soldier){
         station.military.remove("drawAt");

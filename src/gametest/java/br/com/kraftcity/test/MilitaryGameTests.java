@@ -1694,4 +1694,130 @@ public final class MilitaryGameTests {
             .thenExecute(()->check(f.s.worker.equals(f.v.getUUID())&&Military.mode(f.s)==Military.Mode.GUARD,"Guard lost duties"))
             .thenSucceed();
     }
+
+    @GameTest(template="empty",timeoutTicks=380,batch="soldier_sword_spacing")
+    public static void sword_guard_retracts_after_a_hit_and_resumes_guarding(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(32256,0,-24576));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,16,isolated.offset);
+            var guard=Vec3.atBottomCenterOf(f.p.above());
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-8,0,-5),f.p.offset(8,0,5))){
+                if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+                f.l.setBlockAndUpdate(cell.above(5),Blocks.STONE.defaultBlockState());
+            }
+            mode(f,Military.Mode.GUARD);
+            var sword=new ItemStack(Items.IRON_SWORD);
+            f.s.equipment.setItem(0,sword);
+            Military.bind(f.s,f.v);
+            f.v.setHealth(f.v.getMaxHealth());
+            var zombie=mob(f,EntityType.ZOMBIE,2);
+            zombie.setPos(guard.add(1.9,0,0));
+            zombie.setTarget(f.v);
+            f.v.setLastHurtByMob(zombie);
+            var strikes=new ArrayList<Long>();
+            var withdrawal=new Vec3[]{null};
+            var measured=new double[]{f.v.getHealth(),0,0,0,0};
+            long start=f.l.getGameTime();
+            f.v.setNoAi(false);
+            zombie.setNoAi(false);
+            h.onEachTick(()->{
+                if(!zombie.isAlive())return;
+                if(sword.getDamageValue()>strikes.size()){
+                    long hit=f.s.military.getLong("lastMeleeHitAt");
+                    if(!strikes.isEmpty())check(hit-strikes.get(strikes.size()-1)>=28,"Melee bypassed the 28-tick cooldown");
+                    else withdrawal[0]=f.v.position();
+                    strikes.add(hit);
+                }
+                if(withdrawal[0]!=null&&strikes.size()==1)
+                    measured[1]=Math.max(measured[1],withdrawal[0].x-f.v.getX());
+                if(f.v.getHealth()<measured[0]){
+                    measured[2]+=measured[0]-f.v.getHealth();
+                    measured[4]++;
+                }
+                measured[0]=f.v.getHealth();
+                measured[3]+=f.v.distanceTo(zombie);
+            });
+            float initial=f.v.getHealth();
+            h.startSequence().thenWaitUntil(()->check(!zombie.isAlive()&&f.v.isAlive(),"Sword duel did not finish: "+f.v.getHealth()+" / "+zombie.getHealth()))
+                .thenExecute(()->{
+                    long duration=f.l.getGameTime()-start;
+                    System.out.printf(java.util.Locale.ROOT,
+                        "KRAFTCITY_SWORD_DUEL initial=%.1f final=%.1f damageTaken=%.1f hitsDealt=%d hitsTaken=%.0f ticks=%d meanDistance=%.3f withdrawal=%.3f%n",
+                        initial,f.v.getHealth(),measured[2],sword.getDamageValue(),measured[4],duration,measured[3]/duration,measured[1]);
+                    check(sword.getDamageValue()>=2&&measured[1]>.3,"The sword guard did not physically step back after the first attack");
+                }).thenWaitUntil(()->check(f.v.distanceToSqr(guard)<.01,"The guard stopped away from its post: "+f.v.position()))
+                .thenExecute(()->{
+                    check(Military.mode(f.s)==Military.Mode.GUARD,"Combat changed the guard mode");
+                    f.v.discard();
+                    isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=380,batch="military_storm_duty")
+    public static void storm_keeps_soldiers_on_duty_and_displaced_guard_recovers(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(33792,0,-24576));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,18,isolated.offset);
+            for(var floor:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(9,0,8)))
+                if(!floor.equals(f.p)&&!floor.equals(f.home))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            var guard=Vec3.atBottomCenterOf(f.p.above());
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            f.s.setItem(0,new ItemStack(Items.ARROW,8));
+            f.v.setPos(guard.add(6,0,0));
+            f.v.setNoAi(false);
+            mode(f,Military.Mode.GUARD);
+            f.l.setWeatherParameters(0,12000,true,true);
+            f.l.setRainLevel(1);
+            f.l.setThunderLevel(1);
+            h.startSequence().thenWaitUntil(()->check(f.v.distanceToSqr(guard)<.01,
+                    "The displaced soldier did not walk back to its guard post during thunder: "+f.v.position()))
+                .thenExecuteFor(15,()->check(Military.onDuty(f.l,f.s)&&f.v.distanceToSqr(guard)<.01,
+                    "Thunder interrupted stationarity"))
+                .thenExecute(()->mode(f,Military.Mode.FREE))
+                .thenExecuteFor(12,()->check(Military.onDuty(f.l,f.s)&&!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v),
+                    "A free soldier sought shelter simply because of thunder"))
+                .thenExecute(()->mode(f,Military.Mode.FOLLOW))
+                .thenExecuteFor(12,()->check(Military.onDuty(f.l,f.s)&&!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v),
+                    "A following soldier sought shelter simply because of thunder"))
+                .thenExecute(()->{
+                    f.l.setDayTime(14000);
+                    check(!Military.onDuty(f.l,f.s),"Thunder bypassed the military shift");
+                    f.v.discard();
+                    f.l.setWeatherParameters(12000,0,false,false);
+                    f.l.setRainLevel(0);
+                    f.l.setThunderLevel(0);
+                    isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=120,batch="soldier_sword_spacing")
+    public static void sword_soldier_holds_position_when_retreat_has_lava_and_fences(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(32768,0,-24576));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,16,isolated.offset);
+            var guard=Vec3.atBottomCenterOf(f.p.above());
+            f.l.setBlockAndUpdate(f.p.west(),Blocks.LAVA.defaultBlockState());
+            for(var cell:List.of(f.p.north().above(),f.p.south().above(),f.p.west().north().above(),f.p.west().south().above()))
+                f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+            f.l.setBlockAndUpdate(f.p.east(),Blocks.STONE.defaultBlockState());
+            var target=mob(f,EntityType.ZOMBIE,1);
+            target.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,120));
+            var sword=new ItemStack(Items.IRON_SWORD);
+            f.s.equipment.setItem(0,sword);
+            f.v.setLastHurtByMob(target);
+            Military.bind(f.s,f.v);
+            f.v.setNoAi(false);
+            Military.combat(f.l,f.s,f.v,target);
+            h.startSequence().thenExecuteFor(12,()->{
+                check(sword.getDamageValue()==1,"Blocked retreat changed the sword cooldown or wear");
+                check(f.v.distanceToSqr(guard)<.09&&!f.v.isInLava(),"The soldier tried to withdraw through a hazard: "+f.v.position());
+            }).thenExecute(()->{
+                target.discard();
+                f.v.discard();
+                isolated.release();
+            }).thenSucceed();
+        });
+    }
 }

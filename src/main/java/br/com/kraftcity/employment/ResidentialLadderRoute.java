@@ -158,6 +158,11 @@ public final class ResidentialLadderRoute {
         NEXT_SEARCH.remove(worker);
     }
 
+    public static void cancelCommute(Villager worker){
+        takeOverForDelivery(worker);
+        COMMUTES.remove(worker);
+    }
+
     private static boolean start(ServerLevel level,Villager worker,BlockPos destination,double speed,
                                  Predicate<BlockPos> permitted){
         return start(level,worker,destination,speed,permitted,false);
