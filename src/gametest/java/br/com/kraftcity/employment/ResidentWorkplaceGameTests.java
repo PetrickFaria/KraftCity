@@ -454,29 +454,35 @@ public final class ResidentWorkplaceGameTests {
 
     @GameTest(template="empty", timeoutTicks=155, batch="resident_cancel_restricted_target")
     public static void changing_workplace_permissions_clears_the_route_without_repeated_entrance(GameTestHelper h) {
-        var level = h.getLevel();
-        var post = center(h);
-        floor(level, post.offset(-10,0,-7), post.offset(10,0,7));
-        var job = workplace(level, post, Profession.FARMER);
-        job.active = false;
-        var start = post.west(5).above();
-        var walker = resident(level, start, post.west(8));
-        var forbidden = post.east().above();
-        var bounds = IndustrialWork.area(level, job);
-        h.startSequence().thenIdle(3).thenExecute(() -> {
-            walker.setNoAi(false);
-            walker.setOnGround(true);
-            var original = walker.getNavigation().createPath(forbidden, 0);
-            check(original != null && original.canReach() && walker.getNavigation().moveTo(original, .8),
-                "Before activation, the path should be accepted");
-            walker.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(forbidden,.8F,0));
-            job.active = true;
-        }).thenIdle(6).thenExecute(() -> check(walker.getBrain().getMemory(MemoryModuleType.WALK_TARGET)
-            .filter(walk -> walk.getTarget().currentBlockPosition().equals(forbidden)).isEmpty(), "Resident kept the invalid destination"))
-            .thenExecuteFor(75, () -> {
-                check(!bounds.contains(walker.position()), "Resident attempted to enter after activation");
-                check(walker.getNavigation().createPath(forbidden, 0) == null, "An invalid destination was accepted again");
-            }).thenExecute(() -> walker.setNoAi(true)).thenSucceed();
+        var area = new IsolatedGameTestArea(h, new BlockPos(23040,0,18176));
+        area.whenReady(h, () -> {
+            var level = h.getLevel();
+            var post = center(h).offset(area.offset);
+            floor(level, post.offset(-10,0,-7), post.offset(10,0,7));
+            var job = workplace(level, post, Profession.FARMER);
+            job.active = false;
+            var start = post.west(5).above();
+            var walker = resident(level, start, post.west(8));
+            var forbidden = post.east().above();
+            var bounds = IndustrialWork.area(level, job);
+            h.startSequence().thenIdle(3).thenExecute(() -> {
+                walker.setNoAi(false);
+                walker.setOnGround(true);
+                var original = walker.getNavigation().createPath(forbidden, 0);
+                check(original != null && original.canReach() && walker.getNavigation().moveTo(original, .8),
+                    "Before activation, the path should be accepted");
+                walker.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(forbidden,.8F,0));
+                job.active = true;
+            }).thenIdle(6).thenExecute(() -> check(walker.getBrain().getMemory(MemoryModuleType.WALK_TARGET)
+                .filter(walk -> walk.getTarget().currentBlockPosition().equals(forbidden)).isEmpty(), "Resident kept the invalid destination"))
+                .thenExecuteFor(75, () -> {
+                    check(!bounds.contains(walker.position()), "Resident attempted to enter after activation");
+                    check(walker.getNavigation().createPath(forbidden, 0) == null, "An invalid destination was accepted again");
+                }).thenExecute(() -> {
+                    walker.discard();
+                    area.release();
+                }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty", timeoutTicks=110, batch="resident_necessary_transit")

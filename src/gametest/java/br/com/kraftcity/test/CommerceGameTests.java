@@ -1178,7 +1178,14 @@ public final class CommerceGameTests {
 
     @GameTest(template="empty",timeoutTicks=360,batch="shepherd_distance_selection")
     public static void industry_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
-        checkSupplyDistances(h,Profession.SHEPHERD);
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.whenReady(h,()->{
+            try {
+                checkSupplyDistances(h,Profession.SHEPHERD);
+            } finally {
+                area.release();
+            }
+        });
     }
 
     private static void checkSupplyDistances(GameTestHelper h,Profession job) {
