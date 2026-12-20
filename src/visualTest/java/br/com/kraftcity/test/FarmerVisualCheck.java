@@ -3,6 +3,7 @@ package br.com.kraftcity.test;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.io.File;
@@ -307,7 +308,7 @@ public final class FarmerVisualCheck {
                 if(s.getItem(slot).is(Items.CARROT))s.removeItemNoUpdate(slot);
             }
             check(IndustrialWork.insert(s,new ItemStack(Items.CARROT,15),true),"could not stage 15 carrots");
-            l.getServer().getCommands().performPrefixedCommand(l.getServer().createCommandSourceStack(),"time set night");
+            l.setDayTime(VillagerResidenceEvents.SUNSET);
             nightStarted=l.getGameTime();
             stage=9;
         }else if(stage==9){
@@ -337,13 +338,20 @@ public final class FarmerVisualCheck {
                             +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().getAllKeys();
                 }).toList();
             check(l.getGameTime()-nightStarted<480,"night sequence did not finish: "+progressDetail);
+            if(VillagerResidenceEvents.sunsetHours(l.getDayTime())){
+                long cycle=Math.floorDiv(l.getDayTime(),24_000)+1;
+                if(!closingFinished(l,v,cycle)||companions.stream().anyMatch(id->
+                    !(l.getEntity(id) instanceof Villager resident)||!closingFinished(l,resident,cycle)))return;
+                l.getServer().getCommands().performPrefixedCommand(l.getServer().createCommandSourceStack(),"time set night");
+            }
             if(!v.isSleeping()||companions.stream().anyMatch(id->!(l.getEntity(id) instanceof Villager resident)||!resident.isSleeping()))return;
             var forgeJob=EmploymentData.get(l).assigned(companions.get(1));
             check(forgeStorage.getStackInSlot(0).getCount()==64&&forgeJob.countItem(Items.CARROT)==13
                 &&forgeJob.countItem(Items.STICK)==2,"Forge partial insert or filter failed: shared="+forgeStorage.getStackInSlot(0)+" carrots="+forgeJob.countItem(Items.CARROT)+" sticks="+forgeJob.countItem(Items.STICK));
             var enderJob=EmploymentData.get(l).assigned(companions.get(0));
             check(p.getEnderChestInventory().countItem(Items.COBBLESTONE)==64&&enderJob.countItem(Items.COBBLESTONE)==1,
-                "partial Ender discard lost items or inserted twice through the alias");
+                "partial Ender discard lost items or inserted twice through the alias: chest="
+                    +p.getEnderChestInventory().countItem(Items.COBBLESTONE)+" worker="+enderJob.countItem(Items.COBBLESTONE));
             var rest=new int[27];rest[0]=1;
             var enderWorker=(Villager)l.getEntity(companions.get(0));
             check(!br.com.kraftcity.logistics.DiscardChests.accepts(l,enderJob,enderWorker,ENDER_ALIAS,rest),"full alias accepted an item");
@@ -405,6 +413,11 @@ public final class FarmerVisualCheck {
             System.out.println("FARMER_NIGHT_PURSUIT_HOME_RETURN_PASSED");
             stage=12;
         }
+    }
+
+    private static boolean closingFinished(ServerLevel level,Villager resident,long cycle){
+        var station=EmploymentData.get(level).assigned(resident.getUUID());
+        return station!=null&&station.industry.getLong("farmer_discard_day")==cycle&&!FarmerLogistics.ending(resident);
     }
 
     @net.minecraftforge.eventbus.api.SubscribeEvent
