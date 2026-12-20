@@ -827,15 +827,15 @@ public final class MilitaryGameTests {
     }
     @GameTest(template="empty",timeoutTicks=650,batch="military_elevated_archer")
     public static void archer_opens_door_climbs_and_only_fires_from_the_guard_post(GameTestHelper h){
-        verifyRaisedArcher(h,3,false);
+        verifyRaisedArcher(h,3,false,true);
     }
 
     @GameTest(template="empty",timeoutTicks=850,batch="military_tall_archer")
     public static void archer_retries_a_temporarily_blocked_five_floor_ladder(GameTestHelper h){
-        verifyRaisedArcher(h,15,true);
+        verifyRaisedArcher(h,15,true,false);
     }
 
-    private static void verifyRaisedArcher(GameTestHelper h,int height,boolean temporaryObstruction){
+    private static void verifyRaisedArcher(GameTestHelper h,int height,boolean temporaryObstruction,boolean shareEntrance){
         var f=fixture(h,56);
         var shaft=f.p.north();
         var entry=shaft.below(height).north();
@@ -867,11 +867,14 @@ public final class MilitaryGameTests {
         br.com.kraftcity.industry.ProfessionalReturn.request(f.l,f.s,f.v,"soldier_craft_sword_wood");
         f.v.setPos(Vec3.atBottomCenterOf(start));
         var enemy=mob(f,EntityType.COW,5);
+        enemy.setPos(Vec3.atBottomCenterOf(f.p.south(5).above()));
         enemy.setNoGravity(true);
         Military.select(f.s,EntityType.COW,true);
         f.v.setLastHurtByMob(enemy);
         f.v.setNoAi(false);
         var goal=Vec3.atBottomCenterOf(f.p.above());
+        var swordPost=f.p.east();
+        var second=shareEntrance?secondTowerGuard(f,swordPost,start.east()):null;
         var doorOpened=new java.util.concurrent.atomic.AtomicBoolean();
         var shaftUsed=new java.util.concurrent.atomic.AtomicBoolean();
         if(temporaryObstruction){
@@ -897,7 +900,54 @@ public final class MilitaryGameTests {
             check(!br.com.kraftcity.industry.ProfessionalReturn.pending(f.s,f.v),"Old sword supply trip survived equipping a bow");
         }).thenWaitUntil(()->check(f.s.getItem(0).getCount()<8&&f.v.distanceToSqr(goal)<=.0025,
                 "Archer did not fire from the guard post"))
-            .thenExecute(()->{enemy.discard();f.v.setNoAi(true);}).thenSucceed();
+            .thenWaitUntil(()->check(second==null||second.distanceToSqr(Vec3.atBottomCenterOf(swordPost.above()))<=.0025,
+                    "The other guard could not share the entrance"))
+            .thenExecute(()->{enemy.discard();f.v.setNoAi(true);if(second!=null)second.discard();}).thenSucceed();
+    }
+
+    private static Villager secondTowerGuard(F f,BlockPos post,BlockPos start){
+        f.l.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
+        var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
+        var soldier=EntityType.VILLAGER.create(f.l);
+        soldier.setPos(Vec3.atBottomCenterOf(post.above()));
+        soldier.setNoAi(true);
+        check(f.l.addFreshEntity(soldier)&&ResidenceData.get(f.l).link(f.l,f.home,soldier).equals("ok"),"Second guard's residence");
+        station.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.SOLDIER.sector)));
+        check(Employment.hire(f.player,station,soldier.getUUID(),Profession.SOLDIER).equals("ok"),"Second guard hire");
+        station.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+        station.military.putString("mode","GUARD");
+        station.military.putBoolean("guard_order",true);
+        soldier.setPos(Vec3.atBottomCenterOf(start));
+        soldier.setNoAi(false);
+        return soldier;
+    }
+
+    @GameTest(template="empty",timeoutTicks=480,batch="military_ordinary_stairs")
+    public static void archer_reaches_an_elevated_post_using_ordinary_stairs(GameTestHelper h){
+        var f=fixture(h,42);
+        var bottom=f.p.north(5).below(4);
+        for(var floor:BlockPos.betweenClosed(bottom.offset(-1,-1,-5),bottom.offset(1,-1,3)))
+            f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+        var stair=Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
+        for(int step=0;step<5;step++){
+            var at=bottom.south(step).above(step);
+            f.l.removeBlock(at.above(),false);
+            f.l.removeBlock(at.above(2),false);
+            f.l.setBlockAndUpdate(at,stair);
+            f.l.setBlockAndUpdate(at.east(),Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(at.west(),Blocks.STONE.defaultBlockState());
+        }
+        mode(f,Military.Mode.GUARD);
+        clearTestHostiles(f);
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        f.s.setItem(0,new ItemStack(Items.ARROW,3));
+        f.s.military.putBoolean("guard_order",true);
+        f.v.setPos(Vec3.atBottomCenterOf(bottom.north(3)));
+        f.v.setNoAi(false);
+        var goal=Vec3.atBottomCenterOf(f.p.above());
+        h.startSequence().thenWaitUntil(()->check(f.v.distanceToSqr(goal)<=.0025,
+                "Archer stalled on the ordinary stairs at "+f.v.position()))
+            .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
     @GameTest(template="empty",timeoutTicks=1100,batch="military_live_loot")
