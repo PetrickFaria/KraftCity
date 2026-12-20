@@ -1861,6 +1861,40 @@ public final class ResidentialMealGameTests {
         });
     }
 
+    @GameTest(template="empty",batch="residential_meal_seat_index",timeoutTicks=40)
+    public static void meal_seats_move_and_release_their_column_in_the_same_tick(GameTestHelper h) {
+        var level=h.getLevel();
+        var home=home(h);
+        var diner=resident(h,home,0);
+        var observer=resident(h,home,1);
+        var state=new CompoundTag();
+        diner.getPersistentData().put("kraftcity_residential_meal_eating",state);
+        var position=home.west().above();
+        var plate=position.west();
+        var ticket=MealReservations.request(level,diner,home,state);
+        ticket.use(plate,position);
+        check(MealReservations.positionTaken(level,observer,position)
+                &&MealReservations.positionTaken(level,observer,position.above())
+                &&MealReservations.positionTaken(level,observer,position.below()),"Seat needs its one-block vertical clearance");
+        check(!MealReservations.positionTaken(level,observer,position.above(2))
+                &&!MealReservations.positionTaken(level,diner,position),"Seat blocked another floor or its own resident");
+        var waiting=position.east(2);
+        ticket.use(null,waiting);
+        check(!MealReservations.positionTaken(level,observer,position)&&MealReservations.positionTaken(level,observer,waiting),
+                "Moving to the wait position did not move the reservation immediately");
+        MealReservations.release(level,diner);
+        check(!MealReservations.positionTaken(level,observer,waiting),"Released seat still blocks navigation in the same tick");
+        MealReservations.request(level,diner,home,state).use(plate,position);
+        MealReservations.request(level,diner,home,state).use(null,waiting);
+        check(!MealReservations.positionTaken(level,observer,position),"Replacing a ticket kept the stale seat");
+        diner.discard();
+        h.runAfterDelay(1,()->{
+            check(!MealReservations.positionTaken(level,observer,waiting),"Removed resident left a seat indexed");
+            observer.discard();
+            h.succeed();
+        });
+    }
+
     @GameTest(template="empty",batch="residential_courier_handoff",timeoutTicks=1300)
     public static void a_resident_trapped_in_a_room_does_not_prevent_seven_plates_being_served(GameTestHelper h){
         var level=h.getLevel();
