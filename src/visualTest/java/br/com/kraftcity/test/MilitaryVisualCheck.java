@@ -210,6 +210,9 @@ public final class MilitaryVisualCheck {
             check(s.getItem(0).getCount()==16,"Integrated combat discarded ammo before safety");
         });
         if(t==200)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();
+            l.setWeatherParameters(0,12000,true,true);
+            l.setRainLevel(1);
+            l.setThunderLevel(1);
             var creeper=EntityType.CREEPER.create(l);creeper.setNoAi(true);creeper.setPos(Vec3.atBottomCenterOf(POST.west(3)));l.addFreshEntity(creeper);
             var guard=(Villager)l.getEntity(worker);var station=station(l);
             check(!Military.authorized(l,station,guard,creeper)&&Military.selected(station,EntityType.ZOMBIE),"Integrated hostile policy");creeper.discard();
@@ -222,7 +225,17 @@ public final class MilitaryVisualCheck {
                 var l=player(mc).getLevel();var s=station(l);var v=(Villager)l.getEntity(worker);
                 var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)l.getBlockEntity(POST.west(2).south(2));
                 check(chest.isEmpty()&&s.countItem(Items.ARROW)==16,"Daytime patrol lost or prematurely unloaded partial stock");
-                check(v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,"Guard did not physically return");Military.select(s,EntityType.COW,false);s.military.putString("mode","FREE");System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");System.out.println("MILITARY_GUARD_RETURN_PASSED");});
+                check(l.isThundering()&&v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,
+                    "Guard did not physically return during thunder");
+                l.setWeatherParameters(12000,0,false,false);
+                l.setRainLevel(0);
+                l.setThunderLevel(0);
+                Military.select(s,EntityType.COW,false);
+                s.military.putString("mode","FREE");
+                System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");
+                System.out.println("MILITARY_GUARD_RETURN_PASSED");
+                System.out.println("MILITARY_GUARD_RETURN_IN_THUNDER_RENDERED");
+            });
             if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=EntityType.COW.create(l);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,EntityType.COW,false);});
             if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).getLevel();var s=station(l);check(!s.military.hasUUID("target"),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurt(net.minecraft.world.damagesource.DamageSource.playerAttack(player(mc)),1);check(s.military.hasUUID("orderedTarget"),"Player hit did not authorize follow");Military.select(s,EntityType.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=EntityType.ZOMBIE.create(l);
                 var living=(Villager)l.getEntity(worker);
