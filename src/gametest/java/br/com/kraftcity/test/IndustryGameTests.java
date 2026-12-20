@@ -5672,6 +5672,10 @@ public final class IndustryGameTests {
         var area=new IsolatedGameTestArea(h,new BlockPos(19456,0,19456));
         area.whenReady(h,()->{
             var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
+            // A previous weather scenario can leave rain interpolating after the sky is cleared.
+            // This fixture observes daytime workplace boundaries without a shelter order.
+            f.l.setRainLevel(0);
+            f.l.setThunderLevel(0);
             var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
             buildWalkableFloor(f,home);
             // A 15-block bakery centered here overlaps the east side of the field.

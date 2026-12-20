@@ -5,6 +5,7 @@ import br.com.kraftcity.employment.Profession;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -33,6 +35,8 @@ final class ApiaryHiveStock {
     static final int COMB_RESERVE=6;
     private static final int PLANK_COST=3;
     private static final Map<Villager,Long> NEXT_SCAN=new WeakHashMap<>();
+    private record HiveApproach(UUID station,Path path){}
+    private static final Map<Villager,HiveApproach> HIVE_APPROACHES=new WeakHashMap<>();
 
     private static final java.util.Set<Villager> WOOD_ROUTES =
             java.util.Collections.newSetFromMap(new WeakHashMap<>());
@@ -81,8 +85,19 @@ final class ApiaryHiveStock {
 
     static boolean work(ServerLevel level,EmploymentData.Station station,Villager worker,AABB area,List<BlockPos> active){
         long now=level.getGameTime();
-        if(worker.isNoAi()||!fetchingWood(worker)&&now<NEXT_SCAN.getOrDefault(worker,0L)
-)return false;
+        if(worker.isNoAi())return false;
+        var navigation=worker.getNavigation();
+        var approach=HIVE_APPROACHES.get(worker);
+        boolean ownsApproach=approach!=null&&approach.station().equals(station.id)&&approach.path()==navigation.getPath();
+        if(!fetchingWood(worker)&&now<NEXT_SCAN.getOrDefault(worker,0L)){
+            if(!ownsApproach){
+                HIVE_APPROACHES.remove(worker);
+                return false;
+            }
+            // Try the hive on arrival, before idle movement can send the worker elsewhere.
+            if(!navigation.isDone())return true;
+        }
+        HIVE_APPROACHES.remove(worker);
         NEXT_SCAN.put(worker,now+20);
         WOOD_ROUTES.remove(worker);
         var min=new BlockPos(area.minX,area.minY,area.minZ);
@@ -95,7 +110,10 @@ final class ApiaryHiveStock {
                 var pos=cell.immutable();
                 if(active.contains(pos)||!level.hasChunkAt(pos)||!belongsHere(level,station,pos)
                         ||!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity hive))continue;
-                if(ApiaryWork.allHome(level,station,hive)&&collect(level,station,worker,pos,hive,vacant))return true;
+                if(ApiaryWork.allHome(level,station,hive)&&collect(level,station,worker,pos,hive,vacant)){
+                    rememberApproach(station,worker);
+                    return true;
+                }
             }
         }else{
             int slot=IndustrialWork.find(station,ApiaryHiveStock::isHive,0,EmploymentData.COMMON);
@@ -129,10 +147,18 @@ final class ApiaryHiveStock {
                         &&level.getEntities(worker,new AABB(pos)).isEmpty())sites.add(pos);
             }
             sites.sort(Comparator.comparingDouble(pos->worker.distanceToSqr(Vec3.atCenterOf(pos))));
-            for(var pos:sites)if(place(level,station,worker,pos,slot,area))return true;
+            for(var pos:sites)if(place(level,station,worker,pos,slot,area)){
+                rememberApproach(station,worker);
+                return true;
+            }
         }
         NEXT_SCAN.put(worker,now+80);
         return false;
+    }
+
+    private static void rememberApproach(EmploymentData.Station station,Villager worker){
+        var navigation=worker.getNavigation();
+        if(!navigation.isDone())HIVE_APPROACHES.put(worker,new HiveApproach(station.id,navigation.getPath()));
     }
 
     private static ItemStack boards(ServerLevel level,ItemStack stack){

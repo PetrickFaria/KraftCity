@@ -426,7 +426,8 @@ public final class ResidenceGameTests {
                         "Worker deposited remotely");
                     check(br.com.kraftcity.employment.Employment.valid(level,first.getUUID())
                         &&br.com.kraftcity.employment.Employment.valid(level,second.getUUID()),"A contract was lost");
-                }).thenWaitUntil(()->check(!first.getPersistentData().contains(JOB),"Courier did not finish its route"))
+                    check(!first.getPersistentData().contains(JOB),"Empty anchor kept the courier on an unnecessary return trip");
+                })
             .thenIdle(45).thenExecute(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
                     "The next collection pass changed the stock: chest="+chest.countItem(fragment)+" anchor="+anchor.getItem(0)+" pending="+home.pendingCollections)).thenSucceed();
     }

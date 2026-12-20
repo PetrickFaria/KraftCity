@@ -976,10 +976,9 @@ public class VillagerResidenceEvents {
             if(job.getInt("stage")==0){
                 List<ItemStack> cargo=anchor.takeAvailableFragments(ResidenceConfig.MAX_FRAGMENTS_PER_TRIP.get());
                 if(cargo.isEmpty()){
-                    ResidenceData data=ResidenceData.get(level);
-                    ResidenceData.PendingCollection pending=data.dueCollection(owner,level.getServer().overworld().getGameTime());
-                    if(pending!=null&&pending.period()==job.getLong("period"))data.completeCollection(owner,pending);
-                    finishEmeraldTransfer(level,villager,job,false);return true;}
+                    completeEmeraldCollection(level,villager,owner,job,now);
+                    return true;
+                }
                 ListTag items=new ListTag();for(ItemStack stack:cargo)items.add(stack.save(new CompoundTag()));job.put("cargo",items);
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.reserveResidentFragments(level.dimension(),anchorPos,countFragments(cargo)));
@@ -1022,8 +1021,21 @@ public class VillagerResidenceEvents {
                 if(chest!=null)chest.finishCourierDeposit(villager.getUUID());
                 else if(delivered>0)br.com.kraftcity.logistics.DiscardLids.afterApproval(level,tile,villager);
                 job.remove("deposit_started");
-                if(remainder.isEmpty()){job.remove("cargo");job.putInt("stage",0);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
-                else{ListTag items=new ListTag();for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));job.put("cargo",items);job.putInt("stage",2);villager.getPersistentData().put(EMERALD_TRANSFER,job);}
+                if(remainder.isEmpty()){
+                    job.remove("cargo");
+                    anchor.flushPendingFragments();
+                    if(anchor.isEmpty()){
+                        completeEmeraldCollection(level,villager,owner,job,now);
+                        return true;
+                    }
+                    job.putInt("stage",0);
+                }else{
+                    ListTag items=new ListTag();
+                    for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));
+                    job.put("cargo",items);
+                    job.putInt("stage",2);
+                }
+                villager.getPersistentData().put(EMERALD_TRANSFER,job);
                 villager.getNavigation().stop();
             }else{
                 List<ItemStack> remainder=readTransferCargo(job);
@@ -1044,6 +1056,15 @@ public class VillagerResidenceEvents {
         openTransferDoors(level,villager);
         return true;
     }
+
+    private static void completeEmeraldCollection(ServerLevel level,Villager villager,ResidenceData.Home home,
+                                                   CompoundTag job,long now){
+        var data=ResidenceData.get(level);
+        var pending=data.dueCollection(home,now);
+        if(pending!=null&&pending.period()==job.getLong("period"))data.completeCollection(home,pending);
+        finishEmeraldTransfer(level,villager,job,false);
+    }
+
     private static void openTransferDoors(ServerLevel level,Villager villager){
         net.minecraft.world.level.pathfinder.Path path=villager.getNavigation().getPath();
         ResidenceData data=ResidenceData.get(level);

@@ -1836,6 +1836,9 @@ public final class MilitaryGameTests {
             Military.bind(f.s,f.v);
             f.v.setHealth(f.v.getMaxHealth());
             var zombie=mob(f,EntityType.ZOMBIE,2);
+            // This arena does not have a real player nearby. The opponent must
+            // survive ordinary mob despawning while the guard backs away.
+            zombie.setPersistenceRequired();
             zombie.setPos(guard.add(1.9,0,0));
             zombie.setTarget(f.v);
             f.v.setLastHurtByMob(zombie);
