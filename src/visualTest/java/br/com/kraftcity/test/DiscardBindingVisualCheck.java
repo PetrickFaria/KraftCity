@@ -252,7 +252,16 @@ final class DiscardBindingVisualCheck {
             open.onPress();
             check(mc.screen instanceof CreatureBlacklistScreen,"Profession did not open the shared Blacklist");
         }else if(blacklistStep==1){
-            if(trainer)button(mc,"Pacíficos").onPress();
+            if(trainer){
+                var neutral=button(mc,"Neutros");
+                check(button(mc,"> Pacíficos")!=null&&neutral!=null
+                        &&button(mc,"Hostis")==null&&button(mc,"> Hostis")==null,
+                    "Trainer blacklist must open on Pacíficos and offer only Pacíficos and Neutros");
+                neutral.onPress();
+                var peaceful=button(mc,"Pacíficos");
+                check(button(mc,"> Neutros")!=null&&peaceful!=null,"Trainer blacklist did not switch to Neutros");
+                peaceful.onPress();
+            }
             var search=mc.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                 .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
             search.setValue(id);
