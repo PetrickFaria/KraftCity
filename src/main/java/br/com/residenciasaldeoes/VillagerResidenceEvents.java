@@ -1726,8 +1726,11 @@ public class VillagerResidenceEvents {
 
     private static Path planHomeReturn(Villager resident, Set<BlockPos> targets, BlockPos anchor, boolean employed) {
         var navigation = resident.getNavigation();
+        var origin = resident.blockPosition();
+        // A nearby upper floor can require a long detour around the outside stairs.
         if (!employed || resident.distanceToSqr(Vec3.atCenterOf(anchor)) > 101 * 101
-                || targets.stream().anyMatch(pos -> resident.blockPosition().distSqr(pos) <= 32 * 32)) {
+                || targets.stream().anyMatch(pos -> Math.abs(pos.getY()-origin.getY())<3
+                        &&origin.distSqr(pos)<=32*32)) {
             return navigation.createPath(targets, 0);
         }
         return br.com.kraftcity.employment.ResidentialLadderRoute.walkingPath(resident,targets,112);

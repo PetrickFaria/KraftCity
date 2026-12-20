@@ -75,7 +75,9 @@ abstract class WorkerWaypointNavigationMixin {
         if(!nearStairs)return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         return station!=null&&(station.profession==Profession.BAKER&&CommercialWork.ownsNavigation(worker)
-                ||station.profession==Profession.BEEKEEPER&&ResidentialLadderRoute.walkingOut(worker,station.pos.above())
+                ||station.profession==Profession.BEEKEEPER&&(ResidentialLadderRoute.walkingOut(worker,station.pos.above())
+                    ||br.com.residenciasaldeoes.VillagerResidenceEvents.returningFromWork(worker)
+                    ||ResidentialMeals.eating(worker))
                 ||(station.profession==Profession.FISHERMAN||station.profession==Profession.MINER)
                         &&br.com.kraftcity.industry.IndustrialWork.ownsNavigation(worker));
     }
