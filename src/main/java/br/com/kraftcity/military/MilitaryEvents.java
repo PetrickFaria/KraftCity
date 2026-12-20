@@ -34,7 +34,13 @@ public final class MilitaryEvents {
     }
 
     @SubscribeEvent public void removed(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
-        if(!(e.getLevel() instanceof ServerLevel l)||!(e.getEntity() instanceof SoldierZombie z)||z.getRemovalReason()==null||!z.getRemovalReason().shouldDestroy())return;
+        if(!(e.getLevel() instanceof ServerLevel l))return;
+        if(e.getEntity() instanceof Villager soldier){
+            MilitaryCombatMovement.clear(soldier);
+            MilitaryMelee.clear(soldier);
+            return;
+        }
+        if(!(e.getEntity() instanceof SoldierZombie z)||z.getRemovalReason()==null||!z.getRemovalReason().shouldDestroy())return;
         var s=Military.station(z);
         if(s==null){
             var data=EmploymentData.get(l);
