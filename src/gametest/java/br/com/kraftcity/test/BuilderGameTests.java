@@ -29,8 +29,9 @@ import net.minecraftforge.gametest.*;
 public final class BuilderGameTests {
     private record F(ServerLevel l,BuilderData d,EmploymentData.Station s,Villager v,ServerPlayer p,BlockPos home,BlockPos origin){}
     private static void check(boolean b,String m){if(!b)throw new GameTestAssertException(m);}
-    private static F fixture(GameTestHelper h){var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.printing=null;d.printTicks=d.printPaid=d.ink=d.charge=0;
-        var home=h.absolutePos(new BlockPos(2,2,2));var post=h.absolutePos(new BlockPos(8,2,8));var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
+    private static F fixture(GameTestHelper h){return fixture(h,BlockPos.ZERO);}
+    private static F fixture(GameTestHelper h,BlockPos offset){var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.printing=null;d.printTicks=d.printPaid=d.ink=d.charge=0;
+        var home=h.absolutePos(new BlockPos(2,2,2)).offset(offset);var post=h.absolutePos(new BlockPos(8,2,8)).offset(offset);var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         for(var p:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(14,-1,14)))l.setBlock(p,Blocks.STONE.defaultBlockState(),3);for(var p:BlockPos.betweenClosed(origin.offset(-2,0,-2),origin.offset(12,8,12)))l.setBlock(p,Blocks.AIR.defaultBlockState(),3);
         var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(home.getX()+1.5,home.getY()+1,home.getZ()+.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Builder home");v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);
         l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,30));var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"BuilderTest"));player.setPos(v.position());check(Employment.hire(player,s,v.getUUID(),Profession.BUILDER).equals("ok"),"Builder hire");return new F(l,d,s,v,player,home,origin);
@@ -1870,9 +1871,9 @@ public final class BuilderGameTests {
     }
     @GameTest(template="empty",timeoutTicks=1450,batch="builder_cadence")
     public static void ten_placements_per_level_use_exact_tick_intervals_and_alternate_rows(GameTestHelper h){
-        // Five sites extend past the template's entity-ticking area.
-        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
-        var start=h.absolutePos(new BlockPos(20,2,8));
+        // Keep all five crews outside recruitment range of other GameTest fixtures.
+        var area=new IsolatedGameTestArea(h,new BlockPos(22528,0,22528));
+        var start=h.absolutePos(new BlockPos(8,2,8)).offset(area.offset).east(12);
         for(int level=0;level<5;level++){
             var site=start.south(level*14);
             area.include(site);
@@ -1883,7 +1884,7 @@ public final class BuilderGameTests {
     }
 
     private static void exerciseBuilderCadence(GameTestHelper h,IsolatedGameTestArea area){
-        var f=fixture(h);
+        var f=fixture(h,area.offset);
         var cells=new ArrayList<Blueprint.Cell>();
         for(int z=0;z<2;z++)for(int x=0;x<5;x++)
             cells.add(new Blueprint.Cell(new BlockPos(x,0,z),Blocks.STONE.defaultBlockState()));

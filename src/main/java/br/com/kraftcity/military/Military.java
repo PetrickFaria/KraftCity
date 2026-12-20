@@ -533,8 +533,12 @@ public final class Military {
         }
         if(prepareWeapon(l,s,v))return;
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
-        if(mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order")){
-            if(!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
+        boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order");
+        if(returningToGuard&&!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
+        if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
+        MilitaryLoot.finish(v);
+        if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
+        if(returningToGuard){
             var post=Vec3.atBottomCenterOf(s.pos.above());
             if(v.distanceToSqr(post)>.25){
                 var home=ResidenceData.get(l).owner(v.getUUID());
@@ -549,9 +553,6 @@ public final class Military {
             clearGuardExit(s);
             s.setChanged();
         }
-        if(mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
-        MilitaryLoot.finish(v);
-        if(MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
         if(mode(s)==Mode.FOLLOW){
             var owner=linkedPlayer(l,s);
             if(owner!=null){

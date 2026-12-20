@@ -170,19 +170,26 @@ public final class ResidentWorkplaceGameTests {
     }
 
     private static void soldierCommute(GameTestHelper h,boolean detour){
-        var level=h.getLevel();
-        var home=center(h);
-        buildElevatedHome(level,home,22);
-        var inside=home.west(2).above();
-        var ground=home.below(22);
-        var post=ground.east(detour?55:8);
-        var chunks=detour?new IsolatedGameTestArea(h,BlockPos.ZERO):null;
+        var chunks=new IsolatedGameTestArea(h,new BlockPos(detour?22016:21760,0,18176));
+        var ground=h.absolutePos(new BlockPos(8,24,8)).offset(chunks.offset).below(22);
         if(detour){
             for(int x=0;x<=64;x+=16){
                 chunks.include(ground.east(x).north(6));
                 chunks.include(ground.east(x).south(6));
             }
-            chunks.include(post);
+            chunks.include(ground.east(55));
+        }
+        chunks.whenReady(h,()->soldierCommute(h,detour,chunks));
+    }
+
+    private static void soldierCommute(GameTestHelper h,boolean detour,IsolatedGameTestArea chunks){
+        var level=h.getLevel();
+        var home=center(h).offset(chunks.offset);
+        buildElevatedHome(level,home,22);
+        var inside=home.west(2).above();
+        var ground=home.below(22);
+        var post=ground.east(detour?55:8);
+        if(detour){
             floor(level,ground.offset(-5,0,-6),ground.offset(62,0,6));
             for(var edge:BlockPos.betweenClosed(ground.offset(0,1,-3),ground.offset(8,1,3))){
                 if(edge.getX()!=ground.getX()&&edge.getX()!=ground.getX()+8
@@ -203,7 +210,8 @@ public final class ResidentWorkplaceGameTests {
         employer.setPos(Vec3.atBottomCenterOf(post.south().above()));
         soldier.setPos(employer.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
-        check(Employment.hire(employer,station,soldier.getUUID(),Profession.SOLDIER).equals("ok"),"Soldier fixture");
+        var hire=Employment.hire(employer,station,soldier.getUUID(),Profession.SOLDIER);
+        check(hire.equals("ok"),"Soldier fixture: "+hire);
         station.military.putString("mode","GUARD");
         station.military.putBoolean("guard_order",true);
         soldier.setPos(Vec3.atBottomCenterOf(inside));
@@ -216,16 +224,17 @@ public final class ResidentWorkplaceGameTests {
             previous[0]=soldier.position();
             usedExit[0]|=soldier.getBlockX()<ground.getX()&&soldier.getBlockY()==ground.getY()+1;
         });
-        h.succeedWhen(()->{
+        h.startSequence().thenWaitUntil(()->{
             check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,
                 "Guard at "+soldier.position()+" did not reach the post at "+post.above()
                     +" with route target "+soldier.getNavigation().getTargetPos());
             check(!detour||usedExit[0],"Guard never used the ground-floor exit opposite the post");
             check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD,
                 "Residential commute changed the military mode");
-            soldier.setNoAi(true);
-            if(chunks!=null)chunks.release();
-        });
+        }).thenExecute(()->{
+            soldier.discard();
+            chunks.release();
+        }).thenSucceed();
     }
 
     private enum BuilderDestination { POST, JOB, BLOCKED_JOB }
@@ -246,8 +255,14 @@ public final class ResidentWorkplaceGameTests {
     }
 
     private static void builderCommute(GameTestHelper h,BuilderDestination destination){
+        // Existing jobs in the shared GameTest level can otherwise recruit this fixture.
+        var area=new IsolatedGameTestArea(h,new BlockPos(21504+destination.ordinal()*128,0,17664));
+        area.whenReady(h,()->builderCommute(h,destination,area));
+    }
+
+    private static void builderCommute(GameTestHelper h,BuilderDestination destination,IsolatedGameTestArea area){
         var level=h.getLevel();
-        var home=center(h);
+        var home=center(h).offset(area.offset);
         buildElevatedHome(level,home,20);
         var inside=home.west(2).above();
         var shaft=home.east(4);
@@ -269,6 +284,8 @@ public final class ResidentWorkplaceGameTests {
         h.onEachTick(()->{
             var position=worker.position();
             check(position.distanceToSqr(previous[0])<1,"Builder teleported during the commute");
+            if(destination==BuilderDestination.POST)
+                check(data.assigned(worker.getUUID())==null,"An unrelated job recruited the idle builder fixture");
             if(destination==BuilderDestination.BLOCKED_JOB&&data.assigned(worker.getUUID())==null
                     &&ResidentialLadderRoute.active(worker))
                 startTowerJob(level,data,worker,employer.getUUID(),construction,true);
@@ -282,7 +299,7 @@ public final class ResidentWorkplaceGameTests {
             }
             previous[0]=position;
         });
-        h.succeedWhen(()->{
+        h.startSequence().thenWaitUntil(()->{
             boolean arrived=switch(destination){
                 case POST->worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.0625;
                 case JOB->level.getBlockState(construction).is(Blocks.BRICKS);
@@ -291,8 +308,10 @@ public final class ResidentWorkplaceGameTests {
             };
             check(arrived,"Builder did not reach its destination: "+worker.position());
             check(sawLadder[0]&&worker.getHealth()==health,"Builder did not descend the ladder safely");
-            worker.setNoAi(true);
-        });
+        }).thenExecute(()->{
+            worker.discard();
+            area.release();
+        }).thenSucceed();
     }
 
     private static void startTowerJob(ServerLevel level,BuilderData data,Villager worker,UUID owner,
