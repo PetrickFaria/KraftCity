@@ -686,6 +686,11 @@ public final class ResidentialMealGameTests {
             level.setDayTime(12100);
             level.setWeatherParameters(10000,0,false,false);
             var home=home(h,h.absolutePos(new BlockPos(5,2,5)).offset(area.offset));
+            // The interrupted diner must stay eligible while the normal retry interval elapses.
+            for (var cell : BlockPos.betweenClosed(home.offset(-4,1,-4),home.offset(4,1,4))) {
+                if (Math.max(Math.abs(cell.getX()-home.getX()),Math.abs(cell.getZ()-home.getZ()))==4)
+                    level.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+            }
             var plate=home.west(2).above();
             level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
             IronPlateBlock.add(level,plate,Food.ROAST,5);
@@ -703,7 +708,9 @@ public final class ResidentialMealGameTests {
                     level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
                     IronPlateBlock.add(level,plate,Food.ROAST,5);
                 }).thenWaitUntil(()->{
-                    check(data.residentHunger(diner.getUUID())==16,"dusk meal was counted before the diner ate");
+                    check(data.residentHunger(diner.getUUID())==16,"dusk meal was counted before the diner ate: "
+                        +"hunger="+data.residentHunger(diner.getUUID())+" position="+diner.position()
+                        +" path="+diner.getNavigation().getTargetPos()+" state="+diner.getPersistentData());
                     check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==6,"dusk retry did not consume one portion");
                 }).thenExecute(()->{diner.discard();area.release();}).thenSucceed();
         });
