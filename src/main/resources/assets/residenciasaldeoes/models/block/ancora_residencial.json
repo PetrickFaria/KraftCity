@@ -19,6 +19,9 @@
     },
     "top_trim": {
       "parent": "residenciasaldeoes:block/emerald_top_trim"
+    },
+    "plinth": {
+      "parent": "residenciasaldeoes:block/ancora_residencial_plinth"
     }
   }
 }

@@ -1,9 +1,8 @@
 {
-  "parent": "residenciasaldeoes:block/workshop_bench",
+  "parent": "minecraft:block/orientable",
   "textures": {
-    "front": "residenciasaldeoes:block/workshops/work_grill_cook_front",
-    "side": "residenciasaldeoes:block/workshops/work_grill_cook_side",
-    "top": "residenciasaldeoes:block/workshops/work_grill_cook_top",
-    "bottom": "minecraft:block/polished_deepslate"
+    "front": "minecraft:block/smoker_front",
+    "side": "minecraft:block/smoker_side",
+    "top": "minecraft:block/smoker_top"
   }
 }

@@ -7,6 +7,8 @@ for rel,entry in expected.items():
     p=root/rel
     if 'json' in entry:
         data=json.loads(p.read_text());data.pop('textures',None)
+        if rel.endswith('/models/block/ancora_residencial.json'):
+            assert data['children'].pop('plinth') == {'parent':'residenciasaldeoes:block/ancora_residencial_plinth'}
         for child in data.get('children',{}).values():
             if 'parent' in child:child['parent']=child['parent'].replace('emerald_chest_finished_emerald_top_','emerald_top_')
         assert data==entry['json'],rel
@@ -27,22 +29,42 @@ aquarist={
 for path, digest in aquarist.items():
     assert hashlib.sha256((assets/path).read_bytes()).hexdigest()==digest, path
 
+# These two models came from fdb074517403e837d43cbfe7e6a03209e58d3091.
+grill_models={
+    'block/work_grill_cook':'041b8c24e311c972abe283a1a5a84d5d7b79dcc734734e0111b1fc2c999d7678',
+    'block/work_grill_cook_lit':'fca124ad8112fc261e95d045a01edcc358f38e9654367edd4f9db0db918429b8',
+}
+for model, digest in grill_models.items():
+    assert hashlib.sha256((assets/f'models/{model}.json').read_bytes()).hexdigest()==digest, model
+
+def geometry(model):
+    elements=model['elements']
+    assert len(elements)>=5
+    for element in elements:
+        assert all(0<=lower<upper<=16 for lower,upper in zip(element['from'],element['to'])), element
+    return tuple(sorted((tuple(e['from']),tuple(e['to'])) for e in elements))
+
 states=assets/'blockstates'
 specs=[states/f'{name}.json' for name in ('ancora_residencial','industrial','commercial','military','builder')]
 specs.extend(path for path in states.glob('work_*.json') if path.stem!='work_aquarist')
 fronts=set()
+shapes={geometry(json.loads((assets/'models/block/ancora_residencial_plinth.json').read_text()))}
 for path in specs:
     variants=json.loads(path.read_text())['variants']
     assert {(key.split(',')[0].split('=')[-1],value.get('y',0)) for key,value in variants.items()}=={
         ('north',0),('east',90),('south',180),('west',270)
     }, path
     for model in {variant['model'].split(':')[1] for variant in variants.values()}:
+        if model in grill_models:
+            continue
         if model=='block/ancora_residencial':
             model='block/ancora_residencial_body'
-        textures=json.loads((assets/f'models/{model}.json').read_text())['textures']
+        block_model=json.loads((assets/f'models/{model}.json').read_text())
+        shape=geometry(block_model)
+        assert shape not in shapes, model
+        shapes.add(shape)
+        textures=block_model['textures']
         for face in ('front','side','top'):
-            if face=='side' and model=='block/work_grill_cook_lit':
-                continue  # The lit oven inherits the same side as the cool one.
             texture=textures[face].split(':')[1]
             assert texture.startswith('block/workshops/'), (model,face)
             pixels=(assets/f'textures/{texture}.png').read_bytes()
@@ -51,4 +73,4 @@ for path in specs:
                 assert pixels not in fronts, model
                 fronts.add(pixels)
 
-print('Approved geometry, directional workshop pixel art and unchanged Aquarist assets verified.')
+print('Directional geometry, unique workshops, historical Grill Cook and unchanged Aquarist assets verified.')
