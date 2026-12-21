@@ -1512,6 +1512,11 @@ public class VillagerResidenceEvents {
         if(inside){
             var approach=HOME_APPROACHES.get(villager);
             if(workerRest&&approach!=null&&!approach.isDone()&&villager.getNavigation().getPath()==approach)return;
+            // Crossing the residence boundary can happen before the resident steps off the ladder.
+            if(workerRest&&br.com.kraftcity.employment.ResidentialLadderRoute.active(villager)){
+                br.com.kraftcity.employment.ResidentialLadderRoute.handOffToHome(villager,home);
+                if(br.com.kraftcity.employment.ResidentialLadderRoute.tick(level,villager,homeRouteSpeed(level,returningFromNightDoor)))return;
+            }
             FAILED_HOME_ROUTES.remove(villager);
             HOME_APPROACHES.remove(villager);
             if(workerRest&&entityData.getBoolean(RETURN_ACTIVE)&&(!storm||!hasActiveInternalPath(villager,home))){

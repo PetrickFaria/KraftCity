@@ -2256,4 +2256,51 @@ public final class ResidentialMealGameTests {
     private static void check(boolean condition, String description) {
         if (!condition) throw new GameTestAssertException(description);
     }
+
+    @GameTest(template="empty",batch="residential_ladder_at_home_boundary",timeoutTicks=450)
+    public static void breeder_finishes_a_ladder_route_that_enters_the_residential_bounds_before_the_exit(GameTestHelper h) {
+        var level=h.getLevel();
+        level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);
+        level.setWeatherParameters(10000,0,false,false);
+        var ground=h.absolutePos(new BlockPos(5,2,5));
+        var anchor=ground.above(5);
+        var shaft=ground.east(3);
+        for(var tile:BlockPos.betweenClosed(ground.offset(-3,0,-4),ground.offset(11,0,4)))
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(var tile:BlockPos.betweenClosed(anchor.offset(-4,0,-4),anchor.offset(4,0,4)))
+            if(!tile.equals(shaft.above(5)))level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(int height=1;height<=6;height++){
+            var rung=shaft.above(height);
+            level.setBlockAndUpdate(rung.east(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(rung,Blocks.LADDER.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.LadderBlock.FACING,Direction.WEST));
+        }
+        level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(9,3),"ladder residence fixture");
+        var foot=anchor.north(2).above();
+        var bed=foot.east();
+        var bedState=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(foot,bedState);
+        level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var worker=resident(h,anchor,0);
+        hireMealWorker(level,worker,ground.east(10),Profession.BREEDER);
+        worker.setPos(Vec3.atBottomCenterOf(shaft.west().above()));
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(worker.getUUID(),16);
+        check(data.reserveBed(worker.getUUID(),level.dimension(),anchor,bed),"fixture bed claim");
+        var approach=anchor.east(2).above();
+        check(br.com.kraftcity.employment.ResidentialLadderRoute.start(level,worker,approach,.85),"reachable interior ladder exit");
+        var climbed=new boolean[1];
+        h.onEachTick(()->climbed[0]|=worker.getY()>ground.getY()+2
+                &&br.com.kraftcity.employment.ResidentialLadderRoute.active(worker));
+        h.startSequence().thenWaitUntil(()->{
+            check(worker.isSleeping()&&worker.getSleepingPos().filter(bed::equals).isPresent(),
+                    "the breeder stopped before the ladder exit: "+worker.position()
+                            +" active ladder: "+br.com.kraftcity.employment.ResidentialLadderRoute.active(worker));
+            check(climbed[0],"the breeder did not climb the ladder");
+            check(!br.com.kraftcity.employment.ResidentialLadderRoute.active(worker),
+                    "the resident retained control of its ladder after reaching the bed");
+        }).thenExecute(worker::discard).thenSucceed();
+    }
 }
