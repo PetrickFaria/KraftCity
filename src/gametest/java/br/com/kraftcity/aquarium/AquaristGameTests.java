@@ -512,23 +512,29 @@ public final class AquaristGameTests {
 
     @GameTest(template="empty",batch="aquarist_water_access",timeoutTicks=250)
     public static void aquarium_uses_flowing_water_and_enters_from_the_bank(GameTestHelper h) {
-        var f=fixture(h);
-        tank(f,26);
-        var overLimit=AquariumWater.scan(f.level,f.worker,f.post.pos);
-        check(overLimit!=null&&overLimit.surfaces().isEmpty(),"A surface above 25 blocks was accepted");
-        for(var cell:BlockPos.betweenClosed(f.post.pos.offset(-2,4,-2),f.post.pos.offset(2,27,2)))
-            f.level.setBlockAndUpdate(cell,Blocks.AIR.defaultBlockState());
-        for(var cell:BlockPos.betweenClosed(f.post.pos.offset(-1,1,-1),f.post.pos.offset(1,2,1)))
-            f.level.setBlockAndUpdate(cell,Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,8));
-        var pool=AquariumWater.scan(f.level,f.worker,f.post.pos);
-        check(pool!=null&&!pool.surfaces().isEmpty()&&!f.level.getFluidState(f.post.pos.above()).isSource(),
-                "The working pool demanded water sources in every submerged cell");
-        f.worker.setPos(Vec3.atBottomCenterOf(f.post.pos.east(2).above(4)));
-        f.worker.setNoAi(false);
-        h.succeedWhen(()->{
-            check(f.worker.isEyeInFluid(FluidTags.WATER)&&AquaristWork.state(f.post).getInt("phase_elapsed")>0,
-                    "Worker did not walk into the pool from its rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
-            f.worker.setNoAi(true);
+        var area = new br.com.kraftcity.test.IsolatedGameTestArea(h, new BlockPos(147456, 0, 139264));
+        area.whenReady(h, () -> {
+            var post = h.absolutePos(new BlockPos(6, 2, 6)).offset(area.offset);
+            var worker = br.com.kraftcity.test.IsolatedGameTestArea.spawnVillager(h, new BlockPos(6, 3, 6), area.offset);
+            var f = fixture(h, post, post.offset(-4, 0, -4), worker);
+            tank(f, 26);
+            var overLimit = AquariumWater.scan(f.level, f.worker, f.post.pos);
+            check(overLimit != null && overLimit.surfaces().isEmpty(), "A surface above 25 blocks was accepted");
+            for (var cell : BlockPos.betweenClosed(post.offset(-2, 4, -2), post.offset(2, 27, 2)))
+                f.level.setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+            for (var cell : BlockPos.betweenClosed(post.offset(-1, 1, -1), post.offset(1, 2, 1)))
+                f.level.setBlockAndUpdate(cell, Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 8));
+            var pool = AquariumWater.scan(f.level, f.worker, post);
+            check(pool != null && !pool.surfaces().isEmpty() && !f.level.getFluidState(post.above()).isSource(),
+                    "The working pool demanded water sources in every submerged cell");
+            f.worker.setPos(Vec3.atBottomCenterOf(post.east(2).above(4)));
+            f.worker.setNoAi(false);
+            h.succeedWhen(() -> {
+                check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getInt("phase_elapsed") > 0,
+                        "Worker did not walk into the pool from its rim: " + f.worker.position() + " " + AquaristWork.status(f.post));
+                f.worker.discard();
+                area.release();
+            });
         });
     }
 
