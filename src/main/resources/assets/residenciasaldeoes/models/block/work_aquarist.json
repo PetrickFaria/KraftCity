@@ -1,8 +1,8 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "residenciasaldeoes:block/workstation_shell",
   "textures": {
-    "bottom": "minecraft:block/dark_oak_planks",
-    "side": "residenciasaldeoes:block/aquarist_side",
-    "top": "residenciasaldeoes:block/aquarist_top"
+    "side": "residenciasaldeoes:block/workshops/industrial_side",
+    "top": "residenciasaldeoes:block/workshops/work_aquarist_top",
+    "base": "residenciasaldeoes:block/workshops/material_slate"
   }
 }

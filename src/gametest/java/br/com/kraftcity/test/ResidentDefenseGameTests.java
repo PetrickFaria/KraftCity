@@ -1,0 +1,203 @@
+package br.com.kraftcity.test;
+
+import br.com.kraftcity.employment.Employment;
+import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
+import br.com.residenciasaldeoes.data.ResidenceData;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("residenciasaldeoes")
+@PrefixGameTestTemplate(false)
+public final class ResidentDefenseGameTests {
+    private record Scene(IsolatedGameTestArea area, ServerLevel level, BlockPos origin, Villager villager) {}
+
+    @GameTest(template = "empty", batch = "resident_zombie_vanilla_combat", timeoutTicks = 320)
+    public static void zombie_and_husk_use_their_attacks_on_residents(GameTestHelper h) {
+        start(h, 165888, false, scene -> {
+            var zombie = spawn(scene, EntityType.ZOMBIE, 7);
+            var husk = new Zombie[1];
+            float initial = scene.villager.getHealth();
+            h.startSequence().thenWaitUntil(() -> check(zombie.getTarget() == scene.villager, "Zombie did not acquire the resident"))
+                .thenWaitUntil(() -> check(scene.villager.getHealth() < initial, "Zombie did not land a melee hit"))
+                .thenExecute(() -> {
+                    check(scene.villager.getLastHurtByMob() == zombie, "Wrong damage source");
+                    zombie.discard();
+                    husk[0] = spawn(scene, EntityType.HUSK, 7);
+                }).thenWaitUntil(() -> check(husk[0].getTarget() == scene.villager, "Husk did not acquire the resident"))
+                .thenWaitUntil(() -> check(scene.villager.getLastHurtByMob() == husk[0], "Husk did not land a melee hit"))
+                .thenExecute(() -> finish(scene, husk[0])).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_skeleton_vanilla_combat", timeoutTicks = 380)
+    public static void skeleton_fires_arrows_at_a_registered_resident(GameTestHelper h) {
+        start(h, 166912, false, scene -> {
+            var skeleton = spawn(scene, EntityType.SKELETON, 10);
+            skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            h.startSequence().thenWaitUntil(() -> check(skeleton.getTarget() == scene.villager, "Skeleton did not acquire the resident"))
+                .thenWaitUntil(() -> check(!scene.level.getEntitiesOfClass(AbstractArrow.class,
+                    scene.villager.getBoundingBox().inflate(18), arrow -> arrow.getOwner() == skeleton).isEmpty()
+                    || scene.villager.getLastHurtByMob() == skeleton, "Skeleton did not shoot its bow"))
+                .thenExecute(() -> finish(scene, skeleton)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_drowned_and_stray", timeoutTicks = 350)
+    public static void drowned_and_stray_can_select_residents_at_night(GameTestHelper h) {
+        start(h, 172032, false, scene -> {
+            var drowned = spawn(scene, EntityType.DROWNED, 11);
+            var stray = spawn(scene, EntityType.STRAY, 10);
+            stray.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            h.startSequence().thenWaitUntil(() -> {
+                check(drowned.getTarget() == scene.villager, "Drowned missed the resident at night");
+                check(stray.getTarget() == scene.villager, "Stray missed the resident at night");
+            })
+                .thenExecute(() -> finish(scene, drowned, stray)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_spider_brightness", timeoutTicks = 380)
+    public static void spider_targets_residents_in_darkness_and_stays_neutral_in_daylight(GameTestHelper h) {
+        start(h, 167936, false, scene -> {
+            var spider = spawn(scene, EntityType.SPIDER, 7);
+            scene.level.setDayTime(1000);
+            scene.level.updateSkyBrightness();
+            h.startSequence().thenExecuteFor(45, () -> {
+                check(spider.getLightLevelDependentMagicValue() >= .5F, "Spider was not in daylight");
+                check(spider.getTarget() == null, "Spider provoked in daylight");
+            }).thenExecute(() -> {
+                scene.level.setDayTime(13000);
+                scene.level.updateSkyBrightness();
+            }).thenWaitUntil(() -> check(spider.getTarget() == scene.villager, "Spider did not acquire the resident after dark"))
+                .thenExecute(() -> finish(scene, spider)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_creeper_vanilla_pursuit", timeoutTicks = 350)
+    public static void creeper_uses_normal_pursuit_and_fuse_against_a_resident(GameTestHelper h) {
+        start(h, 168960, false, scene -> {
+            var creeper = spawn(scene, EntityType.CREEPER, 9);
+            var initial = creeper.position();
+            h.startSequence().thenWaitUntil(() -> check(creeper.getTarget() == scene.villager, "Creeper did not acquire the resident"))
+                .thenWaitUntil(() -> {
+                    check(creeper.isAlive(), "Creeper exploded before walking");
+                    check(creeper.position().distanceToSqr(initial) >= 1, "Creeper did not pursue the resident");
+                }).thenWaitUntil(() -> {
+                    check(creeper.isAlive(), "No vanilla fuse was observed before detonation");
+                    check(creeper.distanceToSqr(scene.villager) < 10 && creeper.getSwellDir() > 0,
+                        "Creeper is yet to begin the normal fuse");
+                }).thenExecute(() -> finish(scene, creeper)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_creeper_shelter", timeoutTicks = 420)
+    public static void resident_evades_a_creeper_and_reaches_a_safe_home_in_daylight(GameTestHelper h) {
+        start(h, 169984, true, scene -> {
+            scene.level.setDayTime(1000);
+            var creeper = spawn(scene, EntityType.CREEPER, 6);
+            creeper.setNoAi(true);
+            creeper.setTarget(scene.villager);
+            var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
+            var start = scene.villager.position();
+            h.startSequence().thenWaitUntil(() -> {
+                check(Employment.fleeing(scene.villager), "Resident did not notice the Creeper before close contact");
+                check(scene.villager.getLastHurtByMob() == null, "Fleeing first required damage");
+            }).thenWaitUntil(() -> {
+                check(scene.villager.position().distanceToSqr(start) > 4, "Fleeing resident did not move");
+                check(creeper.distanceToSqr(scene.villager) > creeper.distanceToSqr(start), "Resident moved toward the Creeper");
+                check(home.contains(scene.villager.blockPosition()), "Daylight escape did not approach the linked residence");
+            }).thenExecute(creeper::discard)
+                .thenWaitUntil(() -> check(!Employment.fleeing(scene.villager), "Resident did not leave the escape state"))
+                .thenExecute(() -> finish(scene, creeper)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_unsafe_home_route", timeoutTicks = 430)
+    public static void resident_moves_away_when_a_creeper_blocks_the_way_home(GameTestHelper h) {
+        start(h, 173056, true, scene -> {
+            var creeper = spawn(scene, EntityType.CREEPER, -4);
+            creeper.setNoAi(true);
+            creeper.setTarget(scene.villager);
+            var start = scene.villager.position();
+            var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
+            double distance = creeper.distanceToSqr(scene.villager);
+            h.startSequence().thenWaitUntil(() ->
+                check(Employment.fleeing(scene.villager), "Danger did not interrupt the resident"))
+                .thenWaitUntil(() -> {
+                    check(creeper.distanceToSqr(scene.villager) >= distance, "Resident ran toward the Creeper");
+                    check(!home.contains(scene.villager.blockPosition()), "Resident crossed the dangerous way home");
+                    check(scene.villager.position().distanceToSqr(start) > 4, "Resident did not escape");
+                }).thenWaitUntil(() ->
+                    check(!scene.villager.getNavigation().isDone() || creeper.distanceToSqr(scene.villager) > 25,
+                        "Resident stopped too close to the Creeper"))
+                .thenExecute(() -> finish(scene, creeper)).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "resident_neutral_mobs", timeoutTicks = 240)
+    public static void neutral_enderman_and_zombified_piglin_keep_their_aggro_rules(GameTestHelper h) {
+        start(h, 171008, false, scene -> {
+            var enderman = spawn(scene, EntityType.ENDERMAN, 8);
+            var piglin = spawn(scene, EntityType.ZOMBIFIED_PIGLIN, 7);
+            h.startSequence().thenExecuteFor(80, () ->
+                check(enderman.getTarget() == null && piglin.getTarget() == null, "A neutral mob attacked without provocation"))
+                .thenExecute(() -> finish(scene, enderman, piglin)).thenSucceed();
+        });
+    }
+
+    private static void start(GameTestHelper h, int xOffset, boolean autonomous,
+                              java.util.function.Consumer<Scene> test) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(xOffset, 0, 151552));
+        var origin = h.absolutePos(new BlockPos(8, 52, 8)).offset(area.offset);
+        area.include(origin.east(24));
+        area.whenReady(h, () -> {
+            var level = h.getLevel();
+            level.setDayTime(13000);
+            level.setWeatherParameters(10000, 0, false, false);
+            for (var cell : BlockPos.betweenClosed(origin.offset(-15, 0, -8), origin.offset(23, 0, 8)))
+                level.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+            var anchor = origin.west(8);
+            level.setBlockAndUpdate(anchor, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            var villager = IsolatedGameTestArea.spawnVillager(h, new BlockPos(8, 53, 8), area.offset);
+            villager.setAge(0);
+            villager.setNoAi(!autonomous);
+            check(ResidenceData.get(level).link(level, anchor, villager).equals("ok"), "Residential link fixture");
+            test.accept(new Scene(area, level, origin, villager));
+        });
+    }
+
+    private static <T extends Mob> T spawn(Scene scene, EntityType<T> type, int east) {
+        var mob = type.create(scene.level);
+        check(mob != null, "Could not create " + type);
+        mob.setPersistenceRequired();
+        mob.setPos(Vec3.atBottomCenterOf(scene.origin.east(east).above()));
+        check(scene.level.addFreshEntity(mob), "Could not add " + type);
+        return mob;
+    }
+
+    private static void finish(Scene scene, Mob... mobs) {
+        for (var mob : mobs) mob.discard();
+        scene.villager.discard();
+        scene.level.setDayTime(1000);
+        scene.area.release();
+    }
+
+    private static void check(boolean valid, String message) {
+        if (!valid) throw new GameTestAssertException(message);
+    }
+}

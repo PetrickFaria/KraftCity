@@ -21,7 +21,10 @@ assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,output
 assert "setOutputItem(int slot,ItemStack stack)" in be
 home_return = events.split("private void returnResidentToHome(",1)[1].split("private static boolean finishWalkingTo",1)[0]
 assert "teleport" not in home_return and "moveTo(destinationPath,speed)" in home_return
-assert "clearOfThreat(current,threat)" in events and "clearOfThreat(path,threat)" in events
+assert "ResidentThreats.safePath(worker,threat,current)" in events
+assert "ResidentThreats.safePath(worker,threat,path)" in events
+threats=(root/"src/main/java/br/com/kraftcity/employment/ResidentThreats.java").read_text()
+assert "threat instanceof Creeper ? 5 : 2" in threats and "threat.distanceToSqr(Vec3.atBottomCenterOf(node))" in threats
 assert "if(night||dusk||forced||weather)" in events, "Sunset, night and rain must use the same home-return path"
 assert "boolean dusk=military?militaryRest&&!night:employed&&sunsetHours(time);" in events
 assert "if(!night&&!dusk&&!weather&&!forced)" in events, "Sunset must reach the shared return rather than clearing it"

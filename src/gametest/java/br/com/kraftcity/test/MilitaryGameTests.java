@@ -81,8 +81,22 @@ public final class MilitaryGameTests {
         var creeper=mob(f,EntityType.CREEPER,2);
         check(!Military.authorized(f.l,f.s,f.v,creeper)&&Military.target(f.l,f.s,f.v)!=creeper,"Default Creeper pursuit");
         Military.select(f.s,EntityType.CREEPER,true);
-        check(Military.authorized(f.l,f.s,f.v,creeper),"Explicit Creeper exclusion");
-        Military.select(f.s,EntityType.CREEPER,false);creeper.discard();
+        for(var mode:Military.Mode.values()){
+            mode(f,mode);
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            check(!Military.authorized(f.l,f.s,f.v,creeper)&&Military.target(f.l,f.s,f.v)!=creeper,"Creeper authorized for melee in "+mode);
+            float health=creeper.getHealth();
+            Military.combat(f.l,f.s,f.v,creeper);
+            f.s.equipment.setItem(0,ItemStack.EMPTY);
+            Military.combat(f.l,f.s,f.v,creeper);
+            check(creeper.getHealth()==health&&f.v.getNavigation().isDone(),"Short-range Creeper attack in "+mode);
+        }
+        mode(f,Military.Mode.GUARD);
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        check(Military.authorized(f.l,f.s,f.v,creeper),"Creeper denied to an equipped archer");
+        Military.select(f.s,EntityType.CREEPER,false);
+        check(!Military.authorized(f.l,f.s,f.v,creeper),"Explicit Creeper exclusion ignored");
+        f.s.equipment.setItem(0,ItemStack.EMPTY);creeper.discard();
         var cow=mob(f,EntityType.COW,2);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow before selection");Military.select(f.s,EntityType.COW,true);check(Military.authorized(f.l,f.s,f.v,cow),"Selected peaceful cow");Military.select(f.s,EntityType.COW,false);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow disabled");check(MilitaryNetwork.category(EntityType.WOLF,null)==1&&MilitaryNetwork.category(EntityType.COW,null)==0&&MilitaryNetwork.category(EntityType.ZOMBIE,null)==2,"Categories");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void follow_defends_player_locally_without_needing_blacklist(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,EntityType.ZOMBIE,2);check(Military.authorized(f.l,f.s,f.v,z),"Natural hostile near player");Military.select(f.s,EntityType.ZOMBIE,false);check(!Military.authorized(f.l,f.s,f.v,z),"Deselection ignored");Military.select(f.s,EntityType.ZOMBIE,true);z.setPos(f.p.getX()+14.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Hostile outside player proximity");f.player.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Direct attack on owner lost priority");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void free_and_guard_require_protected_city_or_self_defense(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,2);for(var m:List.of(Military.Mode.FREE,Military.Mode.GUARD)){mode(f,m);check(Military.authorized(f.l,f.s,f.v,z),"City target "+m);}z.setPos(f.p.getX()+35,f.p.getY(),f.p.getZ()+35);check(!Military.authorized(f.l,f.s,f.v,z),"Nearby soldier alone authorizes nothing");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Self-defense inside new bounds");z.setPos(f.p.getX()+51.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Chase exceeded area");h.succeed();}
@@ -773,7 +787,7 @@ public final class MilitaryGameTests {
         mode(f,Military.Mode.GUARD);
         clearTestHostiles(f);
         for(int x=1;x<=20;x++)f.l.setBlockAndUpdate(f.p.east(x),Blocks.STONE.defaultBlockState());
-        var enemy=mob(f,EntityType.COW,18);
+        var enemy=mob(f,EntityType.COW,20);
         Military.select(f.s,EntityType.COW,true);
         f.v.setLastHurtByMob(enemy);
         var post=f.v.position();
@@ -784,13 +798,13 @@ public final class MilitaryGameTests {
         Military.combat(f.l,f.s,f.v,enemy);
         check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&f.s.getItem(0).getCount()==3,
                 "Bow initiated a pursuit or a shot outside its range");
-        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(6).above()));
+        enemy.setPos(Vec3.atBottomCenterOf(f.p.east(19).above()));
         for(int y=1;y<=3;y++)f.l.setBlockAndUpdate(f.p.east(2).above(y),Blocks.STONE.defaultBlockState());
         Military.combat(f.l,f.s,f.v,enemy);
         check(Military.target(f.l,f.s,f.v)==null&&f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Bow pursued an enemy behind a wall");
         for(int y=1;y<=3;y++)f.l.removeBlock(f.p.east(2).above(y),false);
         h.startSequence().thenIdle(1).thenExecute(()->{
-            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target did not enter bow range");
+            check(Military.target(f.l,f.s,f.v)==enemy,"Visible target at 19 blocks did not enter bow range");
             Military.combat(f.l,f.s,f.v,enemy);
             check(f.v.isUsingItem()&&f.s.getItem(0).getCount()==3,"The bow skipped its draw");
         }).thenIdle(21).thenExecute(()->{
@@ -820,11 +834,45 @@ public final class MilitaryGameTests {
             check(enemy.getHealth()<health,"Sword switch did not restore guard melee");
             f.s.equipment.setItem(0,new ItemStack(Items.BOW));
             Military.bind(f.s,f.v);
-            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(18).above()));
+            enemy.setPos(Vec3.atBottomCenterOf(f.p.east(20).above()));
             Military.combat(f.l,f.s,f.v,enemy);
             check(f.v.getNavigation().isDone()&&!f.v.isUsingItem(),"Sword-to-bow switch did not restore stationary guard rules");
             enemy.discard();
         }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "military_creeper_range", timeoutTicks = 350)
+    public static void archer_hits_a_creeper_at_nineteen_blocks_without_leaving_guard(GameTestHelper h) {
+        var area = new IsolatedGameTestArea(h, new BlockPos(166912, 0, 135168));
+        var post = h.absolutePos(new BlockPos(8, 46, 8)).offset(area.offset);
+        area.include(post.east(20));
+        area.whenReady(h, () -> {
+            var f = fixture(h, 46, area.offset);
+            for (int x = 1; x <= 21; x++) f.l.setBlockAndUpdate(f.p.east(x), Blocks.STONE.defaultBlockState());
+            mode(f, Military.Mode.GUARD);
+            f.s.equipment.setItem(0, new ItemStack(Items.BOW));
+            f.s.setItem(0, new ItemStack(Items.ARROW, 5));
+            Military.bind(f.s, f.v);
+            var creeper = mob(f, EntityType.CREEPER, 20);
+            var center = f.v.position();
+            float health = creeper.getHealth();
+            h.startSequence().thenExecuteFor(25, () -> {
+                check(Military.target(f.l, f.s, f.v) == null, "Guard acquired a Creeper at 20 blocks");
+                Military.combat(f.l, f.s, f.v, creeper);
+                check(f.s.getItem(0).getCount() == 5, "Guard fired outside the bow radius");
+            }).thenExecute(() -> creeper.setPos(center.add(19, 0, 0)))
+                .thenWaitUntil(() -> {
+                    check(Military.target(f.l, f.s, f.v) == creeper, "Creeper at 19 blocks was not acquired");
+                    Military.combat(f.l, f.s, f.v, creeper);
+                    check(creeper.getHealth() < health, "Arrow has not hit the Creeper at 19 blocks");
+                }).thenExecute(() -> {
+                    check(f.s.getItem(0).getCount() == 4, "The guard did not use exactly one arrow");
+                    check(f.v.position().distanceToSqr(center) < .01 && f.v.getNavigation().isDone(), "Archer left the guard post");
+                    creeper.discard();
+                    f.v.discard();
+                    area.release();
+                }).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",batch="military_guard_bow_volume",timeoutTicks=170)
@@ -845,22 +893,22 @@ public final class MilitaryGameTests {
             var enemy=mob(f,EntityType.COW,4);
             enemy.setNoGravity(true);
             Military.select(f.s,EntityType.COW,true);
-            for(var delta:List.of(new Vec3(15,0,0),new Vec3(-15,0,0),new Vec3(0,0,15),
-                    new Vec3(0,0,-15),new Vec3(15,0,-15),new Vec3(6,15,0),new Vec3(6,-15,0))){
+            for(var delta:List.of(new Vec3(19,0,0),new Vec3(-19,0,0),new Vec3(0,0,19),
+                    new Vec3(0,0,-19),new Vec3(12,0,-12),new Vec3(6,17,0),new Vec3(6,-17,0))){
                 enemy.setPos(center.add(delta));
                 check(Military.authorized(f.l,f.s,f.v,enemy),"Enemy inside the guard volume was excluded: "+delta);
             }
-            for(var delta:List.of(new Vec3(16,0,0),new Vec3(0,0,-16),new Vec3(0,16,0),new Vec3(0,-16,0))){
+            for(var delta:List.of(new Vec3(19.05,0,0),new Vec3(0,0,-20),new Vec3(0,20,0),new Vec3(0,-20,0),new Vec3(15,0,15))){
                 enemy.setPos(center.add(delta));
                 check(!Military.authorized(f.l,f.s,f.v,enemy),"Enemy outside the guard volume was authorized: "+delta);
             }
-            enemy.setPos(center.add(15,0,15));
+            enemy.setPos(center.add(12,0,12));
             var loot=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x+4,center.y,center.z,new ItemStack(Items.BONE,3));
             loot.setNoPickUpDelay();
             recordMobDrops(f.v,loot);
             check(f.l.addFreshEntity(loot),"Could not register enemy loot");
             h.startSequence().thenIdle(1).thenExecute(()->{
-                check(Military.target(f.l,f.s,f.v)==enemy,"A visible diagonal target was dropped as if the guard used a circle");
+                check(Military.target(f.l,f.s,f.v)==enemy,"Visible diagonal target inside the 19-block radius was dropped");
                 Military.combat(f.l,f.s,f.v,enemy);
             }).thenIdle(22).thenExecute(()->{
                 Military.combat(f.l,f.s,f.v,enemy);
@@ -1243,6 +1291,7 @@ public final class MilitaryGameTests {
             EntityType.SPIDER,EntityType.ENDERMAN,EntityType.CREEPER,EntityType.WOLF,EntityType.COW);
         for(var type:selected){
             var candidate=mob(f,type,2);
+            if(type==EntityType.CREEPER)f.s.equipment.setItem(0,new ItemStack(Items.BOW));
             Military.select(f.s,type,true);
             check(Military.selected(f.s,type)&&Military.authorized(f.l,f.s,f.v,candidate),
                 "Selected registry mob denied "+type.getDescriptionId());

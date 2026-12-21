@@ -1,8 +1,8 @@
 {
-  "parent": "minecraft:block/orientable",
+  "parent": "residenciasaldeoes:block/workstation_shell",
   "textures": {
-    "front": "minecraft:block/smoker_front",
-    "side": "minecraft:block/smoker_side",
-    "top": "minecraft:block/smoker_top"
+    "side": "residenciasaldeoes:block/workshops/commercial_side",
+    "top": "residenciasaldeoes:block/workshops/work_grill_cook_top",
+    "base": "residenciasaldeoes:block/workshops/material_slate"
   }
 }

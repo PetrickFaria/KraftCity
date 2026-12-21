@@ -1249,23 +1249,20 @@ public class VillagerResidenceEvents {
         br.com.residenciasaldeoes.network.ModNetwork.sendPreviews(player,entries);
         br.com.kraftcity.logistics.LimitViews.sync(player);
     }
-    public static boolean hasNightShelter(ServerLevel level,Villager worker){
-        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
-        if(phase<NIGHT_START||phase>=NIGHT_END)return false;
-        var home=ResidenceData.get(level).owner(worker.getUUID());
-        return home!=null&&home.dimension.equals(level.dimension())&&level.hasChunkAt(home.pos)
-            &&level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity;
-    }
-
     /** Prefer an actual home route whose remaining nodes keep clear of the pursuer. */
     public static boolean seekResidentialSafety(ServerLevel level,Villager worker,LivingEntity threat){
-        if(!hasNightShelter(level,worker))return false;
         var home=ResidenceData.get(level).owner(worker.getUUID());
-        if(insideResidence(worker.blockPosition(),home)&&!insideResidence(threat.blockPosition(),home)
-            &&!worker.hasLineOfSight(threat))return true;
+        if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
+                ||!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity))return false;
         var navigation=worker.getNavigation();
+        if(insideResidence(worker.blockPosition(),home)&&!insideResidence(threat.blockPosition(),home)
+                &&!worker.hasLineOfSight(threat)){
+            navigation.stop();
+            return true;
+        }
         var current=navigation.getPath();
-        if(current!=null&&!current.isDone()&&insideResidence(current.getTarget(),home)&&clearOfThreat(current,threat))return true;
+        if(current!=null&&insideResidence(current.getTarget(),home)
+                &&br.com.kraftcity.employment.ResidentThreats.safePath(worker,threat,current))return true;
         var target=findSafeSpot(level,worker,home,false,true,threat);
         if(target==null){
             if(worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(home.pos))<144)return false;
@@ -1274,14 +1271,9 @@ public class VillagerResidenceEvents {
             if(toward==null)return false;
             target=new BlockPos(toward);
         }
-        var path=navigation.createPath(target,0);
-        return path!=null&&path.canReach()&&clearOfThreat(path,threat)&&navigation.moveTo(path,br.com.kraftcity.employment.Employment.PANIC_SPEED);
-    }
-
-    private static boolean clearOfThreat(Path path,LivingEntity threat){
-        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++)
-            if(threat.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(path.getNode(i).asBlockPos()))<4)return false;
-        return true;
+        var path=residentialPath(worker,target,home.pos,true);
+        return br.com.kraftcity.employment.ResidentThreats.safePath(worker,threat,path)
+            &&navigation.moveTo(path,br.com.kraftcity.employment.Employment.PANIC_SPEED);
     }
 
     public static boolean needsResidentialRoute(ServerLevel level,Villager resident){
@@ -1392,6 +1384,7 @@ public class VillagerResidenceEvents {
         ResidentHunger.tick(level,villager);
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(villager))return;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;
+        if(br.com.kraftcity.employment.Employment.fleeing(villager))return;
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);
         if(villager.tickCount%20==0&&ResidenceData.get(level).owner(villager.getUUID())!=null)
@@ -2384,7 +2377,8 @@ public class VillagerResidenceEvents {
             if(reachable){
                 if(++paths>12)return null;
                 var path=residentialPath(v,feet,home.pos,ownsWorkerRest(v));
-                if(path==null||!path.canReach()||threat!=null&&!clearOfThreat(path,threat))continue;
+                if(path==null||!path.canReach()||threat!=null
+                        &&!br.com.kraftcity.employment.ResidentThreats.safePath(v,threat,path))continue;
             }
             return feet;
         }

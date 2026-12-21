@@ -41,104 +41,77 @@ public final class Employment {
         return v.level instanceof ServerLevel level&&EmploymentData.get(level).assigned(v.getUUID())!=null;
     }
     private static final Map<Villager,Long> FLEE_UNTIL=new WeakHashMap<>();
-    private static final Map<Villager,net.minecraft.world.phys.AABB> ESCAPE_BOUNDS=new WeakHashMap<>();
-    private static final Set<Villager> NIGHT_DETOUR=Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Set<Villager> HOMEWARD_ESCAPE=Collections.newSetFromMap(new WeakHashMap<>());
-
-    static boolean seekingShelter(Villager worker){return HOMEWARD_ESCAPE.contains(worker)&&fleeing(worker);}
+    private static final Map<Villager,Long> NEXT_ESCAPE_ROUTE=new WeakHashMap<>();
 
     public static boolean fleeing(Villager v){
         return FLEE_UNTIL.getOrDefault(v,Long.MIN_VALUE)>v.level.getGameTime();
     }
 
     static void flee(ServerLevel level,Villager v){
-        if(v.tickCount%5!=0||v.isNoAi()||br.com.kraftcity.military.Military.isSoldier(v))return;
-        boolean worker=active(v);
-        if(!worker&&ResidenceData.get(level).owner(v.getUUID())==null)return;
-        var zombie=level.getEntitiesOfClass(net.minecraft.world.entity.monster.Zombie.class,
-            v.getBoundingBox().inflate(8),z->z.isAlive()&&(worker||z instanceof br.com.kraftcity.military.SoldierZombie)
-                &&(z.getTarget()==v||v.hasLineOfSight(z))).stream()
-            .min(Comparator.comparingDouble(v::distanceToSqr)).orElse(null);
-        if(zombie==null){
-            HOMEWARD_ESCAPE.remove(v);
-            NIGHT_DETOUR.remove(v);
+        if(v.tickCount%5!=0||v.isNoAi()||v.isPassenger())return;
+        var station=EmploymentData.get(level).assigned(v.getUUID());
+        var home=ResidenceData.get(level).owner(v.getUUID());
+        if(station==null&&home==null)return;
+        boolean soldier=br.com.kraftcity.military.Military.military(station);
+        var threat=soldier&&!br.com.kraftcity.military.Military.mustEvadeCreeper(station)
+            ?null:ResidentThreats.closest(level,v,soldier,station!=null);
+        if(threat==null){
             if(!fleeing(v)&&FLEE_UNTIL.remove(v)!=null){
-                ESCAPE_BOUNDS.remove(v);
-                v.getNavigation().stop();
-                v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-                v.getBrain().eraseMemory(MemoryModuleType.PATH);
+                NEXT_ESCAPE_ROUTE.remove(v);
+                clearEscapeMovement(v);
+                if(soldier||station!=null&&!br.com.kraftcity.industry.ProfessionalReturn.pending(station,v))
+                    br.com.kraftcity.industry.ProfessionalReturn.completedResidentialTrip(level,v);
             }
             return;
         }
+        long now=level.getGameTime();
         boolean starting=!fleeing(v);
-        boolean nightShelter=br.com.residenciasaldeoes.VillagerResidenceEvents.hasNightShelter(level,v);
+        FLEE_UNTIL.put(v,now+35);
+        boolean urgent=threat instanceof net.minecraft.world.entity.monster.Creeper;
         if(starting){
-            if(nightShelter)br.com.kraftcity.industry.FarmerLogistics.cancelClosingForDanger(level,v);
+            if(br.com.kraftcity.industry.FarmerLogistics.ending(v))
+                br.com.kraftcity.industry.FarmerLogistics.cancelClosingForDanger(level,v);
             br.com.kraftcity.industry.FarmerLogistics.release(v);
-            com.mojang.logging.LogUtils.getLogger().debug("Worker {} at {} fleeing zombie at {}",
-                v.getUUID(),v.position(),zombie.position());
-        }
-        if(starting)ESCAPE_BOUNDS.remove(v);
-        var bounds=escapeBounds(level,v,nightShelter);
-        if(bounds==null&&zombie instanceof br.com.kraftcity.military.SoldierZombie){
-            var home=ResidenceData.get(level).owner(v.getUUID());
-            if(home!=null&&home.dimension.equals(level.dimension())){
-                var residential=home.bounds();
-                if(residential.contains(v.position().add(0,.125,0)))bounds=residential;
-            }
-        }
-        if(bounds!=null){
-            ESCAPE_BOUNDS.put(v,bounds);
-            HOMEWARD_ESCAPE.remove(v);
-            NIGHT_DETOUR.remove(v);
-            FLEE_UNTIL.put(v,level.getGameTime()+40);
+            br.com.residenciasaldeoes.ResidentialMeals.pause(v);
+            br.com.residenciasaldeoes.VillagerResidenceEvents.interruptFragmentDelivery(level,v);
+            if(soldier)br.com.kraftcity.military.Military.clearTask(v,station);
+            if(v.isTrading())v.setTradingPlayer(null);
             if(v.isSleeping())v.stopSleeping();
-            v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-            v.getBrain().eraseMemory(MemoryModuleType.PATH);
-            if(starting||v.getNavigation().isDone()||v.tickCount%15==0
-                ||!within(v.getNavigation().getPath(),bounds))boundedEscape(level,v,zombie,bounds);
-            return;
+            clearEscapeMovement(v);
         }
-        if(br.com.residenciasaldeoes.VillagerResidenceEvents.seekResidentialSafety(level,v,zombie)){
-            HOMEWARD_ESCAPE.add(v);
-            if(!v.hasLineOfSight(zombie)&&zombie.distanceToSqr(v)>9){
-                FLEE_UNTIL.remove(v);
-                return;
-            }
-            if(v.isSleeping())v.stopSleeping();
-            FLEE_UNTIL.put(v,level.getGameTime()+20);
-            return;
+        if(v.isInWaterOrBubble()||v.isInLava())return;
+        var nav=v.getNavigation();
+        boolean moving=!nav.isDone()&&ResidentThreats.safePath(v,threat,nav.getPath());
+        if(!moving&&!nav.isDone())clearEscapeMovement(v);
+        if(!starting&&now<NEXT_ESCAPE_ROUTE.getOrDefault(v,0L))return;
+        NEXT_ESCAPE_ROUTE.put(v,now+(moving?25:15));
+
+        if(!urgent||v.distanceToSqr(threat)>=25){
+            if(br.com.residenciasaldeoes.VillagerResidenceEvents.seekResidentialSafety(level,v,threat))return;
         }
-        HOMEWARD_ESCAPE.remove(v);
-        FLEE_UNTIL.put(v,level.getGameTime()+40);
-        // A completed or interrupted detour must not suppress replanning while the zombie is nearby.
-        if(!nightShelter||v.getNavigation().isDone())NIGHT_DETOUR.remove(v);
-        if(NIGHT_DETOUR.contains(v))return;
-        if(starting||v.getNavigation().isDone()||v.tickCount%15==0){
-            if(v.isSleeping())v.stopSleeping();
-            v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
-            v.getBrain().eraseMemory(MemoryModuleType.PATH);
-            var away=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v,12,5,zombie.position());
-            if(away!=null){
-                if(v.getNavigation().moveTo(away.x,away.y,away.z,PANIC_SPEED)&&nightShelter)NIGHT_DETOUR.add(v);
-            }
-            else if(starting)v.getNavigation().stop();
+        if(moving)return;
+        var bounds=home!=null&&home.dimension.equals(level.dimension())
+            && home.bounds().contains(v.position())?home.bounds():null;
+        if(bounds==null&&station!=null&&station.sector==Profession.Sector.INDUSTRIAL
+                &&br.com.kraftcity.industry.IndustrialWork.day(level)){
+            var work=br.com.kraftcity.industry.IndustrialWork.area(level,station);
+            if(work.contains(v.position().add(0,.125,0)))bounds=work;
+        }
+        if(!urgent&&bounds!=null&&boundedEscape(level,v,threat,bounds))return;
+        for(int attempt=0;attempt<3;attempt++){
+            var away=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v,12,5,threat.position());
+            if(away==null||threat.distanceToSqr(away)<=v.distanceToSqr(threat))continue;
+            var path=nav.createPath(new BlockPos(away),0);
+            if(ResidentThreats.safePath(v,threat,path)&&nav.moveTo(path,PANIC_SPEED))return;
         }
     }
 
-    private static net.minecraft.world.phys.AABB escapeBounds(ServerLevel level,Villager worker,boolean nightShelter){
-        net.minecraft.world.phys.AABB area=null;
-        if(nightShelter){
-            var home=ResidenceData.get(level).owner(worker.getUUID());
-            area=home.bounds();
-        }else if(br.com.kraftcity.industry.IndustrialWork.day(level)){
-            var station=EmploymentData.get(level).assigned(worker.getUUID());
-            if(station!=null&&station.sector==Profession.Sector.INDUSTRIAL){
-                area=br.com.kraftcity.industry.IndustrialWork.area(level,station);
-            }
-        }
-        if(area==null)return null;
-        return area.contains(worker.position().add(0,.125,0))||area.equals(ESCAPE_BOUNDS.get(worker))?area:null;
+    private static void clearEscapeMovement(Villager worker){
+        worker.getNavigation().stop();
+        worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        worker.getBrain().eraseMemory(MemoryModuleType.PATH);
+        worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
+        worker.setSpeed(0);
     }
 
     private static boolean within(net.minecraft.world.level.pathfinder.Path path,net.minecraft.world.phys.AABB bounds){
@@ -148,7 +121,7 @@ public final class Employment {
         return true;
     }
 
-    private static void boundedEscape(ServerLevel level,Villager worker,net.minecraft.world.entity.LivingEntity threat,
+    private static boolean boundedEscape(ServerLevel level,Villager worker,net.minecraft.world.entity.LivingEntity threat,
                                       net.minecraft.world.phys.AABB bounds){
         var origin=worker.blockPosition();
         var candidates=new ArrayList<BlockPos>();
@@ -164,13 +137,10 @@ public final class Employment {
         var nav=worker.getNavigation();
         for(int i=0;i<Math.min(20,candidates.size());i++){
             var path=nav.createPath(candidates.get(i),0);
-            if(within(path,bounds)&&!path.getTarget().equals(origin)&&nav.moveTo(path,PANIC_SPEED))return;
+            if(within(path,bounds)&&!path.getTarget().equals(origin)&&ResidentThreats.safePath(worker,threat,path)
+                    &&nav.moveTo(path,PANIC_SPEED))return true;
         }
-        if(!within(nav.getPath(),bounds)){
-            nav.stop();
-            worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
-            worker.setSpeed(0);
-        }
+        return false;
     }
 
     static void dropWorkstation(ServerLevel level,EmploymentData.Station station){
@@ -428,6 +398,7 @@ public final class Employment {
         }
         if(level.getEntity(worker) instanceof Villager villager){
             FLEE_UNTIL.remove(villager);
+            NEXT_ESCAPE_ROUTE.remove(villager);
             br.com.kraftcity.industry.FarmerLogistics.release(villager);
             villager.getNavigation().stop();
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
