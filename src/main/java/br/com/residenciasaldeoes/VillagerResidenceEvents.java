@@ -72,6 +72,9 @@ public class VillagerResidenceEvents {
         final Map<UUID,Long> waiting = new LinkedHashMap<>();
     }
     private static final Map<ServerLevel, ReturnSearchBudget> RETURN_SEARCH_BUDGET = new WeakHashMap<>();
+    private static final Map<Villager, FailedReturn> FAILED_HOME_ROUTES = new WeakHashMap<>();
+    private static final Map<Villager, Path> HOME_APPROACHES = new WeakHashMap<>();
+    private record FailedReturn(BlockPos origin,BlockPos home,int attempts) {}
     private static final String STORM_RETURN="residenciasaldeoes_storm_return";
     private static final Map<Villager,Long> STORM_SHELTER_RETRY=new WeakHashMap<>();
     private record StormFooting(long expires,int width,int height,List<BlockPos> cells) {}
@@ -1289,6 +1292,8 @@ public class VillagerResidenceEvents {
 
     public static boolean isResidentialTaskDestination(Villager resident,BlockPos target){
         if(ResidentialMeals.destination(resident,target))return true;
+        var approach=HOME_APPROACHES.get(resident);
+        if(approach!=null&&!approach.isDone()&&approach.getTarget().equals(target))return true;
         var state=resident.getPersistentData();
         if(state.contains(EMERALD_TRANSFER)){
             var job=state.getCompound(EMERALD_TRANSFER);
@@ -1320,6 +1325,16 @@ public class VillagerResidenceEvents {
     public static boolean returningFromWork(Villager resident){
         var state=resident.getPersistentData();
         return state.getBoolean(RETURN_ACTIVE)&&(state.getBoolean(STORM_RETURN)||ownsWorkerRest(resident));
+    }
+
+    public static boolean approachingResidentialBed(ServerLevel level,Villager resident){
+        var path=resident.getNavigation().getPath();
+        if(path==null||path.isDone()||!ownsWorkerRest(resident))return false;
+        var claim=ResidenceData.get(level).bedClaim(resident.getUUID());
+        if(claim==null||!claim.dimension().equals(level.dimension()))return false;
+        var destination=path.getTarget();
+        return destination.equals(claim.bed())||destination.getY()==claim.bed().getY()
+                &&destination.distManhattan(claim.bed())==1;
     }
 
     static void healDuringSleep(ServerLevel level,Villager villager){
@@ -1383,6 +1398,11 @@ public class VillagerResidenceEvents {
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         boolean storm=level.isThundering()&&!br.com.kraftcity.military.Military.military(station);
+        if(ResidentialMeals.prioritizeHunger(level,villager,station!=null)){
+            if(villager.getPersistentData().contains(NIGHT_DOOR_TASK))finishNightDoorClosure(villager);
+            interruptFragmentDelivery(level,villager);
+            return;
+        }
         if(updateStormReturn(level,villager,station,storm))return;
         boolean workerRest=ownsWorkerRest(villager);
         boolean military=br.com.kraftcity.military.Military.military(station);
@@ -1390,7 +1410,6 @@ public class VillagerResidenceEvents {
         if(!storm&&villager.getPersistentData().contains(EMERALD_TRANSFER)){
             if(workerRest)interruptFragmentDelivery(level,villager);
             else{
-                if(ResidentialMeals.interruptForHunger(level,villager))return;
                 tickEmeraldTransfer(level,villager);
                 return;
             }
@@ -1482,6 +1501,8 @@ public class VillagerResidenceEvents {
             forced=false;
         }
         if(!night&&!dusk&&!weather&&!forced){
+            var approach=HOME_APPROACHES.remove(villager);
+            if(approach!=null&&villager.getNavigation().getPath()==approach)villager.getNavigation().stop();
             clearHomeReturn(entityData);
             clearNightWander(villager,true);
             entityData.remove(NIGHT_DOOR_BED_RETURN);
@@ -1489,6 +1510,10 @@ public class VillagerResidenceEvents {
             return;
         }
         if(inside){
+            var approach=HOME_APPROACHES.get(villager);
+            if(workerRest&&approach!=null&&!approach.isDone()&&villager.getNavigation().getPath()==approach)return;
+            FAILED_HOME_ROUTES.remove(villager);
+            HOME_APPROACHES.remove(villager);
             if(workerRest&&entityData.getBoolean(RETURN_ACTIVE)&&(!storm||!hasActiveInternalPath(villager,home))){
                 villager.getNavigation().stop();
                 villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
@@ -1667,6 +1692,7 @@ public class VillagerResidenceEvents {
                                       boolean preserveBedReservation,boolean returningFromNightDoor){
         beginHomeReturn(villager,level,home,false);var tag=villager.getPersistentData();
         boolean workerRest=ownsWorkerRest(villager);
+        if(workerRest)br.com.kraftcity.employment.ResidentialLadderRoute.handOffToHome(villager,home);
         if(villager.isSleeping())villager.stopSleeping();
         if(!preserveBedReservation&&!workerRest)data.releaseBed(villager.getUUID());
         double speed=homeRouteSpeed(level,returningFromNightDoor);
@@ -1678,6 +1704,8 @@ public class VillagerResidenceEvents {
 
         long last=tag.getLong(RETURN_LAST_ATTEMPT);Path path=villager.getNavigation().getPath();
         BlockPos navTarget=villager.getNavigation().getTargetPos();
+        if(path!=null&&!path.isDone()&&HOME_APPROACHES.get(villager)==path)return;
+        HOME_APPROACHES.remove(villager);
         if(target!=null&&isSafeDestination(level,villager,target,home)&&finishWalkingTo(villager,target,speed))return;
         boolean alreadyHeadingHome=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&insideResidence(navTarget,home);
         boolean competingPath=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&!insideResidence(navTarget,home);
@@ -1690,7 +1718,13 @@ public class VillagerResidenceEvents {
             villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         }
 
+        var origin=villager.blockPosition();
+        var failed=FAILED_HOME_ROUTES.get(villager);
+        int misses=failed!=null&&failed.origin.equals(origin)&&failed.home.equals(home.pos)?failed.attempts:0;
         long retry=storm?30+Math.floorMod(villager.getId(),17):RETURN_RETRY_TICKS;
+        // Repeating the same exhausted search is expensive, particularly when a shift ends.
+        // Movement or reaching the home clears the delay and reopening a passage is probed within four seconds.
+        retry=Math.max(retry,RETURN_RETRY_TICKS*Math.max(1,misses));
         if(alreadyHeadingHome || now-last<retry&&tag.contains(RETURN_LAST_SEARCH)
                 || !allowReturnSearch(level,villager.getUUID(),now))return;
         tag.putLong(RETURN_LAST_ATTEMPT,now);
@@ -1699,7 +1733,10 @@ public class VillagerResidenceEvents {
         if(target!=null&&isSafeDestination(level,villager,target,home))destinations.add(target);
         if(storm)destinations.addAll(stormDestinations(level,villager,home,false));
         else destinations.addAll(returnDestinations(level,villager,home));
-        if(destinations.isEmpty())return;
+        if(destinations.isEmpty()){
+            FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
+            return;
+        }
         Path destinationPath=planHomeReturn(villager,destinations,home.pos,workerRest||storm);
         if(destinationPath==null||!destinationPath.canReach()){
             tag.remove(RETURN_TARGET);
@@ -1708,16 +1745,20 @@ public class VillagerResidenceEvents {
                     &&br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
                     &&br.com.kraftcity.employment.ResidentialLadderRoute.startWorkplace(level,villager,
                         station.pos.above(),false,speed);
-            if(!leavingGuardPost)
-                br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,destinations.iterator().next(),speed);
+            var nextHomeTarget=destinations.iterator().next();
+            if(leavingGuardPost||br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)
+                    ||workerRest&&startHomeApproach(level,villager,home,nextHomeTarget,speed))
+                FAILED_HOME_ROUTES.remove(villager);
+            else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
             if(storm)com.mojang.logging.LogUtils.getLogger().debug("No walking route to storm shelter {} from {}",home.pos,villager.blockPosition());
             return;
         }
         target=destinationPath.getTarget();
         if(villager.getNavigation().moveTo(destinationPath,speed)){
+            FAILED_HOME_ROUTES.remove(villager);
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));
-        }
+        }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
     }
 
     private static boolean finishWalkingTo(Villager resident,BlockPos target,double speed){
@@ -1782,13 +1823,67 @@ public class VillagerResidenceEvents {
 
     private static Path planHomeReturn(Villager resident, Set<BlockPos> targets, BlockPos anchor, boolean employed) {
         var origin = resident.blockPosition();
-        // A nearby upper floor can require a long detour around the outside stairs.
-        if (!employed || resident.distanceToSqr(Vec3.atCenterOf(anchor)) > 101 * 101
-                || targets.stream().anyMatch(pos -> Math.abs(pos.getY()-origin.getY())<3
-                        &&origin.distSqr(pos)<=32*32)) {
-            return br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(resident,targets);
+        double distance=resident.distanceToSqr(Vec3.atCenterOf(anchor));
+        if(!employed||distance>128*128)return br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(resident,targets);
+        boolean nearby=targets.stream().anyMatch(pos->Math.abs(pos.getY()-origin.getY())<3&&origin.distSqr(pos)<=32*32);
+        if(nearby){
+            var direct=br.com.kraftcity.employment.ResidentWorkplaceRoutes.planResidentialApproach(resident,targets);
+            if(direct!=null&&direct.canReach())return direct;
         }
-        return br.com.kraftcity.employment.ResidentialLadderRoute.walkingPath(resident,targets,112);
+        // The default search bounds the route length, even on the same floor.
+        // A walk around a pen or building can exceed it while the home itself is nearby.
+        float range=nearby?(float)Math.max(48,Math.ceil(Math.sqrt(distance))+36):128;
+        return br.com.kraftcity.employment.ResidentialLadderRoute.walkingPath(resident,targets,range);
+    }
+
+    private static boolean startHomeApproach(ServerLevel level,Villager worker,ResidenceData.Home home,
+                                             BlockPos destination,double speed){
+        var origin=worker.blockPosition();
+        if(origin.distSqr(home.pos)>128*128)return false;
+        rememberResidentialDoors(level,home);
+        var approaches=new LinkedHashSet<BlockPos>();
+        var doors=RESIDENTIAL_DOOR_WATCHES.get(level).get(homeKey(home));
+        for(long encoded:doors){
+            var door=BlockPos.of(encoded);
+            if(!level.hasChunkAt(door)||!withinDoorBounds(door,home))continue;
+            var state=level.getBlockState(door);
+            if(!(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock)
+                    ||!state.is(net.minecraft.tags.BlockTags.WOODEN_DOORS))continue;
+            var front=state.getValue(net.minecraft.world.level.block.DoorBlock.FACING);
+            for(var side:List.of(front,front.getOpposite())){
+                var feet=door.relative(side);
+                if(home.contains(feet)&&!home.contains(feet.relative(side.getOpposite(),2))&&!feet.equals(origin))
+                    approaches.add(feet);
+            }
+        }
+        if(followHomeApproach(worker,approaches,speed))return true;
+        int rise=Integer.signum(destination.getY()-origin.getY());
+        if(rise==0)return false;
+        int radius=home.size/2+6;
+        int band=Math.min(4,Math.abs(destination.getY()-origin.getY()));
+        var stairs=new ArrayList<BlockPos>();
+        for(int step=1;step<=band;step++){
+            var center=home.pos.atY(origin.getY()+rise*step-1);
+            for(var cell:BlockPos.betweenClosed(center.offset(-radius,0,-radius),center.offset(radius,0,radius))){
+                if(!level.hasChunkAt(cell)||!(level.getBlockState(cell).getBlock() instanceof net.minecraft.world.level.block.StairBlock))continue;
+                var feet=cell.above();
+                if(level.getBlockState(feet).getFluidState().isEmpty()&&level.getBlockState(feet.above()).getFluidState().isEmpty())
+                    stairs.add(feet);
+            }
+        }
+        var toward=Comparator.<BlockPos>comparingInt(pos->Math.abs(destination.getY()-pos.getY()))
+                .thenComparingDouble(origin::distSqr);
+        return followHomeApproach(worker,new LinkedHashSet<>(stairs.stream().sorted(toward).limit(8).toList()),speed);
+    }
+
+    private static boolean followHomeApproach(Villager worker, Set<BlockPos> approaches,double speed){
+        if(approaches.isEmpty())return false;
+        float range=(float)Math.min(144,approaches.stream().mapToDouble(worker.blockPosition()::distSqr)
+                .map(Math::sqrt).max().orElse(0)+42);
+        var path=br.com.kraftcity.employment.ResidentialLadderRoute.walkingPath(worker,approaches,range);
+        if(path==null||!path.canReach()||!worker.getNavigation().moveTo(path,speed))return false;
+        HOME_APPROACHES.put(worker,path);
+        return true;
     }
 
     private static BlockPos readReturnTarget(net.minecraft.nbt.CompoundTag tag){

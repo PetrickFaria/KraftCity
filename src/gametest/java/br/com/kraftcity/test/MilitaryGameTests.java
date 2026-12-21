@@ -403,18 +403,19 @@ public final class MilitaryGameTests {
         f.s.military.putLong("drawAt",f.l.getGameTime()-20);
         Military.combat(f.l,f.s,f.v,first);
         long firstShot=f.l.getGameTime();
-        check(bow.getDamageValue()==1&&f.s.military.getLong("bowReadyAt")==firstShot+120,"Bow cooldown was not armed");
+        check(bow.getDamageValue()==1&&f.s.military.getLong("bowReadyAt")==firstShot+60,"Bow cooldown was not armed");
         first.discard();
         Military.clearTask(f.v,f.s);
         var second=mob(f,EntityType.ZOMBIE,-5);
         var loaded=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(loaded.military.getLong("bowReadyAt")==firstShot+120,"Cooldown lost on save");
-        h.startSequence().thenExecuteFor(119,()->{
+        check(loaded.military.getLong("bowReadyAt")==firstShot+60&&loaded.military.getInt("bowInterval")==60,
+                "Cooldown lost on save");
+        h.startSequence().thenExecuteFor(59,()->{
             Military.combat(f.l,f.s,f.v,second);
-            check(bow.getDamageValue()==1&&f.s.getItem(0).getCount()==7,"Bow fired before 120 ticks");
+            check(bow.getDamageValue()==1&&f.s.getItem(0).getCount()==7,"Bow fired before 60 ticks");
         }).thenWaitUntil(()->{
             Military.combat(f.l,f.s,f.v,second);
-            check(bow.getDamageValue()==2&&f.l.getGameTime()-firstShot>=120,"Second shot did not honor cooldown");
+            check(bow.getDamageValue()==2&&f.l.getGameTime()-firstShot==60,"Second shot did not honor cooldown");
         }).thenSucceed();
     }
 
@@ -1541,12 +1542,31 @@ public final class MilitaryGameTests {
         bolt.setShotFromCrossbow(true);
         check(f.l.addFreshEntity(bolt),"Crossbow inherited the bow cooldown");
         Military.clearTask(f.v,f.s);
-        h.runAfterDelay(119,()->check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Arrow entered before 120 ticks"));
-        h.runAfterDelay(120,()->{
+        h.runAfterDelay(59,()->check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Arrow entered before 60 ticks"));
+        h.runAfterDelay(60,()->{
             var next=new Arrow(f.l,f.v);
-            check(f.l.addFreshEntity(next)&&next.getPersistentData().getLong("KCSoldierBowTick")-first>=120,
+            check(f.l.addFreshEntity(next)&&next.getPersistentData().getLong("KCSoldierBowTick")-first==60,
                 "Second projectile timestamp violated the server interval");
             System.out.println("KRAFTCITY_BOW_SERVER_TICKS "+first+" "+next.getPersistentData().getLong("KCSoldierBowTick"));
+            h.succeed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=100,batch="military_projectile_migration")
+    public static void saved_bow_deadline_uses_the_new_interval_from_the_original_shot(GameTestHelper h){
+        var f=fixture(h);
+        f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+        Military.bind(f.s,f.v);
+        long shot=f.l.getGameTime();
+        f.v.getPersistentData().putLong("KraftCityBowReadyAt",shot+120);
+        f.s.military.putLong("bowReadyAt",shot+120);
+        f.s.military.putUUID("bowWorker",f.v.getUUID());
+        check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Loading reset the cooldown after the last shot");
+        h.runAfterDelay(59,()->check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Legacy archer fired before 60 ticks"));
+        h.runAfterDelay(60,()->{
+            var next=new Arrow(f.l,f.v);
+            check(f.l.addFreshEntity(next)&&next.getPersistentData().getLong("KCSoldierBowTick")==shot+60,
+                    "Legacy archer retained the old interval");
             h.succeed();
         });
     }

@@ -1725,6 +1725,114 @@ public final class ResidentialMealGameTests {
         }).thenExecute(soldier::discard).thenSucceed();
     }
 
+    @GameTest(template="empty",batch="residential_off_duty_hunger",timeoutTicks=550)
+    public static void off_duty_guard_eats_with_a_stale_target_and_keeps_the_same_bed(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);
+        level.setWeatherParameters(10000,0,false,false);
+        var home=home(h);
+        var soldier=resident(h,home,0);
+        var station=hireMealWorker(level,soldier,home.east(11),Profession.SOLDIER);
+        station.military.putString("mode","GUARD");
+        station.military.putBoolean("resting",true);
+        station.military.putUUID("target",UUID.randomUUID());
+        var foot=home.north(2).above();
+        var bed=foot.east();
+        var bedState=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(foot,bedState);
+        level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var plate=home.west(2).above();
+        level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
+        IronPlateBlock.add(level,plate,Food.BREAD,7);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(soldier.getUUID(),7);
+        h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(soldier),"the stale guard target prevented a night meal"))
+            .thenWaitUntil(()->{
+                check(data.residentHunger(soldier.getUUID())==16,"the guard did not finish eating");
+                check(level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==2,"the guard did not consume exactly five bites");
+                check(MealReservations.diner(level,plate)==null,"the full guard still reserves the plate");
+            })
+            .thenWaitUntil(()->check(soldier.getSleepingPos().filter(bed::equals).isPresent(),"the guard did not continue to the bed"))
+            .thenExecute(()->data.setResidentHunger(soldier.getUUID(),7))
+            .thenWaitUntil(()->check(!soldier.isSleeping()&&data.residentHunger(soldier.getUUID())==11,
+                    "the hungry guard did not wake and eat the remaining two portions"))
+            .thenWaitUntil(()->check(soldier.getSleepingPos().filter(bed::equals).isPresent()
+                    &&data.bedClaim(soldier.getUUID()).bed().equals(bed),"the guard lost its bed after the second meal"))
+            .thenExecute(soldier::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_upper_door_at_night",timeoutTicks=700)
+    public static void breeder_crosses_upper_door_after_climbing_to_the_edge_of_its_home(GameTestHelper h){
+        var level=h.getLevel();
+        level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);
+        level.setWeatherParameters(10000,0,false,false);
+        var ground=h.absolutePos(new BlockPos(5,2,5));
+        var anchor=ground.above(5);
+        for(var tile:BlockPos.betweenClosed(anchor.offset(-3,0,-3),anchor.offset(4,0,3)))
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(var tile:BlockPos.betweenClosed(ground.offset(4,0,-3),ground.offset(15,0,3)))
+            level.setBlockAndUpdate(tile,Blocks.STONE.defaultBlockState());
+        for(int step=1;step<=5;step++)
+            level.setBlockAndUpdate(ground.east(10-step).above(step-1),Blocks.OAK_STAIRS.defaultBlockState().setValue(
+                    net.minecraft.world.level.block.StairBlock.FACING,Direction.WEST));
+        for(int z=-3;z<=3;z++)for(int y=1;y<=2;y++)
+            level.setBlockAndUpdate(anchor.offset(3,y,z),Blocks.OAK_PLANKS.defaultBlockState());
+        var door=anchor.east(3).above();
+        var lower=Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(door,lower);
+        level.setBlockAndUpdate(door.above(),lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        level.setBlockAndUpdate(anchor,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+        check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(9,3),"upper residence fixture");
+        var foot=anchor.north(2).above();
+        var bed=foot.east();
+        var bedState=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        level.setBlockAndUpdate(foot,bedState);
+        level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var worker=resident(h,anchor,0);
+        var post=ground.east(12);
+        hireMealWorker(level,worker,post,Profession.BREEDER);
+        var data=ResidenceData.get(level);
+        data.setResidentHunger(worker.getUUID(),16);
+        check(data.reserveBed(worker.getUUID(),level.dimension(),anchor,bed),"fixture bed claim");
+        var observed=new boolean[2];
+        h.onEachTick(()->{
+            observed[0]|=worker.getY()>ground.getY()+2&&worker.getY()<anchor.getY()+1;
+            observed[1]|=level.getBlockState(door).getValue(net.minecraft.world.level.block.DoorBlock.OPEN);
+        });
+        h.startSequence().thenWaitUntil(()->{
+            check(worker.isSleeping()&&worker.getSleepingPos().filter(bed::equals).isPresent(),
+                    "the breeder did not reach its assigned bed after climbing: "+worker.position()+" "+worker.getPersistentData());
+            check(observed[0]&&observed[1],"the breeder bypassed the stairs or the upper door");
+        }).thenExecute(worker::discard).thenSucceed();
+    }
+
+    @GameTest(template="empty",batch="residential_meal_progress",timeoutTicks=40)
+    public static void stationary_meal_claim_expires_and_progress_renews_only_its_own_claim(GameTestHelper h){
+        var level=h.getLevel();
+        var home=home(h);
+        var diner=resident(h,home,0);
+        var other=resident(h,home,1);
+        var task=new CompoundTag();
+        var first=MealReservations.request(level,diner,home,task);
+        var second=MealReservations.request(level,other,home,new CompoundTag());
+        first.use(home.west().above(),home.above());
+        second.use(home.east().above(),home.east(2).above());
+        long now=level.getGameTime();
+        check(first.makingProgress(diner,now)&&second.makingProgress(other,now),"a fresh claim expired");
+        diner.setPos(diner.position().add(1,0,0));
+        check(first.makingProgress(diner,now+140),"walking failed to renew the claim");
+        check(!second.makingProgress(other,now+160),"stationary claim did not expire");
+        check(first.makingProgress(diner,now+160),"expiration affected another claim");
+        first.recordProgress(diner,now+290);
+        check(first.makingProgress(diner,now+301),"a bite did not renew the claim");
+        diner.discard();
+        other.discard();
+        h.succeed();
+    }
+
     @GameTest(template="empty",batch="residential_guard_meal_open_exit",timeoutTicks=600)
     public static void garrison_leaves_meal_through_open_exit_when_a_gate_is_unreachable(GameTestHelper h) {
         var level = h.getLevel();

@@ -135,8 +135,8 @@ public final class ResidentPassage {
     private static int priority(Villager worker){
         if(Employment.fleeing(worker)||ResidentWaterEscape.active(worker)||BuilderSafety.evacuating(worker)
                 ||worker.getBrain().hasMemoryValue(MemoryModuleType.IS_PANICKING))return 6;
-        if(VillagerResidenceEvents.returningFromWork(worker))return 5;
-        if(ResidentialMeals.eating(worker))return 4;
+        if(ResidentialMeals.eating(worker))return 5;
+        if(VillagerResidenceEvents.returningFromWork(worker))return 4;
         if(ResidentialMeals.ownsNavigation(worker)||VillagerResidenceEvents.deliveringFragments(worker)
                 ||FarmerLogistics.inventoryTrip(worker))return 3;
         return Employment.active(worker)?2:1;

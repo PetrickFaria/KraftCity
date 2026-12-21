@@ -49,6 +49,7 @@ public final class ProfessionalReturn {
 
     /** A ladder crossing needs a movement step every tick, independently of workstation scans. */
     public static boolean tickResidentialLadder(ServerLevel level,Villager worker){
+        if(br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(worker))return false;
         var state=worker.getPersistentData();
         boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompound(TRIP).getString("action"));
         boolean returnToPost=state.getBoolean("KCIndustrialReturnToPost");

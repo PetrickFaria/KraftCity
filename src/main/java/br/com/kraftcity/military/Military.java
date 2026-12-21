@@ -374,7 +374,6 @@ public final class Military {
         var state=station.military;
         if(!state.contains("discard_rest_until"))return false;
         if(restTransition(level,station)&&level.getGameTime()<state.getLong("discard_rest_until")
-                &&target(level,station,worker)==null
                 &&MilitaryDiscard.tick(level,station,worker,new MilitaryArea(station),null,true))return true;
         state.remove("discard_rest_until");
         station.setChanged();
@@ -403,6 +402,15 @@ public final class Military {
     }
 
     public static boolean mealIsSafe(ServerLevel level, EmploymentData.Station station, Villager soldier) {
+        if(!onDuty(level,station))return guardThreatAtRest(level,station,soldier)==null;
+        var area=new MilitaryArea(station);
+        return level.getEntitiesOfClass(Mob.class,soldier.getBoundingBox().inflate(8),candidate->
+                soldier.distanceToSqr(candidate)<=64&&eligible(level,station,soldier,candidate,area)
+                &&(candidate.getTarget()==soldier||priority(level,station,soldier,candidate,area)<=2)
+                &&soldier.hasLineOfSight(candidate)).isEmpty();
+    }
+
+    public static boolean supplyIsSafe(ServerLevel level,EmploymentData.Station station,Villager soldier){
         return !station.military.hasUUID("target") && target(level, station, soldier) == null;
     }
 
@@ -462,7 +470,8 @@ public final class Military {
         }
         if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)){
             boolean eating=br.com.residenciasaldeoes.ResidentialMeals.eating(v);
-            if(mealIsSafe(l,s,v)&&(eating||area.contains(v.position())&&onDuty(l,s)&&mode(s)!=Mode.FOLLOW))return;
+            if(eating?mealIsSafe(l,s,v)
+                    :area.contains(v.position())&&onDuty(l,s)&&mode(s)!=Mode.FOLLOW&&supplyIsSafe(l,s,v))return;
             br.com.residenciasaldeoes.ResidentialMeals.pause(v);
             if(eating&&onDuty(l,s))resumeAfterMeal(s,v);
         }

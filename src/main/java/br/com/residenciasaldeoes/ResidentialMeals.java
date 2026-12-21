@@ -180,16 +180,26 @@ public final class ResidentialMeals {
         return allowed(level,resident)&&selectCourier(level,data,home,resident);
     }
 
-    static boolean interruptForHunger(ServerLevel level,Villager resident) {
+    static boolean prioritizeHunger(ServerLevel level,Villager resident,boolean employed) {
         var data=ResidenceData.get(level);
-        if(!safeToEat(level,resident)
-                ||!(ResidentHunger.critical(level,resident)
-                    ||data.residentHunger(resident.getUUID())<ResidentHunger.MEAL_THRESHOLD
-                        &&EmploymentData.get(level).assigned(resident.getUUID())!=null))return false;
+        if(!eating(resident)&&!ResidentHunger.critical(level,resident)
+                &&(!employed||data.residentHunger(resident.getUUID())>=ResidentHunger.MEAL_THRESHOLD))return false;
+        if(!safeToApproachMeal(resident))return false;
         var home=data.owner(resident.getUUID());
         if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
-                ||!eat(level,data,home,resident))return false;
-        VillagerResidenceEvents.interruptFragmentDelivery(level,resident);
+                ||!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity))return false;
+        if(resident.isSleeping()){
+            long now=level.getGameTime();
+            if(now<NEXT_EAT_SEARCH.getOrDefault(resident,0L))return false;
+            // Keep the bed claim. Look for food before waking a hungry resident.
+            if(Military.isSoldier(resident)&&!safeMilitaryMeal(level,resident)||!hasMealToApproach(level,resident)){
+                NEXT_EAT_SEARCH.put(resident,now+SEARCH_INTERVAL);
+                return false;
+            }
+            resident.stopSleeping();
+        }
+        if(!eat(level,data,home,resident))return false;
+        pauseDelivery(resident);
         return true;
     }
 
@@ -201,7 +211,11 @@ public final class ResidentialMeals {
     }
 
     private static boolean safeToEat(ServerLevel level,Villager resident) {
-        return resident.isAlive()&&!resident.isNoAi()&&!resident.isSleeping()&&!resident.isTrading()
+        return !resident.isSleeping()&&safeToApproachMeal(resident);
+    }
+
+    private static boolean safeToApproachMeal(Villager resident) {
+        return resident.isAlive()&&!resident.isNoAi()&&!resident.isTrading()
                 &&!resident.isPassenger()&&!resident.isInWaterOrBubble()&&!resident.isInLava()&&!resident.isOnFire()
                 &&!br.com.kraftcity.employment.Employment.fleeing(resident)&&!hostileNearby(resident)&&resident.getTarget()==null;
     }
@@ -215,7 +229,7 @@ public final class ResidentialMeals {
         return safeToEat(level,resident)
                 &&(VillagerResidenceEvents.civilianWorkHours(level.getDayTime())||VillagerResidenceEvents.sunsetHours(level.getDayTime()))
                 &&!level.isThundering()&&VillagerResidenceEvents.eligibleMealCourier(level,resident)
-                &&(!Military.isSoldier(resident)||safeMilitaryMeal(level,resident));
+                &&(!Military.isSoldier(resident)||Military.supplyIsSafe(level,Military.station(resident),resident));
     }
 
     private static boolean reserveSunsetSearch(ServerLevel level){
@@ -588,9 +602,7 @@ public final class ResidentialMeals {
     private static BlockPos foodApproach(ServerLevel level,Villager resident,BlockPos target,
                                          Predicate<BlockPos> safePosition,boolean allowPartial,Predicate<BlockPos> bounds){
         return BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findFoodApproach(level,target,resident,
-                safePosition.and(bounds),allowPartial,feet->needsVerticalFoodRoute(level,resident,feet)
-                        &&(ResidentialLadderRoute.canDeliver(level,resident,feet,bounds)
-                           ||completeFoodPath(resident,longFoodPath(resident,feet),bounds)),
+                safePosition.and(bounds),allowPartial,feet->alternateFoodRoute(level,resident,feet,bounds),
                 path->safeFoodPath(resident,path,bounds)));
     }
 
@@ -601,6 +613,16 @@ public final class ResidentialMeals {
     private static boolean needsVerticalFoodRoute(ServerLevel level,Villager resident,BlockPos target){
         return differentFloor(resident,target)
                 ||level.getBlockState(resident.blockPosition()).getBlock() instanceof net.minecraft.world.level.block.LadderBlock;
+    }
+
+    private static boolean needsLongFoodRoute(Villager resident,BlockPos target){
+        return resident.blockPosition().distSqr(target)>24*24;
+    }
+
+    private static boolean alternateFoodRoute(ServerLevel level,Villager resident,BlockPos target,Predicate<BlockPos> bounds){
+        boolean vertical=needsVerticalFoodRoute(level,resident,target);
+        return vertical&&ResidentialLadderRoute.canDeliver(level,resident,target,bounds)
+                ||(vertical||needsLongFoodRoute(resident,target))&&completeFoodPath(resident,longFoodPath(resident,target),bounds);
     }
 
     private static Path longFoodPath(Villager resident,BlockPos feet){
@@ -768,7 +790,8 @@ public final class ResidentialMeals {
             home.contains(candidate)&&!rejected.contains(net.minecraft.nbt.LongTag.valueOf(candidate.asLong()))
                 &&eligiblePosition(level,resident,candidate)&&mealVisible(level,resident,standingAt(level,candidate),plate)
                 &&absentOtherVillager(level,resident,candidate);
-        var feet=needsVerticalFoodRoute(level,resident,plate)?foodApproach(level,resident,plate,seat,false,pos->true)
+        var feet=needsVerticalFoodRoute(level,resident,plate)||needsLongFoodRoute(resident,plate)
+                ?foodApproach(level,resident,plate,seat,false,pos->true)
                 :BakerWork.withLongPathSearch(resident,()->VillagerResidenceEvents.findFoodApproach(level,plate,resident,
                         seat,false,pos->false,path->true));
         return feet==null?null:new Target(plate,feet);
@@ -905,6 +928,10 @@ public final class ResidentialMeals {
             stopEating(resident);
             return false;
         }
+        if(tags.contains(EATING)&&Military.isSoldier(resident)&&!safeMilitaryMeal(level,resident)){
+            stopEating(resident);
+            return false;
+        }
         var ticket=MealReservations.current(level,resident);
         if (!tags.contains(EATING)) {
             long day = Math.floorDiv(level.getDayTime(), 24_000);
@@ -921,7 +948,8 @@ public final class ResidentialMeals {
             long phase=Math.floorMod(time,24_000);
             boolean resting=Military.military(station)?!Military.onDuty(level,station)&&!dusk
                     :phase>=VillagerResidenceEvents.NIGHT_START&&phase<VillagerResidenceEvents.NIGHT_END;
-            if(resting&&!critical&&!finishingMeal)return false;
+            if(resting&&!critical&&!finishingMeal
+                    &&(station==null||hunger>=ResidentHunger.MEAL_THRESHOLD))return false;
             if(!duskVisit&&!critical&&!finishingMeal&&!belowMealThreshold(level,resident,hunger))return false;
             if(now<NEXT_EAT_SEARCH.getOrDefault(resident,0L)||!reserveSunsetSearch(level))return false;
             NEXT_EAT_SEARCH.put(resident, now + (critical ? 20 : SEARCH_INTERVAL));
@@ -969,6 +997,7 @@ public final class ResidentialMeals {
         if(!home.contains(pos)||!level.hasChunkAt(pos)||!edible(level.getBlockState(pos)))
             return nextMeal(level,data,home,resident,task,ticket,false);
         var feet=ticket.position;
+        if(!ticket.makingProgress(resident,now))return nextMeal(level,data,home,resident,task,ticket,true);
         int held=holdPosition(level,resident,feet);
         if(held<1||!nearVisible(level,resident,pos)){
             task.remove("bite_at");
@@ -991,6 +1020,7 @@ public final class ResidentialMeals {
             var state = level.getBlockState(pos);
             var food = type(state);
             if (takePortion(level, pos, state)) {
+                ticket.recordProgress(resident,now);
                 ResidentHunger.feed(data, resident, food.residentNutrition());
                 tags.putLong(PARTIAL_MEAL_UNTIL,now+3*SEARCH_INTERVAL);
                 long dayTime=level.getDayTime();
@@ -1187,7 +1217,8 @@ public final class ResidentialMeals {
             WALKS.remove(resident);
             return 0;
         }
-        boolean safeRoute=dining?needsVerticalFoodRoute(level,resident,feet):resident.getPersistentData().contains(DELIVERY);
+        boolean safeRoute=dining?needsVerticalFoodRoute(level,resident,feet)||needsLongFoodRoute(resident,feet)
+                :resident.getPersistentData().contains(DELIVERY);
         var destination=Vec3.atBottomCenterOf(feet);
         if(eating(resident))destination=new Vec3(destination.x,
                 net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getFloorLevel(level,feet),destination.z);
@@ -1252,8 +1283,9 @@ public final class ResidentialMeals {
         if(!safeRoute)return startRoute(level,resident,path);
         Predicate<BlockPos> bounds=eating(resident)?pos->true:deliveryBounds(level,resident);
         if(completeFoodPath(resident,path,bounds)&&startRoute(level,resident,path))return true;
-        if(ResidentialLadderRoute.startDelivery(level,resident,feet,WALK_SPEED,bounds))return true;
-        if(differentFloor(resident,feet)){
+        if((!eating(resident)||needsVerticalFoodRoute(level,resident,feet))
+                &&ResidentialLadderRoute.startDelivery(level,resident,feet,WALK_SPEED,bounds))return true;
+        if(differentFloor(resident,feet)||needsLongFoodRoute(resident,feet)){
             var longPath=longFoodPath(resident,feet);
             return completeFoodPath(resident,longPath,bounds)&&startRoute(level,resident,longPath);
         }

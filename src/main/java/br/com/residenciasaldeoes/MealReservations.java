@@ -13,9 +13,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
 
 /** One server-thread reservation per resident, including residents waiting for food. */
 final class MealReservations {
+    private static final int MAX_TICKS_WITHOUT_PROGRESS=160;
+
     static final class Ticket {
         final UUID resident;
         final BlockPos home;
@@ -23,6 +26,8 @@ final class MealReservations {
         private final Queue queue;
         BlockPos plate;
         BlockPos position;
+        private Vec3 progressPosition;
+        private long lastProgress;
 
         Ticket(Queue queue,UUID resident,BlockPos home,long requested){
             this.queue=queue;
@@ -32,12 +37,23 @@ final class MealReservations {
         }
 
         void use(BlockPos plate,BlockPos position){
+            if(!Objects.equals(this.plate,plate)||!Objects.equals(this.position,position))progressPosition=null;
             this.plate=plate;
             if(Objects.equals(this.position,position))return;
             queue.unindex(this);
             this.position=position==null?null:position.immutable();
             if(this.position!=null&&queue.tickets.get(resident)==this)
                 queue.positions.computeIfAbsent(column(this.position),key->new ArrayList<>()).add(this);
+        }
+
+        boolean makingProgress(Villager diner,long now){
+            if(progressPosition==null||diner.distanceToSqr(progressPosition)>.49)recordProgress(diner,now);
+            return now-lastProgress<MAX_TICKS_WITHOUT_PROGRESS;
+        }
+
+        void recordProgress(Villager diner,long now){
+            progressPosition=diner.position();
+            lastProgress=now;
         }
     }
 

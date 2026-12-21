@@ -134,7 +134,8 @@ assert "finishWalkingTo(villager,target,speed)" in events
 assert "getMoveControl().setWantedPosition(feet.x,feet.y,feet.z,speed)" in events
 assert "returnResidentToHome(level,data,villager,home,weather,returningFromNightDoor)" in events
 assert "ResidentialLadderRoute.tick(level,villager,speed)" in events
-assert "ResidentialLadderRoute.start(level,villager,destinations.iterator().next(),speed)" in events
+assert "var nextHomeTarget=destinations.iterator().next();" in events
+assert "ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)" in events
 assert "villager.blockPosition().equals(bedApproach)" in events
 assert "residenciasaldeoes_night_door_task" in transport
 assert "TRANSFER_DOOR_PERMISSION" in events and "isAuthorizedTransferDoorOpening" in events

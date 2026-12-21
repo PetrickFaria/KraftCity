@@ -99,6 +99,8 @@ public final class WorkerGates {
                 &&manages(level,worker)&&(!VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,worker,pos)
                     ||br.com.kraftcity.military.Military.guardReturning(level,worker)
                     ||VillagerResidenceEvents.returningFromWork(worker)
+                    ||VillagerResidenceEvents.approachingResidentialBed(level,worker)
+                    ||br.com.residenciasaldeoes.ResidentialMeals.eating(worker)
                     ||workingInOrdinaryRain(level,worker));
     }
 
