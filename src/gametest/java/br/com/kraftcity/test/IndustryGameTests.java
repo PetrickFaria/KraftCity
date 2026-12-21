@@ -433,7 +433,10 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=40,batch="farmer_hoe_permissions")
     public static void farmer_prepares_coarse_and_rooted_soil_and_respects_hoe_protection(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
+        // The adjacent structure's builder can retain a protected job at ground level.
+        var f=fixture(h,Profession.FARMER,48,post->{});
+        f.l.setRainLevel(0);
+        f.l.setThunderLevel(0);
         var coarse=f.p.east();
         var rooted=f.p.west();
         var covered=f.p.north();
@@ -3691,11 +3694,16 @@ public final class IndustryGameTests {
         area.whenReady(h,()->{
             // The wider apiary can otherwise see fences and hives left by nearby batches.
             var f=fixture(h,Profession.BEEKEEPER,68,area.offset,post->{});
+            f.l.setRainLevel(0);
+            f.l.setThunderLevel(0);
             buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
             var start=Vec3.atBottomCenterOf(f.p.above());
             f.v.setPos(start);
-            var active=f.p.east().above();
-            var extra=f.p.east(2).above();
+            // Work from the apiary floor rather than letting the hive blocks serve as steps.
+            var active=f.p.east().above(2);
+            var extra=f.p.east(2).above(2);
+            for(var support:List.of(active.below(),extra.below()))
+                f.l.setBlockAndUpdate(support,Blocks.STONE.defaultBlockState());
             var fence=f.p.south(2).above();
             f.l.setBlock(active,Blocks.BEEHIVE.defaultBlockState(),3);
             f.l.setBlock(extra,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,3),3);
