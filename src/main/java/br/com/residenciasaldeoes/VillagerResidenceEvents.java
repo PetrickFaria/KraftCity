@@ -31,6 +31,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -1711,6 +1712,7 @@ public class VillagerResidenceEvents {
         BlockPos navTarget=villager.getNavigation().getTargetPos();
         if(path!=null&&!path.isDone()&&HOME_APPROACHES.get(villager)==path)return;
         HOME_APPROACHES.remove(villager);
+        if((workerRest||storm)&&villager.getNavigation().isDone()&&startHomeStepDown(level,villager,speed))return;
         if(target!=null&&isSafeDestination(level,villager,target,home)&&finishWalkingTo(villager,target,speed))return;
         boolean alreadyHeadingHome=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&insideResidence(navTarget,home);
         boolean competingPath=path!=null&&!villager.getNavigation().isDone()&&navTarget!=null&&!insideResidence(navTarget,home);
@@ -1764,6 +1766,30 @@ public class VillagerResidenceEvents {
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));
         }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
+    }
+
+    private static boolean startHomeStepDown(ServerLevel level, Villager worker, double speed) {
+        if (worker.isNoAi() || worker.isPassenger() || !worker.isOnGround()
+                || worker.onClimbable() || worker.isInWaterOrBubble()) return false;
+        var feet = worker.blockPosition();
+        var landing = feet.below();
+        var ground = landing.below();
+        // The worker can rest on the edge of an adjacent block while the cell below its center is air.
+        // Walk to the center of that cell only when the next lower block can support the whole step.
+        if (Math.abs(worker.getY() - feet.getY()) > .05 || !level.hasChunkAt(landing)
+                || !level.getBlockState(landing).isAir()
+                || !level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP)) return false;
+        var step = Vec3.atBottomCenterOf(landing).subtract(worker.position());
+        var horizontal = step.multiply(1, 0, 1);
+        var body = worker.getBoundingBox().deflate(.001);
+        if (!level.noCollision(worker, body.expandTowards(horizontal))
+                || !level.noCollision(worker, body.move(horizontal).expandTowards(0, step.y, 0))) return false;
+        var node = new Node(landing.getX(), landing.getY(), landing.getZ());
+        var path = new Path(List.of(node), landing, true);
+        if (!worker.getNavigation().moveTo(path, speed)) return false;
+        worker.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        HOME_APPROACHES.put(worker, path);
+        return true;
     }
 
     private static boolean finishWalkingTo(Villager resident,BlockPos target,double speed){

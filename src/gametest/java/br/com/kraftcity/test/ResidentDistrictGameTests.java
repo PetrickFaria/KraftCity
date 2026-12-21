@@ -169,6 +169,54 @@ public final class ResidentDistrictGameTests {
         startDistrict(h, Scenario.PROFESSIONS, OBSERVATION_TICKS);
     }
 
+    @GameTest(template = "empty", timeoutTicks = 1000, batch = "dense_apiary_elevated_storm")
+    public static void beekeeper_crosses_the_district_to_its_elevated_bed_during_thunder(GameTestHelper h) {
+        var level = h.getLevel();
+        var district = new IsolatedGameTestArea(h, new BlockPos(155648, 0, 155648));
+        var origin = h.absolutePos(new BlockPos(8, 25, 8)).offset(district.offset);
+        var offsets = List.of(new Vec3(1.05, 0, .14), new Vec3(1.14, 0, .88),
+                new Vec3(1.82, 0, .18), new Vec3(1.97, 0, .84));
+        for (int dx = -24; dx <= 144; dx += 8) {
+            for (int dz = -26; dz <= 24; dz += 8) district.include(origin.offset(dx, 0, dz));
+        }
+        district.whenReady(h, () -> {
+            var residents = new ArrayList<Observation>();
+            for (int index = 0; index < offsets.size(); index++) {
+                var base = origin.east(38 * index);
+                layout(level, base, 5);
+                var home = base.offset(4, 3, -4);
+                var post = base.offset(-4, 0, 13);
+                furnishHome(level, home);
+                var resident = hire(h, level, home, post, Profession.BEEKEEPER);
+                for (int x : new int[]{-2, 0, 2}) {
+                    level.setBlockAndUpdate(post.offset(x, 1, -2), Blocks.BEEHIVE.defaultBlockState());
+                }
+                var hive = post.offset(0, 1, -2);
+                // Stand above the gap with part of the worker's footprint supported by a hive.
+                resident.worker.setPos(Vec3.atLowerCornerOf(hive.above()).add(offsets.get(index)));
+                resident.worker.setOnGround(true);
+                residents.add(resident);
+            }
+            level.setDayTime(13200);
+            level.setWeatherParameters(0, 10000, true, true);
+            level.setRainLevel(1);
+            level.setThunderLevel(1);
+            h.startSequence().thenWaitUntil(() -> {
+                for (var resident : residents) {
+                    check(resident.worker.isSleeping() && resident.home.distSqr(resident.worker.blockPosition()) <= 18,
+                            "Beekeeper has not reached the elevated bed from " + resident.worker.position()
+                                    + " via " + resident.worker.getNavigation().getTargetPos());
+                }
+            }).thenExecute(() -> {
+                level.setWeatherParameters(10000, 0, false, false);
+                level.setRainLevel(0);
+                level.setThunderLevel(0);
+                residents.forEach(resident -> resident.worker.discard());
+                district.release();
+            }).thenSucceed();
+        });
+    }
+
     @GameTestGenerator
     public static List<TestFunction> prolongedDistrictObservation() {
         var days = System.getenv("KRAFTCITY_AUDIT_DAYS");
