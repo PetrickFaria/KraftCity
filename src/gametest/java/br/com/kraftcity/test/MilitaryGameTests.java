@@ -561,6 +561,7 @@ public final class MilitaryGameTests {
         var rear=mob(f,EntityType.ZOMBIE,-2);
         var excluded=mob(f,EntityType.CREEPER,1);
         front.setTarget(f.v);rear.setTarget(f.v);
+        Military.select(f.s,EntityType.CREEPER,false);
         check(Military.target(f.l,f.s,f.v)==rear&&!Military.authorized(f.l,f.s,f.v,excluded),
             "A closer enemy lost priority or an excluded Creeper became a target");
         Military.combat(f.l,f.s,f.v,rear);
@@ -1140,7 +1141,10 @@ public final class MilitaryGameTests {
         var creeper=mob(f,EntityType.CREEPER,2);
         front.setTarget(f.v);
         rear.setTarget(f.v);
-        check(Military.target(f.l,f.s,f.v)==rear&&!Military.authorized(f.l,f.s,f.v,creeper),"City threat policy");
+        check(Military.authorized(f.l,f.s,f.v,creeper),"The city guard's crossbow could not target a nearby Creeper");
+        Military.select(f.s,EntityType.CREEPER,false);
+        check(Military.target(f.l,f.s,f.v)==rear&&!Military.authorized(f.l,f.s,f.v,creeper),
+            "The city guard ignored its explicit Creeper exclusion or ranked the two attackers incorrectly");
         var residential=f.home.north();
         f.l.setBlock(residential,Blocks.STONE.defaultBlockState(),3);
         var protectedHouse=cityLoot(f.l,residential.above(),Items.QUARTZ,2);
