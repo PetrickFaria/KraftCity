@@ -4498,12 +4498,17 @@ public final class IndustryGameTests {
             level(f,2,0);
             var oldId=f.v.getUUID();
             var house=ResidenceData.get(f.l).owner(oldId).pos;
-            for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-6),f.p.offset(7,0,6)))
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-8,0,-9),f.p.offset(8,0,13)))
                 if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
+            for(var edge:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
+                if(Math.abs(edge.getX()-f.p.getX())==3||Math.abs(edge.getZ()-f.p.getZ())==3)
+                    f.l.setBlockAndUpdate(edge,Blocks.OAK_FENCE.defaultBlockState());
+            f.l.setBlockAndUpdate(f.p.south(3).above(),Blocks.OAK_FENCE_GATE.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.SOUTH));
             var pack=new ArrayList<Wolf>();
-            for(int x:new int[]{-1,1}){
-                var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(x,0,3));
+            for(int x:new int[]{-2,2}){
+                var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(x,0,10));
                 wolf.getPersistentData().putUUID("KraftCityCaretaker",oldId);
                 wolf.setTame(true);
                 wolf.setHealth(17);

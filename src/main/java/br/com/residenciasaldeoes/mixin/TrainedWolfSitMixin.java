@@ -18,7 +18,9 @@ abstract class TrainedWolfSitMixin {
 
     @Inject(method="canUse",at=@At("HEAD"),cancellable=true)
     private void kraftcity$respectActualSitOrder(CallbackInfoReturnable<Boolean> callback){
-        if(mob instanceof Wolf wolf&&wolf.level instanceof ServerLevel level&&!wolf.isOrderedToSit()
-                &&WolfTrainerWork.managed(level,wolf))callback.setReturnValue(false);
+        // Vanilla also starts this goal for tamed animals whose vanilla owner is absent.
+        // KraftCity owns their rest while employed and while they wait for a new trainer.
+        if(mob instanceof Wolf wolf&&wolf.level instanceof ServerLevel&&!wolf.isOrderedToSit()
+                &&WolfTrainerWork.hasProfessionalBond(wolf))callback.setReturnValue(false);
     }
 }

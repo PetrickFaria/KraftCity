@@ -69,6 +69,10 @@ public final class WolfTrainerWork {
         java.lang.ref.WeakReference<WolfRest> rest;
     }
 
+    public static boolean hasProfessionalBond(Wolf wolf) {
+        return wolf.isTame() && wolf.getOwnerUUID() == null && wolf.getPersistentData().hasUUID(CARETAKER);
+    }
+
     static boolean linkedTo(EmploymentData.Station station, Wolf wolf) {
         var saved = wolf.getPersistentData();
         return station.profession == Profession.WOLF_TRAINER && station.worker != null
@@ -79,7 +83,7 @@ public final class WolfTrainerWork {
 
     static EmploymentData.Station liveAssignment(ServerLevel level, Wolf wolf) {
         var saved = wolf.getPersistentData();
-        if (wolf.getOwnerUUID() != null || !wolf.isTame() || !saved.hasUUID(CARETAKER)) return null;
+        if (!hasProfessionalBond(wolf)) return null;
         var owner = saved.getUUID(CARETAKER);
         var station = EmploymentData.get(level).assigned(owner);
         return station != null && station.at(level, station.pos) && linkedTo(station, wolf)
@@ -143,7 +147,7 @@ public final class WolfTrainerWork {
     }
 
     public static void tick(ServerLevel level,Wolf wolf){
-        if(wolf.getOwnerUUID()!=null||!wolf.isTame()||!wolf.getPersistentData().hasUUID(CARETAKER))return;
+        if (!hasProfessionalBond(wolf)) return;
         var station=station(level,wolf);
         var control=CONTROLS.get(wolf);
         if (station != null && (control == null || !control.assigned || wolf.tickCount % 20 == 0)) {
