@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder.client;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.builder.BuilderPlanning.Placement;
@@ -42,9 +43,9 @@ public final class PaperProjectionClient {
     private static UUID heldPaper(Minecraft mc) {
         if (mc.player == null || mc.player.isSpectator()) return null;
         var item = mc.player.getMainHandItem();
-        var tag = item.getTag();
-        return item.is(BuilderModule.PAPER.get()) && tag != null && tag.hasUUID("KraftCityPaper")
-            ? tag.getUUID("KraftCityPaper") : null;
+        var tag = ItemMetadata.copy(item);
+        return item.is(BuilderModule.PAPER.get()) && tag != null && tag.read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+            ? tag.read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
     static boolean active(Minecraft mc) {

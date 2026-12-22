@@ -37,7 +37,7 @@ public final class SchematicPlacementGameTests {
             new Blueprint.Cell(new BlockPos(2,1,1),Blocks.DIRT.defaultBlockState()),
             new Blueprint.Cell(new BlockPos(3,2,1),Blocks.DIRT.defaultBlockState()),
             new Blueprint.Cell(new BlockPos(4,2,1),Blocks.COBBLESTONE.defaultBlockState())),"").save();
-        var palette=imported.getList("palette",Tag.TAG_COMPOUND);
+        var palette=imported.getListOrEmpty("palette");
         palette.getCompound(1).putString("Name","unknown_fixture:limestone");
         palette.getCompound(2).putString("Name","unknown_fixture:roofing");
         var original=imported.copy();
@@ -73,7 +73,7 @@ public final class SchematicPlacementGameTests {
         data.library.put(forbidden.id,forbidden);
         check(!forbidden.hardProblems.isEmpty()&&!data.print(forbidden.id,owner,replacement),
             "Consent bypassed a forbidden block");
-        imported.getList("blocks",Tag.TAG_COMPOUND).getCompound(0).putInt("state",99);
+        imported.getListOrEmpty("blocks").getCompound(0).putInt("state",99);
         try {
             Blueprint.readImport(imported,"Malformado",null);
             throw new GameTestAssertException("Malformed indices were accepted");
@@ -88,7 +88,7 @@ public final class SchematicPlacementGameTests {
         var data=new BuilderData();
         data.stock.setItem(26,new ItemStack(Items.STONE,20));
         var row=BuilderNetwork.materialRows(data,Map.of(Items.STONE,100),Map.of(Items.STONE,90),
-            Map.of(Items.STONE,60),Map.of(Items.STONE,9)).getCompound(0);
+            Map.of(Items.STONE,60),Map.of(Items.STONE,9)).getCompoundOrEmpty(0);
         check(row.getInt("stock")==20&&row.getInt("linked")==60&&row.getInt("reserved")==9
             &&row.getInt("satisfied")==10&&row.getInt("missing")==19,"The ledger double counted stock or a reservation");
         var paper=new BuilderData.Paper(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
@@ -207,7 +207,7 @@ public final class SchematicPlacementGameTests {
         var restored=BuilderData.load(saved).papers.get(draft.id);
         check(restored.origin.equals(draft.origin)&&restored.positioned&&restored.rotation==3&&restored.mirror==2
             &&restored.reference==Direction.EAST&&restored.front==Direction.WEST&&!restored.confirmed&&restored.job==null&&restored.schema.equals(draft.schema),"Draft persistence approved or lost the paper");
-        var old=saved.getList("papers",Tag.TAG_COMPOUND).getCompound(0);
+        var old=saved.getListOrEmpty("papers").getCompound(0);
         old.remove("positioned");
         old.remove("reference");
         old.remove("front");

@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.*;
 import net.minecraft.server.level.ServerLevel;
@@ -33,14 +34,14 @@ public final class IndustrialRules {
     public static final int WOLF_TRAINER_WIDTH=7;
     public static net.minecraft.world.phys.AABB butcherBounds(net.minecraft.core.BlockPos post,int width){
         int r=width/2;
-        return new net.minecraft.world.phys.AABB(post.offset(-r,1,-r),post.offset(r+1,1+BUTCHER_HEIGHT,r+1));
+        return new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-r,1,-r)),net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(r+1,1+BUTCHER_HEIGHT,r+1)));
     }
     public static int butcherCapacity(int level){return 1+Math.max(1,Math.min(5,level));}
     public static final int APIARY_HEIGHT=7;
     public static net.minecraft.world.phys.AABB apiaryBounds(net.minecraft.core.BlockPos post,int width){
         int radius=width/2;
-        return new net.minecraft.world.phys.AABB(post.offset(-radius,1,-radius),
-            post.offset(radius+1,APIARY_HEIGHT+1,radius+1));
+        return new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-radius,1,-radius)),
+            net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(radius+1,APIARY_HEIGHT+1,radius+1)));
     }
     public static final int LUMBERJACK_BELOW=5;
     public static final int LUMBERJACK_ABOVE=15;
@@ -175,8 +176,8 @@ public final class IndustrialRules {
     public static void wear(ServerLevel l,EmploymentData.Station s,ItemStack tool){
         if(!tool.isDamageableItem())return;
         int units=7-level(l,s); // Lv1..5 -> 6,5,4,3,2 quarter units.
-        int amount=tool.getOrCreateTag().getInt("KraftCityWearQuarters")+units;
-        tool.getOrCreateTag().putInt("KraftCityWearQuarters",amount%4);
+        int amount=ItemMetadata.copyOrEmpty(tool).getIntOr("KraftCityWearQuarters", 0)+units;
+        ItemMetadata.update(tool, tag -> tag.putInt("KraftCityWearQuarters", amount % 4));
         tool.hurtAndBreak(amount/4,(net.minecraft.world.entity.LivingEntity)l.getEntity(s.worker),v->v.broadcastBreakEvent(net.minecraft.world.InteractionHand.MAIN_HAND));
         s.setChanged();
     }

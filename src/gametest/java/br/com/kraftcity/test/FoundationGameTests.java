@@ -43,7 +43,7 @@ public final class FoundationGameTests {
         check(!anchor.setHeight(26) && !anchor.setHeight(2), "Accepted invalid height");
         var residents = new ArrayList<net.minecraft.world.entity.npc.villager.Villager>();
         for (int index = 0; index <= 7; index++) {
-            var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+            var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             villager.setNoAi(true);
             villager.setPos(origin.getX() + .5, origin.getY() + 1, origin.getZ() + .5);
             level.addFreshEntity(villager);
@@ -74,7 +74,7 @@ public final class FoundationGameTests {
         var restored = ResidenceData.load(saved);
         check(restored.owner(first).size == 15 && restored.owner(first).height() == 25
                 && restored.residentHunger(first) == 6 && restored.bedClaim(first).bed().equals(bed), "Reopen lost data");
-        var legacy = saved.getList("homes", net.minecraft.nbt.Tag.TAG_COMPOUND).stream()
+        var legacy = saved.getListOrEmpty("homes").stream()
                 .map(CompoundTag.class::cast).filter(tag -> tag.getLong("pos") == origin.asLong()).findFirst().orElseThrow();
         legacy.putInt("size", 11);
         legacy.remove("height");
@@ -107,9 +107,9 @@ public final class FoundationGameTests {
                     && data.capacity(home) == capacities[i], "Residential size/capacity changed");
         }
         check(!data.setSize(home, 4) && data.size(home) == 15, "Unsupported size accepted");
-        var resident = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(5, 2, 6));
+        var resident = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(5, 2, 6));
         check(data.link(h.getLevel(), absolute, resident).equals("ok"), "Resident link failed");
-        var second = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(7, 2, 6));
+        var second = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(7, 2, 6));
         check(data.link(h.getLevel(), absolute, second).equals("ok"), "Second link failed");
         check(!data.setSize(home, 3) && data.size(home) == 15, "Overcrowded shrink accepted");
         BlockPos bed = absolute.offset(1, 0, 0);
@@ -188,7 +188,7 @@ public final class FoundationGameTests {
         WorkforceData data = new WorkforceData();
         data.put(new WorkerRecord(UUID.randomUUID(), Optional.empty(), 0, Optional.empty(), Optional.empty(), List.of()));
         CompoundTag duplicate = data.save(new CompoundTag());
-        var list = duplicate.getList("workers", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var list = duplicate.getListOrEmpty("workers");
         list.add(list.getCompound(0).copy());
         boolean duplicateRejected = false;
         try { WorkforceData.load(duplicate); } catch (IllegalArgumentException expected) { duplicateRejected = true; }
@@ -198,7 +198,7 @@ public final class FoundationGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void kraftcity_exposes_existing_items_without_registering_placeholder_blocks(GameTestHelper h) {
-        check(net.minecraftforge.fml.ModList.get().getModContainerById(KraftCity.MOD_ID).orElseThrow()
+        check(net.minecraftforge.fml.ModList.getModContainerById(KraftCity.MOD_ID).orElseThrow()
                 .getModInfo().getDisplayName().equals("KraftCity"), "Public mod name did not change");
         check(CityModule.values().length == 5 && java.util.Arrays.stream(CityModule.values())
                 .filter(CityModule::implemented).count() == 5 && CityModule.RESIDENTIAL.implemented() && CityModule.MILITARY.implemented() && CityModule.BUILDER.implemented(), "Premature module activation");

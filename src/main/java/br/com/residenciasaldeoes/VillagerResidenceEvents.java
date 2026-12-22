@@ -238,7 +238,7 @@ public class VillagerResidenceEvents {
     }
 
     private static boolean residentUsingDoorway(ServerLevel level,ResidenceData data,BlockPos door){
-        AABB passage=new AABB(door).inflate(0.08D,0.0D,0.08D);
+        AABB passage=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(door)).inflate(0.08D,0.0D,0.08D);
         for(ResidenceData.Home home:data.homes()){
             if(!home.dimension.equals(level.dimension()))continue;
             for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident&&resident.isAlive()
@@ -247,7 +247,7 @@ public class VillagerResidenceEvents {
         return false;
     }
     private static boolean residentUsingDoorwayDuringTransfer(ServerLevel level,ResidenceData data,BlockPos door){
-        AABB passage=new AABB(door).inflate(0.08D,0.0D,0.08D);
+        AABB passage=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(door)).inflate(0.08D,0.0D,0.08D);
         for(ResidenceData.Home home:data.homes())if(home.dimension.equals(level.dimension()))
             for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident
                     &&resident.getPersistentData().contains(EMERALD_TRANSFER)
@@ -278,7 +278,7 @@ public class VillagerResidenceEvents {
     }
     private static boolean transferJobListsDoor(CompoundTag job,BlockPos door){
         ListTag list=job.getListOrEmpty(TRANSFER_OPEN_DOORS);
-        for(int i=0;i<list.size();i++)if(((net.minecraft.nbt.LongTag)list.get(i)).getAsLong()==door.asLong())return true;
+        for(int i=0;i<list.size();i++)if(((net.minecraft.nbt.LongTag)list.get(i)).longValue()==door.asLong())return true;
         return false;
     }
     private static void recordTransferDoor(CompoundTag job,BlockPos door){
@@ -472,7 +472,7 @@ public class VillagerResidenceEvents {
             CompoundTag task=active.getPersistentData().getCompoundOrEmpty(NIGHT_DOOR_TASK);
             if(task.getBooleanOr("open", false)!=open){finishNightDoorClosure(active);continue;}
             ListTag doors=task.getListOrEmpty("doors");
-            Set<Long> already=new HashSet<>();for(int i=0;i<doors.size();i++)already.add(((net.minecraft.nbt.LongTag)doors.get(i)).getAsLong());
+            Set<Long> already=new HashSet<>();for(int i=0;i<doors.size();i++)already.add(((net.minecraft.nbt.LongTag)doors.get(i)).longValue());
             for(BlockPos pos:candidates)if(already.add(pos.asLong()))doors.add(net.minecraft.nbt.LongTag.valueOf(pos.asLong()));
             return;
         }
@@ -486,7 +486,7 @@ public class VillagerResidenceEvents {
                 CompoundTag task=active.getPersistentData().getCompoundOrEmpty(NIGHT_DOOR_TASK);
                 if(task.getLongOr("home", 0L)!=other.pos.asLong())continue;
                 ListTag doors=task.getListOrEmpty("doors");
-                for(int i=0;i<doors.size();i++)assignedElsewhere.add(((net.minecraft.nbt.LongTag)doors.get(i)).getAsLong());
+                for(int i=0;i<doors.size();i++)assignedElsewhere.add(((net.minecraft.nbt.LongTag)doors.get(i)).longValue());
             }
         }
         candidates=new ArrayList<>(candidates.stream().filter(pos->!assignedElsewhere.contains(pos.asLong())).toList());
@@ -673,7 +673,7 @@ public class VillagerResidenceEvents {
         // Stop the route before closing at arm's reach. If the navigation goal remains
         // active, vanilla DoorInteractGoal can reopen the door on the very next step.
         while(index<doors.size()){
-            BlockPos doorPos=BlockPos.of(((net.minecraft.nbt.LongTag)doors.get(index)).getAsLong());
+            BlockPos doorPos=BlockPos.of(((net.minecraft.nbt.LongTag)doors.get(index)).longValue());
             if(!level.hasChunkAt(doorPos)){
                 index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");continue;
             }
@@ -743,7 +743,7 @@ public class VillagerResidenceEvents {
 
     private static void finishNightDoorClosure(Villager villager){
         clearNightWander(villager,true);
-        boolean opening=villager.getPersistentData().getCompoundOrEmpty(NIGHT_DOOR_TASK).getBoolean("open");
+        boolean opening=villager.getPersistentData().getCompoundOrEmpty(NIGHT_DOOR_TASK).getBooleanOr("open", false);
         villager.getPersistentData().remove(NIGHT_DOOR_TASK);
         // Closed-door routes resume a bed anchor or interior stroll. A daylight
         // reopening route ends without scheduling night-only movement.
@@ -1182,7 +1182,7 @@ public class VillagerResidenceEvents {
             if(level.hasChunkAt(anchorPos)&&level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity anchor){anchor.restoreFragments(cargo);data.releaseResidentFragments(sources);}
             else{for(ItemStack stack:cargo)if(!stack.isEmpty())villager.spawnAtLocation(stack);data.deliverResidentFragments(sources,countFragments(cargo));}
         }
-        if(job.contains("previous_hand",Tag.TAG_COMPOUND))villager.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(job.getCompoundOrEmpty("previous_hand")));
+        if(br.com.kraftcity.persistence.NbtTypes.contains(job, "previous_hand", Tag.TAG_COMPOUND))villager.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(job.getCompoundOrEmpty("previous_hand")));
         villager.getNavigation().stop();villager.getPersistentData().remove(EMERALD_TRANSFER);
         // Doors temporarily opened for the route become a physical closing task
         // after the courier has finished using them, while rain or night still
@@ -1191,7 +1191,7 @@ public class VillagerResidenceEvents {
         if(home!=null&&home.dimension.equals(level.dimension())&&shouldCloseResidentialDoors(level,home)){
             List<BlockPos> doors=new ArrayList<>();ListTag opened=job.getListOrEmpty(TRANSFER_OPEN_DOORS);
             for(int i=0;i<opened.size();i++){
-                BlockPos pos=BlockPos.of(((net.minecraft.nbt.LongTag)opened.get(i)).getAsLong());
+                BlockPos pos=BlockPos.of(((net.minecraft.nbt.LongTag)opened.get(i)).longValue());
                 if(!withinDoorBounds(pos,home)||!level.hasChunkAt(pos))continue;
                 BlockState state=level.getBlockState(pos);
                 if(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock
@@ -1322,14 +1322,14 @@ public class VillagerResidenceEvents {
         var state=resident.getPersistentData();
         if(state.contains(EMERALD_TRANSFER)){
             var job=state.getCompoundOrEmpty(EMERALD_TRANSFER);
-            var key=job.getInt("stage")==1?"chest_approach":"home_approach";
-            if(job.contains(key)&&job.getLong(key)==target.asLong())return true;
+            var key=job.getIntOr("stage", 0)==1?"chest_approach":"home_approach";
+            if(job.contains(key)&&job.getLongOr(key, 0L)==target.asLong())return true;
         }
         if(!state.contains(NIGHT_DOOR_TASK))return false;
         var task=state.getCompoundOrEmpty(NIGHT_DOOR_TASK);
-        var doors=task.getList("doors",Tag.TAG_LONG);
-        int index=task.getInt("index");
-        return index>=0&&index<doors.size()&&target.distSqr(BlockPos.of(((LongTag)doors.get(index)).getAsLong()))<=2;
+        var doors=task.getListOrEmpty("doors");
+        int index=task.getIntOr("index", 0);
+        return index>=0&&index<doors.size()&&target.distSqr(BlockPos.of(((LongTag)doors.get(index)).longValue()))<=2;
     }
 
     public static boolean ownsWorkerRest(Villager villager){
@@ -1796,7 +1796,7 @@ public class VillagerResidenceEvents {
 
     private static boolean startHomeStepDown(ServerLevel level, Villager worker, double speed) {
         if (worker.isNoAi() || worker.isPassenger() || !worker.onGround()
-                || worker.onClimbable() || worker.isInWaterOrBubble()) return false;
+                || worker.onClimbable() || worker.isInWater()) return false;
         var feet = worker.blockPosition();
         var landing = feet.below();
         var ground = landing.below();
@@ -2037,7 +2037,7 @@ public class VillagerResidenceEvents {
         var wander=tags.getCompoundOrEmpty(NIGHT_WANDER);
         clearNightWander(villager,false);
         if(!wander.contains("target"))return;
-        var destination=BlockPos.of(wander.getLong("target"));
+        var destination=BlockPos.of(wander.getLongOr("target", 0L));
         var navigation=villager.getNavigation();
         if(destination.equals(navigation.getTargetPos()))navigation.stop();
         var brain=villager.getBrain();
@@ -2389,7 +2389,7 @@ public class VillagerResidenceEvents {
     }
 
     private static BlockPos findSafeSpot(ServerLevel level,Villager v,ResidenceData.Home home,boolean covered,boolean reachable,LivingEntity threat){
-        if(reachable&&!v.onGround()&&!v.isInWaterOrBubble())return null;
+        if(reachable&&!v.onGround()&&!v.isInWater())return null;
         int paths=0;
         List<BlockPos> bedApproaches=new ArrayList<>(),candidates=new ArrayList<>();
         for(BlockPos floor:home.cells()){

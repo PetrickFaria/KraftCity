@@ -86,9 +86,9 @@ public final class ResidentialMealGameTests {
         data.setResidentHunger(id, 1);
         var oldSave = data.save(new CompoundTag());
         oldSave.remove("resident_hunger_scale");
-        for (var raw : oldSave.getList("resident_hunger", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+        for (var raw : oldSave.getListOrEmpty("resident_hunger")) {
             var entry = (CompoundTag)raw;
-            if (entry.getUUID("resident").equals(id)) entry.putInt("value", 10);
+            if (entry.read("resident", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(id)) entry.putInt("value", 10);
         }
         check(ResidenceData.load(oldSave).residentHunger(id) == 8, "legacy half hunger did not migrate proportionally");
         var restored = ResidenceData.load(data.save(new CompoundTag()));
@@ -172,14 +172,14 @@ public final class ResidentialMealGameTests {
         h.startSequence().thenWaitUntil(()->{
             var plan=data.owner(resident.getUUID()).mealTables;
             for(int index=0;index<tables.length;index++)
-                check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"meal order at table "+index
+                check(plan.getIntOr(Long.toString(tables[index].asLong()), 0)==index%3+1,"meal order at table "+index
                         +" target="+tables[index]+" plan="+plan+" resident="+resident.position());
         }).thenExecute(()->level.setBlockAndUpdate(tables[1].above(),Blocks.STONE.defaultBlockState()))
                 .thenIdle(65).thenExecute(()->{
                     var loaded=ResidenceData.load(data.save(new CompoundTag()));
                     var plan=loaded.owner(resident.getUUID()).mealTables;
                     for(int index=0;index<tables.length;index++)
-                        check(plan.getInt(Long.toString(tables[index].asLong()))==index%3+1,"lost meal assignment "+index);
+                        check(plan.getIntOr(Long.toString(tables[index].asLong()), 0)==index%3+1,"lost meal assignment "+index);
                 }).thenSucceed();
     }
 
@@ -366,7 +366,7 @@ public final class ResidentialMealGameTests {
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
         var crafting=new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
-            var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
+            var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
             var slab=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_slab"));
             String logSuffix=wood.equals("crimson")||wood.equals("warped")?"_stem":"_log";
             var log=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+logSuffix));
@@ -410,7 +410,7 @@ public final class ResidentialMealGameTests {
         var pos=h.absolutePos(new BlockPos(4,4,4));
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
-        var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
+        var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
         level.setBlockAndUpdate(pos,stump.defaultBlockState());
         var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
         var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
@@ -548,7 +548,7 @@ public final class ResidentialMealGameTests {
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.ROAST,5);
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         check(worker!=null,"long-distance soldier fixture could not be created");
         worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
         check(level.addFreshEntity(worker),"long-distance soldier fixture could not spawn");
@@ -857,7 +857,7 @@ public final class ResidentialMealGameTests {
         var saved = net.minecraft.nbt.NbtUtils.writeBlockState(level.getBlockState(pos));
         var drops = Block.getDrops(level.getBlockState(pos), level, pos, null);
         check(drops.size() == 1 && drops.get(0).getTagElement("BlockStateTag").getString("roast_credit")
-                .equals(saved.getCompound("Properties").getString("roast_credit")), "Breaking the plate discarded its credit");
+                .equals(saved.getCompoundOrEmpty("Properties").getString("roast_credit")), "Breaking the plate discarded its credit");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
         level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(saved));
         check(IronPlateBlock.add(level, pos, Food.ROAST, 5) == 4 && drainRoast(h, pos) == 6,
@@ -875,7 +875,7 @@ public final class ResidentialMealGameTests {
         for (int oldMeats : new int[]{6,7}) {
             var legacy = net.minecraft.nbt.NbtUtils.writeBlockState(plate.defaultBlockState()
                     .setValue(IronPlateBlock.FOOD, Food.ROAST).setValue(IronPlateBlock.PORTIONS, oldMeats));
-            legacy.getCompound("Properties").remove("roast_credit");
+            legacy.getCompoundOrEmpty("Properties").remove("roast_credit");
             level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(legacy));
             check(IronPlateBlock.bites(level.getBlockState(pos)) == 7
                     && IronPlateBlock.add(level, pos, Food.ROAST, 1) == 0, "Legacy plate accepted an overfill");
@@ -980,7 +980,7 @@ public final class ResidentialMealGameTests {
         for(int i=0;i<2400;i++)ResidentHunger.tick(level,worker);
         check(data.residentHunger(id)==11,"hiring or migrating lost a point early");
         check(Employment.dismiss(boss,station,Employment.epoch(station)),"could not dismiss hunger fixture");
-        var restored=EntityType.VILLAGER.create(level);
+        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         restored.load(worker.saveWithoutId(new CompoundTag()));
         check(restored.getUUID().equals(id)&&data.residentHunger(id)==11,"dismissal or reload changed saved hunger");
         for(int i=0;i<1499;i++)ResidentHunger.tick(level,restored);
@@ -1007,7 +1007,7 @@ public final class ResidentialMealGameTests {
         ResidentHunger.feed(data,resident,2);
         var effect=resident.getEffect(regeneration);
         check(effect!=null&&effect.getDuration()==300&&effect.getAmplifier()==0,"Expected exactly 300 ticks of Regeneration I");
-        var saved=EntityType.VILLAGER.create(level);
+        var saved=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         saved.load(resident.saveWithoutId(new CompoundTag()));
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
         saved.baseTick();
@@ -1102,7 +1102,7 @@ public final class ResidentialMealGameTests {
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,soldier.getUUID(),Profession.SOLDIER).equals("ok"),"soldier fixture");
         station.military.putString("mode","GUARD");
-        station.military.putUUID("player",boss.getUUID());
+        station.military.store("player", net.minecraft.core.UUIDUtil.CODEC,boss.getUUID());
         data.setResidentHunger(soldier.getUUID(),7);
         h.startSequence().thenWaitUntil(()->check(ResidentialMeals.eating(soldier),"garrison did not suspend its job at "
                 +soldier.position()+", hunger="+data.residentHunger(soldier.getUUID())+" station="+station.military
@@ -1115,7 +1115,7 @@ public final class ResidentialMealGameTests {
                 .thenWaitUntil(()->{
                     check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"soldier did not return to its post");
                     check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
-                            &&boss.getUUID().equals(station.military.getUUID("player")),"garrison settings changed");
+                            &&boss.getUUID().equals(station.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()),"garrison settings changed");
                 }).thenExecute(()->{soldier.discard();area.release();}).thenSucceed();
     }
 
@@ -1167,7 +1167,7 @@ public final class ResidentialMealGameTests {
             check(br.com.kraftcity.industry.IndustrialWork.area(level,station).contains(worker.position())
                     &&!br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker),
                     "breeder did not walk back to the same post: "+worker.position());
-            var remainder=worker.getPersistentData().getCompound("kraftcity_residential_meal_stock")
+            var remainder=worker.getPersistentData().getCompoundOrEmpty("kraftcity_residential_meal_stock")
                     .getList("CAKE",net.minecraft.nbt.Tag.TAG_COMPOUND);
             check(remainder.size()==1&&ItemStack.of(remainder.getCompound(0)).is(Items.CAKE)
                     &&ItemStack.of(remainder.getCompound(0)).getCount()==1&&station.worker.equals(worker.getUUID()),
@@ -1217,7 +1217,7 @@ public final class ResidentialMealGameTests {
                     &&level.getBlockState(newPlate).getValue(IronPlateBlock.PORTIONS)==7
                     &&level.getBlockState(oldPlate).getValue(IronPlateBlock.PORTIONS)==0,
                     "courier did not deliver exactly one deferred cake to the alternate plate");
-            var stock=worker.getPersistentData().getCompound("kraftcity_residential_meal_stock");
+            var stock=worker.getPersistentData().getCompoundOrEmpty("kraftcity_residential_meal_stock");
             check(stock.getList("CAKE",net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty(),"deferred cake was duplicated");
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
@@ -1297,7 +1297,7 @@ public final class ResidentialMealGameTests {
         // creating new links above the current capacity.
         var saved=data.save(new CompoundTag());
         int tagType=net.minecraft.nbt.Tag.TAG_COMPOUND;
-        var homes=saved.getList("homes",tagType);
+        var homes=saved.getListOrEmpty("homes");
         var legacy=homes.stream().map(CompoundTag.class::cast)
                 .filter(tag->tag.getLong("pos")==home.asLong()).findFirst().orElseThrow();
         var extra=homes.stream().map(CompoundTag.class::cast)
@@ -1390,7 +1390,7 @@ public final class ResidentialMealGameTests {
     }
 
     private static Villager resident(GameTestHelper h, BlockPos home, int offset, BlockPos registration) {
-        var resident = h.spawn(EntityType.VILLAGER, new BlockPos(5 + offset, 3, 5));
+        var resident = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(5 + offset, 3, 5));
         resident.setAge(0);
         resident.setVillagerData(resident.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
         resident.setPos(Vec3.atBottomCenterOf(home.south().east(offset).above()));
@@ -1403,7 +1403,7 @@ public final class ResidentialMealGameTests {
         EmploymentData.Station station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
         var house = post.south(4);
         level.setBlockAndUpdate(house, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        var baker = EntityType.VILLAGER.create(level);
+        var baker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         baker.setAge(0);
         baker.setNoAi(true);
         baker.setPos(Vec3.atBottomCenterOf(post.south().above()));
@@ -1418,7 +1418,7 @@ public final class ResidentialMealGameTests {
         var barrel = (BarrelBlockEntity) level.getBlockEntity(chest);
         var identity = UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity", identity);
-        station.industry.putUUID("discard_binding_id", identity);
+        station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC, identity);
         station.industry.putLong("discard_binding_pos", chest.asLong());
         station.setChanged();
         for (int i = 0; i < stock.length; i++) barrel.setItem(i, stock[i]);
@@ -1485,7 +1485,7 @@ public final class ResidentialMealGameTests {
                     plates.add(plate);
                 }
                 for(int x=-2;x<=2;x++){
-                    var villager=EntityType.VILLAGER.create(level);
+                    var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
                     check(villager!=null,"meal load villager");
                     villager.setPos(Vec3.atBottomCenterOf(anchor.offset(x,1,2)));
                     villager.setPersistenceRequired();
@@ -1642,23 +1642,23 @@ public final class ResidentialMealGameTests {
         var id=meal.courier.getUUID();
         var delivery="kraftcity_residential_meal_delivery";
         h.startSequence().thenWaitUntil(()->{
-            var job=meal.courier.getPersistentData().getCompound(delivery);
+            var job=meal.courier.getPersistentData().getCompoundOrEmpty(delivery);
             check(meal.supplier.isEmpty()&&job.getBoolean("returning")&&meal.courier.getY()>meal.lowerFloor.getY()+4
                     &&meal.courier.getY()<meal.home.getY(),"waiting to save while the courier is ascending with bread");
         }).thenExecute(()->{
             meal.courier.saveWithoutId(saved);
             // Older saves can contain a trip started long before the route became usable.
-            saved.getCompound("ForgeData").getCompound(delivery).putLong("started",level.getGameTime()-2395);
+            saved.getCompoundOrEmpty("ForgeData").getCompound(delivery).putLong("started",level.getGameTime()-2395);
             meal.courier.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
             level.setDayTime(13600);
         }).thenIdle(12).thenExecute(()->{
             check(level.getEntity(id)==null,"original courier was not unloaded");
-            loaded[0]=EntityType.VILLAGER.create(level);
+            loaded[0]=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             check(loaded[0]!=null,"could not restore courier");
             loaded[0].load(saved);
             check(level.addFreshEntity(loaded[0])&&loaded[0].getUUID().equals(id),"courier did not restore its identity");
             check(ResidenceData.get(level).owner(id).mealCourier.equals(id),"saved house lost the courier assignment");
-            check(loaded[0].getPersistentData().getCompound(delivery).getList("cargo",10).size()==1,"cargo did not persist");
+            check(loaded[0].getPersistentData().getCompoundOrEmpty(delivery).getList("cargo",10).size()==1,"cargo did not persist");
             level.setDayTime(24000);
         }).thenWaitUntil(()->{
             var plate=level.getBlockState(meal.plates.get(0));
@@ -1666,7 +1666,7 @@ public final class ResidentialMealGameTests {
                     "loaded courier has not delivered the exact stock: "+loaded[0].position());
             check(ResidenceData.get(level).owner(id).mealCourier==null
                     &&!loaded[0].getPersistentData().contains(delivery),"restored job did not finish");
-            check(meal.supplier.isEmpty()&&loaded[0].getPersistentData().getCompound("kraftcity_residential_meal_stock").isEmpty(),
+            check(meal.supplier.isEmpty()&&loaded[0].getPersistentData().getCompoundOrEmpty("kraftcity_residential_meal_stock").isEmpty(),
                     "bread was duplicated during restore");
         }).thenExecute(()->loaded[0].discard()).thenSucceed();
     }
@@ -1742,7 +1742,7 @@ public final class ResidentialMealGameTests {
         var station=hireMealWorker(level,soldier,home.east(11),Profession.SOLDIER);
         station.military.putString("mode","GUARD");
         station.military.putBoolean("resting",true);
-        station.military.putUUID("target",UUID.randomUUID());
+        station.military.store("target", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
         var foot=home.north(2).above();
         var bed=foot.east();
         var bedState=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
@@ -1926,7 +1926,7 @@ public final class ResidentialMealGameTests {
         var looking = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
         var walking = net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET;
         var escapeLook = new net.minecraft.world.entity.ai.behavior.BlockPosTracker(escape);
-        var zombie = h.spawn(EntityType.ZOMBIE,new BlockPos(4,3,5));
+        var zombie = h.spawn(net.minecraft.world.entity.EntityTypes.ZOMBIE,new BlockPos(4,3,5));
         zombie.setNoAi(true);
         brain.setMemory(hostile, zombie);
         check(brain.hasMemoryValue(hostile), "hostile fixture was not registered in the resident's brain");
@@ -2083,7 +2083,7 @@ public final class ResidentialMealGameTests {
         var meal=apartmentMeal(h,61,47,1,Profession.BAKER,Items.BREAD,7,false);
         h.startSequence().thenWaitUntil(()->check(meal.supplier.isEmpty(),"no bread collected before dusk"))
           .thenExecute(()->level.setDayTime(13500)).thenIdle(75).thenExecute(()->{
-              var delivery=meal.courier.getPersistentData().getCompound("kraftcity_residential_meal_delivery");
+              var delivery=meal.courier.getPersistentData().getCompoundOrEmpty("kraftcity_residential_meal_delivery");
               var cargo=delivery.getList("cargo",net.minecraft.nbt.Tag.TAG_COMPOUND);
               check(delivery.getBoolean("paused")&&cargo.stream().mapToInt(entry->ItemStack.of((CompoundTag)entry).getCount()).sum()==7,
                       "night discarded the interrupted meal cargo");

@@ -65,6 +65,7 @@ minecraft.runs {
     }
     register('gameTestServer') {
         workingDir = layout.projectDirectory.dir('run-gametest')
+        args '--tests', "${mod_id}:*", '--report', 'gametest-results.xml'
         systemProperty 'forge.enabledGameTestNamespaces', mod_id
         mods {
             register(mod_id) { sources sourceSets.main, sourceSets.gametest }
@@ -100,32 +101,86 @@ tasks.named('jar', Jar) {
     }
 }
 
-// Each former GameTest batch has a distinct environment in the new runner.
-// Residence batches use the same world reset as their former BeforeBatch hooks.
-def generateGameTestEnvironments = tasks.register('generateGameTestEnvironments') {
-    def sources = sourceSets.gametest.java
-    def destination = layout.buildDirectory.dir('generated/gametest-environments')
+// Test functions are registered on the mod bus, and the new runner reads each
+// test instance and its former batch environment from the test source set.
+def testSourceRoots = sourceSets.gametest.java.srcDirs.toList()
+def generatedTestSources = layout.buildDirectory.dir('generated/gametest-sources')
+def generatedTestData = layout.buildDirectory.dir('generated/gametest-data')
+def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') {
+    def sources = files(testSourceRoots.collect { dir -> fileTree(dir) { include '**/*.java' } })
     inputs.files sources
-    outputs.dir destination
+    outputs.dir generatedTestSources
+    outputs.dir generatedTestData
     doLast {
-        def environments = new TreeSet<String>()
+        def definitions = new TreeMap<String, Map>()
+        def functions = new TreeMap<String, String>()
         sources.files.each { source ->
-            (source.getText('UTF-8') =~ /environment\s*=\s*"residenciasaldeoes:batch\/([a-z0-9_-]+)"/).each { match ->
-                environments.add(match[1])
+            def content = source.getText('UTF-8')
+            def packageMatch = content =~ /(?m)^package ([\w.]+);/
+            if (!packageMatch.find()) throw new GradleException("Cannot find a package for ${source}")
+            def owner = packageMatch.group(1) + '.' + source.name.replaceFirst(/\.java$/, '')
+            (content =~ /@GameTest\s*\(([^)]*)\)\s*public\s+static\s+void\s+(\w+)/).each { match ->
+                def options = match[1]
+                def method = match[2]
+                def id = method.replaceAll(/([a-z0-9])([A-Z])/, '$1_$2').toLowerCase(Locale.ROOT)
+                if (functions.put(id, owner + '::' + method) != null) {
+                    throw new GradleException("Duplicate GameTest identifier ${id}")
+                }
+                def environment = (options =~ /environment\s*=\s*"([^"]+)"/)
+                def structure = (options =~ /structure\s*=\s*"([^"]+)"/)
+                def maximum = (options =~ /maxTicks\s*=\s*(\d+)/)
+                if (!environment.find() || !structure.find()) {
+                    throw new GradleException("Missing GameTest environment or structure for ${owner}::${method}")
+                }
+                definitions[id] = [type: 'minecraft:function', function: "residenciasaldeoes:${id}",
+                        environment: environment.group(1), structure: structure.group(1),
+                        max_ticks: maximum.find() ? maximum.group(1).toInteger() : 100]
             }
         }
         def residenceResets = ['physical', 'full', 'dawn', 'floor', 'missing', 'available', 'index', 'lid', 'doors',
                                'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'outputs', 'sleep'] as Set
-        def output = destination.get().asFile
-        project.delete(output)
-        def batchDirectory = new File(output, 'data/residenciasaldeoes/test_environment/batch')
-        batchDirectory.mkdirs()
-        environments.each { name ->
+        def sourceOutput = generatedTestSources.get().asFile
+        def dataOutput = generatedTestData.get().asFile
+        project.delete(sourceOutput, dataOutput)
+        def data = new File(dataOutput, 'data/residenciasaldeoes')
+        def batches = new File(data, 'test_environment/batch')
+        def instances = new File(data, 'test_instance')
+        batches.mkdirs()
+        instances.mkdirs()
+        definitions.values().collect { it.environment.substring('residenciasaldeoes:batch/'.length()) }.toSet().each { name ->
             def environment = residenceResets.contains(name)
                     ? [type: 'residenciasaldeoes:clear_residence_fixture']
                     : [type: 'minecraft:all_of', definitions: []]
-            new File(batchDirectory, "${name}.json").setText(groovy.json.JsonOutput.toJson(environment) + '\n', 'UTF-8')
+            new File(batches, "${name}.json").setText(groovy.json.JsonOutput.toJson(environment) + '\n', 'UTF-8')
         }
+        definitions.each { id, definition ->
+            new File(instances, "${id}.json").setText(groovy.json.JsonOutput.toJson(definition) + '\n', 'UTF-8')
+        }
+        def registration = new File(sourceOutput, 'br/com/kraftcity/test/GeneratedGameTestRegistration.java')
+        registration.parentFile.mkdirs()
+        def registrations = functions.collect { id, method ->
+            "            tests.register(\"residenciasaldeoes:${id}\", ${method});"
+        }.join('\n')
+        registration.setText("""package br.com.kraftcity.test;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.RegisterEvent;
+
+@Mod.EventBusSubscriber(modid = "residenciasaldeoes")
+public final class GeneratedGameTestRegistration {
+    @SubscribeEvent
+    public static void register(RegisterEvent event) {
+        event.register(Registries.TEST_FUNCTION, tests -> {
+${registrations}
+        });
     }
 }
-sourceSets.gametest.resources.srcDir(generateGameTestEnvironments)
+""", 'UTF-8')
+    }
+}
+sourceSets.gametest.java.srcDir(generatedTestSources)
+sourceSets.gametest.resources.srcDir(generatedTestData)
+tasks.named('compileGametestJava') { dependsOn generateGameTestDefinitions }
+tasks.named('processGametestResources') { dependsOn generateGameTestDefinitions }

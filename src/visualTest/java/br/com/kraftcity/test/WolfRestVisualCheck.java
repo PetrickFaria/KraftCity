@@ -49,7 +49,7 @@ final class WolfRestVisualCheck {
             server.execute(()->setup(server.getPlayerList().getPlayer(player)));
         }
         if(frames>440)throw new IllegalStateException("Managed wolves did not reach the blue squares in the Forge client");
-        var area=new net.minecraft.world.phys.AABB(POST).inflate(7);
+        var area=net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(POST)).inflate(7);
         var wolves=mc.level.getEntitiesOfClass(Wolf.class,area,wolf->
             wolf.isInSittingPose()&&wolf.getPose()==Pose.STANDING&&wolf.isTame()
                 &&((WolfSleeping)wolf).kraftcity$isResting()
@@ -88,7 +88,7 @@ final class WolfRestVisualCheck {
         var model=renderer.getModel();
         if(!renderer.getTextureLocation(wolf).getPath().startsWith("sleeping_wolf/"))
             throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
-        var regular=EntityType.WOLF.create(mc.level);
+        var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level);
         regular.setTame(true);
         try{
             regular.setInSittingPose(true);
@@ -123,7 +123,7 @@ final class WolfRestVisualCheck {
     }
 
     private static void setup(ServerPlayer player) {
-        var level=player.getLevel();
+        var level=player.level();
         player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5,0,32);
         for(var cell:BlockPos.betweenClosed(POST.offset(-8,0,-10),POST.offset(15,0,8))){
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
@@ -138,7 +138,7 @@ final class WolfRestVisualCheck {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var trainer=EntityType.VILLAGER.create(level);
+        var trainer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         trainer.setNoAi(true);
         trainer.setAge(0);
         trainer.setPos(Vec3.atBottomCenterOf(POST.south().above()));
@@ -153,7 +153,7 @@ final class WolfRestVisualCheck {
         WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),4,75);
         if(!IndustrialRules.selectSize(level,station,7))throw new IllegalStateException("Trainer 7×7 area");
         for(int index=0;index<4;index++){
-            var wolf=EntityType.WOLF.create(level);
+            var wolf=net.minecraft.world.entity.EntityTypes.WOLF.create(level);
             wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));
             wolf.setTame(true);
             wolf.setPersistenceRequired();
@@ -166,8 +166,8 @@ final class WolfRestVisualCheck {
     static void verifyRestore(ServerLevel level) {
         var post=EmploymentData.get(level).stations().stream()
             .filter(station->station.pos.equals(POST)&&station.profession==Profession.WOLF_TRAINER).findFirst().orElseThrow();
-        var herd=post.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
-        if(herd.size()!=4||herd.stream().anyMatch(tag->!((net.minecraft.nbt.CompoundTag)tag).getBoolean("linked_wolf")))
+        var herd=post.industry.getListOrEmpty("butcher_herd");
+        if(herd.size()!=4||herd.stream().anyMatch(tag->!((net.minecraft.nbt.CompoundTag)tag).getBooleanOr("linked_wolf", false)))
             throw new IllegalStateException("The second JVM lost four linked wolves");
         System.out.println("WOLF_REST_LINKS_WORLD_RESTART_PASSED");
     }

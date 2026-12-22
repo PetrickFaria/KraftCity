@@ -200,7 +200,7 @@ public final class BuilderPlanning {
     }
 
     public static Map<BlockPos,BlockState> approved(CompoundTag plan) {
-        if(plan==null||!plan.contains("replacements",Tag.TAG_LONG_ARRAY))return Map.of();
+        if(plan==null||!br.com.kraftcity.persistence.NbtTypes.contains(plan, "replacements", Tag.TAG_LONG_ARRAY))return Map.of();
         var palette=plan.getListOrEmpty("replacementPalette");
         var states=new ArrayList<BlockState>(palette.size());
         for(var raw:palette)states.add(NbtUtils.readBlockState((CompoundTag)raw));

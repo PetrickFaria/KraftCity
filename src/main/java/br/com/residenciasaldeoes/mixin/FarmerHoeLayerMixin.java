@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes.mixin;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Vector3f;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -31,7 +32,7 @@ public abstract class FarmerHoeLayerMixin {
     private void kraftcity$farmerHoe(PoseStack pose,MultiBufferSource buffers,int light,LivingEntity entity,
                                     float limb,float speed,float partial,float age,float yaw,float pitch,CallbackInfo ci){
         var stack=entity.getMainHandItem();
-        if(entity instanceof Villager&&stack.getItem() instanceof HoeItem&&stack.hasTag()&&stack.getTag().getBoolean("KCFarmerDisplay")){
+        if(entity instanceof Villager&&stack.getItem() instanceof HoeItem&&ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).getBooleanOr("KCFarmerDisplay", false)){
             pose.translate(.05,0,-.12);
             pose.mulPose(Vector3f.ZP.rotationDegrees(-12));
             pose.mulPose(Vector3f.XP.rotationDegrees(30*(float)Math.sin(Math.PI*entity.getAttackAnim(partial))));

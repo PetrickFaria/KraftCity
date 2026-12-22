@@ -118,7 +118,7 @@ public final class StormGameTests {
         var residents=new ArrayList<Resident>();
         for(int slot=0;slot<count;slot++){
             var start=home.offset(11,1,slot-3);
-            var worker=EntityType.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             check(worker!=null,"Could not create isolated resident");
             worker.setPos(Vec3.atBottomCenterOf(start));
             worker.setPersistenceRequired();
@@ -196,7 +196,7 @@ public final class StormGameTests {
         for(int index=0;index<active.residents.size();index++){
             var resident=active.residents.get(index);
             var worker=resident.villager();
-            if(worker.getPersistentData().getBoolean(RETURN_ACTIVE))returning++;
+            if(worker.getPersistentData().getBooleanOr(RETURN_ACTIVE, false))returning++;
             if(active.phase==1||active.phase==2)
                 active.longestStep=Math.max(active.longestStep,worker.position().distanceTo(active.last[index]));
             active.last[index]=worker.position();

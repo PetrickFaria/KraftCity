@@ -25,7 +25,7 @@ public final class ClientSetup {
         });
     }
     @SubscribeEvent public static void registerModelLayers(EntityRenderersEvent.RegisterLayerDefinitions event){event.registerLayerDefinition(ResidentAppearanceModels.STEVE_LAYER,SteveVillagerModel::createLayer);}
-    @SubscribeEvent public static void addVillagerSkinLayer(EntityRenderersEvent.AddLayers event){VillagerRenderer renderer=event.getRenderer(EntityType.VILLAGER);if(renderer!=null){
+    @SubscribeEvent public static void addVillagerSkinLayer(EntityRenderersEvent.AddLayers event){VillagerRenderer renderer=event.getRenderer(net.minecraft.world.entity.EntityTypes.VILLAGER);if(renderer!=null){
         VillagerSkinLayer.installBeforeVanillaLayers(renderer);
         renderer.addLayer(new br.com.kraftcity.military.client.SoldierArmorLayer(renderer,event.getEntityModels()));
     }}

@@ -34,8 +34,8 @@ final class RegistrationVisualCheck {
 
     static boolean tick(Minecraft mc){
         if(ticks++%3==0)server(mc,player->{
-            var home=ResidenceData.get(player.getLevel()).home(player.getLevel(),HOME);
-            status=new Status(player.getPersistentData().getBoolean(ACTIVE),home.residents.size());
+            var home=ResidenceData.get(player.level()).home(player.level(),HOME);
+            status=new Status(player.getPersistentData().getBooleanOr(ACTIVE, false),home.residents.size());
         });
         switch(phase){
             case 0 -> {server(mc,RegistrationVisualCheck::setup);phase=5;}
@@ -163,19 +163,19 @@ final class RegistrationVisualCheck {
     }
 
     private static void setup(ServerPlayer player){
-        var level=player.getLevel();
+        var level=player.level();
         for(var cell:BlockPos.betweenClosed(HOME.offset(-4,0,-4),HOME.offset(4,0,4)))
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 3);
         for(int index=0;index<6;index++){
-            var villager=EntityType.VILLAGER.create(level);
+            var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             villager.setAge(0);villager.setNoAi(true);villager.setInvulnerable(true);
             villager.setPos(Vec3.atBottomCenterOf(HOME.offset(1+index%3,1,-1+index/3)));
             level.addFreshEntity(villager);
             VILLAGERS.add(villager.getUUID());
         }
-        var other=EntityType.PIG.create(level);
+        var other=net.minecraft.world.entity.EntityTypes.PIG.create(level);
         other.setNoAi(true);other.setPos(Vec3.atBottomCenterOf(HOME.west(2).above()));
         level.addFreshEntity(other);
         pig=other.getUUID();
@@ -185,7 +185,7 @@ final class RegistrationVisualCheck {
     }
 
     private static void open(ServerPlayer player){
-        var level=player.getLevel();
+        var level=player.level();
         var block=level.getBlockState(HOME);
         block.use(level,player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
     }

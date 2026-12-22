@@ -79,7 +79,7 @@ public final class MinerContinuityGameTests {
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(record);
             h.runAfterDelay(190,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record));
             MinerWork.start(mine.station,target,Direction.EAST,3);
-            h.startSequence().thenWaitUntil(()->check(mine.station.industry.getCompound("mining_task").contains("cut"),"Cut not started"))
+            h.startSequence().thenWaitUntil(()->check(mine.station.industry.getCompoundOrEmpty("mining_task").contains("cut"),"Cut not started"))
                 .thenExecute(()->check(data.progress(worker,Profession.MINER.id()).xp()==99,"Partial break earned credit"))
                 .thenWaitUntil(()->check(mine.level.isEmptyBlock(target),"Mining physical stone"))
                 .thenExecute(()->{
@@ -113,7 +113,7 @@ public final class MinerContinuityGameTests {
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
             var identity=UUID.randomUUID();
             barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-            supplier.industry.putUUID("discard_binding_id",identity);
+            supplier.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
             supplier.industry.putLong("discard_binding_pos",barrelPos.asLong());
             barrel.setItem(0,new ItemStack(Items.OAK_LOG,3));
             var front=post.east(92).above(2);
@@ -202,7 +202,7 @@ public final class MinerContinuityGameTests {
             level.setBlockAndUpdate(lava, Blocks.LAVA.defaultBlockState());
             MinerGameTests.select(mine.station, mine.boss, stone, Direction.EAST, 3);
             helper.startSequence().thenWaitUntil(() -> {
-                check(mine.station.industry.getString("mining_status").contains("lava"),
+                check(mine.station.industry.getStringOr("mining_status", "").contains("lava"),
                         "lava was not identified: "+mine.station.industry);
                 check(level.getBlockState(stone).is(Blocks.STONE)&&level.getBlockState(lava).is(Blocks.LAVA),
                         "miner opened the barrier into lava");
@@ -220,12 +220,12 @@ public final class MinerContinuityGameTests {
         for(int x=0;x<=112;x+=16)area.include(post.east(x));
         area.whenReady(helper,()->{
             var mine=setup(helper,area,post,101);
-            var daylight=mine.level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DAYLIGHT);
-            var weather=mine.level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_WEATHER_CYCLE);
-            boolean advancesDay=daylight.get();
-            boolean changesWeather=weather.get();
-            daylight.set(false,mine.level.getServer());
-            weather.set(false,mine.level.getServer());
+            var daylight=net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME;
+            var weather=net.minecraft.world.level.gamerules.GameRules.ADVANCE_WEATHER;
+            boolean advancesDay=mine.level.getGameRules().get(daylight);
+            boolean changesWeather=mine.level.getGameRules().get(weather);
+            mine.level.getGameRules().set(daylight,false,mine.level.getServer());
+            mine.level.getGameRules().set(weather,false,mine.level.getServer());
             for(int x=4;x<=101;x++)fillFace(mine,3,x);
             MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
             var sequence=helper.startSequence();
@@ -236,16 +236,16 @@ public final class MinerContinuityGameTests {
                 });
             }
             sequence.thenWaitUntil(()->{
-                check(mine.station.industry.getString("mining_status").contains("Limite"),"limit message missing");
+                check(mine.station.industry.getStringOr("mining_status", "").contains("Limite"),"limit message missing");
                 check(mine.worker.getX()>=mine.post.getX()+95,"worker never physically reached the end");
                 check(mine.station.countItem(Items.COBBLESTONE)==97*9,"missing or duplicated stone drops");
                 for(int index=0;index<9;index++)check(mine.level.getBlockState(MinerWork.cell(mine.origin,Direction.EAST,3,97,index))
                         .is(Blocks.STONE),"cut beyond block one hundred");
-                check(mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==18,
+                check(mine.station.industry.getListOrEmpty(MinerLighting.PENDING).size()==18,
                         "missing pairs after nine intervals without material");
             }).thenExecute(()->{
-                daylight.set(advancesDay,mine.level.getServer());
-                weather.set(changesWeather,mine.level.getServer());
+                mine.level.getGameRules().set(daylight,advancesDay,mine.level.getServer());
+                mine.level.getGameRules().set(weather,changesWeather,mine.level.getServer());
                 mine.worker.setNoAi(true);
                 area.release();
             }).thenSucceed();
@@ -270,14 +270,14 @@ public final class MinerContinuityGameTests {
             helper.startSequence().thenWaitUntil(()->{
                 check(faceIsAir(mine,3,24),"mining did not advance to rock beyond the two dark sections: "+mine.station.industry);
                 var clone=EmploymentData.load(EmploymentData.get(mine.level).save(new CompoundTag())).station(mine.station.id);
-                check(clone.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==4,"dark positions lost or duplicated in saved data");
-                check(clone.industry.getCompound("mining_task").getInt("depth")>=20,"saved progress behind dark sections");
+                check(clone.industry.getListOrEmpty(MinerLighting.PENDING).size()==4,"dark positions lost or duplicated in saved data");
+                check(clone.industry.getCompoundOrEmpty("mining_task").getInt("depth")>=20,"saved progress behind dark sections");
             }).thenExecute(()->{
-                pausedDepth[0]=mine.station.industry.getCompound("mining_task").getInt("depth");
+                pausedDepth[0]=mine.station.industry.getCompoundOrEmpty("mining_task").getInt("depth");
                 mine.level.setDayTime(14000);
             }).thenIdle(20).thenExecute(()->{
-                check(mine.station.industry.getCompound("mining_task").getInt("depth")==pausedDepth[0]
-                        &&mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==4,
+                check(mine.station.industry.getCompoundOrEmpty("mining_task").getInt("depth")==pausedDepth[0]
+                        &&mine.station.industry.getListOrEmpty(MinerLighting.PENDING).size()==4,
                         "night moved the active cut or lost its pending lights");
                 mine.level.setDayTime(1200);
                 mine.station.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.TORCH));
@@ -285,7 +285,7 @@ public final class MinerContinuityGameTests {
               .thenWaitUntil(()->{
                 check(torch(mine,first.north(),Direction.SOUTH),"first available torch was not placed on the left");
                 check(mine.level.isEmptyBlock(first.south()),"second torch placed without material");
-                check(mine.station.industry.getList(MinerLighting.PENDING,Tag.TAG_COMPOUND).size()==3,"wrong one-torch accounting");
+                check(mine.station.industry.getListOrEmpty(MinerLighting.PENDING).size()==3,"wrong one-torch accounting");
             }).thenExecute(()->{
                 mine.level.setBlockAndUpdate(second.south(),Blocks.GLASS.defaultBlockState());
                 mine.station.setItem(2,new ItemStack(Items.STICK));
@@ -325,7 +325,7 @@ public final class MinerContinuityGameTests {
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
             var identity=UUID.randomUUID();
             barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-            mine.station.industry.putUUID("discard_binding_id",identity);
+            mine.station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
             mine.station.industry.putLong("discard_binding_pos",barrelPos.asLong());
             MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
             helper.startSequence().thenWaitUntil(()->{
@@ -360,7 +360,7 @@ public final class MinerContinuityGameTests {
               .thenExecute(()->residents.setResidentHunger(mine.worker.getUUID(),4))
               .thenWaitUntil(()->{
                   check(ResidentialMeals.ownsNavigation(mine.worker),"worker did not leave mining to eat");
-                  var task=mine.station.industry.getCompound("mining_task");
+                  var task=mine.station.industry.getCompoundOrEmpty("mining_task");
                   check(task.getLong("origin")==mine.origin.asLong()&&task.getString("direction").equals("east"),"meal reset the mining task");
               }).thenWaitUntil(()->check(residents.residentHunger(mine.worker.getUUID())==16,"worker did not finish eating"))
               .thenWaitUntil(()->{
@@ -427,7 +427,7 @@ public final class MinerContinuityGameTests {
             br.com.kraftcity.workforce.WorkforceData.get(level).setProgress(mine.worker.getUUID(),Profession.MINER.id(),radius,0);
             MinerGameTests.select(mine.station,mine.boss,origin,Direction.EAST,width);
             helper.startSequence().thenWaitUntil(()->{
-                check(mine.station.industry.getString("mining_status").contains("indestrutível"),
+                check(mine.station.industry.getStringOr("mining_status", "").contains("indestrutível"),
                         "wider mine did not reach the protection stop at "+width+": "+mine.station.industry+" worker="+mine.worker.position());
                 for(var at:edges)check(level.isEmptyBlock(at)&&level.isEmptyBlock(at.east()),"incorrect cut at width "+width);
                 check(level.getBlockState(outside).is(Blocks.GOLD_BLOCK),"wider cut removed a block outside the section");

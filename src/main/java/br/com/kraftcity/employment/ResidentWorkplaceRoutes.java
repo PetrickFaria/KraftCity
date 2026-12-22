@@ -49,7 +49,7 @@ public final class ResidentWorkplaceRoutes {
 
     private static boolean escapingDanger(Villager resident) {
         var brain = resident.getBrain();
-        return Employment.fleeing(resident) || resident.isOnFire() || resident.isInWaterOrBubble()
+        return Employment.fleeing(resident) || resident.isOnFire() || resident.isInWater()
             || resident.isInLava() || brain.hasMemoryValue(MemoryModuleType.IS_PANICKING)
             || brain.getMemory(MemoryModuleType.NEAREST_HOSTILE).filter(hostile -> hostile.isAlive()
                    && resident.distanceToSqr(hostile) < 100).isPresent()
@@ -223,9 +223,9 @@ public final class ResidentWorkplaceRoutes {
                 var to = path.getEntityPosAtNode(resident,next);
                 if (!canStep(BuilderSafety.routingAreas(level,resident,new AABB(from,to).inflate(2)),from,to)) return false;
             } else if (!skipNode) {
-                var span = new AABB(resident.blockPosition());
+                var span = AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(resident.blockPosition()));
                 for (int i=path.getNextNodeIndex(); i<path.getNodeCount(); i++)
-                    span=span.minmax(new AABB(path.getNode(i).asBlockPos()));
+                    span=span.minmax(AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(path.getNode(i).asBlockPos())));
                 var sites=BuilderSafety.routingAreas(level,resident,span.inflate(2));
                 if (!sites.isEmpty() && !validPath(resident,path,sites)) return false;
             }

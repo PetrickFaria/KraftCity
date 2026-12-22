@@ -122,7 +122,7 @@ public final class WolfTrainerWork {
     public static void releaseTrainer(ServerLevel origin, EmploymentData.Station post) {
         var level = origin.getServer().getLevel(post.dimension);
         if (level != null) {
-            for (var wolf : level.getEntitiesOfClass(Wolf.class, new AABB(post.pos).inflate(DEFENSE_RADIUS),
+            for (var wolf : level.getEntitiesOfClass(Wolf.class, AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.pos)).inflate(DEFENSE_RADIUS),
                     candidate -> candidate.isAlive() && linkedTo(post, candidate)))
                 ButcherWork.recordLinkedWolf(level, post, wolf);
         }
@@ -289,7 +289,7 @@ public final class WolfTrainerWork {
         long now=level.getGameTime();
         if(now<NEXT_SCAN.getOrDefault(station,Long.MIN_VALUE))return;
         NEXT_SCAN.put(station,now+10);
-        var search=new AABB(station.pos).inflate(RADIUS);
+        var search=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(RADIUS);
         var wolves=level.getEntitiesOfClass(Wolf.class,search,wolf->wolf.isAlive()&&!wolf.isOrderedToSit()
                 &&within(center,wolf.position())&&station(level,wolf)==station);
         if (wolves.stream().allMatch(wolf -> control(wolf).intimidation != null || control(wolf).defense != null)) return;
@@ -341,7 +341,7 @@ public final class WolfTrainerWork {
             boolean retaliation=selected(station,aggressor.getType())
                     ||state!=null&&(aggressor.getUUID().equals(state.intimidation)||aggressor.getUUID().equals(state.defense));
             if(retaliation&&eligible(aggressor)&&defenseRange(center,aggressor.position())){
-                for(var member:level.getEntitiesOfClass(Wolf.class,new AABB(station.pos).inflate(DEFENSE_RADIUS),
+                for(var member:level.getEntitiesOfClass(Wolf.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(DEFENSE_RADIUS),
                         candidate->candidate.isAlive()&&station(level,candidate)==station))
                     defend(level,member,station,aggressor);
             }else defend(level,wolf,station,aggressor);
@@ -653,7 +653,7 @@ public final class WolfTrainerWork {
 
     public static boolean toggleEnemy(EmploymentData.Station station,Identifier type){
         var entry=Registry.ENTITY_TYPE.getOptional(type).orElse(null);
-        return entry!=null&&entry!=EntityType.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
+        return entry!=null&&entry!=net.minecraft.world.entity.EntityTypes.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
     }
 
     static boolean toggleEnemy(EmploymentData.Station station,Identifier type,Mob probe){
@@ -675,13 +675,13 @@ public final class WolfTrainerWork {
 
     static void migrateBlacklist(ServerLevel level,EmploymentData.Station station){
         var list=station.industry.getCompoundOrEmpty(BLACKLIST);
-        for(var key:List.copyOf(list.getAllKeys())){
+        for(var key:List.copyOf(list.keySet())){
             var id=Identifier.tryParse(key);
             var type=id==null?null:Registry.ENTITY_TYPE.getOptional(id).orElse(null);
             // Retain unavailable mod registrations in case the mod is added back.
             if(type==null&&id!=null&&!id.getNamespace().equals("minecraft"))continue;
             boolean allowed=false;
-            if(type!=null)try{allowed=type.create(level) instanceof Mob mob&&catalogTarget(mob);}
+            if(type!=null)try{allowed=type.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND) instanceof Mob mob&&catalogTarget(mob);}
             catch(RuntimeException ignored){continue;}
             if(!allowed){
                 list.remove(key);
@@ -693,7 +693,7 @@ public final class WolfTrainerWork {
 
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){
         var key=Registry.ENTITY_TYPE.getKey(type);
-        return key!=null&&station.industry.getCompoundOrEmpty(BLACKLIST).getBoolean(key.toString());
+        return key!=null&&station.industry.getCompoundOrEmpty(BLACKLIST).getBooleanOr(key.toString(), false);
     }
 
     static void preserveCollarOnReassociation(EmploymentData.Station station, Wolf wolf) {

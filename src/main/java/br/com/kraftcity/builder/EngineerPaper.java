@@ -93,7 +93,7 @@ final class EngineerPaper {
     }
 
     static BlockPos pointAtCursor(ServerPlayer player, int distance) {
-        var hit = player.pick(player.getReachDistance(), 1, false);
+        var hit = player.pick(player.blockInteractionRange(), 1, false);
         if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) return block.getBlockPos();
         return EngineerSelection.inAir(player.getEyePosition(), player.getViewVector(1), distance);
     }

@@ -19,7 +19,7 @@ abstract class ApiaryHandSaveMixin {
     private void kraftcity$saveRealHandOnly(CompoundTag tag,CallbackInfo callback){
         if(!((Object)this instanceof Villager worker)||!(worker.level() instanceof ServerLevel level))return;
         var data=worker.getPersistentData();
-        if(!data.contains("KCOriginalHand",Tag.TAG_COMPOUND))return;
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(data, "KCOriginalHand", Tag.TAG_COMPOUND))return;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(station==null||(station.profession!=Profession.BEEKEEPER&&station.profession!=Profession.LUMBERJACK))return;
         var hands=tag.getListOrEmpty("HandItems");

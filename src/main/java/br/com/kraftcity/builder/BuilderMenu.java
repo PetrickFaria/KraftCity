@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.*;
 import java.util.*;
 import net.minecraft.core.*;
@@ -57,30 +58,30 @@ public final class BuilderMenu extends AbstractContainerMenu {
         contract=s==null?new SimpleContainer(32):s;
         inventory=viewingPersonal?(data==null?new SimpleContainer(BuilderData.STORAGE):data.personalStock(selected)):stock;
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-            addSlot(new Slot(inventory,row*9+col,258+18*col,38+18*row){
+            addSlot(new Slot(inventory,row*9+col,258+18*col,38+18*row, Slot.Section.CONTAINER){
                 @Override public boolean isActive(){return page==PROJECTS;}
             });
-        addSlot(new Slot(stock,BuilderData.INK,258,68){
+        addSlot(new Slot(stock,BuilderData.INK,258,68, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.INK_SAC);}
         });
-        addSlot(new Slot(stock,BuilderData.EMERALDS,258,41){
+        addSlot(new Slot(stock,BuilderData.EMERALDS,258,41, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
-        addSlot(new Slot(stock,BuilderData.BLANK,204,108){
+        addSlot(new Slot(stock,BuilderData.BLANK,204,108, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(BuilderModule.BLANK.get());}
         });
-        addSlot(new Slot(stock,BuilderData.OUTPUT,396,108){
+        addSlot(new Slot(stock,BuilderData.OUTPUT,396,108, Slot.Section.RESULT){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return false;}
         });
-        addSlot(new Slot(stock,BuilderData.PLAN,204,166){
+        addSlot(new Slot(stock,BuilderData.PLAN,204,166, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return confirmedPaper(stack);}
         });
-        addSlot(new Slot(contract,EmploymentData.PAYMENT,8,241){
+        addSlot(new Slot(contract,EmploymentData.PAYMENT,8,241, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
@@ -90,13 +91,13 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     private void playerSlot(Inventory inventory,int index,int x,int y){
-        addSlot(new Slot(inventory,index,x,y){
+        addSlot(new Slot(inventory,index,x,y, index < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY){
             @Override public boolean isActive(){return page!=SETTINGS;}
         });
     }
 
     private static boolean confirmedPaper(ItemStack stack){
-        return stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().getBoolean("Confirmed");
+        return stack.is(BuilderModule.PAPER.get())&&ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).getBooleanOr("Confirmed", false);
     }
 
     public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
@@ -129,7 +130,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     @Override public boolean stillValid(Player p){
-        if(p.level().isClientSide)return true;
+        if(p.level().isClientSide())return true;
         if(p!=player||!(p.level() instanceof ServerLevel level))return false;
         var post=station();
         if(post==null||!post.at(level,pos)||post.sector!=Profession.Sector.BUILDER

@@ -137,7 +137,7 @@ public final class EngineerPaperClient {
     private static BlockPos aimedBlock(Minecraft mc) {
         HitResult hit = mc.hitResult;
         if (hit != null && hit.getType() == HitResult.Type.ENTITY)
-            hit = mc.player.pick(mc.player.getReachDistance(), 1, false);
+            hit = mc.player.pick(mc.player.blockInteractionRange(), 1, false);
         return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK
             ? block.getBlockPos() : null;
     }
@@ -236,9 +236,9 @@ public final class EngineerPaperClient {
             var point=cursor(mc,partial);
             var lines=LINES.getBuffer(RenderType.lines());
             if (first!=null)
-                LevelRenderer.renderLineBox(pose,lines,new AABB(first).inflate(.015).move(camera.reverse()),.94F,.72F,.29F,.95F);
+                LevelRenderer.renderLineBox(pose,lines,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(first)).inflate(.015).move(camera.reverse()),.94F,.72F,.29F,.95F);
             if (!point.equals(first))
-                LevelRenderer.renderLineBox(pose,lines,new AABB(point).inflate(.009).move(camera.reverse()),.47F,.94F,.85F,.85F);
+                LevelRenderer.renderLineBox(pose,lines,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(point)).inflate(.009).move(camera.reverse()),.47F,.94F,.85F,.85F);
         }
         LINES.endBatch();
     }

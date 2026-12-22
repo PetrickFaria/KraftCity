@@ -58,7 +58,7 @@ public final class WorkerConversionGameTests {
     }
 
     private static Villager resident(ServerLevel level,BlockPos home){
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setPos(Vec3.atBottomCenterOf(home.east()));
         worker.setNoAi(true);
         level.addFreshEntity(worker);
@@ -67,7 +67,7 @@ public final class WorkerConversionGameTests {
     }
 
     private static ZombieVillager infect(Fixture f){
-        var zombie=EntityType.ZOMBIE.create(f.level);
+        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.level);
         zombie.setPos(f.worker.position());
         zombie.setNoAi(true);
         f.level.addFreshEntity(zombie);
@@ -106,10 +106,10 @@ public final class WorkerConversionGameTests {
                 f.level.setDayTime(1000);f.level.setRainLevel(0);f.level.setThunderLevel(0);
                 var start=Vec3.atBottomCenterOf(f.station.pos.above());
                 f.worker.setPos(start);
-                var bee=EntityType.BEE.create(f.level);
+                var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.level);
                 bee.setNoAi(true);bee.setPos(start.add(.8,.25,0));
                 var attempt=new CompoundTag();
-                attempt.putUUID("station",f.station.id);attempt.putInt("remaining",1);
+                attempt.store("station", net.minecraft.core.UUIDUtil.CODEC,f.station.id);attempt.putInt("remaining",1);
                 bee.getPersistentData().put("KCApiaryAttempt",attempt);
                 f.level.addFreshEntity(bee);
                 f.station.setItem(29,new ItemStack(Items.POPPY));
@@ -123,23 +123,23 @@ public final class WorkerConversionGameTests {
                 check(IndustrialRules.selectSize(f.level,f.station,11),"Level 4 selects 11×11");
             f.station.setItem(0,new ItemStack(Items.BREAD,7));
             var zombie=infect(f);
-            if(apiaryBee!=null)check(apiaryBee.kraftcity$isBonded()&&f.station.industry.getCompound("apiary_bees").size()==1,
+            if(apiaryBee!=null)check(apiaryBee.kraftcity$isBonded()&&f.station.industry.getCompoundOrEmpty("apiary_bees").size()==1,
                 "Infection revoked bee ownership");
             check(id.equals(f.station.worker)&&f.level.getEntity(id)==null,"Infection preserves assignment for "+profession);
             var saved=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag()));
             check(saved.awaitingCure(id),"Infection maps to original identity in SavedData");
-            var duplicate=EntityType.VILLAGER.create(f.level);
+            var duplicate=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level);
             duplicate.setUUID(id);
             duplicate.setPos(f.worker.position());
             check(!f.level.addFreshEntity(duplicate),"Duplicate resident identity was accepted");
             var zombieSave=zombie.saveWithoutId(new CompoundTag());
             zombie.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-            var loaded=EntityType.ZOMBIE_VILLAGER.create(f.level);
+            var loaded=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level);
             loaded.load(zombieSave);
             check(f.level.addFreshEntity(loaded),"Zombie chunk reload");
             cure(f,loaded);
             check(f.level.getEntity(id) instanceof Villager&&f.station.worker.equals(id),"Cure restores original worker for "+profession);
-            if(apiaryBee!=null)check(apiaryBee.kraftcity$isBonded()&&f.station.industry.getCompound("apiary_bees").size()==1,
+            if(apiaryBee!=null)check(apiaryBee.kraftcity$isBonded()&&f.station.industry.getCompoundOrEmpty("apiary_bees").size()==1,
                 "Cure lost or duplicated bee ownership");
             check(ResidenceData.get(f.level).owner(id)!=null&&f.station.getItem(0).getCount()==7,"Cure preserved residence and inventory");
             var progress=workforce.progress(id,profession.id());
@@ -222,7 +222,7 @@ public final class WorkerConversionGameTests {
         var id=f.worker.getUUID();
         var zombie=infect(f);
         f.station.setItem(0,new ItemStack(Items.BREAD,9));
-        var unrelated=EntityType.ZOMBIE_VILLAGER.create(f.level);
+        var unrelated=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level);
         unrelated.setPos(zombie.position());
         unrelated.setNoAi(true);
         f.level.addFreshEntity(unrelated);

@@ -35,7 +35,7 @@ public final class ApiaryBeeEyes extends RenderLayer<Bee,BeeModel<Bee>> {
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.AddLayers event){
-        BeeRenderer renderer=event.getRenderer(EntityType.BEE);
+        BeeRenderer renderer=event.getRenderer(net.minecraft.world.entity.EntityTypes.BEE);
         if(renderer!=null)renderer.addLayer(new ApiaryBeeEyes(renderer));
     }
 

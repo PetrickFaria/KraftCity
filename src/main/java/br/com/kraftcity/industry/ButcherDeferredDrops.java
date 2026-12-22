@@ -1,5 +1,8 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.ItemStackNbt;
+import br.com.kraftcity.persistence.KraftSavedData;
+import com.mojang.serialization.DynamicOps;
 import br.com.kraftcity.employment.EmploymentData;
 import java.util.ArrayDeque;
 import java.util.HashMap;
@@ -13,15 +16,17 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** Returns physical items held back by the former butcher quotas in existing saves. */
 final class ButcherDeferredDrops extends SavedData {
     private static final String LEGACY_DATA = "kraftcity_butcher_meat_quota";
+    private static final SavedDataType<ButcherDeferredDrops> TYPE = KraftSavedData.registryType(
+            LEGACY_DATA, ButcherDeferredDrops::new, ButcherDeferredDrops::load, ButcherDeferredDrops::save);
     private final Map<UUID, ArrayDeque<ItemStack>> waiting = new HashMap<>();
 
     static boolean release(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        var drops = level.getServer().overworld().getDataStorage()
-            .computeIfAbsent(ButcherDeferredDrops::load, ButcherDeferredDrops::new, LEGACY_DATA);
+        var drops = KraftSavedData.get(level.getServer().overworld(), TYPE);
         var stacks = drops.waiting.get(worker.getUUID());
         if (stacks == null || worker.isNoAi()
                 || !ProfessionalLoot.pickupFootprint(level, station).contains(worker.position())
@@ -38,29 +43,36 @@ final class ButcherDeferredDrops extends SavedData {
     }
 
     static ButcherDeferredDrops load(CompoundTag tag) {
+        return load(tag, ItemStackNbt.serverOps());
+    }
+
+    private static ButcherDeferredDrops load(CompoundTag tag, DynamicOps<Tag> ops) {
         var drops = new ButcherDeferredDrops();
         var workers = tag.getListOrEmpty("workers");
         for (int i = 0; i < workers.size(); i++) {
-            var entry = workers.getCompound(i);
-            if (!entry.hasUUID("worker")) continue;
+            var entry = workers.getCompoundOrEmpty(i);
+            if (!entry.read("worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()) continue;
             var stacks = new ArrayDeque<ItemStack>();
-            for (var saved : entry.getList("deferred", Tag.TAG_COMPOUND)) {
-                var stack = ItemStack.of((CompoundTag) saved);
+            for (var saved : entry.getListOrEmpty("deferred")) {
+                var stack = ItemStackNbt.read(ops, (CompoundTag) saved);
                 if (!stack.isEmpty()) stacks.add(stack);
             }
-            if (!stacks.isEmpty()) drops.waiting.put(entry.getUUID("worker"), stacks);
+            if (!stacks.isEmpty()) drops.waiting.put(entry.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), stacks);
         }
         return drops;
     }
 
-    @Override
     public CompoundTag save(CompoundTag tag) {
+        return save(tag, ItemStackNbt.serverOps());
+    }
+
+    private CompoundTag save(CompoundTag tag, DynamicOps<Tag> ops) {
         var workers = new ListTag();
         waiting.forEach((worker, stacks) -> {
             var entry = new CompoundTag();
             entry.store("worker", net.minecraft.core.UUIDUtil.CODEC, worker);
             var deferred = new ListTag();
-            for (var stack : stacks) deferred.add(stack.save(new CompoundTag()));
+            for (var stack : stacks) deferred.add(ItemStackNbt.write(ops, stack));
             entry.put("deferred", deferred);
             workers.add(entry);
         });

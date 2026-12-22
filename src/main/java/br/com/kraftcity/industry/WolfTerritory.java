@@ -34,12 +34,12 @@ public final class WolfTerritory {
         var marks=data.getCompoundOrEmpty(MARKS);
         var id=post.id.toString();
         var policy=MARKED.computeIfAbsent(target,key->new Policy());
-        if(!marks.contains(id,Tag.TAG_LONG)&&marks.size()>=MAX_MARKS){
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(marks, id, Tag.TAG_LONG)&&marks.size()>=MAX_MARKS){
             policy.updatedAt=Long.MIN_VALUE;
             centers(level,target);
             if(marks.size()>=MAX_MARKS)return;
         }
-        if(!marks.contains(id,Tag.TAG_LONG)||marks.getLong(id)!=Employment.epoch(post)){
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(marks, id, Tag.TAG_LONG)||marks.getLongOr(id, 0L)!=Employment.epoch(post)){
             marks.putLong(id,Employment.epoch(post));
             data.put(MARKS,marks);
             MARKED.put(target,policy);
@@ -74,11 +74,11 @@ public final class WolfTerritory {
         var active=new ArrayList<Vec3>();
         var posts=EmploymentData.get(level);
         boolean eligible=WolfTrainerWork.catalogTarget(target)&&!WolfTrainerWork.protectedTarget(level,target);
-        for(var key:List.copyOf(marks.getAllKeys())){
+        for(var key:List.copyOf(marks.keySet())){
             var post=eligible?station(posts,key):null;
             boolean valid=post!=null&&post.active&&post.worker!=null&&post.profession==Profession.WOLF_TRAINER
-                    &&post.dimension.equals(level.dimension())&&marks.contains(key,Tag.TAG_LONG)
-                    &&marks.getLong(key)==Employment.epoch(post)&&WolfTrainerWork.selected(post,target.getType())
+                    &&post.dimension.equals(level.dimension())&&br.com.kraftcity.persistence.NbtTypes.contains(marks, key, Tag.TAG_LONG)
+                    &&marks.getLongOr(key, 0L)==Employment.epoch(post)&&WolfTrainerWork.selected(post,target.getType())
                     &&ButcherWork.hasLinkedWolves(post)
                     &&(!level.hasChunkAt(post.pos)||post.at(level,post.pos));
             if(valid)active.add(Vec3.atCenterOf(post.pos));

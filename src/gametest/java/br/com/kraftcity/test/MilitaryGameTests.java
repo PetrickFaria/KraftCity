@@ -70,7 +70,7 @@ public final class MilitaryGameTests {
             f.v.setPos(Vec3.atBottomCenterOf(f.p.east(29).above()));
             f.v.setOnGround(true);
             f.v.setNoAi(false);
-            var attacker=mob(f,EntityType.SKELETON,35);
+            var attacker=mob(f,net.minecraft.world.entity.EntityTypes.SKELETON,35);
             attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             check(f.v.hurt(DamageSource.mobAttack(attacker),1),"Archer did not receive the attack in transit");
             float health=attacker.getHealth();
@@ -101,7 +101,7 @@ public final class MilitaryGameTests {
             f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
             f.l.setDayTime(14500);
             f.v.setNoAi(false);
-            var attacker=mob(f,EntityType.ZOMBIE,1);
+            var attacker=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,1);
             check(f.v.hurt(DamageSource.mobAttack(attacker),1),"Soldier was not hit on the way home");
             float health=attacker.getHealth();
             h.startSequence().thenWaitUntil(()->check(attacker.getHealth()<health
@@ -149,7 +149,7 @@ public final class MilitaryGameTests {
             f.v.setPos(origin);
             f.v.setOnGround(true);
             f.v.setNoAi(false);
-            var attacker=mob(f,EntityType.SKELETON,11);
+            var attacker=mob(f,net.minecraft.world.entity.EntityTypes.SKELETON,11);
             attacker.setPos(attacker.getX(),attacker.getY(),origin.z);
             var initial=new Arrow(f.l,attacker);
             initial.setPos(attacker.position());
@@ -207,7 +207,7 @@ public final class MilitaryGameTests {
             f.s.military.putBoolean("guard_order",true);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.east(21).above()));
             f.v.setNoAi(false);
-            var attacker=mob(f,EntityType.SKELETON,27);
+            var attacker=mob(f,net.minecraft.world.entity.EntityTypes.SKELETON,27);
             attacker.setNoGravity(true);
             attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             attacker.setPos(attacker.position().add(0,9,0));
@@ -241,7 +241,7 @@ public final class MilitaryGameTests {
             var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
             level.setBlockAndUpdate(bed,bedState.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
             level.setBlockAndUpdate(bed.south(),bedState);
-            var worker=EntityType.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             worker.setNoAi(true);
             worker.setPos(Vec3.atBottomCenterOf(bed.west()));
             check(level.addFreshEntity(worker)&&ResidenceData.get(level).link(level,home,worker).equals("ok"),"Upper residence fixture");
@@ -282,7 +282,7 @@ public final class MilitaryGameTests {
         check(zombie!=null,"soldier did not transform");
         check(Employment.dismiss(f.player,f.s,Employment.epoch(f.s)),"cannot dismiss zombie soldier");
         check(f.l.getEntity(id)==zombie&&f.s.worker==null&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)
-            &&zombie.getMainHandItem().isEmpty()&&!f.s.military.getBoolean("zombie"),"dismissal replaced entity or retained assignment/gear");
+            &&zombie.getMainHandItem().isEmpty()&&!f.s.military.getBooleanOr("zombie", false),"dismissal replaced entity or retained assignment/gear");
         var persisted=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag()));
         check(!persisted.detachedSoldier(id).isEmpty(),"detached soldier cure data was not saved");
         var villager=Military.cure(f.l,zombie);
@@ -292,11 +292,11 @@ public final class MilitaryGameTests {
         check(Employment.hire(f.player,f.s,id,Profession.SOLDIER).equals("ok")&&f.s.getItem(31).getCount()==1,"soldier rehire charged an emerald");
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void blacklist_hostile_defaults_and_explicit_creeper_policy(GameTestHelper h){var f=fixture(h);check(Military.selected(f.s,EntityType.ZOMBIE)&&Military.selected(f.s,EntityType.SKELETON)
-        &&Military.selected(f.s,EntityType.PILLAGER)&&!Military.selected(f.s,EntityType.CREEPER),"Hostile defaults");
-        var creeper=mob(f,EntityType.CREEPER,2);
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void blacklist_hostile_defaults_and_explicit_creeper_policy(GameTestHelper h){var f=fixture(h);check(Military.selected(f.s,net.minecraft.world.entity.EntityTypes.ZOMBIE)&&Military.selected(f.s,net.minecraft.world.entity.EntityTypes.SKELETON)
+        &&Military.selected(f.s,net.minecraft.world.entity.EntityTypes.PILLAGER)&&!Military.selected(f.s,net.minecraft.world.entity.EntityTypes.CREEPER),"Hostile defaults");
+        var creeper=mob(f,net.minecraft.world.entity.EntityTypes.CREEPER,2);
         check(!Military.authorized(f.l,f.s,f.v,creeper)&&Military.target(f.l,f.s,f.v)!=creeper,"Default Creeper pursuit");
-        Military.select(f.s,EntityType.CREEPER,true);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.CREEPER,true);
         for(var mode:Military.Mode.values()){
             mode(f,mode);
             f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
@@ -310,20 +310,20 @@ public final class MilitaryGameTests {
         mode(f,Military.Mode.GUARD);
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
         check(Military.authorized(f.l,f.s,f.v,creeper),"Creeper denied to an equipped archer");
-        Military.select(f.s,EntityType.CREEPER,false);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.CREEPER,false);
         check(!Military.authorized(f.l,f.s,f.v,creeper),"Explicit Creeper exclusion ignored");
         f.s.equipment.setItem(0,ItemStack.EMPTY);creeper.discard();
-        var cow=mob(f,EntityType.COW,2);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow before selection");Military.select(f.s,EntityType.COW,true);check(Military.authorized(f.l,f.s,f.v,cow),"Selected peaceful cow");Military.select(f.s,EntityType.COW,false);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow disabled");check(MilitaryNetwork.category(EntityType.WOLF,null)==1&&MilitaryNetwork.category(EntityType.COW,null)==0&&MilitaryNetwork.category(EntityType.ZOMBIE,null)==2,"Categories");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_defends_player_locally_without_needing_blacklist(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,EntityType.ZOMBIE,2);check(Military.authorized(f.l,f.s,f.v,z),"Natural hostile near player");Military.select(f.s,EntityType.ZOMBIE,false);check(!Military.authorized(f.l,f.s,f.v,z),"Deselection ignored");Military.select(f.s,EntityType.ZOMBIE,true);z.setPos(f.p.getX()+14.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Hostile outside player proximity");f.player.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Direct attack on owner lost priority");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void free_and_guard_require_protected_city_or_self_defense(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,2);for(var m:List.of(Military.Mode.FREE,Military.Mode.GUARD)){mode(f,m);check(Military.authorized(f.l,f.s,f.v,z),"City target "+m);}z.setPos(f.p.getX()+35,f.p.getY(),f.p.getZ()+35);check(!Military.authorized(f.l,f.s,f.v,z),"Nearby soldier alone authorizes nothing");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Self-defense inside new bounds");z.setPos(f.p.getX()+51.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Chase exceeded area");h.succeed();}
+        var cow=mob(f,net.minecraft.world.entity.EntityTypes.COW,2);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow before selection");Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);check(Military.authorized(f.l,f.s,f.v,cow),"Selected peaceful cow");Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,false);check(!Military.authorized(f.l,f.s,f.v,cow),"Cow disabled");check(MilitaryNetwork.category(net.minecraft.world.entity.EntityTypes.WOLF,null)==1&&MilitaryNetwork.category(net.minecraft.world.entity.EntityTypes.COW,null)==0&&MilitaryNetwork.category(net.minecraft.world.entity.EntityTypes.ZOMBIE,null)==2,"Categories");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_defends_player_locally_without_needing_blacklist(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);check(Military.authorized(f.l,f.s,f.v,z),"Natural hostile near player");Military.select(f.s,net.minecraft.world.entity.EntityTypes.ZOMBIE,false);check(!Military.authorized(f.l,f.s,f.v,z),"Deselection ignored");Military.select(f.s,net.minecraft.world.entity.EntityTypes.ZOMBIE,true);z.setPos(f.p.getX()+14.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Hostile outside player proximity");f.player.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Direct attack on owner lost priority");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void free_and_guard_require_protected_city_or_self_defense(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);for(var m:List.of(Military.Mode.FREE,Military.Mode.GUARD)){mode(f,m);check(Military.authorized(f.l,f.s,f.v,z),"City target "+m);}z.setPos(f.p.getX()+35,f.p.getY(),f.p.getZ()+35);check(!Military.authorized(f.l,f.s,f.v,z),"Nearby soldier alone authorizes nothing");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Self-defense inside new bounds");z.setPos(f.p.getX()+51.5,f.p.getY()+1,f.p.getZ()+.5);check(!Military.authorized(f.l,f.s,f.v,z),"Chase exceeded area");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military_guard_idle") public static void guard_faces_post_and_legacy_keep_maps_to_guard(GameTestHelper h){var f=fixture(h);clearTestHostiles(f);for(var type:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES)Military.select(f.s,type,false);f.s.military.putString("mode","KEEP");check(Military.mode(f.s)==Military.Mode.GUARD,"Keep migration");f.l.setBlock(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.EAST),3);Military.tick(f.l,f.s,f.v);check(f.v.getNavigation().isDone()&&f.v.getYRot()==Direction.EAST.toYRot(),"Guard stationary/front");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_damage_event_creates_order_only_after_actual_player_hit(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,EntityType.COW,2);check(!Military.authorized(f.l,f.s,f.v,z),"Pre-hit follow");z.hurt(DamageSource.playerAttack(f.player),1);check(!Military.authorized(f.l,f.s,f.v,z),"Unselected mob became eligible");Military.select(f.s,EntityType.COW,true);check(Military.authorized(f.l,f.s,f.v,z),"Selected target was not eligible");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void melee_weapon_break_then_punch_and_new_sword(GameTestHelper h){var f=fixture(h);var cow=mob(f,EntityType.COW,1);Military.select(f.s,EntityType.COW,true);var sword=new ItemStack(Items.WOODEN_SWORD);sword.setDamageValue(sword.getMaxDamage()-1);f.s.equipment.setItem(0,sword);Military.bind(f.s,f.v);f.s.military.putLong("attackAt",0);Military.combat(f.l,f.s,f.v,cow);check(sword.isEmpty(),"Sword did not break");check(cow.getHealth()<cow.getMaxHealth(),"Sword hit failed");f.s.military.putLong("attackAt",0);f.s.military.putLong("retreatUntil",0);cow.invulnerableTime=0;Military.bind(f.s,f.v);Military.combat(f.l,f.s,f.v,cow);check(f.v.getMainHandItem().isEmpty(),"No punch fallback");f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));Military.bind(f.s,f.v);check(f.v.getMainHandItem().is(Items.IRON_SWORD),"Replacement weapon");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void bow_ammo_durability_and_no_free_shot(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var bow=new ItemStack(Items.BOW);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-21);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==1,"Bow ammo/wear");check(!f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).isEmpty(),"No projectile");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_damage_event_creates_order_only_after_actual_player_hit(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);var z=mob(f,net.minecraft.world.entity.EntityTypes.COW,2);check(!Military.authorized(f.l,f.s,f.v,z),"Pre-hit follow");z.hurt(DamageSource.playerAttack(f.player),1);check(!Military.authorized(f.l,f.s,f.v,z),"Unselected mob became eligible");Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);check(Military.authorized(f.l,f.s,f.v,z),"Selected target was not eligible");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void melee_weapon_break_then_punch_and_new_sword(GameTestHelper h){var f=fixture(h);var cow=mob(f,net.minecraft.world.entity.EntityTypes.COW,1);Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);var sword=new ItemStack(Items.WOODEN_SWORD);sword.setDamageValue(sword.getMaxDamage()-1);f.s.equipment.setItem(0,sword);Military.bind(f.s,f.v);f.s.military.putLong("attackAt",0);Military.combat(f.l,f.s,f.v,cow);check(sword.isEmpty(),"Sword did not break");check(cow.getHealth()<cow.getMaxHealth(),"Sword hit failed");f.s.military.putLong("attackAt",0);f.s.military.putLong("retreatUntil",0);cow.invulnerableTime=0;Military.bind(f.s,f.v);Military.combat(f.l,f.s,f.v,cow);check(f.v.getMainHandItem().isEmpty(),"No punch fallback");f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));Military.bind(f.s,f.v);check(f.v.getMainHandItem().is(Items.IRON_SWORD),"Replacement weapon");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void bow_ammo_durability_and_no_free_shot(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);var bow=new ItemStack(Items.BOW);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-21);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==1,"Bow ammo/wear");check(!f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).isEmpty(),"No projectile");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void soldier_uses_all_material_bows_and_keeps_normal_munition_and_wear(GameTestHelper h){
         var f=fixture(h);
-        var target=mob(f,EntityType.ZOMBIE,5);
+        var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);
         var bows=MaterialEquipment.bows();
         double[] expectedBonus={0,.05,.12,.17,.23,.29,.36};
         double normal=2 + f.l.getDifficulty().getId()*.11;
@@ -366,7 +366,7 @@ public final class MilitaryGameTests {
             try {
                 var f=fixture(h);
                 for(var materials : List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR)){
-                    var hostile=mob(f,EntityType.ZOMBIE,2);
+                    var hostile=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);
                     for(int i=0;i<4;i++){
                         var armor=new ItemStack(materials.get(i).get());
                         check(SoldierMenu.validGear(i+2,armor),"Armor slot rejected "+armor);
@@ -396,26 +396,26 @@ public final class MilitaryGameTests {
         });
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void crossbow_quick_charge_multishot_consumes_one_arrow(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);var bow=new ItemStack(Items.CROSSBOW);bow.enchant(Enchantments.MULTISHOT,1);bow.enchant(Enchantments.QUICK_CHARGE,3);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-11);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==3,"Crossbow ammo/wear");check(f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).size()==3,"Multishot projectiles");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void armor_loses_vanilla_durability_and_enchantments_remain(GameTestHelper h){var f=fixture(h);var armor=new ItemStack(Items.IRON_CHESTPLATE);armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,2);f.s.equipment.setItem(3,armor);Military.bind(f.s,f.v);f.v.hurt(DamageSource.mobAttack(mob(f,EntityType.ZOMBIE,2)),4);check(armor.getDamageValue()==1&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==2,"Armor wear/enchantment damage="+armor.getDamageValue());h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void crossbow_quick_charge_multishot_consumes_one_arrow(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);var bow=new ItemStack(Items.CROSSBOW);bow.enchant(Enchantments.MULTISHOT,1);bow.enchant(Enchantments.QUICK_CHARGE,3);f.s.equipment.setItem(0,bow);f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);f.s.military.putLong("drawAt",f.l.getGameTime()-11);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==1&&bow.getDamageValue()==3,"Crossbow ammo/wear");check(f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3)).size()==3,"Multishot projectiles");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void armor_loses_vanilla_durability_and_enchantments_remain(GameTestHelper h){var f=fixture(h);var armor=new ItemStack(Items.IRON_CHESTPLATE);armor.enchant(Enchantments.ALL_DAMAGE_PROTECTION,2);f.s.equipment.setItem(3,armor);Military.bind(f.s,f.v);f.v.hurt(DamageSource.mobAttack(mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2)),4);check(armor.getDamageValue()==1&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.ALL_DAMAGE_PROTECTION,armor)==2,"Armor wear/enchantment damage="+armor.getDamageValue());h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void cumulative_five_levels_health_and_fractional_xp(GameTestHelper h){var f=fixture(h);f.v.setHealth(10);for(int i=0;i<5;i++){long xp=i*75000L;WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),Military.level(xp),xp);Military.stats(f.l,f.v);check(Military.level(xp)==i+1&&f.v.getMaxHealth()==14+4*i&&f.v.getHealth()==10,"Level health "+i);}check(Military.level(74999)==1&&Military.level(299999)==4&&Military.level(300000)==5,"Cumulative thresholds");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void xp_final_soldier_full_other_ten_percent_player_final_half(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,2);var other=UUID.randomUUID();Military.contribute(f.l,z,f.v.getUUID());Military.contribute(f.l,z,other);int reward=z.getExperienceReward();Military.award(f.l,z,f.v);Military.award(f.l,z,f.v);check(WorkforceData.get(f.l).soldierKills(f.v.getUUID())==1,"Duplicate kill award");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==reward*1000L,"Final soldier XP");check(WorkforceData.get(f.l).progress(other,Profession.SOLDIER.id()).xp()==reward*100L,"Other participant XP");Military.contribute(f.l,z,f.v.getUUID());Military.award(f.l,z,f.player);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==reward*1500L,"Player final half");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void expired_contribution_and_environmental_kill_give_no_xp(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,2);Military.contribute(f.l,z,f.v.getUUID());var c=z.getPersistentData().getCompound("KCMilitaryContributors");c.putLong(f.v.getUUID().toString(),f.l.getGameTime()-MilitaryModule.CONTRIBUTION_TICKS.get()-1);Military.award(f.l,z,f.player);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==0,"Expired XP");Military.contribute(f.l,z,f.v.getUUID());Military.award(f.l,z,null);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==0,"Environmental invented XP");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_death_intercept_preserves_uuid_gear_home_and_progress(GameTestHelper h){var f=fixture(h);var zombie=mob(f,EntityType.ZOMBIE,1);f.s.equipment.setItem(0,new ItemStack(Items.DIAMOND_SWORD));WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),3,150000);Military.bind(f.s,f.v);f.v.hurt(DamageSource.mobAttack(zombie),1000);var z=f.l.getEntity(f.v.getUUID());check(z instanceof SoldierZombie&&f.s.worker.equals(f.v.getUUID())&&f.s.military.getBoolean("zombie"),"Transformation identity/job");check(f.s.equipment.getItem(0).is(Items.DIAMOND_SWORD)&&ResidenceData.get(f.l).owner(f.v.getUUID())!=null&&((SoldierZombie)z).getMaxHealth()==22,"Transformation data");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void vanilla_weakness_apple_countdown_and_cure_restore_same_soldier(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,200));f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));z.mobInteract(f.player,InteractionHand.MAIN_HAND);check(z.isConverting()&&f.player.getMainHandItem().getCount()==1,"Vanilla cure start/payment");var tag=z.saveWithoutId(new CompoundTag());tag.putInt("ConversionTime",1);z.readAdditionalSaveData(tag);z.tick();check(f.l.getEntity(f.v.getUUID()) instanceof Villager&&f.s.worker.equals(f.v.getUUID())&&!f.s.military.getBoolean("zombie"),"Vanilla cure completion");check(f.s.equipment.getItem(0).is(Items.IRON_SWORD),"Cure lost equipment");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void xp_final_soldier_full_other_ten_percent_player_final_half(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);var other=UUID.randomUUID();Military.contribute(f.l,z,f.v.getUUID());Military.contribute(f.l,z,other);int reward=z.getExperienceReward();Military.award(f.l,z,f.v);Military.award(f.l,z,f.v);check(WorkforceData.get(f.l).soldierKills(f.v.getUUID())==1,"Duplicate kill award");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==reward*1000L,"Final soldier XP");check(WorkforceData.get(f.l).progress(other,Profession.SOLDIER.id()).xp()==reward*100L,"Other participant XP");Military.contribute(f.l,z,f.v.getUUID());Military.award(f.l,z,f.player);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==reward*1500L,"Player final half");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void expired_contribution_and_environmental_kill_give_no_xp(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);Military.contribute(f.l,z,f.v.getUUID());var c=z.getPersistentData().getCompound("KCMilitaryContributors");c.putLong(f.v.getUUID().toString(),f.l.getGameTime()-MilitaryModule.CONTRIBUTION_TICKS.get()-1);Military.award(f.l,z,f.player);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==0,"Expired XP");Military.contribute(f.l,z,f.v.getUUID());Military.award(f.l,z,null);check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==0,"Environmental invented XP");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_death_intercept_preserves_uuid_gear_home_and_progress(GameTestHelper h){var f=fixture(h);var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,1);f.s.equipment.setItem(0,new ItemStack(Items.DIAMOND_SWORD));WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),3,150000);Military.bind(f.s,f.v);f.v.hurt(DamageSource.mobAttack(zombie),1000);var z=f.l.getEntity(f.v.getUUID());check(z instanceof SoldierZombie&&f.s.worker.equals(f.v.getUUID())&&f.s.military.getBooleanOr("zombie", false),"Transformation identity/job");check(f.s.equipment.getItem(0).is(Items.DIAMOND_SWORD)&&ResidenceData.get(f.l).owner(f.v.getUUID())!=null&&((SoldierZombie)z).getMaxHealth()==22,"Transformation data");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void vanilla_weakness_apple_countdown_and_cure_restore_same_soldier(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,200));f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));z.mobInteract(f.player,InteractionHand.MAIN_HAND);check(z.isConverting()&&f.player.getMainHandItem().getCount()==1,"Vanilla cure start/payment");var tag=z.saveWithoutId(new CompoundTag());tag.putInt("ConversionTime",1);z.readAdditionalSaveData(tag);z.tick();check(f.l.getEntity(f.v.getUUID()) instanceof Villager&&f.s.worker.equals(f.v.getUUID())&&!f.s.military.getBooleanOr("zombie", false),"Vanilla cure completion");check(f.s.equipment.getItem(0).is(Items.IRON_SWORD),"Cure lost equipment");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_final_death_drops_once_and_releases_home(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.hurt(DamageSource.GENERIC,1000);check(f.s.worker==null&&f.s.equipment.isEmpty()&&ResidenceData.get(f.l).owner(f.v.getUUID())==null,"Final death links/items");long n=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(3),e->e.getItem().is(Items.IRON_SWORD)).stream().mapToLong(e->e.getItem().getCount()).sum();check(n==1,"Final drop duplicate/loss "+n);h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void station_schema_one_preserves_gear_military_modes_xp_and_old_slots(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(2,new ItemStack(Items.DIAMOND_HELMET));f.s.setItem(0,new ItemStack(Items.BREAD,7));f.s.military.putString("mode","GUARD");Military.select(f.s,EntityType.COW,true);var tag=EmploymentData.get(f.l).save(new CompoundTag());var restored=EmploymentData.load(tag).station(f.s.id);check(tag.getInt("schema")==1&&restored.getContainerSize()==32&&restored.getItem(0).getCount()==7&&restored.equipment.getItem(2).is(Items.DIAMOND_HELMET)&&Military.mode(restored)==Military.Mode.GUARD&&Military.selected(restored,EntityType.COW),"Military additive save");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void break_recoverable_token_retains_one_inventory_and_progress(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));f.s.setItem(0,new ItemStack(Items.ARROW,12));WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),2,75000);f.l.removeBlock(f.p,false);check(!f.s.active&&f.s.worker==null&&f.v.getMainHandItem().isEmpty()&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&f.s.getItem(0).getCount()==12,"Break authority");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==75000,"Break XP");var tokens=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new AABB(f.p).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation"));check(tokens.size()==1,"One recovery token");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void shifts_sleeping_soldier_never_fights(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,1);f.l.setDayTime(14000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Day soldier at night");f.s.military.putString("shift","NIGHT");check(Military.onDuty(f.l,f.s),"Night duty");f.l.setDayTime(1000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Night soldier daytime");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void station_schema_one_preserves_gear_military_modes_xp_and_old_slots(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(2,new ItemStack(Items.DIAMOND_HELMET));f.s.setItem(0,new ItemStack(Items.BREAD,7));f.s.military.putString("mode","GUARD");Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);var tag=EmploymentData.get(f.l).save(new CompoundTag());var restored=EmploymentData.load(tag).station(f.s.id);check(tag.getIntOr("schema", 0)==1&&restored.getContainerSize()==32&&restored.getItem(0).getCount()==7&&restored.equipment.getItem(2).is(Items.DIAMOND_HELMET)&&Military.mode(restored)==Military.Mode.GUARD&&Military.selected(restored,net.minecraft.world.entity.EntityTypes.COW),"Military additive save");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void break_recoverable_token_retains_one_inventory_and_progress(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));f.s.setItem(0,new ItemStack(Items.ARROW,12));WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),2,75000);f.l.removeBlock(f.p,false);check(!f.s.active&&f.s.worker==null&&f.v.getMainHandItem().isEmpty()&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&f.s.getItem(0).getCount()==12,"Break authority");check(WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==75000,"Break XP");var tokens=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.p)).inflate(2),e->e.getItem().hasTag()&&e.getItem().getTag().hasUUID("KraftCityStation"));check(tokens.size()==1,"One recovery token");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void shifts_sleeping_soldier_never_fights(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,1);f.l.setDayTime(14000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Day soldier at night");f.s.military.putString("shift","NIGHT");check(Military.onDuty(f.l,f.s),"Night duty");f.l.setDayTime(1000);check(!Military.onDuty(f.l,f.s)&&!Military.authorized(f.l,f.s,f.v,z),"Night soldier daytime");h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military_shield")
     public static void shield_blocks_and_wears_vanilla_amount(GameTestHelper h){
         var f=fixture(h);
-        var zombie=mob(f,EntityType.ZOMBIE,5);
+        var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);
         var shield=new ItemStack(Items.SHIELD);
         f.s.equipment.setItem(1,shield);
         Military.bind(f.s,f.v);
-        f.s.military.putUUID("target",zombie.getUUID());
+        f.s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,zombie.getUUID());
         float east=Direction.EAST.toYRot();
         f.v.setYRot(east);
         f.v.startUsingItem(InteractionHand.OFF_HAND);
@@ -431,27 +431,27 @@ public final class MilitaryGameTests {
             +" blocking="+f.v.isBlocking()+" usingTicks="+f.v.getTicksUsingItem());
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/military_sleep") public static void residential_bed_day_sleep_night_shift_no_threat_wake_and_double_healing(GameTestHelper h){var f=fixture(h);f.s.military.putString("shift","NIGHT");var bed=f.home.east();f.l.setBlock(bed,Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD).setValue(BedBlock.FACING,Direction.EAST),3);f.v.setPos(bed.getX()+.5,bed.getY(),bed.getZ()+.5);f.v.setHealth(5);f.v.tickCount=100;Military.tick(f.l,f.s,f.v);check(f.v.isSleeping()&&f.v.getHealth()==5,"Daytime bed sleep added premature healing");var z=mob(f,EntityType.ZOMBIE,1);check(!Military.authorized(f.l,f.s,f.v,z),"Sleeping soldier woke for target");check(ResidenceData.get(f.l).bedClaim(f.v.getUUID())!=null,"Bed claim lost");f.l.setDayTime(14000);Military.tick(f.l,f.s,f.v);check(!f.v.isSleeping(),"Night shift did not wake for duty");f.l.setDayTime(1000);h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_block_break_cannot_duplicate_or_rehire_until_cured(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);f.l.removeBlock(f.p,false);check(f.s.worker==null&&!f.s.active&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&z.getMainHandItem().isEmpty(),"Detached zombie retained equipment clone");check(Military.station(z)==f.s,"Suspended transformation lost identity");var cured=Military.cure(f.l,z);check(cured!=null&&cured.getMainHandItem().isEmpty()&&!f.s.military.getBoolean("zombie")&&f.s.worker==null,"Cure auto-employed detached soldier");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/military_sleep") public static void residential_bed_day_sleep_night_shift_no_threat_wake_and_double_healing(GameTestHelper h){var f=fixture(h);f.s.military.putString("shift","NIGHT");var bed=f.home.east();f.l.setBlock(bed,Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD).setValue(BedBlock.FACING,Direction.EAST),3);f.v.setPos(bed.getX()+.5,bed.getY(),bed.getZ()+.5);f.v.setHealth(5);f.v.tickCount=100;Military.tick(f.l,f.s,f.v);check(f.v.isSleeping()&&f.v.getHealth()==5,"Daytime bed sleep added premature healing");var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,1);check(!Military.authorized(f.l,f.s,f.v,z),"Sleeping soldier woke for target");check(ResidenceData.get(f.l).bedClaim(f.v.getUUID())!=null,"Bed claim lost");f.l.setDayTime(14000);Military.tick(f.l,f.s,f.v);check(!f.v.isSleeping(),"Night shift did not wake for duty");f.l.setDayTime(1000);h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_block_break_cannot_duplicate_or_rehire_until_cured(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);f.l.removeBlock(f.p,false);check(f.s.worker==null&&!f.s.active&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&z.getMainHandItem().isEmpty(),"Detached zombie retained equipment clone");check(Military.station(z)==f.s,"Suspended transformation lost identity");var cured=Military.cure(f.l,z);check(cured!=null&&cured.getMainHandItem().isEmpty()&&!f.s.military.getBooleanOr("zombie", false)&&f.s.worker==null,"Cure auto-employed detached soldier");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void final_zombie_death_respects_vanishing(GameTestHelper h){var f=fixture(h);var sword=new ItemStack(Items.IRON_SWORD);sword.enchant(Enchantments.VANISHING_CURSE,1);f.s.equipment.setItem(0,sword);var z=Military.zombify(f.l,f.v);z.hurt(DamageSource.GENERIC,1000);check(f.s.equipment.isEmpty()&&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(2),e->e.getItem().is(Items.IRON_SWORD)).isEmpty(),"Vanishing curse duplicated drop");h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void block_worker_and_reconnected_menus_share_one_gear_inventory(GameTestHelper h){var f=fixture(h);var a=new SoldierMenu(1,f.player.getInventory(),f.s,null);var b=new SoldierMenu(2,f.player.getInventory(),f.s,f.v.getUUID());a.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));a.inventory.setItem(1,new ItemStack(Items.ARROW,9));var c=new SoldierMenu(3,f.player.getInventory(),f.s,null);check(a.inventory==b.inventory&&b.inventory==c.inventory&&a.equipment==b.equipment&&b.equipment==c.equipment&&c.equipment.getItem(0).is(Items.IRON_SWORD)&&c.inventory.getItem(1).getCount()==9,"Military menu duplication");check(a.slots.size()==74&&!a.slots.get(31).isActive()&&!a.slots.get(31).mayPlace(new ItemStack(Items.EMERALD))&&!a.slots.get(31).mayPlace(new ItemStack(Items.DIAMOND)),"Military slots/payment");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void housing_loss_rehire_retains_soldier_level_and_block_equipment(GameTestHelper h){var f=fixture(h);WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.SOLDIER.id(),3,150000);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));Military.bind(f.s,f.v);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());check(f.s.worker==null&&f.v.getMainHandItem().isEmpty()&&f.s.equipment.getItem(0).is(Items.IRON_SWORD),"Housing loss gear authority");check(ResidenceData.get(f.l).link(f.l,f.home,f.v).equals("ok")&&f.s.worker==null,"Automatic employment after rehouse");check(Employment.hire(f.player,f.s,f.v.getUUID(),Profession.SOLDIER).equals("ok")&&f.s.getItem(31).getCount()==15&&f.v.getMaxHealth()==22&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SOLDIER.id()).xp()==150000,"Rehire progression/payment");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_remembers_multiple_player_hits_but_ignores_unselected_peaceful_mobs(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);Military.select(f.s,EntityType.COW,true);var a=mob(f,EntityType.COW,2);var b=mob(f,EntityType.COW,3);var c=mob(f,EntityType.PIG,4);a.hurt(DamageSource.playerAttack(f.player),1);b.hurt(DamageSource.playerAttack(f.player),1);check(Military.authorized(f.l,f.s,f.v,a)&&Military.authorized(f.l,f.s,f.v,b)&&!Military.authorized(f.l,f.s,f.v,c),"Follow target memory");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void final_death_obeys_disabled_mob_loot_without_items_or_xp(GameTestHelper h){var f=fixture(h);boolean previous=f.l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);try{f.l.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(false,f.l.getServer());f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.hurt(DamageSource.GENERIC,1000);check(f.s.equipment.isEmpty()&&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(2),e->e.getItem().is(Items.IRON_SWORD)).isEmpty(),"Mob loot rule ignored");}finally{f.l.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(previous,f.l.getServer());}h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void bow_cannot_shoot_through_wall_or_consume_ammo_without_los(GameTestHelper h){var f=fixture(h);var z=mob(f,EntityType.ZOMBIE,5);f.s.equipment.setItem(0,new ItemStack(Items.BOW));f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);for(int y=0;y<4;y++)for(int dz=-1;dz<=1;dz++)f.l.setBlock(f.p.offset(2,y,dz),Blocks.STONE.defaultBlockState(),3);check(!f.v.hasLineOfSight(z),"Wall fixture did not block LOS");f.s.military.putLong("drawAt",f.l.getGameTime()-21);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==2&&f.s.equipment.getItem(0).getDamageValue()==0&&!f.s.military.contains("drawAt"),"Arrow crossed wall or consumed ammo");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void follow_remembers_multiple_player_hits_but_ignores_unselected_peaceful_mobs(GameTestHelper h){var f=fixture(h);mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);var a=mob(f,net.minecraft.world.entity.EntityTypes.COW,2);var b=mob(f,net.minecraft.world.entity.EntityTypes.COW,3);var c=mob(f,net.minecraft.world.entity.EntityTypes.PIG,4);a.hurt(DamageSource.playerAttack(f.player),1);b.hurt(DamageSource.playerAttack(f.player),1);check(Military.authorized(f.l,f.s,f.v,a)&&Military.authorized(f.l,f.s,f.v,b)&&!Military.authorized(f.l,f.s,f.v,c),"Follow target memory");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void final_death_obeys_disabled_mob_loot_without_items_or_xp(GameTestHelper h){var f=fixture(h);boolean previous=f.l.getGameRules().get(GameRules.MOB_DROPS);try{f.l.getGameRules().set(GameRules.MOB_DROPS,false,f.l.getServer());f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.hurt(DamageSource.GENERIC,1000);check(f.s.equipment.isEmpty()&&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(2),e->e.getItem().is(Items.IRON_SWORD)).isEmpty(),"Mob loot rule ignored");}finally{f.l.getGameRules().set(GameRules.MOB_DROPS,previous,f.l.getServer());}h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void bow_cannot_shoot_through_wall_or_consume_ammo_without_los(GameTestHelper h){var f=fixture(h);var z=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);f.s.equipment.setItem(0,new ItemStack(Items.BOW));f.s.setItem(0,new ItemStack(Items.ARROW,2));Military.bind(f.s,f.v);for(int y=0;y<4;y++)for(int dz=-1;dz<=1;dz++)f.l.setBlock(f.p.offset(2,y,dz),Blocks.STONE.defaultBlockState(),3);check(!f.v.hasLineOfSight(z),"Wall fixture did not block LOS");f.s.military.putLong("drawAt",f.l.getGameTime()-21);Military.combat(f.l,f.s,f.v,z);check(f.s.getItem(0).getCount()==2&&f.s.equipment.getItem(0).getDamageValue()==0&&!f.s.military.contains("drawAt"),"Arrow crossed wall or consumed ammo");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_reload_rebinds_ledger_and_preserves_curing_countdown(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,200));f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE));z.mobInteract(f.player,InteractionHand.MAIN_HAND);var saved=z.saveWithoutId(new CompoundTag());z.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);var loaded=MilitaryModule.ZOMBIE.get().create(f.l);loaded.load(saved);f.l.addFreshEntity(loaded);check(loaded.isConverting()&&loaded.getUUID().equals(f.v.getUUID())&&loaded.getMainHandItem()==f.s.equipment.getItem(0)&&f.s.worker.equals(loaded.getUUID()),"Reloaded zombie lost cure/ledger/identity");loaded.setNoAi(true);h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void charged_crossbow_fires_saved_projectile_once_without_new_ammo(GameTestHelper h){var f=fixture(h);var target=mob(f,EntityType.ZOMBIE,5);var crossbow=new ItemStack(Items.CROSSBOW);var arrows=new ListTag();arrows.add(new ItemStack(Items.ARROW).save(new CompoundTag()));crossbow.getOrCreateTag().put("ChargedProjectiles",arrows);CrossbowItem.setCharged(crossbow,true);f.s.equipment.setItem(0,crossbow);Military.bind(f.s,f.v);Military.combat(f.l,f.s,f.v,target);check(!CrossbowItem.isCharged(crossbow)&&crossbow.getTag().getList("ChargedProjectiles",Tag.TAG_COMPOUND).isEmpty()&&crossbow.getDamageValue()==1,"Loaded projectile was retained or not shot");long shots=f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3),a->a.getOwner()==f.v).size();Military.combat(f.l,f.s,f.v,target);check(shots==1&&f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3),a->a.getOwner()==f.v).size()==1,"Saved projectile fired twice");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void charged_crossbow_fires_saved_projectile_once_without_new_ammo(GameTestHelper h){var f=fixture(h);var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);var crossbow=new ItemStack(Items.CROSSBOW);var arrows=new ListTag();arrows.add(new ItemStack(Items.ARROW).save(new CompoundTag()));crossbow.getOrCreateTag().put("ChargedProjectiles",arrows);CrossbowItem.setCharged(crossbow,true);f.s.equipment.setItem(0,crossbow);Military.bind(f.s,f.v);Military.combat(f.l,f.s,f.v,target);check(!CrossbowItem.isCharged(crossbow)&&crossbow.getTag().getList("ChargedProjectiles",Tag.TAG_COMPOUND).isEmpty()&&crossbow.getDamageValue()==1,"Loaded projectile was retained or not shot");long shots=f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3),a->a.getOwner()==f.v).size();Military.combat(f.l,f.s,f.v,target);check(shots==1&&f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(3),a->a.getOwner()==f.v).size()==1,"Saved projectile fired twice");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void exhausted_zombie_helmet_cannot_be_rebound_from_ledger(GameTestHelper h){var f=fixture(h);var helmet=new ItemStack(Items.IRON_HELMET);f.s.equipment.setItem(2,helmet);var z=Military.zombify(f.l,f.v);helmet.setDamageValue(helmet.getMaxDamage());z.setItemSlot(EquipmentSlot.HEAD,ItemStack.EMPTY);Military.bind(f.s,z);check(f.s.equipment.getItem(2).isEmpty()&&z.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),"Broken helmet resurrected");h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military") public static void isolated_soldier_does_not_create_civilian_protection_radius(GameTestHelper h){var f=fixture(h);var remote=new BlockPos(-4096,-50,-4096);f.l.getChunkAt(remote);f.l.setBlock(remote,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState(),3);((WorkBlockEntity)f.l.getBlockEntity(remote)).bind(f.s.id);f.s.pos=remote;f.s.setChanged();f.v.setPos(remote.getX()+.5,remote.getY()+1,remote.getZ()+.5);var z=EntityType.ZOMBIE.create(f.l);z.setNoAi(true);z.setPos(remote.getX()+2.5,remote.getY()+1,remote.getZ()+.5);f.l.addFreshEntity(z);check(!Military.protectedArea(f.l,z)&&Military.authorized(f.l,f.s,f.v,z),"Nearby hostile not authorized independently of residential protection");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Selected immediate self-defense blocked");mode(f,Military.Mode.FOLLOW);check(Military.authorized(f.l,f.s,f.v,z),"Follow blocked self-defense");Military.select(f.s,EntityType.ZOMBIE,false);h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military") public static void isolated_soldier_does_not_create_civilian_protection_radius(GameTestHelper h){var f=fixture(h);var remote=new BlockPos(-4096,-50,-4096);f.l.getChunkAt(remote);f.l.setBlock(remote,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState(),3);((WorkBlockEntity)f.l.getBlockEntity(remote)).bind(f.s.id);f.s.pos=remote;f.s.setChanged();f.v.setPos(remote.getX()+.5,remote.getY()+1,remote.getZ()+.5);var z=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.l);z.setNoAi(true);z.setPos(remote.getX()+2.5,remote.getY()+1,remote.getZ()+.5);f.l.addFreshEntity(z);check(!Military.protectedArea(f.l,z)&&Military.authorized(f.l,f.s,f.v,z),"Nearby hostile not authorized independently of residential protection");f.v.setLastHurtByMob(z);check(Military.authorized(f.l,f.s,f.v,z),"Selected immediate self-defense blocked");mode(f,Military.Mode.FOLLOW);check(Military.authorized(f.l,f.s,f.v,z),"Follow blocked self-defense");Military.select(f.s,net.minecraft.world.entity.EntityTypes.ZOMBIE,false);h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void explicit_mod_mob_selection_can_authorize_hostile_soldier_zombie(GameTestHelper h){var f=fixture(h);var other=EntityType.VILLAGER.create(f.l);other.setNoAi(true);other.setAge(0);other.setPos(f.p.getX()-2,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(other);check(ResidenceData.get(f.l).link(f.l,f.home,other).equals("ok"),"Second military resident");var post=f.p.west(3);f.l.setBlock(post,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,15));check(Employment.hire(f.player,s,other.getUUID(),Profession.SOLDIER).equals("ok"),"Second military hire");var z=Military.zombify(f.l,other);check(!Military.selected(f.s,z.getType())&&!Military.authorized(f.l,f.s,f.v,z),"Naturally hostile mod creature required blacklist");Military.select(f.s,MilitaryModule.ZOMBIE.get(),true);check(Military.authorized(f.l,f.s,f.v,z),"Selected hostile mod creature remained immune");z.setNoAi(true);h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void explicit_mod_mob_selection_can_authorize_hostile_soldier_zombie(GameTestHelper h){var f=fixture(h);var other=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);other.setNoAi(true);other.setAge(0);other.setPos(f.p.getX()-2,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(other);check(ResidenceData.get(f.l).link(f.l,f.home,other).equals("ok"),"Second military resident");var post=f.p.west(3);f.l.setBlock(post,WorkModule.MILITARY.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,15));check(Employment.hire(f.player,s,other.getUUID(),Profession.SOLDIER).equals("ok"),"Second military hire");var z=Military.zombify(f.l,other);check(!Military.selected(f.s,z.getType())&&!Military.authorized(f.l,f.s,f.v,z),"Naturally hostile mod creature required blacklist");Military.select(f.s,MilitaryModule.ZOMBIE.get(),true);check(Military.authorized(f.l,f.s,f.v,z),"Selected hostile mod creature remained immune");z.setNoAi(true);h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/military") public static void follow_and_worker_menu_do_not_force_load_distant_post_chunk(GameTestHelper h){var f=fixture(h);var cold=new BlockPos(16000000,60,16000000);check(!f.l.hasChunkAt(cold),"Cold chunk fixture already loaded");f.s.pos=cold;mode(f,Military.Mode.FOLLOW);f.l.addNewPlayer(f.player);f.player.setPos(f.v.getX()+4,f.v.getY(),f.v.getZ());var viaWorker=new SoldierMenu(1,f.player.getInventory(),f.s,f.v.getUUID());var viaBlock=new SoldierMenu(2,f.player.getInventory(),f.s,null);check(viaWorker.stillValid(f.player)&&!viaBlock.stillValid(f.player)&&!f.l.hasChunkAt(cold),"Remote menu forced chunk or denied worker");f.v.setOnGround(true);Military.tick(f.l,f.s,f.v);check(!f.l.hasChunkAt(cold)&&f.s.worker.equals(f.v.getUUID())&&f.v.getNavigation().isDone(),"Follow ignored distant post bounds or forced its chunk");h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void removed_zombie_without_death_clears_ghost_contract_and_keeps_post_items(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.discard();check(f.s.worker==null&&!f.s.military.getBoolean("zombie")&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&ResidenceData.get(f.l).owner(f.v.getUUID())==null,"Discard left ghost or lost items");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void removed_zombie_without_death_clears_ghost_contract_and_keeps_post_items(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);z.discard();check(f.s.worker==null&&!f.s.military.getBooleanOr("zombie", false)&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&ResidenceData.get(f.l).owner(f.v.getUUID())==null,"Discard left ghost or lost items");h.succeed();}
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
     public static void right_click_equips_by_slot_and_retains_item_data(GameTestHelper h){
@@ -535,7 +535,7 @@ public final class MilitaryGameTests {
         var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chestPos);
         var binding=UUID.randomUUID();
         chest.getPersistentData().putUUID("KraftCityDiscardIdentity",binding);
-        f.s.industry.putUUID("discard_binding_id",binding);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,binding);
         f.s.industry.putLong("discard_binding_pos",chestPos.asLong());
         var sword=new ItemStack(Items.IRON_SWORD);
         f.s.equipment.setItem(0,sword);
@@ -545,9 +545,9 @@ public final class MilitaryGameTests {
         Military.tick(f.l,f.s,f.v);
         check(f.s.getItem(0).getCount()==8,"Full barrel lost items");
         chest.setItem(0,new ItemStack(Items.COBBLESTONE,62));
-        var threat=mob(f,EntityType.ZOMBIE,3);
+        var threat=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,3);
         f.v.setLastHurtByMob(threat);
-        f.s.military.putUUID("target",threat.getUUID());
+        f.s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
         Military.tick(f.l,f.s,f.v);
         check(f.s.getItem(0).getCount()==8,"Soldier unloaded during a threat");
         threat.discard();
@@ -574,7 +574,7 @@ public final class MilitaryGameTests {
             if(!at.equals(f.home))f.l.setBlock(at,Blocks.STONE.defaultBlockState(),3);
         var villagers=new ArrayList<Villager>();
         for(int i=0;i<3;i++){
-            var resident=EntityType.VILLAGER.create(f.l);
+            var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
             resident.setAge(0);
             resident.setNoAi(true);
             resident.setInvulnerable(true);
@@ -629,16 +629,16 @@ public final class MilitaryGameTests {
         f.s.equipment.setItem(0,bow);
         f.s.setItem(0,new ItemStack(Items.ARROW,8));
         Military.bind(f.s,f.v);
-        var first=mob(f,EntityType.ZOMBIE,6);
+        var first=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,6);
         f.s.military.putLong("drawAt",f.l.getGameTime()-20);
         Military.combat(f.l,f.s,f.v,first);
         long firstShot=f.l.getGameTime();
-        check(bow.getDamageValue()==1&&f.s.military.getLong("bowReadyAt")==firstShot+60,"Bow cooldown was not armed");
+        check(bow.getDamageValue()==1&&f.s.military.getLongOr("bowReadyAt", 0L)==firstShot+60,"Bow cooldown was not armed");
         first.discard();
         Military.clearTask(f.v,f.s);
-        var second=mob(f,EntityType.ZOMBIE,-5);
+        var second=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,-5);
         var loaded=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(loaded.military.getLong("bowReadyAt")==firstShot+60&&loaded.military.getInt("bowInterval")==60,
+        check(loaded.military.getLongOr("bowReadyAt", 0L)==firstShot+60&&loaded.military.getIntOr("bowInterval", 0)==60,
                 "Cooldown lost on save");
         h.startSequence().thenExecuteFor(59,()->{
             Military.combat(f.l,f.s,f.v,second);
@@ -697,7 +697,7 @@ public final class MilitaryGameTests {
         var chest=(net.minecraft.world.level.block.entity.BarrelBlockEntity)f.l.getBlockEntity(chestPos);
         UUID binding=UUID.randomUUID();
         chest.getPersistentData().putUUID("KraftCityDiscardIdentity",binding);
-        f.s.industry.putUUID("discard_binding_id",binding);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,binding);
         f.s.industry.putLong("discard_binding_pos",chestPos.asLong());
         f.s.setItem(0,new ItemStack(Items.BONE,3));
         f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
@@ -773,11 +773,11 @@ public final class MilitaryGameTests {
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
         f.s.setItem(0,new ItemStack(Items.ARROW,8));
         Military.bind(f.s,f.v);
-        var front=mob(f,EntityType.ZOMBIE,3);
-        var rear=mob(f,EntityType.ZOMBIE,-2);
-        var excluded=mob(f,EntityType.CREEPER,1);
+        var front=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,3);
+        var rear=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,-2);
+        var excluded=mob(f,net.minecraft.world.entity.EntityTypes.CREEPER,1);
         front.setTarget(f.v);rear.setTarget(f.v);
-        Military.select(f.s,EntityType.CREEPER,false);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.CREEPER,false);
         check(Military.target(f.l,f.s,f.v)==rear&&!Military.authorized(f.l,f.s,f.v,excluded),
             "A closer enemy lost priority or an excluded Creeper became a target");
         Military.combat(f.l,f.s,f.v,rear);
@@ -809,7 +809,7 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
     public static void vertical_boundary_limits_targets_combat_and_motion(GameTestHelper h){
         var f=fixture(h,20);
-        var zombie=mob(f,EntityType.ZOMBIE,0);
+        var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,0);
         f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
         Military.bind(f.s,f.v);
         f.v.setLastHurtByMob(zombie);
@@ -872,9 +872,9 @@ public final class MilitaryGameTests {
         nearbySoldiers.forEach(villager->villager.setNoAi(true));
         var previousDifficulty=f.l.getDifficulty();
         f.l.getServer().setDifficulty(Difficulty.NORMAL,true);
-        var resident=mob(f,EntityType.VILLAGER,-5);
+        var resident=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,-5);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,resident)),"Resident for patrol scenario");
-        var farmer=mob(f,EntityType.VILLAGER,4);
+        var farmer=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,4);
         farmer.setPos(Vec3.atBottomCenterOf(f.p.offset(4,1,2)));
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,farmer)),"Farmer residence for patrol scenario");
         var farmerPos=f.p.offset(6,0,3);
@@ -884,8 +884,8 @@ public final class MilitaryGameTests {
         check("ok".equals(Employment.hire(f.player,farmerStation,farmer.getUUID(),Profession.FARMER)),"Hire nearby farmer");
         // The item in this scene belongs to the patrol pickup phase.
         for(int slot=0;slot<27;slot++)farmerStation.setItem(slot,new ItemStack(Items.DIRT,64));
-        boolean naturalSpawns=f.l.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
-        f.l.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,f.l.getServer());
+        boolean naturalSpawns=f.l.getGameRules().get(GameRules.SPAWN_MOBS);
+        f.l.getGameRules().set(GameRules.SPAWN_MOBS,false,f.l.getServer());
         f.l.setWeatherParameters(0,10000,true,true);
         f.l.setRainLevel(1);
         f.l.setThunderLevel(1);
@@ -905,18 +905,18 @@ public final class MilitaryGameTests {
             .thenWaitUntil(()->check(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<1e-8,
                 "Returned soldier did not center on post"))
             .thenExecute(()->{
-                var threat=mob(f,EntityType.ZOMBIE,4);
+                var threat=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,4);
                 threat.setPersistenceRequired();
                 threat.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,1000));
                 threat.setHealth(2);
                 check(threat.doHurtTarget(farmer),"Zombie did not actually attack the farmer");
-                f.s.military.putUUID("visual_test_threat",threat.getUUID());
+                f.s.military.store("visual_test_threat", net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
             })
             .thenWaitUntil(()->{
-                var threat=f.l.getEntity(f.s.military.getUUID("visual_test_threat"));
+                var threat=f.l.getEntity(f.s.military.read("visual_test_threat", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 check((threat==null||!threat.isAlive())&&f.s.equipment.getItem(0).getDamageValue()>0,
                     "Guard did not kill the hostile during thunder: soldier="+f.v.position()+" path="+f.v.getNavigation().getTargetPos()
-                        +" target="+threat+" selected="+f.s.military.getString("target")+" durability="+f.s.equipment.getItem(0).getDamageValue()
+                        +" target="+threat+" selected="+f.s.military.getStringOr("target", "")+" durability="+f.s.equipment.getItem(0).getDamageValue()
                         +" onGround="+f.v.onGround()+" duty="+Military.onDuty(f.l,f.s)
                         +" authorized="+(threat instanceof LivingEntity living&&Military.authorized(f.l,f.s,f.v,living))
                         +" visible="+(threat!=null&&f.v.hasLineOfSight(threat)));
@@ -931,13 +931,13 @@ public final class MilitaryGameTests {
             })
             .thenWaitUntil(()->check(f.v.distanceToSqr(f.player)<=49,"Follow did not close to seven blocks"))
             .thenExecute(()->{
-                var target=mob(f,EntityType.COW,8);
+                var target=mob(f,net.minecraft.world.entity.EntityTypes.COW,8);
                 target.setHealth(2);
-                Military.select(f.s,EntityType.COW,true);
-                f.s.military.putUUID("visual_test_threat",target.getUUID());
+                Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
+                f.s.military.store("visual_test_threat", net.minecraft.core.UUIDUtil.CODEC,target.getUUID());
             })
             .thenWaitUntil(()->{
-                var target=f.l.getEntity(f.s.military.getUUID("visual_test_threat"));
+                var target=f.l.getEntity(f.s.military.read("visual_test_threat", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 check(target==null||!target.isAlive(),"Follow did not defend player against an additional enemy");
             })
             .thenExecute(()->f.player.setPos(Vec3.atBottomCenterOf(f.p.east(51).above())))
@@ -947,7 +947,7 @@ public final class MilitaryGameTests {
                 f.l.setRainLevel(0);
                 f.l.setThunderLevel(0);
                 f.s.military.remove("visual_test_threat");
-                f.l.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(naturalSpawns,f.l.getServer());
+                f.l.getGameRules().set(GameRules.SPAWN_MOBS,naturalSpawns,f.l.getServer());
                 f.l.getServer().setDifficulty(previousDifficulty,true);
                 nearbySoldiers.forEach(villager->villager.setNoAi(false));
                 farmer.discard();
@@ -959,13 +959,13 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_guard_idle")
     public static void patrol_prioritizes_a_resident_attacker_over_self_defense(GameTestHelper h){
         var f=fixture(h);
-        var resident=mob(f,EntityType.VILLAGER,4);
+        var resident=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,4);
         resident.setPos(Vec3.atBottomCenterOf(f.home.east()));
         check(ResidenceData.get(f.l).link(f.l,f.home,resident).equals("ok"),"Link victim");
         resident.setPos(Vec3.atBottomCenterOf(f.p.east(4).above()));
-        Military.select(f.s,EntityType.COW,true);
-        var soldierAttacker=mob(f,EntityType.COW,2);
-        var residentAttacker=mob(f,EntityType.COW,4);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
+        var soldierAttacker=mob(f,net.minecraft.world.entity.EntityTypes.COW,2);
+        var residentAttacker=mob(f,net.minecraft.world.entity.EntityTypes.COW,4);
         f.l.setBlockAndUpdate(f.p.east(4),Blocks.STONE.defaultBlockState());
         f.v.setOnGround(true);
         f.v.setLastHurtByMob(soldierAttacker);
@@ -982,7 +982,7 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_inventory")
     public static void ranged_equipment_uses_main_hand_and_respects_charge_time(GameTestHelper h){
         var f=fixture(h);
-        var target=mob(f,EntityType.ZOMBIE,4);
+        var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,4);
         for(var item:new Item[]{Items.BOW,Items.CROSSBOW}){
             f.s.equipment.setItem(0,new ItemStack(item));
             f.s.setItem(0,new ItemStack(Items.ARROW,3));
@@ -1004,8 +1004,8 @@ public final class MilitaryGameTests {
         mode(f,Military.Mode.GUARD);
         clearTestHostiles(f);
         for(int x=1;x<=20;x++)f.l.setBlockAndUpdate(f.p.east(x),Blocks.STONE.defaultBlockState());
-        var enemy=mob(f,EntityType.COW,20);
-        Military.select(f.s,EntityType.COW,true);
+        var enemy=mob(f,net.minecraft.world.entity.EntityTypes.COW,20);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
         f.v.setLastHurtByMob(enemy);
         var post=f.v.position();
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
@@ -1070,7 +1070,7 @@ public final class MilitaryGameTests {
             f.s.equipment.setItem(0, new ItemStack(Items.BOW));
             f.s.setItem(0, new ItemStack(Items.ARROW, 5));
             Military.bind(f.s, f.v);
-            var creeper = mob(f, EntityType.CREEPER, 20);
+            var creeper = mob(f, net.minecraft.world.entity.EntityTypes.CREEPER, 20);
             var center = f.v.position();
             float health = creeper.getHealth();
             h.startSequence().thenExecuteFor(25, () -> {
@@ -1107,9 +1107,9 @@ public final class MilitaryGameTests {
             f.s.setItem(0,new ItemStack(Items.ARROW,8));
             Military.bind(f.s,f.v);
             var center=Vec3.atBottomCenterOf(f.p.above());
-            var enemy=mob(f,EntityType.COW,4);
+            var enemy=mob(f,net.minecraft.world.entity.EntityTypes.COW,4);
             enemy.setNoGravity(true);
-            Military.select(f.s,EntityType.COW,true);
+            Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
             for(var delta:List.of(new Vec3(19,0,0),new Vec3(-19,0,0),new Vec3(0,0,19),
                     new Vec3(0,0,-19),new Vec3(12,0,-12),new Vec3(6,17,0),new Vec3(6,-17,0))){
                 enemy.setPos(center.add(delta));
@@ -1184,10 +1184,10 @@ public final class MilitaryGameTests {
         f.s.military.putBoolean("wooden_weapon_trip",true);
         br.com.kraftcity.industry.ProfessionalReturn.request(f.l,f.s,f.v,"soldier_craft_sword_wood");
         f.v.setPos(Vec3.atBottomCenterOf(start));
-        var enemy=mob(f,EntityType.COW,5);
+        var enemy=mob(f,net.minecraft.world.entity.EntityTypes.COW,5);
         enemy.setPos(Vec3.atBottomCenterOf(f.p.south(5).above()));
         enemy.setNoGravity(true);
-        Military.select(f.s,EntityType.COW,true);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
         f.v.setLastHurtByMob(enemy);
         f.v.setNoAi(false);
         var goal=Vec3.atBottomCenterOf(f.p.above());
@@ -1226,7 +1226,7 @@ public final class MilitaryGameTests {
     private static Villager secondTowerGuard(F f,BlockPos post,BlockPos start){
         f.l.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
         var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
-        var soldier=EntityType.VILLAGER.create(f.l);
+        var soldier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         soldier.setPos(Vec3.atBottomCenterOf(post.above()));
         soldier.setNoAi(true);
         check(f.l.addFreshEntity(soldier)&&ResidenceData.get(f.l).link(f.l,f.home,soldier).equals("ok"),"Second guard's residence");
@@ -1307,7 +1307,7 @@ public final class MilitaryGameTests {
             f.l.setBlock(point,Blocks.STONE.defaultBlockState(),3);
         var city=ResidenceData.get(f.l);
         var patrolPos=f.p.south(14);
-        var patrol=EntityType.VILLAGER.create(f.l);
+        var patrol=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         patrol.setAge(0);
         patrol.setNoAi(true);
         patrol.setPos(Vec3.atBottomCenterOf(patrolPos.above()));
@@ -1321,7 +1321,7 @@ public final class MilitaryGameTests {
         check("ok".equals(patrolContract),"Patrol hire: "+patrolContract);
         patrolStation.military.putString("mode","FREE");
         mode(f,Military.Mode.GUARD);
-        var farmer=EntityType.VILLAGER.create(f.l);
+        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         farmer.setAge(0);
         farmer.setNoAi(true);
         var farmPos=f.p.offset(10,-1,14);
@@ -1352,13 +1352,13 @@ public final class MilitaryGameTests {
             station.equipment.setItem(5,new ItemStack(Items.IRON_BOOTS));
             station.setItem(0,new ItemStack(Items.ARROW,16));
         }
-        var front=mob(f,EntityType.ZOMBIE,5);
-        var rear=mob(f,EntityType.ZOMBIE,-3);
-        var creeper=mob(f,EntityType.CREEPER,2);
+        var front=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);
+        var rear=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,-3);
+        var creeper=mob(f,net.minecraft.world.entity.EntityTypes.CREEPER,2);
         front.setTarget(f.v);
         rear.setTarget(f.v);
         check(Military.authorized(f.l,f.s,f.v,creeper),"The city guard's crossbow could not target a nearby Creeper");
-        Military.select(f.s,EntityType.CREEPER,false);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.CREEPER,false);
         check(Military.target(f.l,f.s,f.v)==rear&&!Military.authorized(f.l,f.s,f.v,creeper),
             "The city guard ignored its explicit Creeper exclusion or ranked the two attackers incorrectly");
         var residential=f.home.north();
@@ -1394,7 +1394,7 @@ public final class MilitaryGameTests {
     }
 
     private static void recordMobDrops(Villager soldier, net.minecraft.world.entity.item.ItemEntity... items) {
-        var zombie = EntityType.ZOMBIE.create(soldier.level);
+        var zombie = net.minecraft.world.entity.EntityTypes.ZOMBIE.create(soldier.level());
         zombie.setPos(soldier.position());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.living.LivingDropsEvent(
                 zombie, DamageSource.mobAttack(soldier), List.of(items), 0, false));
@@ -1435,17 +1435,17 @@ public final class MilitaryGameTests {
     private static void exerciseSoldierMobLoot(GameTestHelper h,IsolatedGameTestArea area){
         var f = fixture(h,2,area.offset);
         clearTestHostiles(f);
-        var cow = mob(f, EntityType.COW, 2);
+        var cow = mob(f, net.minecraft.world.entity.EntityTypes.COW, 2);
         cow.setPos(Vec3.atBottomCenterOf(f.p.east(3)));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east()));
         f.v.setNoAi(false);
         cow.setHealth(1);
-        Military.select(f.s, EntityType.COW, true);
+        Military.select(f.s, net.minecraft.world.entity.EntityTypes.COW, true);
         check(cow.hurt(DamageSource.mobAttack(f.v), 8), "soldier did not deal the killing blow");
         h.startSequence().thenWaitUntil(() -> {
             var drops = f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, f.v.getBoundingBox().inflate(12));
             check(f.s.countItem(Items.BEEF) > 0, "waiting for actual cow loot at " + f.v.position()
-                    + "; cow alive=" + cow.isAlive() + "; loot rule=" + f.l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)
+                    + "; cow alive=" + cow.isAlive() + "; loot rule=" + f.l.getGameRules().get(GameRules.MOB_DROPS)
                     + "; items=" + drops.stream().map(item -> item.getItem() + "@" + item.position()
                     + " delayed=" + item.hasPickUpDelay() + " data=" + item.getPersistentData()).toList());
         }).thenExecute(()->{f.v.setNoAi(true);area.release();}).thenSucceed();
@@ -1480,7 +1480,7 @@ public final class MilitaryGameTests {
             f.v.setPos(Vec3.atBottomCenterOf(origin));
             var drop=cityLoot(f.l,destination,Items.IRON_SWORD,1);
             drop.getItem().setDamageValue(123);
-            var skeleton=EntityType.SKELETON.create(f.l);
+            var skeleton=net.minecraft.world.entity.EntityTypes.SKELETON.create(f.l);
             skeleton.setPos(Vec3.atBottomCenterOf(destination));
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.living.LivingDropsEvent(
                     skeleton,DamageSource.ON_FIRE,List.of(drop),0,false));
@@ -1507,11 +1507,11 @@ public final class MilitaryGameTests {
     public static void selected_registry_mobs_follow_the_same_attack_permission_in_daylight(GameTestHelper h){
         var f=fixture(h,20);
         clearTestHostiles(f);
-        var selected=List.of(EntityType.ZOMBIE,EntityType.SKELETON,EntityType.PILLAGER,
-            EntityType.SPIDER,EntityType.ENDERMAN,EntityType.CREEPER,EntityType.WOLF,EntityType.COW);
+        var selected=List.of(net.minecraft.world.entity.EntityTypes.ZOMBIE,net.minecraft.world.entity.EntityTypes.SKELETON,net.minecraft.world.entity.EntityTypes.PILLAGER,
+            net.minecraft.world.entity.EntityTypes.SPIDER,net.minecraft.world.entity.EntityTypes.ENDERMAN,net.minecraft.world.entity.EntityTypes.CREEPER,net.minecraft.world.entity.EntityTypes.WOLF,net.minecraft.world.entity.EntityTypes.COW);
         for(var type:selected){
             var candidate=mob(f,type,2);
-            if(type==EntityType.CREEPER)f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            if(type==net.minecraft.world.entity.EntityTypes.CREEPER)f.s.equipment.setItem(0,new ItemStack(Items.BOW));
             Military.select(f.s,type,true);
             check(Military.selected(f.s,type)&&Military.authorized(f.l,f.s,f.v,candidate),
                 "Selected registry mob denied "+type.getDescriptionId());
@@ -1519,7 +1519,7 @@ public final class MilitaryGameTests {
             check(!Military.authorized(f.l,f.s,f.v,candidate),"Excluded registry mob acquired "+type.getDescriptionId());
             candidate.discard();
         }
-        check(!Military.selected(f.s,EntityType.CREEPER),"Unselected Creeper stayed authorized");
+        check(!Military.selected(f.s,net.minecraft.world.entity.EntityTypes.CREEPER),"Unselected Creeper stayed authorized");
         h.succeed();
     }
 
@@ -1536,9 +1536,9 @@ public final class MilitaryGameTests {
         clearTestHostiles(f);
         for(var point:BlockPos.betweenClosed(f.p.offset(-20,0,-4),f.p.offset(53,0,4)))
             if(!point.equals(f.p))f.l.setBlock(point,Blocks.STONE.defaultBlockState(),3);
-        var resident=mob(f,EntityType.VILLAGER,35);
+        var resident=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,35);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,resident)),"Remote resident");
-        var zombie=mob(f,EntityType.ZOMBIE,44);
+        var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,44);
         for(var defenseMode:List.of(Military.Mode.FREE,Military.Mode.GUARD))for(int distance:new int[]{5,20,35,45,50}){
             mode(f,defenseMode);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.east(44-distance).above()));
@@ -1606,7 +1606,7 @@ public final class MilitaryGameTests {
             check(f.v.isSleeping(),"guard was not in bed before dawn");
             f.l.setDayTime(23000);
         }).thenWaitUntil(()->{
-            check(!f.v.isSleeping()&&f.s.military.getBoolean("guard_order")&&f.v.getMoveControl().getSpeedModifier()>=.75,
+            check(!f.v.isSleeping()&&f.s.military.getBooleanOr("guard_order", false)&&f.v.getMoveControl().getSpeedModifier()>=.75,
                 "guard did not start a running route after getting up");
         }).thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
             "daylight guard did not reach its saved post")).thenExecute(f.v::discard).thenSucceed();
@@ -1765,7 +1765,7 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/military_combat_look")
     public static void head_tracks_elevated_and_lower_targets_with_each_weapon(GameTestHelper h){
         var f=fixture(h,20);
-        var target=mob(f,EntityType.ZOMBIE,5);
+        var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,5);
         var aim=target.position();
         f.s.setItem(0,new ItemStack(Items.ARROW,16));
         for(var weapon:List.of(Items.IRON_SWORD,Items.BOW,Items.CROSSBOW)){
@@ -1794,7 +1794,7 @@ public final class MilitaryGameTests {
         check(f.l.addFreshEntity(original)&&original.getPersistentData().getLong("KCSoldierBowTick")==first,
             "First projectile did not record its server tick");
         check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Second producer bypassed the same-tick gate");
-        var other=mob(f,EntityType.VILLAGER,3);
+        var other=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,3);
         other.setAge(0);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,other)),"Second archer residence");
         var post=f.p.east(3);
@@ -1829,7 +1829,7 @@ public final class MilitaryGameTests {
         long shot=f.l.getGameTime();
         f.v.getPersistentData().putLong("KraftCityBowReadyAt",shot+120);
         f.s.military.putLong("bowReadyAt",shot+120);
-        f.s.military.putUUID("bowWorker",f.v.getUUID());
+        f.s.military.store("bowWorker", net.minecraft.core.UUIDUtil.CODEC,f.v.getUUID());
         check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Loading reset the cooldown after the last shot");
         h.runAfterDelay(59,()->check(!f.l.addFreshEntity(new Arrow(f.l,f.v)),"Legacy archer fired before 60 ticks"));
         h.runAfterDelay(60,()->{
@@ -1855,7 +1855,7 @@ public final class MilitaryGameTests {
         var home=f.p.east(30);
         f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);
-        var zombie=mob(f,EntityType.ZOMBIE,39);
+        var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,39);
         for(var pos:BlockPos.betweenClosed(f.p.offset(4,0,-5),f.p.offset(6,5,5)))
             f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
         check(!f.v.hasLineOfSight(zombie),"Wall fixture did not block sight");
@@ -1889,7 +1889,7 @@ public final class MilitaryGameTests {
         f.s.equipment.setItem(0,new ItemStack(Items.BOW));
         f.s.setItem(0,new ItemStack(Items.ARROW,8));
         Military.bind(f.s,f.v);
-        var enemy=mob(f,EntityType.ZOMBIE,3);
+        var enemy=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,3);
         enemy.setTarget(f.v);
         Military.combat(f.l,f.s,f.v,enemy);
         check(f.v.getNavigation().getPath()!=null,"No retreat was planned");
@@ -1916,15 +1916,15 @@ public final class MilitaryGameTests {
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
         for(var pos:BlockPos.betweenClosed(f.p.offset(0,0,-3),f.p.offset(9,0,3)))
             if(!pos.equals(f.p))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
-        var resident=mob(f,EntityType.VILLAGER,8);
+        var resident=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,8);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,resident)),"Search fixture resident");
-        var target=mob(f,EntityType.ZOMBIE,7);
+        var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,7);
         // Players from other test batches must not despawn the target during the sighting check.
         target.setPersistenceRequired();
         target.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,400));
         f.v.tickCount=10;
         Military.tick(f.l,f.s,f.v);
-        check(f.s.military.hasUUID("target")&&f.s.military.getUUID("target").equals(target.getUUID()),"Visible hostile was not acquired");
+        check(f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(target.getUUID()),"Visible hostile was not acquired");
         var last=new BlockPos(target.position());
         for(var pos:BlockPos.betweenClosed(f.p.offset(4,1,-3),f.p.offset(4,4,3)))
             f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
@@ -1932,13 +1932,13 @@ public final class MilitaryGameTests {
         h.startSequence().thenExecuteFor(99,()->{
             check(!f.v.hasLineOfSight(target),"Obstacle no longer occluded the target");
             Military.tick(f.l,f.s,f.v);
-            check(f.s.military.hasUUID("target")&&f.s.military.getUUID("target").equals(target.getUUID()),"Hidden target abandoned early");
+            check(f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(target.getUUID()),"Hidden target abandoned early");
             var destination=f.v.getNavigation().getTargetPos();
             check(destination==null||!destination.equals(new BlockPos(target.position()))||destination.equals(last),
                 "Search followed an unseen position instead of the sighting");
         }).thenWaitUntil(()->{
             Military.tick(f.l,f.s,f.v);
-            check(!f.s.military.hasUUID("target"),"Expired target was retained or reacquired through a solid wall");
+            check(!f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Expired target was retained or reacquired through a solid wall");
         }).thenSucceed();
     }
 
@@ -1951,7 +1951,7 @@ public final class MilitaryGameTests {
     private static void exerciseDownhillProjectiles(GameTestHelper h,IsolatedGameTestArea area){
         var f=fixture(h,20,area.offset);
         f.l.getEntitiesOfClass(Monster.class,Military.areaBounds(f.p)).forEach(Entity::discard);
-        var spider=mob(f,EntityType.SPIDER,5);
+        var spider=mob(f,net.minecraft.world.entity.EntityTypes.SPIDER,5);
         // Other batches can leave players far from this fixture, triggering vanilla despawn.
         spider.setPersistenceRequired();
         spider.setPos(spider.getX(),f.v.getY()-3,spider.getZ());
@@ -1972,11 +1972,11 @@ public final class MilitaryGameTests {
         h.startSequence().thenWaitUntil(()->check(spider.getHealth()<initial,"Bow flew past the lower spider"))
             .thenExecute(()->{
                 spider.invulnerableTime=0;
-                var cave=mob(f,EntityType.CAVE_SPIDER,5);
+                var cave=mob(f,net.minecraft.world.entity.EntityTypes.CAVE_SPIDER,5);
                 cave.setPersistenceRequired();
                 cave.setPos(spider.position().add(0,0,1));
                 spider.discard();
-                f.s.military.putUUID("aimFixture",cave.getUUID());
+                f.s.military.store("aimFixture", net.minecraft.core.UUIDUtil.CODEC,cave.getUUID());
                 f.s.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
                 Military.bind(f.s,f.v);
                 f.s.military.putLong("drawAt",f.l.getGameTime()-30);
@@ -1985,7 +1985,7 @@ public final class MilitaryGameTests {
                     a->a.getOwner()==f.v&&a.shotFromCrossbow()).stream().anyMatch(a->a.getDeltaMovement().y<0),
                     "Crossbow missed downward direction");
             }).thenWaitUntil(()->{
-                var cave=f.l.getEntity(f.s.military.getUUID("aimFixture"));
+                var cave=f.l.getEntity(f.s.military.read("aimFixture", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 check(cave==null||cave instanceof LivingEntity living&&living.getHealth()<living.getMaxHealth(),
                     "Crossbow flew past the cave spider");
             }).thenExecute(area::release).thenSucceed();
@@ -2047,9 +2047,9 @@ public final class MilitaryGameTests {
             if(!pos.equals(f.p)&&!pos.equals(f.home))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),3);
         for(var pos:BlockPos.betweenClosed(f.p.offset(4,1,-2),f.p.offset(4,2,2)))
             f.l.setBlock(pos,Blocks.OAK_FENCE.defaultBlockState(),3);
-        var resident=mob(f,EntityType.VILLAGER,10);
+        var resident=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,10);
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,resident)),"Civilian registration");
-        var second=mob(f,EntityType.VILLAGER,0);
+        var second=mob(f,net.minecraft.world.entity.EntityTypes.VILLAGER,0);
         var secondPost=f.p.south(2);
         second.setPos(Vec3.atBottomCenterOf(secondPost.above()));
         check("ok".equals(ResidenceData.get(f.l).link(f.l,f.home,second)),"Crossbow soldier residence");
@@ -2061,7 +2061,7 @@ public final class MilitaryGameTests {
         station.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
         f.s.setItem(0,new ItemStack(Items.ARROW,8));
         station.setItem(0,new ItemStack(Items.ARROW,8));
-        var zombie=mob(f,EntityType.ZOMBIE,9);
+        var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,9);
         zombie.setPersistenceRequired();
         zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,600));
         zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60);
@@ -2085,7 +2085,7 @@ public final class MilitaryGameTests {
                 check(second.position().distanceToSqr(center)<.01&&second.getNavigation().isDone(),"Ranged guard moved during its shot");
             }).thenExecute(()->zombie.discard())
             .thenWaitUntil(()->{
-                check(!f.s.military.hasUUID("target")&&!station.military.hasUUID("target"),"Defense target was retained");
+                check(!f.s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Defense target was retained");
                 var facing=f.l.getBlockState(secondPost).getValue(WorkBlock.FACING);
                 check(second.position().distanceToSqr(center)<1e-8&&second.getNavigation().isDone()
                     &&second.getYRot()==facing.toYRot(),"Guard did not return centered and face the post's front");
@@ -2096,16 +2096,16 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=110,environment="residenciasaldeoes:batch/military_attack_cadence")
     public static void sword_recovery_and_crossbow_recovery_are_separate_from_bow(GameTestHelper h){
         var f=fixture(h,20);
-        var melee=mob(f,EntityType.COW,1);
-        Military.select(f.s,EntityType.COW,true);
+        var melee=mob(f,net.minecraft.world.entity.EntityTypes.COW,1);
+        Military.select(f.s,net.minecraft.world.entity.EntityTypes.COW,true);
         var sword=new ItemStack(Items.WOODEN_SWORD);
         f.s.equipment.setItem(0,sword);
         Military.bind(f.s,f.v);
         long first=f.l.getGameTime();
         Military.combat(f.l,f.s,f.v,melee);
-        check(sword.getDamageValue()==1&&f.s.military.getLong("lastMeleeHitAt")==first,"First sword hit not recorded");
+        check(sword.getDamageValue()==1&&f.s.military.getLongOr("lastMeleeHitAt", 0L)==first,"First sword hit not recorded");
         var aim=melee.position();
-        var enemy=mob(f,EntityType.ZOMBIE,6);
+        var enemy=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,6);
         f.l.setBlock(enemy.blockPosition().below(),Blocks.STONE.defaultBlockState(),3);
         enemy.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,200));
         h.runAfterDelay(27,()->{
@@ -2118,8 +2118,8 @@ public final class MilitaryGameTests {
             melee.setPos(aim);
             melee.invulnerableTime=0;
             Military.combat(f.l,f.s,f.v,melee);
-            check(sword.getDamageValue()==2&&f.s.military.getLong("lastMeleeHitAt")==first+28,"Sword interval was not 28 ticks");
-            System.out.println("KRAFTCITY_SWORD_SERVER_TICKS "+first+" "+f.s.military.getLong("lastMeleeHitAt"));
+            check(sword.getDamageValue()==2&&f.s.military.getLongOr("lastMeleeHitAt", 0L)==first+28,"Sword interval was not 28 ticks");
+            System.out.println("KRAFTCITY_SWORD_SERVER_TICKS "+first+" "+f.s.military.getLongOr("lastMeleeHitAt", 0L));
             melee.discard();
             f.s.equipment.setItem(0,new ItemStack(Items.CROSSBOW));
             f.s.setItem(0,new ItemStack(Items.ARROW,4));
@@ -2136,7 +2136,7 @@ public final class MilitaryGameTests {
         h.runAfterDelay(88,()->{
             f.s.military.putLong("drawAt",f.l.getGameTime()-30);
             Military.combat(f.l,f.s,f.v,enemy);
-            check(f.s.getItem(0).getCount()==2&&f.s.military.getLong("crossbowReadyAt")==first+148,"Crossbow interval was not 60 ticks");
+            check(f.s.getItem(0).getCount()==2&&f.s.military.getLongOr("crossbowReadyAt", 0L)==first+148,"Crossbow interval was not 60 ticks");
             var shots=f.l.getEntitiesOfClass(AbstractArrow.class,f.v.getBoundingBox().inflate(5),a->a.getOwner()==f.v&&a.shotFromCrossbow());
             check(shots.stream().anyMatch(a->a.getPersistentData().getLong("KraftCityCrossbowTick")==first+88),"Volley lacked server timestamp");
             System.out.println("KRAFTCITY_CROSSBOW_SERVER_TICKS "+(first+28)+" "+(first+88));
@@ -2156,8 +2156,8 @@ public final class MilitaryGameTests {
         f.v.setPos(at.x,at.y+.1,at.z);
         f.v.setDeltaMovement(.15,-.35,0);
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.v.isInWaterOrBubble(),"Soldier never entered the pool"))
-            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.onGround(),"Soldier remained in water: "+f.v.position()))
+        h.startSequence().thenWaitUntil(()->check(f.v.isInWater(),"Soldier never entered the pool"))
+            .thenWaitUntil(()->check(!f.v.isInWater()&&f.v.onGround(),"Soldier remained in water: "+f.v.position()))
             .thenWaitUntil(()->check(f.v.position().distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.01,
                     "Soldier did not return to guard post: "+f.v.position()))
             .thenExecute(()->check(f.s.worker.equals(f.v.getUUID())&&Military.mode(f.s)==Military.Mode.GUARD,"Guard lost duties"))
@@ -2179,7 +2179,7 @@ public final class MilitaryGameTests {
             f.s.equipment.setItem(0,sword);
             Military.bind(f.s,f.v);
             f.v.setHealth(f.v.getMaxHealth());
-            var zombie=mob(f,EntityType.ZOMBIE,2);
+            var zombie=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,2);
             // This arena does not have a real player nearby. The opponent must
             // survive ordinary mob despawning while the guard backs away.
             zombie.setPersistenceRequired();
@@ -2195,7 +2195,7 @@ public final class MilitaryGameTests {
             h.onEachTick(()->{
                 if(!zombie.isAlive())return;
                 if(sword.getDamageValue()>strikes.size()){
-                    long hit=f.s.military.getLong("lastMeleeHitAt");
+                    long hit=f.s.military.getLongOr("lastMeleeHitAt", 0L);
                     if(!strikes.isEmpty())check(hit-strikes.get(strikes.size()-1)>=28,"Melee bypassed the 28-tick cooldown");
                     else withdrawal[0]=f.v.position();
                     strikes.add(hit);
@@ -2274,7 +2274,7 @@ public final class MilitaryGameTests {
             for(var cell:List.of(f.p.north().above(),f.p.south().above(),f.p.west().north().above(),f.p.west().south().above()))
                 f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
             f.l.setBlockAndUpdate(f.p.east(),Blocks.STONE.defaultBlockState());
-            var target=mob(f,EntityType.ZOMBIE,1);
+            var target=mob(f,net.minecraft.world.entity.EntityTypes.ZOMBIE,1);
             target.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE,120));
             var sword=new ItemStack(Items.IRON_SWORD);
             f.s.equipment.setItem(0,sword);

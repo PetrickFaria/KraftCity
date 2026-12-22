@@ -50,9 +50,9 @@ public final class IsolatedGameTestArea {
     }
 
     public static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
-        if (offset.equals(BlockPos.ZERO)) return helper.spawn(EntityType.VILLAGER, local);
+        if (offset.equals(BlockPos.ZERO)) return helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, local);
         var level = helper.getLevel();
-        var worker = EntityType.VILLAGER.create(level);
+        var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         if (worker == null) throw new GameTestAssertException("Could not create the isolated worker");
         worker.setPersistenceRequired();
         worker.setPos(Vec3.atBottomCenterOf(helper.absolutePos(local).offset(offset)));

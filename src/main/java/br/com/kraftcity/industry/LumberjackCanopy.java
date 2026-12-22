@@ -60,7 +60,7 @@ final class LumberjackCanopy {
             if (natural(state) && level.mayInteract(actor, pos)
                     && IndustrialWork.breakAllowed(level, station, worker, pos)
                     && level.getBlockState(pos) == state && !LumberjackTrees.placed(level, pos)) {
-                var drops = level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)
+                var drops = level.getGameRules().get(GameRules.BLOCK_DROPS)
                         ? Block.getDrops(state, level, pos, level.getBlockEntity(pos), worker, ItemStack.EMPTY)
                         : List.<ItemStack>of();
                 if (!level.destroyBlock(pos, false, worker)) continue;

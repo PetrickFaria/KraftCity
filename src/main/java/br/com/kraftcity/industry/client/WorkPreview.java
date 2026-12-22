@@ -89,7 +89,7 @@ public final class WorkPreview {
         RenderSystem.depthMask(true);RenderSystem.lineWidth(1.0F);
     }
     public static boolean isOculusShadowPass(){
-        if(!ModList.get().isLoaded("oculus"))return false;
+        if(!ModList.isLoaded("oculus"))return false;
         try{
             Class<?> state=Class.forName("net.coderbot.iris.shadows.ShadowRenderingState",false,WorkPreview.class.getClassLoader());
             return (Boolean)state.getMethod("areShadowsCurrentlyBeingRendered").invoke(null);

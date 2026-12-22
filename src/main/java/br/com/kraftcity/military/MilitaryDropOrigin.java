@@ -16,7 +16,7 @@ public final class MilitaryDropOrigin {
     private static final String PASSIVE = "KraftCityNonHostileDrop";
     private static final String PERSONAL = "KraftCityPlayerToss";
     private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> COMMON =
-            net.minecraft.tags.TagKey.create(net.minecraft.core.Registry.ITEM_REGISTRY,
+            net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
                     net.minecraft.resources.Identifier.fromNamespaceAndPath("kraftcity", "military_common_drops"));
     private static final String ORIGIN = "KraftCityMilitaryDropWorker";
 

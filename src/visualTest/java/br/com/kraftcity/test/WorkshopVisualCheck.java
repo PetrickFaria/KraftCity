@@ -63,7 +63,7 @@ public final class WorkshopVisualCheck {
             case 2 -> {
                 if(mc.screen!=null)break;
                 server(mc,player->{
-                    var level=player.getLevel();
+                    var level=player.level();
                     var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(-.5,0,0),Direction.WEST,FACE,false);
                     require(ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,FACE,hit).isCanceled()
                             &&station(level,MINER).industry.getCompound("mining_task").getString("direction").equals("east"),
@@ -73,7 +73,7 @@ public final class WorkshopVisualCheck {
             }
             case 3 -> {
                 if(age%10==0)server(mc,player->{
-                    var level=player.getLevel();
+                    var level=player.level();
                     var mine=station(level,MINER);
                     if(!level.isEmptyBlock(FACE)||!level.isEmptyBlock(FACE.east())||mine.countItem(Items.COBBLESTONE)!=18
                             ||mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND).size()!=2)return;
@@ -89,7 +89,7 @@ public final class WorkshopVisualCheck {
             }
             case 4 -> {
                 if(age<60)break;
-                var worker=mc.level.getEntitiesOfClass(Villager.class,new net.minecraft.world.phys.AABB(FISHER).inflate(6),
+                var worker=mc.level.getEntitiesOfClass(Villager.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(FISHER)).inflate(6),
                         villager->villager.getUUID().equals(fisher)).stream().findAny().orElse(null);
                 if(worker==null||!br.com.kraftcity.industry.client.FishingLines.casting(worker))break;
                 var model=mc.getItemRenderer().getModel(worker.getMainHandItem(),mc.level,worker,worker.getId());
@@ -100,7 +100,7 @@ public final class WorkshopVisualCheck {
                     server(mc,player->{
                         require(player.distanceToSqr(Vec3.atCenterOf(FISHER))<64,
                                 "Fishing visual camera is outside menu range: "+player.position());
-                        WorkBlock.open(player,station(player.getLevel(),FISHER));
+                        WorkBlock.open(player,station(player.level(),FISHER));
                         require(player.containerMenu instanceof WorkMenu, "Fishing menu did not open on server");
                     });
                     next();
@@ -113,7 +113,7 @@ public final class WorkshopVisualCheck {
                 if(IndustryVisualCheck.captureReady("visual-fisherman-progress.png")){
                     mc.player.closeContainer();
                     server(mc,player->{
-                        var station=station(player.getLevel(),FISHER);
+                        var station=station(player.level(),FISHER);
                         station.industry.putInt("fish_elapsed",FishermanWork.biteStart(FishermanWork.duration(1))-20);
                         station.setChanged();
                     });
@@ -122,7 +122,7 @@ public final class WorkshopVisualCheck {
             }
             case 6 -> {
                 if(age%4==0)server(mc,player->{
-                    var level=player.getLevel();
+                    var level=player.level();
                     var station=station(level,FISHER);
                     int elapsed=station.industry.getInt("fish_elapsed");
                     int duration=FishermanWork.duration(1);
@@ -134,7 +134,7 @@ public final class WorkshopVisualCheck {
                             &&elapsed<duration-60;
                 });
                 if(biting&&IndustryVisualCheck.captureReady("visual-fisherman-bite.png")&&caught){
-                    server(mc,player->WorkBlock.open(player,station(player.getLevel(),FISHER)));
+                    server(mc,player->WorkBlock.open(player,station(player.level(),FISHER)));
                     next();
                 }
             }
@@ -145,7 +145,7 @@ public final class WorkshopVisualCheck {
                     button(mc,"›").onPress();
                     require(button(mc,"Aumentar Nível").active,"Manual payment is unavailable before the fishing goal");
                     server(mc,player->{
-                        var level=player.getLevel();
+                        var level=player.level();
                         WorkforceData.get(level).setProgress(fisher,Profession.FISHERMAN.id(),1,24);
                         var post=station(level,FISHER);
                         post.industry.putInt("fish_elapsed",FishermanWork.duration(1)-25);
@@ -156,7 +156,7 @@ public final class WorkshopVisualCheck {
             }
             case 8 -> {
                 if(!milestoneCaught&&age%4==0)server(mc,player->{
-                    var level=player.getLevel();
+                    var level=player.level();
                     var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
                     if(progress.xp()<25)return;
                     var post=station(level,FISHER);
@@ -197,7 +197,7 @@ public final class WorkshopVisualCheck {
     }
 
     private static void setupMiner(ServerPlayer player){
-        var level=player.getLevel();
+        var level=player.level();
         level.setDayTime(1200);
         level.setWeatherParameters(10000,0,false,false);
         player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5,225,18);
@@ -217,7 +217,7 @@ public final class WorkshopVisualCheck {
     }
 
     private static void setupFisher(ServerPlayer player){
-        var level=player.getLevel();
+        var level=player.level();
         var water=FISHER.below(2);
         for(var pos:BlockPos.betweenClosed(water.offset(-2,-1,-2),water.offset(2,1,2)))
             level.setBlockAndUpdate(pos,Blocks.WATER.defaultBlockState());
@@ -234,9 +234,9 @@ public final class WorkshopVisualCheck {
     }
 
     private static Villager hire(ServerPlayer player,Profession job,BlockPos station,BlockPos feet){
-        var level=player.getLevel();
+        var level=player.level();
         level.setBlockAndUpdate(station,WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setPos(Vec3.atBottomCenterOf(feet));
         worker.setAge(0);
         worker.setInvulnerable(true);
@@ -252,12 +252,12 @@ public final class WorkshopVisualCheck {
     static void verifyRestore(ServerLevel level){
         var mine=station(level,MINER);
         var fish=station(level,FISHER);
-        require(mine.industry.getBoolean("visual_miner_face")&&mine.countItem(Items.COBBLESTONE)==18
+        require(mine.industry.getBooleanOr("visual_miner_face", false)&&mine.countItem(Items.COBBLESTONE)==18
                 &&mine.getItem(EmploymentData.TOOL).is(Items.IRON_PICKAXE),"Mined stock was not saved");
         var mineProgress=WorkforceData.get(level).progress(mine.worker,Profession.MINER.id());
         require(mineProgress.level()==1&&mineProgress.xp()==18,"Completed mining count or paid level changed on restart");
         System.out.println("MINER_BLOCK_COUNT_WORLD_RESTART_PASSED");
-        var pending=mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var pending=mine.industry.getListOrEmpty("mining_light_pending");
         var actual=new java.util.HashSet<BlockPos>();
         for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompound(index).getLong("position")));
         require(pending.size()==2&&actual.equals(java.util.Set.of(FACE.east(9).north(),FACE.east(9).south())),

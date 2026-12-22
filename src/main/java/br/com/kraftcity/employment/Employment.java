@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -26,7 +27,7 @@ public final class Employment {
     private Employment(){}
     public static boolean eligible(ServerLevel level,Villager v){
         var home=ResidenceData.get(level).owner(v.getUUID());
-        return v.isAlive()&&!v.isBaby()&&v.level==level&&home!=null&&home.dimension.equals(level.dimension())
+        return v.isAlive()&&!v.isBaby()&&v.level()==level&&home!=null&&home.dimension.equals(level.dimension())
                 &&(!level.hasChunkAt(home.pos)||level.getBlockEntity(home.pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)
                 &&v.getVillagerData().getProfession()==VillagerProfession.NONE
                 &&WorkforceData.get(level).worker(v.getUUID()).map(w->w.inventory().isEmpty()).orElse(true)
@@ -39,13 +40,13 @@ public final class Employment {
         out.sort(Comparator.comparing(v->v.getUUID().toString()));return out;
     }
     public static boolean active(Villager v){
-        return v.level instanceof ServerLevel level&&EmploymentData.get(level).assigned(v.getUUID())!=null;
+        return v.level() instanceof ServerLevel level&&EmploymentData.get(level).assigned(v.getUUID())!=null;
     }
     private static final Map<Villager,Long> FLEE_UNTIL=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_ESCAPE_ROUTE=new WeakHashMap<>();
 
     public static boolean fleeing(Villager v){
-        return FLEE_UNTIL.getOrDefault(v,Long.MIN_VALUE)>v.level.getGameTime();
+        return FLEE_UNTIL.getOrDefault(v,Long.MIN_VALUE)>v.level().getGameTime();
     }
 
     static void flee(ServerLevel level,Villager v){
@@ -80,7 +81,7 @@ public final class Employment {
             if(v.isSleeping())v.stopSleeping();
             clearEscapeMovement(v);
         }
-        if(v.isInWaterOrBubble()||v.isInLava())return;
+        if(v.isInWater()||v.isInLava())return;
         var nav=v.getNavigation();
         boolean moving=!nav.isDone()&&ResidentThreats.safePath(v,threat,nav.getPath());
         if(!moving&&!nav.isDone())clearEscapeMovement(v);
@@ -196,7 +197,7 @@ public final class Employment {
         for(var worker:s.workers())release(level,worker,"posto removido para transporte");
         s.active=false;s.setChanged();
         var block=s.profession!=null?WorkModule.PROFESSIONAL.get(s.profession).get():WorkModule.generic(s.sector);
-        ItemStack token=new ItemStack(block);token.getOrCreateTag().putUUID("KraftCityStation",s.id);
+        ItemStack token=new ItemStack(block);ItemMetadata.update(token, tag -> tag.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, s.id));
         ItemEntity item=new ItemEntity(level,s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5,token);
         item.setInvulnerable(true);item.setUnlimitedLifetime();level.addFreshEntity(item);
     }

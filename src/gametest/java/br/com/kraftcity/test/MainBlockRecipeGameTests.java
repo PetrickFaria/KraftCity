@@ -43,8 +43,8 @@ public final class MainBlockRecipeGameTests {
         // Forge deliberately disables advancement awards on WorkerActor.
         var player=new ServerPlayer(level.getServer(),level,new GameProfile(UUID.randomUUID(),"KCRecipes"),null);
         player.connection=new WorkerActor(level,new GameProfile(UUID.randomUUID(),"KCRecipesNet")).connection;
-        var previous=level.getGameRules().getBoolean(GameRules.RULE_LIMITED_CRAFTING);
-        level.getGameRules().getRule(GameRules.RULE_LIMITED_CRAFTING).set(true,level.getServer());
+        var previous=level.getGameRules().get(GameRules.LIMITED_CRAFTING);
+        level.getGameRules().set(GameRules.LIMITED_CRAFTING,true,level.getServer());
         try {
             var manager=level.getRecipeManager();
             for(var craft:CRAFTS){
@@ -77,7 +77,7 @@ public final class MainBlockRecipeGameTests {
                 check(menu.getSlot(0).getItem().isEmpty(),"Seven planks were accepted for "+id);
             }
         } finally {
-            level.getGameRules().getRule(GameRules.RULE_LIMITED_CRAFTING).set(previous,level.getServer());
+            level.getGameRules().set(GameRules.LIMITED_CRAFTING,previous,level.getServer());
         }
         System.out.println("FIVE_MAIN_RECIPES_MIXED_WOOD_RECIPE_BOOK_EXACT_CONSUMPTION_PASSED");
         h.succeed();

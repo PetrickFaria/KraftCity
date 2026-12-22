@@ -18,7 +18,7 @@ abstract class LumberjackSwingMixin {
 
     @Inject(method = "tick", at = @At("TAIL"))
     private void kraftcity$animateAxe(CallbackInfo callback) {
-        if (!((Object)this instanceof Villager worker) || !worker.level().isClientSide) return;
+        if (!((Object)this instanceof Villager worker) || !worker.level().isClientSide()) return;
         if (kraftcity$lumberjackSwing || WorkerPose.profession(worker) == Profession.LUMBERJACK) {
             // Villagers receive the swing packet but do not advance the vanilla timer.
             updateSwingTime();

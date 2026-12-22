@@ -111,8 +111,8 @@ final class FreshAnimationsFaceTextureAdapter {
     }
 
     private static boolean freshAnimations18IsActive() {
-        if (!ModList.get().isLoaded("entity_model_features")
-                || !ModList.get().isLoaded("entity_texture_features")) return false;
+        if (!ModList.isLoaded("entity_model_features")
+                || !ModList.isLoaded("entity_texture_features")) return false;
         try {
             Resource model = Minecraft.getInstance().getResourceManager()
                     .getResource(VILLAGER_MODEL).orElse(null);

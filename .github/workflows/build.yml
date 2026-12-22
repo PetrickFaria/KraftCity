@@ -193,11 +193,11 @@ jobs:
             install -D "$staging/run-gametest/logs/latest.log" run-gametest/logs/latest.log
             install "$staging/gametest-console.log" gametest-console.log
           fi
-          flat="$staging/run-gametest/world/level.dat"
+          flat="$staging/run-gametest/gametestserver/gametestworld/level.dat"
           if [[ ! -f "$flat" ]]; then
             flat=src/visualTest/resources/fixtures/gametest-flat-level.dat
           fi
-          install -D "$flat" run-gametest/world/level.dat
+          install -D "$flat" run-gametest/gametestserver/gametestworld/level.dat
           printf 'Source run %s, commit %s\n' "$SOURCE_RUN" "$source" > game-test-source.txt
           sha256sum "build/libs/$jar" >> game-test-source.txt
           cat game-test-source.txt
@@ -360,7 +360,7 @@ jobs:
             gametest-summary.json
             gametest-results/
             run-gametest/logs/
-            run-gametest/world/level.dat
+            run-gametest/gametestserver/gametestworld/level.dat
             run-gametest/*.xml
             build/screenshots/
             client-console.log

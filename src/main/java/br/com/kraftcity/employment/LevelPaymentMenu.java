@@ -54,15 +54,15 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         this.epoch=epoch;
         this.resident=resident;
         funds=new SimpleContainer(1);
-        addSlot(new Slot(funds,0,80,54){
+        addSlot(new Slot(funds,0,80,54, Slot.Section.CONTAINER){
             @Override public boolean mayPlace(ItemStack stack){
                 return !resolved&&current()<5&&stack.is(Items.EMERALD);
             }
             @Override public int getMaxStackSize(){return Math.max(0,price());}
         });
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-            addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18));
-        for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,8+col*18,173));
+            addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18, Slot.Section.INVENTORY));
+        for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,8+col*18,173, Slot.Section.HOTBAR));
     }
 
     public int completeSlots(){
@@ -119,7 +119,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     @Override public boolean stillValid(Player player){
-        if(player.level().isClientSide)return true;
+        if(player.level().isClientSide())return true;
         return player instanceof ServerPlayer p&&valid(p,station(p));
     }
 

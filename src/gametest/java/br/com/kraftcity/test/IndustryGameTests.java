@@ -62,7 +62,7 @@ public final class IndustryGameTests {
         // Register workers where they will be hired. Crossing a chunk immediately
         // after spawning can otherwise leave the entity tracker between chunks.
         var relative=new BlockPos(8,2+elevation,9);
-        var v=offset.equals(BlockPos.ZERO)?h.spawn(EntityType.VILLAGER,relative):IsolatedGameTestArea.spawnVillager(h,relative,offset);
+        var v=offset.equals(BlockPos.ZERO)?h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,relative):IsolatedGameTestArea.spawnVillager(h,relative,offset);
         v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
@@ -539,7 +539,7 @@ public final class IndustryGameTests {
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         var cows=new ArrayList<Cow>();
         for(int i=0;i<4;i++){
-            var cow=penAnimal(f,EntityType.COW,f.p.south(2).east(i%3-1));
+            var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).east(i%3-1));
             cow.setNoAi(true);
             cows.add(cow);
         }
@@ -547,7 +547,7 @@ public final class IndustryGameTests {
         h.runAfterDelay(270,()->{
             check(cows.subList(0,3).stream().filter(Cow::isAlive).count()==2,"Expected only the surplus adult to be slaughtered");
             check(cows.get(3).isAlive()&&cows.get(3).isBaby(),"The calf was slaughtered or replaced");
-            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"wrong Lv1 capacity");
+            check(f.s.industry.getListOrEmpty("butcher_herd").size()==2,"wrong Lv1 capacity");
             h.succeed();
         });
     }
@@ -562,8 +562,8 @@ public final class IndustryGameTests {
         var f=animalPen(fixture(h,Profession.BUTCHER,0,area.offset,post->{}));
         configure(f,HerdQuotas.Species.COW,1);
         configure(f,HerdQuotas.Species.CHICKEN,1);
-        var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var chicken=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
+        var chicken=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2).east());
         cow.setNoAi(true);
         chicken.setNoAi(true);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
@@ -577,12 +577,12 @@ public final class IndustryGameTests {
                 &&f.s.getItem(EmploymentData.INPUT_B).getCount()==2&&cow.isAlive()&&chicken.isAlive(),"mixed pair was processed");
             chicken.setPos(Vec3.atBottomCenterOf(f.p.east(5).above()));
         }).thenIdle(50).thenExecute(()->{
-            replacement[0]=penAnimal(f,EntityType.COW,f.p.south(2).east());
+            replacement[0]=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).east());
             replacement[0].setNoAi(true);
         }).thenIdle(250).thenExecute(()->{
             check(chicken.isAlive()&&f.v.getUUID().equals(chicken.getPersistentData().getUUID("KCHerdWorker")),
                     "A live animal lost its reserved space outside the pen");
-            check(!replacement[0].getPersistentData().hasUUID("KCHerdWorker"),"Another cow filled a reserved or different species slot");
+            check(!replacement[0].getPersistentData().read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Another cow filled a reserved or different species slot");
             area.release();
         }).thenSucceed();
     }
@@ -593,7 +593,7 @@ public final class IndustryGameTests {
         var secondPos=f.p.east(2);
         f.l.setBlockAndUpdate(secondPos,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var second=((WorkBlockEntity)f.l.getBlockEntity(secondPos)).station();
-        var worker=EntityType.VILLAGER.create(f.l);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         worker.setPos(Vec3.atBottomCenterOf(secondPos.south().above()));
         f.l.addFreshEntity(worker);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -604,14 +604,14 @@ public final class IndustryGameTests {
         check(Employment.hire(player,second,worker.getUUID(),Profession.BUTCHER).equals("ok"),"second butcher hire");
         configure(f,HerdQuotas.Species.COW,1);
         check(HerdQuotas.adjust(f.l,second,HerdQuotas.Species.COW,1),"Second cow quota");
-        var stayed=penAnimal(f,EntityType.COW,f.p.south(2));
+        var stayed=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
         stayed.setNoAi(true);
-        var passing=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        var passing=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2).east());
         passing.setNoAi(true);
         h.runAfterDelay(35,()->passing.setPos(Vec3.atBottomCenterOf(f.p.east(6))));
         h.runAfterDelay(220,()->{
-            int firstCount=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size();
-            int secondCount=second.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size();
+            int firstCount=f.s.industry.getListOrEmpty("butcher_herd").size();
+            int secondCount=second.industry.getListOrEmpty("butcher_herd").size();
             check(firstCount+secondCount==1&&stayed.getPersistentData().hasUUID("KCHerdWorker"),"overlap granted duplicate or missing ownership");
             check(!passing.getPersistentData().hasUUID("KCHerdWorker"),"transient animal registered");
             h.succeed();
@@ -625,8 +625,8 @@ public final class IndustryGameTests {
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         f.s.setItem(28,new ItemStack(Items.WHEAT));
         f.s.setItem(29,new ItemStack(Items.WHEAT));
-        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
         var offspring = new ArrayList<Cow>();
         h.startSequence().thenWaitUntil(()->{
             var calves = f.l.getEntitiesOfClass(Cow.class, IndustrialWork.area(f.l,f.s), Cow::isBaby);
@@ -652,7 +652,7 @@ public final class IndustryGameTests {
             check(offspring.get(1).isAlive()&&offspring.get(1).isBaby(),"the second calf was slaughtered before adulthood");
         }).thenExecute(()->offspring.get(1).setAge(-1)).thenWaitUntil(()->{
             check(first.isAlive()&&second.isAlive()&&offspring.stream().noneMatch(Cow::isAlive),"permanent herd or pending calf");
-            check(count(f,Items.BEEF)>1&&f.s.industry.getList("butcher_cycles",Tag.TAG_COMPOUND).isEmpty(),
+            check(count(f,Items.BEEF)>1&&f.s.industry.getListOrEmpty("butcher_cycles").isEmpty(),
                 "the second grown calf's drops or its ledger entry were not processed");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
@@ -673,7 +673,7 @@ public final class IndustryGameTests {
             }
             var adults=new ArrayList<Cow>();
             for(int z:new int[]{-5,-2,3})for(int x:new int[]{-2,-1}){
-                var cow=penAnimal(f,EntityType.COW,f.p.offset(x,0,z));
+                var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(x,0,z));
                 cow.setNoAi(true);
                 adults.add(cow);
             }
@@ -696,7 +696,7 @@ public final class IndustryGameTests {
                     calves.get(0).setAge(0);
                 }).thenWaitUntil(()->{
                     check(ButcherWork.recordedAnimalCount(f.s)==6&&calves.get(0).isAlive(),"grown offspring did not replace a missing breeder");
-                    check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).stream().map(tag->(CompoundTag)tag)
+                    check(f.s.industry.getListOrEmpty("butcher_herd").stream().map(tag->(CompoundTag)tag)
                         .anyMatch(entry->entry.getUUID("id").equals(calves.get(0).getUUID())),"replacement lacks a persistent adult slot");
                 }).thenExecute(()->calves.get(1).setAge(0))
                 .thenWaitUntil(()->{
@@ -717,12 +717,12 @@ public final class IndustryGameTests {
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
             var unloadingReady=new boolean[]{false};
             h.onEachTick(()->{
-                if(unloadingReady[0]||!station.industry.hasUUID("discard_binding_id"))return;
+                if(unloadingReady[0]||!station.industry.read("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
                 // Start the unloading leg in a clear aisle. Random movement
                 // during the five births may otherwise leave a breeder in it.
                 var worker=(Villager)level.getEntity(station.worker);
                 var start=Vec3.atBottomCenterOf(post.west(3).south(3).above());
-                var breeders=station.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+                var breeders=station.industry.getListOrEmpty("butcher_herd");
                 check(breeders.size()==2,"unloading must preserve both breeders");
                 for(int i=0;i<breeders.size();i++){
                     var breeder=level.getEntity(breeders.getCompound(i).getUUID("id"));
@@ -744,8 +744,8 @@ public final class IndustryGameTests {
         f.s.setItem(29,new ItemStack(Items.WHEAT,10));
         var firstCell=f.p.south(2).west();
         var secondCell=f.p.south(2);
-        var first=penAnimal(f,EntityType.COW,firstCell);
-        var second=penAnimal(f,EntityType.COW,secondCell);
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,firstCell);
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,secondCell);
         var parents=List.of(first,second);
         parents.forEach(parent->parent.setNoAi(true));
         var offspring=new ArrayList<Cow>();
@@ -773,15 +773,15 @@ public final class IndustryGameTests {
         }
         sequence.thenExecute(()->{
             var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            var pending=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
+            var pending=saved.industry.getListOrEmpty("butcher_cycles");
             check(pending.size()==5,"saving did not preserve every calf");
             var ids=new HashSet<UUID>();
             for(var entry:pending){
                 var cycle=(CompoundTag)entry;
-                ids.add(cycle.getUUID("child"));
-                var pair=Set.of(cycle.getUUID("first"),cycle.getUUID("second"));
-                check(pair.equals(Set.of(first.getUUID(),second.getUUID()))&&cycle.getUUID("worker").equals(f.v.getUUID())
-                    &&cycle.getLong("born")>0&&cycle.getString("species").equals("minecraft:cow"),"incorrect offspring provenance");
+                ids.add(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+                var pair=Set.of(cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),cycle.read("second", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+                check(pair.equals(Set.of(first.getUUID(),second.getUUID()))&&cycle.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.v.getUUID())
+                    &&cycle.getLongOr("born", 0L)>0&&cycle.getStringOr("species", "").equals("minecraft:cow"),"incorrect offspring provenance");
             }
             check(ids.equals(new HashSet<>(offspring.stream().map(Entity::getUUID).toList())),"offspring identities duplicated or missing");
             f.s.industry.put("butcher_cycles",pending);
@@ -797,7 +797,7 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(offspring.stream().noneMatch(Cow::isAlive),"the worker did not process all five grown descendants after restoring the ledger: "+f.s.industry
                 +" worker="+f.v.position()+" remaining="+offspring.stream().filter(Cow::isAlive).map(Cow::position).toList());
-            check(count(f,Items.BEEF)>=5&&f.s.industry.getList("butcher_cycles",Tag.TAG_COMPOUND).isEmpty(),
+            check(count(f,Items.BEEF)>=5&&f.s.industry.getListOrEmpty("butcher_cycles").isEmpty(),
                 "physical drops not collected or adult records not removed");
             var barrel=(BarrelBlockEntity)f.l.getBlockEntity(f.p.west(2).above());
             check(barrel.countItem(Items.BEEF)==EmploymentData.COMMON*64,"warehouse transfer lost or duplicated existing stock");
@@ -827,9 +827,9 @@ public final class IndustryGameTests {
         configure(f,HerdQuotas.Species.PIG,2);
         configure(f,HerdQuotas.Species.CHICKEN,2);
         configure(f,HerdQuotas.Species.COW,2);
-        var pigs=List.of(penAnimal(f,EntityType.PIG,f.p.south(2).west()),penAnimal(f,EntityType.PIG,f.p.south(2)));
-        var chickens=List.of(penAnimal(f,EntityType.CHICKEN,f.p.south(2).east()),penAnimal(f,EntityType.CHICKEN,f.p.south(3).east()));
-        var cows=List.of(penAnimal(f,EntityType.COW,f.p.north(2)),penAnimal(f,EntityType.COW,f.p.north(2).east()));
+        var pigs=List.of(penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.south(2).west()),penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.south(2)));
+        var chickens=List.of(penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2).east()),penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(3).east()));
+        var cows=List.of(penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.north(2)),penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.north(2).east()));
         var area=IndustrialWork.area(f.l,f.s);
         var parents=List.<List<? extends Animal>>of(cows,pigs,chickens);
         var offspring=new ArrayList<Animal>();
@@ -916,8 +916,8 @@ public final class IndustryGameTests {
                     &&other.countItem(Items.WHEAT_SEEDS)==6,"supplies withdrew more than the deficits");
             }).thenExecute(()->{
                 configure(f,HerdQuotas.Species.COW,2);
-                penAnimal(f,EntityType.COW,f.p.south(2).west()).setNoAi(true);
-                penAnimal(f,EntityType.COW,f.p.south(2)).setNoAi(true);
+                penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west()).setNoAi(true);
+                penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2)).setNoAi(true);
             }).thenWaitUntil(()->{
                 var cows=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s));
                 letFedPairMove(cows.stream().filter(cow->!cow.isBaby()).toList());
@@ -1026,13 +1026,13 @@ public final class IndustryGameTests {
             trainer.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.WOLF_TRAINER.sector)));
             String hired=Employment.hire(player,trainer,caretaker.getUUID(),Profession.WOLF_TRAINER);
             check(hired.equals("ok"),"trainer hire "+hired+" (caretaker loaded: "+(f.l.getEntity(caretaker.getUUID())==caretaker)+")");
-            check(WolfTrainerWork.toggleEnemy(trainer,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"cow blacklist");
-            var wolf=penAnimal(f,EntityType.WOLF,f.p.east(2));
+            check(WolfTrainerWork.toggleEnemy(trainer,Registry.ENTITY_TYPE.getKey(net.minecraft.world.entity.EntityTypes.COW)),"cow blacklist");
+            var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.east(2));
             wolf.getPersistentData().putUUID("KraftCityCaretaker",caretaker.getUUID());
             wolf.setTame(true);
             wolf.setNoAi(true);
-            var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-            var second=penAnimal(f,EntityType.COW,f.p.south(2));
+            var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
+            var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
             var offspring=new Cow[1];
             h.startSequence().thenWaitUntil(()->{
                 offspring[0]=f.l.getEntitiesOfClass(Cow.class,IndustrialWork.area(f.l,f.s),Cow::isBaby)
@@ -1083,10 +1083,10 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(Items.BUCKET));
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
         f.s.setItem(28,new ItemStack(Items.WHEAT_SEEDS,2));
-        var cow=penAnimal(f,EntityType.COW,f.p.south(2).west());
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
         cow.setNoAi(true);
-        var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
-        var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2));
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2).east());
         first.setNoAi(true);
         second.setNoAi(true);
         first.eggTime=10000;
@@ -1140,7 +1140,7 @@ public final class IndustryGameTests {
                     +" stock="+f.s.getItem(0)+" state="+f.s.industry);
             check(f.l.getBlockState(manual)==original&&f.s.countItem(Items.OAK_FENCE_GATE)==0,
                 "Repair changed the player's gate or failed to consume the new gate");
-            var recovered=f.s.industry.getList("husbandry_fence_parts",Tag.TAG_COMPOUND);
+            var recovered=f.s.industry.getListOrEmpty("husbandry_fence_parts");
             check(recovered.size()==1&&ItemStack.of(recovered.getCompound(0)).is(Items.OAK_FENCE),
                 "The replaced fence was lost");
         }).thenExecute(()->f.l.setDayTime(13000)).thenWaitUntil(()->check(
@@ -1171,7 +1171,7 @@ public final class IndustryGameTests {
         var chest=(BarrelBlockEntity)f.l.getBlockEntity(chestPos);
         UUID token=UUID.randomUUID();
         chest.getPersistentData().putUUID("KraftCityDiscardIdentity",token);
-        lumberjack.industry.putUUID("discard_binding_id",token);
+        lumberjack.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,token);
         lumberjack.industry.putLong("discard_binding_pos",chestPos.asLong());
         br.com.kraftcity.logistics.DiscardChests.invalidate(f.l);
         chest.setItem(0,new ItemStack(Items.OAK_LOG,8));
@@ -1253,7 +1253,7 @@ public final class IndustryGameTests {
         check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the work area");
         step(f,1);
         var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(saved.industry.getList("husbandry_retired_stock",Tag.TAG_COMPOUND).size()==2,
+        check(saved.industry.getListOrEmpty("husbandry_retired_stock").size()==2,
                 "full storage did not retain its existing fence materials");
         check(!saved.industry.contains("husbandry_logs_needed")&&!saved.industry.contains("husbandry_previous_radius")
                 &&!saved.industry.contains("husbandry_fence_placements")&&!saved.industry.contains("butcher_gate"),
@@ -1282,13 +1282,13 @@ public final class IndustryGameTests {
         var open=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true)
                 .setValue(FenceGateBlock.FACING,Direction.SOUTH);
         f.l.setBlockAndUpdate(gate,open);
-        var first=penAnimal(f,EntityType.COW,f.p.south());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2));
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south());
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
         first.setNoAi(true);second.setNoAi(true);
-        var outside=penAnimal(f,EntityType.CHICKEN,f.p.north(5));
+        var outside=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.north(5));
         outside.setNoAi(true);
         h.runAfterDelay(180,()->{
-            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,"test pen not full");
+            check(f.s.industry.getListOrEmpty("butcher_herd").size()==2,"test pen not full");
             var outsider=net.minecraft.world.phys.shapes.CollisionContext.of(outside);
             var resident=net.minecraft.world.phys.shapes.CollisionContext.of(first);
             var worker=net.minecraft.world.phys.shapes.CollisionContext.of(f.v);
@@ -1416,18 +1416,18 @@ public final class IndustryGameTests {
         f.l.setBlockAndUpdate(oldGate,Blocks.OAK_FENCE_GATE.defaultBlockState());
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block fixture area");
-        var cow=penAnimal(f,EntityType.COW,f.p.east(4));
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.east(4));
         cow.setNoAi(true);
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==1,"cow admission"))
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getListOrEmpty("butcher_herd").size()==1,"cow admission"))
             .thenExecute(()->{
                 check(!IndustrialRules.selectSize(f.l,f.s,7)&&IndustrialRules.size(f.l,f.s)==9,
                     "area shrank while a registered cow was outside");
                 cow.setNoAi(false);
             }).thenWaitUntil(()->{
                 check(IndustrialRules.size(f.l,f.s)==7&&IndustrialWork.area(f.l,f.s).contains(cow.position())
-                    &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).getCompound(0).getUUID("id").equals(cow.getUUID()),
+                    &&f.s.industry.getListOrEmpty("butcher_herd").getCompound(0).getUUID("id").equals(cow.getUUID()),
                     "pending reduction did not preserve and guide its cow at "+cow.position());
                 check(f.l.getBlockState(oldGate).is(Blocks.OAK_FENCE_GATE)&&cow.isAlive(),"previous containment was lost");
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
@@ -1443,7 +1443,7 @@ public final class IndustryGameTests {
         var collectorPost=f.p.west(6);
         f.l.setBlockAndUpdate(collectorPost,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var collector=((WorkBlockEntity)f.l.getBlockEntity(collectorPost)).station();
-        var collectorWorker=EntityType.VILLAGER.create(f.l);
+        var collectorWorker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         collectorWorker.setPos(Vec3.atBottomCenterOf(collectorPost.south().above()));
         collectorWorker.setNoAi(true);
         check(f.l.addFreshEntity(collectorWorker)&&ResidenceData.get(f.l).link(f.l,home,collectorWorker).equals("ok"),
@@ -1463,7 +1463,7 @@ public final class IndustryGameTests {
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(target);
         var id=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
-        f.s.industry.putUUID("discard_binding_id",id);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,id);
         f.s.industry.putLong("discard_binding_pos",target.asLong());
         f.s.setItem(27,new ItemStack(Items.DIAMOND_HOE));
         for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
@@ -1523,7 +1523,7 @@ public final class IndustryGameTests {
         f.v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(!f.v.getPersistentData().getBoolean("KCIndustrialReturnToPost")
+            check(!f.v.getPersistentData().getBooleanOr("KCIndustrialReturnToPost", false)
                     &&f.l.getBlockState(workCell).getValue(CropBlock.AGE)==0,
                 "Returning farmer did not produce inside its field: "+f.v.position());
             check(EmploymentData.get(f.l).assigned(f.v.getUUID())==f.s
@@ -1555,11 +1555,11 @@ public final class IndustryGameTests {
         }
         var gate=f.p.south(8).above();
         f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState());
-        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2).east());
-        var extras=List.<Animal>of(penAnimal(f,EntityType.PIG,f.p.south(6).west()),
-            penAnimal(f,EntityType.PIG,f.p.south(6).east()),penAnimal(f,EntityType.CHICKEN,f.p.south(5).west()),
-            penAnimal(f,EntityType.CHICKEN,f.p.south(5).east()));
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).east());
+        var extras=List.<Animal>of(penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.south(6).west()),
+            penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.south(6).east()),penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(5).west()),
+            penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(5).east()));
         first.setNoAi(true);
         second.setNoAi(true);
         extras.forEach(animal->animal.setNoAi(true));
@@ -1571,7 +1571,7 @@ public final class IndustryGameTests {
                 f.v.getNavigation().stop();
                 f.v.setPos(second.getX(),second.getY(),second.getZ()-.92);
                 f.v.setDeltaMovement(Vec3.ZERO);
-            }).thenWaitUntil(()->check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
+            }).thenWaitUntil(()->check(f.s.industry.getListOrEmpty("butcher_herd").size()==6,
                 "Waiting for six animal registrations from "+f.v.position())).thenExecute(()->{
                 check(!IndustrialRules.selectSize(f.l,f.s,7),"Shrank before regularizing the herd");
                 check(HerdQuotas.total(f.s)==2&&HerdQuotas.configured(f.s,HerdQuotas.Species.COW)==2,
@@ -1590,10 +1590,10 @@ public final class IndustryGameTests {
                     if(Math.abs(animal.getX()-gate.getX()-.5)<.5
                             &&animal.getZ()>gate.getZ()+.5&&animal.getZ()<gate.getZ()+1.5)
                         crossed.add(animal.getUUID());
-                check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
+                check(IndustrialRules.size(f.l,f.s)==7&&f.s.industry.getListOrEmpty("butcher_herd").size()==2,
                     "The reduction is still pending: worker="+f.v.position()+" gate="+f.l.getBlockState(gate)
                         +" extras="+extras.stream().map(animal->animal.position()+" / "+animal.getNavigation().getTargetPos()).toList()
-                        +" herd="+f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND));
+                        +" herd="+f.s.industry.getListOrEmpty("butcher_herd"));
                 check(first.isAlive()&&second.isAlive()&&extras.stream().allMatch(animal->animal.isAlive()
                     &&!animal.getPersistentData().hasUUID("KCHerdWorker")),"Removal damaged the herd or retained an excess link");
                 check(crossed.size()==extras.size(),"An excess animal was not observed walking out through the gate");
@@ -1622,16 +1622,16 @@ public final class IndustryGameTests {
             var pigs=new ArrayList<Pig>();
             var chickens=new ArrayList<Chicken>();
             for(int i=0;i<5;i++){
-                pigs.add(penAnimal(f,EntityType.PIG,f.p.offset(-4+i*2,0,2)));
-                chickens.add(penAnimal(f,EntityType.CHICKEN,f.p.offset(-4+i*2,0,4)));
+                pigs.add(penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.offset(-4+i*2,0,2)));
+                chickens.add(penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.offset(-4+i*2,0,4)));
             }
-            var outsider=penAnimal(f,EntityType.COW,f.p.south(7));
-            var sheep=penAnimal(f,EntityType.SHEEP,f.p.south(6).east());
+            var outsider=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(7));
+            var sheep=penAnimal(f,net.minecraft.world.entity.EntityTypes.SHEEP,f.p.south(6).east());
             // Reproduce a wide animal arriving off-center beside the gate frame.
             outsider.setPos(gate.getX()+1.03,gate.getY(),gate.getZ()-.075);
-            var pet=penAnimal(f,EntityType.WOLF,f.p.north(3));
+            var pet=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.north(3));
             pet.setOwnerUUID(UUID.randomUUID());pet.setTame(true);pet.setOrderedToSit(true);
-            var baby=penAnimal(f,EntityType.PIG,f.p.north(5));
+            var baby=penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.north(5));
             baby.setAge(-24000);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
             f.v.setNoAi(false);
@@ -1648,7 +1648,7 @@ public final class IndustryGameTests {
                         goals.removeGoal(goal.getGoal());
             }
             // An animal kept out of the world observes exclusive admission without affecting either animal's route.
-            var admissionProbe=EntityType.SHEEP.create(f.l);
+            var admissionProbe=net.minecraft.world.entity.EntityTypes.SHEEP.create(f.l);
             check(admissionProbe!=null,"Could not create the gate admission probe");
             admissionProbe.setPos(Vec3.atBottomCenterOf(gate.north(3)));
             var pauseAt=new long[]{-1};
@@ -1681,8 +1681,8 @@ public final class IndustryGameTests {
                 check(count(f,Items.PORKCHOP)>0&&count(f,Items.CHICKEN)>0,"Did not collect slaughter drops");
             }).thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),
                 "Gate left open at "+gate+" worker="+f.v.position()+" leases="
-                +java.util.Arrays.toString(f.s.industry.getLongArray("herd_gate_leases"))+" nearby="
-                +f.l.getEntitiesOfClass(LivingEntity.class,new AABB(gate).inflate(1)).stream()
+                +java.util.Arrays.toString(f.s.industry.getLongArray("herd_gate_leases").orElseGet(() -> new long[0]))+" nearby="
+                +f.l.getEntitiesOfClass(LivingEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(gate)).inflate(1)).stream()
                     .map(entity->entity.getType()+" "+entity.position()).toList()))
                 .thenExecute(()->{
                     check(pauseAt[0]==Long.MIN_VALUE,"The test did not exercise a crossing during the worker's pause");
@@ -1711,20 +1711,20 @@ public final class IndustryGameTests {
             f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_AXE));
             var breeders=new ArrayList<Cow>();
             var surplus=new ArrayList<Cow>();
-            for(int i=0;i<6;i++)breeders.add(penAnimal(f,EntityType.COW,f.p.offset(-4+4*(i%3),0,2+3*(i/3))));
+            for(int i=0;i<6;i++)breeders.add(penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(-4+4*(i%3),0,2+3*(i/3))));
             f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
             f.v.setNoAi(false);
             var escaped=breeders.get(5);
             var area=IndustrialWork.area(f.l,f.s);
             h.startSequence().thenWaitUntil(()->check(ButcherWork.recordedAnimalCount(f.s)==6,"Six breeders were not admitted"))
                 .thenExecute(()->{
-                    var records=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
+                    var records=f.s.industry.getListOrEmpty("butcher_herd");
                     records.add(0,records.getCompound(0).copy());
                     escaped.getPersistentData().remove("KCIndustryStation");
                     escaped.getPersistentData().remove("KCHerdWorker");
                     f.l.setBlockAndUpdate(gate,f.l.getBlockState(gate).setValue(FenceGateBlock.OPEN,true));
                     escaped.setPos(Vec3.atBottomCenterOf(gate.south(3)));
-                    for(int i=0;i<4;i++)surplus.add(penAnimal(f,EntityType.COW,f.p.offset(-3+2*i,0,-3)));
+                    for(int i=0;i<4;i++)surplus.add(penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(-3+2*i,0,-3)));
                 }).thenWaitUntil(()->{
                     if(!area.contains(escaped.position())){
                         check(surplus.stream().allMatch(Entity::isAlive),"Slaughter started before recovering the sixth breeder");
@@ -1733,7 +1733,7 @@ public final class IndustryGameTests {
                 }).thenWaitUntil(()->{
                     check(surplus.stream().noneMatch(Entity::isAlive),"Four surplus cows were not slaughtered");
                     check(breeders.stream().allMatch(cow->cow.isAlive()&&area.contains(cow.position())),"A permanent breeder was lost");
-                    check(ButcherWork.recordedAnimalCount(f.s)==6&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==6,
+                    check(ButcherWork.recordedAnimalCount(f.s)==6&&f.s.industry.getListOrEmpty("butcher_herd").size()==6,
                         "The restored herd did not have six unique permanent records");
                     check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The initially open gate was left open");
                     check(count(f,Items.BEEF)>0,"The worker did not collect beef");
@@ -1749,7 +1749,7 @@ public final class IndustryGameTests {
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState()
             .setValue(FenceGateBlock.FACING,Direction.SOUTH).setValue(FenceGateBlock.OPEN,true));
-        var nearby=penAnimal(f,EntityType.CHICKEN,gate.south().below());
+        var nearby=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,gate.south().below());
         nearby.setNoAi(true);
         check(WorkerGates.restoreFenceGateLease(f.l,f.v,gate,f.l.getGameTime()+30),"Could not restore crossing lease");
         h.startSequence().thenIdle(20).thenExecute(()->{
@@ -1804,7 +1804,7 @@ public final class IndustryGameTests {
             offered.getOrCreateTag().putString("test","transport");
             incoming.setItem(0,offered.copy());
             f.s.industry.putLong("collector_source_pos",origin.asLong());
-            f.s.industry.putUUID("collector_source_id",incoming.getPersistentData().getUUID("KraftCityDiscardIdentity"));
+            f.s.industry.store("collector_source_id", net.minecraft.core.UUIDUtil.CODEC,incoming.getPersistentData().getUUID("KraftCityDiscardIdentity"));
             var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
             check(origin.equals(br.com.kraftcity.logistics.DiscardBinding.sourcePosition(f.l,restored))
                 &&destination.equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,restored)),"Saved links changed");
@@ -1822,7 +1822,7 @@ public final class IndustryGameTests {
                 check(f.v.distanceToSqr(Vec3.atCenterOf(destination))<=9,"Remote deposit");
             }).thenExecute(()->{
                 f.s.industry.putLong("collector_source_pos",destination.asLong());
-                f.s.industry.putUUID("collector_source_id",outgoing.getPersistentData().getUUID("KraftCityDiscardIdentity"));
+                f.s.industry.store("collector_source_id", net.minecraft.core.UUIDUtil.CODEC,outgoing.getPersistentData().getUUID("KraftCityDiscardIdentity"));
             }).thenIdle(45).thenExecute(()->{
                 check(ItemStack.matches(outgoing.getItem(0),offered)&&count(f,Items.AMETHYST_SHARD)==0,"Same inventory cycled");
                 f.v.setNoAi(true);
@@ -1927,7 +1927,7 @@ public final class IndustryGameTests {
         var secondPost=f.p.east(4);
         f.l.setBlockAndUpdate(secondPost,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var second=((WorkBlockEntity)f.l.getBlockEntity(secondPost)).station();
-        var worker=EntityType.VILLAGER.create(f.l);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         worker.setNoAi(true);
         worker.setAge(0);
         var shared=f.p.east(2).above();
@@ -2000,7 +2000,7 @@ public final class IndustryGameTests {
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);
         var token=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",token);
-        f.s.industry.putUUID("discard_binding_id",token);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,token);
         f.s.industry.putLong("discard_binding_pos",at.asLong());
         f.v.setPos(Vec3.atBottomCenterOf(at.south()));
         f.v.setNoAi(false);
@@ -2021,7 +2021,7 @@ public final class IndustryGameTests {
                 check(barrel.countItem(product)==5&&count(f,product)==1,"duplicate evening departure");
                 f.s.industry.putLong("farmer_discard_until",f.l.getGameTime());
                 check(!FarmerLogistics.beforeHome(f.l,f.v)&&count(f,product)==1
-                    &&f.s.industry.getCompound("alerts").contains("discard_pending"),"expired delivery lost stock or warning");
+                    &&f.s.industry.getCompoundOrEmpty("alerts").contains("discard_pending"),"expired delivery lost stock or warning");
                 f.v.setNoAi(true);
             }).thenIdle(4).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
@@ -2073,14 +2073,14 @@ public final class IndustryGameTests {
         check(IndustrialRules.selectSize(f.l,f.s,9),"nine-block area");
         configure(f,HerdQuotas.Species.COW,3);
         f.s.setItem(27,new ItemStack(Items.IRON_AXE));
-        var first=penAnimal(f,EntityType.COW,f.p.south(2).west());
-        var second=penAnimal(f,EntityType.COW,f.p.south(2));
-        var third=penAnimal(f,EntityType.COW,f.p.south(2).east());
-        var fourth=penAnimal(f,EntityType.COW,f.p.north(6));
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).west());
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
+        var third=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2).east());
+        var fourth=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.north(6));
         fourth.setNoAi(true);
         var child=new Cow[1];
         h.startSequence().thenWaitUntil(()->{
-            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,"waiting for three cows");
+            check(f.s.industry.getListOrEmpty("butcher_herd").size()==3,"waiting for three cows");
             check(first.isAlive()&&second.isAlive()&&third.isAlive(),"initial herd changed");
         }).thenExecute(()->{
             fourth.move(net.minecraft.world.entity.MoverType.SELF,new Vec3(0,0,1.25));
@@ -2097,13 +2097,13 @@ public final class IndustryGameTests {
                 &&f.s.getItem(EmploymentData.INPUT_B).is(Items.WHEAT)
                 &&f.s.getItem(EmploymentData.INPUT_B).getCount()==6,"same species started a second cycle during vanilla cooldown");
             var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-            var cycles=saved.industry.getList("butcher_cycles",Tag.TAG_COMPOUND);
+            var cycles=saved.industry.getListOrEmpty("butcher_cycles");
             check(cycles.size()==1&&cycles.getCompound(0).getUUID("child").equals(child[0].getUUID()),"lost saved cycle");
             child[0].setAge(-1);
         }).thenWaitUntil(()->{
             check(first.isAlive()&&second.isAlive()&&third.isAlive()
                 &&!fourth.isAlive()&&!child[0].isAlive()&&!child[0].isBaby()
-                &&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
+                &&f.s.industry.getListOrEmpty("butcher_herd").size()==3,
                 "expected the forced surplus and adult descendant to be slaughtered while keeping three breeders");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
@@ -2136,7 +2136,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void shepherd_shears_never_kills_and_expansion_only_breeding(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));f.s.setItem(28,new ItemStack(Items.WHEAT,4));
-        var a=animal(f,EntityType.SHEEP,false);var b=animal(f,EntityType.SHEEP,false);step(f,2);
+        var a=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);var b=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);step(f,2);
         check(a.isSheared()&&b.isSheared()&&a.isAlive()&&b.isAlive(),"shepherd killed or failed to shear");step(f,1);
         check(f.s.getItem(28).getCount()==4,"bred at adult capacity");
         level(f,2,25);step(f,1);
@@ -2146,7 +2146,7 @@ public final class IndustryGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void shepherd_progress_thresholds_and_broken_tool_stop(GameTestHelper h){
-        var f=fixture(h,Profession.SHEPHERD);var sheep=animal(f,EntityType.SHEEP,false);f.s.setItem(27,new ItemStack(Items.SHEARS));
+        var f=fixture(h,Profession.SHEPHERD);var sheep=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);f.s.setItem(27,new ItemStack(Items.SHEARS));
         for(int i=1;i<=100;i++){sheep.setSheared(false);step(f,1);var p=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SHEPHERD.id());check(p.xp()==i&&p.level()==Math.min(5,1+i/25),"shearing progression #"+i);}
         var tool=new ItemStack(Items.SHEARS);tool.setDamageValue(tool.getMaxDamage()-1);f.s.setItem(27,tool);sheep.setSheared(false);
         step(f,1);sheep.setSheared(false);step(f,1);check(f.s.getItem(27).isEmpty(),"tool did not break");sheep.setSheared(false);step(f,1);check(!sheep.isSheared(),"worked with broken tool");h.succeed();
@@ -2229,18 +2229,18 @@ public final class IndustryGameTests {
         step(f,1);
         h.startSequence().thenWaitUntil(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")>=duration-interval,"active cycle did not advance");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)>=duration-interval,"active cycle did not advance");
         }).thenExecute(()->{
             f.l.setBlock(center.east(2),Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
             check(!IndustrialWork.validWater(f.l,center),"incomplete water accepted");
         }).thenIdle(2*interval).thenExecute(()->{
-            check(f.s.industry.getInt("fish_elapsed")==duration-interval&&countFish(f)==0,"invalid water advanced a cycle");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==duration-interval&&countFish(f)==0,"invalid water advanced a cycle");
             f.l.setBlock(center.east(2),Blocks.WATER.defaultBlockState(),Block.UPDATE_CLIENTS);
             step(f,1);
             check(countFish(f)==0,"fish granted immediately after resuming");
         }).thenWaitUntil(()->{
             step(f,1);
-            check(countFish(f)==1&&f.s.industry.getInt("fish_elapsed")<interval,"Lv1 catch or cycle reset failed");
+            check(countFish(f)==1&&f.s.industry.getIntOr("fish_elapsed", 0)<interval,"Lv1 catch or cycle reset failed");
             var progress=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.FISHERMAN.id());
             check(progress.equals(new WorkforceData.Progress(2,25)),"The 25th real catch did not increase the level");
         }).thenSucceed();
@@ -2287,10 +2287,10 @@ public final class IndustryGameTests {
         for(int i=1;i<=4;i++){
             f.s.industry.put("fish_pending",new ItemStack(Items.COD).save(new CompoundTag()));
             step(f,1);
-            check(countFish(f)==i&&f.s.industry.getInt("fish_since_discard")==i,"Expected one stored catch");
+            check(countFish(f)==i&&f.s.industry.getIntOr("fish_since_discard", 0)==i,"Expected one stored catch");
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(restored.industry.getInt("fish_since_discard")==4,"Saved station lost its discard counter");
+        check(restored.industry.getIntOr("fish_since_discard", 0)==4,"Saved station lost its discard counter");
         f.v.setNoAi(false);
         h.startSequence().thenIdle(25).thenExecute(()->{
             check(chest.countItem(Items.COD)==0&&countFish(f)==4,"Discard happened before five catches");
@@ -2299,7 +2299,7 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             check(chest.countItem(Items.COD)==5&&countFish(f)==0,"Waiting for five catches in the bound chest");
             check(f.v.distanceToSqr(Vec3.atCenterOf(chest.getBlockPos()))<3,"Deposited remotely");
-            check(f.s.industry.getInt("fish_since_discard")==0&&f.s.countItem(Items.STRING)==3
+            check(f.s.industry.getIntOr("fish_since_discard", 0)==0&&f.s.countItem(Items.STRING)==3
                     &&f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD),"Discard lost equipment or counter");
         }).thenWaitUntil(()->check(f.p.above().distToCenterSqr(f.v.position())<2.5,"Fisher did not return to the dock"))
             .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
@@ -2318,11 +2318,11 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         int total=64*EmploymentData.COMMON;
         h.startSequence().thenIdle(25).thenExecute(()->{
-            check(countFish(f)==total&&f.s.industry.getInt("fish_since_discard")==1,"Blocked discard lost stock or progress");
+            check(countFish(f)==total&&f.s.industry.getIntOr("fish_since_discard", 0)==1,"Blocked discard lost stock or progress");
             chest.clearContent();
         }).thenWaitUntil(()->{
             check(chest.countItem(Items.COD)==total&&countFish(f)==0,"Stock pressure failed to bypass the five catches");
-            check(f.s.industry.getInt("fish_since_discard")==0,"Successful early discard left the counter unchanged");
+            check(f.s.industry.getIntOr("fish_since_discard", 0)==0,"Successful early discard left the counter unchanged");
         }).thenExecute(()->{
             chest.clearContent();
             f.s.setItem(0,new ItemStack(Items.SALMON));
@@ -2330,7 +2330,7 @@ public final class IndustryGameTests {
             f.l.setDayTime(12000);
         }).thenWaitUntil(()->check(chest.countItem(Items.SALMON)==1&&countFish(f)==0
                     &&f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
-                    &&f.s.industry.getInt("fish_since_discard")==0,"Sunset did not safely deliver the remaining fish"))
+                    &&f.s.industry.getIntOr("fish_since_discard", 0)==0,"Sunset did not safely deliver the remaining fish"))
             .thenExecute(()->{f.l.setDayTime(1000);f.v.setNoAi(true);}).thenSucceed();
     }
 
@@ -2350,17 +2350,17 @@ public final class IndustryGameTests {
         h.startSequence().thenExecute(()->{
             f.s.industry.putInt("fish_elapsed",5799);
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==5799&&countFish(f)==0,"Did not preserve saved progress");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==5799&&countFish(f)==0,"Did not preserve saved progress");
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==5800&&countFish(f)==0,"A catch started instead of the bite");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==5800&&countFish(f)==0,"A catch started instead of the bite");
             f.s.industry.putInt("fish_elapsed",5998);
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==5999&&countFish(f)==0,"Catch was awarded a tick early");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==5999&&countFish(f)==0,"Catch was awarded a tick early");
         }).thenIdle(1).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==0&&countFish(f)==1,"Catch was not stored at exactly 6000 ticks");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==0&&countFish(f)==1,"Catch was not stored at exactly 6000 ticks");
         }).thenSucceed();
     }
 
@@ -2374,12 +2374,12 @@ public final class IndustryGameTests {
         step(f,1);
         level(f,2,25);
         step(f,1);
-        check(f.s.industry.getInt("fish_elapsed")==4720&&countFish(f)==0,"changing level restarted or instantly finished the cast");
+        check(f.s.industry.getIntOr("fish_elapsed", 0)==4720&&countFish(f)==0,"changing level restarted or instantly finished the cast");
         for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
         // The earlier release could persist a multi-fish catch while the output was full.
         f.s.industry.put("fish_pending",new ItemStack(Items.COD,3).save(new CompoundTag()));
         step(f,1);
-        check(countFish(f)==0&&ItemStack.of(f.s.industry.getCompound("fish_pending")).getCount()==1,
+        check(countFish(f)==0&&ItemStack.of(f.s.industry.getCompoundOrEmpty("fish_pending")).getCount()==1,
                 "a blocked legacy catch was lost, duplicated, or not normalized");
         f.s.setItem(0,ItemStack.EMPTY);
         step(f,1);
@@ -2424,7 +2424,7 @@ public final class IndustryGameTests {
         var start=new long[]{-1};
         var target=FishermanWork.workingFeet(f.p,front,f.v.getBbWidth());
         h.startSequence().thenWaitUntil(()->{
-            int elapsed=f.s.industry.getInt("fish_elapsed");
+            int elapsed=f.s.industry.getIntOr("fish_elapsed", 0);
             check(elapsed>0,"The fisherman did not start at depth "+depth+" facing "+front+": "+f.v.position());
             check(f.v.position().distanceToSqr(target)<.01,"Feet misaligned on "+front+": "+f.v.position());
             check(net.minecraft.util.Mth.wrapDegrees(f.v.getYRot()-front.toYRot())==0,"Wrong body orientation on "+front);
@@ -2491,7 +2491,7 @@ public final class IndustryGameTests {
             var bed=placeBed(level,home.east(2).above());
             level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FISHERMAN).get().defaultBlockState()
                     .setValue(WorkBlock.FACING,Direction.SOUTH));
-            var worker=EntityType.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             worker.setPos(Vec3.atBottomCenterOf(post.east().above()).add(0,0,-.38));
             level.addFreshEntity(worker);
             check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the raised residence");
@@ -2507,7 +2507,7 @@ public final class IndustryGameTests {
             var reachedGround=new boolean[1];
             h.onEachTick(()->{
                 var current=worker.position();
-                check(worker.isAlive()&&!worker.isInWaterOrBubble(),
+                check(worker.isAlive()&&!worker.isInWater(),
                         "The fisherman used the flooded shortcut or died leaving his dock: "+current);
                 check(current.distanceToSqr(previous[0])<4,"The fisherman was teleported");
                 if(current.y<=ground.getY()+1.01&&current.distanceToSqr(Vec3.atCenterOf(post))>=25)reachedGround[0]=true;
@@ -2541,7 +2541,7 @@ public final class IndustryGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.FISHERMAN).get().defaultBlockState()
                 .setValue(WorkBlock.FACING,Direction.EAST));
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setPos(Vec3.atBottomCenterOf(post.west().above()));
         worker.setNoAi(true);
         worker.setAge(0);
@@ -2573,7 +2573,7 @@ public final class IndustryGameTests {
         });
         h.startSequence().thenWaitUntil(()->{
             check(descended[0]&&worker.blockPosition().equals(post.above())
-                    &&station.industry.getInt("fish_elapsed")>0&&!ProfessionalReturn.pending(station,worker),
+                    &&station.industry.getIntOr("fish_elapsed", 0)>0&&!ProfessionalReturn.pending(station,worker),
                     "Fisherman did not resume fishing after the intermediate floor: "+worker.position());
             worker.setNoAi(true);
         }).thenSucceed();
@@ -2633,7 +2633,7 @@ public final class IndustryGameTests {
         });
         h.startSequence().thenWaitUntil(()->{
             check(walkedAtBottom[0]&&f.v.blockPosition().equals(f.p.above())
-                    &&f.s.industry.getInt("fish_elapsed")>0&&f.v.getHealth()>=initialHealth,
+                    &&f.s.industry.getIntOr("fish_elapsed", 0)>0&&f.v.getHealth()>=initialHealth,
                     "Fisherman did not follow the staircase and resume fishing: "+f.v.position());
             f.v.setNoAi(true);
         }).thenSucceed();
@@ -2683,20 +2683,20 @@ public final class IndustryGameTests {
             var sequence=h.startSequence();
             if(fall){
                 sequence.thenWaitUntil(()->check(!f.v.isSleeping()&&f.v.distanceToSqr(Vec3.atCenterOf(bed))>4
-                        &&f.s.industry.getInt("fish_elapsed")==0,"the rested fisherman did not begin returning toward the dock"))
+                        &&f.s.industry.getIntOr("fish_elapsed", 0)==0,"the rested fisherman did not begin returning toward the dock"))
                     .thenExecute(()->{
                         f.v.setPos(Vec3.atBottomCenterOf(surface.offset(1,-2,-1)).add(0,.05,0));
                         f.v.setAirSupply(100);
                     }).thenWaitUntil(()->{
-                        check(ResidentWaterEscape.active(f.v)&&f.v.isInWaterOrBubble()
-                                &&f.s.industry.getInt("fish_elapsed")==0,"the swimmer failed to interrupt fishing and take control");
+                        check(ResidentWaterEscape.active(f.v)&&f.v.isInWater()
+                                &&f.s.industry.getIntOr("fish_elapsed", 0)==0,"the swimmer failed to interrupt fishing and take control");
                     }).thenWaitUntil(()->{
-                        check(!ResidentWaterEscape.active(f.v)&&!f.v.isInWaterOrBubble()&&f.v.onGround()
+                        check(!ResidentWaterEscape.active(f.v)&&!f.v.isInWater()&&f.v.onGround()
                                 &&f.v.getHealth()==f.v.getMaxHealth(),"no dry exit from the original pool: "+f.v.position());
                     });
             }
             sequence.thenWaitUntil(()->{
-                check(f.s.industry.getInt("fish_elapsed")>0&&Math.abs(f.v.getYRot())>90,
+                check(f.s.industry.getIntOr("fish_elapsed", 0)>0&&Math.abs(f.v.getYRot())>90,
                         "fisherman did not turn toward the exposed side of the same pool");
                 check(f.v.position().distanceToSqr(FishermanWork.workingFeet(post,Direction.NORTH,f.v.getBbWidth()))<.01,
                         "fisherman did not stay over the original post on the open edge");
@@ -2732,7 +2732,7 @@ public final class IndustryGameTests {
             if(!pos.equals(f.p))f.l.setBlock(pos,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
         h.startSequence().thenExecute(()->step(f,1)).thenIdle(22).thenExecute(()->{
             step(f,1);
-            check(f.s.industry.getInt("fish_elapsed")==0,"A completely blocked hook advanced the fishing cycle");
+            check(f.s.industry.getIntOr("fish_elapsed", 0)==0,"A completely blocked hook advanced the fishing cycle");
         }).thenSucceed();
     }
 
@@ -2753,7 +2753,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         long[] cast={-1};
         h.startSequence().thenWaitUntil(()->{
-            int elapsed=f.s.industry.getInt("fish_elapsed");
+            int elapsed=f.s.industry.getIntOr("fish_elapsed", 0);
             check(elapsed>0,"the fisher did not craft the rod and cast: "+f.v.position()+" "+f.s.industry);
             check(f.s.getItem(EmploymentData.TOOL).is(Items.FISHING_ROD)
                     &&f.s.getItem(EmploymentData.TOOL).getDamageValue()==0
@@ -2772,8 +2772,8 @@ public final class IndustryGameTests {
     public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         f.s.setItem(28,new ItemStack(Items.BONE,64));
-        var wild=animal(f,EntityType.WOLF,false);
-        var owned=animal(f,EntityType.WOLF,false);
+        var wild=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
+        var owned=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
         var owner=UUID.randomUUID();
         owned.setTame(true);
         owned.setOwnerUUID(owner);
@@ -2782,7 +2782,7 @@ public final class IndustryGameTests {
             check(wild.getPersistentData().hasUUID("KraftCityCaretaker")&&wild.getPersistentData().getUUID("KraftCityCaretaker")
                 .equals(f.v.getUUID()),"logical taming failed");
             check(wild.isTame()&&wild.getOwnerUUID()==null&&owner.equals(owned.getOwnerUUID()),"invalid or stolen player ownership");
-            var restored=EntityType.WOLF.create(f.l);
+            var restored=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l);
             restored.load(wild.saveWithoutId(new CompoundTag()));
             check(restored.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"caretaker not persistent");
         });
@@ -2790,7 +2790,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void trainer_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
-        var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
+        var a=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);var b=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
         step(f,1);
         check(count(f,Items.BEEF)==4&&f.s.getItem(29).isEmpty(),"wolf meat migration changed capacity or lost meat");
         check(!IndustrialRules.selectSize(f.l,f.s,9),"trainer area could still expand");
@@ -2812,7 +2812,7 @@ public final class IndustryGameTests {
         var wolves=new ArrayList<Wolf>();
         var initial=new HashMap<UUID,Vec3>();
         for(int i=0;i<4;i++){
-            var wolf=penAnimal(f,EntityType.WOLF,f.p.west(12+i));
+            var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.west(12+i));
             wolf.setTame(true);
             wolf.setPersistenceRequired();
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
@@ -2904,7 +2904,7 @@ public final class IndustryGameTests {
     }
 
     private static Wolf restWolf(F f, BlockPos start) {
-        var wolf=penAnimal(f,EntityType.WOLF,start);
+        var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,start);
         wolf.setTame(true);
         wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
         return wolf;
@@ -2932,7 +2932,7 @@ public final class IndustryGameTests {
         f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(gateBlock,Direction.WEST));
         var wolves=new ArrayList<Wolf>();
         for(var start:List.of(f.p.west(8).north(2),f.p.west(8).south(2))){
-            var wolf=penAnimal(f,EntityType.WOLF,start);
+            var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,start);
             wolf.setTame(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
             wolves.add(wolf);
@@ -2975,7 +2975,7 @@ public final class IndustryGameTests {
             f.l.setBlockAndUpdate(f.p.offset(-8,1,z),Blocks.OAK_FENCE.defaultBlockState());
         var pack=new ArrayList<Wolf>();
         for(int i=0;i<number;i++){
-            var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(-13-i/3,0,(i%3-1)*2));
+            var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.offset(-13-i/3,0,(i%3-1)*2));
             wolf.setTame(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
             wolf.setPersistenceRequired();
@@ -2999,7 +2999,7 @@ public final class IndustryGameTests {
                     +" wolves="+pack.stream().map(wolf->wolf.position()+" sit="+wolf.isInSittingPose()+" ordered="
                         +wolf.isOrderedToSit()+" managed="+WolfTrainerWork.managed(f.l,wolf)
                         +" night="+((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting()).toList()
-                    +" roster="+f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND)))
+                    +" roster="+f.s.industry.getListOrEmpty("butcher_herd")))
                 .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
     }
 
@@ -3015,8 +3015,8 @@ public final class IndustryGameTests {
             f.l.setThunderLevel(0);
             f.s.setItem(0,new ItemStack(Items.BEEF,4));
             level(f,3,0);
-            var onPost=animal(f,EntityType.WOLF,false);
-            var onPatrol=EntityType.WOLF.create(f.l);
+            var onPost=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
+            var onPatrol=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l);
             onPatrol.setPos(Vec3.atBottomCenterOf(patrol));
             onPatrol.setNoAi(true);
             onPatrol.setAge(-24000);
@@ -3027,16 +3027,16 @@ public final class IndustryGameTests {
                 wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
             }
             WolfTrainerWork.tick(f.l,onPatrol);
-            var initial=f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND);
-            check(initial.stream().anyMatch(tag->((CompoundTag)tag).getUUID("id").equals(onPatrol.getUUID())),
+            var initial=f.s.industry.getListOrEmpty("butcher_herd");
+            check(initial.stream().anyMatch(tag->((CompoundTag)tag).read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(onPatrol.getUUID())),
                     "The loaded patrol was never recorded before unloading");
             onPatrol.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-            var seated=animal(f,EntityType.WOLF,false);
+            var seated=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
             seated.setTame(true);
             seated.setOrderedToSit(true);
             seated.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
             step(f,1);
-            check(count(f,Items.BEEF)==4&&f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==3,
+            check(count(f,Items.BEEF)==4&&f.s.industry.getListOrEmpty("butcher_herd").size()==3,
                 "Unloaded or sitting wolves were lost from the capacity ledger");
             check(seated.isOrderedToSit(),"Trainer cleared a persistent sit order");
             area.release();
@@ -3053,7 +3053,7 @@ public final class IndustryGameTests {
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         f.l.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var breeder=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
-        var breederWorker=EntityType.VILLAGER.create(f.l);
+        var breederWorker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         breederWorker.setAge(0);
         breederWorker.setNoAi(true);
         breederWorker.setPos(Vec3.atBottomCenterOf(post.south().above()));
@@ -3064,12 +3064,12 @@ public final class IndustryGameTests {
         breeder.setItem(31,new ItemStack(Items.EMERALD,30));
         check(Employment.hire(player,breeder,breederWorker.getUUID(),Profession.BREEDER).equals("ok"),"Breeder hire");
         check(HerdQuotas.adjust(f.l,breeder,HerdQuotas.Species.COW,1),"Cow quota");
-        var cow=penAnimal(f,EntityType.COW,post.west(5).south());
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,post.west(5).south());
         cow.setNoAi(true);
-        var wolf=penAnimal(f,EntityType.WOLF,post.west(4).south());
+        var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,post.west(4).south());
         wolf.setTame(true);
         wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow blacklist");
+        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(net.minecraft.world.entity.EntityTypes.COW)),"Cow blacklist");
         float health=cow.getHealth();
         var inside=Vec3.atBottomCenterOf(post.west().south().above());
         h.startSequence().thenWaitUntil(()->check(wolf.getTarget()==cow,"Blacklisted wild cow outside the pen was never pursued"))
@@ -3103,7 +3103,7 @@ public final class IndustryGameTests {
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         f.l.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var butcher=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
-        var worker=EntityType.VILLAGER.create(f.l);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         worker.setAge(0);
         worker.setNoAi(true);
         worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
@@ -3114,13 +3114,13 @@ public final class IndustryGameTests {
         player.setPos(worker.position());
         butcher.setItem(31,new ItemStack(Items.EMERALD,30));
         check(Employment.hire(player,butcher,worker.getUUID(),Profession.BUTCHER).equals("ok"),"Butcher hire");
-        var cow=penAnimal(f,EntityType.COW,post.west(3).south());
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,post.west(3).south());
         cow.setNoAi(true);
-        var wolf=penAnimal(f,EntityType.WOLF,post.west(6).south());
+        var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,post.west(6).south());
         wolf.setTame(true);
         wolf.setNoAi(true);
         wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow blacklist");
+        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(net.minecraft.world.entity.EntityTypes.COW)),"Cow blacklist");
         float health=cow.getHealth();
         h.startSequence().thenIdle(20).thenExecute(()->{
             check(wolf.getTarget()==null&&cow.getHealth()==health
@@ -3152,13 +3152,13 @@ public final class IndustryGameTests {
                 &&!WolfTrainerWork.managed(f.l,pet),"Restore modified a player's pet");
         h.startSequence().thenWaitUntil(()->{
             check(WolfTrainerWork.managed(f.l,patrol)&&WolfTrainerWork.managed(f.l,seated),"Restored wolves are not active");
-            check(f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND).size()==2,
+            check(f.s.industry.getListOrEmpty("butcher_herd").size()==2,
                 "The live professional wolves did not rejoin the records");
         }).thenExecute(()->List.of(patrol,seated,pet).forEach(Entity::discard)).thenSucceed();
     }
 
     private static Wolf restoreTamedWolf(F f,BlockPos position,boolean sitting,UUID playerOwner){
-        var original=EntityType.WOLF.create(f.l);
+        var original=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l);
         original.setPos(Vec3.atBottomCenterOf(position.above()));
         original.setTame(true);
         original.setOwnerUUID(playerOwner);
@@ -3167,7 +3167,7 @@ public final class IndustryGameTests {
         original.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(6);
         original.setHealth(7);
         original.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-        var restored=EntityType.WOLF.create(f.l);
+        var restored=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l);
         restored.load(original.saveWithoutId(new CompoundTag()));
         check(f.l.addFreshEntity(restored),"Could not load the saved wolf into Forge");
         return restored;
@@ -3213,10 +3213,10 @@ public final class IndustryGameTests {
     }
 
     private static Bee apiaryBee(F f,int remaining){
-        var bee=animal(f,EntityType.BEE,false);
+        var bee=animal(f,net.minecraft.world.entity.EntityTypes.BEE,false);
         bee.setPos(f.p.getX()+1.25,f.p.getY()+1.25,f.p.getZ()+1.25);
         var attempt=new CompoundTag();
-        attempt.putUUID("station",f.s.id);
+        attempt.store("station", net.minecraft.core.UUIDUtil.CODEC,f.s.id);
         attempt.putInt("remaining",remaining);
         bee.getPersistentData().put("KCApiaryAttempt",attempt);
         return bee;
@@ -3229,20 +3229,20 @@ public final class IndustryGameTests {
             var bee=apiaryBee(f,required);
             f.s.setItem(29,new ItemStack(Items.DANDELION,required-1));
             step(f,Math.max(1,required-1));
-            check(!bee.getPersistentData().hasUUID("KCApiary")&&f.s.getItem(29).isEmpty(),"Early bond or wrong flower consumption");
+            check(!bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&f.s.getItem(29).isEmpty(),"Early bond or wrong flower consumption");
             var serialized=bee.saveWithoutId(new CompoundTag());
             bee.load(serialized);
-            check(bee.getPersistentData().getCompound("KCApiaryAttempt").getInt("remaining")==1,"Incomplete attempt was lost");
+            check(bee.getPersistentData().getCompoundOrEmpty("KCApiaryAttempt").getInt("remaining")==1,"Incomplete attempt was lost");
             f.s.setItem(29,new ItemStack(Items.DANDELION));
             step(f,1);
-            check(bee.getPersistentData().getUUID("KCApiary").equals(f.s.id)&&f.s.getItem(29).isEmpty(),"Final flower did not bond bee");
+            check(bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id)&&f.s.getItem(29).isEmpty(),"Final flower did not bond bee");
         }
         var excess=apiaryBee(f,1);
         f.s.setItem(29,new ItemStack(Items.DANDELION));
         step(f,1);
-        check(!excess.getPersistentData().hasUUID("KCApiary")&&f.s.getItem(29).getCount()==1,"Bond overflow");
+        check(!excess.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&f.s.getItem(29).getCount()==1,"Bond overflow");
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(restored.industry.getCompound("apiary_bees").size()==3,"Bee roster did not survive saving");
+        check(restored.industry.getCompoundOrEmpty("apiary_bees").size()==3,"Bee roster did not survive saving");
         h.succeed();
     }
 
@@ -3261,8 +3261,8 @@ public final class IndustryGameTests {
         var bounds=IndustrialWork.area(f.l,f.s).inflate(4);
         h.succeedWhen(()->{
             var chicks=f.l.getEntitiesOfClass(Bee.class,bounds,Bee::isBaby);
-            check(chicks.size()==1&&f.s.industry.getCompound("apiary_bees").size()==3
-                &&chicks.get(0).getPersistentData().getUUID("KCApiary").equals(f.s.id),"Waiting for the natural linked offspring");
+            check(chicks.size()==1&&f.s.industry.getCompoundOrEmpty("apiary_bees").size()==3
+                &&chicks.get(0).getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id),"Waiting for the natural linked offspring");
         });
     }
 
@@ -3276,7 +3276,7 @@ public final class IndustryGameTests {
         var third=apiaryBee(f,1);
         f.s.setItem(29,new ItemStack(Items.DANDELION,3));
         step(f,3);
-        check(f.s.industry.getCompound("apiary_bees").size()==3,"Expected three bound bees before considering reproduction");
+        check(f.s.industry.getCompoundOrEmpty("apiary_bees").size()==3,"Expected three bound bees before considering reproduction");
         f.s.setItem(29,new ItemStack(Items.DANDELION,2));
         f.s.setItem(30,new ItemStack(Items.BEEHIVE));
         var hive=f.p.west(2).above();
@@ -3293,7 +3293,7 @@ public final class IndustryGameTests {
         var secondHive=f.p.west(3).above();
         f.l.setBlock(secondHive,Blocks.BEEHIVE.defaultBlockState(),3);
         var other=(BeehiveBlockEntity)f.l.getBlockEntity(secondHive);
-        for(int i=0;i<3;i++)other.addOccupant(EntityType.BEE.create(f.l),false);
+        for(int i=0;i<3;i++)other.addOccupant(net.minecraft.world.entity.EntityTypes.BEE.create(f.l),false);
         step(f,1);
         check(!first.isInLove()&&!second.isInLove()&&f.s.getItem(29).getCount()==2,
             "Wild occupants did not reserve real spaces");
@@ -3327,7 +3327,7 @@ public final class IndustryGameTests {
                         f.p.north(2).above(),f.p.south(2).above()))
                     f.l.setBlock(alternative,Blocks.BEE_NEST.defaultBlockState(),3);
                 step(f,1);
-                var initialHives=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
+                var initialHives=f.s.industry.getListOrEmpty("apiary_hives");
                 check(initialHives.size()==1,"Lv1 must manage one hive, got "+initialHives.size()
                         +"; raining="+f.l.isRaining()+", thundering="+f.l.isThundering());
                 for(int lv=1;lv<=5;lv++){
@@ -3342,12 +3342,12 @@ public final class IndustryGameTests {
                     for(int tier=1;tier<=lv;tier++){
                         check(IndustrialRules.selectSize(f.l,f.s,9+2*tier),"Cannot select legal width");
                         step(f,1);
-                        check(f.s.industry.getList("apiary_hives",Tag.TAG_LONG).size()==tier,"Wrong hive cap at level "+lv+" / tier "+tier);
+                        check(f.s.industry.getListOrEmpty("apiary_hives").size()==tier,"Wrong hive cap at level "+lv+" / tier "+tier);
                     }
                 }
                 f.l.removeBlock(near,false);
                 step(f,1);
-                var hives=f.s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG);
+                var hives=f.s.industry.getListOrEmpty("apiary_hives");
                 check(hives.size()==5&&!hives.contains(net.minecraft.nbt.LongTag.valueOf(near.asLong()))
                     &&f.l.getBlockState(extra).is(Blocks.BEE_NEST),"Destroyed hive was retained or nest ignored");
                 check(IndustrialRules.selectSize(f.l,f.s,11),"Larger apiary could not select a smaller width");
@@ -3364,11 +3364,11 @@ public final class IndustryGameTests {
         var bee=apiaryBee(f,1);
         var wild=apiaryBee(f,1);
         wild.getPersistentData().remove("KCApiaryAttempt");
-        wild.getPersistentData().putUUID("KCApiary",UUID.randomUUID());
+        wild.getPersistentData().store("KCApiary", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
         f.s.setItem(29,new ItemStack(Items.DANDELION));
         step(f,1);
-        check(bee.getPersistentData().getUUID("KCApiary").equals(f.s.id),"Bonded bee fixture");
-        check(!wild.getPersistentData().getUUID("KCApiary").equals(f.s.id),"Foreign bee was adopted");
+        check(bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id),"Bonded bee fixture");
+        check(!wild.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id),"Foreign bee was adopted");
         var pos=f.p.east().above();
         f.l.setBlock(pos,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,4),3);
         var hive=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)f.l.getBlockEntity(pos);
@@ -3383,7 +3383,7 @@ public final class IndustryGameTests {
             step(f,1);
             check(count(f,Items.HONEY_BOTTLE)==1,"Vanilla nectar did not produce the bottle");
             var linked=f.l.getEntitiesOfClass(Bee.class,IndustrialWork.area(f.l,f.s).inflate(8),
-                b->b.getPersistentData().hasUUID("KCApiary")&&b.getPersistentData().getUUID("KCApiary").equals(f.s.id));
+                b->b.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&b.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id));
             check(linked.size()==1&&!linked.get(0).isAngry(),"Bonded bee duplication or attack");
             var bonded=linked.get(0);
             check(((br.com.kraftcity.industry.ApiaryBeeAppearance)bonded).kraftcity$isBonded(),"Stored bee lost its visual bond");
@@ -3412,7 +3412,7 @@ public final class IndustryGameTests {
             var clearPos=f.p.west().above();
             f.l.setBlock(clearPos,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,5),3);
             var hive=(BeehiveBlockEntity)f.l.getBlockEntity(wildPos);
-            hive.addOccupantWithPresetTicks(EntityType.BEE.create(f.l),false,600);
+            hive.addOccupantWithPresetTicks(net.minecraft.world.entity.EntityTypes.BEE.create(f.l),false,600);
             f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE,2));
             step(f,3);
             check(hive.getOccupantCount()==1&&f.l.getBlockState(wildPos).getValue(BeehiveBlock.HONEY_LEVEL)==5
@@ -3429,10 +3429,10 @@ public final class IndustryGameTests {
                     })
                     .thenExecute(()->{
                         var bees=f.l.getEntitiesOfClass(Bee.class,IndustrialWork.area(f.l,f.s).inflate(3));
-                        check(bees.stream().anyMatch(bee->bee.getPersistentData().hasUUID("KCApiary")
-                                &&bee.getPersistentData().getUUID("KCApiary").equals(f.s.id)&&!bee.isAngry()),
+                        check(bees.stream().anyMatch(bee->bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                                &&bee.getPersistentData().read("KCApiary", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id)&&!bee.isAngry()),
                                 "harvest occurred without a valid calm replacement bee");
-                        var distant=EntityType.BEE.create(f.l);
+                        var distant=net.minecraft.world.entity.EntityTypes.BEE.create(f.l);
                         distant.setPos(Vec3.atBottomCenterOf(f.p.east(20).above(3)));
                         var saved=distant.saveWithoutId(new CompoundTag());
                         saved.put("HivePos",net.minecraft.nbt.NbtUtils.writeBlockPos(wildPos));
@@ -3447,7 +3447,7 @@ public final class IndustryGameTests {
                         distant.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
                         step(f,1);
                         check(count(f,Items.HONEY_BOTTLE)==2,"Unloading the bee incorrectly cleared the association");
-                        var returned=EntityType.BEE.create(f.l);
+                        var returned=net.minecraft.world.entity.EntityTypes.BEE.create(f.l);
                         returned.load(saved);
                         check(f.l.addFreshEntity(returned)&&f.l.getEntity(returned.getUUID())==returned,
                                 "The returning bee was not tracked before permanent removal");
@@ -3580,7 +3580,7 @@ public final class IndustryGameTests {
         if(obstacle)for(int y=0;y<=2;y++)f.l.setBlock(f.p.offset(2,y,1),Blocks.STONE.defaultBlockState(),3);
         var start=Vec3.atBottomCenterOf(f.p.south());
         f.v.setPos(start);
-        var bee=EntityType.BEE.create(f.l);
+        var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.l);
         bee.setPos(start.add(distance,.25,0));
         bee.setNoAi(true);
         f.l.addFreshEntity(bee);
@@ -3594,7 +3594,7 @@ public final class IndustryGameTests {
                 check(((ApiaryBeeAppearance)bee).kraftcity$isBonded(),"Waiting for scheduled taming: "+bee.position()+" worker="+f.v.position());
                 check(IndustrialWork.area(f.l,f.s).contains(bee.position()),"Bee bonded outside");
                 int remaining=f.s.getItem(29).getCount();
-                check(remaining>=59&&remaining<=63&&f.s.industry.getCompound("apiary_bees").size()==1,
+                check(remaining>=59&&remaining<=63&&f.s.industry.getCompoundOrEmpty("apiary_bees").size()==1,
                     "Expected 1–5 flowers and one recorded bee");
             }).thenSucceed();
     }
@@ -3606,23 +3606,23 @@ public final class IndustryGameTests {
         f.l.setRainLevel(0);
         var start=Vec3.atBottomCenterOf(f.p.above());
         f.v.setPos(start);
-        var rule=f.l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_MOBGRIEFING);
-        rule.set(false,f.l.getServer());
-        h.runAfterDelay(1150,()->rule.set(true,f.l.getServer()));
+        var rule=net.minecraft.world.level.gamerules.GameRules.MOB_GRIEFING;
+        f.l.getGameRules().set(rule,false,f.l.getServer());
+        h.runAfterDelay(1150,()->f.l.getGameRules().set(rule,true,f.l.getServer()));
         var bees=new ArrayList<Bee>();
         for(var offset:List.of(new Vec3(2,.1,0),new Vec3(0,.15,2),new Vec3(1,.25,-2))){
-            var bee=EntityType.BEE.create(f.l);bee.setPos(start.add(offset));f.l.addFreshEntity(bee);bees.add(bee);
+            var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.l);bee.setPos(start.add(offset));f.l.addFreshEntity(bee);bees.add(bee);
         }
         f.s.setItem(29,new ItemStack(Items.POPPY,64));
         h.startSequence().thenWaitUntil(()->{
             check(bees.stream().allMatch(bee->((ApiaryBeeAppearance)bee).kraftcity$isBonded()),"Waiting for three natural bonds");
             int consumed=64-f.s.getItem(29).getCount();
-            check(consumed>=3&&consumed<=15&&f.s.industry.getCompound("apiary_bees").size()==3,"Incorrect slots or population");
+            check(consumed>=3&&consumed<=15&&f.s.industry.getCompoundOrEmpty("apiary_bees").size()==3,"Incorrect slots or population");
         }).thenExecute(()->{
-            var excess=EntityType.BEE.create(f.l);excess.setPos(start.add(-2,0,0));f.l.addFreshEntity(excess);bees.add(excess);
+            var excess=net.minecraft.world.entity.EntityTypes.BEE.create(f.l);excess.setPos(start.add(-2,0,0));f.l.addFreshEntity(excess);bees.add(excess);
         }).thenIdle(75).thenExecute(()->{
             check(!((ApiaryBeeAppearance)bees.get(3)).kraftcity$isBonded()&&!bees.get(3).getPersistentData().contains("KCApiaryAttempt"),"Fourth bee interacted at capacity");
-            rule.set(true,f.l.getServer());
+            f.l.getGameRules().set(rule,true,f.l.getServer());
             System.out.println("KC127_THREE_NORMAL_BONDS_AT_CAPACITY_WITHOUT_MOB_GRIEFING");
         }).thenSucceed();
     }
@@ -3639,13 +3639,13 @@ public final class IndustryGameTests {
         step(f,1);
         var housed=apiaryBee(f,1);
         step(f,1);
-        var liveId=live.getPersistentData().getUUID("KCApiaryBee");
-        var housedId=housed.getPersistentData().getUUID("KCApiaryBee");
+        var liveId=live.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+        var housedId=housed.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var hivePos=f.p.east().above();
         f.l.setBlock(hivePos,Blocks.BEEHIVE.defaultBlockState(),3);
         ((BeehiveBlockEntity)f.l.getBlockEntity(hivePos)).addOccupant(housed,false);
         var orphan=UUID.randomUUID();
-        var roster=f.s.industry.getCompound("apiary_bees");
+        var roster=f.s.industry.getCompoundOrEmpty("apiary_bees");
         roster.putBoolean(orphan.toString(),true);
         var command="kraftcity apiario reparar "+f.p.getX()+" "+f.p.getY()+" "+f.p.getZ()+" ";
         var server=f.l.getServer();
@@ -3663,7 +3663,7 @@ public final class IndustryGameTests {
             check(server.getCommands().performPrefixedCommand(source,command+housedId)==0&&roster.size()==3,
                 "Repair removed a bee inside a hive");
             check(server.getCommands().performPrefixedCommand(source,command+orphan)==1&&roster.size()==2
-                &&f.s.industry.getCompound("apiary_retired_bees").contains(orphan.toString()),"Missing bond was not archived");
+                &&f.s.industry.getCompoundOrEmpty("apiary_retired_bees").contains(orphan.toString()),"Missing bond was not archived");
             var arriving=apiaryBee(f,1);
             arriving.setPos(worker.add(0,.35,1.2));
             f.s.setItem(29,new ItemStack(Items.DANDELION));
@@ -3736,11 +3736,11 @@ public final class IndustryGameTests {
             check(Employment.dismiss(player,f.s,Employment.epoch(f.s)),"Dismissal failed");
             f.v.setPos(Vec3.atBottomCenterOf(home));
         }
-        check(f.s.worker==null&&f.s.industry.getCompound("apiary_bees").isEmpty(),"Ended contract retained a colony");
+        check(f.s.worker==null&&f.s.industry.getCompoundOrEmpty("apiary_bees").isEmpty(),"Ended contract retained a colony");
         for(int i=0;i<2;i++)check(colony.get(i).isAlive()&&!((ApiaryBeeAppearance)colony.get(i)).kraftcity$isBonded(),
             "Living bee was lost or kept its owner's bond");
         check(hive.getOccupantCount()==1,"Death expelled a resident bee");
-        var replacement=EntityType.VILLAGER.create(f.l);
+        var replacement=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         replacement.setNoAi(true);replacement.setPos(start);f.l.addFreshEntity(replacement);
         check(ResidenceData.get(f.l).link(f.l,home,replacement).equals("ok"),"Replacement home");
         f.s.setItem(31,new ItemStack(Items.EMERALD,64));
@@ -3750,7 +3750,7 @@ public final class IndustryGameTests {
         check(hive.getOccupantCount()==1&&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,
                 "Replacement harvested while the former bee was still inside");
         hive.emptyAllLivingFromHive(null,hive.getBlockState(),BeehiveBlockEntity.BeeReleaseStatus.EMERGENCY);
-        var released=f.l.getEntitiesOfClass(Bee.class,new AABB(hivePos).inflate(2),bee->!colony.contains(bee));
+        var released=f.l.getEntitiesOfClass(Bee.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(hivePos)).inflate(2),bee->!colony.contains(bee));
         check(released.size()==1&&!((ApiaryBeeAppearance)released.get(0)).kraftcity$isBonded(),"Stored bee did not return wild");
         IndustrialWork.tick(f.l,f.s);
         check(hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5&&!released.get(0).isAngry(),
@@ -3758,8 +3758,8 @@ public final class IndustryGameTests {
         f.s.setItem(29,new ItemStack(Items.POPPY,16));
         for(int i=0;i<16;i++)IndustrialWork.tick(f.l,f.s);
         check(count(f,Items.HONEY_BOTTLE)==1,"The fully domesticated hive never reopened for harvesting");
-        check(f.s.industry.getCompound("apiary_bees").size()==3&&released.get(0).getPersistentData()
-            .getUUID("KCApiaryWorker").equals(replacement.getUUID()),"Replacement failed to tame the former colony");
+        check(f.s.industry.getCompoundOrEmpty("apiary_bees").size()==3&&released.get(0).getPersistentData()
+            .read("KCApiaryWorker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(replacement.getUUID()),"Replacement failed to tame the former colony");
         h.succeed();
     }
 
@@ -3783,7 +3783,7 @@ public final class IndustryGameTests {
             f.l.setBlock(active,Blocks.BEEHIVE.defaultBlockState(),3);
             f.l.setBlock(extra,Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL,3),3);
             var honey=(BeehiveBlockEntity)f.l.getBlockEntity(extra);
-            honey.addOccupant(EntityType.BEE.create(f.l),false);
+            honey.addOccupant(net.minecraft.world.entity.EntityTypes.BEE.create(f.l),false);
             step(f,1);
             f.v.setNoAi(false);
             h.startSequence().thenWaitUntil(()->{
@@ -3806,7 +3806,7 @@ public final class IndustryGameTests {
             }).thenWaitUntil(()->{
                 check(f.l.getBlockState(fence.above()).is(Blocks.BEE_NEST),"Waiting for an isolated fence placement"
                     +" worker="+f.v.position()+" stock="+count(f,Items.BEE_NEST)
-                    +" active hives="+f.s.industry.getList("apiary_hives",Tag.TAG_LONG));
+                    +" active hives="+f.s.industry.getListOrEmpty("apiary_hives"));
                 check(f.l.getBlockState(fence.above()).getValue(BeehiveBlock.FACING)==Direction.EAST,"hive did not face the work block front");
                 check(count(f,Items.BEE_NEST)==0&&f.l.getBlockState(fence.above()).getValue(BeehiveBlock.HONEY_LEVEL)==3
                     &&((BeehiveBlockEntity)f.l.getBlockEntity(fence.above())).getOccupantCount()==1,"Placement lost data or duplicated stock");
@@ -3855,12 +3855,12 @@ public final class IndustryGameTests {
         var bee=apiaryBee(f,1);
         f.s.setItem(29,new ItemStack(Items.POPPY));
         step(f,1);
-        var bond=bee.getPersistentData().getUUID("KCApiaryBee");
+        var bond=bee.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         ApiaryWork.recordHive(f.l,bee.getPersistentData(),inner);
         check(IndustrialRules.selectSize(f.l,f.s,11),"Shrink apiary");
         f.v.setNoAi(false);
         h.startSequence().thenIdle(90).thenExecute(()->{
-            var registered=f.s.industry.getList("apiary_hives",Tag.TAG_LONG);
+            var registered=f.s.industry.getListOrEmpty("apiary_hives");
             check(registered.size()==1&&registered.get(0).equals(net.minecraft.nbt.LongTag.valueOf(near.asLong())),
                 "Shrink did not preserve nearest nest");
             check(f.l.getBlockState(inner).is(Blocks.BEE_NEST)&&bee.isAlive()&&count(f,Items.BEE_NEST)==0,
@@ -3881,7 +3881,7 @@ public final class IndustryGameTests {
         }).thenWaitUntil(()->{
             var placed=f.p.south(2).above(2);
             check(f.l.getBlockState(placed).is(Blocks.BEE_NEST)&&count(f,Items.BEE_NEST)==0,"Waiting for stocked nest");
-            check(f.s.industry.getList("apiary_hives",Tag.TAG_LONG).size()==3
+            check(f.s.industry.getListOrEmpty("apiary_hives").size()==3
                 &&f.l.getBlockState(outer).is(Blocks.BEE_NEST),"Existing outer nest was not recognized");
             var hive=(BeehiveBlockEntity)f.l.getBlockEntity(placed);
             check(hive.getOccupantCount()==1&&f.l.getBlockState(placed).getValue(BeehiveBlock.HONEY_LEVEL)==3,"Replaced nest lost content");
@@ -3974,7 +3974,7 @@ public final class IndustryGameTests {
         var tame=apiaryBee(f,1);
         f.s.setItem(29,new ItemStack(Items.POPPY));
         step(f,1);
-        var id=tame.getPersistentData().getUUID("KCApiaryBee");
+        var id=tame.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var hivePos=f.p.east().above();
         var control=hivePos.east(4);
         for(var pos:List.of(hivePos,control))f.l.setBlock(pos,Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.FACING,Direction.SOUTH),3);
@@ -3982,16 +3982,16 @@ public final class IndustryGameTests {
         var vanilla=(BeehiveBlockEntity)f.l.getBlockEntity(control);
         var tagged=tame.saveWithoutId(new CompoundTag());tagged.putString("id","minecraft:bee");tagged.putBoolean("HasNectar",true);
         hive.storeBee(tagged,0,true);tame.discard();
-        var wild=EntityType.BEE.create(f.l).saveWithoutId(new CompoundTag());wild.putString("id","minecraft:bee");wild.putBoolean("HasNectar",true);
+        var wild=net.minecraft.world.entity.EntityTypes.BEE.create(f.l).saveWithoutId(new CompoundTag());wild.putString("id","minecraft:bee");wild.putBoolean("HasNectar",true);
         vanilla.storeBee(wild,0,true);
         h.runAfterDelay(90,()->check(hive.getOccupantCount()==1,"Bonded bee left too early"));
         h.succeedWhen(()->{
             check(hive.isEmpty()&&vanilla.getOccupantCount()==1,"Normal visit or wild control");
             check(f.l.getBlockState(hivePos).getValue(BeehiveBlock.HONEY_LEVEL)>0
                 &&f.l.getBlockState(control).getValue(BeehiveBlock.HONEY_LEVEL)==0,"Vanilla nectar release not preserved");
-            var bee=f.l.getEntitiesOfClass(Bee.class,new AABB(hivePos).inflate(4),b->b.getPersistentData().hasUUID("KCApiaryBee")
-                &&b.getPersistentData().getUUID("KCApiaryBee").equals(id)).stream().findFirst().orElseThrow();
-            long outdoors=bee.getPersistentData().getLong(ApiaryWork.POLLINATE_AFTER)-f.l.getGameTime();
+            var bee=f.l.getEntitiesOfClass(Bee.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(hivePos)).inflate(4),b->b.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                &&b.getPersistentData().read("KCApiaryBee", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(id)).stream().findFirst().orElseThrow();
+            long outdoors=bee.getPersistentData().getLongOr(ApiaryWork.POLLINATE_AFTER, 0L)-f.l.getGameTime();
             check(outdoors>=2290&&outdoors<=2300,"Missing outdoor balance: "+outdoors);
         });
     }
@@ -4035,9 +4035,9 @@ public final class IndustryGameTests {
                 check(restored.getItem(0).is(Items.AXOLOTL_BUCKET)
                         &&ItemStack.matches(restored.getItem(br.com.kraftcity.aquarium.AquaristWork.KELP),new ItemStack(Items.KELP,7))
                         &&restored.getItem(16).isEmpty()
-                        &&restored.industry.getCompound("aquarium").getInt("phase_elapsed")==42,"persist aquarium slots and cycle");
+                        &&restored.industry.getCompoundOrEmpty("aquarium").getInt("phase_elapsed")==42,"persist aquarium slots and cycle");
             }else check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()
-                    &&restored.industry.getLong("fish_elapsed")==42,"persist "+p);
+                    &&restored.industry.getLongOr("fish_elapsed", 0L)==42,"persist "+p);
             var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
                 case AQUARIST->52;
@@ -4065,7 +4065,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void legacy_employment_schema_loads_without_reset_or_inventory_migration(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(0,new ItemStack(Items.APPLE,13));var tag=EmploymentData.get(f.l).save(new CompoundTag());
-        for(Tag raw:tag.getList("stations",Tag.TAG_COMPOUND))((CompoundTag)raw).remove("industry");
+        for(Tag raw:tag.getListOrEmpty("stations"))((CompoundTag)raw).remove("industry");
         var old=EmploymentData.load(tag).station(f.s.id);check(old.getItem(0).getCount()==13&&old.industry.isEmpty()&&old.worker.equals(f.v.getUUID()),"schema1 compatibility");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
@@ -4139,7 +4139,7 @@ public final class IndustryGameTests {
     public static void protection_cancels_without_consuming_and_alert_is_throttled(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));var p=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
         var listener=new Object(){@net.minecraftforge.eventbus.api.listener.SubscribeEvent public void deny(WorkActionEvent e){if(e.station.id.equals(f.s.id))e.setCanceled(true);}};
-        MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompound("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompound("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
+        MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompoundOrEmpty("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompoundOrEmpty("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
     private static List<Item> hoeMaterials() {
         return List.of(Items.WOODEN_HOE, Items.STONE_HOE, Items.IRON_HOE, Items.GOLDEN_HOE,
@@ -4259,7 +4259,7 @@ public final class IndustryGameTests {
         var shears=new ItemStack(IndustrialTools.matrix().get(3).get(1));
         var shepherd=fixture(h,Profession.SHEPHERD);
         shepherd.s.setItem(27,shears);
-        var sheep=animal(shepherd,EntityType.SHEEP,false);
+        var sheep=animal(shepherd,net.minecraft.world.entity.EntityTypes.SHEEP,false);
         step(shepherd,1);
         check(sheep.isSheared()&&sheep.isAlive()&&shears.getDamageValue()>0,"Stone shears failed professional work");
         h.succeed();
@@ -4278,7 +4278,7 @@ public final class IndustryGameTests {
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(barrelPos);
         var id=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
-        lumberjack.industry.putUUID("discard_binding_id",id);
+        lumberjack.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,id);
         lumberjack.industry.putLong("discard_binding_pos",barrelPos.asLong());
         barrel.setItem(0,new ItemStack(Items.SPRUCE_LOG,2));
         barrel.setItem(1,new ItemStack(Items.COAL));
@@ -4314,12 +4314,12 @@ public final class IndustryGameTests {
         var chest=(BarrelBlockEntity)f.l.getBlockEntity(barrel);
         UUID id=UUID.randomUUID();
         chest.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
-        source.industry.putUUID("discard_binding_id",id);
+        source.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,id);
         source.industry.putLong("discard_binding_pos",barrel.asLong());
         chest.setItem(0,new ItemStack(Items.WHEAT,20));
         chest.setItem(1,new ItemStack(Items.CARROT,20));
-        var first=animal(f,EntityType.SHEEP,false);
-        var second=animal(f,EntityType.SHEEP,false);
+        var first=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
+        var second=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
         second.setPos(first.position().add(1,0,0));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
         f.v.setNoAi(false);
@@ -4350,8 +4350,8 @@ public final class IndustryGameTests {
             origin.setItem(0,new ItemStack(Items.WHEAT,2));
             origin.setItem(1,new ItemStack(Items.CARROT));
             outside.setItem(0,new ItemStack(Items.WHEAT,8));
-            var first=animal(f,EntityType.SHEEP,false);
-            var second=animal(f,EntityType.SHEEP,false);
+            var first=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
+            var second=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
             second.setPos(first.position().add(1,0,0));
             var start=Vec3.atBottomCenterOf(f.p.east(2).above());
             f.v.setPos(start);
@@ -4376,14 +4376,14 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.SHEPHERD,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         f.s.setItem(27,new ItemStack(Items.SHEARS));
-        var sheep=animal(f,EntityType.SHEEP,false);
+        var sheep=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
         var pos=f.p.west(5).above();
         f.l.setBlockAndUpdate(pos,Blocks.BARREL.defaultBlockState());
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(pos);
         var identity=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
         f.s.industry.putLong("discard_binding_pos",pos.asLong());
-        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,9));
         f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
         f.v.setNoAi(false);
@@ -4404,8 +4404,8 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=90,environment="residenciasaldeoes:batch/trainer_care")
     public static void trainer_care_keeps_bones_at_or_above_half_and_heals_below(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
-        var wolf=animal(f,EntityType.WOLF,false);
-        var second=animal(f,EntityType.WOLF,false);
+        var wolf=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
+        var second=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
         for(var cared:List.of(wolf,second)){
             cared.setTame(true);
             cared.setOrderedToSit(true);
@@ -4432,9 +4432,9 @@ public final class IndustryGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void two_posts_cannot_shear_or_harvest_same_target_twice(GameTestHelper h){
-        var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));var sheep=animal(f,EntityType.SHEEP,false);step(f,1);int n=count(f,Items.WHITE_WOOL);
+        var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));var sheep=animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);step(f,1);int n=count(f,Items.WHITE_WOOL);
         var pos=f.p.east(2);f.l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
-        var second=EntityType.VILLAGER.create(f.l);second.setAge(0);second.setNoAi(true);second.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);f.l.addFreshEntity(second);
+        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);second.setAge(0);second.setNoAi(true);second.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);f.l.addFreshEntity(second);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,second).equals("ok"),"second home");
         var post=((WorkBlockEntity)f.l.getBlockEntity(pos)).station();post.setItem(31,new ItemStack(Items.EMERALD,10));
         var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SecondJob"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
@@ -4447,7 +4447,7 @@ public final class IndustryGameTests {
     public static void milk_exchange_reuses_freed_slot_and_respects_cooldown(GameTestHelper h){
         var f=animalPen(h,Profession.BREEDER);
         configure(f,HerdQuotas.Species.COW,1);
-        var cow=penAnimal(f,EntityType.COW,f.p.south(2));
+        var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
         cow.setNoAi(true);
         for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
         f.s.setItem(0,new ItemStack(Items.BUCKET));
@@ -4462,8 +4462,8 @@ public final class IndustryGameTests {
         level(f,2,25);
         check(IndustrialRules.selectSize(f.l,f.s,9),"Breeder room for two parents and one child");
         configure(f,HerdQuotas.Species.CHICKEN,3);
-        var first=penAnimal(f,EntityType.CHICKEN,f.p.south(2));
-        var second=penAnimal(f,EntityType.CHICKEN,f.p.south(2).east());
+        var first=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2));
+        var second=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(2).east());
         first.setPersistenceRequired();
         second.setPersistenceRequired();
         first.eggTime=10_000;
@@ -4487,9 +4487,9 @@ public final class IndustryGameTests {
             f.v.setDeltaMovement(Vec3.ZERO);
             first.eggTime=6;
         }).thenWaitUntil(()->{
-            laid[0]=f.l.getEntitiesOfClass(ItemEntity.class,new AABB(eggCell).inflate(1),
-                item->item.getItem().is(Items.EGG)&&item.getPersistentData().hasUUID(FarmerLogistics.HARVEST_STATION)
-                    &&item.getPersistentData().getUUID(FarmerLogistics.HARVEST_STATION).equals(f.s.id)).stream().findFirst().orElse(null);
+            laid[0]=f.l.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(eggCell)).inflate(1),
+                item->item.getItem().is(Items.EGG)&&item.getPersistentData().read(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                    &&item.getPersistentData().read(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.s.id)).stream().findFirst().orElse(null);
             check(laid[0]!=null,"The managed chicken did not lay a tagged egg in the pen");
         }).thenWaitUntil(()->check(count(f,Items.EGG)==1&&!laid[0].isAlive()&&f.v.distanceToSqr(start)>4,
             "The breeder did not physically take the laid egg from "+eggCell+" at "+f.v.position()))
@@ -4515,8 +4515,8 @@ public final class IndustryGameTests {
             f.l.setBlockAndUpdate(gate,gateState);
             configure(f,HerdQuotas.Species.COW,1);
             configure(f,HerdQuotas.Species.CHICKEN,1);
-            var oldCow=penAnimal(f,EntityType.COW,f.p.south(2));
-            var oldHen=penAnimal(f,EntityType.CHICKEN,f.p.south(1).east());
+            var oldCow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(2));
+            var oldHen=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.south(1).east());
             oldCow.setNoAi(true);
             oldHen.setNoAi(true);
             f.v.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
@@ -4545,8 +4545,8 @@ public final class IndustryGameTests {
                     oldCow.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
                     oldHen.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
                     check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(f.s)==0,"Death left a ghost quota");
-                    var newCow=penAnimal(f,EntityType.COW,f.p.east().north());
-                    var newHen=penAnimal(f,EntityType.CHICKEN,f.p.east().south());
+                    var newCow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.east().north());
+                    var newHen=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.east().south());
                     newCow.setNoAi(true);
                     newHen.setNoAi(true);
                     long replacementStarted=f.l.getGameTime();
@@ -4571,8 +4571,8 @@ public final class IndustryGameTests {
 
     private static boolean linkedHerd(F fixture,Animal animal){
         var data=animal.getPersistentData();
-        return data.hasUUID("KCIndustryStation")&&fixture.s.id.equals(data.getUUID("KCIndustryStation"))
-            &&data.hasUUID("KCHerdWorker")&&fixture.v.getUUID().equals(data.getUUID("KCHerdWorker"));
+        return data.read("KCIndustryStation", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&fixture.s.id.equals(data.read("KCIndustryStation", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+            &&data.read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&fixture.v.getUUID().equals(data.read("KCHerdWorker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=340,environment="residenciasaldeoes:batch/breeder_interrupted_gate")
@@ -4588,8 +4588,8 @@ public final class IndustryGameTests {
             f.v.setPos(Vec3.atBottomCenterOf(gate.north().east()));
             f.v.setNoAi(false);
             check(br.com.kraftcity.employment.WorkerGates.openFenceGate(f.l,f.v,gate),"Worker failed to open the gate");
-            for(var animal:List.of(penAnimal(f,EntityType.COW,gate.north().below()),
-                                   penAnimal(f,EntityType.CHICKEN,gate.north().below()))){
+            for(var animal:List.of(penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,gate.north().below()),
+                                   penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,gate.north().below()))){
                 for(int i=0;i<10;i++)animal.move(MoverType.SELF,new Vec3(0,0,.24));
                 check(animal.getZ()<gate.getZ()+.5,"Livestock left through a gate opened by the worker");
                 animal.discard();
@@ -4625,10 +4625,10 @@ public final class IndustryGameTests {
                     f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
             var gate=f.p.south(3).above();
             f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH));
-            var cow=penAnimal(f,EntityType.COW,f.p.south(8));
+            var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.south(8));
             cow.setNoAi(true);
             var wolf=restWolf(f,f.p.south());
-            check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow was not added to the blacklist");
+            check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(net.minecraft.world.entity.EntityTypes.COW)),"Cow was not added to the blacklist");
             h.startSequence().thenWaitUntil(()->check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
                 ||wolf.getZ()>gate.getZ()+1,"The wolf did not open a route through its closed gate: "+wolf.position()))
                 .thenWaitUntil(()->check(cow.getPersistentData().getCompound("KraftCityWolfTerritories").contains(f.s.id.toString()),
@@ -4652,8 +4652,8 @@ public final class IndustryGameTests {
             level(f,5,0);
             for(var cell:BlockPos.betweenClosed(f.p.offset(38,0,-8),f.p.offset(65,0,8)))
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
-            var animals=List.of(penAnimal(f,EntityType.COW,f.p.offset(47,0,-4)),
-                penAnimal(f,EntityType.CHICKEN,f.p.offset(47,0,0)),penAnimal(f,EntityType.PIG,f.p.offset(47,0,4)));
+            var animals=List.of(penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(47,0,-4)),
+                penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,f.p.offset(47,0,0)),penAnimal(f,net.minecraft.world.entity.EntityTypes.PIG,f.p.offset(47,0,4)));
             var wolves=new ArrayList<Wolf>();
             for(var animal:animals){
                 animal.setNoAi(true);
@@ -4701,7 +4701,7 @@ public final class IndustryGameTests {
                 .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.SOUTH));
             var pack=new ArrayList<Wolf>();
             for(int x:new int[]{-2,2}){
-                var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(x,0,10));
+                var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.offset(x,0,10));
                 wolf.getPersistentData().putUUID("KraftCityCaretaker",oldId);
                 wolf.setTame(true);
                 wolf.setHealth(17);
@@ -4711,14 +4711,14 @@ public final class IndustryGameTests {
                 pack.add(wolf);
             }
             var ids=pack.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet());
-            var wild=penAnimal(f,EntityType.WOLF,f.p.east());
+            var wild=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.east());
             wild.setNoAi(true);
             check(pack.stream().allMatch(wolf->WolfTrainerWork.managed(f.l,wolf)),"The original wolves were never assigned");
             f.v.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
             check(f.s.worker==null,"Death did not release the professional post");
             var blue=Set.of(f.p.offset(-2,1,-2),f.p.offset(2,1,-2));
             var storedWolf=new CompoundTag();
-            var next=EntityType.VILLAGER.create(f.l);
+            var next=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
             next.setNoAi(true);
             next.setPos(Vec3.atBottomCenterOf(f.p.north().above()));
             h.startSequence().thenWaitUntil(()->check(pack.stream().allMatch(Wolf::isInSittingPose)
@@ -4731,8 +4731,8 @@ public final class IndustryGameTests {
                 .thenWaitUntil(()->check(pack.stream().allMatch(IndustryGameTests::sittingAtRest),"Orphans did not close their eyes at night"))
                 .thenExecute(()->{
                     var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-                    check(saved.worker==null&&saved.industry.getList("butcher_herd",Tag.TAG_COMPOUND).stream()
-                        .filter(tag->((CompoundTag)tag).getBoolean("wolf_orphan")).count()==2,"Orphan roster was lost on save");
+                    check(saved.worker==null&&saved.industry.getListOrEmpty("butcher_herd").stream()
+                        .filter(tag->((CompoundTag)tag).getBooleanOr("wolf_orphan", false)).count()==2,"Orphan roster was lost on save");
                     f.l.setDayTime(1000);
                     var unloading=pack.get(1);
                     unloading.saveWithoutId(storedWolf);
@@ -4754,7 +4754,7 @@ public final class IndustryGameTests {
                     check(f.s.getItem(EmploymentData.INPUT_A).getCount()==1&&!wild.isTame(),
                         "The unloaded orphan lost its reserved chance to be adopted");
                 }).thenIdle(2).thenExecute(()->{
-                    var returned=EntityType.WOLF.create(f.l);
+                    var returned=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l);
                     returned.load(storedWolf);
                     check(f.l.addFreshEntity(returned),"Could not reload the orphan from its saved entity data");
                     pack.set(1,returned);
@@ -4779,7 +4779,7 @@ public final class IndustryGameTests {
             level(f,current,(current-1)*25);
             check(IndustrialRules.size(f.l,f.s)==7,"Level changed the fixed trainer area");
             check(!IndustrialRules.selectSize(f.l,f.s,9),"Trainer accepted a larger area");
-            check(IndustrialWork.area(f.l,f.s).equals(new AABB(f.p.offset(-3,1,-3),f.p.offset(4,6,4))),
+            check(IndustrialWork.area(f.l,f.s).equals(new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.p.offset(-3,1,-3)),net.minecraft.world.phys.Vec3.atLowerCornerOf(f.p.offset(4,6,4)))),
                 "Trainer volume is not 7×7×5");
             check(IndustrialRules.husbandryCapacity(f.l,f.s)==current,"Incorrect level capacity");
         }
@@ -4811,7 +4811,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=120,environment="residenciasaldeoes:batch/professional_routines")
     public static void worker_chest_openers_share_a_lid_and_barrel_closes(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
-        var second=EntityType.VILLAGER.create(f.l);
+        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         var pos=f.p.south(2).above();
         f.l.setBlockAndUpdate(pos,Blocks.CHEST.defaultBlockState());
         f.l.setBlockAndUpdate(pos.east(),Blocks.BARREL.defaultBlockState());
@@ -4890,7 +4890,7 @@ public final class IndustryGameTests {
         var chest=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(supplier)).station(),destination);
         chest.setItem(0,new ItemStack(Items.BONE,20));
         chest.setItem(1,new ItemStack(Items.CARROT,3));
-        var wolf=animal(f,EntityType.WOLF,false);
+        var wolf=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
         wolf.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start);
@@ -4902,7 +4902,7 @@ public final class IndustryGameTests {
             }).thenWaitUntil(()->{
                 check(wolf.getPersistentData().contains("KCNextTame"),"waiting for a real taming attempt after supply. Wolf="
                     +wolf.position()+" worker="+f.v.position()+" remaining bones="+chest.countItem(Items.BONE)
-                    +" return="+f.s.industry.getBoolean("trainer_return_with_bones"));
+                    +" return="+f.s.industry.getBooleanOr("trainer_return_with_bones", false));
                 check(f.v.distanceToSqr(wolf)<9&&chest.countItem(Items.BONE)==19,"taming was remote or consumed the wrong stock");
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
@@ -4911,15 +4911,15 @@ public final class IndustryGameTests {
     public static void one_wolf_claims_a_passive_target_and_the_pack_retaliates_at_full_damage(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         level(f,3,0);
-        var first=animal(f,EntityType.WOLF,false);
-        var second=animal(f,EntityType.WOLF,false);
-        var third=animal(f,EntityType.WOLF,false);
+        var first=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
+        var second=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
+        var third=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
         third.setPos(first.position().add(0,0,5));
         for(var wolf:List.of(first,second,third)){
             wolf.setTame(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
         }
-        var target=animal(f,EntityType.COW,false);
+        var target=animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
         target.setPos(first.position().add(1,0,0));
         second.setPos(first.position().add(-4,0,0));
         check(WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:cow")),"cow policy");
@@ -4957,17 +4957,17 @@ public final class IndustryGameTests {
         var wolves=new ArrayList<Wolf>();
         var cows=new ArrayList<Cow>();
         for(int i=0;i<3;i++){
-            var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(i==0?44:4,0,-4+i*4));
+            var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.offset(i==0?44:4,0,-4+i*4));
             wolf.setTame(true);
             wolf.setNoAi(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
             wolves.add(wolf);
         }
-        var outward=penAnimal(f,EntityType.COW,f.p.offset(46,0,-4));
+        var outward=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(46,0,-4));
         wolves.get(0).setNoAi(false);
         cows.add(outward);
         for(int i=0;i<9;i++){
-            var cow=penAnimal(f,EntityType.COW,f.p.offset(9+i,0,i%4+1));
+            var cow=penAnimal(f,net.minecraft.world.entity.EntityTypes.COW,f.p.offset(9+i,0,i%4+1));
             cow.setNoAi(true);
             cows.add(cow);
         }
@@ -4992,7 +4992,7 @@ public final class IndustryGameTests {
                         .scale(Math.max(1.5,distance-48));
                 outward.move(net.minecraft.world.entity.MoverType.SELF,inward);
                 check(outward.distanceToSqr(center)>2500,"The marked animal passed back through the boundary");
-                check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Could not remove the cow policy");
+                check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(net.minecraft.world.entity.EntityTypes.COW)),"Could not remove the cow policy");
                 outward.move(net.minecraft.world.entity.MoverType.SELF,inward);
                 check(outward.distanceToSqr(center)<2500&&outward.getHealth()==outward.getMaxHealth(),
                     "Removing the species did not restore ordinary movement");
@@ -5041,21 +5041,21 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.s.setItem(0,new ItemStack(Items.OAK_LOG,3));
         h.startSequence().thenWaitUntil(()->{
-            var placed=f.s.industry.getCompound("husbandry_fence_placements");
+            var placed=f.s.industry.getCompoundOrEmpty("husbandry_fence_placements");
             check(placed.isEmpty(),"construction began before enough stock was available: "+placed);
-            check(f.s.industry.getInt("husbandry_logs_needed")==1,
+            check(f.s.industry.getIntOr("husbandry_logs_needed", 0)==1,
                 "the exact material shortage was not recorded: "+f.s.industry);
         }).thenIdle(20).thenExecute(()->{
-            check(f.s.industry.getCompound("husbandry_fence_placements").isEmpty(),
+            check(f.s.industry.getCompoundOrEmpty("husbandry_fence_placements").isEmpty(),
                 "the worker began construction with only three logs");
             check(ButcherWork.reservedFencePieces(f.s).stream().mapToInt(ItemStack::getCount).sum()==30,
                 "materials were lost while the worker awaited the missing log");
             f.s.setItem(0,new ItemStack(Items.OAK_LOG));
         }).thenWaitUntil(()->{
-            var placed=f.s.industry.getCompound("husbandry_fence_placements");
+            var placed=f.s.industry.getCompoundOrEmpty("husbandry_fence_placements");
             check(!placed.isEmpty(),"worker did not start the planned perimeter");
             var pieces=ButcherWork.reservedFencePieces(f.s).stream().mapToInt(ItemStack::getCount).sum();
-            for(String key:List.of("butcher_fences","butcher_gate"))pieces+=ItemStack.of(f.s.industry.getCompound(key)).getCount();
+            for(String key:List.of("butcher_fences","butcher_gate"))pieces+=ItemStack.of(f.s.industry.getCompoundOrEmpty(key)).getCount();
             check(pieces+placed.size()==32&&ButcherWork.remainingFencePieces(f.l,f.s).getCount()==8&&count(f,Items.OAK_LOG)==0,
                 "four logs must cover 31 fences, one gate and eight spare pieces");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
@@ -5066,13 +5066,13 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.WOLF_TRAINER);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,10)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        var wolf=animal(f,EntityType.WOLF,false);
+        var wolf=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
         wolf.setTame(true);
         wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
         wolf.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
         wolf.setNoAi(false);
         var start=wolf.position();
-        var cow=animal(f,EntityType.COW,false);
+        var cow=animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
         cow.setPos(Vec3.atBottomCenterOf(f.p.east(6).above()));
         var health=cow.getHealth();
         h.startSequence().thenWaitUntil(()->check(wolf.distanceToSqr(start)>1,"linked wolf did not patrol. pos="
@@ -5109,8 +5109,8 @@ public final class IndustryGameTests {
         var chest=bindOverlapBarrel(f.l,((WorkBlockEntity)f.l.getBlockEntity(supplier)).station(),destination);
         chest.setItem(0,new ItemStack(Items.WHEAT,10));
         chest.setItem(1,new ItemStack(Items.CARROT,4));
-        var first=animal(f,EntityType.COW,false);
-        var second=animal(f,EntityType.COW,false);
+        var first=animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
+        var second=animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
         second.setPos(first.position().add(0,0,1));
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start);
@@ -5152,14 +5152,14 @@ public final class IndustryGameTests {
         var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
         area.whenReady(h,()->{
             var f=fixture(h,Profession.WOLF_TRAINER,38,area.offset,post->{});
-            var wolf=animal(f,EntityType.WOLF,false);
+            var wolf=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
             wolf.setTame(true);
             wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
-            var pet=animal(f,EntityType.WOLF,false);
+            var pet=animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
             var owner=UUID.randomUUID();
             pet.setTame(true);
             pet.setOwnerUUID(owner);
-            var creeper=EntityType.CREEPER.create(f.l);
+            var creeper=net.minecraft.world.entity.EntityTypes.CREEPER.create(f.l);
             creeper.setNoAi(true);
             creeper.setPos(wolf.getX()+2,wolf.getY(),wolf.getZ());
             check(f.l.addFreshEntity(creeper),"Creeper fixture");
@@ -5171,7 +5171,7 @@ public final class IndustryGameTests {
             oldPolicy.putBoolean("minecraft:cow",true);
             f.s.industry.put("wolf_blacklist",oldPolicy);
             ((br.com.kraftcity.employment.WorkBlockEntity)f.l.getBlockEntity(f.p)).onLoad();
-            check(!WolfTrainerWork.selected(f.s,EntityType.CREEPER)&&WolfTrainerWork.selected(f.s,EntityType.COW),
+            check(!WolfTrainerWork.selected(f.s,net.minecraft.world.entity.EntityTypes.CREEPER)&&WolfTrainerWork.selected(f.s,net.minecraft.world.entity.EntityTypes.COW),
                     "Legacy migration kept a hostile type or erased a valid species");
             WolfTrainerWork.changeCollar(f.s,1);
             WolfTrainerWork.tick(f.l,wolf);
@@ -5191,11 +5191,11 @@ public final class IndustryGameTests {
             var f=fixture(h,p);
             switch(p){
                 case FARMER->crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));
-                case BUTCHER->{animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);animal(f,EntityType.COW,false);}
-                case SHEPHERD->animal(f,EntityType.SHEEP,false);
+                case BUTCHER->{animal(f,net.minecraft.world.entity.EntityTypes.COW,false);animal(f,net.minecraft.world.entity.EntityTypes.COW,false);animal(f,net.minecraft.world.entity.EntityTypes.COW,false);}
+                case SHEPHERD->animal(f,net.minecraft.world.entity.EntityTypes.SHEEP,false);
                 case FISHERMAN->fishingWater(f);
-                case BREEDER->animal(f,EntityType.COW,false);
-                case WOLF_TRAINER->animal(f,EntityType.WOLF,false);
+                case BREEDER->animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
+                case WOLF_TRAINER->animal(f,net.minecraft.world.entity.EntityTypes.WOLF,false);
                 case BEEKEEPER->hive(f,true);
                 case LUMBERJACK->{
                     lumberTree(f,f.p.east(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,5);
@@ -5210,7 +5210,7 @@ public final class IndustryGameTests {
                 check(!br.com.kraftcity.aquarium.AquaristWork.tick(f.l,f.s,f.v) && br.com.kraftcity.aquarium.AquaristWork.status(f.s).contains("Falta água")
                         && WorkforceData.get(f.l).progress(f.v.getUUID(),p.id()).xp()==0,
                         "Dry aquarist must report missing water without earning experience");
-            }else check(f.s.industry.getCompound("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER||p==Profession.MINER),
+            }else check(f.s.industry.getCompoundOrEmpty("alerts").isEmpty()==(p==Profession.COLLECTOR||p==Profession.BUTCHER||p==Profession.BREEDER||p==Profession.MINER),
                     "indispensable supply warning did not match profession "+p);
             ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());
             f.v.discard();
@@ -5231,12 +5231,12 @@ public final class IndustryGameTests {
             for(int n=1;n<path.size();n++)check(path.get(n).distManhattan(path.get(n-1))==1,"zigzag jumped a cell");
         }
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,1));
-        step(f,1);check(f.s.industry.getInt("zigzag_size")==5,"missing saved size");
+        step(f,1);check(f.s.industry.getIntOr("zigzag_size", 0)==5,"missing saved size");
         level(f,5,100);step(f,1);
-        check(f.s.industry.getInt("zigzag_size")==5,"level reset the selected zigzag");
+        check(f.s.industry.getIntOr("zigzag_size", 0)==5,"level reset the selected zigzag");
         check(IndustrialRules.selectSize(f.l,f.s,13),"level-five size still locked");
         step(f,1);
-        check(f.s.industry.getInt("zigzag_size")==13,"zigzag not invalidated by manual resize");
+        check(f.s.industry.getIntOr("zigzag_size", 0)==13,"zigzag not invalidated by manual resize");
         h.succeed();
     }
 
@@ -5258,7 +5258,7 @@ public final class IndustryGameTests {
         check(f.l.getBlockState(near)==carrots,"manual adjacent crop damaged");
         step(f,3);
         check(count(f,Items.WHEAT)>=1&&count(f,Items.WHEAT)<=3,"incorrect iron hoe yield");
-        check(f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new net.minecraft.world.phys.AABB(center).inflate(1)).isEmpty(),"duplicate world drops");
+        check(f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(center)).inflate(1)).isEmpty(),"duplicate world drops");
         h.succeed();
     }
 
@@ -5491,7 +5491,7 @@ public final class IndustryGameTests {
             audit.run();
             stock[0]=count(f,produce);
             actualDrops.addAll(f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                new net.minecraft.world.phys.AABB(target).inflate(1),e->e.getItem().is(produce)));
+                net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(target)).inflate(1),e->e.getItem().is(produce)));
             check(!actualDrops.isEmpty(),"no actual harvest drops at "+target);
         }).thenWaitUntil(()->{
             check(actualDrops.stream().noneMatch(net.minecraft.world.entity.item.ItemEntity::isAlive)
@@ -5563,7 +5563,7 @@ public final class IndustryGameTests {
             var other=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,3,12),area.offset);
             other.setPos(Vec3.atBottomCenterOf(gate));
             other.setNoAi(true);
-            var nearby=penAnimal(f,EntityType.CHICKEN,gate.south().east().below());
+            var nearby=penAnimal(f,net.minecraft.world.entity.EntityTypes.CHICKEN,gate.south().east().below());
             nearby.setNoAi(true);
             f.v.getNavigation().stop();
             f.v.discard();
@@ -5598,7 +5598,7 @@ public final class IndustryGameTests {
             var start=Vec3.atBottomCenterOf(f.p.south().above());
             f.v.setPos(start.x,start.y+.25,start.z);
             f.v.setNoAi(false);
-            var zombie=EntityType.ZOMBIE.create(f.l);
+            var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.l);
             zombie.setNoAi(true);zombie.setInvulnerable(true);zombie.setPersistenceRequired();
             zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             zombie.setPos(start.x+1.5,start.y,start.z);zombie.setTarget(f.v);
@@ -5642,7 +5642,7 @@ public final class IndustryGameTests {
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(destination);
         var identity=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         f.s.industry.putLong("discard_binding_pos",destination.asLong());
         for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHITE_WOOL,64));
         f.s.setItem(0,new ItemStack(Items.WHITE_WOOL,63));
@@ -5674,7 +5674,7 @@ public final class IndustryGameTests {
         var tile=f.l.getBlockEntity(pos);
         var identity=UUID.randomUUID();
         tile.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         f.s.industry.putLong("discard_binding_pos",pos.asLong());
         for(var item:List.of(Items.BEEF,Items.MILK_BUCKET)){
             mod.storage.setStackInSlot(0,new ItemStack(item));
@@ -5683,7 +5683,7 @@ public final class IndustryGameTests {
         }
         check(br.com.kraftcity.logistics.DiscardChests.supplyHandler(f.l,tile,f.v,f.s,Direction.NORTH)==null,
             "sided capability was bypassed");
-        f.s.industry.putUUID("discard_binding_id",UUID.randomUUID());
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
         check(br.com.kraftcity.logistics.DiscardChests.supplyHandler(f.l,tile,f.v,f.s,Direction.EAST)==null,
             "stale chest identity was accepted");
         h.succeed();
@@ -5802,7 +5802,7 @@ public final class IndustryGameTests {
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"waiting for actual bed sleep, worker at "+f.v.position()
                 +" target "+f.v.getNavigation().getTargetPos()+" claim "+ResidenceData.get(f.l).bedClaim(f.v.getUUID()));
             check(chest.countItem(Items.CARROT)==5&&count(f,Items.CARROT)==10,"farmer slept before discarding carrots: chest="+chest.countItem(Items.CARROT)+" stock="+count(f,Items.CARROT)
-                +" checked day="+f.s.industry.getLong("farmer_discard_day"));
+                +" checked day="+f.s.industry.getLongOr("farmer_discard_day", 0L));
         }).thenExecuteFor(35,()->{
             check(f.v.isSleeping(),"farmer woke during the night");
             check(f.l.getBlockState(ripe).getValue(CropBlock.AGE)==7,"harvest during rest");
@@ -5917,7 +5917,7 @@ public final class IndustryGameTests {
         var bed=placeBed(level,home.east(2).above());
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         var start=Vec3.atBottomCenterOf(post.above());
         worker.setPos(start.x,start.y,start.z);
         level.addFreshEntity(worker);
@@ -5973,7 +5973,7 @@ public final class IndustryGameTests {
         f.v.setPos(start.x,start.y,start.z);
         f.l.setDayTime(11999);
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.getLong("farmer_discard_day")>0,"Twilight did not start closing"))
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getLongOr("farmer_discard_day", 0L)>0,"Twilight did not start closing"))
             .thenExecute(()->f.l.setDayTime(13001))
             .thenWaitUntil(()->{
                 check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker never reached bed after inaccessible discard");
@@ -6112,7 +6112,7 @@ public final class IndustryGameTests {
     public static void idle_visitor_leaves_occupied_field_while_farmer_stays(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var visitor=EntityType.VILLAGER.create(f.l);
+        var visitor=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         var start=Vec3.atBottomCenterOf(f.p.west().above());
         visitor.setPos(start.x,start.y,start.z);
         f.l.addFreshEntity(visitor);
@@ -6143,7 +6143,7 @@ public final class IndustryGameTests {
             var workplace=f.p.east(6);
             f.l.setBlock(workplace,WorkModule.COMMERCIAL.get().defaultBlockState(),3);
             var baker=((WorkBlockEntity)f.l.getBlockEntity(workplace)).station();
-            var guest=EntityType.VILLAGER.create(f.l);
+            var guest=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
             var start=Vec3.atBottomCenterOf(f.p.west(2).above());
             guest.setPos(start.x,start.y,start.z);
             check(f.l.addFreshEntity(guest),"could not spawn the visiting baker");
@@ -6171,7 +6171,7 @@ public final class IndustryGameTests {
                     var feet=guest.position().add(0,.125,0);
                     check(farmArea.contains(feet)&&bakeryArea.contains(feet)&&!WorkplaceVisits.leaving(guest),
                         "authorized worker left overlap at "+guest.position()+" navigation "+guest.getNavigation().getTargetPos()
-                        +" commercial state "+baker.commerce.getString("status"));
+                        +" commercial state "+baker.commerce.getStringOr("status", ""));
                 }).thenExecute(()->{
                     guest.discard();
                     f.v.discard();
@@ -6244,7 +6244,7 @@ public final class IndustryGameTests {
         var visitors=new ArrayList<Villager>();
         for(var pos:List.of(crop,control)){
             var center=Vec3.atBottomCenterOf(pos);
-            var villager=EntityType.VILLAGER.create(f.l);
+            var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
             villager.setPos(center.x,center.y+5,center.z);
             villager.setDeltaMovement(0,-.5,0);
             f.l.addFreshEntity(villager);
@@ -6285,7 +6285,7 @@ public final class IndustryGameTests {
             f.l.setDayTime(13001);
         }).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"worker failed to climb and reach bed from "+f.v.position()
-                +" water "+f.v.isInWaterOrBubble()+" target "+f.v.getNavigation().getTargetPos());
+                +" water "+f.v.isInWater()+" target "+f.v.getNavigation().getTargetPos());
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
@@ -6307,7 +6307,7 @@ public final class IndustryGameTests {
             var post=f.p.east(i*2);
             f.l.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState(),3);
             var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
-            var worker=EntityType.VILLAGER.create(f.l);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
             worker.setPos(post.getX()+.5,post.getY()+1,post.getZ()+1.5);
             f.l.addFreshEntity(worker);
             check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"shared residence rejected farmer");
@@ -6348,7 +6348,7 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        var pursuer=EntityType.ZOMBIE.create(f.l);
+        var pursuer=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.l);
         pursuer.setNoAi(true);
         pursuer.setInvulnerable(true);
         pursuer.setPersistenceRequired();
@@ -6489,7 +6489,7 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south().above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        var zombie=EntityType.ZOMBIE.create(f.l);
+        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.l);
         zombie.setInvulnerable(true);
         zombie.setNoAi(true);
         zombie.setPersistenceRequired();
@@ -6623,7 +6623,7 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(Items.CARROT,15));
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));
         check(f.l.destroyBlock(f.p,true),"farmer post could not be removed");
-        var drops=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,new net.minecraft.world.phys.AABB(f.p).inflate(2));
+        var drops=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.p)).inflate(2));
         check(drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).mapToInt(e->e.getItem().getCount()).sum()==1,
             "missing or duplicated industrial block");
         check(drops.stream().filter(e->e.getItem().is(Items.CARROT)).mapToInt(e->e.getItem().getCount()).sum()==15,"lost or duplicated carrots");
@@ -6652,7 +6652,7 @@ public final class IndustryGameTests {
         f.v.setPos(start.x,start.y+.05,start.z);
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(!f.v.isInWaterOrBubble()&&f.v.getY()>start.y+1.8,"farmer has not surfaced from the deep channel at "+f.v.position());
+            check(!f.v.isInWater()&&f.v.getY()>start.y+1.8,"farmer has not surfaced from the deep channel at "+f.v.position());
         }).thenWaitUntil(()->check(f.l.getBlockState(ripe).getValue(CropBlock.AGE)==0,"farmer did not return to work after surfacing"))
             .thenSucceed();
     }
@@ -6676,7 +6676,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.l.setDayTime(13000);
         h.startSequence().thenWaitUntil(()->check(ResidentWaterEscape.active(f.v),"The worker did not enter the pond"))
-            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.onGround()&&f.v.getY()>=water.getY()+2,
+            .thenWaitUntil(()->check(!f.v.isInWater()&&f.v.onGround()&&f.v.getY()>=water.getY()+2,
                 "The worker could not climb the raised bank: "+f.v.position()))
             .thenWaitUntil(()->check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
                 "The worker left the water but did not return to bed: "+f.v.position()))
@@ -6720,7 +6720,7 @@ public final class IndustryGameTests {
                 check(workers.stream().allMatch(ResidentWaterEscape::active),"both residents must swim");
             }).thenWaitUntil(()->{
                 for(var worker:workers){
-                    if(!worker.isInWaterOrBubble()&&worker.onGround()&&worker.getZ()>surface.getZ()+10.2
+                    if(!worker.isInWater()&&worker.onGround()&&worker.getZ()>surface.getZ()+10.2
                             &&worker.getHealth()==worker.getMaxHealth()&&worker.getAirSupply()>120) climbed.add(worker.getUUID());
                 }
                 check(climbed.size()==2,"both residents must climb the only bank unharmed: "+workers.stream().map(Villager::position).toList());
@@ -6831,7 +6831,7 @@ public final class IndustryGameTests {
         f.v.setPos(start.x,start.y,start.z);
         f.l.setDayTime(13000);
         f.v.setNoAi(false);
-        var zombie=EntityType.ZOMBIE.create(f.l);
+        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.l);
         zombie.setNoAi(true);
         zombie.setPersistenceRequired();
         zombie.setInvulnerable(true);
@@ -6917,7 +6917,7 @@ public final class IndustryGameTests {
             if(event.getLevel()!=level||!event.getPos().equals(target))return;
             observed=true;
             sawHoe=event.getPlayer().getMainHandItem().canPerformAction(net.minecraftforge.common.ToolActions.HOE_DIG);
-            if(!sawHoe||net.minecraftforge.fml.ModList.get().isLoaded("quark"))return;
+            if(!sawHoe||net.minecraftforge.fml.ModList.isLoaded("quark"))return;
             for(var pos:BlockPos.betweenClosed(target.offset(-1,0,-1),target.offset(1,0,1))){
                 if(!pos.equals(target)&&level.getBlockState(pos).getBlock() instanceof CropBlock)level.destroyBlock(pos,true,event.getPlayer());
             }
@@ -6968,7 +6968,7 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=120,environment="residenciasaldeoes:batch/industry")
     public static void contracted_farmer_never_breeds_and_neighbor_cannot_pocket_tagged_food(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
-        var normal=EntityType.VILLAGER.create(f.l);
+        var normal=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         normal.setAge(0);
         normal.setCanPickUpLoot(true);
         var at=Vec3.atBottomCenterOf(f.p.east().above());
@@ -6980,7 +6980,7 @@ public final class IndustryGameTests {
         normal.getInventory().setItem(0,new ItemStack(Items.CARROT,24));
         check(!f.v.canBreed()&&normal.canBreed(),"employment changed ordinary villager breeding or allowed hired villager");
         var drop=new net.minecraft.world.entity.item.ItemEntity(f.l,at.x,at.y+.05,at.z,new ItemStack(Items.CARROT,3));
-        drop.getPersistentData().putUUID(br.com.kraftcity.industry.FarmerLogistics.HARVEST_STATION,f.s.id);
+        drop.getPersistentData().store(br.com.kraftcity.industry.FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,f.s.id);
         drop.setDeltaMovement(Vec3.ZERO);
         f.l.addFreshEntity(drop);
         h.startSequence().thenExecuteFor(4,()->check(drop.isAlive()&&normal.getInventory().countItem(Items.CARROT)==24,
@@ -7028,7 +7028,7 @@ public final class IndustryGameTests {
             if(event.getLevel()!=farm.l||!(event.getEntity() instanceof net.minecraft.world.entity.item.ItemEntity entity))return;
             var data=entity.getPersistentData();
             var key=br.com.kraftcity.industry.FarmerLogistics.HARVEST_STATION;
-            if(data.hasUUID(key)&&data.getUUID(key).equals(farm.s.id))drops.merge(entity.getItem().getItem(),entity.getItem().getCount(),Integer::sum);
+            if(data.read(key, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&data.read(key, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(farm.s.id))drops.merge(entity.getItem().getItem(),entity.getItem().getCount(),Integer::sum);
         }
 
         @net.minecraftforge.eventbus.api.listener.SubscribeEvent
@@ -7066,7 +7066,7 @@ public final class IndustryGameTests {
         var secondPos=f.p.east(5);
         f.l.setBlock(secondPos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var second=((WorkBlockEntity)f.l.getBlockEntity(secondPos)).station();
-        var caneWorker=EntityType.VILLAGER.create(f.l);
+        var caneWorker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         var caneStart=Vec3.atBottomCenterOf(secondPos.south(2).above());
         caneWorker.setPos(caneStart.x,caneStart.y,caneStart.z);
         f.l.addFreshEntity(caneWorker);
@@ -7399,7 +7399,7 @@ public final class IndustryGameTests {
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
         check(restored!=null&&restored.worker.equals(f.v.getUUID())&&restored.profession==Profession.LUMBERJACK
-                &&restored.industry.getInt("lumberjack_width")==55,"saved lumberjack state");
+                &&restored.industry.getIntOr("lumberjack_width", 0)==55,"saved lumberjack state");
         h.succeed();
     }
 
@@ -7505,7 +7505,7 @@ public final class IndustryGameTests {
     }
 
     private static int cutWork(F f) {
-        return f.s.industry.getCompound("lumberjack_tree").getList("logs",Tag.TAG_COMPOUND)
+        return f.s.industry.getCompoundOrEmpty("lumberjack_tree").getList("logs",Tag.TAG_COMPOUND)
             .getCompound(0).getInt("cut_work");
     }
 
@@ -7593,7 +7593,7 @@ public final class IndustryGameTests {
                 int remaining=(42000-completed[0]+419)/420;
                 check(f.l.getGameTime()-changed[0]+1==remaining,"Replacement axe did not retain accrued work");
                 check(wood.getDamageValue()==0&&replacement.getDamageValue()==1
-                    &&f.s.industry.getLong("lumberjack_cut_count")==1,"Tool replacement duplicated the cut or wear");
+                    &&f.s.industry.getLongOr("lumberjack_cut_count", 0L)==1,"Tool replacement duplicated the cut or wear");
                 f.v.setNoAi(true);
             }).thenSucceed();
     }
@@ -7634,7 +7634,7 @@ public final class IndustryGameTests {
         h.startSequence().thenWaitUntil(()->{
             for(int y=0;y<16;y++)
                 check(!f.l.getBlockState(root.above(y)).is(Blocks.SPRUCE_LOG),"Uncut giant tree log at height "+y);
-            check(f.s.industry.getLong("lumberjack_cut_count")==16,"Incomplete or duplicated tree cut");
+            check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==16,"Incomplete or duplicated tree cut");
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
@@ -7693,7 +7693,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         h.startSequence().thenIdle(200).thenExecute(()->{
             check(f.l.isEmptyBlock(root)&&f.s.getItem(EmploymentData.INPUT_A).getCount()==5
-                &&f.s.industry.getLong("lumberjack_plant_count")==0,"Free planting consumed stock");
+                &&f.s.industry.getLongOr("lumberjack_plant_count", 0L)==0,"Free planting consumed stock");
             f.v.setNoAi(true);
         }).thenSucceed();
     }
@@ -7717,7 +7717,7 @@ public final class IndustryGameTests {
         var neighbor=f.p.east(9).south(8).below();
         f.l.setBlockAndUpdate(neighbor,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
         var other=((WorkBlockEntity) f.l.getBlockEntity(neighbor)).station();
-        var farmer=EntityType.VILLAGER.create(f.l);
+        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         farmer.setPos(Vec3.atBottomCenterOf(neighbor.south().above()));
         farmer.setNoAi(true);
         f.l.addFreshEntity(farmer);
@@ -7728,7 +7728,7 @@ public final class IndustryGameTests {
         other.industry.putInt("size",5);
         other.setChanged();
         var reserved=looseMeat(f,f.p.east(9).south(6),Items.BIRCH_SAPLING,8);
-        reserved.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,other.id);
+        reserved.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,other.id);
 
         var trap=f.p.east(9).north(5);
         for(var direction:Direction.Plane.HORIZONTAL)
@@ -7742,7 +7742,7 @@ public final class IndustryGameTests {
         var neighboringPost=f.p.offset(15,0,-11);
         f.l.setBlockAndUpdate(neighboringPost,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
         var forester=((WorkBlockEntity) f.l.getBlockEntity(neighboringPost)).station();
-        var second=EntityType.VILLAGER.create(f.l);
+        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         second.setPos(Vec3.atBottomCenterOf(neighboringPost.south()));
         f.l.addFreshEntity(second);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,second).equals("ok"),
@@ -7916,7 +7916,7 @@ public final class IndustryGameTests {
         var barrel=(BarrelBlockEntity)f.l.getBlockEntity(chest);
         var identity=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
-        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         f.s.industry.putLong("discard_binding_pos",chest.asLong());
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING,3));
@@ -7925,12 +7925,12 @@ public final class IndustryGameTests {
         int totalLogs=Arrays.stream(trunks).sum();
         var interruptedDrop=new ItemEntity[1];
         h.onEachTick(()->{
-            if(f.s.industry.getLong("lumberjack_plant_count")==0)
+            if(f.s.industry.getLongOr("lumberjack_plant_count", 0L)==0)
                 check(barrel.isEmpty(),"timber was unloaded before the first replant");
             if(!f.l.getBlockState(roots.get(0)).is(Blocks.BIRCH_SAPLING))
                 check(roots.subList(1,3).stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_LOG)),
                     "a second trunk was started before first replant");
-            long cut=f.s.industry.getLong("lumberjack_cut_count");
+            long cut=f.s.industry.getLongOr("lumberjack_cut_count", 0L);
             if(cut>trunks[0])check(barrel.countItem(Items.BIRCH_LOG)>=trunks[0],"the second tree started before the first deposit");
             if(cut>trunks[0]+trunks[1])
                 check(barrel.countItem(Items.BIRCH_LOG)>=trunks[0]+trunks[1],"the third tree started before the second deposit");
@@ -7940,14 +7940,14 @@ public final class IndustryGameTests {
             check(count(f,Items.BIRCH_LOG)>0,"first plot was replanted before collecting timber");
         }).thenWaitUntil(()->check(roots.stream().allMatch(root->f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)),
             "waiting for exact replants, worker at "+f.v.position()+" roots="+roots.stream().map(f.l::getBlockState).toList()
-                +" seeds="+f.s.getItem(EmploymentData.INPUT_A)+" finishing="+f.s.industry.getCompound("lumberjack_finishing")))
+                +" seeds="+f.s.getItem(EmploymentData.INPUT_A)+" finishing="+f.s.industry.getCompoundOrEmpty("lumberjack_finishing")))
           .thenWaitUntil(()->check(barrel.countItem(Items.BIRCH_LOG)==totalLogs&&count(f,Items.BIRCH_LOG)==0,
               "all three replanting cycles must deposit exactly their harvested timber"))
           .thenExecute(()->{
               for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.BIRCH_LOG,64));
               // Recreate a drop from this station at the location of the last replant.
               var drop=loose(f,f.v.blockPosition(),Items.STICK);
-              drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,f.s.id);
+              drop.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,f.s.id);
               interruptedDrop[0]=drop;
           }).thenWaitUntil(()->{
               check(barrel.countItem(Items.BIRCH_LOG)>totalLogs,"waiting for delivery caused by a blocked pickup");
@@ -8060,7 +8060,7 @@ public final class IndustryGameTests {
         reserveStorageForLogs(f,Items.DARK_OAK_LOG);
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->check(f.s.industry.contains("lumberjack_next_tree")
-            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full 2x2 trunk cut: "+f.s.industry.getLong("lumberjack_cut_count")))
+            &&!f.s.industry.contains("lumberjack_tree"),"Waiting for the full 2x2 trunk cut: "+f.s.industry.getLongOr("lumberjack_cut_count", 0L)))
             .thenIdle(120).thenExecute(()->{
                 check(square.stream().allMatch(f.l::isEmptyBlock)
                     &&f.s.getItem(EmploymentData.INPUT_A).getCount()==1,"Dark oak used a partial footprint");
@@ -8171,7 +8171,7 @@ public final class IndustryGameTests {
                 f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
             }).thenWaitUntil(()->check(logs.stream().allMatch(f.l::isEmptyBlock),"waiting for all spruce columns"))
             .thenExecute(()->{
-                check(f.s.industry.getLong("lumberjack_cut_count")==19,"The tree was abandoned or the external cut was counted");
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==19,"The tree was abandoned or the external cut was counted");
                 check(f.l.getBlockState(outside).is(Blocks.SPRUCE_LEAVES),"Player foliage was removed");
                 f.v.setNoAi(true);
             }).thenSucceed();
@@ -8195,14 +8195,14 @@ public final class IndustryGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(root.north(2)));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
         f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(f.s.industry.getLong("lumberjack_cut_count")==1,"waiting for the first real cut"))
+        h.startSequence().thenWaitUntil(()->check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==1,"waiting for the first real cut"))
             .thenExecute(()->{
                 f.l.setDayTime(13000);
                 f.l.setWeatherParameters(0,1200,true,true);
                 f.l.setRainLevel(1);
                 f.l.setThunderLevel(1);
             }).thenIdle(45).thenExecute(()->{
-                check(f.s.industry.getLong("lumberjack_cut_count")==1&&f.s.industry.contains("lumberjack_tree"),
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==1&&f.s.industry.contains("lumberjack_tree"),
                     "The interruption discarded or advanced the saved tree");
                 f.l.setDayTime(1000);
                 f.l.setWeatherParameters(12000,0,false,false);
@@ -8211,7 +8211,7 @@ public final class IndustryGameTests {
             }).thenWaitUntil(()->check(logs.stream().allMatch(f.l::isEmptyBlock),"waiting for the remaining spruce logs"))
             .thenWaitUntil(()->check(count(f,Items.SPRUCE_LOG)==logs.size(),"waiting for physical pickup of every log"))
             .thenExecute(()->{
-                check(f.s.industry.getLong("lumberjack_cut_count")==logs.size(),"The resumed task lost or duplicated a cut");
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==logs.size(),"The resumed task lost or duplicated a cut");
                 f.v.setNoAi(true);
             }).thenSucceed();
     }
@@ -8230,7 +8230,7 @@ public final class IndustryGameTests {
             var identity=UUID.randomUUID();
             barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
             f.s.industry.putLong("discard_binding_pos",box.asLong());
-            f.s.industry.putUUID("discard_binding_id",identity);
+            f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
             f.v.setPos(Vec3.atBottomCenterOf(root.south()));
             f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.NETHERITE_AXE));
             f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BIRCH_SAPLING));
@@ -8241,12 +8241,12 @@ public final class IndustryGameTests {
                     check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The second tree was felled before replanting");
                     check(false,"Waiting for the original birch root to be replanted");
                 }
-                check(f.s.industry.getLong("lumberjack_cut_count")==4,"The second tree was started before replanting");
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==4,"The second tree was started before replanting");
             }).thenWaitUntil(()->{
                 check(f.l.getBlockState(next).is(Blocks.OAK_LOG),"The lumberjack cut the second tree before depositing");
                 check(barrel.countItem(Items.BIRCH_LOG)==4,"Waiting for four physically collected logs in the bound barrel");
             }).thenWaitUntil(()->{
-                check(f.s.industry.getLong("lumberjack_cut_count")>4,"Waiting for the second cut");
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)>4,"Waiting for the second cut");
                 check(barrel.countItem(Items.BIRCH_LOG)==4&&count(f,Items.BIRCH_LOG)==0,"Logs lost or duplicated");
                 f.v.setNoAi(true);
                 area.release();
@@ -8283,7 +8283,7 @@ public final class IndustryGameTests {
             f.v.setNoAi(false);
             h.startSequence().thenWaitUntil(()->{
                 check(f.v.getX()<f.p.getX()-9,"The worker did not walk outside the work area to reach the exit: "+f.v.position());
-                check(f.s.industry.getLong("lumberjack_cut_count")==0,"The worker cut a tree from the residence");
+                check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==0,"The worker cut a tree from the residence");
             }).thenWaitUntil(()->{
                 check(f.l.getBlockState(root).is(Blocks.BIRCH_SAPLING)&&count(f,Items.BIRCH_LOG)==4,
                     "The worker did not return, cut, collect and replant: "+f.v.position());
@@ -8301,7 +8301,7 @@ public final class IndustryGameTests {
         var identity=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
         f.s.industry.putLong("discard_binding_pos",box.asLong());
-        f.s.industry.putUUID("discard_binding_id",identity);
+        f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         for(int slot=0;slot<barrel.getContainerSize();slot++)barrel.setItem(slot,new ItemStack(Items.COBBLESTONE,64));
         f.s.setItem(0,new ItemStack(Items.BEEF,4));
         f.s.setItem(1,new ItemStack(Items.LEATHER,3));
@@ -8352,7 +8352,7 @@ public final class IndustryGameTests {
             var identity=UUID.randomUUID();
             barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
             f.s.industry.putLong("discard_binding_pos",endpoint.asLong());
-            f.s.industry.putUUID("discard_binding_id",identity);
+            f.s.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         }).thenIdle(65).thenExecute(()->{
             check(barrel.isEmpty()&&count(f,Items.OAK_LOG)==8,"partial stock was delivered before the end of the shift");
             MinecraftForge.EVENT_BUS.register(observer);
@@ -8417,7 +8417,7 @@ public final class IndustryGameTests {
             if(!floor.equals(f.p))level.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var collectorPost=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var collector=EntityType.VILLAGER.create(level);
+        var collector=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         collector.setAge(0);
         collector.setNoAi(true);
         collector.setPos(Vec3.atBottomCenterOf(post.west().above()));
@@ -8442,7 +8442,7 @@ public final class IndustryGameTests {
         var free=loose(f,f.p.east(3).above(),Items.AMETHYST_SHARD);
         var outside=loose(f,post.south().above(),Items.BEEF);
         outside.getItem().getOrCreateTag().putBoolean("overlap_outside",true);
-        var owned=animal(f,EntityType.COW,false);
+        var owned=animal(f,net.minecraft.world.entity.EntityTypes.COW,false);
         owned.setNoAi(true);
         owned.setPersistenceRequired();
         var collectorBox=bindOverlapBarrel(level,collectorPost,post.south(2).above());
@@ -8481,7 +8481,7 @@ public final class IndustryGameTests {
         UUID identity=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
         station.industry.putLong("discard_binding_pos",pos.asLong());
-        station.industry.putUUID("discard_binding_id",identity);
+        station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
         return barrel;
     }
 
@@ -8493,7 +8493,7 @@ public final class IndustryGameTests {
             if (!floor.equals(f.p)) f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         f.l.setBlockAndUpdate(pos, WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station = ((WorkBlockEntity) f.l.getBlockEntity(pos)).station();
-        var collector = EntityType.VILLAGER.create(f.l);
+        var collector = net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         collector.setAge(0);
         collector.setNoAi(true);
         collector.setPos(Vec3.atBottomCenterOf(pos.east().above()));
@@ -8546,7 +8546,7 @@ public final class IndustryGameTests {
             if (!floor.equals(f.p)) f.l.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
         f.l.setBlockAndUpdate(pos, WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station = ((WorkBlockEntity) f.l.getBlockEntity(pos)).station();
-        var collector = EntityType.VILLAGER.create(f.l);
+        var collector = net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
         collector.setAge(0);
         collector.setNoAi(true);
         collector.setPos(Vec3.atBottomCenterOf(pos.east().above()));
@@ -8570,7 +8570,7 @@ public final class IndustryGameTests {
         UUID identity = UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity", identity);
         station.industry.putLong("discard_binding_pos", destination.asLong());
-        station.industry.putUUID("discard_binding_id", identity);
+        station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC, identity);
         collector.setNoAi(false);
         h.startSequence().thenWaitUntil(() -> {
             check(!leather.isAlive() && !fish.isAlive() && !free.isAlive(), "waiting for physical collector: " + collector.position());
@@ -8630,7 +8630,7 @@ public final class IndustryGameTests {
                 check(f.l.isEmptyBlock(crown), "unsupported canopy remained after last trunk");
                 check(f.l.getBlockState(neighbor.above(4)).is(Blocks.BIRCH_LEAVES)
                         && f.l.getBlockState(protectedLeaf).is(Blocks.OAK_LEAVES), "neighbor or persistent foliage removed");
-                long remaining = f.s.industry.getLong("lumberjack_next_tree") - f.l.getGameTime();
+                long remaining = f.s.industry.getLongOr("lumberjack_next_tree", 0L) - f.l.getGameTime();
                 check(remaining >= 99 && remaining <= 100, "cooldown did not start at tree completion: " + remaining);
             }).thenIdle(98).thenExecute(() ->
                 check(!f.s.industry.contains("lumberjack_tree"), "second tree started during cooldown"))

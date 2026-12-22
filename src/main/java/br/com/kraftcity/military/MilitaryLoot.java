@@ -56,7 +56,7 @@ final class MilitaryLoot {
         if(!approach)items=level.getEntitiesOfClass(ItemEntity.class,soldier.getBoundingBox().inflate(1.2));
         else if(survey==null||survey.mode()!=mode||level.getGameTime()-survey.tick()>=15){
             items=level.getEntitiesOfClass(ItemEntity.class,mode==Military.Mode.GUARD
-                ?new AABB(station.pos).inflate(25):area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier));
+                ?AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(25):area.bounds(),item->item.isAlive()&&!item.hasPickUpDelay()&&MilitaryDropOrigin.belongsTo(item,soldier));
             items.sort(Comparator.<ItemEntity>comparingDouble(soldier::distanceToSqr).thenComparingInt(ItemEntity::getId));
             SURVEYS.put(soldier,new Survey(level.getGameTime(),mode,items));
         }else items=survey.items();
@@ -115,12 +115,12 @@ final class MilitaryLoot {
             if(!post.active||!post.dimension.equals(level.dimension())||post.sector==Profession.Sector.MILITARY||post.profession==Profession.COLLECTOR
                 ||!level.hasChunkAt(post.pos))continue;
             var box=post.sector==Profession.Sector.INDUSTRIAL
-                ?br.com.kraftcity.industry.IndustrialWork.area(level,post):new AABB(post.pos);
+                ?br.com.kraftcity.industry.IndustrialWork.area(level,post):AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.pos));
             if(area.intersects(box))result.add(box);
             if(post.worker!=null)br.com.kraftcity.workforce.WorkforceData.get(level).worker(post.worker)
                 .flatMap(br.com.kraftcity.workforce.WorkerRecord::area)
                 .filter(work->work.dimension().equals(level.dimension()))
-                .map(work->new AABB(work.min(),work.max().offset(1,1,1)))
+                .map(work->new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(work.min()),net.minecraft.world.phys.Vec3.atLowerCornerOf(work.max().offset(1,1,1))))
                 .filter(area::intersects).ifPresent(result::add);
         }
         return result;

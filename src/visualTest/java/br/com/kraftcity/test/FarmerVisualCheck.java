@@ -76,7 +76,7 @@ public final class FarmerVisualCheck {
     }
 
     private static void setup(ServerPlayer p){
-        var l=p.getLevel();
+        var l=p.level();
         l.setDayTime(1000);
         l.setWeatherParameters(10000,0,false,false);
         for(int x=-11;x<=9;x++)for(int z=-7;z<=7;z++){
@@ -89,14 +89,14 @@ public final class FarmerVisualCheck {
             if(x==-11||x==9||z==-7||z==7)l.setBlock(POST.offset(x,1,z),Blocks.OAK_FENCE.defaultBlockState(),3);
         }
         ResidenceData.get(l).unlinkAll(l,l.dimension(),HOME);
-        l.getEntitiesOfClass(Villager.class,new AABB(HOME).inflate(7)).forEach(Villager::discard);
+        l.getEntitiesOfClass(Villager.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(HOME)).inflate(7)).forEach(Villager::discard);
         l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         check(((ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11),"home size configuration");
         for(int i=0;i<ROW.size();i++){
             var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
             l.setBlock(ROW.get(i).below(),soil,3);
         }
-        var v=EntityType.VILLAGER.create(l);
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
         v.setAge(0);v.setInvulnerable(true);
         v.setPos(POST.getX()+1.5,POST.getY()+1,POST.getZ()+2.5);
         l.addFreshEntity(v);
@@ -112,7 +112,7 @@ public final class FarmerVisualCheck {
         s.setItem(1,new ItemStack(Items.SUGAR_CANE));
         l.setBlock(CANE.below(),Blocks.SAND.defaultBlockState(),3);
         l.setBlock(CANE.below().south(),Blocks.WATER.defaultBlockState(),3);
-        var guest=EntityType.VILLAGER.create(l);
+        var guest=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
         guest.setPos(POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5);
         l.addFreshEntity(guest);
         visitor=guest.getUUID();
@@ -127,12 +127,12 @@ public final class FarmerVisualCheck {
         br.com.kraftcity.logistics.DiscardBinding.begin(player,station);
         var event=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,hand,chest,
             new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(chest),Direction.UP,chest,false));
-        check(event.isCanceled()&&br.com.kraftcity.logistics.DiscardBinding.linked(player.getLevel(),station),
+        check(event.isCanceled()&&br.com.kraftcity.logistics.DiscardBinding.linked(player.level(),station),
             "explicit discard binding did not register at "+chest);
     }
 
     private static void progress(ServerPlayer p){
-        var l=p.getLevel();var s=station(l);
+        var l=p.level();var s=station(l);
         if(!(l.getEntity(worker) instanceof Villager v))return;
         if(stage==1){
             if(!canePlanted){
@@ -169,11 +169,11 @@ public final class FarmerVisualCheck {
             l.setBlock(STEM,Blocks.ATTACHED_PUMPKIN_STEM.defaultBlockState().setValue(AttachedStemBlock.FACING,Direction.SOUTH),3);
             stage=2;
         }else if(stage==2){
-            sawLooseCane|=!l.getEntitiesOfClass(ItemEntity.class,new AABB(CANE).inflate(2,3,2),e->e.getItem().is(Items.SUGAR_CANE)).isEmpty();
+            sawLooseCane|=!l.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(CANE)).inflate(2,3,2),e->e.getItem().is(Items.SUGAR_CANE)).isEmpty();
             progressDetail="worker="+v.blockPosition()+" cane="+l.getBlockState(CANE.above()).getBlock()
                 +" fruit="+l.getBlockState(FRUIT).getBlock()+" storedCane="+s.countItem(Items.SUGAR_CANE)
                 +" loose="+sawLooseCane+" navigation="+v.getNavigation().getTargetPos()
-                +" homeReturn="+v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+                +" homeReturn="+v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
                 +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")+" day="+l.getOverworldClockTime();
             if(!l.getBlockState(CANE.above()).isAir()||!l.getBlockState(FRUIT).isAir()||s.countItem(Items.SUGAR_CANE)!=2)return;
             if(l.getBlockState(ROW.get(0)).getValue(CropBlock.AGE)==7)return;
@@ -219,7 +219,7 @@ public final class FarmerVisualCheck {
             l.setBlock(CHEST.east().above(),Blocks.STONE.defaultBlockState(),3);
             for(int i=0;i<2;i++){
                 var post=POST.offset(i==0?-3:3,0,-4);
-                var companion=EntityType.VILLAGER.create(l);
+                var companion=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
                 companion.setPos(post.getX()+.5,post.getY()+1,post.getZ()+.5);
                 companion.setAge(0);
                 l.addFreshEntity(companion);
@@ -312,7 +312,7 @@ public final class FarmerVisualCheck {
             nightStarted=l.getGameTime();
             stage=9;
         }else if(stage==9){
-            if(l.getGameTime()-nightStarted<10||v.getY()<CHANNEL.getY()+.95||v.isInWaterOrBubble())return;
+            if(l.getGameTime()-nightStarted<10||v.getY()<CHANNEL.getY()+.95||v.isInWater())return;
             System.out.println("FARMER_FLOWING_CHANNEL_EXIT_PASSED");
             p.teleportTo(l,CHEST.getX()+2.5,CHEST.getY()+.5,CHEST.getZ()+4.5,150,20);
             stage=3;
@@ -324,7 +324,7 @@ public final class FarmerVisualCheck {
                 +" phaseUntil="+s.industry.getLong("farmer_discard_until")+" chestTarget="+s.industry.contains("farmer_discard_pos")
                 +" pickupUntil="+s.industry.getLong("farmer_pickup_until")+" navigation="+v.getNavigation().getTargetPos()
                 +" now="+l.getGameTime()+" day="+l.getOverworldClockTime()+" rain="+l.isRaining()
-                +" forced="+v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+                +" forced="+v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
                 +" door="+v.getPersistentData().contains("residenciasaldeoes_night_door_task")
                 +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
                 +" attacked="+(v.getLastHurtByMob()!=null)+" noAI="+v.isNoAi()
@@ -335,7 +335,7 @@ public final class FarmerVisualCheck {
                     var job=EmploymentData.get(l).assigned(id);
                     return resident.position()+" sleeping="+resident.getSleepingPos()+" bed="+ResidenceData.get(l).bedClaim(id)
                             +" route="+resident.getNavigation().getTargetPos()+" effort="
-                            +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().getAllKeys();
+                            +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().keySet();
                 }).toList();
             check(l.getGameTime()-nightStarted<480,"night sequence did not finish: "+progressDetail);
             if(VillagerResidenceEvents.sunsetHours(l.getOverworldClockTime())){
@@ -390,7 +390,7 @@ public final class FarmerVisualCheck {
             companion.stopSleeping();
             companion.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
             escapeStart=companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(HOME));
-            var zombie=EntityType.ZOMBIE.create(l);
+            var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l);
             zombie.setInvulnerable(true);
             zombie.setPersistenceRequired();
             zombie.setPos(start.getX()+1.5,start.getY(),start.getZ()-1.5);
@@ -417,7 +417,7 @@ public final class FarmerVisualCheck {
 
     private static boolean closingFinished(ServerLevel level,Villager resident,long cycle){
         var station=EmploymentData.get(level).assigned(resident.getUUID());
-        return station!=null&&station.industry.getLong("farmer_discard_day")==cycle&&!FarmerLogistics.ending(resident);
+        return station!=null&&station.industry.getLongOr("farmer_discard_day", 0L)==cycle&&!FarmerLogistics.ending(resident);
     }
 
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
@@ -505,8 +505,8 @@ public final class FarmerVisualCheck {
                     System.out.println("FARMER_AUTHORIZED_ENDER_RESTART_PASSED");
                 }
                 var station=station(level);
-                var residents=List.of(station.worker,station.industry.getUUID("visual_farmer_companion_0"),
-                    station.industry.getUUID("visual_farmer_companion_1"));
+                var residents=List.of(station.worker,station.industry.read("visual_farmer_companion_0", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
+                    station.industry.read("visual_farmer_companion_1", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 var villagers=new ArrayList<Villager>();
                 for(var id:residents){
                     if(!(level.getEntity(id) instanceof Villager villager)){
@@ -540,21 +540,21 @@ public final class FarmerVisualCheck {
 
     static void verifyRestore(ServerLevel l){
         var s=station(l);
-        check(s.industry.getBoolean("visual_farmer_night")&&s.industry.getInt("zigzag_size")==5,"saved zigzag or night state missing");
+        check(s.industry.getBooleanOr("visual_farmer_night", false)&&s.industry.getIntOr("zigzag_size", 0)==5,"saved zigzag or night state missing");
         var claim=ResidenceData.get(l).bedClaim(s.worker);
         check(claim!=null&&claim.home().equals(HOME)&&claim.bed().equals(BED),"saved residential bed claim changed");
         var beds=new HashSet<BlockPos>();
         beds.add(claim.bed());
         for(int i=0;i<2;i++){
-            var companion=ResidenceData.get(l).bedClaim(s.industry.getUUID("visual_farmer_companion_"+i));
+            var companion=ResidenceData.get(l).bedClaim(s.industry.read("visual_farmer_companion_"+i, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             check(companion!=null&&companion.home().equals(HOME)&&beds.add(companion.bed()),"companion bed was lost or shared after restart");
         }
-        check(s.industry.getInt("zigzag_harvest")==s.industry.getInt("visual_saved_harvest_cursor")
-            &&s.industry.getInt("zigzag_plant")==s.industry.getInt("visual_saved_plant_cursor"),"saved zigzag cursors changed");
+        check(s.industry.getIntOr("zigzag_harvest", 0)==s.industry.getIntOr("visual_saved_harvest_cursor", 0)
+            &&s.industry.getIntOr("zigzag_plant", 0)==s.industry.getIntOr("visual_saved_plant_cursor", 0),"saved zigzag cursors changed");
         check(((BarrelBlockEntity)l.getBlockEntity(CHEST)).countItem(Items.BEETROOT)==6,"saved discard changed");
         check(br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"barrel binding was lost after restart");
         for(int i=0;i<2;i++){
-            var job=EmploymentData.get(l).assigned(s.industry.getUUID("visual_farmer_companion_"+i));
+            var job=EmploymentData.get(l).assigned(s.industry.read("visual_farmer_companion_"+i, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             check(br.com.kraftcity.logistics.DiscardBinding.linked(l,job),"companion discard binding lost after restart");
         }
         for(var at:ROW)check(l.getBlockState(at).is(Blocks.WHEAT)&&l.getBlockState(at.below()).is(Blocks.FARMLAND),

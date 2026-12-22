@@ -52,7 +52,7 @@ public final class IndustryVisualCheck {
     private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l);a.setPos(s.pos.getX()+1.5,s.pos.getY()+(IndustrialRules.husbandry(s.profession)?1:0),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().putUUID("KCIndustryStation",s.id);l.addFreshEntity(a);return a;}
     private static int count(EmploymentData.Station s,Item item){int n=0;for(int i=0;i<27;i++)if(s.getItem(i).is(item))n+=s.getItem(i).getCount();return n;}
     private static void setup(ServerPlayer p,int i){
-        var l=p.getLevel();
+        var l=p.level();
         if(i==0){
             var original=new BlockPos(1,-58,8);var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(original);
             for(int slot=0;slot<10;slot++)check(anchor.getItem(slot).getCount()==slot+1,"Original persistence fixture changed before industrial scenes");
@@ -62,9 +62,9 @@ public final class IndustryVisualCheck {
         }
         l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);var pos=post(i);p.teleportTo(l,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180F,20F);
         for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){l.setBlock(pos.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(pos.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
-        l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new net.minecraft.world.phys.AABB(pos).inflate(7)).forEach(Entity::discard);
+        l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(7)).forEach(Entity::discard);
         var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        var v=EntityType.VILLAGER.create(l);v.setNoAi(true);v.setInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);v.setNoAi(true);v.setInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Industry visual home");ResidenceData.get(l).renameResident(v.getUUID(),profession.label+" Industrial");
         l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,10));check(Employment.hire(p,s,v.getUUID(),profession).equals("ok"),"Industry visual hire");ids.put(profession,s.id);
         var target=pos.east();
@@ -76,13 +76,13 @@ public final class IndustryVisualCheck {
             case BUTCHER->{
                 check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
-                var cow=animal(l,s,EntityType.COW);
+                var cow=animal(l,s,net.minecraft.world.entity.EntityTypes.COW);
                 v.setPos(v.position().add(0,1,0));
                 cow.setPos(v.position().add(.8,0,0));
                 s.industry.putUUID("visual_herd_cow",cow.getUUID());
                 v.setNoAi(false);
             }
-            case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,EntityType.SHEEP);}
+            case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,net.minecraft.world.entity.EntityTypes.SHEEP);}
             case FISHERMAN->{
                 s.setItem(EmploymentData.TOOL,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));
                 var water=pos.below(2);
@@ -99,7 +99,7 @@ public final class IndustryVisualCheck {
                         "Incorrect breeder pen capacity");
                 check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
-                var cow=animal(l,s,EntityType.COW);
+                var cow=animal(l,s,net.minecraft.world.entity.EntityTypes.COW);
                 v.setPos(v.position().add(0,1,0));
                 cow.setPos(v.position().add(.8,0,0));
                 v.setNoAi(false);
@@ -109,11 +109,11 @@ public final class IndustryVisualCheck {
                 s.setItem(1,new ItemStack(IndustrialTools.SHEARS.get(3).get()));
                 s.setItem(29,new ItemStack(Items.DANDELION));
                 v.setPos(pos.getX()+.5,pos.getY()+1,pos.getZ()+1.5);
-                var bee=EntityType.BEE.create(l);
+                var bee=net.minecraft.world.entity.EntityTypes.BEE.create(l);
                 bee.setNoAi(true);
                 bee.setPos(target.getX()+.5,target.getY()+1,target.getZ()+.5);
                 var attempt=new net.minecraft.nbt.CompoundTag();
-                attempt.putUUID("station",s.id);attempt.putInt("remaining",1);
+                attempt.store("station", net.minecraft.core.UUIDUtil.CODEC,s.id);attempt.putInt("remaining",1);
                 bee.getPersistentData().put("KCApiaryAttempt",attempt);
                 l.addFreshEntity(bee);
                 IndustrialWork.tick(l,s);
@@ -152,7 +152,7 @@ public final class IndustryVisualCheck {
             l.setBlock(hivePos.relative(ready.getValue(BeehiveBlock.FACING)),Blocks.STONE.defaultBlockState(),3);
             l.setBlock(hivePos,ready,3);
             var hive=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos);
-            hive.addOccupant(EntityType.BEE.create(l),false);
+            hive.addOccupant(net.minecraft.world.entity.EntityTypes.BEE.create(l),false);
             IndustrialWork.tick(l,s);
             check(count(s,Items.HONEY_BOTTLE)==1&&hive.getOccupantCount()==2
                     &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
@@ -299,13 +299,13 @@ public final class IndustryVisualCheck {
         var server = mc.getSingleplayerServer();
         if (collectorFrames++ == 0) server.execute(() -> {
             var player = server.getPlayerList().getPlayer(mc.player.getUUID());
-            var level = player.getLevel();
+            var level = player.level();
             for (var floor : BlockPos.betweenClosed(COLLECTOR_POST.offset(-6, -1, -3),
                     COLLECTOR_POST.offset(7, -1, 6))) level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
             var home = COLLECTOR_POST.north(3).below();
             level.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(), 3);
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(9, 9);
-            var worker = EntityType.VILLAGER.create(level);
+            var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             worker.setAge(0);
             worker.setInvulnerable(true);
             worker.setNoAi(true);
@@ -333,7 +333,7 @@ public final class IndustryVisualCheck {
         });
         if (collectorFrames % 10 == 0 && !collectorDelivered) server.execute(() -> {
             var player = server.getPlayerList().getPlayer(mc.player.getUUID());
-            var level = player.getLevel();
+            var level = player.level();
             var barrel = (net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(COLLECTOR_BARREL);
             if (barrel.countItem(Items.LEATHER) != 3) return;
             var station = EmploymentData.get(level).station(collectorStation);
@@ -359,7 +359,7 @@ public final class IndustryVisualCheck {
             if (!captureReady("visual-collector.png")) return false;
             server.execute(() -> {
                 var player = server.getPlayerList().getPlayer(mc.player.getUUID());
-                var level = player.getLevel();
+                var level = player.level();
                 var station = EmploymentData.get(level).station(collectorStation);
                 WorkforceData.get(level).setProgress(station.worker, Profession.COLLECTOR.id(), 5, 100);
                 ((WorkMenu) player.containerMenu).sync(player);
@@ -526,7 +526,7 @@ public final class IndustryVisualCheck {
             if(i==0&&phase==64)Screenshot.grab(new File("../build"),"visual-farmer-hoe.png",mc.getMainRenderTarget(),message->{});
             if(i==0&&phase==65)mc.getSingleplayerServer().execute(()->{
                 var player=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var pos=post(0);
-                player.teleportTo(player.getLevel(),pos.getX()+7.5,pos.getY()+4,pos.getZ()+7.5,135F,35F);
+                player.teleportTo(player.level(),pos.getX()+7.5,pos.getY()+4,pos.getZ()+7.5,135F,35F);
             });
             if(i==0&&phase==69){
                 if(waitingForBounds(bounds().stream().anyMatch(b->b.pos().equals(post(0))),"Blue toggle on missing"))return;
@@ -555,7 +555,7 @@ public final class IndustryVisualCheck {
                     new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(target),
                         net.minecraft.core.Direction.UP,target,false));
                 check(br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"Arcane rebind after unlink failed");
-                s.industry.putUUID("visual_arcane_owner",player.getUUID());
+                s.industry.store("visual_arcane_owner", net.minecraft.core.UUIDUtil.CODEC,player.getUUID());
                 s.setChanged();
             }
             l.setDayTime(13001);EmploymentVisualCheck.restoreNightFixture(l);
@@ -577,7 +577,7 @@ public final class IndustryVisualCheck {
         DiscardBindingVisualCheck.verifyRestore(l);
         WolfRestVisualCheck.verifyRestore(l);
         for(int i=0;i<6;i++){
-            var s=station(l,i);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.values()[i]&&s.industry.getString("visual_test").equals("six_jobs_passed"),"Industry post state lost #"+i);
+            var s=station(l,i);check(s!=null&&s.active&&s.worker!=null&&s.profession==Profession.values()[i]&&s.industry.getStringOr("visual_test", "").equals("six_jobs_passed"),"Industry post state lost #"+i);
             var progress=WorkforceData.get(l).progress(s.worker,s.profession.id());
             check(i==1?progress.xp()==0:progress.xp()>=1,"Industry progression lost #"+i);
             if(i==0)check(count(s,Items.WHEAT)>0&&s.getItem(30).is(Items.WATER_BUCKET)
@@ -585,8 +585,8 @@ public final class IndustryVisualCheck {
             if(i==1){
                 check(count(s,Items.BUCKET)==1&&count(s,Items.MILK_BUCKET)==0&&IndustrialRules.size(l,s)==7
                     &&IndustrialWork.area(l,s).getYsize()==5,"Butcher legacy bucket or area lost");
-                var herd=s.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND);
-                check(herd.size()==1&&herd.getCompound(0).getUUID("id").equals(s.industry.getUUID("visual_herd_cow")),
+                var herd=s.industry.getListOrEmpty("butcher_herd");
+                check(herd.size()==1&&herd.getCompound(0).getUUID("id").equals(s.industry.read("visual_herd_cow", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()),
                     "Butcher herd registration lost");
                 System.out.println("BUTCHER_HERD_WORLD_RESTART_PASSED");
             }
@@ -600,8 +600,8 @@ public final class IndustryVisualCheck {
             if(i==5){
                 check(count(s,Items.HONEY_BOTTLE)>0,"Honey output lost");
                 check(IndustrialRules.size(l,s)==11&&IndustrialWork.area(l,s).getYsize()==7,"Selected apiary volume lost");
-                check(s.industry.getCompound("apiary_bees").size()==1
-                    &&s.industry.getList("apiary_hives",net.minecraft.nbt.Tag.TAG_LONG).size()==1,"Apiary bonds lost");
+                check(s.industry.getCompoundOrEmpty("apiary_bees").size()==1
+                    &&s.industry.getListOrEmpty("apiary_hives").size()==1,"Apiary bonds lost");
                 var pending=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(s.pos.east().above());
                 check(pending!=null&&pending.getOccupantCount()==2
                         &&pending.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5
@@ -613,7 +613,7 @@ public final class IndustryVisualCheck {
         if(arcaneBlock()!=null){
             var s=station(l,0);
             check(br.com.kraftcity.logistics.DiscardBinding.linked(l,s),"Arcane link lost after reopening");
-            var player=l.getServer().getPlayerList().getPlayer(s.industry.getUUID("visual_arcane_owner"));
+            var player=l.getServer().getPlayerList().getPlayer(s.industry.read("visual_arcane_owner", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             var tile=l.getBlockEntity(post(0).south().east(2));
             var menu=((net.minecraft.world.MenuProvider)tile).createMenu(0,player.getInventory(),player);
             check(menu.slots.stream().anyMatch(slot->slot.getItem().is(Items.COBBLESTONE)&&slot.getItem().getCount()==4),

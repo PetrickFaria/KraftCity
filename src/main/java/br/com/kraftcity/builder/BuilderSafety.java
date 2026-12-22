@@ -36,7 +36,7 @@ public final class BuilderSafety {
 
     static AABB area(BuilderData.Job job, Blueprint blueprint) {
         if (job.safetyArea == null)
-            job.safetyArea = new AABB(job.origin, job.origin.offset(blueprint.transformedSize(job.rotation)));
+            job.safetyArea = new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin), net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin.offset(blueprint.transformedSize(job.rotation))));
         return job.safetyArea;
     }
 
@@ -114,7 +114,7 @@ public final class BuilderSafety {
     public static List<net.minecraft.world.phys.shapes.VoxelShape> movementBarriers(ServerLevel level,
                                                                                   Villager villager, AABB sweep) {
         var body = villager.getBoundingBox();
-        var areas = nearby(level, sweep.expandTowards(0,villager.getStepHeight(),0));
+        var areas = nearby(level, sweep.expandTowards(0,villager.maxUpStep(),0));
         if (areas.isEmpty() || !resident(level, villager)) return List.of();
         return areas.stream().filter(a -> !a.intersects(body)).map(Shapes::create).toList();
     }

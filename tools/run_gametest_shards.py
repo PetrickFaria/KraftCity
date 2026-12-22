@@ -79,7 +79,7 @@ def run_part(index):
     evidence.mkdir(parents=True)
     for original, name in ((Path('gametest-console.log'), 'console.log'),
                            (Path('run-gametest/logs/latest.log'), 'server.log'),
-                           (Path('run-gametest/world/level.dat'), 'level.dat')):
+                           (Path('run-gametest/gametestserver/gametestworld/level.dat'), 'level.dat')):
         if original.is_file():
             shutil.copy2(original, evidence / name)
     if result.returncode:
@@ -101,7 +101,7 @@ def collect(folder):
                     raise ValueError(f'Missing Forge success evidence in part {index} ({filename}): {marker}')
             if filename == 'console.log':
                 consoles.append(f'--- Forge GameTest part {index + 1} ---\n{raw}')
-    flat = Path('run-gametest/world/level.dat')
+    flat = Path('run-gametest/gametestserver/gametestworld/level.dat')
     flat.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(folder / 'kraftcity-gametest-part-0' / 'level.dat', flat)
     Path('gametest-console.log').write_text('\n'.join(consoles))

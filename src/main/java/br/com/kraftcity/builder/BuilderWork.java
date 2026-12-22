@@ -1047,7 +1047,7 @@ public final class BuilderWork {
         var limitedStock=debitedStock(data,costs);
         if(data.charge<costs.blocks()||limitedStock==null)return 0;
         var drops=new ArrayList<List<ItemStack>>();
-        boolean collect=level.getGameRules().getBoolean(net.minecraft.world.level.gamerules.GameRules.RULE_DOBLOCKDROPS);
+        boolean collect=level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.BLOCK_DROPS);
         for(var pos:targets){
             var previous=level.getBlockState(pos);
             drops.add(collect&&!previous.isAir()&&approvedReplacement(job,pos,previous)&&!previous.requiresCorrectToolForDrops()

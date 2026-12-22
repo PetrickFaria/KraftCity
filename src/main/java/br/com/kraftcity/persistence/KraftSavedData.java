@@ -1,5 +1,9 @@
 package br.com.kraftcity.persistence;
 
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,7 +14,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.dimension.DimensionType;
@@ -25,6 +32,31 @@ public final class KraftSavedData {
             Function<CompoundTag, T> read, BiFunction<T, CompoundTag, CompoundTag> write) {
         return new SavedDataType<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", name), create,
                 CompoundTag.CODEC.xmap(read, data -> write.apply(data, new CompoundTag())), null);
+    }
+
+    @FunctionalInterface
+    public interface RegistryWriter<T> {
+        CompoundTag write(T data, CompoundTag destination, DynamicOps<Tag> ops);
+    }
+
+    public static <T extends SavedData> SavedDataType<T> registryType(String name, Supplier<T> create,
+            BiFunction<CompoundTag, DynamicOps<Tag>, T> read, RegistryWriter<T> write) {
+        Codec<T> codec = new Codec<>() {
+            @Override
+            public <V> DataResult<Pair<T, V>> decode(DynamicOps<V> ops, V input) {
+                return CompoundTag.CODEC.decode(ops, input).map(pair -> pair.mapFirst(tag -> read.apply(tag, nbtOps(ops))));
+            }
+
+            @Override
+            public <V> DataResult<V> encode(T data, DynamicOps<V> ops, V prefix) {
+                return CompoundTag.CODEC.encode(write.write(data, new CompoundTag(), nbtOps(ops)), ops, prefix);
+            }
+        };
+        return new SavedDataType<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", name), create, codec, null);
+    }
+
+    private static DynamicOps<Tag> nbtOps(DynamicOps<?> ops) {
+        return ops instanceof RegistryOps<?> registryOps ? registryOps.withParent(NbtOps.INSTANCE) : NbtOps.INSTANCE;
     }
 
     public static <T extends SavedData> T get(ServerLevel level, SavedDataType<T> type) {

@@ -63,8 +63,8 @@ public final class ButcherWork {
         if(station.profession==Profession.SHEPHERD)return animal instanceof Sheep;
         if(station.profession==Profession.BREEDER)return animal instanceof Cow || animal instanceof Chicken;
         if(station.profession==Profession.WOLF_TRAINER)return animal instanceof Wolf wolf&&wolf.getOwnerUUID()==null
-                &&(!wolf.isTame()||wolf.getPersistentData().hasUUID("KraftCityCaretaker")
-                    &&station.worker.equals(wolf.getPersistentData().getUUID("KraftCityCaretaker")));
+                &&(!wolf.isTame()||wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                    &&station.worker.equals(wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()));
 
         return animal instanceof Cow || animal instanceof Pig || animal instanceof Sheep
                 || animal instanceof Chicken || animal instanceof Rabbit;
@@ -159,7 +159,7 @@ public final class ButcherWork {
             admit(station, wolf, level.getGameTime());
             return;
         }
-        if (!record.getBoolean("linked_wolf") || !owns(station, wolf)) {
+        if (!record.getBooleanOr("linked_wolf", false) || !owns(station, wolf)) {
             claim(station, wolf);
             record.putBoolean("linked_wolf", true);
             station.setChanged();
@@ -168,14 +168,14 @@ public final class ButcherWork {
     }
 
     static void recordOrphanWolf(EmploymentData.Station station, Wolf wolf) {
-        if (!wolf.getPersistentData().hasUUID(OWNER)) wolf.getPersistentData().putUUID(OWNER, station.id);
+        if (!wolf.getPersistentData().read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()) wolf.getPersistentData().store(OWNER, net.minecraft.core.UUIDUtil.CODEC, station.id);
         var record = wolfRecord(station, wolf.getUUID());
         if (record == null) {
             record = new CompoundTag();
-            record.putUUID("id", wolf.getUUID());
+            record.store("id", net.minecraft.core.UUIDUtil.CODEC, wolf.getUUID());
             records(station, HERD).add(record);
         }
-        if (!record.getBoolean("wolf_orphan") || !record.getBoolean("linked_wolf")) {
+        if (!record.getBooleanOr("wolf_orphan", false) || !record.getBooleanOr("linked_wolf", false)) {
             record.putBoolean("wolf_orphan", true);
             record.putBoolean("linked_wolf", true);
             station.setChanged();
@@ -214,7 +214,7 @@ public final class ButcherWork {
         // Keep occupied blue cells shared by the old and new formations.
         for (int i = 0; i < wolves.size(); i++) {
             var record = wolfRecord(station, wolves.get(i));
-            if (!record.contains("wolf_rest_cell", Tag.TAG_LONG)) continue;
+            if (!br.com.kraftcity.persistence.NbtTypes.contains(record, "wolf_rest_cell", Tag.TAG_LONG)) continue;
             var saved = BlockPos.of(record.getLongOr("wolf_rest_cell", 0L));
             if (free.remove(saved)) assignments.set(i, saved);
         }
@@ -256,12 +256,12 @@ public final class ButcherWork {
     }
 
     private static ListTag records(EmploymentData.Station station, String key) {
-        if (!station.industry.contains(key, Tag.TAG_LIST)) station.industry.put(key, new ListTag());
+        if (!br.com.kraftcity.persistence.NbtTypes.contains(station.industry, key, Tag.TAG_LIST)) station.industry.put(key, new ListTag());
         return (ListTag) station.industry.get(key);
     }
 
     public static void markEgg(Chicken chicken, net.minecraft.world.entity.item.ItemEntity item) {
-        if (item == null || !(chicken.level instanceof ServerLevel level)) return;
+        if (item == null || !(chicken.level() instanceof ServerLevel level)) return;
         markDrop(level,chicken,item,Profession.BREEDER);
         markDrop(level,chicken,item,Profession.BUTCHER);
     }
@@ -325,7 +325,7 @@ public final class ButcherWork {
                 inward=Math.abs(dx)==radius?(dx>0?net.minecraft.core.Direction.WEST:net.minecraft.core.Direction.EAST)
                         :(dz>0?net.minecraft.core.Direction.NORTH:net.minecraft.core.Direction.SOUTH);
                 var center=station.pos.atY(gate.getY());
-                inside=new net.minecraft.world.phys.AABB(center.offset(1-radius,0,1-radius),center.offset(radius,5,radius));
+                inside=new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(center.offset(1-radius,0,1-radius)),net.minecraft.world.phys.Vec3.atLowerCornerOf(center.offset(radius,5,radius)));
             }else inward=ButcherFence.manualGateInward(station,gate,state,inside);
             if(inward==null)continue;
             var offset=animal.position().subtract(Vec3.atBottomCenterOf(gate));
@@ -362,7 +362,7 @@ public final class ButcherWork {
             var list=station.industry.getListOrEmpty(key);
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
-                var record=list.getCompound(i);
+                var record=list.getCompoundOrEmpty(i);
                 if(!record.hasUUID(identity)||record.getBoolean("dead"))continue;
                 var entity=level.getEntity(record.getUUID(identity));
                 if(entity==null||entity.isAlive()&&!target.contains(entity.position()))return false;
@@ -388,7 +388,7 @@ public final class ButcherWork {
             var list=station.industry.getListOrEmpty(key);
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
-                var record=list.getCompound(i);
+                var record=list.getCompoundOrEmpty(i);
                 if(key.equals(HERD)&&record.getBoolean("excess"))continue;
                 if(!record.hasUUID(identity)||!(level.getEntity(record.getUUID(identity)) instanceof Animal animal)
                         ||!animal.isAlive()||target.contains(animal.position()))continue;
@@ -492,11 +492,11 @@ public final class ButcherWork {
         boolean shrinking=station.industry.contains("husbandry_pending_width");
         for (int i = 0; i < herd.size();) {
             var record = herd.getCompoundOrEmpty(i);
-            var entity = level.getEntity(record.getUUID("id"));
+            var entity = level.getEntity(record.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             boolean inside = entity instanceof Animal animal && animal.isAlive() && owns(station, animal)
                     && area.contains(animal.position());
             boolean linked=entity instanceof Animal animal&&animal.isAlive()&&owns(station,animal)&&linkedWolf(station,animal);
-            if(linked&&!record.getBoolean("linked_wolf")){
+            if(linked&&!record.getBooleanOr("linked_wolf", false)){
                 record.putBoolean("linked_wolf",true);
                 station.setChanged();
             }
@@ -504,10 +504,10 @@ public final class ButcherWork {
                 record.putLong("seen", now);
                 record.putLong("pos", entity.blockPosition().asLong());
             }
-            if (station.profession!=Profession.BUTCHER&&i>=capacity&&!record.getBoolean("linked_wolf") || entity != null && !entity.isAlive()
-                    || !shrinking&&(entity != null && !inside && !linked && now - record.getLong("seen") >= GRACE
-                    || entity == null && record.contains("pos") && level.isPositionEntityTicking(BlockPos.of(record.getLong("pos")))
-                        && now - record.getLong("seen") >= 2 * GRACE)) {
+            if (station.profession!=Profession.BUTCHER&&i>=capacity&&!record.getBooleanOr("linked_wolf", false) || entity != null && !entity.isAlive()
+                    || !shrinking&&(entity != null && !inside && !linked && now - record.getLongOr("seen", 0L) >= GRACE
+                    || entity == null && record.contains("pos") && level.isPositionEntityTicking(BlockPos.of(record.getLongOr("pos", 0L)))
+                        && now - record.getLongOr("seen", 0L) >= 2 * GRACE)) {
                 if (entity instanceof Animal animal) release(station, animal);
                 herd.remove(i);
                 station.setChanged();
@@ -537,7 +537,7 @@ public final class ButcherWork {
             }
             var observations = data.getCompoundOrEmpty(CANDIDATES);
             String key = station.id.toString();
-            var observation = observations.getCompound(key);
+            var observation = observations.getCompoundOrEmpty(key);
             if (!observation.contains(SINCE) || observation.getLong("epoch") != Employment.epoch(station)) {
                 observation.putLong(SINCE, now);
                 observation.putLong("epoch", Employment.epoch(station));
@@ -551,7 +551,7 @@ public final class ButcherWork {
                 .thenComparingLong(a -> {
                     var data = a.getPersistentData();
                     return legacy(station, a) ? data.getLongOr("KCIndustryBorn", 0L)
-                            : data.getCompoundOrEmpty(CANDIDATES).getCompound(station.id.toString()).getLong(SINCE);
+                            : data.getCompoundOrEmpty(CANDIDATES).getCompoundOrEmpty(station.id.toString()).getLong(SINCE);
                 }).thenComparingInt(Animal::getId));
         for (var animal : candidates) {
             if (herd.size() >= capacity) break;
@@ -595,7 +595,7 @@ public final class ButcherWork {
         if (isCycleChild(station, animal)) return true;
         var list = station.industry.getListOrEmpty(HERD);
         for (int i = 0; i < list.size(); i++) {
-            if (animal.getUUID().equals(list.getCompound(i).getUUID("id"))) return !list.getCompound(i).getBoolean("excess");
+            if (animal.getUUID().equals(list.getCompoundOrEmpty(i).getUUID("id"))) return !list.getCompoundOrEmpty(i).getBoolean("excess");
         }
         return false;
     }
@@ -604,7 +604,7 @@ public final class ButcherWork {
         var list = records(station, CYCLES);
         for (int i = 0; i < list.size(); i++) {
             var cycle = list.getCompoundOrEmpty(i);
-            if (cycle.hasUUID("child") && animal.getUUID().equals(cycle.getUUID("child"))) return true;
+            if (cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent() && animal.getUUID().equals(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) return true;
         }
         return false;
     }
@@ -660,7 +660,7 @@ public final class ButcherWork {
         var adults=new ArrayList<Animal>();
         for(int i=0;i<herd.size();){
             var record=herd.getCompoundOrEmpty(i);
-            var entity=level.getEntity(record.getUUID("id"));
+            var entity=level.getEntity(record.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             var species=recordSpecies(record);
             var animal=entity instanceof Animal a?a:null;
             if(animal!=null&&(!animal.isAlive()||!owns(station,animal))){
@@ -671,7 +671,7 @@ public final class ButcherWork {
             }
             // Old records for unloaded animals can be identified when they load.
             boolean excess=species!=null?slots.getOrDefault(species,0)>=HerdQuotas.configured(station,species):animal!=null;
-            if(excess!=record.getBoolean("excess")){
+            if(excess!=record.getBooleanOr("excess", false)){
                 record.putBoolean("excess",excess);
                 station.setChanged();
             }
@@ -782,7 +782,7 @@ public final class ButcherWork {
         var data = animal.getPersistentData();
         var observations = data.getCompoundOrEmpty(CANDIDATES);
         String id = station.id.toString();
-        var observation = observations.getCompound(id);
+        var observation = observations.getCompoundOrEmpty(id);
         long now = level.getGameTime();
         long epoch = Employment.epoch(station);
         if (!observation.contains(SINCE) || observation.getLong("epoch") != epoch) {
@@ -837,12 +837,12 @@ public final class ButcherWork {
         var area = IndustrialWork.area(level, station);
         for (int i = 0; i < list.size();) {
             var cycle = list.getCompoundOrEmpty(i);
-            if (!cycle.hasUUID("child")) {
+            if (!cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent()) {
                 i++;
                 continue;
             }
-            var entity = level.getEntity(cycle.getUUID("child"));
-            if (cycle.getBoolean("dead") || entity != null && !entity.isAlive()) {
+            var entity = level.getEntity(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+            if (cycle.getBooleanOr("dead", false) || entity != null && !entity.isAlive()) {
                 list.remove(i);
                 station.setChanged();
                 continue;
@@ -855,7 +855,7 @@ public final class ButcherWork {
             }
             if (entity instanceof Animal child && validChild(station, child, cycle)) {
                 long position = child.blockPosition().asLong();
-                if (position != cycle.getLong("pos") || now - cycle.getLong("seen") >= GRACE) {
+                if (position != cycle.getLongOr("pos", 0L) || now - cycle.getLongOr("seen", 0L) >= GRACE) {
                     cycle.putLong("seen", now);
                     cycle.putLong("pos", position);
                     station.setChanged();
@@ -932,15 +932,15 @@ public final class ButcherWork {
         long now=level.getGameTime();
         for (int i = 0; i < list.size();) {
             var cycle = list.getCompoundOrEmpty(i);
-            if(cycle.hasUUID("child")){
+            if(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
                 i++;
                 continue;
             }
-            if (now >= cycle.getLong("until")) {
+            if (now >= cycle.getLongOr("until", 0L)) {
                 for (String parent : List.of("first", "second")) {
-                    if (level.getEntity(cycle.getUUID(parent)) instanceof Animal animal
+                    if (level.getEntity(cycle.read(parent, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof Animal animal
                             && animal.getPersistentData().read(PAIR, net.minecraft.core.UUIDUtil.CODEC).isPresent()
-                            && cycle.getUUID("pair").equals(animal.getPersistentData().read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) {
+                            && cycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getPersistentData().read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) {
                         animal.resetLove();
                         animal.getPersistentData().remove(PAIR);
                     }
@@ -1085,7 +1085,7 @@ public final class ButcherWork {
         if(station==null||!station.active||station.worker==null||!owns(station,animal))return null;
         var cycles=records(station,CYCLES);
         for(int i=0;i<cycles.size();i++){
-            var cycle=cycles.getCompound(i);
+            var cycle=cycles.getCompoundOrEmpty(i);
             if (cycle.hasUUID("child") || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.getUUID("pair"))) continue;
             for (String parent : List.of("first", "second")) {
                 if (cycle.getBoolean(parent + "_fed") && animal.getUUID().equals(cycle.getUUID(parent))) return cycle;
@@ -1102,7 +1102,7 @@ public final class ButcherWork {
                 || !owns(station, child) || !child.isBaby()) return;
         var cycles = records(station, CYCLES);
         for (int i = 0; i < cycles.size(); i++) {
-            var cycle = cycles.getCompound(i);
+            var cycle = cycles.getCompoundOrEmpty(i);
             if (cycle.hasUUID("child") || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.getUUID("pair"))
                     || !species(child).equals(cycle.getString("species"))
                     || child.getUUID().equals(cycle.getUUID("first")) || child.getUUID().equals(cycle.getUUID("second"))) continue;
@@ -1118,10 +1118,10 @@ public final class ButcherWork {
 
     static void observeMovement(ServerLevel level, Animal animal) {
         var data = animal.getPersistentData();
-        if (!data.contains(CANDIDATES, Tag.TAG_COMPOUND)) return;
+        if (!br.com.kraftcity.persistence.NbtTypes.contains(data, CANDIDATES, Tag.TAG_COMPOUND)) return;
         var observations = data.getCompoundOrEmpty(CANDIDATES);
-        for (var id : List.copyOf(observations.getAllKeys())) {
-            var observation = observations.getCompound(id);
+        for (var id : List.copyOf(observations.keySet())) {
+            var observation = observations.getCompoundOrEmpty(id);
             var station = observation.hasUUID("station") ? EmploymentData.get(level).station(observation.getUUID("station")) : null;
             if (station == null || !IndustrialRules.husbandry(station.profession) || station.worker == null
                     || !station.at(level, station.pos) || !IndustrialWork.area(level, station).contains(animal.position())) {
@@ -1141,7 +1141,7 @@ public final class ButcherWork {
                     && (station.worker == null || !owns(station, animal))) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {
-            if (animal.getUUID().equals(slots.getCompound(i).getUUID("id"))) slots.remove(i);
+            if (animal.getUUID().equals(slots.getCompoundOrEmpty(i).getUUID("id"))) slots.remove(i);
         }
         cancelAnimalWork(level,station,animal);
         station.setChanged();
@@ -1153,16 +1153,16 @@ public final class ButcherWork {
         UUID id=animal.getUUID();
         for(int i=cycles.size()-1;i>=0;i--){
             var cycle = cycles.getCompoundOrEmpty(i);
-            if(cycle.hasUUID("child")){
-                if(id.equals(cycle.getUUID("child")))cycle.putBoolean("dead",true);
+            if(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+                if(id.equals(cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))cycle.putBoolean("dead",true);
                 continue;
             }
-            if(!cycle.hasUUID("pair")||!cycle.hasUUID("first")||!cycle.hasUUID("second"))continue;
-            if(!id.equals(cycle.getUUID("first"))&&!id.equals(cycle.getUUID("second")))continue;
-            UUID partner=id.equals(cycle.getUUID("first"))?cycle.getUUID("second"):cycle.getUUID("first");
+            if(!cycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!cycle.read("second", net.minecraft.core.UUIDUtil.CODEC).isPresent())continue;
+            if(!id.equals(cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&!id.equals(cycle.read("second", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))continue;
+            UUID partner=id.equals(cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())?cycle.read("second", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
             if(level.getEntity(partner) instanceof Animal survivor){
                 var data=survivor.getPersistentData();
-                if(data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&cycle.getUUID("pair").equals(data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
+                if(data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&cycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
                     survivor.resetLove();
                     data.remove(PAIR);
                 }

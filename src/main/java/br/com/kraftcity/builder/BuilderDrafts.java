@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.EmploymentData;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -74,9 +75,9 @@ final class BuilderDrafts {
     private static Draft held(ServerPlayer player, boolean refresh) {
         var stack = player.getMainHandItem();
         if (!player.isAlive() || player.isSpectator() || !stack.is(BuilderModule.PAPER.get())
-                || !stack.hasTag() || !stack.getTag().hasUUID("KraftCityPaper")) return null;
+                || !ItemMetadata.hasData(stack) || !ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()) return null;
         var data = BuilderData.get(player.level());
-        var root = data.papers.get(stack.getTag().getUUID("KraftCityPaper"));
+        var root = data.papers.get(ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if (root == null || root.parent!=null || !ownsPaper(player,root)) return null;
         var placements=data.placements(root);
         if(root.editing>=placements.size())return null;
@@ -96,10 +97,10 @@ final class BuilderDrafts {
 
     static boolean directUseAllowed(ServerPlayer player){
         var stack=player.getMainHandItem();
-        var tag=stack.getTag();
-        if(tag==null||!tag.hasUUID("KraftCityPaper"))return true;
+        var tag=ItemMetadata.copy(stack);
+        if(tag==null||!tag.read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent())return true;
         var data=BuilderData.get(player.level());
-        var root=data.papers.get(tag.getUUID("KraftCityPaper"));
+        var root=data.papers.get(tag.read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if(root==null||root.job!=null)return true;
         var placements=data.placements(root);
         return root.editing>=placements.size()||!placements.get(root.editing).confirmed;
@@ -110,8 +111,8 @@ final class BuilderDrafts {
         if (draft == null) {
             var stack=player.getMainHandItem();
             var data=BuilderData.get(player.level());
-            var paper=stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")
-                ? data.papers.get(stack.getTag().getUUID("KraftCityPaper")) : null;
+            var paper=ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                ? data.papers.get(ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) : null;
             var job=paper==null||paper.job==null ? null : data.jobs.get(paper.job);
             if(job!=null&&job.verified&&!paper.heldForReturn&&!paper.recycled&&paper.owner.equals(player.getUUID())){
                 BuilderNetwork.notice(player,"Obra concluída. Coloque o papel no slot de esquema do Construtor para reciclá-lo.");
@@ -145,7 +146,7 @@ final class BuilderDrafts {
 
     private static BlockPos target(ServerPlayer player, int distance) {
         if (distance > 0) return EngineerSelection.inAir(player.getEyePosition(),player.getViewVector(1),distance);
-        var hit = player.pick(player.getReachDistance(),1,false);
+        var hit = player.pick(player.blockInteractionRange(),1,false);
         return hit instanceof BlockHitResult block && hit.getType()==HitResult.Type.BLOCK
             ? block.getBlockPos().relative(block.getDirection()) : null;
     }
@@ -153,8 +154,8 @@ final class BuilderDrafts {
     static void paperCommand(ServerPlayer player, UUID token, int operation, String value) {
         if (operation == BuilderNetwork.PAPER_SYNC) {
             var stack = player.getMainHandItem();
-            if (!stack.is(BuilderModule.PAPER.get()) || !stack.hasTag() || !stack.getTag().hasUUID("KraftCityPaper")) return;
-            var asked = stack.getTag().getUUID("KraftCityPaper");
+            if (!stack.is(BuilderModule.PAPER.get()) || !ItemMetadata.hasData(stack) || !ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()) return;
+            var asked = ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
             if (!asked.toString().equals(value) || held(player,true)!=null) return;
             var unavailable = new CompoundTag();
             unavailable.putString("type","paper_unavailable");
@@ -274,7 +275,7 @@ final class BuilderDrafts {
                 paper.mirror = placement.mirror();
                 paper.confirmed = false;
                 paper.plan = null;
-                player.getMainHandItem().getOrCreateTag().remove("Confirmed");
+                ItemMetadata.update(player.getMainHandItem(), tag -> tag.remove("Confirmed"));
                 data.setDirty();
             }
         }
@@ -522,7 +523,7 @@ final class BuilderDrafts {
                     if(held(player,true)!=null)BuilderNetwork.editor(player,"close_placement",root.id);
                     return;
                 }
-                player.getMainHandItem().getOrCreateTag().putBoolean("Confirmed",true);
+                ItemMetadata.update(player.getMainHandItem(), tag -> tag.putBoolean("Confirmed", true));
                 BuilderNetwork.notice(player,"Planejamento salvo. Coloque o esquema no posto e selecione Construir para iniciar.");
                 update(player,draft,false);
                 BuilderNetwork.editor(player,"close_placement",root.id);
@@ -544,7 +545,7 @@ final class BuilderDrafts {
     }
 
     static net.minecraft.world.phys.AABB region(BlockPos origin,Blueprint blueprint,int rotation){
-        return new net.minecraft.world.phys.AABB(origin,origin.offset(blueprint.transformedSize(rotation)));
+        return new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(origin),net.minecraft.world.phys.Vec3.atLowerCornerOf(origin.offset(blueprint.transformedSize(rotation))));
     }
 
     static void activate(ServerPlayer player,BuilderMenu menu,BuilderData.Paper paper) {
@@ -642,8 +643,8 @@ final class BuilderDrafts {
     }
 
     static boolean isPaper(ItemStack stack,BuilderData.Paper paper) {
-        return stack.is(BuilderModule.PAPER.get()) && stack.hasTag() && stack.getTag().hasUUID("KraftCityPaper")
-            && stack.getTag().getUUID("KraftCityPaper").equals(paper.itemId());
+        return stack.is(BuilderModule.PAPER.get()) && ItemMetadata.hasData(stack) && ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+            && ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(paper.itemId());
     }
 
     static void clear(ServerPlayer player) {

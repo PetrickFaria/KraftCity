@@ -115,7 +115,7 @@ public final class IndustrialEvents {
     }
 
     @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
-        if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level )
+        if(e.getEntity() instanceof Wolf wolf&&wolf.level() instanceof ServerLevel level )
             WolfTrainerWork.tick(level,wolf);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)

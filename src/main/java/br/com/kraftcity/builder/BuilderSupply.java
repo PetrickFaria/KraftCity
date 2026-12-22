@@ -170,7 +170,7 @@ final class BuilderSupply {
         var result=new java.util.ArrayList<Pickup>();
         for(var source:ProfessionalSupply.builderSources(level,station,false,source->permitted(level,source,owner)))
             result.add(new Pickup(source,false,fuel));
-        for(var nearby:DiscardChests.around(level,station,new AABB(station.pos))){
+        for(var nearby:DiscardChests.around(level,station,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)))){
             if(nearby.pos().distSqr(station.pos)<=25)
                 result.add(new Pickup(new ProfessionalSupply.Source(station,nearby.pos()),true,fuel));
         }

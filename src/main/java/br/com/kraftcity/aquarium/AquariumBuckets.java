@@ -8,7 +8,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import br.com.kraftcity.persistence.ItemMetadata;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -73,27 +80,28 @@ public final class AquariumBuckets {
     }
 
     @SubscribeEvent
-    public static void capture(PlayerInteractEvent.EntityInteract event) {
+    public static boolean capture(PlayerInteractEvent.EntityInteractSpecific event) {
         var player = event.getEntity();
         var stack = player.getItemInHand(event.getHand());
         if (!stack.is(Items.WATER_BUCKET) || !(event.getTarget() instanceof Squid squid) || !squid.isAlive()
-                || !player.mayBuild() || player.isSpectator() || !player.level.mayInteract(player, squid.blockPosition())) return;
+                || !player.mayBuild() || player.isSpectator() || !player.level().mayInteract(player, squid.blockPosition())) return false;
         var species = AquaticSpecies.of(squid.getType());
-        if (species == null) return;
-        if (player.level instanceof ServerLevel level) {
+        if (species == null) return false;
+        if (player.level() instanceof ServerLevel level) {
             var output = captureItem(species, squid);
             recordCapture(level, squid, output);
             player.setItemInHand(event.getHand(), ItemUtils.createFilledResult(stack, player, output, false));
             squid.playSound(SoundEvents.BUCKET_FILL_FISH, 1, 1);
             squid.discard();
         }
-        event.setCancellationResult(InteractionResult.sidedSuccess(player.level.isClientSide));
-        event.setCanceled(true);
+        event.setCancellationResult(player.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME);
+        return true;
     }
 
     static void loadSquid(Mob squid, ItemStack stack) {
-        if (stack.hasTag() && stack.getTag().contains(CONTENT, Tag.TAG_COMPOUND))
-            squid.load(stack.getTag().getCompound(CONTENT).copy());
+        var tag = ItemMetadata.copy(stack);
+        if (tag != null) tag.getCompound(CONTENT).ifPresent(data -> squid.load(TagValueInput.create(
+                ProblemReporter.DISCARDING, squid.registryAccess(), data)));
     }
 
     public static boolean supports(ItemStack stack) {
@@ -118,13 +126,13 @@ public final class AquariumBuckets {
             var species=AquaticSpecies.of(stack);
             if (species!=null) return species.fromBucket(level,stack);
             var type=((MobBucketTypeAccessor)stack.getItem()).kraftcity$bucketEntityType();
-            if (type==null||!(type.create(level) instanceof Mob animal)||!(animal instanceof Bucketable bucketable)
+            if (type==null||!(type.create(level, EntitySpawnReason.BUCKET) instanceof Mob animal)||!(animal instanceof Bucketable bucketable)
                     || !animal.canBreatheUnderwater()) return null;
-            if (stack.hasTag()) bucketable.loadFromBucketTag(stack.getTag().copy());
+            restoreVanillaBucketData(bucketable, stack);
             if (!bucketable.getBucketItemStack().is(stack.getItem())) return null;
             bucketable.setFromBucket(true);
             restoreIdentity(animal,stack);
-            if (stack.hasCustomHoverName()) animal.setCustomName(stack.getHoverName());
+            if (stack.has(DataComponents.CUSTOM_NAME)) animal.setCustomName(stack.getHoverName());
             animal.setPersistenceRequired();
             return animal;
         } catch (RuntimeException | LinkageError incompatible) {
@@ -132,21 +140,27 @@ public final class AquariumBuckets {
         }
     }
 
+    static void restoreVanillaBucketData(Bucketable animal, ItemStack stack) {
+        var bucketData = stack.get(DataComponents.BUCKET_ENTITY_DATA);
+        if (bucketData != null) animal.loadFromBucketTag(bucketData.copyTag());
+    }
+
     static ItemStack representation(ItemStack source, UUID animalId) {
-        var stack=source.copy();
-        var tag=stack.getOrCreateTag();
-        tag.remove(ANIMAL);
-        tag.remove(TOKEN);
-        stack.getOrCreateTag().putUUID(BOUND, animalId);
+        var stack = source.copy();
+        ItemMetadata.update(stack, tag -> {
+            tag.remove(ANIMAL);
+            tag.remove(TOKEN);
+            tag.store(BOUND, UUIDUtil.CODEC, animalId);
+        });
         return stack;
     }
 
     public static boolean isBound(ItemStack stack) {
-        return stack.hasTag() && stack.getTag().hasUUID(BOUND);
+        return ItemMetadata.copyOrEmpty(stack).read(BOUND, UUIDUtil.CODEC).isPresent();
     }
 
     static boolean represents(ItemStack stack, UUID animal) {
-        return isBound(stack) && animal.equals(stack.getTag().getUUID(BOUND));
+        return ItemMetadata.copyOrEmpty(stack).read(BOUND, UUIDUtil.CODEC).filter(animal::equals).isPresent();
     }
 
     static ItemStack captureItem(AquaticSpecies species, Mob animal) {
@@ -155,7 +169,7 @@ public final class AquariumBuckets {
 
     static ItemStack captureItem(ItemStack receipt, Mob animal) {
         var stack=receipt.copy();
-        stack.getOrCreateTag().remove(BOUND);
+        ItemMetadata.update(stack, tag -> tag.remove(BOUND));
         if (animal instanceof Bucketable bucketable) {
             try {
                 if (!bucketable.getBucketItemStack().is(stack.getItem())) return ItemStack.EMPTY;
@@ -164,44 +178,47 @@ public final class AquariumBuckets {
                 return ItemStack.EMPTY;
             }
         } else if (!(animal instanceof Squid)) return ItemStack.EMPTY;
-        if (animal.hasCustomName()) stack.setHoverName(animal.getCustomName());
-        else stack.resetHoverName();
-        var tag=stack.getOrCreateTag();
-        tag.putUUID(ANIMAL, animal.getUUID());
-        tag.putUUID(TOKEN, UUID.randomUUID());
-        if (animal instanceof Squid) {
-            var data = animal.saveWithoutId(new CompoundTag());
-            for (var key : java.util.List.of("Pos", "Motion", "Rotation", "Leash", "Passengers")) data.remove(key);
-            AquariumAnimals.clearTags(data.getCompound("ForgeData"));
-            tag.put(CONTENT, data);
-        }
+        if (animal.hasCustomName()) stack.set(DataComponents.CUSTOM_NAME, animal.getCustomName());
+        else stack.remove(DataComponents.CUSTOM_NAME);
+        ItemMetadata.update(stack, tag -> {
+            tag.store(ANIMAL, UUIDUtil.CODEC, animal.getUUID());
+            tag.store(TOKEN, UUIDUtil.CODEC, UUID.randomUUID());
+            if (animal instanceof Squid) {
+                var output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, animal.registryAccess());
+                animal.saveWithoutId(output);
+                var data = output.buildResult();
+                for (var key : java.util.List.of("Pos", "Motion", "Rotation", "Leash", "Passengers")) data.remove(key);
+                AquariumAnimals.clearTags(data.getCompoundOrEmpty("ForgeData"));
+                tag.put(CONTENT, data);
+            }
+        });
         return stack;
     }
 
     static void recordCapture(ServerLevel level, Mob animal, ItemStack stack) {
         var ledger = ledger(level);
-        ledger.captured.put(animal.getUUID(), stack.getTag().getUUID(TOKEN));
+        ledger.captured.put(animal.getUUID(), ItemMetadata.copyOrEmpty(stack).read(TOKEN, UUIDUtil.CODEC).orElseThrow());
         ledger.setDirty();
     }
 
     static void restoreIdentity(Mob animal, ItemStack stack) {
-        if (stack.hasTag() && stack.getTag().hasUUID(ANIMAL)) animal.setUUID(stack.getTag().getUUID(ANIMAL));
+        ItemMetadata.copyOrEmpty(stack).read(ANIMAL, UUIDUtil.CODEC).ifPresent(animal::setUUID);
     }
 
     public static boolean canEmpty(ServerLevel level, ItemStack stack) {
         if (isBound(stack)) return false;
-        var tag = stack.getTag();
+        var tag = ItemMetadata.copy(stack);
         if (tag == null || !tag.contains(ANIMAL)) return true;
-        if (!tag.hasUUID(ANIMAL) || !tag.hasUUID(TOKEN)) return false;
-        var id = tag.getUUID(ANIMAL);
-        if (!tag.getUUID(TOKEN).equals(ledger(level).captured.get(id))) return false;
+        if (!tag.read(ANIMAL, UUIDUtil.CODEC).isPresent() || !tag.read(TOKEN, UUIDUtil.CODEC).isPresent()) return false;
+        var id = tag.read(ANIMAL, UUIDUtil.CODEC).orElseThrow();
+        if (!tag.read(TOKEN, UUIDUtil.CODEC).orElseThrow().equals(ledger(level).captured.get(id))) return false;
         for (var world : level.getServer().getAllLevels()) if (world.getEntity(id) != null) return false;
         return true;
     }
 
     public static boolean emptyCapturedVanilla(ServerLevel level, ItemStack stack, BlockPos pos) {
         if (isBound(stack)) return true;
-        if (!stack.hasTag() || !stack.getTag().contains(ANIMAL)) return false;
+        if (!ItemMetadata.copyOrEmpty(stack).contains(ANIMAL)) return false;
         if (canEmpty(level, stack)) {
             var animal = fromBucket(level, stack);
             if (animal != null) {
@@ -213,12 +230,12 @@ public final class AquariumBuckets {
     }
 
     static boolean release(ServerLevel level, Mob animal, ItemStack stack, BooleanSupplier commit) {
-        var tag = stack.getTag();
+        var tag = ItemMetadata.copy(stack);
         if (isBound(stack)) return false;
         if (tag == null || !tag.contains(CONTENT) && !tag.contains(ANIMAL)) return commit.getAsBoolean();
-        if (!tag.hasUUID(TOKEN)) return false;
+        if (!tag.read(TOKEN, UUIDUtil.CODEC).isPresent()) return false;
         CaptureLedger ledger = ledger(level);
-        UUID id = animal.getUUID(), token = tag.getUUID(TOKEN);
+        UUID id = animal.getUUID(), token = tag.read(TOKEN, UUIDUtil.CODEC).orElseThrow();
         if (!ledger.captured.remove(id, token)) return false;
         boolean finished = false;
         try {

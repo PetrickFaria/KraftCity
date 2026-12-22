@@ -41,9 +41,9 @@ public final class MilitaryNetwork {
         var entries=new ArrayList<Entry>();
         for(var type:ForgeRegistries.ENTITY_TYPES){
             var key=ForgeRegistries.ENTITY_TYPES.getKey(type);
-            if(key==null||type==EntityType.PLAYER)continue;
+            if(key==null||type==net.minecraft.world.entity.EntityTypes.PLAYER)continue;
             try{
-                if(type.create(player.level()) instanceof Mob mob&&eligible.test(mob))
+                if(type.create(player.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND) instanceof Mob mob&&eligible.test(mob))
                     entries.add(new Entry(key.toString(),type.getDescription().getString(),category(type,mob),selected.test(type)));
             }catch(RuntimeException ignored){}
         }
@@ -53,7 +53,7 @@ public final class MilitaryNetwork {
     public static void apply(ServerPlayer p,SoldierMenu m,int command,String value){var s=m.station();if(s==null||!m.stillValid(p))return;
         switch(command){case 0->{try{Military.applyOrder(p,s,Military.Mode.valueOf(value));}catch(IllegalArgumentException ignored){}}
             case 1->{if(value.equals("DAY")||value.equals("NIGHT"))s.military.putString("shift",value);}
-            case 2->{var key=Identifier.tryParse(value);var type=key==null?null:ForgeRegistries.ENTITY_TYPES.getValue(key);if(type!=null&&type!=EntityType.PLAYER)Military.select(s,type,!Military.selected(s,type));}
+            case 2->{var key=Identifier.tryParse(value);var type=key==null?null:ForgeRegistries.ENTITY_TYPES.getValue(key);if(type!=null&&type!=net.minecraft.world.entity.EntityTypes.PLAYER)Military.select(s,type,!Military.selected(s,type));}
             case 3->{}case 4->{if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
             case 5->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.begin(p,s);if(p.containerMenu!=m)return;}
             case 6->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.unlink(p,s);}

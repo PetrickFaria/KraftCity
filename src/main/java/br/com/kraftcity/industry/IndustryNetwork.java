@@ -86,7 +86,7 @@ public final class IndustryNetwork {
                         var entity=type==null?null:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(type);
                         boolean changed=false;
                         if(entity!=null)try{
-                            if(entity.create(player.level()) instanceof net.minecraft.world.entity.Mob mobEntity
+                            if(entity.create(player.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND) instanceof net.minecraft.world.entity.Mob mobEntity
                                 &&WolfTrainerWork.catalogTarget(mobEntity))changed=WolfTrainerWork.toggleEnemy(post,type,mobEntity);
                         }catch(RuntimeException ignored){}
                         if(!changed)player.sendSystemMessage(Component.literal("Tipo de criatura inválido ou lista cheia."));

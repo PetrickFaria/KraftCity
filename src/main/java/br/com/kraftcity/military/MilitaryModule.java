@@ -15,7 +15,7 @@ import net.minecraftforge.fml.config.ModConfig;
 public final class MilitaryModule {
     private static final DeferredRegister<EntityType<?>> ENTITIES=DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,"residenciasaldeoes");
     private static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(ForgeRegistries.MENU_TYPES,"residenciasaldeoes");
-    public static final RegistryObject<EntityType<SoldierZombie>> ZOMBIE=ENTITIES.register("soldier_zombie",()->EntityType.Builder.of(SoldierZombie::new,MobCategory.MONSTER).sized(.6F,1.95F).clientTrackingRange(10).build("soldier_zombie"));
+    public static final RegistryObject<EntityType<SoldierZombie>> ZOMBIE=ENTITIES.register("soldier_zombie",()->EntityType.Builder.of(SoldierZombie::new,MobCategory.MONSTER).sized(.6F,1.95F).clientTrackingRange(10).build(ENTITIES.key("soldier_zombie")));
     public static final RegistryObject<MenuType<SoldierMenu>> MENU=MENUS.register("soldier",()->IForgeMenuType.create(SoldierMenu::new));
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.IntValue HEAL_TICKS, CONTRIBUTION_TICKS, DETECTION, SEARCH_TICKS;
@@ -23,10 +23,13 @@ public final class MilitaryModule {
     public static void initialize(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext context){
         BusGroup bus=context.getModBusGroup();
 
-        ENTITIES.register(bus);MENUS.register(bus);bus.addListener(MilitaryModule::attributes);bus.addListener(MilitaryModule::villagerAttributes);
+        ENTITIES.register(bus);
+        MENUS.register(bus);
+        EntityAttributeCreationEvent.BUS.addListener(MilitaryModule::attributes);
+        EntityAttributeModificationEvent.BUS.addListener(MilitaryModule::villagerAttributes);
         context.registerConfig(ModConfig.Type.SERVER,SPEC,"kraftcity-military-server.toml");
         BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), new MilitaryEvents());MilitaryNetwork.register();
     }
     private static void attributes(EntityAttributeCreationEvent e){e.put(ZOMBIE.get(),Zombie.createAttributes().build());}
-    private static void villagerAttributes(EntityAttributeModificationEvent e){e.add(EntityType.VILLAGER,Attributes.ATTACK_DAMAGE,2);}
+    private static void villagerAttributes(EntityAttributeModificationEvent e){e.add(net.minecraft.world.entity.EntityTypes.VILLAGER,Attributes.ATTACK_DAMAGE,2);}
 }

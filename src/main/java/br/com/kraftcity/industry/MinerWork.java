@@ -87,8 +87,8 @@ public final class MinerWork {
 
     static boolean stagePickaxeSupply(ServerLevel level,EmploymentData.Station station,Villager worker){
         var task=station.industry.getCompoundOrEmpty(TASK);
-        if(task.isEmpty()||task.getBoolean("pickaxe_supply_started"))return false;
-        boolean returning=task.getBoolean("pickaxe_supply_return");
+        if(task.isEmpty()||task.getBooleanOr("pickaxe_supply_started", false))return false;
+        boolean returning=task.getBooleanOr("pickaxe_supply_return", false);
         if((returning||worker.distanceToSqr(Vec3.atCenterOf(station.pos))>40*40)
                 &&ProfessionalReturn.toPost(level,station,worker)){
             WorkplaceVisits.allowSupplyVisit(worker);
@@ -136,7 +136,7 @@ public final class MinerWork {
         var level=player.level();
         var tags=player.getPersistentData();
         var selection=tags.getCompoundOrEmpty(SELECT);
-        if(level.getGameTime()>=selection.getLong("until")||!level.dimension().identifier().toString().equals(selection.getString("dimension"))){
+        if(level.getGameTime()>=selection.getLongOr("until", 0L)||!level.dimension().identifier().toString().equals(selection.getStringOr("dimension", ""))){
             tags.remove(SELECT);
             player.sendSystemMessage(Component.literal("A seleção de mineração expirou."));
             return;
@@ -149,10 +149,10 @@ public final class MinerWork {
             player.sendSystemMessage(Component.literal("Seleção de mineração cancelada."));
             return;
         }
-        var station=EmploymentData.get(level).station(selection.getUUID("station"));
+        var station=EmploymentData.get(level).station(selection.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         var target=event.getPos();
         if(station==null||!station.at(level,station.pos)||station.profession!=Profession.MINER
-                ||!selection.getUUID("worker").equals(station.worker)||!Employment.valid(level,station.worker)
+                ||!selection.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(station.worker)||!Employment.valid(level,station.worker)
                 ||player.isSpectator()||!player.mayBuild()||!level.mayInteract(player,station.pos)
                 ||!level.mayInteract(player,target)||!level.getWorldBorder().isWithinBounds(target)
                 ||player.getEyePosition().distanceToSqr(event.getHitVec().getLocation())>36
@@ -179,7 +179,7 @@ public final class MinerWork {
     }
 
     public static AABB circulation(BlockPos post) {
-        return new AABB(post.offset(-3,1,-3),post.offset(4,8,4));
+        return new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-3,1,-3)),net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(4,8,4)));
     }
 
     static boolean withinRange(EmploymentData.Station station,BlockPos pos) {
@@ -256,7 +256,7 @@ public final class MinerWork {
     }
 
     private static boolean workReach(ServerLevel level,Villager worker,BlockPos pos) {
-        return worker.onGround()&&!worker.isInWaterOrBubble()&&!worker.isInLava()
+        return worker.onGround()&&!worker.isInWater()&&!worker.isInLava()
                 &&!worker.blockPosition().equals(pos)&&!worker.blockPosition().below().equals(pos)
                 &&visibleFace(level,worker,worker.getEyePosition(),pos);
     }
@@ -495,12 +495,12 @@ public final class MinerWork {
         if(!station.industry.contains(TASK))
             return MinerLighting.service(level,station,worker,selectedSize(station),true);
         var task=station.industry.getCompoundOrEmpty(TASK);
-        if(!task.hasUUID("worker")||!task.getUUID("worker").equals(worker.getUUID())){
+        if(!task.read("worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!task.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(worker.getUUID())){
             station.industry.remove(TASK);
             station.setChanged();
             return false;
         }
-        if(task.getBoolean("return")){
+        if(task.getBooleanOr("return", false)){
             if(MinerLighting.service(level,station,worker,selectedSize(station),false))return true;
             WorkplaceVisits.allowSupplyVisit(worker);
             if(IndustrialWork.resumeAtPost(level,station,worker))return true;
@@ -508,23 +508,23 @@ public final class MinerWork {
             station.setChanged();
             return false;
         }
-        var direction=Direction.byName(task.getString("direction"));
-        int size=task.getInt("size");
+        var direction=Direction.byName(task.getStringOr("direction", ""));
+        int size=task.getIntOr("size", 0);
         if(direction==null||!validSize(size,IndustrialRules.level(level,station))){
             stop(station,task,"Seção de mineração indisponível.");
             return true;
         }
         if(WorkerTools.usable(station.getItem(EmploymentData.TOOL))
                 &&MinerLighting.service(level,station,worker,size,true))return true;
-        var origin=BlockPos.of(task.getLong("origin"));
-        int depth=task.getInt("depth");
-        int index=task.getInt("cell");
+        var origin=BlockPos.of(task.getLongOr("origin", 0L));
+        int depth=task.getIntOr("depth", 0);
+        int index=task.getIntOr("cell", 0);
         boolean vertical=direction.getAxis().isVertical();
         if(!vertical)index=skipOpenCells(level,station,task,origin,direction,size,depth,index);
-        var pending=java.util.BitSet.valueOf(task.getLongArray("pending"));
+        var pending=java.util.BitSet.valueOf(task.getLongArray("pending").orElseGet(() -> new long[0]));
         boolean revisiting=index>=size*size;
         if(revisiting&&!pending.isEmpty()){
-            int first=pending.nextSetBit(task.getInt("pending_cursor"));
+            int first=pending.nextSetBit(task.getIntOr("pending_cursor", 0));
             index=first>=0?first:pending.nextSetBit(0);
         }else if(revisiting){
             if(vertical&&!stairs(level,station,worker,origin.relative(direction,depth),direction,size,depth,task))return true;
@@ -550,7 +550,7 @@ public final class MinerWork {
             IndustrialWork.alert(level,station,"miner_range","Limite de mineração alcançado.");
             return true;
         }
-        if(!level.hasChunkAt(pos)||revisiting&&task.getLong("pending_retry")>level.getGameTime())return true;
+        if(!level.hasChunkAt(pos)||revisiting&&task.getLongOr("pending_retry", 0L)>level.getGameTime())return true;
         var block=level.getBlockState(pos);
         if(direction==Direction.DOWN&&depth>0
                 &&pos.equals(spiral(origin.relative(direction,depth),size/2,depth-1))
@@ -600,12 +600,12 @@ public final class MinerWork {
                 station.setChanged();
                 return true;
             }
-            int failures=task.getInt("pending_failures")+1;
+            int failures=task.getIntOr("pending_failures", 0)+1;
             if(failures>=pending.cardinality()){
                 task.putLong("pending_retry",level.getGameTime()+40);
                 failures=0;
                 var reason=ROUTE_OBSTACLES.getOrDefault(worker,"Aguardando uma passagem segura até a frente.");
-                if(!reason.equals(task.getString("route_reason"))){
+                if(!reason.equals(task.getStringOr("route_reason", ""))){
                     task.putString("route_reason",reason);
                     station.industry.putString("mining_status",reason);
                     com.mojang.logging.LogUtils.getLogger().debug(
@@ -641,7 +641,7 @@ public final class MinerWork {
         long now=level.getGameTime();
         if(active.last==now)return true;
         active.last=now;
-        var saved=task.getCompound(CUT);
+        var saved=task.getCompoundOrEmpty(CUT);
         if(!saved.contains("pos")||saved.getLong("pos")!=pos.asLong()
                 ||active.stage<0&&!saved.getCompound("block").equals(net.minecraft.nbt.NbtUtils.writeBlockState(block))){
             saved=new CompoundTag();

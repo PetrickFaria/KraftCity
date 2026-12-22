@@ -33,7 +33,7 @@ public final class BlueprintLibrary {
         UUID id=null;
         if(data.read("id", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&name.equals("kc-"+data.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
             id=data.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
-            if(data.contains("name",Tag.TAG_STRING))name=data.getStringOr("name", "");
+            if(br.com.kraftcity.persistence.NbtTypes.contains(data, "name", Tag.TAG_STRING))name=data.getStringOr("name", "");
         }
         if(name.isBlank())name="Esquema";
         return Blueprint.readImport(data,name.substring(0,Math.min(80,name.length())),id);
@@ -194,7 +194,7 @@ public final class BlueprintLibrary {
             try {
                 temp = Files.createTempFile(root(), "capture-", ".tmp");
                 // The native format is written from block states only.
-                NbtIo.writeCompressed(schema.save(), temp.toFile());
+                NbtIo.writeCompressed(schema.save(), temp);
                 if (Files.size(temp) > limit) throw new IOException("Arquivo comprimido acima do limite.");
             } catch (IOException failure) {
                 deleteTemporary(temp);

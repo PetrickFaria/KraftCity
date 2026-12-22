@@ -97,7 +97,7 @@ public final class DiscardChests {
     }
 
     public static List<BlockPos> automaticMilitaryDestinations(ServerLevel level,EmploymentData.Station station){
-        var area=new AABB(station.pos).inflate(5);
+        var area=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(5);
         var cache=MILITARY_CACHE.computeIfAbsent(level,key->new HashMap<>());
         long now=level.getGameTime();
         var saved=cache.get(station.id);

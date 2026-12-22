@@ -74,7 +74,7 @@ final class DiscardBindingVisualCheck {
     }
 
     private static void setup(ServerPlayer player,int index) {
-        var level=player.getLevel();
+        var level=player.level();
         var pos=post(index);
         var profession=JOBS.get(index);
         level.setDayTime(13001);
@@ -84,7 +84,7 @@ final class DiscardBindingVisualCheck {
         var home=pos.west(3).below();
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setAge(0);
         worker.setNoAi(true);
         worker.setPos(Vec3.atBottomCenterOf(pos.south()));
@@ -190,7 +190,7 @@ final class DiscardBindingVisualCheck {
         if(lidStep==0){
             net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(DiscardBindingVisualCheck::recordChestSound);
             onServer(mc,player->{
-                var level=player.getLevel();
+                var level=player.level();
                 var station=station(level,index);
                 var worker=(net.minecraft.world.entity.npc.villager.Villager)level.getEntity(station.worker);
                 check(worker!=null,"Chest interaction worker missing");
@@ -219,7 +219,7 @@ final class DiscardBindingVisualCheck {
             check(openingSounds==1&&closingSounds==1,"Unexpected double chest sounds: "+openingSounds+"/"+closingSounds);
             if(!IndustryVisualCheck.captureReady("visual-worker-double-chest-closed.png"))return false;
             System.out.println("WORKER_DOUBLE_CHEST_LIDS_AND_SOUNDS_PASSED");
-            onServer(mc,player->WorkBlock.open(player,station(player.getLevel(),index)));
+            onServer(mc,player->WorkBlock.open(player,station(player.level(),index)));
             lidStep=2;
             return false;
         }
@@ -373,7 +373,7 @@ final class DiscardBindingVisualCheck {
             case 2 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT,hit(wall,Direction.EAST));
             case 3 -> {
                 var entity=mc.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
-                    new AABB(pos).inflate(4)).stream().findFirst().orElseThrow();
+                    AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(4)).stream().findFirst().orElseThrow();
                 click(mc,"startAttack",new EntityHitResult(entity));
             }
             case 4 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_MIDDLE,air);
@@ -396,14 +396,14 @@ final class DiscardBindingVisualCheck {
                     setupPreloaded=true;
                     onServer(mc,p->{
                         var pos=post(index);
-                        p.teleportTo(p.getLevel(),pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
-                        p.getLevel().getChunkAt(pos.south());
+                        p.teleportTo(p.level(),pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
+                        p.level().getChunkAt(pos.south());
                     });
                     return false;
                 }
                 if(!serverReady)return false;
                 if(!trackingWorkerChunk){
-                    onServer(mc,p->trackingWorkerChunk=p.getLevel().isPositionEntityTicking(post(index).south()));
+                    onServer(mc,p->trackingWorkerChunk=p.level().isPositionEntityTicking(post(index).south()));
                     return false;
                 }
                 onServer(mc,p->setup(p,index));
@@ -435,7 +435,7 @@ final class DiscardBindingVisualCheck {
             case 3 -> {
                 if(waited<8)return false;
                 onServer(mc,p->{
-                    var level=p.getLevel();
+                    var level=p.level();
                     var station=station(level,index);
                     check(box(index).equals(DiscardBinding.boundPosition(level,station)),"Bind rejected "+JOBS.get(index));
                     expectContents(level,index);
@@ -467,7 +467,7 @@ final class DiscardBindingVisualCheck {
                 boolean keep=soldierRebinding;
                 if(!keep&&discardButton(mc,bindLabel)==null)return false;
                 onServer(mc,p->{
-                    var level=p.getLevel();
+                    var level=p.level();
                     var station=station(level,index);
                     check(DiscardBinding.linked(level,station)==keep,"Unexpected discard state "+JOBS.get(index));
                     if(!keep)check(DiscardBinding.destinations(level,station,IndustrialWork.area(level,station)).isEmpty(),
@@ -515,7 +515,7 @@ final class DiscardBindingVisualCheck {
             case 9 -> {
                 if(!(mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen))return false;
                 onServer(mc,p->{
-                    var level=p.getLevel();
+                    var level=p.level();
                     var station=station(level,index);
                     check(!DiscardBinding.linked(level,station),"A cancelled selection accepted a later click");
                     check(level.getBlockState(post(index).south(2).west()).is(Blocks.STONE),"The cancellation broke the wall");
@@ -530,7 +530,7 @@ final class DiscardBindingVisualCheck {
             case 10 -> {
                 if(waited<4)return false;
                 onServer(mc,p->{
-                    var level=p.getLevel();
+                    var level=p.level();
                     var station=station(level,index);
                     check(box(index).equals(DiscardBinding.boundPosition(level,station)),
                             "Cancelling the replacement lost the old binding");
@@ -555,7 +555,7 @@ final class DiscardBindingVisualCheck {
                 if(mc.screen!=null||!selectionActive())return false;
                 var target=alternateBox(index);
                 // The post stands between the old position and the new chest.
-                onServer(mc,p->p.teleportTo(p.getLevel(),target.getX()+.5,target.getY()+1,target.getZ()-1.5,0,20));
+                onServer(mc,p->p.teleportTo(p.level(),target.getX()+.5,target.getY()+1,target.getZ()-1.5,0,20));
                 phase=13;
                 waited=0;
                 return false;
@@ -570,7 +570,7 @@ final class DiscardBindingVisualCheck {
             case 14 -> {
                 if(waited<4)return false;
                 onServer(mc,p->{
-                    var level=p.getLevel();
+                    var level=p.level();
                     var station=station(level,index);
                     check(alternateBox(index).equals(DiscardBinding.boundPosition(level,station)),
                             "The newly selected chest did not replace the old link");
@@ -598,17 +598,17 @@ final class DiscardBindingVisualCheck {
                     "Automatic destinations returned after restart "+JOBS.get(i));
             expectContents(level,i);
             if(JOBS.get(i)==Profession.WOLF_TRAINER){
-                check(WolfTrainerWork.selected(station,EntityType.COW)&&!WolfTrainerWork.selected(station,EntityType.CREEPER),
+                check(WolfTrainerWork.selected(station,net.minecraft.world.entity.EntityTypes.COW)&&!WolfTrainerWork.selected(station,net.minecraft.world.entity.EntityTypes.CREEPER),
                     "trainer Blacklist lost or inherited Soldier choices on restart");
             }
             if(JOBS.get(i)==Profession.SOLDIER)
-                check(Military.selected(station,EntityType.CREEPER),"Soldier Blacklist was not restored");
+                check(Military.selected(station,net.minecraft.world.entity.EntityTypes.CREEPER),"Soldier Blacklist was not restored");
             var profession=JOBS.get(i);
             if(checkArea(profession)){
                 boolean lumberjack=profession==Profession.LUMBERJACK;
                 var area=IndustrialWork.area(level,station);
                 int width=expectedWidth(profession);
-                check(IndustrialRules.size(level,station)==width&&station.industry.getBoolean("preview")
+                check(IndustrialRules.size(level,station)==width&&station.industry.getBooleanOr("preview", false)
                         &&area.getXsize()==width&&area.getZsize()==width
                         &&area.minY==station.pos.getY()+(lumberjack?-5:1)
                         &&area.maxY==station.pos.getY()+(lumberjack?16:6),"Area selection or bounds lost for "+profession);

@@ -73,7 +73,7 @@ public final class CommercialRecipes {
     public static Plan byId(ServerLevel l,Profession profession,String id){return plans(l,profession).stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);}
     public static boolean product(Profession profession,ItemStack s){return switch(profession){case BAKER->s.is(Items.BREAD);case CONFECTIONER->s.is(Items.CAKE);case GRILL_COOK->s.getItem().isEdible()&&s.getItem().getFoodProperties().isMeat()&&!rawMeat(s);default->false;};}
     private static final net.minecraft.tags.TagKey<Item> RAW_MEATS=net.minecraft.tags.TagKey.create(
-            net.minecraft.core.Registry.ITEM_REGISTRY,Identifier.fromNamespaceAndPath("forge","raw_meats"));
+            net.minecraft.core.registries.Registries.ITEM,Identifier.fromNamespaceAndPath("forge","raw_meats"));
     public static boolean rawMeat(ItemStack stack) { return RAW.contains(stack.getItem())||stack.is(RAW_MEATS); }
     private CommercialRecipes(){}
 }

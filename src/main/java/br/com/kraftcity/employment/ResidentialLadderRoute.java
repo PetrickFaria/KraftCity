@@ -473,7 +473,7 @@ public final class ResidentialLadderRoute {
         long now=level.getGameTime();
         if(route.lastTick==now)return true;
         route.lastTick=now;
-        if(worker.isSleeping()||worker.isPassenger()||worker.isNoAi()||worker.isInWaterOrBubble()
+        if(worker.isSleeping()||worker.isPassenger()||worker.isNoAi()||worker.isInWater()
                 ||!ladder(level,access.end)||!clear(level,worker,access.exit)){
             ROUTES.remove(worker);
             return false;

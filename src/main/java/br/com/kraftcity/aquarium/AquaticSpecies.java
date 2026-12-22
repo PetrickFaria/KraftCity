@@ -12,13 +12,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public enum AquaticSpecies {
-    TROPICAL_FISH("tropical_fish", "Peixe Tropical", EntityType.TROPICAL_FISH, () -> Items.TROPICAL_FISH_BUCKET),
-    AXOLOTL("axolotl", "Axolote", EntityType.AXOLOTL, () -> Items.AXOLOTL_BUCKET),
-    SQUID("squid", "Lula", EntityType.SQUID, () -> AquariumBuckets.SQUID.get()),
-    GLOW_SQUID("glow_squid", "Lula Brilhante", EntityType.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
-    COD("cod", "Bacalhau", EntityType.COD, () -> Items.COD_BUCKET),
-    SALMON("salmon", "Salmão", EntityType.SALMON, () -> Items.SALMON_BUCKET),
-    PUFFERFISH("pufferfish", "Baiacu", EntityType.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
+    TROPICAL_FISH("tropical_fish", "Peixe Tropical", net.minecraft.world.entity.EntityTypes.TROPICAL_FISH, () -> Items.TROPICAL_FISH_BUCKET),
+    AXOLOTL("axolotl", "Axolote", net.minecraft.world.entity.EntityTypes.AXOLOTL, () -> Items.AXOLOTL_BUCKET),
+    SQUID("squid", "Lula", net.minecraft.world.entity.EntityTypes.SQUID, () -> AquariumBuckets.SQUID.get()),
+    GLOW_SQUID("glow_squid", "Lula Brilhante", net.minecraft.world.entity.EntityTypes.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
+    COD("cod", "Bacalhau", net.minecraft.world.entity.EntityTypes.COD, () -> Items.COD_BUCKET),
+    SALMON("salmon", "Salmão", net.minecraft.world.entity.EntityTypes.SALMON, () -> Items.SALMON_BUCKET),
+    PUFFERFISH("pufferfish", "Baiacu", net.minecraft.world.entity.EntityTypes.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
 
     final String key;
     public final String label;
@@ -47,18 +47,16 @@ public enum AquaticSpecies {
     }
 
     Mob fromBucket(ServerLevel level, ItemStack stack) {
-        Mob animal = type.create(level);
+        Mob animal = type.create(level, net.minecraft.world.entity.EntitySpawnReason.BUCKET);
         if (animal instanceof Bucketable vanilla) {
-            if (stack.hasTag()) vanilla.loadFromBucketTag(stack.getTag());
-            if (animal instanceof TropicalFish fish && stack.hasTag() && stack.getTag().contains("BucketVariantTag", 3))
-                fish.setVariant(stack.getTag().getInt("BucketVariantTag"));
+            AquariumBuckets.restoreVanillaBucketData(vanilla, stack);
             vanilla.setFromBucket(true);
         } else if (animal != null) {
             AquariumBuckets.loadSquid(animal, stack);
         }
         if (animal != null) {
             AquariumBuckets.restoreIdentity(animal, stack);
-            if (stack.hasCustomHoverName()) animal.setCustomName(stack.getHoverName());
+            if (stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) animal.setCustomName(stack.getHoverName());
             animal.setPersistenceRequired();
         }
         return animal;
@@ -70,7 +68,7 @@ public enum AquaticSpecies {
             if (child != null) child.setAge(-24000);
             return child;
         }
-        var child = type.create(level);
+        var child = type.create(level, net.minecraft.world.entity.EntitySpawnReason.BREEDING);
         if (child instanceof TropicalFish fish) {
             var parent = (TropicalFish)(level.random.nextBoolean() ? first : second);
             fish.setVariant(parent.getVariant());

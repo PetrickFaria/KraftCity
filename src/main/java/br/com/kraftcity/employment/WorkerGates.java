@@ -266,7 +266,7 @@ public final class WorkerGates {
             if(!state.is(entry.getValue().block())||!state.getValue(BlockStateProperties.OPEN)
                 ||state.getValue(BlockStateProperties.POWERED))return true;
             if(now<entry.getValue().closeAfter()||!level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-                    new AABB(pos).inflate(.85,1,.85)).isEmpty())return false;
+                    AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(.85,1,.85)).isEmpty())return false;
             if(!(level.getEntity(entry.getValue().worker()) instanceof Villager worker))return false;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             boolean door=state.getBlock() instanceof DoorBlock;
@@ -333,7 +333,7 @@ public final class WorkerGates {
     private static boolean crossing(ServerLevel level,BlockPos pos,BlockState gate){
         var axis=Vec3.atLowerCornerOf(gate.getValue(FenceGateBlock.FACING).getNormal());
         var center=Vec3.atBottomCenterOf(pos);
-        for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(pos).inflate(1,0,1),
+        for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(1,0,1),
                 mob->!mob.isNoAi()&&!mob.isSleeping()&&(mob instanceof Villager
                     ||mob instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf
                         &&br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(level,wolf,pos)))){

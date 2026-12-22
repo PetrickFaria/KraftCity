@@ -23,7 +23,7 @@ public final class ButcherDeferredDropsGameTests {
     public static void butcher_recovers_a_saved_deferred_stack_once_without_the_old_quota(GameTestHelper h) {
         var level=h.getLevel();
         var post=h.absolutePos(new BlockPos(5,2,5));
-        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));
+        var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
         var station=EmploymentData.get(level).create(Profession.Sector.INDUSTRIAL,level,post);
         station.profession=Profession.BUTCHER;
         station.worker=worker.getUUID();
@@ -32,7 +32,7 @@ public final class ButcherDeferredDropsGameTests {
         var waiting=new ListTag();
         waiting.add(meat.save(new CompoundTag()));
         var entry=new CompoundTag();
-        entry.putUUID("worker",worker.getUUID());
+        entry.store("worker", net.minecraft.core.UUIDUtil.CODEC,worker.getUUID());
         entry.putInt("collected",5);
         entry.put("deferred",waiting);
         var workers=new ListTag();
@@ -43,10 +43,10 @@ public final class ButcherDeferredDropsGameTests {
         level.getDataStorage().set("kraftcity_butcher_meat_quota",restored);
         if(!ButcherDeferredDrops.release(level,station,worker)||ButcherDeferredDrops.release(level,station,worker))
             throw new GameTestAssertException("Old deferred stack did not return exactly once");
-        var drops=level.getEntitiesOfClass(ItemEntity.class,new AABB(post).inflate(3),
+        var drops=level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(3),
             item->station.id.equals(FarmerLogistics.harvestStation(item)));
         if(drops.size()!=1||!ItemStack.matches(drops.get(0).getItem(),meat)
-                ||!restored.save(new CompoundTag()).getList("workers",10).isEmpty())
+                ||!restored.save(new CompoundTag()).getListOrEmpty("workers").isEmpty())
             throw new GameTestAssertException("Deferred count, original data or saved recovery state changed");
         h.succeed();
     }

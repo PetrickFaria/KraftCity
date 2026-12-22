@@ -122,8 +122,8 @@ public final class BakerWork {
 
     public static net.minecraft.world.phys.AABB area(BlockPos post) {
         int radius = AREA_SIZE / 2;
-        return new net.minecraft.world.phys.AABB(post.offset(-radius, 1, -radius),
-                post.offset(radius + 1, AREA_SIZE + 1, radius + 1));
+        return new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-radius, 1, -radius)),
+                net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(radius + 1, AREA_SIZE + 1, radius + 1)));
     }
 
     private BakerWork() {}
@@ -142,14 +142,14 @@ public final class BakerWork {
         long shift = BakerShift.observe(level);
         String dimension = level.dimension().identifier().toString();
         if (saved.contains("shift")) {
-            if (saved.getLong("shift") == shift && saved.getString("dimension").equals(dimension)) return saved;
+            if (saved.getLongOr("shift", 0L) == shift && saved.getStringOr("dimension", "").equals(dimension)) return saved;
             // Changing dimensions during a shift must not create a free new allowance.
-            if (!saved.getString("dimension").equals(dimension)) {
+            if (!saved.getStringOr("dimension", "").equals(dimension)) {
                 saved.putString("dimension", dimension);
                 saved.putLong("shift", shift);
                 return saved;
             }
-        } else if (saved.contains("day") && shift == 0 && saved.getLong("day") >= day(level)) {
+        } else if (saved.contains("day") && shift == 0 && saved.getLongOr("day", 0L) >= day(level)) {
             saved.putLong("shift", shift);
             saved.putString("dimension", dimension);
             return saved;

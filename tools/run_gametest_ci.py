@@ -19,7 +19,9 @@ def fail(message, logs=''):
 
 run=Path('run-gametest');run.mkdir(exist_ok=True)
 # Dedicated generated fixture only: do not inherit queued residents/items from a previous run.
-if (run/'world').exists():shutil.rmtree(run/'world')
+world = run / 'gametestserver' / 'gametestworld'
+if world.exists():
+    shutil.rmtree(world)
 (run/'server.properties').write_text('level-type=minecraft:flat\ngenerator-settings={}\ngenerate-structures=false\nview-distance=5\nsimulation-distance=5\n')
 log_path=Path('gametest-console.log')
 sources=Path(os.environ.get('KRAFTCITY_GAMETEST_JAVA_DIRECTORY','src/gametest/java'))

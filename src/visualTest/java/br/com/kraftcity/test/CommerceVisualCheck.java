@@ -69,25 +69,25 @@ public final class CommerceVisualCheck {
     private static void bind(EmploymentData.Station station, BarrelBlockEntity barrel){
         var id=UUID.randomUUID();
         barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
-        station.industry.putUUID("discard_binding_id",id);
+        station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,id);
         station.industry.putLong("discard_binding_pos",barrel.getBlockPos().asLong());
         barrel.setChanged();
         station.setChanged();
     }
     private static void setup(ServerPlayer player,int i){
-        var l=player.getLevel();var p=post(i);l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0F);
-        l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(p).inflate(7)).forEach(Entity::discard);
+        var l=player.level();var p=post(i);l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0F);
+        l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(p)).inflate(7)).forEach(Entity::discard);
         // Solid terrain throughout the residential influence area; no walkable cavity beneath the test platform.
         for(int x=-10;x<=18;x++)for(int z=-10;z<=10;z++)for(int y=-3;y<=-1;y++)l.setBlock(p.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
         for(int x=-5;x<=13;x++)for(int z=-5;z<=5;z++){l.setBlock(p.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(p.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(p.offset(-2,0,-2),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
         var home=p.offset(-3,-1,0);l.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        Villager v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
+        Villager v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Commercial visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Comerciante "+JOBS[i].label);worker=v.getUUID();v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=station(l,i);player.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
         // Upstream materials come from real mature crop / adult animal operations.
         var sourcePos=p.east(8);l.setBlock(sourcePos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var src=((WorkBlockEntity)l.getBlockEntity(sourcePos)).station();
-        var supplier=EntityType.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
+        var supplier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
         check(ResidenceData.get(l).link(l,home,supplier).equals("ok"),"Supplier home");supplier.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);
         var employer=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
         var sourceJob=i==2?Profession.BUTCHER:Profession.FARMER;check(Employment.hire(employer,src,supplier.getUUID(),sourceJob).equals("ok"),"Supplier hire");
@@ -219,7 +219,7 @@ public final class CommerceVisualCheck {
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public static void actualSupply(WorkActionEvent event) {
         if(!event.station.commerce.contains("visual_stage"))return;
-        int i=event.station.commerce.getInt("visual_stage");
+        int i=event.station.commerce.getIntOr("visual_stage", 0);
         if(i<0||i>=3||!event.station.pos.equals(post(i)))return;
         if(event.action.equals("commercial_supply")){
             check(event.worker.distanceToSqr(Vec3.atCenterOf(event.position))<=9,"Commercial supply occurred without physical arrival");
@@ -238,7 +238,7 @@ public final class CommerceVisualCheck {
     }
     private static void poll(ServerPlayer player,int i){
         if(stage!=i||done)return;
-        var l=player.getLevel();var s=station(l,i);
+        var l=player.level();var s=station(l,i);
         if(i==1&&s.commerce.hasUUID("visual_cane_post")){
             var source=EmploymentData.get(l).station(s.commerce.getUUID("visual_cane_post"));
             if(count(source,Items.SUGAR_CANE)>=12&&l.getEntity(source.worker) instanceof Villager supplier){
@@ -304,7 +304,7 @@ public final class CommerceVisualCheck {
         server.execute(()->{
             try{
                 var player=server.getPlayerList().getPlayer(id);
-                var level=player.getLevel();
+                var level=player.level();
                 var pos=post(i);
                 if(movePlayer){
                     player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180,20);
@@ -330,7 +330,7 @@ public final class CommerceVisualCheck {
             check(++setupWait<240,"Commercial setup did not synchronize: "+JOBS[stage]);
             return;
         }
-        if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.getLevel(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5,180,20);});return;}ticks++;
+        if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.level(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5,180,20);});return;}ticks++;
         if(stage<3){
             int i=stage;
             if(ticks==25){check(mc.screen instanceof WorkScreen,"Commercial hiring screen missing");select(mc);}
@@ -536,7 +536,7 @@ public final class CommerceVisualCheck {
                     return;
                 }
                 if(!bakerPartialStarted){
-                    var sourcePosition=BlockPos.of(s.commerce.getLong("visual_source"));
+                    var sourcePosition=BlockPos.of(s.commerce.getLongOr("visual_source", 0L));
                     if (!(l.getEntity(s.worker) instanceof Villager baker)
                             || !(l.getBlockEntity(sourcePosition) instanceof BarrelBlockEntity source)) return;
                     check(BakerWork.collected(l,baker)==0,"Night-to-day command did not restore the quota");
@@ -546,13 +546,13 @@ public final class CommerceVisualCheck {
                     bakerPartialStarted=true;
                     System.out.println("BAKER_VISUAL_RESTART_ROUND_STOCKED");
                 }
-                if(s.commerce.getInt("elapsed")>=1100){
+                if(s.commerce.getIntOr("elapsed", 0)>=1100){
                     var baker=(Villager)l.getEntity(s.worker);
                     check(baker!=null&&BakerWork.collected(l,baker)==15,"Baker did not physically retrieve the next batch of wheat");
                     timeCommand(l,"day");
                     check(BakerWork.collected(l,baker)==15,"Day-to-day command restored the quota");
                     System.out.println("BAKER_VISUAL_COMMAND_TRANSITION_PASSED");
-                    s.commerce.putInt("visual_partial",s.commerce.getInt("elapsed"));s.commerce.putInt("visual_bread_before",count(s,Items.BREAD));s.commerce.putLong("visual_xp_before",WorkforceData.get(l).progress(s.worker,Profession.BAKER.id()).xp());s.setChanged();
+                    s.commerce.putInt("visual_partial",s.commerce.getIntOr("elapsed", 0));s.commerce.putInt("visual_bread_before",count(s,Items.BREAD));s.commerce.putLong("visual_xp_before",WorkforceData.get(l).progress(s.worker,Profession.BAKER.id()).xp());s.setChanged();
                     l.setDayTime(37001);var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());p.teleportTo(l,60.5,-57,10.5,180,20);nightReady=true;System.out.println("COMMERCE_PARTIAL_OPERATION_SAVED_FOR_RESTART");
                 }
             });
@@ -562,7 +562,7 @@ public final class CommerceVisualCheck {
     }
     public static void verifyRestore(ServerLevel l){
         for(int i=0;i<3;i++){
-            var s=station(l,i);check(s.active&&s.worker!=null&&s.profession==JOBS[i]&&s.commerce.getBoolean("visual_chain_passed")&&s.getItem(31).isEmpty(),"Commercial reload contract "+i);
+            var s=station(l,i);check(s.active&&s.worker!=null&&s.profession==JOBS[i]&&s.commerce.getBooleanOr("visual_chain_passed", false)&&s.getItem(31).isEmpty(),"Commercial reload contract "+i);
             check(ResidenceData.get(l).owner(s.worker)!=null&&WorkforceData.get(l).progress(s.worker,JOBS[i].id()).xp()>=(i==0?1:101),"Commercial history/home reload "+i);
         }
         var baker=station(l,0);
@@ -570,7 +570,7 @@ public final class CommerceVisualCheck {
                 &&((BarrelBlockEntity)l.getBlockEntity(post(0).west(2).south(2))).countItem(Items.BREAD)==5,
                 "Removed bakery binding or the old barrel changed at restart");
         System.out.println("BAKER_DISCARD_UNLINK_RESTART_PASSED");
-        check(baker.commerce.getInt("elapsed")==baker.commerce.getInt("visual_partial")&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getInt("visual_bread_before"),"Partial recipe changed during offline/night pause");
+        check(baker.commerce.getIntOr("elapsed", 0)==baker.commerce.getIntOr("visual_partial", 0)&&CommercialWork.count(baker,Items.WHEAT)>=3&&count(baker,Items.BREAD)==baker.commerce.getIntOr("visual_bread_before", 0),"Partial recipe changed during offline/night pause");
         if(l.getEntity(baker.worker) instanceof Villager worker)
             check(br.com.kraftcity.commerce.BakerWork.collected(l,worker)==15,"Baker quota reset after reopening");
         check(station(l,2).countItem(Items.COAL)==1,"Unused fuel not persistent");
@@ -578,7 +578,7 @@ public final class CommerceVisualCheck {
             var output=(BarrelBlockEntity)l.getBlockEntity(post(i).west(2).south(2));
             check(output.countItem(i==1?Items.CAKE:Items.COOKED_BEEF)==1,"Commercial output lost on restart");
         }
-        var returns=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,1).commerce.getLong("visual_milk_source")));
+        var returns=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,1).commerce.getLongOr("visual_milk_source", 0L)));
         check(returns.countItem(Items.BUCKET)==1&&returns.countItem(Items.MILK_BUCKET)==0,"Returned bucket lost on restart");
         System.out.println("COMMERCE_THREE_CHAINS_WORLD_RESTART_PASSED");
     }
@@ -603,13 +603,13 @@ public final class CommerceVisualCheck {
         if(tick<=160||tick%20!=0||restoreComplete)return;
         mc.getSingleplayerServer().execute(()->{
             var l=mc.getSingleplayerServer().overworld();var s=station(l,0);
-            int bread=count(s,Items.BREAD),before=s.commerce.getInt("visual_bread_before");
+            int bread=count(s,Items.BREAD),before=s.commerce.getIntOr("visual_bread_before", 0);
             int wheat=CommercialWork.count(s,Items.WHEAT);
             long xp=WorkforceData.get(l).progress(s.worker,Profession.BAKER.id()).xp();
-            long beforeXp=s.commerce.getLong("visual_xp_before");
+            long beforeXp=s.commerce.getLongOr("visual_xp_before", 0L);
             if(bread==before&&!restoreComplete){
                 check(xp==beforeXp&&wheat>=3,"Partial recipe consumed materials or granted XP early");
-                check(tick<800,"Reloaded baker did not finish: "+s.commerce.getString("status"));
+                check(tick<800,"Reloaded baker did not finish: "+s.commerce.getStringOr("status", ""));
                 return;
             }
             check(bread==before+1&&wheat==12,"Resumed recipe duplicated/lost output after JVM restart");

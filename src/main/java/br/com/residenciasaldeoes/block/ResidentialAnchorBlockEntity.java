@@ -15,6 +15,8 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 public class ResidentialAnchorBlockEntity extends BlockEntity implements Container {
     public static final int OUTPUT_SLOTS=10;
@@ -37,7 +39,7 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
         return home == null ? height : home.height();
     }
     public int getCapacity(){return ResidenceData.capacityFor(getSize());}
-    public int getResidentCount(){return level instanceof ServerLevel sl?ResidenceData.get(sl).count(sl.dimension(),worldPosition):getPersistentData().getInt("resident_count");}
+    public int getResidentCount(){return level instanceof ServerLevel sl?ResidenceData.get(sl).count(sl.dimension(),worldPosition):0;}
     public boolean setSize(int value) { return setDimensions(value, getHeight()); }
     public boolean setHeight(int value) { return setDimensions(getSize(), value); }
     public boolean setDimensions(int width, int newHeight) {
@@ -56,7 +58,7 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
     }
     /** Server-only insertion point for future output systems; menu interactions cannot place items. */
     public boolean setOutputItem(int slot,ItemStack stack){
-        if(slot<0||slot>=OUTPUT_SLOTS||stack==null||(!stack.isEmpty()&&!stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))||level==null||level.isClientSide)return false;
+        if(slot<0||slot>=OUTPUT_SLOTS||stack==null||(!stack.isEmpty()&&!stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))||level==null||level.isClientSide())return false;
         ItemStack copy=stack.copy();if(!copy.isEmpty()&&copy.getCount()>copy.getMaxStackSize())copy.setCount(copy.getMaxStackSize());
         outputItems.set(slot,copy);flushPendingFragments();setChanged();level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),3);return true;
     }
@@ -67,12 +69,12 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
         lastProductionGameTime=level instanceof ServerLevel sl?sl.getGameTime():lastProductionGameTime;
         if(amount>0)pendingFragments=Math.min(Long.MAX_VALUE-amount,pendingFragments)+amount;
         flushPendingFragments();setChanged();
-        if(level!=null&&!level.isClientSide)level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),3);
+        if(level!=null&&!level.isClientSide())level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),3);
         return true;
     }
     /** Moves pending output into the first available slots, preserving the existing output-only rule. */
     public void flushPendingFragments(){
-        if(pendingFragments<=0||level==null||level.isClientSide)return;
+        if(pendingFragments<=0||level==null||level.isClientSide())return;
         boolean changed=false;
         // Complete existing piles before allocating empty slots, even if an earlier slot is empty.
         for(int slot=0;slot<OUTPUT_SLOTS&&pendingFragments>0;slot++){
@@ -94,7 +96,7 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
     }
     public java.util.List<ItemStack> takeAvailableFragments(int maxFragments){
         java.util.List<ItemStack> cargo=new java.util.ArrayList<>();
-        if(level==null||level.isClientSide||maxFragments<=0)return cargo;
+        if(level==null||level.isClientSide()||maxFragments<=0)return cargo;
         int remaining=maxFragments;
         for(int slot=0;slot<OUTPUT_SLOTS&&remaining>0;slot++){
             ItemStack current=outputItems.get(slot);
@@ -113,7 +115,7 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
             ResidenceData.get(serverLevel).consumeAvailableResidentFragments(serverLevel.dimension(),worldPosition,amount);
     }
     public void restoreFragments(java.util.List<ItemStack> cargo){
-        if(level==null||level.isClientSide)return;
+        if(level==null||level.isClientSide())return;
         for(ItemStack stack:cargo)if(!stack.isEmpty()&&stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))pendingFragments=Math.min(Long.MAX_VALUE-stack.getCount(),pendingFragments)+stack.getCount();
         flushPendingFragments();setChanged();level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),3);
     }
@@ -126,15 +128,37 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
     @Override public void setItem(int slot,ItemStack stack){
         if(slot<0||slot>=OUTPUT_SLOTS)return;
         if(stack==null||stack.isEmpty()){outputItems.set(slot,ItemStack.EMPTY);setChanged();flushPendingFragments();}
-        else if(level==null||level.isClientSide)outputItems.set(slot,stack.copy());
+        else if(level==null||level.isClientSide())outputItems.set(slot,stack.copy());
     }
     @Override public boolean canPlaceItem(int slot,ItemStack stack){return false;}
     @Override public void clearContent(){int removed=outputItems.stream().filter(stack->!stack.isEmpty()&&stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())).mapToInt(ItemStack::getCount).sum();for(int slot=0;slot<OUTPUT_SLOTS;slot++)outputItems.set(slot,ItemStack.EMPTY);consumeResidentFragmentStock(removed);setChanged();flushPendingFragments();}
     @Override public boolean stillValid(Player player){return !isRemoved()&&player.distanceToSqr(worldPosition.getX()+.5D,worldPosition.getY()+.5D,worldPosition.getZ()+.5D)<64.0D;}
-    @Override protected void saveAdditional(CompoundTag tag){super.saveAdditional(tag);tag.putInt("size",getSize());tag.putInt("height",getHeight());tag.putLong("pending_fragments",pendingFragments);tag.putLong("last_production_game_time",lastProductionGameTime);tag.putLong("last_production_event_id",lastProductionEventId);ContainerHelper.saveAllItems(tag,outputItems);}
-    @Override public void load(CompoundTag tag){super.load(tag);size=ResidenceData.savedSize(tag);height=ResidenceData.savedHeight(tag);pendingFragments=tag.getLongOr("pending_fragments", 0L);lastProductionGameTime=tag.contains("last_production_game_time")?tag.getLongOr("last_production_game_time", 0L):Long.MIN_VALUE;lastProductionEventId=tag.contains("last_production_event_id")?tag.getLongOr("last_production_event_id", 0L):Long.MIN_VALUE;outputItems.clear();ContainerHelper.loadAllItems(tag,outputItems);}
-    @Override public CompoundTag getUpdateTag(){CompoundTag t=super.getUpdateTag();saveAdditional(t);return t;}
-    @Override public void handleUpdateTag(CompoundTag tag){load(tag);}
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        output.putInt("size", getSize());
+        output.putInt("height", getHeight());
+        output.putLong("pending_fragments", pendingFragments);
+        output.putLong("last_production_game_time", lastProductionGameTime);
+        output.putLong("last_production_event_id", lastProductionEventId);
+        ContainerHelper.saveAllItems(output, outputItems);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        int storedSize = input.getIntOr("size", 0);
+        size = ResidenceData.validSize(storedSize) ? storedSize : ResidenceData.MIN_SIZE;
+        int storedHeight = input.getIntOr("height", 0);
+        height = ResidenceData.validHeight(storedHeight) ? storedHeight : size;
+        pendingFragments = input.getLongOr("pending_fragments", 0L);
+        lastProductionGameTime = input.getLongOr("last_production_game_time", Long.MIN_VALUE);
+        lastProductionEventId = input.getLongOr("last_production_event_id", Long.MIN_VALUE);
+        outputItems.clear();
+        ContainerHelper.loadAllItems(input, outputItems);
+    }
+
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries){return saveWithoutMetadata(registries);}
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
     @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {

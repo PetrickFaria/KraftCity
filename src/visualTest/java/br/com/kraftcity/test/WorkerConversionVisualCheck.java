@@ -39,7 +39,7 @@ public final class WorkerConversionVisualCheck {
         level.setBlockAndUpdate(SHELTER.above(2),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var worker=EntityType.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setPos(Vec3.atBottomCenterOf(SHELTER));
         worker.setNoAi(true);
         level.addFreshEntity(worker);
@@ -51,11 +51,11 @@ public final class WorkerConversionVisualCheck {
         check("ok".equals(Employment.hire(actor,station,id,Profession.FARMER)),"Farmer test hire");
         WorkforceData.get(level).setProgress(id,Profession.FARMER.id(),5,121);
         check(IndustrialRules.selectSize(level,station,13),"Farmer test area");
-        var zombie=worker.convertTo(EntityType.ZOMBIE_VILLAGER,false);
+        var zombie=worker.convertTo(net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER,false);
         check(zombie!=null&&EmploymentData.get(level).awaitingCure(id),"Farmer infection before save");
         zombie.setNoAi(true);
         zombie.setInvulnerable(true);
-        station.industry.putUUID("visual_zombie",zombie.getUUID());
+        station.industry.store("visual_zombie", net.minecraft.core.UUIDUtil.CODEC,zombie.getUUID());
         station.setChanged();
         System.out.println("FARMER_INFECTION_PREPARED_FOR_RESTART");
     }
@@ -66,7 +66,7 @@ public final class WorkerConversionVisualCheck {
         var id=station.worker;
         check(id!=null&&EmploymentData.get(level).awaitingCure(id)&&IndustrialRules.size(level,station)==13,
             "Saved farmer infection, assignment and 13×13");
-        var entity=level.getEntity(station.industry.getUUID("visual_zombie"));
+        var entity=level.getEntity(station.industry.read("visual_zombie", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         check(entity instanceof ZombieVillager,"Reloaded infected farmer entity missing");
         var zombie=(ZombieVillager)entity;
         var saved=zombie.saveWithoutId(new CompoundTag());

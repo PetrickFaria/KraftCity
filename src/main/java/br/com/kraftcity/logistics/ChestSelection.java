@@ -90,7 +90,7 @@ public final class ChestSelection {
                 || !player.canInteractWith(target.getBlockPos(), .5)) return null;
         var origin = player.getEyePosition();
         var ray = target.getLocation().subtract(origin);
-        double reach = player.getReachDistance() + .5;
+        double reach = player.blockInteractionRange() + .5;
         if (!Double.isFinite(ray.lengthSqr()) || ray.lengthSqr() > reach * reach) return null;
         var hit = player.level().clip(new ClipContext(origin, target.getLocation().add(ray.normalize().scale(.01)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));

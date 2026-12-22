@@ -25,7 +25,7 @@ public final class WorkerPickup {
 
     public static boolean allows(Villager worker,ItemStack stack){
         var id=Registry.ITEM.getKey(stack.getItem());
-        return !stack.isEmpty()&&id!=null&&worker.getPersistentData().getCompoundOrEmpty(KEY).getBoolean(id.toString());
+        return !stack.isEmpty()&&id!=null&&worker.getPersistentData().getCompoundOrEmpty(KEY).getBooleanOr(id.toString(), false);
     }
 
     @SubscribeEvent
@@ -72,7 +72,7 @@ public final class WorkerPickup {
         var data=worker.getPersistentData();
         var items=data.getCompoundOrEmpty(KEY);
         if(action.equals("listar")){
-            source.sendSuccess(Component.literal(items.isEmpty()?"Nenhum item personalizado.":String.join(", ",new TreeSet<>(items.getAllKeys()))),false);
+            source.sendSuccess(Component.literal(items.isEmpty()?"Nenhum item personalizado.":String.join(", ",new TreeSet<>(items.keySet()))),false);
             return 1;
         }
         if(action.equals("limpar")){

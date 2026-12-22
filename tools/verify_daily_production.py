@@ -59,8 +59,8 @@ assert 'SoundEvents.VILLAGER_NO' in events and 'SoundEvents.BELL_BLOCK' not in e
 assert 'playProductionBell(level,residents)' in events and 'return;' not in events[events.index('private void playProductionBell'):events.index('@SubscribeEvent public void onVillagerJoin')]
 assert 'finishEmeraldTransfer(level,villager,villager.getPersistentData().getCompoundOrEmpty(EMERALD_TRANSFER),true)' in events
 assert 'pending_fragments' in be and 'last_production_game_time' in be
-assert 'ContainerHelper.saveAllItems(tag,outputItems)' in be
-assert 'ContainerHelper.loadAllItems(tag,outputItems)' in be
+assert 'ContainerHelper.saveAllItems(output, outputItems)' in be
+assert 'ContainerHelper.loadAllItems(input, outputItems)' in be
 assert 'for(int slot=0;slot<OUTPUT_SLOTS&&pendingFragments>0;slot++)' in be
 assert 'mayPlace(ItemStack stack){return false;}' in menu
 assert 'countResources(ServerLevel level, ResidenceData.Home home)' in menu and 'for (var pos : home.cells())' in menu

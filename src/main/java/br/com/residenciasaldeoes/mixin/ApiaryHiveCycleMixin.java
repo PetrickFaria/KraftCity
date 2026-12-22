@@ -49,7 +49,7 @@ public abstract class ApiaryHiveCycleMixin {
                 continue;
             }
             if(!data.contains(KRAFTCITY$ORIGINAL_MINIMUM))continue;
-            access.kraftcity$setMinimum(data.getInt(KRAFTCITY$ORIGINAL_MINIMUM));
+            access.kraftcity$setMinimum(data.getIntOr(KRAFTCITY$ORIGINAL_MINIMUM, 0));
             data.remove(KRAFTCITY$ORIGINAL_MINIMUM);
         }
     }

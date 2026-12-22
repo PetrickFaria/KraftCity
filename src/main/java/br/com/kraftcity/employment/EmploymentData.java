@@ -1,5 +1,8 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.persistence.ItemStackNbt;
+import br.com.kraftcity.persistence.KraftSavedData;
+import com.mojang.serialization.DynamicOps;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -10,10 +13,13 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** Single authority for block-owned inventories. Portable items carry an identity, never item copies. */
 public final class EmploymentData extends SavedData {
     public static final String NAME="kraftcity_employment";
+    private static final SavedDataType<EmploymentData> TYPE = KraftSavedData.registryType(
+            NAME, EmploymentData::new, EmploymentData::load, EmploymentData::save);
     public static final int COMMON=18, TOOL=27, INPUT_A=28, INPUT_B=29, EQUIPMENT=30, PAYMENT=31, SLOTS=32;
     public static final int BAKER_INPUT=32, BAKER_OUTPUT=33, BAKER_CARGO=34, SPECIALTY_INPUT=35, COMMERCIAL_SLOTS=39;
     private long revision;
@@ -21,7 +27,7 @@ public final class EmploymentData extends SavedData {
     private final Map<UUID,Station> stations=new LinkedHashMap<>();
     private List<Station> stationSnapshot;
     public static EmploymentData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(EmploymentData::load,EmploymentData::new,NAME);
+        return KraftSavedData.get(level.getServer().overworld(), TYPE);
     }
     private final CompoundTag detachedSoldiers=new CompoundTag();
     public void saveDetachedSoldier(UUID id,CompoundTag snapshot){detachedSoldiers.put(id.toString(),snapshot.copy());setDirty();}
@@ -156,7 +162,11 @@ public final class EmploymentData extends SavedData {
         inventory.setChanged();
     }
 
-    @Override public CompoundTag save(CompoundTag root){
+    public CompoundTag save(CompoundTag root) {
+        return save(root, ItemStackNbt.serverOps());
+    }
+
+    private CompoundTag save(CompoundTag root, DynamicOps<Tag> ops) {
         root.putInt("schema",1);root.putBoolean("wolf_trainer_split",true);ListTag entries=new ListTag();
         for(Station s:stations.values()){
             CompoundTag t=new CompoundTag();t.store("id", net.minecraft.core.UUIDUtil.CODEC,s.id);t.putString("sector",s.sector.name());
@@ -164,14 +174,14 @@ public final class EmploymentData extends SavedData {
             if(s.worker!=null)t.store("worker", net.minecraft.core.UUIDUtil.CODEC,s.worker);
             if(!s.additionalBuilders.isEmpty()){
                 var crew=new ListTag();
-                s.additionalBuilders.forEach(id->crew.add(NbtUtils.createUUID(id)));
+                s.additionalBuilders.forEach(id->crew.add(net.minecraft.core.UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, id).getOrThrow()));
                 t.put("builder_crew",crew);
             }
             t.putBoolean("active",s.active);t.putString("dimension",s.dimension.identifier().toString());t.putLong("position",s.pos.asLong());
             ListTag items=new ListTag();for(int i=0;i<s.getContainerSize();i++)if(!s.getItem(i).isEmpty()){
-                CompoundTag item=s.getItem(i).save(new CompoundTag());item.putInt("slot",i);items.add(item);
+                CompoundTag item=ItemStackNbt.write(ops, s.getItem(i));item.putInt("slot",i);items.add(item);
             }
-            t.put("military",s.military.copy());ListTag gear=new ListTag();for(int i=0;i<6;i++){CompoundTag e=s.equipment.getItem(i).save(new CompoundTag());e.putInt("slot",i);gear.add(e);}t.put("military_equipment",gear);
+            t.put("military",s.military.copy());ListTag gear=new ListTag();for(int i=0;i<6;i++){CompoundTag e=ItemStackNbt.write(ops, s.equipment.getItem(i));e.putInt("slot",i);gear.add(e);}t.put("military_equipment",gear);
             t.put("items",items);t.put("industry",s.industry.copy());t.put("commerce",s.commerce.copy());entries.add(t);
         }
         root.put("stations",entries);root.put("detachedSoldiers",detachedSoldiers.copy());
@@ -180,21 +190,25 @@ public final class EmploymentData extends SavedData {
         root.put("infections",infected);
         return root;
     }
-    public static EmploymentData load(CompoundTag root){
+    public static EmploymentData load(CompoundTag root) {
+        return load(root, ItemStackNbt.serverOps());
+    }
+
+    private static EmploymentData load(CompoundTag root, DynamicOps<Tag> ops) {
         if(root.getIntOr("schema", 0)!=1)throw new IllegalArgumentException("Unsupported employment schema");
         EmploymentData data=new EmploymentData();data.detachedSoldiers.merge(root.getCompoundOrEmpty("detachedSoldiers"));
         var infections=root.getCompoundOrEmpty("infections");
-        for(var key:infections.getAllKeys())if(infections.hasUUID(key))
-            data.infections.put(UUID.fromString(key),infections.getUUID(key));
+        for(var key:infections.keySet())if(infections.read(key, net.minecraft.core.UUIDUtil.CODEC).isPresent())
+            data.infections.put(UUID.fromString(key),infections.read(key, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         boolean oldWolfProfession=!root.getBooleanOr("wolf_trainer_split", false);
         for(Tag raw:root.getListOrEmpty("stations")){
             CompoundTag t=(CompoundTag)raw;Station s=new Station(data,t.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),Profession.Sector.valueOf(t.getStringOr("sector", "")));
-            s.military=t.getCompoundOrEmpty("military").copy();for(Tag rawGear:t.getListOrEmpty("military_equipment")){var e=(CompoundTag)rawGear;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStack.of(e));}
+            s.military=t.getCompoundOrEmpty("military").copy();for(Tag rawGear:t.getListOrEmpty("military_equipment")){var e=(CompoundTag)rawGear;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=6)throw new IllegalArgumentException("Invalid military equipment slot");restoreStack(s.equipment,slot,ItemStackNbt.read(ops, e));}
             s.industry=t.getCompoundOrEmpty("industry").copy();s.commerce=t.getCompoundOrEmpty("commerce").copy();
             s.profession=Profession.byId(t.getStringOr("profession", ""));s.worker=t.read("worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
             if(s.sector==Profession.Sector.BUILDER){
                 for(var member:t.getListOrEmpty("builder_crew")){
-                    var id=NbtUtils.loadUUID(member);
+                    var id=net.minecraft.core.UUIDUtil.CODEC.parse(NbtOps.INSTANCE, member).getOrThrow();
                     if(!s.hasWorker(id)&&s.canHire())s.hireWorker(id);
                 }
             }
@@ -203,7 +217,7 @@ public final class EmploymentData extends SavedData {
                 s.industry.putBoolean("legacy_wolf_post",true);
             }
             s.active=t.getBooleanOr("active", false);s.dimension=ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,Identifier.parse(t.getStringOr("dimension", "")));s.pos=BlockPos.of(t.getLongOr("position", 0L));
-            for(Tag item:t.getListOrEmpty("items")){CompoundTag e=(CompoundTag)item;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");restoreStack(s,slot,ItemStack.of(e));}
+            for(Tag item:t.getListOrEmpty("items")){CompoundTag e=(CompoundTag)item;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=s.getContainerSize())throw new IllegalArgumentException("Invalid station slot");restoreStack(s,slot,ItemStackNbt.read(ops, e));}
             s.recoverIndustrialStorage();
             if(data.stations.putIfAbsent(s.id,s)!=null)throw new IllegalArgumentException("Duplicate station identity");
         }

@@ -1,5 +1,6 @@
 package br.com.kraftcity.commerce;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -265,7 +266,7 @@ public final class SpecialtyWork {
     private static CompoundTag quota(ServerLevel level,Villager worker,Profession profession) {
         var root=worker.getPersistentData();
         var data=root.getCompoundOrEmpty("KraftCityCommercialQuota");
-        var quota=data.getCompound(profession.path);
+        var quota=data.getCompoundOrEmpty(profession.path);
         long shift=BakerShift.observe(level);
         if (!quota.contains("shift")||quota.getLong("shift")!=shift) {
             quota=new CompoundTag();
@@ -292,7 +293,7 @@ public final class SpecialtyWork {
 
     private static CompoundTag grillMeatQuota(ServerLevel level,Villager worker) {
         var totals=quota(level,worker,Profession.GRILL_COOK);
-        if(!totals.contains("meat",Tag.TAG_INT)){
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(totals, "meat", Tag.TAG_INT)){
             // Existing worlds store one legacy counter per item ID for the current shift.
             long used=0;
             for(var key:List.copyOf(totals.keySet())){
@@ -385,7 +386,7 @@ public final class SpecialtyWork {
         if(slot<0)return false;
         var preview=inventory.extractItem(slot,1,true);
         var tagged=preview.copy();
-        if(tagged.is(Items.MILK_BUCKET))tagged.getOrCreateTag().put(RECEIPT,receipt(level,source));
+        if(tagged.is(Items.MILK_BUCKET))ItemMetadata.update(tagged, tag -> tag.put(RECEIPT, receipt(level, source)));
         if(!IndustrialWork.insert(station,tagged,false))return false;
         var actual=inventory.extractItem(slot,1,false);
         if(!ItemStack.matches(actual,preview)||!CommercialWork.stillWorker(level,station,worker)
@@ -398,7 +399,7 @@ public final class SpecialtyWork {
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getIntOr(key, 0)+1);
         if(actual.is(Items.MILK_BUCKET)){
-            station.commerce.put(LAST_MILK_SOURCE,tagged.getTag().getCompound(RECEIPT).copy());
+            station.commerce.put(LAST_MILK_SOURCE,ItemMetadata.copy(tagged).getCompound(RECEIPT).copy());
             station.setChanged();
         }
         return true;
@@ -442,11 +443,11 @@ public final class SpecialtyWork {
 
     private static boolean emptyBucket(EmploymentData.Station station) {
         var milk=station.getItem(INPUT+2);
-        var tag=milk.getTag();
-        if(tag==null||!tag.contains(RECEIPT,Tag.TAG_COMPOUND))return IndustrialWork.insert(station,new ItemStack(Items.BUCKET),true);
+        var tag=ItemMetadata.copy(milk);
+        if(tag==null||!br.com.kraftcity.persistence.NbtTypes.contains(tag, RECEIPT, Tag.TAG_COMPOUND))return IndustrialWork.insert(station,new ItemStack(Items.BUCKET),true);
         var pending=station.commerce.getListOrEmpty(RETURNS);
         if(pending.size()>=MAX_PENDING_RETURNS)return false;
-        pending.add(tag.getCompound(RECEIPT).copy());
+        pending.add(tag.getCompoundOrEmpty(RECEIPT).copy());
         station.commerce.put(RETURNS,pending);
         station.setChanged();
         return true;
@@ -459,7 +460,7 @@ public final class SpecialtyWork {
         if(pending.isEmpty()&&firstBucket<0)return false;
         var tried=new HashSet<CompoundTag>();
         for (int i=0;i<pending.size();i++) {
-            var item=pending.getCompound(i);
+            var item=pending.getCompoundOrEmpty(i);
             if(!tried.add(item))continue;
             var source=bucketSource(level,station,item);
             if(source==null)continue;
@@ -499,13 +500,12 @@ public final class SpecialtyWork {
             var stored=station.getItem(slot);
             if(!stored.is(Items.BUCKET))continue;
             var offered=stored.copy();
-            var tag=offered.getTag();
+            var tag=ItemMetadata.copy(offered);
             int deposited=-1;
-            if(tag!=null&&tag.contains(RECEIPT,Tag.TAG_COMPOUND)){
-                var source=bucketSource(level,station,tag.getCompound(RECEIPT));
+            if(tag!=null&&br.com.kraftcity.persistence.NbtTypes.contains(tag, RECEIPT, Tag.TAG_COMPOUND)){
+                var source=bucketSource(level,station,tag.getCompoundOrEmpty(RECEIPT));
                 if(source==null)continue;
-                tag.remove(RECEIPT);
-                if(tag.isEmpty())offered.setTag(null);
+                ItemMetadata.update(offered, data -> data.remove(RECEIPT));
                 deposited=sendBuckets(level,station,worker,source,offered);
             }else{
                 if(legacySources==null){

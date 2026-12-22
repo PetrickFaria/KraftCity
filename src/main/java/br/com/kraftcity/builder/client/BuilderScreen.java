@@ -230,7 +230,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         var crew=menu.snapshot.getListOrEmpty("crew");
         for(int index=0;index<crew.size();index++){
-            var row=crew.getCompound(index);
+            var row=crew.getCompoundOrEmpty(index);
             var id=row.getUUID("id");
             var name=KraftGui.fit(font,row.getString("name"),105);
             button(8+120*(index%2),230+20*(index/2),116,name,()->command(17,id.toString()))
@@ -252,7 +252,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
     private void crewControls(){
         var crew=menu.snapshot.getListOrEmpty("crew");
         for(int i=0;i<crew.size();i++){
-            var member=crew.getCompound(i);
+            var member=crew.getCompoundOrEmpty(i);
             var id=member.getUUID("id");
             int column=CREW_WIDTH/crew.size();
             int width=Math.min(152,column-10);
@@ -276,7 +276,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         }
         int column=CREW_WIDTH/crew.size();
         for(int i=0;i<crew.size();i++){
-            var member=crew.getCompound(i);
+            var member=crew.getCompoundOrEmpty(i);
             int center=CREW_LEFT+i*column+column/2;
             drawCenteredString(pose,font,KraftGui.fit(font,member.getString("name"),column-12),center,CREW_TOP+9,KraftGui.TEXT);
             drawCenteredString(pose,font,"Construtor · Lv"+member.getInt("level"),center,CREW_TOP+22,KraftGui.SECONDARY);
@@ -290,7 +290,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         var crew=menu.snapshot.getListOrEmpty("crew");
         int offset=x-leftPos-CREW_LEFT;
         if(crew.isEmpty()||y<topPos+CREW_TOP||y>=topPos+CREW_TOP+47||offset<0||offset>=CREW_WIDTH)return;
-        var member=crew.getCompound(offset/(CREW_WIDTH/crew.size()));
+        var member=crew.getCompoundOrEmpty(offset/(CREW_WIDTH/crew.size()));
         var name=member.getString("name");
         var goal=member.getInt("goal");
         String xp=experience(member)+(goal>0?" de "+goal:"")+" XP";
@@ -396,7 +396,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             drawCenteredString(p,font,"Deseja continuar?",imageWidth/2,55,KraftGui.SECONDARY);
             var rows=unknownData.getListOrEmpty("rows");
             for(int i=0;i<rows.size();i++){
-                var row=rows.getCompound(i);
+                var row=rows.getCompoundOrEmpty(i);
                 font.draw(p,KraftGui.fit(font,row.getString("id"),352),12,72+i*12,KraftGui.TEXT);
                 font.draw(p,Integer.toString(row.getInt("count")),375,72+i*12,KraftGui.SECONDARY);
             }
@@ -408,7 +408,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             String[] headings={"Total","Pronto","Estoque","Baús","Res.","Falta"};
             for(int i=0;i<headings.length;i++)font.draw(p,headings[i],174+i*42,52,KraftGui.SECONDARY);
             for(int i=0;i<MATERIAL_PAGE&&materialPage*MATERIAL_PAGE+i<rows.size();i++){
-                var row=rows.getCompound(materialPage*MATERIAL_PAGE+i);
+                var row=rows.getCompoundOrEmpty(materialPage*MATERIAL_PAGE+i);
                 int yRow=64+i*12;
                 font.draw(p,KraftGui.fit(font,Component.translatable(row.getString("item")).getString(),154),12,yRow,KraftGui.TEXT);
                 int xRow=174;
@@ -473,7 +473,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
         font.draw(p,job.getIntOr("placed", 0)+" colocados · "+job.getIntOr("pending", 0)+" restantes · "
                 +job.getIntOr("total", 0)+" total · "+percent(job)+"%",12,125,KraftGui.SECONDARY);
         font.draw(p,job.getIntOr("workers", 0)+"/"+job.getIntOr("assigned", 0)+" Construtores ativos",258,158,KraftGui.SECONDARY);
-        String status=job.contains("missing",Tag.TAG_STRING)
+        String status=br.com.kraftcity.persistence.NbtTypes.contains(job, "missing", Tag.TAG_STRING)
             ?Component.translatable("gui.kraftcity.builder_missing",Component.translatable(job.getStringOr("missing", ""))).getString()
             :job.getStringOr("status", "");
         font.draw(p,KraftGui.fit(font,status,235),8,198,0xFFFFD68A);
@@ -505,7 +505,7 @@ public final class BuilderScreen extends KraftContainerScreen<BuilderMenu> {
             if(menu.page==BuilderMenu.PREPARATION&&!positions.isEmpty()&&x>=leftPos+266&&x<leftPos+429&&y>=topPos+162&&y<topPos+179){
                 var details=new java.util.ArrayList<Component>();
                 for(int i=0;i<positions.size();i++){
-                    var row=positions.getCompound(i);
+                    var row=positions.getCompoundOrEmpty(i);
                     details.add(Component.literal((i+1)+". "+(row.getBoolean("confirmed")
                         ?BlockPos.of(row.getLong("origin")).toShortString()+" · "+row.getInt("rotation")*90+"°"
                             +" · espelho "+switch(row.getInt("mirror")){case 1->"X";case 2->"Z";default->"—";}

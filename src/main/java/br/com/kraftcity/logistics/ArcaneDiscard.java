@@ -28,14 +28,14 @@ final class ArcaneDiscard {
     private record Lid(Field openers, Method open, Method close, boolean quietClose) {}
 
     private static boolean knownProtocol(String version) {
-        return version.equals("1.0.5") || version.equals("1.0.13");
+        return version.equals("2.0.0");
     }
 
     private static final class Integration {
         private static final Api API = load();
 
         private static Api load() {
-            var mod = ModList.get().getModContainerById(MOD);
+            var mod = ModList.getModContainerById(MOD);
             if (mod.isEmpty() || !knownProtocol(mod.get().getModInfo().getVersion().toString())) return null;
             try {
                 ClassLoader loader = mod.get().getMod().getClass().getClassLoader();
@@ -54,7 +54,7 @@ final class ArcaneDiscard {
         private static final Lid API=load();
 
         private static Lid load(){
-            var mod=ModList.get().getModContainerById(MOD);
+            var mod=ModList.getModContainerById(MOD);
             if(mod.isEmpty())return null;
             try {
                 var chest=Class.forName(CHEST_CLASS,false,mod.get().getMod().getClass().getClassLoader());

@@ -53,7 +53,7 @@ public final class ResidenceGameTests {
         var state=player.getPersistentData();
         var data=ResidenceData.get(level);
         var villagers=new java.util.ArrayList<Villager>();
-        for(int i=0;i<6;i++)villagers.add(h.spawn(EntityType.VILLAGER,new BlockPos(4+i%3,2,6+i/3)));
+        for(int i=0;i<6;i++)villagers.add(h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4+i%3,2,6+i/3)));
         VillagerResidenceEvents.startRegistration(player,absolute);
         for(int index=0;index<6;index++){
             var resident=villagers.get(index);
@@ -61,7 +61,7 @@ public final class ResidenceGameTests {
                 var click=new net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract(player,
                     net.minecraft.world.InteractionHand.MAIN_HAND,resident);
                 check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(click),"Registration reached normal villager interaction");
-                check(state.getBoolean("residenciasaldeoes_register"),"Registration ended after a villager click");
+                check(state.getBooleanOr("residenciasaldeoes_register", false),"Registration ended after a villager click");
             }
             check((data.owner(resident.getUUID())!=null)==(index<5),"Duplicate or capacity rule broken");
         }
@@ -71,17 +71,17 @@ public final class ResidenceGameTests {
             Direction.UP,absolute,false);
         check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent
             .RightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,absolute,block))
-            &&!state.getBoolean("residenciasaldeoes_register"),"Block click did not cancel");
+            &&!state.getBooleanOr("residenciasaldeoes_register", false),"Block click did not cancel");
         VillagerResidenceEvents.startRegistration(player,absolute);
-        var pig=h.spawn(EntityType.PIG,new BlockPos(6,2,5));
+        var pig=h.spawn(net.minecraft.world.entity.EntityTypes.PIG,new BlockPos(6,2,5));
         check(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent
             .EntityInteract(player,net.minecraft.world.InteractionHand.MAIN_HAND,pig))
-            &&!state.getBoolean("residenciasaldeoes_register"),"Non-villager click did not cancel");
+            &&!state.getBooleanOr("residenciasaldeoes_register", false),"Non-villager click did not cancel");
         VillagerResidenceEvents.startRegistration(player,absolute);
         level.removeBlock(absolute,false);
         var tick=new net.minecraftforge.event.TickEvent.PlayerTickEvent.Post(player);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(tick);
-        check(!state.getBoolean("residenciasaldeoes_register"),"Breaking the residence did not invalidate registration");
+        check(!state.getBooleanOr("residenciasaldeoes_register", false),"Breaking the residence did not invalidate registration");
         h.succeed();
     }
     private static Object invoke(String name,Class<?>[] types,Object... args){
@@ -167,21 +167,21 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/index")
     public static void captured_resident_identity_rebinds_without_duplicates(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);BlockPos home=h.absolutePos(new BlockPos(6,2,6));check(data.setSize(data.home(level,home),5),"Could not configure capture ordering fixture");
-        Villager original=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,4));
+        Villager original=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,4));
         check(data.link(level,home,original).equals("ok"),"Could not register capture fixture");
-        Villager following=h.spawn(EntityType.VILLAGER,new BlockPos(9,2,4));check(data.link(level,home,following).equals("ok"),"Could not register resident following capture fixture");
+        Villager following=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(9,2,4));check(data.link(level,home,following).equals("ok"),"Could not register resident following capture fixture");
         check(data.reconcileCapturedResident(level,original),"Registered resident identity was not initialized");
         net.minecraft.nbt.CompoundTag captured=original.getPersistentData().copy();
-        Villager duplicateWhileOriginalExists=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,4));duplicateWhileOriginalExists.getPersistentData().merge(captured);
+        Villager duplicateWhileOriginalExists=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,4));duplicateWhileOriginalExists.getPersistentData().merge(captured);
         check(!data.reconcileCapturedResident(level,duplicateWhileOriginalExists),"Duplicate capture copy took a live resident registration");
         original.discard();
-        Villager released=h.spawn(EntityType.VILLAGER,new BlockPos(7,2,4));released.getPersistentData().merge(captured);
+        Villager released=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(7,2,4));released.getPersistentData().merge(captured);
         ResidenceData reloaded=ResidenceData.load(data.save(new net.minecraft.nbt.CompoundTag()));
         check(reloaded.reconcileCapturedResident(level,released),"Release with a new entity UUID did not restore the resident link");
         check(reloaded.owner(released.getUUID())!=null&&reloaded.count(level.dimension(),home)==2,"Resident record was lost or duplicated after release");
         check(new java.util.ArrayList<>(reloaded.residents(level.dimension(),home)).equals(java.util.List.of(released.getUUID(),following.getUUID())),"Captured resident replacement did not preserve its list position");
-        check(reloaded.owner(captured.getUUID("residenciasaldeoes_resident_identity"))==null,"Stable identity leaked into the entity UUID owner index");
-        Villager ordinary=h.spawn(EntityType.VILLAGER,new BlockPos(8,2,4));
+        check(reloaded.owner(captured.read("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())==null,"Stable identity leaked into the entity UUID owner index");
+        Villager ordinary=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,2,4));
         check(!reloaded.reconcileCapturedResident(level,ordinary),"Ordinary villager was treated as a resident");
         System.out.println("CAPTURE_IDENTITY_REBIND_PASSED persisted_token=true duplicate_live_entity_rejected=true");h.succeed();
     }
@@ -192,13 +192,13 @@ public final class ResidenceGameTests {
         var firstConfig=data.home(level,firstHome);check(data.setSize(firstConfig,13),"Could not configure first ordering fixture");
         java.util.List<java.util.UUID> original=new java.util.ArrayList<>();
         for(int i=0;i<5;i++){
-            Villager villager=h.spawn(EntityType.VILLAGER,new BlockPos(3+i,2,3));villager.setCustomName(net.minecraft.network.chat.Component.literal("Duplicado"));
+            Villager villager=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3+i,2,3));villager.setCustomName(net.minecraft.network.chat.Component.literal("Duplicado"));
             check("ok".equals(data.link(level,firstHome,villager)),"Could not link first-home ordering resident "+i);original.add(villager.getUUID());
         }
         var secondConfig=data.home(level,secondHome);check(data.setSize(secondConfig,7),"Could not configure second ordering fixture");
         java.util.List<java.util.UUID> second=new java.util.ArrayList<>();
         for(int i=0;i<3;i++){
-            Villager villager=h.spawn(EntityType.VILLAGER,new BlockPos(8+i,2,8));
+            Villager villager=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8+i,2,8));
             check("ok".equals(data.link(level,secondHome,villager)),"Could not link second-home ordering resident "+i);second.add(villager.getUUID());
         }
         check(data.reorderResident(level.dimension(),firstHome,original.get(4),1),"Last resident could not be moved to second position");
@@ -211,7 +211,7 @@ public final class ResidenceGameTests {
         check(new java.util.ArrayList<>(data.residents(level.dimension(),secondHome)).equals(expectedSecond),"Reordering one home changed another home's sequence");
         ResidenceData restored=ResidenceData.load(data.save(new net.minecraft.nbt.CompoundTag()));
         check(new java.util.ArrayList<>(restored.residents(level.dimension(),firstHome)).equals(expected),"Resident order was not persisted through SavedData serialization");
-        Villager appended=h.spawn(EntityType.VILLAGER,new BlockPos(9,2,3));appended.setCustomName(net.minecraft.network.chat.Component.literal("Duplicado"));
+        Villager appended=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(9,2,3));appended.setCustomName(net.minecraft.network.chat.Component.literal("Duplicado"));
         check("ok".equals(restored.link(level,firstHome,appended)),"New resident could not be appended");
         java.util.List<java.util.UUID> withAppended=new java.util.ArrayList<>(expected);withAppended.add(appended.getUUID());
         check(new java.util.ArrayList<>(restored.residents(level.dimension(),firstHome)).equals(withAppended),"New resident did not appear at the end of the customized order");
@@ -238,7 +238,7 @@ public final class ResidenceGameTests {
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(cp);
         ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
-        Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));v.setAge(0);
+        Villager v=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));v.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());check(data.link(h.getLevel(),h.absolutePos(hp),v).equals("ok"),"Floor home link failed");
         check(anchor.getSize()==3,"Use the default small residence");
         check(h.absolutePos(cp).distSqr(h.absolutePos(hp))>1,"Chest must lie outside the old one-block radius");
@@ -253,11 +253,11 @@ public final class ResidenceGameTests {
             int anchorCount=0,chestCount=0,cargoCount=0;
             for(int slot=0;slot<anchor.getContainerSize();slot++)anchorCount+=anchor.getItem(slot).getCount();
             for(int slot=0;slot<chest.getContainerSize();slot++)chestCount+=chest.getItem(slot).getCount();
-            if(v.getPersistentData().contains(JOB)){var cargo=v.getPersistentData().getCompound(JOB).getList("cargo",10);for(int i=0;i<cargo.size();i++)cargoCount+=ItemStack.of(cargo.getCompound(i)).getCount();}
-            System.out.println("PHYSICAL_TRANSPORT_DIAGNOSTIC paid="+paid[0]+" anchor="+anchorCount+" pending="+anchor.getPendingFragments()+" chest="+chestCount+" cargo="+cargoCount+" stage="+(v.getPersistentData().contains(JOB)?v.getPersistentData().getCompound(JOB).getInt("stage"):-1)+" position="+v.blockPosition()+" openers="+chest.getCombinedOpeners());
+            if(v.getPersistentData().contains(JOB)){var cargo=v.getPersistentData().getCompoundOrEmpty(JOB).getList("cargo",10);for(int i=0;i<cargo.size();i++)cargoCount+=ItemStack.of(cargo.getCompound(i)).getCount();}
+            System.out.println("PHYSICAL_TRANSPORT_DIAGNOSTIC paid="+paid[0]+" anchor="+anchorCount+" pending="+anchor.getPendingFragments()+" chest="+chestCount+" cargo="+cargoCount+" stage="+(v.getPersistentData().contains(JOB)?v.getPersistentData().getCompoundOrEmpty(JOB).getInt("stage"):-1)+" position="+v.blockPosition()+" openers="+chest.getCombinedOpeners());
         });
         h.succeedWhen(()->{
-            if(v.getPersistentData().contains(JOB)&&v.getPersistentData().getCompound(JOB).contains("cargo"))pickup[0]=1;
+            if(v.getPersistentData().contains(JOB)&&v.getPersistentData().getCompoundOrEmpty(JOB).contains("cargo"))pickup[0]=1;
             check(!chest.isEmpty(),"Waiting for floor-anchor physical delivery");
             check(paid[0]>0&&chest.getItem(0).getCount()==paid[0]&&anchor.isEmpty(),"Payment/transport lost or duplicated items");
             check(v.getX()>h.absolutePos(hp).getX()+2,"Courier did not physically approach the chest");
@@ -274,7 +274,7 @@ public final class ResidenceGameTests {
         h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         var start=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
         var old=(EmeraldChestBlockEntity)h.getBlockEntity(cp);
-        var courier=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));
+        var courier=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));
         courier.setAge(0);
         var data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(hp),courier).equals("ok"),"Could not link courier");
@@ -323,7 +323,7 @@ public final class ResidenceGameTests {
         }
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
-        Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));v.setAge(0);
+        Villager v=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));v.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());data.link(h.getLevel(),h.absolutePos(hp),v);
         var home=data.home(h.getLevel(),h.absolutePos(hp));long id=data.nextProductionDawnEventId();
         anchor.recordDailyProduction(id,19);data.queueCollection(home,id,h.getLevel().getGameTime());
@@ -352,15 +352,15 @@ public final class ResidenceGameTests {
         ResidenceChestBinding.bind(anchor,h.getBlockEntity(cp));
         anchor.setDimensions(11, 11);
         // Keep the unavailable resident away from the courier's one-block path.
-        Villager unavailable=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,3));unavailable.setAge(0);unavailable.setNoAi(true);
-        Villager courier=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));courier.setAge(0);
+        Villager unavailable=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(2,2,3));unavailable.setAge(0);unavailable.setNoAi(true);
+        Villager courier=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));courier.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());check(data.link(h.getLevel(),h.absolutePos(hp),unavailable).equals("ok"),"First link failed");check(data.link(h.getLevel(),h.absolutePos(hp),courier).equals("ok"),"Second link failed");
         var home=data.home(h.getLevel(),h.absolutePos(hp));long id=data.nextProductionDawnEventId();
         anchor.recordDailyProduction(id,23);data.queueCollection(home,id,h.getLevel().getGameTime());
         h.succeedWhen(()->{
             check(!unavailable.getPersistentData().contains(JOB),"Unavailable resident assigned");
             if(courier.getPersistentData().contains(JOB)){
-                check(courier.getPersistentData().getCompound(JOB).getLong("anchor")==h.absolutePos(hp).asLong(),"Second resident assigned to the wrong residence");
+                check(courier.getPersistentData().getCompoundOrEmpty(JOB).getLong("anchor")==h.absolutePos(hp).asLong(),"Second resident assigned to the wrong residence");
                 h.succeed();
             }
         });
@@ -394,7 +394,7 @@ public final class ResidenceGameTests {
         for(int i=0;i<2;i++){
             var profession=i==0?br.com.kraftcity.employment.Profession.LUMBERJACK:br.com.kraftcity.employment.Profession.FARMER;
             var post=new BlockPos(4+2*i,2,11);
-            var worker=h.spawn(EntityType.VILLAGER,post.south());
+            var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,post.south());
             worker.setAge(0);
             check(data.link(level,h.absolutePos(homePos),worker).equals("ok"),"Resident registration");
             h.setBlock(post,br.com.kraftcity.employment.WorkModule.INDUSTRIAL.get());
@@ -417,7 +417,7 @@ public final class ResidenceGameTests {
         var start=first.position();
         h.startSequence().thenWaitUntil(()->check(first.getPersistentData().contains(JOB)
             &&!second.getPersistentData().contains(JOB),"The first employed resident did not get the route"))
-            .thenWaitUntil(()->check(first.getPersistentData().getCompound(JOB).getInt("stage")==1
+            .thenWaitUntil(()->check(first.getPersistentData().getCompoundOrEmpty(JOB).getInt("stage")==1
                 &&first.distanceToSqr(start)>9,"The courier did not travel to pick up the fragments"))
             .thenWaitUntil(()->check(chest.countItem(fragment)==19&&anchor.isEmpty(),
                 "Fragments not delivered exactly once")).thenExecute(()->{
@@ -434,8 +434,8 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void resident_opacity_is_individual_and_persistent(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);
-        Villager translucent=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,3));
-        Villager opaque=h.spawn(EntityType.VILLAGER,new BlockPos(9,2,9));
+        Villager translucent=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,3));
+        Villager opaque=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(9,2,9));
         BlockPos firstHome=h.absolutePos(new BlockPos(2,1,2)),secondHome=h.absolutePos(new BlockPos(10,1,10));
         check("ok".equals(data.link(level,firstHome,translucent)),"first resident should link for opacity persistence test");
         check("ok".equals(data.link(level,secondHome,opaque)),"second resident should link for opacity independence test");
@@ -595,7 +595,7 @@ public final class ResidenceGameTests {
                 for(int y=132;y<=133;y++)h.setBlock(new BlockPos(x,y,z),Blocks.STONE);
         }
         h.setBlock(start.west(),ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=h.spawn(EntityType.VILLAGER,start);
+        var resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,start);
         check("ok".equals(ResidenceData.get(level).link(level,h.absolutePos(start.west()),resident)),"unemployed resident not linked");
         var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
         h.setBlock(doorPos,door);
@@ -629,7 +629,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();level.setDayTime(13_001L);level.setWeatherParameters(0,12_000,true,false);level.setRainLevel(1.0F);
         BlockPos homeLocal=new BlockPos(6,2,8);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homeLocal)).setDimensions(5, 5),"Could not expand courier-door residence");
-        Villager courier=h.spawn(EntityType.VILLAGER,new BlockPos(6,2,6));
+        Villager courier=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(6,2,6));
         ResidenceData data=ResidenceData.get(level);BlockPos home=h.absolutePos(homeLocal);
         check("ok".equals(data.link(level,home,courier)),"Could not link courier-door resident");
         BlockPos doorLocal=new BlockPos(7,2,6),unrelatedLocal=new BlockPos(7,2,9);
@@ -644,7 +644,7 @@ public final class ResidenceGameTests {
         var job=new net.minecraft.nbt.CompoundTag();job.putLong("anchor",home.asLong());job.putLong("chest",chest.asLong());
         var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homeLocal);
         ResidenceChestBinding.bind(anchor,level.getBlockEntity(chest));
-        job.putUUID("destination_id",ResidenceChestBinding.target(level,anchor).id());
+        job.store("destination_id", net.minecraft.core.UUIDUtil.CODEC,ResidenceChestBinding.target(level,anchor).id());
         job.putInt("stage",1);job.putLong("chest_approach",destination.asLong());job.putLong("home_approach",h.absolutePos(new BlockPos(6,2,6)).asLong());job.putLong("started",level.getGameTime());
         courier.getPersistentData().put(JOB,job);
         check(VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,courier,door),"Night-rain closure protection was not active before the scoped courier exception");
@@ -655,7 +655,7 @@ public final class ResidenceGameTests {
         check(level.getBlockState(door).getValue(DoorBlock.OPEN),"Courier's active route could not open the protected residential door");
         check(!level.getBlockState(h.absolutePos(unrelatedLocal)).getValue(DoorBlock.OPEN),"Courier exception opened a door outside the active route");
         check((Boolean)invoke("transferJobListsDoor",new Class[]{net.minecraft.nbt.CompoundTag.class,BlockPos.class},
-                courier.getPersistentData().getCompound(JOB),door),"Opened residential door was not tracked for post-passage closure");
+                courier.getPersistentData().getCompoundOrEmpty(JOB),door),"Opened residential door was not tracked for post-passage closure");
         check(VillagerResidenceEvents.shouldBlockResidentDoorOpening(level,courier,door),"Scoped passage exception leaked beyond the setOpen call");
         var crossed=new boolean[1];
         h.succeedWhen(()->{
@@ -672,8 +672,8 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,9);
         h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand residence for two residents");
-        Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,7));first.setAge(0);
-        Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,10));second.setAge(0);second.setNoAi(true);
+        Villager first=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,7));first.setAge(0);
+        Villager second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,10));second.setAge(0);second.setNoAi(true);
         ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check("ok".equals(data.link(level,absoluteHome,first)),"First resident registration failed");
         check("ok".equals(data.link(level,absoluteHome,second)),"Second resident registration failed");
@@ -689,9 +689,9 @@ public final class ResidenceGameTests {
         BlockPos doorApproach=(BlockPos)invoke("findApproach",new Class[]{net.minecraft.server.level.ServerLevel.class,BlockPos.class,Villager.class},level,h.absolutePos(inside),first);
         net.minecraft.world.level.pathfinder.Path doorPath=doorApproach==null?null:first.getNavigation().createPath(doorApproach,0);
         System.out.println("NIGHTDOOR-DIAG initial path="+(doorPath==null?"null":"nodes="+doorPath.getNodeCount()+" reach="+doorPath.canReach()+" target="+doorPath.getTarget())+" floor="+level.getBlockState(h.absolutePos(new BlockPos(4,1,6)))+" villager="+first.position());
-        h.runAtTickTime(100,()->System.out.println("NIGHTDOOR-DIAG tick100 alive="+first.isAlive()+" sleep="+first.isSleeping()+" owner="+(data.owner(first.getUUID())!=null)+" pos="+first.position()+" below="+level.getBlockState(first.blockPosition().below())+" task="+first.getPersistentData().getCompound("residenciasaldeoes_night_door_task")+" navDone="+first.getNavigation().isDone()));
+        h.runAtTickTime(100,()->System.out.println("NIGHTDOOR-DIAG tick100 alive="+first.isAlive()+" sleep="+first.isSleeping()+" owner="+(data.owner(first.getUUID())!=null)+" pos="+first.position()+" below="+level.getBlockState(first.blockPosition().below())+" task="+first.getPersistentData().getCompoundOrEmpty("residenciasaldeoes_night_door_task")+" navDone="+first.getNavigation().isDone()));
         h.runAtTickTime(500,()->{
-            check(!level.getBlockState(h.absolutePos(inside)).getValue(DoorBlock.OPEN),"In-bounds wooden door stayed open; villager="+first.position()+" navDone="+first.getNavigation().isDone()+" task="+first.getPersistentData().getCompound("residenciasaldeoes_night_door_task"));
+            check(!level.getBlockState(h.absolutePos(inside)).getValue(DoorBlock.OPEN),"In-bounds wooden door stayed open; villager="+first.position()+" navDone="+first.getNavigation().isDone()+" task="+first.getPersistentData().getCompoundOrEmpty("residenciasaldeoes_night_door_task"));
             check(!level.getBlockState(h.absolutePos(oneBeyond)).getValue(DoorBlock.OPEN),"One-block-out wooden door stayed open");
             check(level.getBlockState(h.absolutePos(twoBeyond)).getValue(DoorBlock.OPEN),"Door two blocks outside the boundary was changed");
             check(level.getBlockState(h.absolutePos(iron)).getValue(DoorBlock.OPEN),"Iron door was manipulated");
@@ -703,8 +703,8 @@ public final class ResidenceGameTests {
     public static void open_door_task_uses_awake_resident_before_waking_sleeping_leader(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(7, 5),"Could not configure home for three residents");
-        Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));Villager awake=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));
-        Villager nearestDoor=h.spawn(EntityType.VILLAGER,new BlockPos(8,2,6));
+        Villager leader=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));Villager awake=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));
+        Villager nearestDoor=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,2,6));
         ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check(data.link(level,absoluteHome,leader).equals("ok")&&data.link(level,absoluteHome,awake).equals("ok")
                 &&data.link(level,absoluteHome,nearestDoor).equals("ok"),"Could not link residents");
@@ -721,7 +721,7 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/doors")
     public static void unlink_sleeping_resident_restores_standing_pose_and_cancels_route(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager villager=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
+        Villager villager=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check(data.link(level,absoluteHome,villager).equals("ok"),"Could not link fixture resident");
         BlockPos bed=h.absolutePos(new BlockPos(5,2,7));h.setBlock(bed,Blocks.WHITE_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
         check(data.reserveBed(villager.getUUID(),level.dimension(),absoluteHome,bed),"Could not reserve fixture bed");
@@ -823,7 +823,7 @@ public final class ResidenceGameTests {
             }).thenWaitUntil(()->{
                 // Vanilla can consume WALK_TARGET before the test observes it.
                 // The resident's active stroll records the destination it walked toward.
-                var stroll=resident.getPersistentData().getCompound("residenciasaldeoes_night_wander");
+                var stroll=resident.getPersistentData().getCompoundOrEmpty("residenciasaldeoes_night_wander");
                 check(stroll.contains("target")&&stroll.getInt("phase")==0,
                         "Bedless resident did not receive an interior stroll after the route ended");
                 check((Boolean)invoke("insideResidence",new Class[]{BlockPos.class,ResidenceData.Home.class},
@@ -843,7 +843,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setDimensions(5, 5),"Could not configure bedless residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));ResidenceData data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));ResidenceData data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Could not link bedless resident");
         BlockPos doorLocal=new BlockPos(7,3,6);placeOpenDoor(h,doorLocal,Blocks.OAK_DOOR);level.setDayTime(13_001L);
         invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,450_000L+level.getGameTime());
@@ -878,7 +878,7 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-night-door")
     public static void night_door_closure_runs_during_storms(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));ResidenceData data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));ResidenceData data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(homePos),resident).equals("ok"),"Could not link rain resident");
         placeOpenDoor(h,new BlockPos(7,2,6),Blocks.OAK_DOOR);level.setDayTime(13_001L);level.setWeatherParameters(0,12_000, true, true);
         invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,400_000L+level.getGameTime());
@@ -890,7 +890,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));ResidenceData data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,7));ResidenceData data=ResidenceData.get(level);
         BlockPos home=h.absolutePos(homePos),bedLocal=new BlockPos(5,3,5),bed=h.absolutePos(bedLocal);
         check(data.link(level,home,resident).equals("ok"),"Could not link resident with bed");
         var bedHead=Blocks.WHITE_BED.defaultBlockState()
@@ -923,7 +923,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
         for(int x=4;x<=8;x++)for(int z=4;z<=8;z++)if(x!=6||z!=6)h.setBlock(new BlockPos(x,2,z),Blocks.STONE);
-        Villager leader=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(8,3,7));
+        Villager leader=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,7));Villager second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,3,7));
         ResidenceData data=ResidenceData.get(level);BlockPos home=h.absolutePos(homePos);
         check(data.link(level,home,leader).equals("ok")&&data.link(level,home,second).equals("ok"),"Could not link sleeping residents");
         // Keep the second bed's foot clear of the doorway; the previous fixture
@@ -967,9 +967,9 @@ public final class ResidenceGameTests {
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(wetHome)).setDimensions(5, 5),"Could not expand exposed rain residence");
         // A roof over the second anchor means dimension-wide rain is not local there.
         for(int x=10;x<=14;x++)for(int z=4;z<=8;z++)h.setBlock(new BlockPos(x,5,z),Blocks.STONE);
-        Villager wetResident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,6));
-        Villager secondWetResident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,7));
-        Villager shelteredResident=h.spawn(EntityType.VILLAGER,new BlockPos(11,2,6));
+        Villager wetResident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,6));
+        Villager secondWetResident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,7));
+        Villager shelteredResident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(11,2,6));
         var data=ResidenceData.get(level);
         check("ok".equals(data.link(level,h.absolutePos(wetHome),wetResident)),"Could not link exposed rain resident");
         check("ok".equals(data.link(level,h.absolutePos(wetHome),secondWetResident)),"Could not link second exposed rain resident");
@@ -1008,7 +1008,7 @@ public final class ResidenceGameTests {
     public static void daytime_door_task_stops_after_local_rain_ends(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));
         var data=ResidenceData.get(level);BlockPos home=h.absolutePos(homePos);
         check("ok".equals(data.link(level,home,resident)),"Could not link rain-transition resident");
         placeOpenDoor(h,new BlockPos(7,2,6),Blocks.OAK_DOOR);
@@ -1044,7 +1044,7 @@ public final class ResidenceGameTests {
     public static void residential_door_reopened_during_rain_is_closed_again(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
         check("ok".equals(data.link(level,h.absolutePos(homePos),resident)),"Could not link rain-door resident");
         BlockPos localDoor=new BlockPos(7,2,6);placeOpenDoor(h,localDoor,Blocks.OAK_DOOR);
         invoke("beginWeatherDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,ResidenceData.Home.class},level,data.owner(resident.getUUID()));
@@ -1059,7 +1059,7 @@ public final class ResidenceGameTests {
             for(int attempt=0;attempt<4;attempt++)doorBlock.setOpen(resident,level,state,door,true);
             check(!level.getBlockState(door).getValue(DoorBlock.OPEN),
                     "Resident AI reopened a controlled residential door during rain");
-            Villager ordinary=h.spawn(EntityType.VILLAGER,new BlockPos(10,2,6));
+            Villager ordinary=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(10,2,6));
             ordinary.setNoAi(true);
             doorBlock.setOpen(ordinary,level,level.getBlockState(door),door,true);
             check(level.getBlockState(door).getValue(DoorBlock.OPEN),
@@ -1075,7 +1075,7 @@ public final class ResidenceGameTests {
     public static void daytime_residential_doors_reopen_after_rain_ends(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
         check("ok".equals(data.link(level,h.absolutePos(homePos),resident)),"Could not link dry-transition resident");
         BlockPos localDoor=new BlockPos(7,2,6);placeOpenDoor(h,localDoor,Blocks.OAK_DOOR);
         ResidenceData.Home home=data.owner(resident.getUUID());
@@ -1105,8 +1105,8 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/spawns")
     public static void linked_residents_do_not_count_for_natural_golem_or_cat_population(GameTestHelper h){
         floor(h);BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));
-        Villager vanilla=h.spawn(EntityType.VILLAGER,new BlockPos(7,2,6));
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));
+        Villager vanilla=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(7,2,6));
         var level=h.getLevel();var data=ResidenceData.get(level);
         check("ok".equals(data.link(level,h.absolutePos(homePos),resident)),"Could not link spawn-exclusion resident");
         var eligible=ResidentSpawnRules.withoutResidents(level,Villager.class,java.util.List.of(resident,vanilla));
@@ -1134,10 +1134,10 @@ public final class ResidenceGameTests {
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(homePos);anchor.setDimensions(11, 11);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(chestPos);
         ResidenceChestBinding.bind(anchor,chest);
-        Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,6));first.setAge(0);
+        Villager first=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,6));first.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());
         check(data.link(h.getLevel(),h.absolutePos(homePos),first).equals("ok"),"Link failed");
-        Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,6));second.setAge(0);second.setNoAi(true);
+        Villager second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(2,2,6));second.setAge(0);second.setNoAi(true);
         check(data.link(h.getLevel(),h.absolutePos(homePos),second).equals("ok"),"Second link failed");
         var home=data.home(h.getLevel(),h.absolutePos(homePos));
         long id=data.nextProductionDawnEventId();
@@ -1153,13 +1153,13 @@ public final class ResidenceGameTests {
         h.runAfterDelay(290,()->check(chest.isEmpty()&&!first.getPersistentData().contains(JOB),"Collection started before 300 ticks"));
         h.succeedWhen(()->{
             if(first.getPersistentData().contains(JOB)){
-                int stage=first.getPersistentData().getCompound(JOB).getInt("stage");
+                int stage=first.getPersistentData().getCompoundOrEmpty(JOB).getInt("stage");
                 if(first.getNavigation().getPath()!=null&&(stage==0||stage==1)){check(Math.abs(navigationSpeed(first)-.5D)<.0001D,"Courier is running");walked[stage]=true;}
-                if(stage==1&&lastStage[0]!=1){trips[0]++;int carried=0;var cargo=first.getPersistentData().getCompound(JOB).getList("cargo",10);for(int i=0;i<cargo.size();i++)carried+=ItemStack.of(cargo.getCompound(i)).getCount();check(carried>0&&carried<=15,"Courier exceeded trip capacity");}
+                if(stage==1&&lastStage[0]!=1){trips[0]++;int carried=0;var cargo=first.getPersistentData().getCompoundOrEmpty(JOB).getList("cargo",10);for(int i=0;i<cargo.size();i++)carried+=ItemStack.of(cargo.getCompound(i)).getCount();check(carried>0&&carried<=15,"Courier exceeded trip capacity");}
                 lastStage[0]=stage;
             }
-            check(!chest.isEmpty(),"Waiting for physical deposit; resident="+first.blockPosition()+" job="+first.getPersistentData().getCompound(JOB));
-            check(chest.getItem(0).getCount()==produced,"Lost or duplicated fragments: stored="+chest.getItem(0).getCount()+" expected="+produced+" anchor="+anchor.getItem(0).getCount()+" pending="+anchor.getPendingFragments()+" resident="+first.blockPosition()+" job="+first.getPersistentData().getCompound(JOB));
+            check(!chest.isEmpty(),"Waiting for physical deposit; resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
+            check(chest.getItem(0).getCount()==produced,"Lost or duplicated fragments: stored="+chest.getItem(0).getCount()+" expected="+produced+" anchor="+anchor.getItem(0).getCount()+" pending="+anchor.getPendingFragments()+" resident="+first.blockPosition()+" job="+first.getPersistentData().getCompoundOrEmpty(JOB));
             check(Math.abs(first.getX()-startX)>2,"Villager did not walk");
             check(!second.getPersistentData().contains(JOB),"Second resident was assigned conflicting transport");
             check(anchor.isEmpty(),"Anchor not collected");
@@ -1174,7 +1174,7 @@ public final class ResidenceGameTests {
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(cp);
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());check(data.link(h.getLevel(),h.absolutePos(hp),resident).equals("ok"),"Link failed");
         long period=data.nextProductionDawnEventId();anchor.recordDailyProduction(period,50);
         var cargo=anchor.takeAvailableFragments(15);check(cargo.size()==1&&cargo.get(0).getCount()==15,"First trip was not capped at 15");
@@ -1219,7 +1219,7 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_sleep_stops_stale_motion(GameTestHelper h){
-        Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,5));v.setAge(0);
+        Villager v=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,5));v.setAge(0);
         BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),h.absolutePos(home),v).equals("ok"),"Link failed");
         v.startSleeping(h.absolutePos(new BlockPos(5,2,5)));v.setDeltaMovement(.25D,0.0D,0.0D);
@@ -1249,7 +1249,7 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void stale_unregistered_home_poi_is_not_released_or_claimed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homeLocal=new BlockPos(6,2,6);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
+        var resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
         BlockPos home=h.absolutePos(homeLocal);check(data.link(level,home,resident).equals("ok"),"Could not link resident with stale HOME memory");
         BlockPos stale=h.absolutePos(new BlockPos(4,3,4)),candidate=h.absolutePos(new BlockPos(8,3,8));
         check(level.getPoiManager().getType(stale).isEmpty(),"Stale fixture unexpectedly has a POI");
@@ -1279,7 +1279,7 @@ public final class ResidenceGameTests {
         level.setBlock(bed,bedHead,3);
         check(level.getPoiManager().getType(bed).filter(type->type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME)).isPresent(),
                 "Negative-Y test bed did not register its vanilla HOME POI");
-        Villager resident=EntityType.VILLAGER.create(level);check(resident!=null,"Could not create negative-Y resident");
+        Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);check(resident!=null,"Could not create negative-Y resident");
         resident.moveTo(home.getX()+2.5,-60,home.getZ()-.5,0F,0F);resident.setAge(0);level.addFreshEntity(resident);
         var data=ResidenceData.get(level);check(data.link(level,home,resident).equals("ok"),"Could not register negative-Y resident");
         BlockPos staleHome=new BlockPos(bed.getX(),-63,bed.getZ());
@@ -1313,9 +1313,9 @@ public final class ResidenceGameTests {
             level.setBlock(foot,headState.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT),2);
             level.setBlock(bed,headState,2);
         }
-        Villager first=h.spawn(EntityType.VILLAGER,new BlockPos(5,3,7));first.setAge(0);
-        Villager second=h.spawn(EntityType.VILLAGER,new BlockPos(7,3,7));second.setAge(0);
-        Villager third=h.spawn(EntityType.VILLAGER,new BlockPos(8,3,7));third.setAge(0);
+        Villager first=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,7));first.setAge(0);
+        Villager second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(7,3,7));second.setAge(0);
+        Villager third=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,3,7));third.setAge(0);
         var data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(home),first).equals("ok"),"First resident link failed");
         check(data.link(level,h.absolutePos(home),second).equals("ok"),"Second resident link failed");
@@ -1335,7 +1335,7 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void steve_model_preference_round_trips_in_residence_saved_data(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
         check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Could not link model persistence resident");
         check(data.residentModel(resident.getUUID())==ResidentModelType.VILLAGER,"Legacy/default model was not traditional");
         data.setResidentModel(resident.getUUID(),ResidentModelType.STEVE);
@@ -1346,13 +1346,13 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_death_notice_uses_alias_and_unregisters_once(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
         var data=ResidenceData.get(level);check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Resident link failed");
         data.renameResident(resident.getUUID(),"Marta");
         String message=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
                 new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.FALL)).getString();
         check(message.equals("Marta morreu devido a uma queda."),"Unexpected fall notice: "+message);
-        var zombie=net.minecraft.world.entity.EntityType.ZOMBIE.create(level);var skeleton=net.minecraft.world.entity.EntityType.SKELETON.create(level);
+        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(level);var skeleton=net.minecraft.world.entity.EntityTypes.SKELETON.create(level);
         check(zombie!=null&&skeleton!=null,"Could not create death cause fixtures");
         String zombieMessage=((net.minecraft.network.chat.Component)invoke("describeResidentDeath",
                 new Class<?>[]{String.class,net.minecraft.world.damagesource.DamageSource.class},"Marta",net.minecraft.world.damagesource.DamageSource.mobAttack(zombie))).getString();
@@ -1369,8 +1369,8 @@ public final class ResidenceGameTests {
         var death=new net.minecraftforge.event.entity.living.LivingDeathEvent(resident,net.minecraft.world.damagesource.DamageSource.FALL);
         events.onDeath(death);events.onDeath(death);
         check(data.owner(resident.getUUID())==null,"Dead resident remained registered");
-        check(resident.getPersistentData().getBoolean("residenciasaldeoes_death_notice_sent"),"Death notice was not guarded against duplicates");
-        Villager ordinary=h.spawn(EntityType.VILLAGER,new BlockPos(8,2,8));ordinary.setAge(0);
+        check(resident.getPersistentData().getBooleanOr("residenciasaldeoes_death_notice_sent", false),"Death notice was not guarded against duplicates");
+        Villager ordinary=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(8,2,8));ordinary.setAge(0);
         events.onDeath(new net.minecraftforge.event.entity.living.LivingDeathEvent(ordinary,net.minecraft.world.damagesource.DamageSource.GENERIC));
         check(!ordinary.getPersistentData().contains("residenciasaldeoes_death_notice_sent"),"Ordinary villager received resident notification state");
         h.succeed();
@@ -1378,15 +1378,15 @@ public final class ResidenceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_witch_conversion_notifies_and_unregisters(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
         var data=ResidenceData.get(level);check(data.link(level,h.absolutePos(home),resident).equals("ok"),"Resident link failed");
         data.renameResident(resident.getUUID(),"Marta");
-        var witch=net.minecraft.world.entity.EntityType.WITCH.create(level);check(witch!=null,"Could not create witch conversion outcome");
+        var witch=net.minecraft.world.entity.EntityTypes.WITCH.create(level);check(witch!=null,"Could not create witch conversion outcome");
         new VillagerResidenceEvents().onVillagerConversion(new net.minecraftforge.event.entity.living.LivingConversionEvent.Post(resident,witch));
         check(data.owner(resident.getUUID())==null,"Transformed villager remained registered");
         check(data.bedClaim(resident.getUUID())==null,"Transformed resident retained a bed reservation");
-        check(resident.getPersistentData().getBoolean("residenciasaldeoes_witch_notice_sent"),"Witch conversion notice was not emitted");
-        check(!resident.getPersistentData().getBoolean("residenciasaldeoes_death_notice_sent"),"Witch conversion was marked as a death");
+        check(resident.getPersistentData().getBooleanOr("residenciasaldeoes_witch_notice_sent", false),"Witch conversion notice was not emitted");
+        check(!resident.getPersistentData().getBooleanOr("residenciasaldeoes_death_notice_sent", false),"Witch conversion was marked as a death");
         h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/dawn")
@@ -1422,8 +1422,8 @@ public final class ResidenceGameTests {
     public static void resident_fragment_balances_cap_at_twenty_and_persist(GameTestHelper h){
         BlockPos localHome=new BlockPos(5,2,5);h.setBlock(localHome,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(localHome)).setDimensions(5, 5),"Could not expand storage test residence for two residents");
-        Villager adult=h.spawn(EntityType.VILLAGER,new BlockPos(6,2,6));adult.setAge(0);
-        Villager baby=h.spawn(EntityType.VILLAGER,new BlockPos(7,2,6));baby.setAge(-24000);
+        Villager adult=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(6,2,6));adult.setAge(0);
+        Villager baby=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(7,2,6));baby.setAge(-24000);
         ResidenceData data=ResidenceData.get(h.getLevel());BlockPos home=h.absolutePos(localHome);
         check("ok".equals(data.link(h.getLevel(),home,adult))&&"ok".equals(data.link(h.getLevel(),home,baby)),"Could not link storage test residents");
         check(data.creditResidentFragments(adult.getUUID(),18)==18,"Adult initial balance was not credited");
@@ -1448,7 +1448,7 @@ public final class ResidenceGameTests {
     public static void resident_baby_status_persists_and_switches_to_adult_rules_on_growth(GameTestHelper h){
         var level=h.getLevel();BlockPos localHome=new BlockPos(5,2,5);BlockPos home=h.absolutePos(localHome);
         h.setBlock(localHome,ResidenciasDosAldeoes.ANCHOR.get());
-        Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(7,2,7));resident.setAge(-1);
+        Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(7,2,7));resident.setAge(-1);
         var data=ResidenceData.get(level);
         check("ok".equals(data.link(level,home,resident)),"Could not register baby resident");
         check(data.residentIsBaby(resident.getUUID()),"Baby age category was not recorded at registration");
@@ -1466,7 +1466,7 @@ public final class ResidenceGameTests {
     public static void command_dawn_payment(GameTestHelper h){
         floor(h);BlockPos hp=new BlockPos(6,2,6);h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
-        Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));v.setAge(0);
+        Villager v=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));v.setAge(0);
         ResidenceData data=ResidenceData.get(h.getLevel());data.link(h.getLevel(),h.absolutePos(hp),v);
         h.getLevel().setDayTime(18000);
         h.runAtTickTime(5,()->h.getLevel().setDayTime(0));
@@ -1474,8 +1474,8 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void adult_drops_and_baby_exclusion(GameTestHelper h){
-        Villager adult=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,2));adult.setAge(0);
-        Villager baby=h.spawn(EntityType.VILLAGER,new BlockPos(14,2,14));baby.setAge(-24000);
+        Villager adult=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(2,2,2));adult.setAge(0);
+        Villager baby=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(14,2,14));baby.setAge(-24000);
         VillagerResidenceEvents events=new VillagerResidenceEvents();int twos=0;
         for(int i=0;i<10000;i++){
             adult.getPersistentData().remove("residenciasaldeoes_fragment_drop_processed");
@@ -1493,21 +1493,21 @@ public final class ResidenceGameTests {
         adult.getPersistentData().remove("residenciasaldeoes_fragment_drop_processed");
         adult.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,1000F);
         var actualDrops=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                new net.minecraft.world.phys.AABB(adult.blockPosition()).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
+                net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(adult.blockPosition())).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
         check(actualDrops.size()==1,"Actual environmental death did not produce one exclusive fragment stack");
         check(actualDrops.get(0).getItem().getCount()<=2,"Actual death exceeded two fragments");
         h.setBlock(new BlockPos(12,2,8),ResidenciasDosAldeoes.ANCHOR.get());
         ((ResidentialAnchorBlockEntity)h.getBlockEntity(new BlockPos(12,2,8))).setDimensions(11, 11);
         var fake=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
-        var creature=h.spawn(EntityType.SKELETON,new BlockPos(13,2,5));
+        var creature=h.spawn(net.minecraft.world.entity.EntityTypes.SKELETON,new BlockPos(13,2,5));
         for(boolean resident:new boolean[]{false,true})for(int cause=0;cause<3;cause++){
             if(!resident&&cause==0)continue; // Common environmental death was checked above.
             BlockPos pos=new BlockPos(resident?8:2,2,2+cause*4);
-            Villager target=h.spawn(EntityType.VILLAGER,pos);target.setAge(0);
+            Villager target=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,pos);target.setAge(0);
             if(resident)check(ResidenceData.get(h.getLevel()).link(h.getLevel(),h.absolutePos(new BlockPos(12,2,8)),target).equals("ok"),"Resident death fixture failed to link");
             var source=cause==0?net.minecraft.world.damagesource.DamageSource.GENERIC:
                     cause==1?net.minecraft.world.damagesource.DamageSource.playerAttack(fake):net.minecraft.world.damagesource.DamageSource.mobAttack(creature);
-            var area=new net.minecraft.world.phys.AABB(h.absolutePos(pos)).inflate(2);
+            var area=net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(h.absolutePos(pos))).inflate(2);
             var previous=new java.util.HashSet<java.util.UUID>();
             h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,area)
                 .forEach(item->previous.add(item.getUUID()));
@@ -1519,7 +1519,7 @@ public final class ResidenceGameTests {
         }
         baby.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,1000F);
         var babyDrops=h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                new net.minecraft.world.phys.AABB(baby.blockPosition()).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
+                net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(baby.blockPosition())).inflate(2),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
         check(babyDrops.isEmpty(),"Actual baby death dropped fragments");
         h.succeed();
     }

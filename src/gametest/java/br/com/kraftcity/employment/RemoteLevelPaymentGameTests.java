@@ -66,7 +66,7 @@ public final class RemoteLevelPaymentGameTests {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
         helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=helper.spawn(EntityType.VILLAGER,home.east());
+        var resident=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,home.east());
         resident.setNoAi(true);
         resident.setAge(0);
         var worker=resident.getUUID();
@@ -98,7 +98,7 @@ public final class RemoteLevelPaymentGameTests {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
         helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=helper.spawn(EntityType.VILLAGER,home.east());
+        var resident=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,home.east());
         resident.setNoAi(true);
         resident.setAge(0);
         var worker=resident.getUUID();

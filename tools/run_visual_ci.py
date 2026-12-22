@@ -27,7 +27,7 @@ sys.excepthook=annotate_failure
 
 if not shutil.which('xvfb-run'):
     fail('Xvfb is unavailable.')
-flat_world_settings=Path('run-gametest/world/level.dat')
+flat_world_settings=Path('run-gametest/gametestserver/gametestworld/level.dat')
 if not flat_world_settings.exists():
     fail('GameTest flat-world settings unavailable for graphical inspection.')
 # Keep the flat terrain settings without importing active workers and tasks from

@@ -74,7 +74,7 @@ public final class FishermanWork {
     }
 
     public static net.minecraft.world.phys.AABB bounds(BlockPos post) {
-        return new net.minecraft.world.phys.AABB(post.offset(-2,-7,-2),post.offset(3,4,3));
+        return new net.minecraft.world.phys.AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-2,-7,-2)),net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(3,4,3)));
     }
 
     private record WaterFailure(BlockPos pos, String reason) {
@@ -82,7 +82,7 @@ public final class FishermanWork {
             if (!level.hasChunkAt(pos)) return pos.toShortString() + " — " + reason;
             var state=level.getBlockState(pos);
             var fluid=state.getFluidState();
-            var block=net.minecraft.core.Registry.BLOCK.getKey(state.getBlock());
+            var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock());
             var fluidId=net.minecraft.core.Registry.FLUID.getKey(fluid.getType());
             String waterLevel=state.hasProperty(LiquidBlock.LEVEL)?" nível "+state.getValue(LiquidBlock.LEVEL):"";
             String falling=fluid.hasProperty(FlowingFluid.FALLING)&&fluid.getValue(FlowingFluid.FALLING)?", em queda":"";
@@ -92,7 +92,7 @@ public final class FishermanWork {
 
     private record CastFailure(BlockPos pos, String reason) {
         String details(ServerLevel level) {
-            var block=level.hasChunkAt(pos)?net.minecraft.core.Registry.BLOCK.getKey(level.getBlockState(pos).getBlock()):null;
+            var block=level.hasChunkAt(pos)?net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()):null;
             return pos.toShortString()+" — "+reason+(block==null?"":" ("+block+")");
         }
     }

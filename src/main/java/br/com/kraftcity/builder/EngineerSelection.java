@@ -20,7 +20,7 @@ public final class EngineerSelection {
             return (long) size.getX() * size.getY() * size.getZ();
         }
 
-        public AABB box() { return new AABB(min, max.offset(1, 1, 1)); }
+        public AABB box() { return new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(min), net.minecraft.world.phys.Vec3.atLowerCornerOf(max.offset(1, 1, 1))); }
 
         public Bounds moveFace(Direction face, int steps) {
             if (face.getAxisDirection() == Direction.AxisDirection.NEGATIVE)

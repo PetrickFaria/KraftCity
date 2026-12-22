@@ -51,7 +51,7 @@ public final class ResidentWorkplaceGameTests {
     }
 
     private static Villager villager(ServerLevel level, BlockPos feet) {
-        var resident = EntityType.VILLAGER.create(level);
+        var resident = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         check(resident != null, "Villager fixture unavailable");
         resident.setAge(0);
         resident.setPos(Vec3.atBottomCenterOf(feet));

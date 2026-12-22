@@ -79,11 +79,11 @@ public final class FarmerWork {
             if(!level.hasChunkAt(pos)||!level.isEmptyBlock(pos)||reservedFruitSpace(level,station,size,pos))continue;
             var soil=level.getBlockState(pos.below());
             if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))continue;
-            String crop=pending.getString(Long.toString(pos.asLong()));
+            String crop=pending.getStringOr(Long.toString(pos.asLong()), "");
             if(crop.isEmpty()){fallow=true;continue;}
             var type=net.minecraft.resources.Identifier.tryParse(crop);
             if(type==null)continue;
-            var seeds=seed(level,pos,Registry.BLOCK.get(type).defaultBlockState());
+            var seeds=seed(level,pos,net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(type).defaultBlockState());
             if(seeds!=Items.AIR)missing.add(seeds);
         }
         if(fallow)missing.add(Items.WHEAT_SEEDS);
@@ -235,7 +235,7 @@ public final class FarmerWork {
         FarmerLogistics.rescan(v);
         if(!replant){
             var pending=s.industry.getCompoundOrEmpty("farmer_replant");
-            pending.putString(Long.toString(pos.asLong()),Registry.BLOCK.getKey(crop).toString());
+            pending.putString(Long.toString(pos.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(crop).toString());
             s.industry.put("farmer_replant",pending);
             IndustrialWork.alert(l,s,"seed","Falta semente para replantar a mesma cultura.");
         }
@@ -283,7 +283,7 @@ public final class FarmerWork {
             ? ProfessionalToolOutput.goldMultiplier(tool, l.random) : 1;
         if(cane){
             traceHarvest(v,pos.above(),upper,l.getBlockState(pos.above()));
-            if(l.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)){
+            if(l.getGameRules().get(GameRules.BLOCK_DROPS)){
                 dropHarvest(l,s,pos,new ItemStack(Items.SUGAR_CANE,multiplier),true);
                 dropHarvest(l,s,pos.above(),new ItemStack(Items.SUGAR_CANE,multiplier),true);
             }
@@ -459,13 +459,13 @@ public final class FarmerWork {
     }
     private static int sowingSlot(ServerLevel l,EmploymentData.Station s,int size,BlockPos pos){
         var key=Long.toString(pos.asLong());
-        var pending=s.industry.getCompoundOrEmpty("farmer_replant").getString(key);
+        var pending=s.industry.getCompoundOrEmpty("farmer_replant").getStringOr(key, "");
         var soil=l.getBlockState(pos.below());
         if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))return -1;
         int slot=-1,best=0;
         for(int i=0;i<EmploymentData.COMMON;i++){
             var candidate=plant(s.getItem(i));
-            if(candidate==null||!pending.isEmpty()&&!Registry.BLOCK.getKey(candidate.getBlock()).toString().equals(pending))continue;
+            if(candidate==null||!pending.isEmpty()&&!net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(candidate.getBlock()).toString().equals(pending))continue;
             if(candidate.is(Blocks.SUGAR_CANE))continue;
             boolean stem=candidate.getBlock() instanceof StemBlock;
             int border=Math.max(Math.abs(pos.getX()-s.pos.getX()),Math.abs(pos.getZ()-s.pos.getZ()));
@@ -488,7 +488,7 @@ public final class FarmerWork {
             ||s.getItem(slot)!=seed||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool))return false;
         boolean till=!crop.is(Blocks.SUGAR_CANE)&&tillable(soil);
         if(till){
-            if(!br.com.kraftcity.builder.BuilderSafety.routingAreas(l,v,new net.minecraft.world.phys.AABB(ground)).isEmpty()
+            if(!br.com.kraftcity.builder.BuilderSafety.routingAreas(l,v,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(ground))).isEmpty()
                     ||!IndustrialWork.breakAllowed(l,s,v,ground))return false;
             var actor=IndustrialWork.actor(l,s,v);
             var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(ground),

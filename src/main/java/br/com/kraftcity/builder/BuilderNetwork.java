@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.WorkNetwork;
 
 import br.com.kraftcity.employment.*;
@@ -49,7 +50,7 @@ public final class BuilderNetwork {
             return;
         }
         case 2->BlueprintLibrary.refresh(p.level());
-        case 3->{var stack=d.stock.getItem(BuilderData.PLAN);if(stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")){var id=stack.getTag().getUUID("KraftCityPaper");var paper=d.papers.get(id);if(paper!=null&&paper.owner.equals(p.getUUID())){BuilderDrafts.activate(p,m,paper);}}}
+        case 3->{var stack=d.stock.getItem(BuilderData.PLAN);if(stack.is(BuilderModule.PAPER.get())&&ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()){var id=ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();var paper=d.papers.get(id);if(paper!=null&&paper.owner.equals(p.getUUID())){BuilderDrafts.activate(p,m,paper);}}}
         case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
         case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
         case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())&&(value.isEmpty()||j.id.toString().equals(value))){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
@@ -153,7 +154,7 @@ public final class BuilderNetwork {
         message(p,tag);
     }
 
-    public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.level());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.store("station", net.minecraft.core.UUIDUtil.CODEC,m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=plan.hasTag()&&plan.getTag().hasUUID("KraftCityPaper")?d.papers.get(plan.getTag().getUUID("KraftCityPaper")):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().hasWorker(m.selectedWorker));t.putInt("page",m.page);
+    public static void send(ServerPlayer p,BuilderMenu m,boolean library){var d=BuilderData.get(p.level());var t=new CompoundTag();t.putString("type","menu");t.putInt("menu",m.containerId);t.store("station", net.minecraft.core.UUIDUtil.CODEC,m.stationId);t.putInt("ink",d.ink);t.putInt("charge",d.charge);t.putInt("print",d.printTicks);t.putInt("reservedInk",d.printPaid);t.putBoolean("printing",d.printing!=null);t.putLong("inkAvailable",d.inkAvailable());var plan=d.stock.getItem(BuilderData.PLAN);var planPaper=ItemMetadata.hasData(plan)&&ItemMetadata.copy(plan).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()?d.papers.get(ItemMetadata.copy(plan).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()):null;t.putBoolean("approvedReplacement",planPaper!=null&&planPaper.plan!=null&&planPaper.plan.contains("replacements"));t.putBoolean("planValid",plan.is(BuilderModule.PAPER.get())&&planPaper!=null&&planPaper.owner.equals(p.getUUID())&&planPaper.confirmed&&planPaper.issued&&planPaper.job==null);t.putBoolean("employed",m.station().hasWorker(m.selectedWorker));t.putInt("page",m.page);
         var selected=d.jobs.get(m.selectedJob);
         t.putInt("inkSacs",d.storedInkSacs());
         if(selected!=null&&selected.verified){
@@ -261,8 +262,8 @@ public final class BuilderNetwork {
         BuilderData.Paper plan=null;
         if(menu.planMaterials){
             var stack=data.stock.getItem(BuilderData.PLAN);
-            if(stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().hasUUID("KraftCityPaper")){
-                var paper=data.papers.get(stack.getTag().getUUID("KraftCityPaper"));
+            if(stack.is(BuilderModule.PAPER.get())&&ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+                var paper=data.papers.get(ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 if(paper!=null&&paper.owner.equals(player.getUUID())&&data.fullyPlanned(paper))plan=paper;
             }
             blueprint=data.blueprint(plan);
@@ -284,7 +285,7 @@ public final class BuilderNetwork {
                 for(var placement:data.placements(plan)){
                     for(var material:data.blueprint(placement).materials.entrySet())
                         totals.merge(material.getKey(),material.getValue(),Integer::sum);
-                    var recorded=placement.plan==null?new CompoundTag():placement.plan.getCompound("remaining");
+                    var recorded=placement.plan==null?new CompoundTag():placement.plan.getCompoundOrEmpty("remaining");
                     for(var key:recorded.keySet()){
                         var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(net.minecraft.resources.Identifier.parse(key));
                         if(item!=null)remaining.merge(item,recorded.getIntOr(key, 0),Integer::sum);

@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
@@ -11,21 +12,25 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.*;
-import net.minecraft.world.level.material.*;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.network.chat.Component;
 
 public class WorkBlock extends BaseEntityBlock {
-    public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING=HorizontalDirectionalBlock.FACING;
+    public static final EnumProperty<net.minecraft.core.Direction> FACING=BlockStateProperties.HORIZONTAL_FACING;
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){b.add(FACING);}
     @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     public final Profession.Sector sector;
     public final Profession profession;
-    public WorkBlock(Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of(Material.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
+    public WorkBlock(ResourceKey<Block> id, Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.BLOCK));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new WorkBlockEntity(pos,state);}
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
-    @Override public PushReaction getPistonPushReaction(BlockState state){return PushReaction.BLOCK;}
-    @Override public InteractionResult use(BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
+    @Override public InteractionResult useItemOn(ItemStack used, BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
         if(player instanceof ServerPlayer server&&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
             var s=be.station();
             if(server.isShiftKeyDown()){
@@ -33,7 +38,7 @@ public class WorkBlock extends BaseEntityBlock {
                 server.sendSystemMessage(Component.literal("Modo de associação encerrado."));
             }else if(s!=null)open(server,s);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME);
     }
     public static void open(ServerPlayer player,EmploymentData.Station s){
         open(player,s,null);
@@ -57,26 +62,26 @@ public class WorkBlock extends BaseEntityBlock {
     @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity placer,ItemStack stack){
         super.setPlacedBy(level,pos,state,placer,stack);
         if(level instanceof ServerLevel server&&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
-            if(stack.hasTag()&&stack.getTag().hasUUID("KraftCityStation")){
-                var s=EmploymentData.get(server).station(stack.getTag().getUUID("KraftCityStation"));
+            if(ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+                var s=EmploymentData.get(server).station(ItemMetadata.copy(stack).read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 if(s==null||s.active)throw new IllegalStateException("Invalid portable station placement");
                 s.active=true;s.dimension=server.dimension();s.pos=pos.immutable();s.setChanged();be.bind(s.id);
             }else{
                 var station=be.station();
-                if(sector==Profession.Sector.INDUSTRIAL&&profession==null&&stack.hasTag()){
-                    int area=stack.getTag().getInt("KraftCityFarmerArea");
+                if(sector==Profession.Sector.INDUSTRIAL&&profession==null&&ItemMetadata.hasData(stack)){
+                    int area=ItemMetadata.copy(stack).getIntOr("KraftCityFarmerArea", 0);
                     if(area>=7&&area<=13&&area%2==1){
                         station.industry.putInt("size",area);
-                        if(stack.getTag().hasUUID("KraftCityFarmerAreaOwner"))
-                            station.industry.store("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC,stack.getTag().getUUID("KraftCityFarmerAreaOwner"));
+                        if(ItemMetadata.copy(stack).read("KraftCityFarmerAreaOwner", net.minecraft.core.UUIDUtil.CODEC).isPresent())
+                            station.industry.store("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC,ItemMetadata.copy(stack).read("KraftCityFarmerAreaOwner", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                         station.setChanged();
                     }
                 }
             }
         }
     }
-    @Override public void playerWillDestroy(Level level,BlockPos pos,BlockState state,Player player){
-        super.playerWillDestroy(level,pos,state,player);
+    @Override public BlockState playerWillDestroy(Level level,BlockPos pos,BlockState state,Player player){
+        var destroyed = super.playerWillDestroy(level,pos,state,player);
         if(player.isCreative()&&level instanceof ServerLevel server&&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
             var station=be.station();
             if(station!=null&&Employment.pristineIndustrial(station)){
@@ -84,16 +89,6 @@ public class WorkBlock extends BaseEntityBlock {
                 EmploymentData.get(server).remove(station.id);
             }
         }
-    }
-    @Override public void onRemove(BlockState state,Level level,BlockPos pos,BlockState next,boolean moving){
-        if(state.getBlock()!=next.getBlock()&&level instanceof ServerLevel server
-                &&!(Employment.CONVERTING.get()&&next.getBlock() instanceof WorkBlock)
-                &&level.getBlockEntity(pos) instanceof WorkBlockEntity be){
-            var s=be.station();if(s!=null){
-                if(sector==Profession.Sector.INDUSTRIAL||sector==Profession.Sector.COMMERCIAL)Employment.dropWorkstation(server,s);
-                else Employment.makePortable(server,s);
-            }
-        }
-        super.onRemove(state,level,pos,next,moving);
+        return destroyed;
     }
 }

@@ -86,7 +86,7 @@ public final class VisualClientCheck {
                 if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();br.com.kraftcity.test.CommerceVisualCheck.verifyRestore(l);br.com.kraftcity.test.MilitaryVisualCheck.verifyRestore(l);br.com.kraftcity.test.BuilderVisualCheck.verifyRestore(l);});}
                 ticks++;
                 restoreOperations(mc);
-            }else{if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).setGameMode(net.minecraft.world.level.GameType.CREATIVE);});}br.com.kraftcity.test.CommerceVisualCheck.tick(mc,0);}return;
+            }else{if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();l.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS,false,l.getServer());mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).setGameMode(net.minecraft.world.level.GameType.CREATIVE);});}br.com.kraftcity.test.CommerceVisualCheck.tick(mc,0);}return;
         }
         if(Boolean.getBoolean("kraftcity.builderVisualOnly")){if(Boolean.getBoolean("residencias.visualRestore")){if(!scene){scene=true;mc.getSingleplayerServer().execute(()->br.com.kraftcity.test.BuilderVisualCheck.verifyRestore(mc.getSingleplayerServer().overworld()));}ticks++;br.com.kraftcity.test.BuilderVisualCheck.restoredTick(mc,ticks);if(ticks==1160)mc.stop();}else{if(!scene){scene=true;}br.com.kraftcity.test.BuilderVisualCheck.tick(mc,0);if(br.com.kraftcity.test.BuilderVisualCheck.done())mc.stop();}return;}
         if(Boolean.getBoolean("kraftcity.militaryVisualOnly")&&!Boolean.getBoolean("residencias.visualRestore")){
@@ -154,7 +154,7 @@ public final class VisualClientCheck {
                 level.setWeatherParameters(12000,0,false,false);
                 level.setRainLevel(0F);
                 level.setThunderLevel(0F);
-                level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,server);
+                level.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS,false,server);
                 level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new net.minecraft.world.phys.AABB(-5,-64,0,24,-44,31)).forEach(net.minecraft.world.entity.Entity::discard);
                 for(int x=-5;x<=23;x++)for(int z=0;z<=30;z++){
                     level.setBlock(new BlockPos(x,-59,z),Blocks.SMOOTH_STONE.defaultBlockState(),3);
@@ -191,7 +191,7 @@ public final class VisualClientCheck {
                 // their containers. Do this once, before spawning the courier;
                 // every item dropped during the actual delivery is still counted.
                 level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                        new net.minecraft.world.phys.AABB(new BlockPos(1,-58,8)).inflate(48.0D))
+                        net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(new BlockPos(1,-58,8))).inflate(48.0D))
                         .forEach(net.minecraft.world.entity.Entity::discard);
             });
         }
@@ -212,7 +212,7 @@ public final class VisualClientCheck {
                 if(bound==null||!bound.pos().equals(destination))throw new IllegalStateException("Client courier destination was not manually bound");
                 System.out.println("RESIDENCE_BOUND_CHEST_CLIENT_PASSED");
                 courierApproaches(level,true);
-                var courier=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+                var courier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
                 courier.moveTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);data.link(level,home,courier);
                 long payment=data.nextProductionDawnEventId();anchor.recordDailyProduction(payment,17);
@@ -248,7 +248,7 @@ public final class VisualClientCheck {
                     for(var id:home.residents)if(level.getEntity(id) instanceof net.minecraft.world.entity.npc.villager.Villager resident){
                         var data=resident.getPersistentData();
                         courierInFlight|=data.contains("residenciasaldeoes_emerald_transfer");
-                        var job=data.getCompound("residenciasaldeoes_emerald_transfer");
+                        var job=data.getCompoundOrEmpty("residenciasaldeoes_emerald_transfer");
                         route+=" resident="+resident.position()+" stage="+(job.isEmpty()?"idle":job.getInt("stage"))
                             +" destination="+resident.getNavigation().getTargetPos();
                     }
@@ -256,7 +256,7 @@ public final class VisualClientCheck {
                         +" pending="+anchor.getPendingFragments()+" openers="+chest.getCombinedOpeners()+route;
                     if(!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
                         long loose=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                                new net.minecraft.world.phys.AABB(anchorPos).inflate(48.0D),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))
+                                net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(anchorPos)).inflate(48.0D),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))
                                 .stream().mapToLong(item->item.getItem().getCount()).sum();
                         if(deposited!=17||loose!=0L)throw new IllegalStateException(
                                 "Graphical courier delivery lost/duplicated fragments: expected chest=17 loose=0, got chest="+deposited+" loose="+loose);
@@ -321,7 +321,7 @@ public final class VisualClientCheck {
                 var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(pos);
                 for(int i=0;i<anchor.getContainerSize();i++)anchor.setOutputItem(i,new net.minecraft.world.item.ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),i+1));
                 anchor.setDimensions(11, 11);
-                var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+                var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
                 villager.moveTo(2.5,-58,8.5,0F,0F);villager.setAge(0);level.addFreshEntity(villager);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);
                 data.link(level,pos,villager);
@@ -355,7 +355,7 @@ public final class VisualClientCheck {
                     var block=((x+y)&1)==0?Blocks.RED_CONCRETE:Blocks.BLUE_CONCRETE;
                     level.setBlock(new BlockPos(x,y,3),block.defaultBlockState(),3);
                 }
-                var resident=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+                var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
                 if(resident==null)throw new IllegalStateException("Could not create Steve opacity visual test resident");
                 resident.setNoAi(true);resident.setInvulnerable(true);resident.moveTo(5.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
                 var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);BlockPos home=new BlockPos(1,-58,8);
@@ -377,7 +377,7 @@ public final class VisualClientCheck {
                 if(!anchor.setSize(15))throw new IllegalStateException("Could not size the multi-resident opacity scene");
                 int[] positions={2,4,7,9};int[] ids=new int[MULTI_OPACITY_PERCENTAGES.length];
                 for(int i=0;i<MULTI_OPACITY_PERCENTAGES.length;i++){
-                    var resident=net.minecraft.world.entity.EntityType.VILLAGER.create(level);
+                    var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
                     if(resident==null)throw new IllegalStateException("Could not create multi-resident Steve opacity fixture "+i);
                     resident.setNoAi(true);resident.setInvulnerable(true);resident.moveTo(positions[i]+.5,-58,5.5,0F,0F);level.addFreshEntity(resident);
                     if(!"ok".equals(data.link(level,home,resident)))throw new IllegalStateException("Could not register multi-resident opacity fixture "+i);

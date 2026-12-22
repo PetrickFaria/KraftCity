@@ -93,7 +93,7 @@ public final class ToolVisualCheck extends Screen {
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
         var screen=new ToolVisualCheck();
         for(int i=0;i<screen.workers.length;i++){
-            var worker=EntityType.VILLAGER.create(mc.level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(mc.level);
             worker.setNoAi(true);
             worker.moveTo(mc.player.getX(),mc.player.getY()-25,mc.player.getZ(),0,0);
             mc.level.putNonPlayerEntity(-900-i,worker);
@@ -354,7 +354,7 @@ public final class ToolVisualCheck extends Screen {
     private static final class DrawingVillager extends Villager {
         private ItemStack bow=ItemStack.EMPTY;
         private int ticks;
-        DrawingVillager(Minecraft mc){super(EntityType.VILLAGER,mc.level);}
+        DrawingVillager(Minecraft mc){super(net.minecraft.world.entity.EntityTypes.VILLAGER,mc.level);}
         @Override public ItemStack getUseItem(){return ticks==0?ItemStack.EMPTY:bow;}
         @Override public boolean isUsingItem(){return ticks!=0;}
         @Override public int getUseItemRemainingTicks(){return bow.getUseDuration()-ticks;}

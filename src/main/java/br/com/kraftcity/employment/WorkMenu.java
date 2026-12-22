@@ -114,7 +114,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                     :new int[]{EmploymentData.TOOL,EmploymentData.INPUT_A,farmer?EmploymentData.EQUIPMENT:EmploymentData.INPUT_B};
                 for(int i=0;i<(this.profession==Profession.COLLECTOR?0:(this.profession==Profession.LUMBERJACK||this.profession==Profession.SHEPHERD)?2:inputs.length);i++){
                     int inputIndex=i;
-                    addSlot(new Slot(inventory,inputs[i],auxX(i),FARM_AUX_Y){
+                    addSlot(new Slot(inventory,inputs[i],auxX(i),FARM_AUX_Y, Slot.Section.CONTAINER){
                         @Override public boolean isActive(){return !settingsPage;}
                         @Override public boolean mayPlace(ItemStack stack){
                             if(WorkMenu.this.profession==Profession.LUMBERJACK)return inputIndex==0?br.com.kraftcity.industry.LumberjackWork.cutTicks(stack)>0:br.com.kraftcity.industry.LumberjackWork.sapling(stack);
@@ -132,7 +132,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 for(int i=0;i<4;i++){
                     int stored=EmploymentData.TOOL+i;
                     if(this.profession==Profession.MINER||this.profession==Profession.FISHERMAN){
-                        addSlot(new Slot(inventory,stored,WORKSHOP_INPUT_X+i*WORKSHOP_INPUT_STEP,101){
+                        addSlot(new Slot(inventory,stored,WORKSHOP_INPUT_X+i*WORKSHOP_INPUT_STEP,101, Slot.Section.CONTAINER){
                             @Override public boolean isActive(){return !settingsPage;}
                             @Override public boolean mayPlace(ItemStack stack){
                                 return br.com.kraftcity.industry.WorkshopMaterials.accepts(WorkMenu.this.profession,stored,stack);
@@ -142,7 +142,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 }
             }
         }
-        if(!fieldLayout&&!bakerLayout&&!aquaristLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101){
+        if(!fieldLayout&&!bakerLayout&&!aquaristLayout)addSlot(new Slot(inventory,EmploymentData.PAYMENT,hiring?187:274,hiring?158:101, Slot.Section.CONTAINER){
             @Override public boolean isActive(){return !hiring&&!settingsPage;}
             @Override public boolean mayPickup(Player player){return !hiring;}
             @Override public boolean mayPlace(ItemStack stack){
@@ -166,7 +166,7 @@ public final class WorkMenu extends AbstractContainerMenu {
             final int index = slot;
             aquaticAnimals[slot] = addDataSlot(stationData(station -> AquariumAnimals.display(((ServerPlayer) player).level(), station, index)));
             int row = slot < 5 ? 0 : slot < 10 ? 1 : 2;
-            addSlot(new Slot(inventory, index, AQUARIUM_WIDTH / 2 - 8 + 18 * AQUARIUM_COLUMNS[slot], 63 + 18 * row) {
+            addSlot(new Slot(inventory, index, AQUARIUM_WIDTH / 2 - 8 + 18 * AQUARIUM_COLUMNS[slot], 63 + 18 * row, Slot.Section.CONTAINER) {
                 @Override public boolean isActive() { return !settingsPage && (index < aquaristCapacity() || hasItem()); }
                 @Override public boolean mayPlace(ItemStack stack) {
                     return isActive() && index < aquaristCapacity() && !aquariumLinked(index)
@@ -176,7 +176,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 @Override public int getMaxStackSize() { return 1; }
             });
         }
-        addSlot(new Slot(inventory, AquaristWork.KELP, 145, 43) {
+        addSlot(new Slot(inventory, AquaristWork.KELP, 145, 43, Slot.Section.CONTAINER) {
             @Override public boolean isActive() { return !settingsPage; }
             @Override public boolean mayPlace(ItemStack stack) { return isActive() && stack.is(Items.KELP); }
         });
@@ -194,7 +194,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     /** Queue widgets depend on the synchronized slot state, even when only data slots change. */
     @Override public void setData(int index, int value) {
         super.setData(index, value);
-        if (aquaristLayout && player.level().isClientSide)
+        if (aquaristLayout && player.level().isClientSide())
             br.com.kraftcity.core.ClientCallbacks.run(() -> br.com.kraftcity.employment.client.WorkScreen.refreshAquarium(this));
     }
     private void addCommercialRecipeSlots() {
@@ -205,7 +205,7 @@ public final class WorkMenu extends AbstractContainerMenu {
             final int ingredient=i;
             int slot=baker?EmploymentData.BAKER_INPUT:EmploymentData.SPECIALTY_INPUT+i;
             int x=pastry?pastryInputX(i):BAKER_WHEAT_X;
-            addSlot(new Slot(inventory,slot,x,BAKER_RECIPE_Y) {
+            addSlot(new Slot(inventory,slot,x,BAKER_RECIPE_Y, Slot.Section.CONTAINER) {
                 @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
                 @Override public boolean mayPlace(ItemStack stack) {
                     return isActive() && bakerInputLocked.get()==0 && (baker ? stack.is(Items.WHEAT)
@@ -215,14 +215,14 @@ public final class WorkMenu extends AbstractContainerMenu {
                 @Override public boolean mayPickup(Player player) { return isActive() && bakerInputLocked.get()==0; }
             });
         }
-        addSlot(new Slot(inventory,EmploymentData.BAKER_OUTPUT,pastry?PASTRY_OUTPUT_X:BAKER_BREAD_X,BAKER_RECIPE_Y) {
+        addSlot(new Slot(inventory,EmploymentData.BAKER_OUTPUT,pastry?PASTRY_OUTPUT_X:BAKER_BREAD_X,BAKER_RECIPE_Y, Slot.Section.RESULT) {
             @Override public boolean isActive() { return !settingsPage && !recoveryPage; }
             @Override public boolean mayPlace(ItemStack stack) { return false; }
             @Override public boolean mayPickup(Player player) { return isActive(); }
         });
         for (int slot = BakerWork.STORAGE; slot < EmploymentData.SLOTS; slot++) {
             int offset = slot - BakerWork.STORAGE;
-            addSlot(new Slot(inventory, slot, BAKER_GRID_X + offset % 9 * 18, 42 + offset / 9 * 18) {
+            addSlot(new Slot(inventory, slot, BAKER_GRID_X + offset % 9 * 18, 42 + offset / 9 * 18, Slot.Section.CONTAINER) {
                 @Override public boolean isActive() { return recoveryPage; }
                 @Override public boolean mayPlace(ItemStack stack) { return false; }
                 @Override public boolean mayPickup(Player player) { return recoveryPage; }
@@ -260,7 +260,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
 
     private Slot pageSlot(Container container,int index,int x,int y){
-        return new Slot(container,index,x,y){
+        return new Slot(container,index,x,y, container instanceof Inventory ? (index < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY) : Slot.Section.CONTAINER){
             @Override public boolean isActive(){return !settingsPage&&(!bakerLayout||!recoveryPage||container!=inventory);}
             @Override public boolean mayPlace(ItemStack stack){return !bakerLayout||isActive();}
             @Override public boolean mayPickup(Player player){return !bakerLayout||isActive();}
@@ -268,7 +268,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
     public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
     @Override public boolean stillValid(Player p){
-        if(p.level().isClientSide)return true;
+        if(p.level().isClientSide())return true;
         if(p!=player||!(p.level() instanceof ServerLevel l))return false;
         var s=station();
         if(s==null||hiring&&!s.canHire()||!s.at(l,pos)||s!=inventory||s.profession!=profession)return false;

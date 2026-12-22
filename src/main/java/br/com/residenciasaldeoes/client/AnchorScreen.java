@@ -224,7 +224,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         for(SkinFiles.SkinFile file:SkinFiles.list())skinChoices.add(new SkinChoice(file.id(),file.label(),file));
         if(!current.isEmpty()&&skinChoices.stream().noneMatch(o->o.id().equals(current)))skinChoices.add(new SkinChoice(current,Component.translatable("gui.residenciasaldeoes.current_skin",current).getString(),null));
         skinDialogLeft=leftPos+(imageWidth-220)/2;skinDialogTop=topPos+(imageHeight-190)/2;
-        skinPreviewVillager=minecraft.level==null?null:EntityType.VILLAGER.create(minecraft.level);
+        skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityTypes.VILLAGER.create(minecraft.level);
         if(skinPreviewVillager!=null)ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);
         updateSkinPreview();
         setMainButtonsActive(false);

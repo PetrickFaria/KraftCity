@@ -1,5 +1,8 @@
 package br.com.kraftcity.workforce;
 
+import br.com.kraftcity.persistence.ItemStackNbt;
+import br.com.kraftcity.persistence.KraftSavedData;
+import com.mojang.serialization.DynamicOps;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /** Server-owned, cross-dimension store, independent of residential data and GUI.
  * Access/mutation must occur on the server thread. Created lazily by future callers.
@@ -25,6 +29,8 @@ import net.minecraft.world.level.saveddata.SavedData;
  */
 public final class WorkforceData extends SavedData {
     public static final String NAME = "kraftcity_workforce";
+    private static final SavedDataType<WorkforceData> TYPE = KraftSavedData.registryType(
+            NAME, WorkforceData::new, WorkforceData::load, WorkforceData::save);
     private static final int SCHEMA = 1;
     private final Map<UUID, WorkerRecord> workers = new LinkedHashMap<>();
     private final Map<UUID,Long> militaryKills=new LinkedHashMap<>();
@@ -138,8 +144,7 @@ public final class WorkforceData extends SavedData {
     }
 
     public static WorkforceData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage()
-                .computeIfAbsent(WorkforceData::load, WorkforceData::new, NAME);
+        return KraftSavedData.get(level.getServer().overworld(), TYPE);
     }
 
     public Optional<WorkerRecord> worker(UUID id) { return Optional.ofNullable(workers.get(id)); }
@@ -151,7 +156,11 @@ public final class WorkforceData extends SavedData {
         return true;
     }
 
-    @Override public CompoundTag save(CompoundTag tag) {
+    public CompoundTag save(CompoundTag tag) {
+        return save(tag, ItemStackNbt.serverOps());
+    }
+
+    private CompoundTag save(CompoundTag tag, DynamicOps<Tag> ops) {
         tag.putInt("schema", SCHEMA);
         tag.putBoolean("wolf_trainer_split",true);
         tag.putBoolean("earned_levels_restored",true);
@@ -176,7 +185,7 @@ public final class WorkforceData extends SavedData {
                 entry.put("area", a);
             });
             ListTag inventory = new ListTag();
-            for (ItemStack stack : worker.inventory()) inventory.add(stack.save(new CompoundTag()));
+            for (ItemStack stack : worker.inventory()) inventory.add(ItemStackNbt.write(ops, stack));
             entry.put("inventory", inventory);
             entries.add(entry);
         }
@@ -196,6 +205,10 @@ public final class WorkforceData extends SavedData {
     }
 
     public static WorkforceData load(CompoundTag tag) {
+        return load(tag, ItemStackNbt.serverOps());
+    }
+
+    private static WorkforceData load(CompoundTag tag, DynamicOps<Tag> ops) {
         if (tag.getIntOr("schema", 0) != SCHEMA) {
             throw new IllegalArgumentException("Unsupported KraftCity workforce schema: " + tag.getIntOr("schema", 0));
         }
@@ -203,21 +216,21 @@ public final class WorkforceData extends SavedData {
         boolean oldWolfProfession=!tag.getBooleanOr("wolf_trainer_split", false);
         for (Tag raw : tag.getListOrEmpty("workers")) {
             CompoundTag entry = (CompoundTag) raw;
-            Optional<Identifier> profession = entry.contains("profession", Tag.TAG_STRING)
+            Optional<Identifier> profession = br.com.kraftcity.persistence.NbtTypes.contains(entry, "profession", Tag.TAG_STRING)
                     ? Optional.of(savedProfession(entry.getStringOr("profession", ""),oldWolfProfession)) : Optional.empty();
             Optional<Workstation> post = Optional.empty();
-            if (entry.contains("workstation", Tag.TAG_COMPOUND)) {
+            if (br.com.kraftcity.persistence.NbtTypes.contains(entry, "workstation", Tag.TAG_COMPOUND)) {
                 CompoundTag p = entry.getCompoundOrEmpty("workstation");
                 post = Optional.of(new Workstation(savedProfession(p.getStringOr("type", ""),oldWolfProfession),
                         dimension(p), BlockPos.of(p.getLongOr("position", 0L))));
             }
             Optional<WorkArea> area = Optional.empty();
-            if (entry.contains("area", Tag.TAG_COMPOUND)) {
+            if (br.com.kraftcity.persistence.NbtTypes.contains(entry, "area", Tag.TAG_COMPOUND)) {
                 CompoundTag a = entry.getCompoundOrEmpty("area");
                 area = Optional.of(new WorkArea(dimension(a), BlockPos.of(a.getLongOr("min", 0L)), BlockPos.of(a.getLongOr("max", 0L))));
             }
             List<ItemStack> inventory = new java.util.ArrayList<>();
-            for (Tag stack : entry.getListOrEmpty("inventory")) inventory.add(ItemStack.of((CompoundTag) stack));
+            for (Tag stack : entry.getListOrEmpty("inventory")) inventory.add(ItemStackNbt.read(ops, (CompoundTag) stack));
             WorkerRecord worker = new WorkerRecord(entry.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), profession, entry.getIntOr("level", 0), post, area, inventory);
             if (data.workers.putIfAbsent(worker.id(), worker) != null) {
                 throw new IllegalArgumentException("Duplicate worker UUID: " + worker.id());
@@ -230,7 +243,7 @@ public final class WorkforceData extends SavedData {
                     Math.clamp(e.getIntOr("xp_fraction", 0),0,XP_PARTS-1)));
         }
         var kills=tag.getCompoundOrEmpty("soldier_kills");
-        for(var key:kills.getAllKeys())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLong(key)));
+        for(var key:kills.keySet())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLongOr(key, 0L)));
         data.setDirty(oldWolfProfession);
         if(!tag.getBooleanOr("earned_levels_restored", false))data.restoreEarnedLevels();
         return data;

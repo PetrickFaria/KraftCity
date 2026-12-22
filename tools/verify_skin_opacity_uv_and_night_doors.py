@@ -86,7 +86,7 @@ assert "RESIDENTIAL_DOOR_WATCHES" in events and "findOpenResidentialDoors(level,
 assert "private static List<BlockPos> findOpenResidentialDoors" in events
 assert "queueResidentialDoorTask(level,home,findOpenResidentialDoors(level,home)" in events
 assert "DOOR_OPEN_STABILITY_TICKS=5L" in events
-assert "new AABB(door).inflate(0.08D,0.0D,0.08D)" in events
+assert "AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(door)).inflate(0.08D,0.0D,0.08D)" in events
 assert "beginDaytimeDoorOpening(level,home)" in events
 assert "isRainingAtResidentialArea(level,home)" in events
 assert "WEATHER_TRANSITION_SCAN_INTERVAL=20L" in events

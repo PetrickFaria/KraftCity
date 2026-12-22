@@ -14,7 +14,7 @@ public final class EmeraldChestMenu extends ChestMenu {
         super(MenuType.GENERIC_9x3,id,inventory,container,3);
         for(int i=0;i<27;i++) {
             Slot old=slots.get(i);
-            Slot filtered=new Slot(container,i,old.x,old.y) {
+            Slot filtered=new Slot(container,i,old.x,old.y, Slot.Section.CONTAINER) {
                 @Override public boolean mayPlace(ItemStack stack) {
                     return stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get());
                 }

@@ -17,7 +17,7 @@ assert 'drawStatus(p,"Com.",br.com.residenciasaldeoes.ResidentHunger.showsFed(e.
 assert 'MEAL_THRESHOLD = MAX / 2' in hunger and 'return hunger >= MEAL_THRESHOLD;' in hunger
 assert "boolean food" in network
 assert "for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++)" in menu and "mayPlace(ItemStack stack){return false;}" in menu
-assert "implements Container" in be and "ContainerHelper.saveAllItems(tag,outputItems)" in be and "ContainerHelper.loadAllItems(tag,outputItems)" in be
+assert "implements Container" in be and "ContainerHelper.saveAllItems(output, outputItems)" in be and "ContainerHelper.loadAllItems(input, outputItems)" in be
 assert "setOutputItem(int slot,ItemStack stack)" in be
 home_return = events.split("private void returnResidentToHome(",1)[1].split("private static boolean finishWalkingTo",1)[0]
 assert "teleport" not in home_return and "moveTo(destinationPath,speed)" in home_return

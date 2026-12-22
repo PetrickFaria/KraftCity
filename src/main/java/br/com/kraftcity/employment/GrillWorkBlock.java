@@ -9,8 +9,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class GrillWorkBlock extends WorkBlock {
-    GrillWorkBlock() {
-        super(Profession.Sector.COMMERCIAL, Profession.GRILL_COOK);
+    GrillWorkBlock(net.minecraft.resources.ResourceKey<Block> id) {
+        super(id, Profession.Sector.COMMERCIAL, Profession.GRILL_COOK);
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false));
     }
 

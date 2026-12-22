@@ -17,7 +17,7 @@ public abstract class BuilderSteveArmsMixin {
     private void kraftcity$pose(LivingEntity entity,float swing,float amount,float age,float yaw,float pitch,CallbackInfo ci){
         if(!(entity instanceof Villager worker))return;
         var model=(PlayerModel<?>)(Object)this;
-        if (WorkerPose.profession(worker) == Profession.AQUARIST && worker.isInWaterOrBubble()) {
+        if (WorkerPose.profession(worker) == Profession.AQUARIST && worker.isInWater()) {
             model.body.xRot = 0;
             WorkerPose.aquaristArms(worker,model.rightArm,model.leftArm,age);
             model.jacket.copyFrom(model.body);

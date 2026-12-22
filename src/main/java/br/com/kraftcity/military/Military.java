@@ -154,7 +154,7 @@ public final class Military {
             if(!data.contains("KraftCityOriginalHealth"))data.putDouble("KraftCityOriginalHealth",health.getBaseValue());
             health.setBaseValue(14);
         }else if(data.contains("KraftCityOriginalHealth")){
-            health.setBaseValue(data.getDouble("KraftCityOriginalHealth"));
+            health.setBaseValue(data.getDoubleOr("KraftCityOriginalHealth", 0D));
             data.remove("KraftCityOriginalHealth");
         }
         if(villager.getHealth()>villager.getMaxHealth())villager.setHealth(villager.getMaxHealth());
@@ -171,18 +171,18 @@ public final class Military {
         var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
         if(key==null)return false;
         var choices=s.military.getCompoundOrEmpty("blacklist");
-        if(type==EntityType.CREEPER&&!choices.contains(key.toString()))
+        if(type==net.minecraft.world.entity.EntityTypes.CREEPER&&!choices.contains(key.toString()))
             return rangedWeapon(s.equipment.getItem(0));
-        if(s.military.contains("blacklist",net.minecraft.nbt.Tag.TAG_COMPOUND))return choices.getBoolean(key.toString());
-        return key.getNamespace().equals("minecraft")&&type!=EntityType.CREEPER&&(MilitaryNetwork.category(type,null)==2||type==EntityType.SPIDER||type==EntityType.CAVE_SPIDER);
+        if(br.com.kraftcity.persistence.NbtTypes.contains(s.military, "blacklist", net.minecraft.nbt.Tag.TAG_COMPOUND))return choices.getBooleanOr(key.toString(), false);
+        return key.getNamespace().equals("minecraft")&&type!=net.minecraft.world.entity.EntityTypes.CREEPER&&(MilitaryNetwork.category(type,null)==2||type==net.minecraft.world.entity.EntityTypes.SPIDER||type==net.minecraft.world.entity.EntityTypes.CAVE_SPIDER);
     }
     public static void select(EmploymentData.Station s,EntityType<?> type,boolean on){
         var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
         if(key==null)return;
         var choices=s.military.getCompoundOrEmpty("blacklist");
-        if(!s.military.contains("blacklist",net.minecraft.nbt.Tag.TAG_COMPOUND)){
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(s.military, "blacklist", net.minecraft.nbt.Tag.TAG_COMPOUND)){
             for(var candidate:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES)
-                if(candidate!=EntityType.CREEPER&&selected(s,candidate))
+                if(candidate!=net.minecraft.world.entity.EntityTypes.CREEPER&&selected(s,candidate))
                     choices.putBoolean(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(candidate).toString(),true);
         }
         choices.putBoolean(key.toString(),on);
@@ -204,11 +204,11 @@ public final class Military {
             if(!post.active||post.worker==null||post.sector==Profession.Sector.MILITARY||!post.dimension.equals(level.dimension())
                 ||level.hasChunkAt(post.pos)&&(!(level.getBlockEntity(post.pos) instanceof WorkBlockEntity be)||!post.id.equals(be.identity())))continue;
             var bounds=post.sector==Profession.Sector.INDUSTRIAL
-                ?br.com.kraftcity.industry.IndustrialWork.area(level,post):new AABB(post.pos);
+                ?br.com.kraftcity.industry.IndustrialWork.area(level,post):AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.pos));
             if((area==null||area.intersects(bounds))&&distanceTo(bounds,target.position())<=25)return true;
             var work=WorkforceData.get(level).worker(post.worker).flatMap(br.com.kraftcity.workforce.WorkerRecord::area);
             if(work.isPresent()&&work.get().dimension().equals(level.dimension())){
-                var region=new AABB(work.get().min(),work.get().max().offset(1,1,1));
+                var region=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(work.get().min()),net.minecraft.world.phys.Vec3.atLowerCornerOf(work.get().max().offset(1,1,1)));
                 if((area==null||area.intersects(region))&&distanceTo(region,target.position())<=25)return true;
             }
         }
@@ -218,7 +218,7 @@ public final class Military {
             var paper=construction.papers.get(job.paper);
             var blueprint=paper==null?null:construction.library.get(paper.schema);
             if(blueprint==null||job.done.cardinality()>=blueprint.cells.size())continue;
-            var bounds=new AABB(job.origin,job.origin.offset(blueprint.transformedSize(job.rotation)));
+            var bounds=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin),net.minecraft.world.phys.Vec3.atLowerCornerOf(job.origin.offset(blueprint.transformedSize(job.rotation))));
             if((area==null||area.intersects(bounds))&&distanceTo(bounds,target.position())<=25)return true;
         }
         return false;
@@ -255,8 +255,8 @@ public final class Military {
                 if(struck(player,candidate))return 0;
                 var orders=station.military.getCompoundOrEmpty("orders");
                 String key=candidate.getUUID().toString();
-                if(candidate.distanceToSqr(player)<=100&&orders.contains(key)&&level.getGameTime()-orders.getLong(key)>=0
-                    &&level.getGameTime()-orders.getLong(key)<=MilitaryModule.CONTRIBUTION_TICKS.get())return 0;
+                if(candidate.distanceToSqr(player)<=100&&orders.contains(key)&&level.getGameTime()-orders.getLongOr(key, 0L)>=0
+                    &&level.getGameTime()-orders.getLongOr(key, 0L)<=MilitaryModule.CONTRIBUTION_TICKS.get())return 0;
             }
             if(struck(soldier,candidate))return 1;
             return player!=null&&area.contains(player.position())&&candidate.distanceToSqr(player)<=100?2:Integer.MAX_VALUE;
@@ -339,21 +339,21 @@ public final class Military {
     }
 
     public static Vec3 limitMovement(Villager soldier,Vec3 movement){
-        if(!(soldier.level instanceof ServerLevel level)||!soldier.getPersistentData().getBoolean("KCSoldier"))return movement;
+        if(!(soldier.level() instanceof ServerLevel level)||!soldier.getPersistentData().getBooleanOr("KCSoldier", false))return movement;
         var station=station(soldier);
         if(MilitaryTravelDefense.active(soldier)&&!Employment.fleeing(soldier)
                 &&!br.com.kraftcity.employment.ResidentWaterEscape.active(soldier))
             return MilitaryTravelDefense.limit(soldier,movement);
         if(!military(station)||!onDuty(level,station)
                 ||br.com.residenciasaldeoes.ResidentialMeals.eating(soldier)||Employment.fleeing(soldier))return movement;
-        if(!station.military.hasUUID("target")
+        if(!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 &&(br.com.kraftcity.employment.ResidentialLadderRoute.walkingOut(soldier,station.pos.above())
                     ||ResidentialLadderRoute.marchingToDuty(soldier)
                     ||br.com.kraftcity.employment.ResidentialLadderRoute.active(soldier)))
             return MilitaryLoot.limitMovement(soldier,movement);
         var supply=WEAPON_ROUTES.get(soldier);
-        if(supply!=null&&station.military.getBoolean("wooden_weapon_trip")
-                &&!station.military.hasUUID("target")&&!soldier.getNavigation().isDone()
+        if(supply!=null&&station.military.getBooleanOr("wooden_weapon_trip", false)
+                &&!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!soldier.getNavigation().isDone()
                 &&supply.equals(soldier.getNavigation().getTargetPos())){
             // Detection still uses the chest. Its walking position may be just outside that volume.
             var access=ProfessionalSupply.detectionBounds(station.pos).inflate(1,2,1);
@@ -389,12 +389,12 @@ public final class Military {
                 ||worker.isNoAi()||worker.isPassenger()||Employment.fleeing(worker)
                 ||guardThreatAtRest(level,station,worker)!=null)return false;
         var state=station.military;
-        if(!state.getBoolean("resting")){
+        if(!state.getBooleanOr("resting", false)){
             clearTask(worker,station);
             state.putBoolean("resting",true);
         }
         long day=Math.floorDiv(level.getOverworldClockTime()+1000L,24000L);
-        if(state.contains("discard_rest_day")&&state.getLong("discard_rest_day")==day)
+        if(state.contains("discard_rest_day")&&state.getLongOr("discard_rest_day", 0L)==day)
             return continueRestDiscard(level,station,worker);
         state.putLong("discard_rest_day",day);
         state.putLong("discard_rest_until",level.getGameTime()+300);
@@ -415,7 +415,7 @@ public final class Military {
     public static boolean guardReturning(ServerLevel level, Villager soldier) {
         var station=station(soldier);
         return military(station)&&onDuty(level,station)&&mode(station)==Mode.GUARD
-                &&station.military.getBoolean("guard_order")&&!soldier.isSleeping();
+                &&station.military.getBooleanOr("guard_order", false)&&!soldier.isSleeping();
     }
 
     public static boolean defendingDuringRest(ServerLevel level,EmploymentData.Station station,Villager soldier){
@@ -988,10 +988,10 @@ public final class Military {
         var c=dead.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");
         if(c.isEmpty())return;
         dead.getPersistentData().remove("KCMilitaryContributors");
-        long now=l.getGameTime();int reward=l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)?dead.getExperienceReward():0;
+        long now=l.getGameTime();int reward=l.getGameRules().get(GameRules.MOB_DROPS)?dead.getExperienceReward():0;
         UUID finalSoldier=killer instanceof LivingEntity v&&isSoldier(v)?v.getUUID():null;
         UUID last=dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).isPresent()?dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
-        for(String key:c.getAllKeys())try{UUID id=UUID.fromString(key);if(now-c.getLong(key)>MilitaryModule.CONTRIBUTION_TICKS.get()||now<c.getLong(key))continue;
+        for(String key:c.keySet())try{UUID id=UUID.fromString(key);if(now-c.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get()||now<c.getLongOr(key, 0L))continue;
             int permille=id.equals(finalSoldier)?1000:killer instanceof Player&&id.equals(last)?500:finalSoldier!=null||killer instanceof Player?100:0;
             if(permille==0)continue;var data=WorkforceData.get(l);
             if(id.equals(finalSoldier)&&!dead.getPersistentData().getBooleanOr("KCMilitaryKillRecorded", false)){
@@ -1004,7 +1004,7 @@ public final class Military {
         dead.getPersistentData().remove("KCMilitaryContributors");
     }
     public static SoldierZombie zombify(ServerLevel l,Villager v){
-        var s=station(v);if(!military(s))return null;var z=MilitaryModule.ZOMBIE.get().create(l);if(z==null)return null;
+        var s=station(v);if(!military(s))return null;var z=MilitaryModule.ZOMBIE.get().create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(z==null)return null;
         v.stopSleeping();z.setUUID(v.getUUID());z.moveTo(v.getX(),v.getY(),v.getZ(),v.getYRot(),v.getXRot());z.setVillagerData(v.getVillagerData());z.setCustomName(v.getCustomName());z.getPersistentData().merge(v.getPersistentData().copy());s.military.putBoolean("zombie",true);var snapshot=v.saveWithoutId(new CompoundTag());snapshot.remove("HandItems");snapshot.remove("ArmorItems");s.military.put("villager",snapshot);s.military.remove("target");
         stats(l,z);z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(v.getAttributeBaseValue(Attributes.ATTACK_DAMAGE));z.setHealth(Math.max(1,Math.min(v.getHealth(),z.getMaxHealth())));bind(s,z);TRANSFERRING.add(v.getUUID());try{for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.discard();l.addFreshEntity(z);}finally{TRANSFERRING.remove(v.getUUID());}s.setChanged();if(l.getEntity(z.getUUID())==z)notice(l,s,z,"zombified");return z;
     }
@@ -1021,7 +1021,7 @@ public final class Military {
         boolean attached=military(s)&&s.military.getBooleanOr("zombie", false);
         var nbt=attached?s.military.getCompoundOrEmpty("villager").copy():data.detachedSoldier(z.getUUID());
         if(!attached&&nbt.isEmpty())return null;
-        var v=EntityType.VILLAGER.create(l);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");v.load(nbt);v.setUUID(z.getUUID());v.moveTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().setProfession(VillagerProfession.NONE));
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");v.load(nbt);v.setUUID(z.getUUID());v.moveTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().setProfession(VillagerProfession.NONE));
         if(attached){s.military.remove("zombie");s.military.remove("villager");s.setChanged();}
         data.forgetDetachedSoldier(z.getUUID());
         for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);
@@ -1031,7 +1031,7 @@ public final class Military {
         v.setHealth(Math.max(1,Math.min(v.getHealth(),v.getMaxHealth())));if(l.addFreshEntity(v))notice(l,s,v,"cured");return v;
     }
     public static void death(ServerLevel l,LivingEntity v){
-        var s=station(v);if(!military(s))return;boolean drops=l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);
+        var s=station(v);if(!military(s))return;boolean drops=l.getGameRules().get(GameRules.MOB_DROPS);
         for(int i=0;i<6;i++){var stack=s.equipment.removeItemNoUpdate(i);if(drops&&!stack.isEmpty()&&!EnchantmentHelper.hasVanishingCurse(stack))v.spawnAtLocation(stack);}
         if(v instanceof Mob mob)for(var slot:GEAR)mob.setItemSlot(slot,ItemStack.EMPTY);
         var message=noticeMessage(l,v,"died");

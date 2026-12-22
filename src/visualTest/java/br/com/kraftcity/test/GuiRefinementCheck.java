@@ -159,7 +159,7 @@ public final class GuiRefinementCheck {
 
     private static void builderSettings(BuilderScreen screen){
         var snapshot=screen.getMenu().snapshot;
-        int workers=snapshot.getList("crew",net.minecraft.nbt.Tag.TAG_COMPOUND).size();
+        int workers=snapshot.getListOrEmpty("crew").size();
         var controls=screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
             .sorted(java.util.Comparator.comparingInt(widget->widget.x)).toList();
         var levels=controls.stream().filter(b->b.getMessage().getString().contains("Nível")).toList();
@@ -173,7 +173,7 @@ public final class GuiRefinementCheck {
         check(limits.size()==1&&chests.size()==1,"Builder settings duplicate the shared controls");
         var limit=limits.get(0);
         var chest=chests.get(0);
-        check(chest.getMessage().getString().equals(snapshot.getBoolean("discard")?"Desvincular Baú":"Vincular Baú"),
+        check(chest.getMessage().getString().equals(snapshot.getBooleanOr("discard", false)?"Desvincular Baú":"Vincular Baú"),
             "Builder settings show a stale chest binding");
         check(chest.x==limit.x&&chest.getWidth()==limit.getWidth()&&chest.y>limit.y+limit.getHeight()
             &&Math.abs(2*limit.x+limit.getWidth()-screen.width)<=1,"Shared Builder buttons are misaligned");

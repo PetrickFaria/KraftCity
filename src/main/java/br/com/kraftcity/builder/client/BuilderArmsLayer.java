@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder.client;
 
+import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.kraftcity.employment.client.WorkerTextures;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
@@ -120,7 +121,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
         pose.translate(-1.0/16,9.0/16,0);
         pose.mulPose(Vector3f.XP.rotationDegrees(-90));
         pose.mulPose(Vector3f.YP.rotationDegrees(180));
-        if(item.getItem() instanceof HoeItem&&item.hasTag()&&item.getTag().getBoolean("KCFarmerDisplay")){
+        if(item.getItem() instanceof HoeItem&&ItemMetadata.hasData(item)&&ItemMetadata.copy(item).getBooleanOr("KCFarmerDisplay", false)){
             if(Boolean.getBoolean("residencias.visualCheck")&&!reportedHoe){
                 reportedHoe=true;
                 System.out.println("FARMER_HELD_HOE_RENDERED_AT_NORMAL_SCALE");

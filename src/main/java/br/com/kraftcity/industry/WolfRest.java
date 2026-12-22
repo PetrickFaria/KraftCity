@@ -224,7 +224,7 @@ final class WolfRest extends Goal {
                     || !level.getFluidState(foot).isEmpty() || level.getBlockState(foot).isBurning(level, foot)
                     || level.getBlockState(foot.below()).isBurning(level, foot.below())) continue;
             if (!level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP)) continue;
-            var adultBox = EntityType.WOLF.getDimensions().makeBoundingBox(Vec3.atBottomCenterOf(foot));
+            var adultBox = net.minecraft.world.entity.EntityTypes.WOLF.getDimensions().makeBoundingBox(Vec3.atBottomCenterOf(foot));
             if (!level.getBlockCollisions(wolf,adultBox).iterator().hasNext()) return foot;
         }
         return null;

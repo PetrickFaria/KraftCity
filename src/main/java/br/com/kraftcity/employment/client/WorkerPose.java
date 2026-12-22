@@ -46,7 +46,7 @@ public final class WorkerPose {
 
     public static boolean usesWorkArms(Villager worker) {
         return active(worker) && (profession(worker) != Profession.AQUARIST
-                || worker.isInWaterOrBubble() && (aquaristSwimming(worker) || aquaristFloating(worker)));
+                || worker.isInWater() && (aquaristSwimming(worker) || aquaristFloating(worker)));
     }
 
     private static Activity current(Villager worker){
@@ -147,7 +147,7 @@ public final class WorkerPose {
         var last = SWIM_TILT.get(worker);
         if (last == null || last.tick != worker.tickCount) {
             float target = 0;
-            if (aquaristSwimming(worker) && worker.isInWaterOrBubble()) {
+            if (aquaristSwimming(worker) && worker.isInWater()) {
                 double horizontal = Math.hypot(worker.getX() - worker.xo, worker.getZ() - worker.zo);
                 double vertical = worker.getY() - worker.yo;
                 float forward = (float) Math.clamp((horizontal - .012) / .11, 0, 1);

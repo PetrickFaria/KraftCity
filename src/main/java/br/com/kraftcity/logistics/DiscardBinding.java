@@ -88,7 +88,7 @@ public final class DiscardBinding {
             tile.setChanged();
         }
         station.industry.putLong(source ? SOURCE_TARGET : TARGET, pos.asLong());
-        station.industry.putUUID(source ? SOURCE_ID : ID, data.getUUID(TILE_ID));
+        station.industry.store(source ? SOURCE_ID : ID, net.minecraft.core.UUIDUtil.CODEC, data.getUUID(TILE_ID));
         station.setChanged();
         ChestSelection.message(player, source ? "Baú de Coleta vinculado." : station.profession==Profession.COLLECTOR
             ? "Baú de Depósito vinculado." : "Baú de Descarte vinculado.");
@@ -135,7 +135,7 @@ public final class DiscardBinding {
     }
 
     static BlockPos recordedPosition(EmploymentData.Station station){
-        return station.industry.read(ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&station.industry.contains(TARGET,net.minecraft.nbt.Tag.TAG_LONG)
+        return station.industry.read(ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&br.com.kraftcity.persistence.NbtTypes.contains(station.industry, TARGET, net.minecraft.nbt.Tag.TAG_LONG)
                 ?BlockPos.of(station.industry.getLongOr(TARGET, 0L)):null;
     }
 

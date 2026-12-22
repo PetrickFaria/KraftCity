@@ -14,5 +14,5 @@ import net.minecraft.world.entity.EntityType;
 public final class BuilderClientSetup {
     @SubscribeEvent public static void setup(FMLClientSetupEvent e){e.enqueueWork(()->net.minecraft.client.gui.screens.MenuScreens.register(BuilderModule.MENU.get(),BuilderScreen::new));}
     @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(BuilderClient.EDIT_PLACEMENT);}
-    @SubscribeEvent public static void layers(EntityRenderersEvent.AddLayers e){var renderer=e.getRenderer(EntityType.VILLAGER);if(renderer instanceof VillagerRenderer villager)villager.addLayer(new BuilderArmsLayer(villager));}
+    @SubscribeEvent public static void layers(EntityRenderersEvent.AddLayers e){var renderer=e.getRenderer(net.minecraft.world.entity.EntityTypes.VILLAGER);if(renderer instanceof VillagerRenderer villager)villager.addLayer(new BuilderArmsLayer(villager));}
 }

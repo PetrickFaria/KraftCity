@@ -271,7 +271,7 @@ public final class FarmerLogistics {
         // Ground navigation rejects paths before the first physics tick or mid-jump.
         // A temporary lack of footing does not make a destination inaccessible.
         long now=l.getGameTime();
-        if(!v.onGround()&&!v.isInWaterOrBubble()&&!v.isInLava()){
+        if(!v.onGround()&&!v.isInWater()&&!v.isInLava()){
             return now-AIRBORNE_SINCE.computeIfAbsent(v,key->now)<20?0:-1;
         }
         AIRBORNE_SINCE.remove(v);
@@ -578,7 +578,7 @@ public final class FarmerLogistics {
         }
         boolean raised=s.profession==Profession.LUMBERJACK&&s.id.equals(harvestStation(item))
             &&item.getItem().is(net.minecraft.tags.ItemTags.LOGS);
-        boolean fromBank=field&&!v.isInWaterOrBubble()&&(item.isInWaterOrBubble()
+        boolean fromBank=field&&!v.isInWater()&&(item.isInWater()
             ||l.getFluidState(item.blockPosition()).is(net.minecraft.tags.FluidTags.WATER));
         boolean avoidContainers=s.profession==Profession.COLLECTOR;
         boolean avoidLivestock=s.profession==Profession.BUTCHER&&s.industry.contains("husbandry_pending_width");

@@ -18,7 +18,7 @@ import net.minecraft.world.phys.AABB;
 
 final class ProfessionalLoot {
     static boolean matches(Profession profession, ItemStack stack) {
-        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, Identifier.fromNamespaceAndPath("kraftcity", "pickup/" + profession.path)))
+        return stack.is(TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.fromNamespaceAndPath("kraftcity", "pickup/" + profession.path)))
                 || switch (profession) {
             case FARMER -> IndustrialWork.food(stack) || FarmerWork.plant(stack) != null
                     || stack.is(Items.MELON) || stack.is(Items.MELON_SLICE) || stack.is(Items.PUMPKIN)
@@ -53,7 +53,7 @@ final class ProfessionalLoot {
     }
 
     private static boolean tagged(ItemStack stack, String name) {
-        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, Identifier.parse(name)));
+        return stack.is(TagKey.create(net.minecraft.core.registries.Registries.ITEM, Identifier.parse(name)));
     }
 
     static boolean active(ServerLevel level, EmploymentData.Station station) {

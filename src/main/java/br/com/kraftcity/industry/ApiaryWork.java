@@ -58,7 +58,7 @@ public final class ApiaryWork {
     public static final String POLLINATE_AFTER="KCApiaryPollinateAfter";
     private static final String ATTEMPT="KCApiaryAttempt", BREED="KCApiaryBreed";
     private static final TagKey<net.minecraft.world.item.Item> EMPTY_BOTTLES=
-        TagKey.create(Registry.ITEM_REGISTRY,Identifier.fromNamespaceAndPath("residenciasaldeoes","apiary_bottles"));
+        TagKey.create(net.minecraft.core.registries.Registries.ITEM,Identifier.fromNamespaceAndPath("residenciasaldeoes","apiary_bottles"));
     private static final boolean TRACE = Boolean.getBoolean("kraftcity.debugApiaryTaming");
     private record Candidate(Bee bee,boolean canFeed,boolean lured,boolean visible,double distance){}
     private record Scan(String task,int found,int eligible,int flowers,int population,int capacity,UUID target){}
@@ -111,9 +111,9 @@ public final class ApiaryWork {
         if(FLOWER_SWINGS.getOrDefault(worker,0L)<=level.getGameTime())show(worker,collectionItem(station));
         var hives=registeredHives(level,station,work);
         var roster=station.industry.getCompoundOrEmpty(BEES);
-        for(var id:roster.getAllKeys()){
-            if(!roster.contains(id,Tag.TAG_LONG))continue;
-            var home=BlockPos.of(roster.getLong(id));
+        for(var id:roster.keySet()){
+            if(!br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG))continue;
+            var home=BlockPos.of(roster.getLongOr(id, 0L));
             if(!work.contains(Vec3.atCenterOf(home))||level.hasChunkAt(home)&&!(level.getBlockEntity(home) instanceof BeehiveBlockEntity)){
                 roster.putBoolean(id,true);
                 station.setChanged();
@@ -210,7 +210,7 @@ public final class ApiaryWork {
         var stored=station.industry.getListOrEmpty(HIVES);
         var candidates=new java.util.HashSet<BlockPos>();
         for(Tag tag:stored){
-            var pos=BlockPos.of(((LongTag)tag).getAsLong());
+            var pos=BlockPos.of(((LongTag)tag).longValue());
             if(area.contains(Vec3.atCenterOf(pos))&&!level.hasChunkAt(pos))candidates.add(pos);
         }
         for(var pos:BlockPos.betweenClosed(new BlockPos(area.minX,area.minY,area.minZ),
@@ -280,7 +280,7 @@ public final class ApiaryWork {
         IndustrialWork.exchange(station,bottleSlot,1,List.of(product),true);
         if(bottling&&bottleSlot>=27)station.removeItem(bottleSlot,1);
         if(!bottling)IndustrialRules.wear(level,station,resource);
-        for(var bee:level.getEntitiesOfClass(Bee.class,new AABB(pos).inflate(12),
+        for(var bee:level.getEntitiesOfClass(Bee.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(12),
                 candidate->owned(candidate.getPersistentData(),station)))clearWorkerAnger(bee,worker);
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(pos));
@@ -373,16 +373,16 @@ public final class ApiaryWork {
             return;
         }
         var attempt=data.getCompoundOrEmpty(ATTEMPT);
-        if(!attempt.hasUUID("station")||!station.id.equals(attempt.getUUID("station"))){
+        if(!attempt.read("station", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!station.id.equals(attempt.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
             attempt=new CompoundTag();
-            attempt.putUUID("station",station.id);
+            attempt.store("station", net.minecraft.core.UUIDUtil.CODEC,station.id);
             attempt.putInt("remaining",1+bee.getRandom().nextInt(5));
         }
         flowers.shrink(1);
         if(TRACE)com.mojang.logging.LogUtils.getLogger().info("Apiary worker={} fed bee={} remaining={} bound={}",
-            worker.getUUID(),bee.getUUID(),attempt.getInt("remaining")-1,attempt.getInt("remaining")<=1);
+            worker.getUUID(),bee.getUUID(),attempt.getIntOr("remaining", 0)-1,attempt.getIntOr("remaining", 0)<=1);
         FLOWER_SWINGS.put(worker,level.getGameTime()+8);
-        int remaining=attempt.getInt("remaining")-1;
+        int remaining=attempt.getIntOr("remaining", 0)-1;
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,bee.getEyePosition());
         worker.swing(InteractionHand.MAIN_HAND);
@@ -498,15 +498,15 @@ public final class ApiaryWork {
         if(pos==null||!data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
         var station=EmploymentData.get(level).station(data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if(!owned(data,station)||!station.dimension.equals(level.dimension()))return;
-        var roster=station.industry.getCompound(BEES);
+        var roster=station.industry.getCompoundOrEmpty(BEES);
         String id=data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString();
         if(!IndustrialWork.area(level,station).contains(Vec3.atCenterOf(pos))
                 ||level.hasChunkAt(pos)&&!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity)){
-            if(roster.contains(id,Tag.TAG_LONG)&&roster.getLong(id)==pos.asLong()){
+            if(br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)&&roster.getLong(id)==pos.asLong()){
                 roster.putBoolean(id,true);
                 station.setChanged();
             }
-        }else if(!roster.contains(id,Tag.TAG_LONG)||roster.getLong(id)!=pos.asLong()){
+        }else if(!br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)||roster.getLong(id)!=pos.asLong()){
             roster.putLong(id,pos.asLong());
             station.setChanged();
         }
@@ -520,10 +520,10 @@ public final class ApiaryWork {
         }
         var roster=station.industry.getCompoundOrEmpty(BEES);
         long pos=hive.getBlockPos().asLong();
-        for(var id:roster.getAllKeys()){
-            if(roster.contains(id,Tag.TAG_LONG)&&roster.getLong(id)==pos&&!present.contains(id))return false;
+        for(var id:roster.keySet()){
+            if(br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)&&roster.getLongOr(id, 0L)==pos&&!present.contains(id))return false;
         }
-        return level.getEntitiesOfClass(Bee.class,new AABB(hive.getBlockPos()).inflate(48),
+        return level.getEntitiesOfClass(Bee.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(hive.getBlockPos())).inflate(48),
             bee->bee.isAlive()&&hive.getBlockPos().equals(bee.getHivePos())&&owned(bee.getPersistentData(),station)).isEmpty();
     }
 
@@ -539,7 +539,7 @@ public final class ApiaryWork {
         if(station.industry.getListOrEmpty(HIVES).contains(LongTag.valueOf(pos.asLong())))return true;
         var roster=station.industry.getCompoundOrEmpty(BEES);
         String id=bee.getPersistentData().read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString();
-        return roster.contains(id,Tag.TAG_LONG)&&roster.getLong(id)==pos.asLong();
+        return br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)&&roster.getLongOr(id, 0L)==pos.asLong();
     }
 
     public static boolean holdHiveOccupant(ServerLevel level,BlockPos pos,CompoundTag data){
@@ -547,7 +547,7 @@ public final class ApiaryWork {
         var station=EmploymentData.get(level).station(data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if(!owned(data,station)||!station.dimension.equals(level.dimension())||!ApiaryHiveStock.hasVacancy(station)
                 ||!IndustrialWork.area(level,station).contains(Vec3.atCenterOf(pos)))return false;
-        var registered=station.industry.getList(HIVES,Tag.TAG_LONG);
+        var registered=station.industry.getListOrEmpty(HIVES);
         return registered.size()>=hiveCapacity(level,station)&&!registered.contains(LongTag.valueOf(pos.asLong()))
             &&ApiaryHiveStock.belongsHere(level,station,pos)
             &&level.getEntity(station.worker) instanceof Villager worker&&worker.isAlive()&&!worker.isNoAi()
@@ -610,7 +610,7 @@ public final class ApiaryWork {
         }
         if(station==null||!station.active||station.worker==null
                 ||data.read(WORKER, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!station.worker.equals(data.read(WORKER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
-                ||!station.industry.getCompound(ARCHIVED_BEES).contains(data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString()))
+                ||!station.industry.getCompoundOrEmpty(ARCHIVED_BEES).contains(data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString()))
             clearBond(data);
         return false;
     }

@@ -45,7 +45,7 @@ final class MilitaryArea {
     }
 
     static AABB boundsAt(BlockPos post){
-        return new AABB(post).inflate(50,15,50);
+        return AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(50,15,50);
     }
 
     AABB bounds(){return bounds;}
@@ -108,7 +108,7 @@ final class MilitaryArea {
         var side=Direction.getNearest(offset.x,0,offset.z);
         var targetOffset=target.subtract(center);
         if(targetOffset.x*side.getStepX()+targetOffset.z*side.getStepZ()>=0)return false;
-        var clearance=new AABB(post).inflate(soldier.getBbWidth()/2,0,soldier.getBbWidth()/2);
+        var clearance=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(soldier.getBbWidth()/2,0,soldier.getBbWidth()/2);
         var from=origin.add(0,.1,0);
         if(!clearance.contains(from)&&clearance.clip(from,target.add(0,.1,0)).isEmpty())return false;
         var corner=post.relative(side);

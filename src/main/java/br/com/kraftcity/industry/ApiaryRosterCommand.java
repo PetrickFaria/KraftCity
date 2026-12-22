@@ -49,8 +49,8 @@ public final class ApiaryRosterCommand {
             source.sendFailure(Component.literal("Informe os UUIDs dos vínculos ausentes, separados por espaço."));
             return 0;
         }
-        if(!roster.getAllKeys().containsAll(requested)){
-            source.sendFailure(Component.literal("Um dos vínculos não consta no posto. Vínculos atuais: "+roster.getAllKeys()));
+        if(!roster.keySet().containsAll(requested)){
+            source.sendFailure(Component.literal("Um dos vínculos não consta no posto. Vínculos atuais: "+roster.keySet()));
             return 0;
         }
 

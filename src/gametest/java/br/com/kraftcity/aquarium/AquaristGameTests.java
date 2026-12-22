@@ -69,7 +69,7 @@ public final class AquaristGameTests {
     }
 
     private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home) {
-        return fixture(h,post,home,h.spawn(EntityType.VILLAGER,h.relativePos(post.above())));
+        return fixture(h,post,home,h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,h.relativePos(post.above())));
     }
 
     private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home, Villager worker) {
@@ -148,7 +148,7 @@ public final class AquaristGameTests {
         var linked=(net.minecraft.world.entity.animal.fish.TropicalFish) AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,0));
         check(linked!=null && linked.getVariant()==65536 && linked.isPersistenceRequired(),
             "Variant or persistence lost: fish="+(linked==null?"absent":linked.getVariant()+"/"+linked.isPersistenceRequired())
-                +", slot="+f.post.getItem(0)+", status="+AquaristWork.state(f.post).getString("status"));
+                +", slot="+f.post.getItem(0)+", status="+AquaristWork.state(f.post).getStringOr("status", ""));
         check(!menu.getSlot(0).mayPlace(fish),"Accepted second animal in a linked slot");
         var axolotl=link(f,1,AquaticSpecies.AXOLOTL);
         check(!axolotl.canAttack(linked) && AquariumAnimals.protects(axolotl,linked),"Axolotl targets its companion");
@@ -162,7 +162,7 @@ public final class AquaristGameTests {
         var duplicate=menu.getCarried().copy();
         menu.clicked(2,0,ClickType.PICKUP,f.player);
         check(menu.getCarried().isEmpty() && AquariumStock.linked(f.post,2)
-                && originalId.equals(AquariumAnimals.link(f.post,2).getUUID("animal"))
+                && originalId.equals(AquariumAnimals.link(f.post,2).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 && !AquariumBuckets.canEmpty(f.level,duplicate),"Reinsertion duplicated or changed the animal");
         int[] capacities={3,5,7,9,15};
         for(int rank=1;rank<=5;rank++){
@@ -193,12 +193,12 @@ public final class AquaristGameTests {
         puffer.playerTouch(f.player);
         check(!f.player.hasEffect(poison)&&f.player.getHealth()==f.player.getMaxHealth(),
                 "Vanilla contact harmed a player");
-        var wild=EntityType.PUFFERFISH.create(f.level);
+        var wild=net.minecraft.world.entity.EntityTypes.PUFFERFISH.create(f.level);
         check(f.worker.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wild),1)
             &&f.worker.addEffect(new net.minecraft.world.effect.MobEffectInstance(poison,60),wild),
             "Wild pufferfish were accidentally made harmless");
         var link=AquariumAnimals.link(f.post,0);
-        link.putUUID("animal",UUID.randomUUID());
+        link.store("animal", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
         check(!AquariumAnimals.protects(puffer,f.worker),"Protection persisted after the bond was invalidated");
         h.succeed();
     }
@@ -210,7 +210,7 @@ public final class AquaristGameTests {
         progress(f,2,0);
         var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
         var items=java.util.List.of(Items.COD_BUCKET,Items.SALMON_BUCKET,Items.PUFFERFISH_BUCKET,Items.TADPOLE_BUCKET);
-        var types=java.util.List.of(EntityType.COD,EntityType.SALMON,EntityType.PUFFERFISH,EntityType.TADPOLE);
+        var types=java.util.List.of(net.minecraft.world.entity.EntityTypes.COD,net.minecraft.world.entity.EntityTypes.SALMON,net.minecraft.world.entity.EntityTypes.PUFFERFISH,net.minecraft.world.entity.EntityTypes.TADPOLE);
         check(!menu.getSlot(0).mayPlace(new ItemStack(Items.WATER_BUCKET))
                 && !menu.getSlot(0).mayPlace(new ItemStack(Items.STICK).setHoverName(net.minecraft.network.chat.Component.literal("Fish Bucket"))),
                 "A water bucket or lookalike was accepted as an animal");
@@ -228,7 +228,7 @@ public final class AquaristGameTests {
                     &&AquariumBuckets.represents(f.post.getItem(slot),animal.getUUID())
                     &&AquariumAnimals.displayLiving(AquariumAnimals.display(f.level,f.post,slot)),"Failed live link for "+items.get(slot));
             var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
-            check(AquariumAnimals.link(restored,slot).getUUID("animal").equals(animal.getUUID())
+            check(AquariumAnimals.link(restored,slot).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getUUID())
                     && AquariumBuckets.isBound(restored.getItem(slot)),"The save lost the extended bucket bond");
             menu.clicked(slot,0,ClickType.PICKUP,f.player);
             var held=menu.getCarried();
@@ -238,7 +238,7 @@ public final class AquaristGameTests {
             if(held.is(Items.TADPOLE_BUCKET))check(held.getTag().getInt("Age")==1234,"Tadpole age was lost");
             var copy=held.copy();
             menu.clicked(slot,0,ClickType.PICKUP,f.player);
-            check(AquariumAnimals.link(f.post,slot).getUUID("animal").equals(animal.getUUID())
+            check(AquariumAnimals.link(f.post,slot).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getUUID())
                     &&!AquariumBuckets.canEmpty(f.level,copy),"Reinsertion duplicated the aquatic animal");
             if(items.get(slot)==Items.TADPOLE_BUCKET){
                 AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,slot)).remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -253,7 +253,7 @@ public final class AquaristGameTests {
         check(AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.COD,1),"Two cod did not enable their queue");
         AquaristWork.maintain(f.level,f.post,f.worker);
         check(f.post.getItem(AquaristWork.KELP).isEmpty()&&AquaristWork.pending(f.post,AquaticSpecies.COD)==0
-                &&AquariumAnimals.link(f.post,4).getUUID("animal").equals(next.getUUID()),"Cod breeding changed the parents or failed to debit exactly one kelp");
+                &&AquariumAnimals.link(f.post,4).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(next.getUUID()),"Cod breeding changed the parents or failed to debit exactly one kelp");
         h.succeed();
     }
 
@@ -301,7 +301,7 @@ public final class AquaristGameTests {
         menu.setCarried(new ItemStack(Items.TROPICAL_FISH_BUCKET));
         menu.clicked(filled,0,ClickType.PICKUP,f.player);
         check(menu.getCarried().is(Items.AXOLOTL_BUCKET) && f.level.getEntity(id)==null
-                && AquariumAnimals.link(f.post,filled).getInt("species")==AquaticSpecies.TROPICAL_FISH.ordinal(),
+                && AquariumAnimals.link(f.post,filled).getIntOr("species", 0)==AquaticSpecies.TROPICAL_FISH.ordinal(),
                 "Direct swap failed to collect the previous animal and bind the replacement");
         h.succeed();
     }
@@ -318,7 +318,7 @@ public final class AquaristGameTests {
             var position=new Vec3(f.post.pos.getX()+1.72,f.post.pos.getY()+3.81,f.post.pos.getZ()+.5);
             check(AquariumWater.inWater(f.level,position),"Boundary fixture starts outside the water");
             var motion=new Vec3(.24,0,0);
-            var wild=EntityType.TROPICAL_FISH.create(f.level);
+            var wild=net.minecraft.world.entity.EntityTypes.TROPICAL_FISH.create(f.level);
             wild.setPos(position);
             wild.setOnGround(true);
             wild.move(MoverType.SELF,motion);
@@ -370,7 +370,7 @@ public final class AquaristGameTests {
         var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
         for(var species:speciesList){
             check(AquaristWork.pending(restored,species)==3
-                    && AquaristWork.state(restored).getCompound("next_birth").getLong(species.key)>f.level.getGameTime(),
+                    && AquaristWork.state(restored).getCompoundOrEmpty("next_birth").getLong(species.key)>f.level.getGameTime(),
                     "Queue or cooldown lost in world data");
         }
         h.succeed();
@@ -399,8 +399,8 @@ public final class AquaristGameTests {
                 && f.post.getItem(AquaristWork.KELP).isEmpty(),"Unplaced squid blocked a permitted axolotl birth");
         var children=f.level.getEntitiesOfClass(Axolotl.class,AquariumAnimals.territory(base),animal->{
             var data=animal.getPersistentData();
-            return data.hasUUID("KraftCityAquariumBirthPost")
-                    && data.getUUID("KraftCityAquariumBirthPost").equals(f.post.id);
+            return data.read("KraftCityAquariumBirthPost", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                    && data.read("KraftCityAquariumBirthPost", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(f.post.id);
         });
         check(children.size()==1 && children.get(0).isBaby(),"Expected one axolotl from this station");
         children.get(0).discard();
@@ -530,7 +530,7 @@ public final class AquaristGameTests {
             f.worker.setPos(Vec3.atBottomCenterOf(post.east(2).above(4)));
             f.worker.setNoAi(false);
             h.succeedWhen(() -> {
-                check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getInt("phase_elapsed") > 0,
+                check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0) > 0,
                         "Worker did not walk into the pool from its rim: " + f.worker.position() + " " + AquaristWork.status(f.post));
                 f.worker.discard();
                 area.release();
@@ -564,13 +564,13 @@ public final class AquaristGameTests {
             check(position.distanceToSqr(previous[0])<=1,"Aquarist skipped part of the physical route");
             previous[0]=position;
             if(position.y>post.getY()+8 && position.z>=post.getZ()+7 && !f.worker.isInWater())climbed[0]=true;
-            if(!f.worker.isEyeInFluid(FluidTags.WATER))check(AquaristWork.state(f.post).getInt("phase_elapsed")==0,
+            if(!f.worker.isEyeInFluid(FluidTags.WATER))check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)==0,
                     "Phase timer advanced before the trip was complete");
         });
         h.succeedWhen(()->{
             check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
                     && f.worker.position().distanceToSqr(Vec3.atBottomCenterOf(post.above()).add(0,.03,0))<.002
-                    && AquaristWork.state(f.post).getInt("phase_elapsed")>15,
+                    && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>15,
                     "Aquarist did not reach the submerged post through the outer rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
             f.worker.setNoAi(true);
         });
@@ -596,7 +596,7 @@ public final class AquaristGameTests {
         });
         h.startSequence().thenWaitUntil(()->{
             check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
-                    && AquaristWork.state(f.post).getInt("phase_elapsed")>15 && f.worker.getHealth()>=initialHealth,
+                    && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>15 && f.worker.getHealth()>=initialHealth,
                     "Aquarist did not finish the ladder and water commute: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->level.setDayTime(12100)).thenWaitUntil(()->{
             check(f.worker.getY()>=home.getY()+1 && Math.abs(f.worker.getX()-home.getX()-.5)<=3.5
@@ -616,7 +616,7 @@ public final class AquaristGameTests {
         IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.BREAD,7);
         link(f,0,AquaticSpecies.AXOLOTL);
         var data=ResidenceData.get(f.level);
-        var diner=h.spawn(EntityType.VILLAGER,h.relativePos(home.south().above()));
+        var diner=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,h.relativePos(home.south().above()));
         diner.setAge(0);
         diner.setVillagerData(diner.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.NONE));
         diner.setPos(Vec3.atBottomCenterOf(home.south().above()));
@@ -635,7 +635,7 @@ public final class AquaristGameTests {
                     &&ResidentialMeals.eating(f.worker))usedLadder[0]=true;
             if(data.residentHunger(f.worker.getUUID())==16&&usedLadder[0])fed[0]=true;
         });
-        h.startSequence().thenWaitUntil(()->check(AquaristWork.state(f.post).getInt("phase_elapsed")>20,
+        h.startSequence().thenWaitUntil(()->check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>20,
                     "Aquarist did not start work before the meal"))
             .thenExecute(()->diner.setNoAi(false))
             .thenWaitUntil(()->check(ResidentialMeals.seated(diner),
@@ -693,13 +693,13 @@ public final class AquaristGameTests {
         });
         h.runAfterDelay(115,()->{
             check(AquaristWork.status(f.post).contains("Sem caminho por terra")
-                    && f.worker.getUUID().equals(f.post.worker) && AquaristWork.state(f.post).getInt("phase_elapsed")==0,
+                    && f.worker.getUUID().equals(f.post.worker) && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)==0,
                     "Blocked route misreported or started care: "+AquaristWork.status(f.post));
             var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.NORTH);
             for(int step=1;step<=3;step++)f.level.setBlockAndUpdate(post.offset(0,step,6-step),stairs);
         });
         h.succeedWhen(()->{
-            check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getInt("phase_elapsed")>15,
+            check(f.worker.isEyeInFluid(FluidTags.WATER) && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>15,
                     "Aquarist did not resume after opening the bank: "+f.worker.position()+" "+AquaristWork.status(f.post));
             f.worker.setNoAi(true);
         });
@@ -749,10 +749,10 @@ public final class AquaristGameTests {
         double[] surfaceRange={Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY};
         check(f.worker.getY() < f.post.pos.getY()+2,"Fixture started at the surface");
         h.startSequence().thenWaitUntil(()->{
-            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1
+            check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>=20&&f.worker.getAirSupply()>=f.worker.getMaxAirSupply()-1
                             &&!AquaristWork.swimming(f.worker),
                     "Aquarist did not hold position breathing underwater: "+f.worker.position()+" "+AquaristWork.status(f.post)
-                    +" elapsed="+AquaristWork.state(f.post).getInt("phase_elapsed")+" air="+f.worker.getAirSupply());
+                    +" elapsed="+AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)+" air="+f.worker.getAirSupply());
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
             check(f.worker.getY()>f.post.pos.getY()+10 && f.worker.getY()<f.post.pos.getY()+16,"Did not swim through the middle");
         }).thenWaitUntil(()->{
@@ -765,11 +765,11 @@ public final class AquaristGameTests {
                     "Aquarist is not half submerged with its head above water");
             surfaceRange[0]=Math.min(surfaceRange[0],f.worker.getY());
             surfaceRange[1]=Math.max(surfaceRange[1],f.worker.getY());
-            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=65
+            check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>=65
                             &&surfaceRange[1]-surfaceRange[0]>.09&&surfaceRange[1]-surfaceRange[0]<.15,
                     "Expected gentle physical bobbing: "+(surfaceRange[1]-surfaceRange[0]));
         }).thenExecute(()->AquaristWork.state(f.post).putInt("phase_elapsed",2999)).thenWaitUntil(()->{
-            check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBoolean("surface")
+            check(f.worker.getY()<f.post.pos.getY()+1.2 && !AquaristWork.state(f.post).getBooleanOr("surface", false)
                             &&!AquaristWork.floating(f.worker),
                     "Aquarist did not swim down: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->{
@@ -808,7 +808,7 @@ public final class AquaristGameTests {
         f.worker.setPos(Vec3.atBottomCenterOf(post.above()));
         f.worker.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(AquaristWork.state(f.post).getInt("phase_elapsed")>=30 && f.worker.isEyeInFluid(FluidTags.WATER),
+            check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>=30 && f.worker.isEyeInFluid(FluidTags.WATER),
                     "Aquarist did not begin submerged care: "+AquaristWork.status(f.post));
         }).thenExecute(()->residences.setResidentHunger(f.worker.getUUID(),8)).thenExecuteAfter(100,()->{
             check(residences.residentHunger(f.worker.getUUID())==8&&f.worker.isEyeInFluid(FluidTags.WATER),
@@ -818,19 +818,19 @@ public final class AquaristGameTests {
             check(residences.residentHunger(f.worker.getUUID())==16 && !f.worker.isInWater()
                     && f.level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==4,
                     "Aquarist did not eat from its plate: "+f.worker.position()+" "+AquaristWork.status(f.post));
-            elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
+            elapsed[0]=AquaristWork.state(f.post).getIntOr("phase_elapsed", 0);
         }).thenWaitUntil(()->{
-            check(AquaristWork.state(f.post).getInt("phase_elapsed")>elapsed[0]+10 && f.worker.isEyeInFluid(FluidTags.WATER)
+            check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>elapsed[0]+10 && f.worker.isEyeInFluid(FluidTags.WATER)
                     && !ResidentialMeals.ownsNavigation(f.worker),"Aquarist did not resume care after lunch: "+f.worker.position());
         }).thenExecute(()->{
-            elapsed[0]=AquaristWork.state(f.post).getInt("phase_elapsed");
+            elapsed[0]=AquaristWork.state(f.post).getIntOr("phase_elapsed", 0);
             f.level.setDayTime(13200);
         }).thenWaitUntil(()->{
             check(f.worker.isSleeping() && f.worker.getSleepingPos().orElseThrow().equals(bed.north())
-                    && AquaristWork.state(f.post).getInt("phase_elapsed")==elapsed[0],
+                    && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)==elapsed[0],
                     "Aquarist did not sleep in its own bed: "+f.worker.position());
         }).thenExecute(()->f.level.setDayTime(1000)).thenWaitUntil(()->{
-            check(!f.worker.isSleeping() && AquaristWork.state(f.post).getInt("phase_elapsed")>elapsed[0]+10
+            check(!f.worker.isSleeping() && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>elapsed[0]+10
                     && f.worker.isEyeInFluid(FluidTags.WATER),"Aquarist did not resume care in the morning: "+f.worker.position());
             f.worker.setNoAi(true);
         }).thenSucceed();

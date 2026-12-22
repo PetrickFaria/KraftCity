@@ -79,17 +79,17 @@ public final class BuilderVisualCheck {
     private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){mc.getSingleplayerServer().execute(()->action.accept(player(mc)));}
     private static void use(Minecraft mc,BlockPos pos){mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));}
     private static void next(){phase++;age=0;}
-    private static void setup(ServerPlayer p){var l=p.getLevel();l.setDayTime(1000);l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());l.setWeatherParameters(10000,0,false,false);p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);p.teleportTo(l,238.5,-57,112.5,0,15);p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));
+    private static void setup(ServerPlayer p){var l=p.level();l.setDayTime(1000);l.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS,false,l.getServer());l.setWeatherParameters(10000,0,false,false);p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);p.teleportTo(l,238.5,-57,112.5,0,15);p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));
         for(int x=205;x<=320;x++)for(int z=80;z<=145;z++){l.setBlock(new BlockPos(x,-58,z),Blocks.STONE.defaultBlockState(),3);for(int y=-57;y<=-52;y++)l.setBlock(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         for(int i=0;i<6;i++){var post=BASE.east(i*10);var home=post.offset(-2,0,-4);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);l.setBlock(home.south(),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
             var bed=post.offset(-2,0,-2);var bs=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);l.setBlock(bed,bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT),3);l.setBlock(bed.east(),bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD),3);
-            var v=EntityType.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
+            var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home "+i);ResidenceData.get(l).renameResident(v.getUUID(),"Construtor "+i);l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,30));if(i==0)resident=v.getUUID();else{p.teleportTo(l,post.getX()+.5,post.getY(),post.getZ()+2.5,180,15);String result=Employment.hire(p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"hire "+i+" result="+result+" tracked="+(l.getEntity(v.getUUID())==v));WorkforceData.get(l).setProgress(v.getUUID(),Profession.BUILDER.id(),1,0);}}
         for(var at:BlockPos.betweenClosed(SOURCE,SOURCE.offset(2,0,2)))l.setBlock(at,Blocks.STONE.defaultBlockState(),3);l.setBlock(SOURCE.above(),Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.EAST),3);l.setBlock(SOURCE.offset(1,1,0),Blocks.OAK_PLANKS.defaultBlockState(),3);l.setBlock(SOURCE.offset(2,1,0),Blocks.GLASS.defaultBlockState(),3);l.setBlock(SOURCE.offset(1,1,1),Blocks.CHEST.defaultBlockState(),3);((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).setItem(0,new ItemStack(Items.DIAMOND,7));l.setBlock(SOURCE.offset(2,1,2),Blocks.GLASS.defaultBlockState(),3);
 
         var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();setupInspectionSchema(d);d.jobs.clear();d.papers.clear();d.ink=d.charge=d.printTicks=d.printPaid=0;d.printing=null;d.stock.setItem(0,new ItemStack(Items.STONE,64));d.stock.setItem(1,new ItemStack(Items.OAK_STAIRS));d.stock.setItem(2,new ItemStack(Items.OAK_PLANKS));d.stock.setItem(3,new ItemStack(Items.GLASS,2));d.stock.setItem(27,new ItemStack(Items.INK_SAC,15));d.stock.setItem(28,new ItemStack(Items.EMERALD,15));d.stock.setItem(29,new ItemStack(BuilderModule.BLANK.get(),3));d.refill();p.teleportTo(l,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);clearHostiles(l);WorkBlock.open(p,station(l,0));setupReady=true;
     }
     private static void openRecipeBookFixture(ServerPlayer p){
-        var level=p.getLevel();
+        var level=p.level();
         p.teleportTo(level,BASE.getX()+.5,BASE.getY(),BASE.getZ()+2.5,180,15);
         previousRecipeSlots=new ArrayList<>();
         for(int slot=18;slot<=23;slot++)previousRecipeSlots.add(p.getInventory().getItem(slot).copy());
@@ -122,7 +122,7 @@ public final class BuilderVisualCheck {
         mc.player.closeContainer();
         server(mc,p->{
             for(int slot=18;slot<=23;slot++)p.getInventory().setItem(slot,previousRecipeSlots.get(slot-18));
-            p.getLevel().removeBlock(RECIPE_TABLE,false);
+            p.level().removeBlock(RECIPE_TABLE,false);
             recipeFixtureClosed=true;
         });
         System.out.println("FIVE_MAIN_RECIPES_REAL_CLIENT_BOOK_PASSED");
@@ -143,7 +143,7 @@ public final class BuilderVisualCheck {
     }
 
     private static void setupProgressHistory(ServerPlayer p,BuilderData data){
-        var level=p.getLevel();
+        var level=p.level();
         var blueprint=new Blueprint(UUID.randomUUID(),"Histórico de Obras",new BlockPos(2,1,1),List.of(
             new Blueprint.Cell(BlockPos.ZERO,Blocks.STONE.defaultBlockState()),
             new Blueprint.Cell(BlockPos.ZERO.east(),Blocks.STONE.defaultBlockState())),"");
@@ -171,7 +171,7 @@ public final class BuilderVisualCheck {
     private static BuilderData.Job startHistoricalJob(ServerPlayer p,BuilderData data,Blueprint blueprint,BlockPos pos){
         var paper=new BuilderData.Paper(UUID.randomUUID(),blueprint.id,p.getUUID());
         paper.origin=pos;
-        paper.dimension=p.getLevel().dimension();
+        paper.dimension=p.level().dimension();
         paper.issued=true;
         paper.confirmed=true;
         data.papers.put(paper.id,paper);
@@ -209,7 +209,7 @@ public final class BuilderVisualCheck {
         if(age==42){
             var origin=BuilderClient.previewOrigin();
             server(mc,p->{
-                var l=p.getLevel();
+                var l=p.level();
                 PREVIEW_GROUND.put(origin,l.getBlockState(origin));
                 PREVIEW_GROUND.put(origin.east(),l.getBlockState(origin.east()));
                 l.setBlock(origin,Blocks.STONE.defaultBlockState(),3);
@@ -227,10 +227,10 @@ public final class BuilderVisualCheck {
         if(age==62){
             var report=BuilderClient.planningReport();
             if(report.isEmpty()||!BuilderClient.hasProjectionMesh()){age=61;return;}
-            var counts=report.getIntArray("counts");
+            var counts=report.getIntArray("counts").orElseGet(() -> new int[0]);
             check(counts[BuilderPlanning.Status.SATISFIED.ordinal()]==1&&counts[BuilderPlanning.Status.CONFLICT.ordinal()]==1,
                 "inspection markers for existing stone and conflicting gold");
-            check(!net.minecraftforge.fml.ModList.get().isLoaded("create"),"inspections should run on Forge without Create");
+            check(!net.minecraftforge.fml.ModList.isLoaded("create"),"inspections should run on Forge without Create");
             capture(mc,"planning-conflicts");
             click(mc,"Materiais");
         }
@@ -274,7 +274,7 @@ public final class BuilderVisualCheck {
         if(age==128){
             check(BuilderClient.previewCells()==0&&!(mc.screen instanceof BlueprintEditorScreen),"cancel did not clear world projection");
             server(mc,p->{
-                var l=p.getLevel();
+                var l=p.level();
                 var data=BuilderData.get(l);
                 check(data.papers.isEmpty()&&data.jobs.isEmpty()&&data.ink==1000
                     &&data.stock.getItem(0).getCount()==64,"Preview consumed ink, stock or issued a project");
@@ -294,14 +294,14 @@ public final class BuilderVisualCheck {
             setupStarted=true;
             mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
             mc.getToasts().clear();
-            server(mc,p->p.teleportTo(p.getLevel(),BASE.getX()+25.5,BASE.getY(),BASE.getZ()+2.5,180,15));
+            server(mc,p->p.teleportTo(p.level(),BASE.getX()+25.5,BASE.getY(),BASE.getZ()+2.5,180,15));
             return;
         }
         if(setupInFlight)return;
         setupInFlight=true;
         server(mc,p->{
             try{
-                var level=p.getLevel();
+                var level=p.level();
                 for(int i=0;i<6;i++)
                     if(!level.isPositionEntityTicking(BASE.east(i*10).south()))return;
                 setup(p);
@@ -327,16 +327,16 @@ public final class BuilderVisualCheck {
             return;
         }
         if(phase==0&&(age==54&&!PaymentVisualCheck.synchronizedFunds(mc,5,1)
-                ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("employed"))
+                ||age==65&&!(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBooleanOr("employed", false))
                 ||age==66&&!GuiRefinementCheck.builderWindow(mc))){age--;return;}switch(phase){
         case 0->{if(age==20){
             if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().snapshot.isEmpty()){age=19;return;}
             check(screen.getMenu().page==BuilderMenu.PREPARATION,"A vacant post must open on preparation");
             click(mc,"Contratar residente");
-            server(mc,p->clearHostiles(p.getLevel()));
+            server(mc,p->clearHostiles(p.level()));
         }if(age==30){check(mc.screen instanceof WorkScreen,"hiring screen");String id=resident.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Construtor");}if(age==35)capture(mc,"hiring");if(age==40){server(mc,p->p.getInventory().setItem(9,new ItemStack(Items.EMERALD,5)));click(mc,"Contratar");}if(age==48)PaymentVisualCheck.fund(mc,9);if(age==54)PaymentVisualCheck.confirm(mc,5,1);if(age==65){
             if(!(mc.screen instanceof BuilderScreen)&&hireScreenWait++<100){age=64;return;}
-            check(mc.screen instanceof BuilderScreen,"professional screen");GuiRefinementCheck.builder(mc,(BuilderScreen)mc.screen);server(mc,p->{var l=p.getLevel();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==1000&&d.stock.getItem(27).getCount()==11&&d.stock.getItem(28).getCount()==13,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==68){
+            check(mc.screen instanceof BuilderScreen,"professional screen");GuiRefinementCheck.builder(mc,(BuilderScreen)mc.screen);server(mc,p->{var l=p.level();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==1000&&d.stock.getItem(27).getCount()==11&&d.stock.getItem(28).getCount()==13,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==68){
             if(!projects(mc)){age=67;return;}
             var menu=(BuilderMenu)mc.player.containerMenu;
             if(!menu.getSlot(26).isActive()||!menu.getSlot(26).getItem().is(Items.DIAMOND)){age=67;return;}
@@ -344,20 +344,20 @@ public final class BuilderVisualCheck {
             mc.gameMode.handleInventoryMouseClick(menu.containerId,26,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
         }if(age==72){
             server(mc,p->{
-                check(p.getInventory().countItem(Items.DIAMOND)==1&&BuilderData.get(p.getLevel()).stock.getItem(26).isEmpty(),
+                check(p.getInventory().countItem(Items.DIAMOND)==1&&BuilderData.get(p.level()).stock.getItem(26).isEmpty(),
                     "Forge Shift-click lost or duplicated the third-row item");
                 System.out.println("BUILDER_THIRD_ROW_REAL_CLIENT_SHIFT_CLICK_PASSED");
             });
         }if(age==75){
             mc.player.closeContainer();
-            server(mc,p->p.teleportTo(p.getLevel(),BASE.getX()+50.5,-57,BASE.getZ()+2.5,180,15));
+            server(mc,p->p.teleportTo(p.level(),BASE.getX()+50.5,-57,BASE.getZ()+2.5,180,15));
         }if(age==85){
             var far=BASE.east(50);
             if(mc.player.distanceToSqr(Vec3.atCenterOf(far))>25||!(mc.level.getBlockEntity(far) instanceof WorkBlockEntity)){
                 age=84;return;
             }
-            server(mc,p->WorkBlock.open(p,station(p.getLevel(),5)));
-        }if(age==100){if(!projects(mc)){age=99;return;}if(!(mc.player.containerMenu instanceof BuilderMenu m)||!m.pos.equals(BASE.east(50))||m.snapshot.isEmpty()||m.stock.getItem(0).isEmpty()){age=99;return;}check(m.stock.getItem(0).getCount()==64&&m.snapshot.getInt("ink")==1000&&m.snapshot.getInt("charge")==1000,"50 blocks global sharing");capture(mc,"global-fifty");mc.player.closeContainer();server(mc,p->{p.teleportTo(p.getLevel(),220.5,-57,124.5,180,25);p.getInventory().setItem(0,new ItemStack(BuilderModule.ENGINEER.get()));p.getInventory().selected=0;});}engineerFlow(mc);if(captured){server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});System.out.println("BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED");next();}}
+            server(mc,p->WorkBlock.open(p,station(p.level(),5)));
+        }if(age==100){if(!projects(mc)){age=99;return;}if(!(mc.player.containerMenu instanceof BuilderMenu m)||!m.pos.equals(BASE.east(50))||m.snapshot.isEmpty()||m.stock.getItem(0).isEmpty()){age=99;return;}check(m.stock.getItem(0).getCount()==64&&m.snapshot.getIntOr("ink", 0)==1000&&m.snapshot.getIntOr("charge", 0)==1000,"50 blocks global sharing");capture(mc,"global-fifty");mc.player.closeContainer();server(mc,p->{p.teleportTo(p.level(),220.5,-57,124.5,180,25);p.getInventory().setItem(0,new ItemStack(BuilderModule.ENGINEER.get()));p.getInventory().selected=0;});}engineerFlow(mc);if(captured){server(mc,p->{p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.level(),0));});System.out.println("BUILDER_CAPTURE_AND_GLOBAL_STOCK_PASSED");next();}}
         case 1->inspectionPreview(mc);
         case 2->{if(age==10&&!preparation(mc)){age=9;return;}if(age==25)click(mc,"Casa Cooperativa");if(age==26&&!paperUsesFlow(mc)){age=25;return;}if(age==35)click(mc,"Materiais");if(age==45){capture(mc,"materials");click(mc,"Voltar");}if(age==55)click(mc,"Gravar");if(age==95)capture(mc,"print");if(age==175){
             check(mc.player.containerMenu instanceof BuilderMenu,"print menu closed early");
@@ -367,10 +367,10 @@ public final class BuilderVisualCheck {
             if(!menu.stock.getItem(30).is(BuilderModule.PAPER.get())){age=174;return;}
             check(!menu.stock.getItem(30).hasFoil(),"printed paper");
             mc.gameMode.handleInventoryMouseClick(menu.containerId,30,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
-        }paperPlacement(mc);if(age==270&&!preparation(mc)){age=269;return;}if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleInventoryMouseClick(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.getLevel().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
-        if(age==300){check(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBoolean("planValid"),"confirmed plan sync");click(mc,"Construir");}
+        }paperPlacement(mc);if(age==270&&!preparation(mc)){age=269;return;}if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleInventoryMouseClick(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.level().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
+        if(age==300){check(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBooleanOr("planValid", false),"confirmed plan sync");click(mc,"Construir");}
         if(age==311)server(mc,p->{
-            var l=p.getLevel();var d=BuilderData.get(l);
+            var l=p.level();var d=BuilderData.get(l);
             check(d.jobs.isEmpty()&&l.getBlockState(DEST.east()).is(Blocks.GOLD_BLOCK)&&d.charge==1000,"changed terrain started or consumed the project");
             l.setBlock(DEST.east(),Blocks.DIRT.defaultBlockState(),3);
             activationBlocked=true;
@@ -378,19 +378,19 @@ public final class BuilderVisualCheck {
         if(age==320){if(!activationBlocked){age=319;return;}click(mc,"Construir");}
         if(age==329){
             mc.player.closeContainer();
-            server(mc,p->WorkBlock.open(p,station(p.getLevel(),0)));
+            server(mc,p->WorkBlock.open(p,station(p.level(),0)));
         }
         if(age==335){
             if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().snapshot.isEmpty()){age=334;return;}
             check(screen.getMenu().page==BuilderMenu.PROJECTS,"Active work must reopen on the management page");
-            mc.player.closeContainer();server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.values().stream().filter(x->d.papers.get(x.paper).schema.equals(schema)).findFirst().orElseThrow();job=j.id;
+            mc.player.closeContainer();server(mc,p->{var l=p.level();var d=BuilderData.get(l);var j=d.jobs.values().stream().filter(x->d.papers.get(x.paper).schema.equals(schema)).findFirst().orElseThrow();job=j.id;
             var paper=d.papers.get(j.paper);
             check(paper.plan!=null&&paper.rotation==1&&paper.mirror==1&&paper.origin.equals(DEST.east()),"Confirmed transform/receipt");
             check(BuilderPlanning.approved(paper.plan).get(DEST.east())==Blocks.DIRT.defaultBlockState(),"the accepted block was not recorded");
             setupProgressHistory(p,d);
             System.out.println("BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED");
             for(int i=0;i<6;i++)((Villager)l.getEntity(station(l,i).worker)).setNoAi(false);p.getAbilities().flying=true;p.onUpdateAbilities();p.teleportTo(l,242.5,-53,129.5,180,32);});System.out.println("BUILDER_PRINT_AND_POSITION_PASSED");next();}}
-        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);cooperativeObserved|=j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4;
+        case 3->{observeFlight(mc,total);if(age%5==0&&!partial)server(mc,p->{var l=p.level();var d=BuilderData.get(l);var j=d.jobs.get(job);check(j!=null&&j.workers.size()<=6&&j.workers.values().stream().filter(x->x>=0).count()<=4,"worker capacity");verifyStationaryWorkers(l,j);if(age%100==0)System.out.println("BUILDER_DEBUG done="+j.done.cardinality()+" roles="+j.workers+" tasks="+j.tasks.size()+" "+j.status);cooperativeObserved|=j.tasks.values().stream().filter(task->task.lastActive>=l.getGameTime()-12).count()==4;
             if(cooperativeObserved&&j.workers.values().stream().filter(x->x>=0).count()==4
                     &&j.done.cardinality()>=4&&j.done.cardinality()<12&&!j.tasks.isEmpty()){j.paused=true;j.status="Pausa solicitada para teste de reinicialização.";var s=station(l,0);s.industry.putUUID("visual_builder_job",j.id);var reserve=j.workers.entrySet().stream().filter(e->e.getValue()<0).findFirst().orElseThrow().getKey();var barrelPos=EmploymentData.get(l).assigned(reserve).pos.south(3);l.setBlock(barrelPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(barrelPos)).setItem(1,new ItemStack(Items.DIRT,64));s.industry.putLong("visual_builder_barrel",barrelPos.asLong());s.industry.putInt("visual_builder_done",j.done.cardinality());s.industry.putInt("visual_builder_charge",d.charge);s.industry.putLong("visual_builder_xp",xp(l));var stands=new CompoundTag();j.workers.keySet().forEach(id->{var at=j.standingPosition(id);if(at!=null)stands.putLong(id.toString(),at.asLong());});check(stands.size()==4,"four positions persisted");s.industry.put("visual_builder_stands",stands);s.setChanged();d.setDirty();partial=true;System.out.println("BUILDER_FOUR_WORKERS_AND_FLIGHT_PASSED");System.out.println("BUILDER_STATIONARY_FOUR_DISTINCT_STANDS_PASSED");}});if(age%15==0&&!partial)capture(mc,"cooperative");if(partial)finishInitialSession(mc);}
         default->{}
@@ -411,7 +411,7 @@ public final class BuilderVisualCheck {
 
     private static boolean paperUsesFlow(Minecraft mc){
         if(!(mc.screen instanceof BuilderScreen screen)||screen.getMenu().selectedSchema==null
-                ||screen.getMenu().snapshot.getInt("uses")!=expectedPaperUses)return false;
+                ||screen.getMenu().snapshot.getIntOr("uses", 0)!=expectedPaperUses)return false;
         if(!capturedPaperUses&&expectedPaperUses==BuilderData.Paper.MAX_USES){
             if(!IndustryVisualCheck.captureReady("visual-builder-nine-uses.png"))return false;
             capturedPaperUses=true;
@@ -439,8 +439,8 @@ public final class BuilderVisualCheck {
         if(paymentStage==4){
             if(!(mc.screen instanceof BuilderScreen))return false;
             server(mc,p->{
-                WorkforceData.get(p.getLevel()).setProgress(resident,Profession.BUILDER.id(),1,0);
-                BuilderData.get(p.getLevel()).stock.setItem(26,new ItemStack(Items.DIAMOND));
+                WorkforceData.get(p.level()).setProgress(resident,Profession.BUILDER.id(),1,0);
+                BuilderData.get(p.level()).stock.setItem(26,new ItemStack(Items.DIAMOND));
             });
             System.out.println("BUILDER_PAYMENT_OPENS_BELOW_GOAL_AND_CONFIRMS_ONE_LEVEL_PASSED");
             return true;
@@ -500,11 +500,11 @@ public final class BuilderVisualCheck {
             if(!BuilderClient.paperFixed()){age=221;return;}
             check(mc.screen==null&&BuilderClient.previewOrigin().equals(DEST),"the first click did not fix the centered hologram");
             server(mc,p->{
-                var data=BuilderData.get(p.getLevel());
+                var data=BuilderData.get(p.level());
                 var paper=data.papers.get(p.getMainHandItem().getTag().getUUID("KraftCityPaper"));
                 check(paper.positioned&&!paper.confirmed&&paper.origin.equals(DEST)&&data.jobs.isEmpty()
-                    &&p.getLevel().getBlockState(DEST).isAir(),"preview placed blocks or authorized construction");
-                p.teleportTo(p.getLevel(),238.5,-55,125.5,200,25);
+                    &&p.level().getBlockState(DEST).isAir(),"preview placed blocks or authorized construction");
+                p.teleportTo(p.level(),238.5,-55,125.5,200,25);
             });
         }
         if(age==230){
@@ -524,7 +524,7 @@ public final class BuilderVisualCheck {
         if(age==245){
             if(!IndustryVisualCheck.captureReady("visual-builder-hologram.png")){age=244;return;}
             server(mc,p->{
-                p.getLevel().setBlock(DEST.east(),Blocks.DIRT.defaultBlockState(),3);
+                p.level().setBlock(DEST.east(),Blocks.DIRT.defaultBlockState(),3);
                 replacementGroundReady=true;
             });
         }
@@ -551,10 +551,10 @@ public final class BuilderVisualCheck {
         if(age==260){
             if(!mc.player.getMainHandItem().hasFoil()){age=259;return;}
             server(mc,p->{
-                check(BuilderData.get(p.getLevel()).jobs.isEmpty()&&p.getLevel().getBlockState(DEST.east()).is(Blocks.DIRT),
+                check(BuilderData.get(p.level()).jobs.isEmpty()&&p.level().getBlockState(DEST.east()).is(Blocks.DIRT),
                     "confirming changed the world before Construir");
-                p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
-                WorkBlock.open(p,station(p.getLevel(),0));
+                p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
+                WorkBlock.open(p,station(p.level(),0));
             });
             System.out.println("BUILDER_PAPER_FOLLOW_AND_FIX_PASSED");
             System.out.println("BUILDER_REPLACEMENT_DIALOG_PASSED");
@@ -565,14 +565,14 @@ public final class BuilderVisualCheck {
         server(mc,p->{
             p.getAbilities().flying=true;
             p.onUpdateAbilities();
-            p.teleportTo(p.getLevel(),DEST.getX()+1.5+east,DEST.getY()+2,DEST.getZ()+1.5,0,90);
+            p.teleportTo(p.level(),DEST.getX()+1.5+east,DEST.getY()+2,DEST.getZ()+1.5,0,90);
         });
     }
 
     private static void engineerFlow(Minecraft mc){
         if(age==110)server(mc,p->{
-            var level=p.getLevel();
-            var kinds=List.of(EntityType.COW,EntityType.PIG,EntityType.CHICKEN,EntityType.SHEEP,EntityType.WOLF,EntityType.VILLAGER);
+            var level=p.level();
+            var kinds=List.of(net.minecraft.world.entity.EntityTypes.COW,net.minecraft.world.entity.EntityTypes.PIG,net.minecraft.world.entity.EntityTypes.CHICKEN,net.minecraft.world.entity.EntityTypes.SHEEP,net.minecraft.world.entity.EntityTypes.WOLF,net.minecraft.world.entity.EntityTypes.VILLAGER);
             var positions=List.of(new Vec3(220.5,-57,123.65),new Vec3(218.5,-56,121.5),
                 new Vec3(219.5,-55.9,121.5),new Vec3(220.5,-56,121.5),
                 new Vec3(219.5,-56,122.5),new Vec3(218.5,-55.4,120.5));
@@ -615,7 +615,7 @@ public final class BuilderVisualCheck {
             mc.player.setYRot(145);
             mc.player.setXRot(-6);
             server(mc,p->{
-                var cow=p.getLevel().getEntity(aimCow);
+                var cow=p.level().getEntity(aimCow);
                 var at=new Vec3(218.5,-56,122.5);
                 cow.setPos(at);
                 CAPTURE_ACTORS.put(aimCow,at);
@@ -731,7 +731,7 @@ public final class BuilderVisualCheck {
             click(mc,"Salvar");
         }
         if(age>218&&age%10==0)server(mc,p->{
-            var data=BuilderData.get(p.getLevel());
+            var data=BuilderData.get(p.level());
             var blueprint=data.library.values().stream().filter(b->b.name.equals("Casa Cooperativa")).findFirst().orElse(null);
             if(blueprint==null)return;
             check(blueprint.cells.size()==14&&blueprint.size.equals(new BlockPos(3,2,3))
@@ -749,7 +749,7 @@ public final class BuilderVisualCheck {
             check(EngineerPaperClient.firstCorner()==null&&EngineerPaperClient.selectionBounds()==null,
                 "successful capture left a draft");
             CAPTURE_ACTORS.forEach((id,at)->{
-                var actor=p.getLevel().getEntity(id);
+                var actor=p.level().getEntity(id);
                 check(actor!=null&&actor.isAlive()&&actor.position().distanceToSqr(at)<16,
                     "capture removed or relocated an actor "+id+" from "+at+" to "+(actor==null?null:actor.position()));
             });
@@ -825,15 +825,15 @@ public final class BuilderVisualCheck {
         return parts/12;
     }
     private static void clearHostiles(ServerLevel l){l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(200,-64,75,330,-40,155),e->e instanceof net.minecraft.world.entity.monster.Enemy).forEach(net.minecraft.world.entity.Entity::discard);}
-    public static void verifyRestore(ServerLevel l){clearHostiles(l);var d=BuilderData.get(l);var s=station(l,0);job=s.industry.getUUID("visual_builder_job");var j=d.jobs.get(job);check(j!=null&&d.papers.get(j.paper).plan!=null
-        &&d.papers.get(j.paper).plan.getCompound("remaining").getInt("minecraft:stone")==9
+    public static void verifyRestore(ServerLevel l){clearHostiles(l);var d=BuilderData.get(l);var s=station(l,0);job=s.industry.read("visual_builder_job", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();var j=d.jobs.get(job);check(j!=null&&d.papers.get(j.paper).plan!=null
+        &&d.papers.get(j.paper).plan.getCompoundOrEmpty("remaining").getInt("minecraft:stone")==9
         &&BuilderPlanning.approved(d.papers.get(j.paper).plan).get(DEST.east())==Blocks.DIRT.defaultBlockState()
         &&j.origin.equals(DEST.east())&&j.rotation==1&&j.mirror==1,"planning receipt and transformed origin reloaded");
-        var stands=s.industry.getCompound("visual_builder_stands");
+        var stands=s.industry.getCompoundOrEmpty("visual_builder_stands");
         check(stands.size()==4,"save had no fixed stands");
         stands.getAllKeys().forEach(key->{var worker=UUID.fromString(key);var at=j.standingPosition(worker);check(at!=null&&at.asLong()==stands.getLong(key),"Fixed stand changed on JVM restart");});
-        completedHistory=s.industry.getUUID("visual_builder_completed");
-        cancelledHistory=s.industry.getUUID("visual_builder_cancelled");
+        completedHistory=s.industry.read("visual_builder_completed", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+        cancelledHistory=s.industry.read("visual_builder_cancelled", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var completed=d.jobs.get(completedHistory);
         var cancelled=d.jobs.get(cancelledHistory);
         check(completed.verified&&completed.done.cardinality()==2&&completed.tasks.isEmpty()
@@ -842,7 +842,7 @@ public final class BuilderVisualCheck {
             &&l.getBlockState(PAST_SITE.east(6)).is(Blocks.STONE)&&l.isEmptyBlock(PAST_SITE.east(7)),
             "Archived project or its completed blocks were lost on reopening");
         System.out.println("BUILDER_STATIONARY_STANDS_RESTORED");
-        check(j.paused&&j.done.cardinality()==s.industry.getInt("visual_builder_done")&&d.charge==s.industry.getInt("visual_builder_charge")&&xp(l)==s.industry.getLong("visual_builder_xp"),"partial receipt/timer/global/XP reloaded");check(d.ink==986&&d.stock.getItem(27).getCount()==11&&d.stock.getItem(28).getCount()==13&&d.stock.getItem(29).getCount()==2,"persistent print resources");System.out.println("BUILDER_WORLD_RESTART_PASSED");}
+        check(j.paused&&j.done.cardinality()==s.industry.getIntOr("visual_builder_done", 0)&&d.charge==s.industry.getIntOr("visual_builder_charge", 0)&&xp(l)==s.industry.getLongOr("visual_builder_xp", 0L),"partial receipt/timer/global/XP reloaded");check(d.ink==986&&d.stock.getItem(27).getCount()==11&&d.stock.getItem(28).getCount()==13&&d.stock.getItem(29).getCount()==2,"persistent print resources");System.out.println("BUILDER_WORLD_RESTART_PASSED");}
     private static int missingLabels(Minecraft mc){
         int count=0;
         for(var entity:mc.level.entitiesForRendering())if(entity instanceof Villager){
@@ -855,7 +855,7 @@ public final class BuilderVisualCheck {
         try{
             var field=BuilderClient.class.getDeclaredField("jobs");
             field.setAccessible(true);
-            return ((List<?>)field.get(null)).stream().anyMatch(row->row instanceof CompoundTag t&&t.getUUID("id").equals(id));
+            return ((List<?>)field.get(null)).stream().anyMatch(row->row instanceof CompoundTag t&&t.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(id));
         }catch(ReflectiveOperationException error){
             throw new IllegalStateException("Builder world snapshot unavailable",error);
         }
@@ -872,15 +872,15 @@ public final class BuilderVisualCheck {
     public static void restoredTick(Minecraft mc,int tick){
         if(tick>170&&tick<1000)observeFlight(mc,tick);
         if(tick==130)server(mc,p->{
-            p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
-            WorkBlock.open(p,station(p.getLevel(),0));
+            p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);
+            WorkBlock.open(p,station(p.level(),0));
         });
         if(tick==150)check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PROJECTS
             &&job.equals(screen.getMenu().selectedJob),"Paused work must reopen on the management page");
         if(tick==160){
             mc.player.closeContainer();
             server(mc,p->{
-                var l=p.getLevel();
+                var l=p.level();
                 var data=BuilderData.get(l);
                 var restored=data.jobs.get(job);
                 var blueprint=data.library.get(data.papers.get(restored.paper).schema);
@@ -894,7 +894,7 @@ public final class BuilderVisualCheck {
         if(tick==180){
             check(clientHasWorldProgress(job)&&!clientHasWorldProgress(completedHistory)&&!clientHasWorldProgress(cancelledHistory),
                 "The reopened snapshot hid a paused job or displayed an archived job");
-            server(mc,p->{var d=BuilderData.get(p.getLevel());d.jobs.get(job).paused=false;d.setDirty();});
+            server(mc,p->{var d=BuilderData.get(p.level());d.jobs.get(job).paused=false;d.setDirty();});
             System.out.println("BUILDER_PAUSED_VISIBLE_AND_ARCHIVED_HIDDEN_AFTER_REOPEN_PASSED");
         }
         if(tick>160&&!missingObserved&&missingLabels(mc)>0&&chestNotices>0){
@@ -916,7 +916,7 @@ public final class BuilderVisualCheck {
         }
         if(tick>160&&tick%10==0&&!reserveStocked)server(mc,p->{
         if(reserveStocked)return;
-        var l=p.getLevel();
+        var l=p.level();
         var j=BuilderData.get(l).jobs.get(job);
         verifyStationaryWorkers(l,j);
         if(!missingObserved)return;
@@ -929,8 +929,8 @@ public final class BuilderVisualCheck {
         barrel.setItem(0,new ItemStack(Items.CHEST));
         reserveStocked=true;
         System.out.println("BUILDER_SEQUENTIAL_RESERVE_RESUPPLY_PASSED");
-    });if(tick==1100)server(mc,p->{var l=p.getLevel();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==986&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");
-        var reproduced=new AABB(j.origin,j.origin.offset(b.transformedSize(j.rotation)));
+    });if(tick==1100)server(mc,p->{var l=p.level();var d=BuilderData.get(l);var j=d.jobs.get(job);var b=d.library.get(d.papers.get(j.paper).schema);check(j.done.cardinality()==14&&j.placed==14&&d.charge==986&&xp(l)==14,"resumed placement/XP charged exactly once: done="+j.done.cardinality()+" placed="+j.placed+" charge="+d.charge+" XP="+xp(l)+" "+j.status);for(int i=0;i<b.cells.size();i++){var at=BuilderWork.target(b,j,i);check(BuilderWork.matches(l.getBlockState(at),BuilderWork.expected(b,j,i)),"rotated/mirrored world cell "+i);if(l.getBlockEntity(at) instanceof ChestBlockEntity chest)check(chest.isEmpty(),"private chest copied");}check(((ChestBlockEntity)l.getBlockEntity(SOURCE.offset(1,1,1))).getItem(0).getCount()==7,"capture modified source");var barrel=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(station(l,0).industry.getLong("visual_builder_barrel")));check(reserveStocked&&barrel.getItem(0).isEmpty()&&barrel.getItem(1).getCount()==64,"physical needed-only collection");check(d.stock.getItem(0).getCount()==55,"material debit");
+        var reproduced=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(j.origin),net.minecraft.world.phys.Vec3.atLowerCornerOf(j.origin.offset(b.transformedSize(j.rotation))));
         var returned=d.stock.getItem(BuilderData.OUTPUT);
         check(returned.is(BuilderModule.BLANK.get())&&returned.getCount()==1&&d.stock.getItem(BuilderData.PLAN).isEmpty(),
             "Reopened project did not recycle its original paper exactly once");
@@ -938,8 +938,8 @@ public final class BuilderVisualCheck {
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");
-        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
-        var listed=history.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast).toList();
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.level(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
+        var listed=history.snapshot.getListOrEmpty("jobs").stream().map(CompoundTag.class::cast).toList();
         check(listed.stream().noneMatch(row->row.getUUID("id").equals(job)
                 ||row.getUUID("id").equals(completedHistory)),"Completed jobs leaked to the active interface");
         check(listed.stream().anyMatch(row->row.getUUID("id").equals(cancelledHistory)&&row.getBoolean("cancelled")),

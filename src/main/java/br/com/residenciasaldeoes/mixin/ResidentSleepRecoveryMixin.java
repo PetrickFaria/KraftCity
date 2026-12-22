@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ResidentSleepRecoveryMixin {
     @Inject(method="stopSleeping",at=@At("HEAD"))
     private void kraftcity$endSleepSession(CallbackInfo callback){
-        if((Object)this instanceof Villager resident&&!resident.level().isClientSide)
+        if((Object)this instanceof Villager resident&&!resident.level().isClientSide())
             VillagerResidenceEvents.resetSleepProgress(resident);
     }
 }

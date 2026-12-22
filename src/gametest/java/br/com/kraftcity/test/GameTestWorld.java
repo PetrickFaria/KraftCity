@@ -16,6 +16,6 @@ public final class GameTestWorld {
         if(!(server instanceof GameTestServer))return;
         // Threat tests place their own mobs. Random spawns can otherwise attack
         // sleeping residents in unrelated batches that share the same world.
-        server.overworld().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
+        server.overworld().getGameRules().set(GameRules.SPAWN_MOBS,false,server);
     }
 }

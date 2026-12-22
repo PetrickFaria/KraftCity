@@ -99,7 +99,7 @@ public final class LumberjackPlantings extends SavedData {
         Plot plot;
         if(job.read("planting", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             plot=plots.get(job.read("planting", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
-        }else if(job.contains("planting_seed",Tag.TAG_STRING)){
+        }else if(br.com.kraftcity.persistence.NbtTypes.contains(job, "planting_seed", Tag.TAG_STRING)){
             var block=Identifier.tryParse(job.getStringOr("planting_seed", ""));
             var roots=Arrays.stream(job.getLongArray("roots").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).distinct().toList();
             if(block==null||roots.size()!=1&&roots.size()!=4)return;

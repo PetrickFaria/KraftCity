@@ -139,7 +139,7 @@ public final class Blueprint {
         t.put("palette",palette);
         t.put("blocks",blocks);
         t.put("entities",new ListTag());
-        t.putInt("DataVersion",net.minecraft.SharedConstants.getCurrentVersion().getWorldVersion());
+        t.putInt("DataVersion",net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version());
         return t;
     }
 
@@ -177,12 +177,12 @@ public final class Blueprint {
         for(var raw:palette){
             var p=(CompoundTag)raw;
             var key=Identifier.tryParse(p.getStringOr("Name", ""));
-            if(!p.contains("Name",Tag.TAG_STRING)||key==null||key.getPath().isEmpty()||key.toString().length()>256)
+            if(!br.com.kraftcity.persistence.NbtTypes.contains(p, "Name", Tag.TAG_STRING)||key==null||key.getPath().isEmpty()||key.toString().length()>256)
                 throw new IllegalArgumentException("Identificador de bloco inválido");
-            if(p.contains("Properties")&&!p.contains("Properties",Tag.TAG_COMPOUND))
+            if(p.contains("Properties")&&!br.com.kraftcity.persistence.NbtTypes.contains(p, "Properties", Tag.TAG_COMPOUND))
                 throw new IllegalArgumentException("Properties inválido: "+key);
             var props=p.getCompoundOrEmpty("Properties");
-            for(String property:props.getAllKeys())if(!props.contains(property,Tag.TAG_STRING))
+            for(String property:props.keySet())if(!br.com.kraftcity.persistence.NbtTypes.contains(props, property, Tag.TAG_STRING))
                 throw new IllegalArgumentException("Valor de propriedade inválido: "+key+" "+property);
             if(!ForgeRegistries.BLOCKS.containsKey(key)){
                 if(!allowUnresolved)throw new IllegalArgumentException("Bloco desconhecido: "+key);
@@ -195,10 +195,10 @@ public final class Blueprint {
             }
             var block=ForgeRegistries.BLOCKS.getValue(key);
             var state=block.defaultBlockState();
-            for(String prop:props.getAllKeys()){
+            for(String prop:props.keySet()){
                 var property=block.getStateDefinition().getProperty(prop);
                 if(property==null)throw new IllegalArgumentException("Estado inválido: "+key+" "+prop);
-                state=applyProperty(state,property,props.getString(prop));
+                state=applyProperty(state,property,props.getStringOr(prop, ""));
             }
             states.add(state);
         }
@@ -211,7 +211,7 @@ public final class Blueprint {
             var b=(CompoundTag)raw;
             var at=position(b,"pos");
             int index=b.getIntOr("state", 0);
-            if(!b.contains("state",Tag.TAG_INT)||index<0||index>=states.size())throw new IllegalArgumentException("Índice de paleta inválido em "+at.toShortString());
+            if(!br.com.kraftcity.persistence.NbtTypes.contains(b, "state", Tag.TAG_INT)||index<0||index>=states.size())throw new IllegalArgumentException("Índice de paleta inválido em "+at.toShortString());
             if(at.getX()<0||at.getY()<0||at.getZ()<0||at.getX()>=size.getX()||at.getY()>=size.getY()||at.getZ()>=size.getZ()){
                 throw new IllegalArgumentException("Posição fora da região: "+at.toShortString());
             }

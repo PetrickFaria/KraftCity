@@ -165,9 +165,9 @@ public final class BuilderClient {
                 var worker=(CompoundTag)raw;
                 int entity=worker.getIntOr("entity", 0);
                 if(worker.getBooleanOr("working", false))WORKING.put(entity,mc.level.getGameTime()+15);
-                if(worker.contains("missing",Tag.TAG_STRING))
+                if(br.com.kraftcity.persistence.NbtTypes.contains(worker, "missing", Tag.TAG_STRING))
                     MISSING.put(entity,Component.translatable("gui.kraftcity.builder_missing",Component.translatable(worker.getStringOr("missing", ""))));
-                else if(worker.contains("impediment",Tag.TAG_STRING))
+                else if(br.com.kraftcity.persistence.NbtTypes.contains(worker, "impediment", Tag.TAG_STRING))
                     MISSING.put(entity,Component.literal(worker.getStringOr("impediment", "")));
             }
         }
@@ -177,7 +177,7 @@ public final class BuilderClient {
         return MISSING.get(entity.getId());
     }
 
-    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level().isClientSide
+    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level().isClientSide()
         &&e.level().dimension().identifier().toString().equals(jobsDimension)
         &&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level().getGameTime();}
     public static int previewCells(){return CELLS.size();}
@@ -372,7 +372,7 @@ public final class BuilderClient {
             if(state.getBlock() instanceof LiquidBlock)fluid(state,pose,out);
             else if(state.getRenderShape()==RenderShape.MODEL)
                 renderProjectionCell(mc,c,pose,out);
-            var box=new AABB(c.pos());
+            var box=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(c.pos()));
             groupBounds=groupBounds==null?box:groupBounds.minmax(box);
             if(groupCursor>=group.size()){
                 var buffer=new VertexBuffer();
@@ -407,7 +407,7 @@ public final class BuilderClient {
     }
     private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
     private static final class OculusShadows {
-        private static final boolean INSTALLED=net.minecraftforge.fml.ModList.get().isLoaded("oculus");
+        private static final boolean INSTALLED=net.minecraftforge.fml.ModList.isLoaded("oculus");
         private static final java.lang.reflect.Method ACTIVE=find();
 
         private static java.lang.reflect.Method find(){
@@ -448,7 +448,7 @@ public final class BuilderClient {
             for(long post:j.getLongArray("posts").orElseGet(() -> new long[0])){
                 if(br.com.kraftcity.employment.client.LimitRenderer.mode(BlockPos.of(post))!=br.com.kraftcity.logistics.LimitViews.Mode.AREA)continue;
                 var site=BlockPos.of(j.getLongOr("site", 0L));
-                box(event,new AABB(site,site.offset(BlockPos.of(j.getLongOr("extent", 0L)))),.3F,.65F,1F);
+                box(event,new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(site),net.minecraft.world.phys.Vec3.atLowerCornerOf(site.offset(BlockPos.of(j.getLongOr("extent", 0L))))),.3F,.65F,1F);
                 break;
             }
             if(j.getBooleanOr("complete", false))continue;
@@ -509,7 +509,7 @@ public final class BuilderClient {
     private static void drawProjection(RenderLevelStageEvent event,PoseStack pose,Vec3 cam,
                                        BuilderPlanning.Placement display,boolean confirmed,boolean conflicts){
         var at=display.origin();
-        var bounds=new AABB(at,at.offset(SchematicPlacement.extent(size,display.rotation())));
+        var bounds=new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(at),net.minecraft.world.phys.Vec3.atLowerCornerOf(at.offset(SchematicPlacement.extent(size,display.rotation()))));
         if(!event.getFrustum().isVisible(bounds))return;
         var meshes=projectionMeshes(display);
         if(!meshes.isEmpty())renderedProjections++;
@@ -564,7 +564,7 @@ public final class BuilderClient {
         pose.pushPose();
         pose.translate(-cam.x,-cam.y,-cam.z);
         for(var block:special){
-            var bounds=new AABB(origin.offset(block));
+            var bounds=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(origin.offset(block)));
             if(event.getFrustum().isVisible(bounds))
                 LevelRenderer.renderLineBox(pose,lines,bounds,.45F,.65F,.9F,.65F);
         }
@@ -573,7 +573,7 @@ public final class BuilderClient {
             var mark=(CompoundTag)raw;
             int status=mark.getIntOr("status", 0);
             if(status<0||status>=statuses.length)continue;
-            var box=new AABB(BlockPos.of(mark.getLongOr("pos", 0L))).inflate(.005);
+            var box=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(BlockPos.of(mark.getLongOr("pos", 0L)))).inflate(.005);
             if(!event.getFrustum().isVisible(box))continue;
             switch(statuses[status]){
                 case SATISFIED -> LevelRenderer.renderLineBox(pose,lines,box,.35F,.88F,.45F,.75F);

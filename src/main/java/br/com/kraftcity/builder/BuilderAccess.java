@@ -31,7 +31,7 @@ final class BuilderAccess {
 
     static boolean atStand(ServerLevel level, BuilderData.Job job, Villager worker) {
         var feet=job.stands.get(worker.getUUID());
-        if (feet==null || !worker.onGround() || worker.isInWaterOrBubble() || worker.isInLava()) return false;
+        if (feet==null || !worker.onGround() || worker.isInWater() || worker.isInLava()) return false;
         var center=Vec3.atBottomCenterOf(feet);
         return worker.blockPosition().equals(feet) && worker.distanceToSqr(center)<=ARRIVAL_SQUARED
                 && standingAt(level,worker,feet)!=null;
@@ -256,13 +256,13 @@ final class BuilderAccess {
                 if(gate)stand=Vec3.atBottomCenterOf(to);
                 if(Math.abs(stand.y-from.y)>1.05)continue;
                 var body=worker.getBoundingBox().move(stand.subtract(worker.position())).deflate(.02);
-                if(filled.stream().anyMatch(pos->body.intersects(new AABB(pos))))continue;
+                if(filled.stream().anyMatch(pos->body.intersects(AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)))))continue;
                 if(gate)return true;
                 // A landing can have room to stand while a ceiling blocks the actual step.
                 var crossing=new Vec3((from.x+stand.x)*.5,Math.max(from.y,stand.y),(from.z+stand.z)*.5);
                 var swept=worker.getBoundingBox().move(crossing.subtract(worker.position())).deflate(.02);
                 if(level.getBlockCollisions(worker,swept).iterator().hasNext()
-                        ||filled.stream().anyMatch(pos->swept.intersects(new AABB(pos))))continue;
+                        ||filled.stream().anyMatch(pos->swept.intersects(AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)))))continue;
                 visited.add(to);
                 queue.add(to);
             }

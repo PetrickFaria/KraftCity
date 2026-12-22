@@ -75,14 +75,14 @@ public final class AquariumAnimals {
         if (station != null && station.active && station.worker != null && station.profession == Profession.AQUARIST
                 && station.dimension.equals(level.dimension())) {
             var entry = link(station, data.getIntOr(SLOT, 0));
-            if (entry.hasUUID("animal") && entry.getUUID("animal").equals(animal.getUUID())) return station;
+            if (entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent() && entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getUUID())) return station;
         }
         clearTags(data);
         return null;
     }
 
     public static AABB territory(BlockPos post) {
-        return new AABB(post.offset(-RANGE, -RANGE, -RANGE), post.offset(RANGE + 1, RANGE + 1, RANGE + 1));
+        return new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-RANGE, -RANGE, -RANGE)), net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(RANGE + 1, RANGE + 1, RANGE + 1)));
     }
 
     public static boolean protectedFromWolves(ServerLevel level, Mob animal) {
@@ -106,7 +106,7 @@ public final class AquariumAnimals {
         var links = slots(station);
         for (var key : links.keySet()) {
             var link = links.getCompoundOrEmpty(key);
-            if (link.getInt("species") != species.ordinal()) continue;
+            if (link.getIntOr("species", 0) != species.ordinal()) continue;
             Mob animal = linked(level, station, link);
             if (animal == null || animal.isBaby()) continue;
             if (ready && (!care(level, station, animal) || animal instanceof net.minecraft.world.entity.AgeableMob ageable
@@ -193,7 +193,7 @@ public final class AquariumAnimals {
         if (previousWorld != null) {
             int slot = tag.getIntOr(SLOT, 0);
             var entry = link(station, slot);
-            if (entry.hasUUID("animal") && animal.getUUID().equals(entry.getUUID("animal")))
+            if (entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent() && animal.getUUID().equals(entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))
                 unlink(previousWorld, station, slot);
         }
         clearTags(tag);

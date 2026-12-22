@@ -98,7 +98,7 @@ public final class AquaristWork {
     }
 
     public static AABB bounds(BlockPos post) {
-        return new AABB(post.offset(-1, 1, -1), post.offset(2, 4, 2));
+        return new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(-1, 1, -1)), net.minecraft.world.phys.Vec3.atLowerCornerOf(post.offset(2, 4, 2)));
     }
 
     static CompoundTag state(EmploymentData.Station station) {
@@ -107,7 +107,7 @@ public final class AquaristWork {
     }
 
     public static String status(EmploymentData.Station station) {
-        return station.industry.getCompoundOrEmpty("aquarium").getString("status");
+        return station.industry.getCompoundOrEmpty("aquarium").getStringOr("status", "");
     }
 
     static void status(EmploymentData.Station station, String message) {
@@ -212,7 +212,7 @@ public final class AquaristWork {
     }
 
     private static boolean mealBreak(ServerLevel level, Villager worker, Swim swim, long now) {
-        boolean inWater = worker.isInWaterOrBubble();
+        boolean inWater = worker.isInWater();
         if (now < swim.mealBreakUntil) {
             if (!inWater && !ResidentWaterEscape.active(worker)) {
                 // Let residential navigation make a fresh search from the dry bank.
@@ -353,7 +353,7 @@ public final class AquaristWork {
     }
 
     public static int pending(EmploymentData.Station post, AquaticSpecies species) {
-        return Math.max(0, Math.min(MAX_QUEUE, state(post).getCompoundOrEmpty("breeding").getInt(species.key)));
+        return Math.max(0, Math.min(MAX_QUEUE, state(post).getCompoundOrEmpty("breeding").getIntOr(species.key, 0)));
     }
 
     public static boolean canQueue(ServerLevel level, EmploymentData.Station post, AquaticSpecies species) {
@@ -403,7 +403,7 @@ public final class AquaristWork {
             int count = pending(post, species);
             if (count == 0) continue;
             var parents = AquariumAnimals.adults(level, post, species, true);
-            if (parents.size() < 2 || level.getGameTime() < next.getLong(species.key)) {
+            if (parents.size() < 2 || level.getGameTime() < next.getLongOr(species.key, 0L)) {
                 status = "Fila de " + species.label + " aguardando reprodutores.";
                 continue;
             }

@@ -48,7 +48,7 @@ public final class SleepingWolfTexture extends AbstractTexture {
         private static final Method VARIANT=findVariant();
 
         private static Method findVariant() {
-            if(!ModList.get().isLoaded("entity_texture_features"))return null;
+            if(!ModList.isLoaded("entity_texture_features"))return null;
             try {
                 return Class.forName("traben.entity_texture_features.ETFApi").getMethod(
                         "getCurrentETFVariantTextureOfEntity",Entity.class,Identifier.class);

@@ -41,7 +41,7 @@ public abstract class ResidentialPathFinderMixin {
             float range, int accuracy, float visitLimit, CallbackInfoReturnable<Path> callback) {
         if (kraftcity$planningForResident || !(mob instanceof Villager resident)
                 || !(resident.level() instanceof ServerLevel level)) return;
-        var search = new AABB(resident.blockPosition()).inflate(range + 2);
+        var search = AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(resident.blockPosition())).inflate(range + 2);
         var sites = BuilderSafety.routingAreas(level, resident, search);
         var exclusions = ResidentWorkplaceRoutes.exclusions(level, resident);
         if (sites.isEmpty() && exclusions.isEmpty()) return;

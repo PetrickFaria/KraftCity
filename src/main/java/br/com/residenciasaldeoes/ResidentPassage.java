@@ -50,7 +50,7 @@ public final class ResidentPassage {
     public static boolean yieldPush(ServerLevel level,Villager one,Villager two){
         if(one.isSleeping()||two.isSleeping()||one.isPassenger()||two.isPassenger()
                 ||one.isNoAi()||two.isNoAi()||!one.isAlive()||!two.isAlive()
-                ||one.isInWaterOrBubble()||two.isInWaterOrBubble()
+                ||one.isInWater()||two.isInWater()
                 ||Math.abs(one.getY()-two.getY())>.85)return false;
         var first=one.getId()<two.getId()?one:two;
         var second=first==one?two:one;

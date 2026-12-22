@@ -60,7 +60,7 @@ public final class ResidentSkinRenderType extends RenderType {
         private static final BooleanSupplier ACTIVE = connect();
 
         private static BooleanSupplier connect() {
-            if (!ModList.get().isLoaded("oculus") && !ModList.get().isLoaded("iris")) return () -> false;
+            if (!ModList.isLoaded("oculus") && !ModList.isLoaded("iris")) return () -> false;
             try {
                 var api = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
                 var instance = api.getMethod("getInstance").invoke(null);

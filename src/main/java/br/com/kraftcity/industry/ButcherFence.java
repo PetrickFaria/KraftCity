@@ -126,7 +126,7 @@ final class ButcherFence {
             changed=true;
         }
         for(int i=stock.size()-1;i>=0;i--){
-            var item=ItemStack.of(stock.getCompound(i));
+            var item=ItemStack.of(stock.getCompoundOrEmpty(i));
             if(item.isEmpty()||IndustrialWork.insert(station,item,true)){
                 stock.remove(i);
                 changed=true;
@@ -258,14 +258,14 @@ final class ButcherFence {
     private static boolean recoverOldFence(ServerLevel level,EmploymentData.Station station,Villager worker,
                                            BlockPos center,int radius,List<BlockPos> gates){
         var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
-        var placements=new ArrayList<>(owned.getAllKeys());
+        var placements=new ArrayList<>(owned.keySet());
         placements.sort(Comparator.comparingDouble(key->BlockPos.of(Long.parseLong(key)).distToCenterSqr(worker.position())));
         for(String key:placements){
             var pos=BlockPos.of(Long.parseLong(key));
             if(Math.abs(pos.getY()-center.getY())>2||Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))>=radius)continue;
             if(!level.hasChunkAt(pos))continue;
             var state=level.getBlockState(pos);
-            if(!owned.getString(key).equals(net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString())){
+            if(!owned.getStringOr(key, "").equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString())){
                 owned.remove(key);
                 station.setChanged();
                 continue;
@@ -710,7 +710,7 @@ final class ButcherFence {
     }
 
     private static AABB placementVolume(BlockPos target) {
-        return new AABB(target).expandTowards(0, .5, 0);
+        return AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(target)).expandTowards(0, .5, 0);
     }
 
     private static boolean vacant(ServerLevel level, BlockPos target) {
@@ -740,7 +740,7 @@ final class ButcherFence {
         stack.shrink(1);
         store(station, productKey, stack);
         var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
-        owned.putString(Long.toString(target.asLong()),net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString());
+        owned.putString(Long.toString(target.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString());
         station.industry.put("husbandry_fence_placements",owned);
         station.setChanged();
         return true;
@@ -1019,8 +1019,8 @@ final class ButcherFence {
             level.setBlock(next,rail,Block.UPDATE_ALL);
             return false;
         }
-        owned.putString(Long.toString(next.asLong()),net.minecraft.core.Registry.BLOCK.getKey(moved.getBlock()).toString());
-        owned.putString(Long.toString(old.asLong()),net.minecraft.core.Registry.BLOCK.getKey(rail.getBlock()).toString());
+        owned.putString(Long.toString(next.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(moved.getBlock()).toString());
+        owned.putString(Long.toString(old.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(rail.getBlock()).toString());
         station.setChanged();
         return true;
     }
@@ -1034,7 +1034,7 @@ final class ButcherFence {
     }
 
     private static boolean ownsBlock(ServerLevel level,net.minecraft.nbt.CompoundTag owned,BlockPos pos){
-        return owned.getStringOr(Long.toString(pos.asLong()), "").equals(net.minecraft.core.Registry.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
+        return owned.getStringOr(Long.toString(pos.asLong()), "").equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()).toString());
     }
 
     static ItemStack remainingPieces(ServerLevel level,EmploymentData.Station station){
@@ -1056,7 +1056,7 @@ final class ButcherFence {
     }
 
     private static ListTag reserved(EmploymentData.Station station){
-        if(!station.industry.contains(SUPPLY,Tag.TAG_LIST))station.industry.put(SUPPLY,new ListTag());
+        if(!br.com.kraftcity.persistence.NbtTypes.contains(station.industry, SUPPLY, Tag.TAG_LIST))station.industry.put(SUPPLY,new ListTag());
         return (ListTag)station.industry.get(SUPPLY);
     }
 
@@ -1064,7 +1064,7 @@ final class ButcherFence {
         var items=station.industry.getListOrEmpty(SUPPLY);
         var pieces=new ArrayList<ItemStack>();
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompound(i));
+            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
             if(!stack.isEmpty())pieces.add(stack);
         }
         return pieces;

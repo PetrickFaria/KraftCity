@@ -41,7 +41,7 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(bed.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
         level.setBlockAndUpdate(bed,state.setValue(BedBlock.PART,BedPart.HEAD));
         var homes=ResidenceData.get(level);
-        var villager=helper.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));
+        var villager=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
         villager.setAge(0);
         villager.setNoAi(true);
         check(homes.link(level,home,villager).equals("ok"),"Resident link failed");
@@ -125,7 +125,7 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(head.west().below(),Blocks.COBBLESTONE.defaultBlockState());
         level.setBlockAndUpdate(head.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
         level.setBlockAndUpdate(head,state.setValue(BedBlock.PART,BedPart.HEAD));
-        var sleeper=helper.spawn(EntityType.VILLAGER,new BlockPos(5,3,6));
+        var sleeper=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
         sleeper.setNoAi(true);
         check(sleeper.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,8),"Test injury was rejected");
         check(sleeper.getHealth()==12,"Damage changed unexpectedly");

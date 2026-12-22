@@ -68,7 +68,7 @@ public final class ResidentRegenerationVisualCheck {
     }
 
     private static Villager spawn(ServerLevel level, double x) {
-        var villager = EntityType.VILLAGER.create(level);
+        var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         villager.moveTo(x, -58, -8, 0, 0);
         villager.setNoAi(true);
         level.addFreshEntity(villager);

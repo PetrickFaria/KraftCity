@@ -104,7 +104,7 @@ public final class MinerGameTests {
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
-        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(4,5,5));
+        var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,5,5));
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
@@ -127,7 +127,7 @@ public final class MinerGameTests {
             check(worker.position().distanceToSqr(before)>1,"worker did not walk to the face");
         }).thenWaitUntil(()->{
             check(level.getBlockState(protectedBlock).is(Blocks.BEDROCK),"bedrock removed");
-            check(station.industry.getString("mining_status").contains("indestrutível"),"did not stop at bedrock");
+            check(station.industry.getStringOr("mining_status", "").contains("indestrutível"),"did not stop at bedrock");
             var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
             check(clone.countItem(Items.COBBLESTONE)==27&&clone.getItem(EmploymentData.TOOL).getDamageValue()>=27,"loss on save");
         }).thenExecute(()->background.forEach(stationInBackground->stationInBackground.active=false)).thenSucceed();
@@ -215,7 +215,7 @@ public final class MinerGameTests {
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
-        var worker=h.spawn(EntityType.VILLAGER,new BlockPos(6,9,4));
+        var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(6,9,4));
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
@@ -235,16 +235,16 @@ public final class MinerGameTests {
         if(direction==Direction.DOWN){
             var corner=origin.below(2).east().north();
             sequence.thenWaitUntil(()->{
-                var task=station.industry.getCompound("mining_task");
+                var task=station.industry.getCompoundOrEmpty("mining_task");
                 check(task.contains("path_waiting")&&task.getLong("path_waiting")==corner.asLong(),"waiting for a durable landing order");
                 check(task.getInt("depth")==2&&level.isEmptyBlock(corner),"built an unfunded landing or mined beyond it");
                 var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
-                check(clone.industry.getCompound("mining_task").getLong("path_waiting")==corner.asLong(),"landing order was not saved");
+                check(clone.industry.getCompoundOrEmpty("mining_task").getLong("path_waiting")==corner.asLong(),"landing order was not saved");
             }).thenExecute(()->station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG)));
         }
         sequence.thenWaitUntil(()->{
-            var task=station.industry.getCompound("mining_task");
-            check(task.getInt("depth")>=3||station.industry.getString("mining_status").contains("indestrutível"),
+            var task=station.industry.getCompoundOrEmpty("mining_task");
+            check(task.getInt("depth")>=3||station.industry.getStringOr("mining_status", "").contains("indestrutível"),
                     "shaft did not complete three slices: "+direction+" worker="+worker.position()+" status="+station.industry);
             int extracted=direction==Direction.DOWN?25:27;
             int unusedStairs=direction==Direction.UP?1:10;
@@ -260,7 +260,7 @@ public final class MinerGameTests {
             }
         }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,
                 "miner did not return from "+direction+" shaft: "+worker.position()+" post="+post
-                        +" task="+station.industry.getCompound("mining_task")+" route="+worker.getNavigation().getPath())).thenSucceed();
+                        +" task="+station.industry.getCompoundOrEmpty("mining_task")+" route="+worker.getNavigation().getPath())).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_geometry",maxTicks=40)
@@ -298,7 +298,7 @@ public final class MinerGameTests {
         MinerWork.configure(boss,menu,station,size,true);
         var hit=new BlockHitResult(point,face,origin,false);
         check(ForgeHooks.onRightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit).isCanceled(),"world click not used");
-        var task=station.industry.getCompound("mining_task");
+        var task=station.industry.getCompoundOrEmpty("mining_task");
         check(task.getString("direction").equals(direction.getName())&&task.getInt("size")==size,
                 "mining must point into the selected face regardless of camera: "+task);
     }

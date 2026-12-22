@@ -173,7 +173,7 @@ public final class AquaristVisualCheck {
         } else if (stage==7 && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.getCarried().isEmpty()
                 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
             server.execute(()->returned=server.overworld().getEntity(firstAnimal)!=null
-                    && AquariumAnimals.link(station,0).getUUID("animal").equals(firstAnimal));
+                    && AquariumAnimals.link(station,0).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(firstAnimal));
             if (!returned) return false;
             System.out.println("AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED");
             System.out.println("AQUARIST_REAL_CLIENT_BUCKET_ROUND_TRIP_PASSED");
@@ -244,7 +244,7 @@ public final class AquaristVisualCheck {
             level.setBlockAndUpdate(cell,wall?Blocks.GLASS.defaultBlockState():cell.getY()==POST.getY()?Blocks.STONE.defaultBlockState():Blocks.WATER.defaultBlockState());
         }
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        worker=EntityType.VILLAGER.create(level);
+        worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         worker.setPos(Vec3.atBottomCenterOf(POST.east().above()).add(0,.03,0));
         level.addFreshEntity(worker);
         check(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Aquarist visual fixture housing");
@@ -259,7 +259,7 @@ public final class AquaristVisualCheck {
         player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5,114,8);
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
-        firstAnimal=AquariumAnimals.link(station,0).getUUID("animal");
+        firstAnimal=AquariumAnimals.link(station,0).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         workerEntityId=worker.getId();
     }
 
@@ -273,8 +273,8 @@ public final class AquaristVisualCheck {
         if (AquariumAnimals.caredFor(level, saved) < 2) return;
         var progress=WorkforceData.get(level).progress(saved.worker,Profession.AQUARIST.id());
         check(saved.profession==Profession.AQUARIST && AquaristWork.pending(saved,AquaticSpecies.AXOLOTL)==1
-                && AquariumBuckets.represents(saved.getItem(0),AquariumAnimals.link(saved,0).getUUID("animal"))
-                && AquariumBuckets.represents(saved.getItem(1),AquariumAnimals.link(saved,1).getUUID("animal"))
+                && AquariumBuckets.represents(saved.getItem(0),AquariumAnimals.link(saved,0).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+                && AquariumBuckets.represents(saved.getItem(1),AquariumAnimals.link(saved,1).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 && saved.getItem(16).isEmpty()
                 && progress.level()==2 && progress.xp()==0,
                 "Aquarist lost the queue, bucket outputs or career progress on restart");

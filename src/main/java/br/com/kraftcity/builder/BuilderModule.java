@@ -1,6 +1,5 @@
 package br.com.kraftcity.builder;
 
-import net.minecraft.core.Registry;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.inventory.MenuType;
@@ -13,13 +12,13 @@ import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.registries.*;
 
 public final class BuilderModule {
-    static final TagKey<Block> FINISHING_BLOCKS=TagKey.create(Registry.BLOCK_REGISTRY,
+    static final TagKey<Block> FINISHING_BLOCKS=TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
         Identifier.fromNamespaceAndPath("residenciasaldeoes","builder_finishing_blocks"));
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,"residenciasaldeoes");
     private static final DeferredRegister<MenuType<?>> MENUS=DeferredRegister.create(ForgeRegistries.MENU_TYPES,"residenciasaldeoes");
-    public static final RegistryObject<Item> BLANK=ITEMS.register("empty_blueprint",()->new Item(new Item.Properties()));
-    public static final RegistryObject<BlueprintItem> PAPER=ITEMS.register("blueprint",()->new BlueprintItem(false));
-    public static final RegistryObject<BlueprintItem> ENGINEER=ITEMS.register("engineer_paper",()->new BlueprintItem(true));
+    public static final RegistryObject<Item> BLANK=ITEMS.register("empty_blueprint",()->new Item(new Item.Properties().setId(ITEMS.key("empty_blueprint"))));
+    public static final RegistryObject<BlueprintItem> PAPER=ITEMS.register("blueprint",()->new BlueprintItem(ITEMS.key("blueprint"), false));
+    public static final RegistryObject<BlueprintItem> ENGINEER=ITEMS.register("engineer_paper",()->new BlueprintItem(ITEMS.key("engineer_paper"), true));
     public static final RegistryObject<MenuType<BuilderMenu>> MENU=MENUS.register("builder",()->IForgeMenuType.create(BuilderMenu::new));
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.IntValue MAX_VOLUME,MAX_EDGE,MAX_FILE,MAX_RAW,MAX_JOBS,SCAN_BUDGET,MAX_FILES,LIBRARY_BLOCKS;

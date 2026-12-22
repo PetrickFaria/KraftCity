@@ -110,7 +110,7 @@ public final class BlueprintEditorScreen extends Screen {
             var rows=BuilderClient.planning.getListOrEmpty("rows");
             int index=(mouseY-top-37)/11;
             if(index>=rows.size())return;
-            var row=rows.getCompound(index);
+            var row=rows.getCompoundOrEmpty(index);
             var details=Component.translatable(row.getString("item")).append(Component.literal("\nTotal "+row.getInt("total")
                 +" · Já presente "+row.getInt("satisfied")+" · A colocar "+row.getInt("remaining")
                 +"\nEstoque global "+row.getInt("stock")+" · Baús vinculados "
@@ -154,7 +154,7 @@ public final class BlueprintEditorScreen extends Screen {
         String[] headings={"Total","Feito","Falta","Base","Baús","Déf."};
         for(int c=0;c<headings.length;c++)drawCenteredString(pose,font,headings[c],left+LABEL+MATERIAL_SPACING*c,top+24,KraftGui.SECONDARY);
         for(int r=0;r<rows.size();r++){
-            var row=rows.getCompound(r);
+            var row=rows.getCompoundOrEmpty(r);
             int y=top+37+r*11;
             font.draw(pose,KraftGui.fit(font,Component.translatable(row.getString("item")).getString(),117),
                 left+11,y,KraftGui.TEXT);

@@ -51,7 +51,7 @@ public final class ProfessionalReturn {
     public static boolean tickResidentialLadder(ServerLevel level,Villager worker){
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(worker))return false;
         var state=worker.getPersistentData();
-        boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompoundOrEmpty(TRIP).getString("action"));
+        boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompoundOrEmpty(TRIP).getStringOr("action", ""));
         boolean returnToPost=state.getBooleanOr("KCIndustrialReturnToPost", false);
         boolean usingLadder=ResidentialLadderRoute.active(worker);
         if(!delivery&&!returnToPost&&!usingLadder)return false;
@@ -77,7 +77,7 @@ public final class ProfessionalReturn {
         var data = worker.getPersistentData();
         var trip = data.getCompoundOrEmpty(TRIP);
         if (trip.isEmpty()) return false;
-        if (trip.hasUUID("station") && trip.getUUID("station").equals(station.id)) return true;
+        if (trip.read("station", net.minecraft.core.UUIDUtil.CODEC).isPresent() && trip.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(station.id)) return true;
         data.remove(TRIP);
         ROUTES.remove(worker);
         return false;
@@ -88,7 +88,7 @@ public final class ProfessionalReturn {
         if(station.profession==Profession.BEEKEEPER&&!worker.isNoAi()
                 &&ApiaryWork.commuteFromHome(level,station,worker))return true;
         var trip = worker.getPersistentData().getCompoundOrEmpty(TRIP);
-        String action = trip.getString("action");
+        String action = trip.getStringOr("action", "");
         // A distant active mine resumes at the face after a delivery or lighting supply.
         if (station.profession == Profession.MINER && station.industry.contains("mining_task")
                 && !action.startsWith("miner_craft_pickaxe")) {
@@ -96,7 +96,7 @@ public final class ProfessionalReturn {
             return false;
         }
         if (action.equals(RESIDENTIAL_DELIVERY)&&ResidentialLadderRoute.active(worker)) return true;
-        return towardArea(level, station, worker, IndustrialWork.area(level, station), action, trip.getLong("since"));
+        return towardArea(level, station, worker, IndustrialWork.area(level, station), action, trip.getLongOr("since", 0L));
     }
 
     public static void idleOnPost(ServerLevel level, EmploymentData.Station station, Villager worker) {
@@ -121,7 +121,7 @@ public final class ProfessionalReturn {
 
     private static boolean idleAt(ServerLevel level,Villager worker,BlockPos feet,net.minecraft.core.Direction front,boolean exact){
         if (worker.isNoAi() || worker.isSleeping() || worker.isTrading() || worker.isPassenger()
-                || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return false;
+                || worker.isInWater() || worker.isInLava() || Employment.fleeing(worker)) return false;
         if (!safeIdleSpot(level,worker,feet)) return false;
         var center = Vec3.atBottomCenterOf(feet);
         if (worker.blockPosition().equals(feet) && worker.onGround() && worker.position().distanceToSqr(center) < .25) {
@@ -158,7 +158,7 @@ public final class ProfessionalReturn {
             complete(worker);
             return false;
         }
-        return route(level, station, worker, new AABB(station.pos).inflate(2, 2, 2), true, "posto", 0);
+        return route(level, station, worker, AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(station.pos)).inflate(2, 2, 2), true, "posto", 0);
     }
 
     static boolean recover(ServerLevel level, EmploymentData.Station station, Villager worker, AABB area) {
@@ -183,7 +183,7 @@ public final class ProfessionalReturn {
     }
 
     public static void completeSupply(Villager worker, EmploymentData.Station station, String action) {
-        if (pending(station, worker) && worker.getPersistentData().getCompoundOrEmpty(TRIP).getString("action").startsWith(action+"_"))
+        if (pending(station, worker) && worker.getPersistentData().getCompoundOrEmpty(TRIP).getStringOr("action", "").startsWith(action+"_"))
             complete(worker);
     }
 

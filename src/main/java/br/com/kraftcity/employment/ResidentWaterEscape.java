@@ -49,7 +49,7 @@ public final class ResidentWaterEscape {
     }
 
     static boolean tick(ServerLevel level, Villager resident) {
-        boolean wet = resident.isInWaterOrBubble();
+        boolean wet = resident.isInWater();
         var escape = ESCAPES.get(resident);
         if (!wet && escape == null) return false;
         long now = level.getGameTime();
@@ -125,7 +125,7 @@ public final class ResidentWaterEscape {
             if (now - escape.progressedAt < 25 && edge(level, resident, position, target)) return;
             escape.waypoints.clear();
         }
-        if (!resident.isInWaterOrBubble() || now < escape.searchAt) return;
+        if (!resident.isInWater() || now < escape.searchAt) return;
         var route = findExit(level, resident, submerged, escape.expand ? EXPANDED_SEARCH : NORMAL_SEARCH);
         escape.waypoints.addAll(route);
         escape.searchAt = now + (route.isEmpty() && escape.expand ? 28 : 9);

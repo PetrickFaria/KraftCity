@@ -30,7 +30,7 @@ public final class WolfEmfModel {
     private record Access(Method root,Field variant,Method setVariant) {}
 
     private static Access find(){
-        if(!ModList.get().isLoaded("entity_model_features"))return null;
+        if(!ModList.isLoaded("entity_model_features"))return null;
         try {
             var model=Class.forName("traben.entity_model_features.models.IEMFModel");
             var root=model.getMethod("emf$getEMFRootModel");

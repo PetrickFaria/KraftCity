@@ -119,7 +119,7 @@ final class MilitaryMelee {
 
     private static boolean safeStep(ServerLevel level,Villager soldier,MilitaryArea area,Vec3 destination){
         var from=soldier.position();
-        if(Math.abs(from.y-destination.y)>.25||soldier.isInWaterOrBubble())return false;
+        if(Math.abs(from.y-destination.y)>.25||soldier.isInWater())return false;
         for(int step=1;step<=4;step++){
             var point=from.lerp(destination,step/4.0);
             var feet=new BlockPos(point);

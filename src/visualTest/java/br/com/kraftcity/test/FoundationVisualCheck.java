@@ -42,7 +42,7 @@ public final class FoundationVisualCheck {
     private FoundationVisualCheck() {}
 
     private static void open(ServerPlayer player, BlockPos pos) {
-        var level = player.getLevel();
+        var level = player.level();
         player.teleportTo(level, pos.getX()+.5, -58, 10.5, 180F, 20F);
         ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(pos), level, pos, player,
                 InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
@@ -94,7 +94,7 @@ public final class FoundationVisualCheck {
             IronPlateBlock.add(level, FRACTIONAL_ROAST, Food.ROAST, 1);
             IronPlateBlock.take(level, FRACTIONAL_ROAST);
             for(int i=0;i<WOODS.size();i++){
-                var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",WOODS.get(i)+"_stump"));
+                var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",WOODS.get(i)+"_stump"));
                 var post=STUMPS.east(i*2);
                 var table=post.south(3);
                 level.setBlockAndUpdate(post.below(),Blocks.STONE.defaultBlockState());
@@ -244,7 +244,7 @@ public final class FoundationVisualCheck {
             var table=level.getBlockState(post.south(3));
             if(!(shortPost.getBlock() instanceof br.com.residenciasaldeoes.block.StumpBlock)
                     ||!table.is(shortPost.getBlock())||!br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
-                    ||!net.minecraft.core.Registry.BLOCK.getKey(shortPost.getBlock()).getPath().equals(WOODS.get(i)+"_stump"))
+                    ||!net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(shortPost.getBlock()).getPath().equals(WOODS.get(i)+"_stump"))
                 throw new IllegalStateException("Stump or table composition changed after reopening");
         }
         var cake=level.getBlockState(STUMPS.south(3).above());

@@ -37,7 +37,7 @@ public final class FarmerStormGameTests {
                 && farmer.getBlockY()>=home.getY()+1 && farmer.getBlockY()<=home.getY()+9;
         }
         boolean covered(){
-            return inside()&&!farmer.level.canSeeSky(farmer.blockPosition().above());
+            return inside()&&!farmer.level().canSeeSky(farmer.blockPosition().above());
         }
     }
 
@@ -108,7 +108,7 @@ public final class FarmerStormGameTests {
         var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
         level.setBlock(bed.east(),bedState,2);
         level.setBlock(bed,bedState.setValue(BedBlock.PART,BedPart.HEAD),2);
-        var farmer=EntityType.VILLAGER.create(level);
+        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
         farmer.moveTo(Vec3.atBottomCenterOf(home.east().above()));
         level.addFreshEntity(farmer);
         check("ok".equals(ResidenceData.get(level).link(level,home,farmer)),"Link storm residence");

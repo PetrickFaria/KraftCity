@@ -32,7 +32,7 @@ public final class EmploymentGameTests {
         var workforce=WorkforceData.get(f.level);workforce.setProgress(old,Profession.FARMER.id(),5,456);
         CompoundTag captured=f.resident.getPersistentData().copy();f.resident.discard();
         check(f.station.worker==null,"Discard left a ghost worker");
-        var replacement=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,3));replacement.setNoAi(true);replacement.setAge(0);replacement.getPersistentData().merge(captured);
+        var replacement=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,3));replacement.setNoAi(true);replacement.setAge(0);replacement.getPersistentData().merge(captured);
         check(ResidenceData.get(f.level).reconcileCapturedResident(f.level,replacement),"Capture identity was not restored");
         check(workforce.progress(replacement.getUUID(),Profession.FARMER.id()).level()==5&&workforce.progress(replacement.getUUID(),Profession.FARMER.id()).xp()==456,"Capture lost profession history");
         check(f.station.worker==null&&workforce.worker(replacement.getUUID()).orElseThrow().workstation().isEmpty(),"Capture automatically restored employment");
@@ -54,10 +54,10 @@ public final class EmploymentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void candidate_filter_excludes_babies_nitwits_vanilla_workers_and_nonresidents(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
-        var baby=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
-        var nitwit=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().setProfession(VillagerProfession.NITWIT));
-        var farmer=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().setProfession(VillagerProfession.FARMER));
-        var outsider=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));outsider.setAge(0);outsider.setNoAi(true);
+        var baby=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
+        var nitwit=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().setProfession(VillagerProfession.NITWIT));
+        var farmer=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().setProfession(VillagerProfession.FARMER));
+        var outsider=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));outsider.setAge(0);outsider.setNoAi(true);
         var homes=ResidenceData.get(f.level);for(Villager v:List.of(baby,nitwit,farmer))homes.link(f.level,f.home,v);
         var ids=Employment.candidates(f.level).stream().map(Villager::getUUID).toList();
         check(ids.contains(f.resident.getUUID()),"Eligible resident missing");
@@ -72,7 +72,7 @@ public final class EmploymentGameTests {
         f.level.getChunkAt(f.pos).getSection(f.level.getSectionIndex(f.pos.getY())).setBlockState(f.pos.getX()&15,f.pos.getY()&15,f.pos.getZ()&15,Blocks.AIR.defaultBlockState(),false);
         Employment.reconcile(f.level,f.station);Employment.reconcile(f.level,f.station);
         check(!f.station.active&&f.station.worker==null,"Orphan assignment was retained");
-        var drops=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2));
+        var drops=f.level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.pos)).inflate(2));
         var generic=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
         int carrots=drops.stream().filter(e->e.getItem().is(Items.CARROT)).mapToInt(e->e.getItem().getCount()).sum();
         check(generic.size()==1&&!generic.get(0).getItem().hasTag()&&carrots==11&&f.station.isEmpty()
@@ -99,7 +99,7 @@ public final class EmploymentGameTests {
             var profession=jobs.get(i);
             var pos=home.offset(6+i%4*2,0,i/4*2);
             level.setBlockAndUpdate(pos,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
-            var worker=EntityType.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
             worker.setPos(Vec3.atBottomCenterOf(pos.above()));
             worker.setAge(0);worker.setNoAi(true);
             level.addFreshEntity(worker);
@@ -113,7 +113,7 @@ public final class EmploymentGameTests {
             workforce.remove(worker.getUUID());
             var block=(WorkBlockEntity)level.getBlockEntity(pos);
             var incomplete=new CompoundTag();
-            if(i%2==1)incomplete.putUUID("station",UUID.randomUUID());
+            if(i%2==1)incomplete.store("station", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
             block.load(incomplete);
             check(!station.id.equals(block.identity())&&Employment.valid(level,worker.getUUID())
                     &&station.id.equals(block.identity())&&block.station()==station,"Lost identity "+profession);
@@ -153,7 +153,7 @@ public final class EmploymentGameTests {
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setDimensions(11, 11);
         h.setBlock(new BlockPos(8,1,2),Blocks.STONE);
         h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
-        var resident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
+        var resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),home,resident).equals("ok"),"Fixture resident link failed");
         var player=WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         check(player.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64,"Fake player was not positioned near the workstation: "+player.position());
@@ -249,7 +249,7 @@ public final class EmploymentGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void competing_players_and_posts_cannot_assign_a_second_worker(GameTestHelper h){
-        var f=fixture(h,Profession.Sector.INDUSTRIAL);var second=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,2));second.setNoAi(true);second.setAge(0);
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);var second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,2));second.setNoAi(true);second.setAge(0);
         ResidenceData.get(f.level).link(f.level,f.home,second);
         check(attempt(f,Profession.FARMER).equals("ok"),"First hire failed");
         var competitor=WorkerActor.get(f.level,new GameProfile(UUID.randomUUID(),"OtherEmployer"));competitor.setPos(f.pos.getX()+.5,f.pos.getY(),f.pos.getZ()+1.5);
@@ -271,7 +271,7 @@ public final class EmploymentGameTests {
             &&f.station.getItem(0).getCount()==89,"professional inventory copy truncated a saved stack");
         f.level.destroyBlock(f.pos,true);
         check(!f.station.active&&f.station.worker==null&&f.station.isEmpty(),"Broken post retained inventory");
-        var all=f.level.getEntitiesOfClass(ItemEntity.class,new AABB(f.pos).inflate(2));
+        var all=f.level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.pos)).inflate(2));
         var generic=new ItemStack(WorkModule.INDUSTRIAL.get());
         check(all.stream().filter(e->ItemStack.matches(e.getItem(),generic)).count()==1,"generic block missing or duplicated");
         check(all.stream().filter(e->e.getItem().is(Items.APPLE)).mapToInt(e->e.getItem().getCount()).sum()==89,"lost apples");
@@ -284,7 +284,7 @@ public final class EmploymentGameTests {
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var block=WorkModule.INDUSTRIAL.get();
         f.station.clearContent();
-        var bounds=new AABB(f.pos).inflate(1);
+        var bounds=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.pos)).inflate(1);
         f.player.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         check(f.player.gameMode.destroyBlock(f.pos),"survival break failed");
         var dropped=f.level.getEntitiesOfClass(ItemEntity.class,bounds);
@@ -653,7 +653,7 @@ public final class EmploymentGameTests {
         check(WorkerPickup.allows(f.resident,new ItemStack(Items.SHEARS))&&f.player.getMainHandItem()==item
             &&item.getDamageValue()==7&&"preserved".equals(item.getTag().getString("fixture")),"Registry ID or held stack changed");
         var serialized=f.resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
-        var restored=EntityType.VILLAGER.create(f.level);
+        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level);
         restored.load(serialized);
         check(WorkerPickup.allows(restored,item),"Permission was lost when loading the entity");
         check(dispatcher.execute("kraftcity coleta listar",source.withPermission(2))==1,"Cannot list entries");

@@ -63,7 +63,7 @@ public final class ResidentPassageGameTests {
 
     private static Villager occupant(GameTestHelper helper,BlockPos feet,BlockPos anchor) {
         helper.setBlock(anchor,ResidenciasDosAldeoes.ANCHOR.get());
-        var worker=helper.spawn(EntityType.VILLAGER,feet);
+        var worker=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,feet);
         worker.setAge(0);
         // The two chosen routes are the independent inputs of this fixture.
         // Normal movement, path following, gate interactions and entity collisions still tick.

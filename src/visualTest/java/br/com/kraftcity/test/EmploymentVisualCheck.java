@@ -33,7 +33,7 @@ public final class EmploymentVisualCheck {
     private static int paymentDelay;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){return ((WorkBlockEntity)level.getBlockEntity(pos)).station();}
-    private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.getLevel(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5,180F,20F);WorkBlock.open(player,station(player.getLevel(),pos));}
+    private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.level(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5,180F,20F);WorkBlock.open(player,station(player.level(),pos));}
     private static WorkScreen screen(Minecraft mc){check(mc.screen instanceof WorkScreen,"Employment screen did not open");return (WorkScreen)mc.screen;}
     private static Button button(WorkScreen screen,String text){return screen.children().stream().filter(c->c instanceof Button).map(c->(Button)c).filter(b->b.getMessage().getString().contains(text)).findFirst().orElse(null);}
     private static void click(WorkScreen screen,String text){Button b=button(screen,text);check(b!=null&&b.active,"Missing/inactive button: "+text);b.onPress();}
@@ -159,7 +159,7 @@ public final class EmploymentVisualCheck {
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 11);
             var head=Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH).setValue(BedBlock.PART,BedPart.HEAD);
             level.setBlock(BED.south(),head.setValue(BedBlock.PART,BedPart.FOOT),3);level.setBlock(BED,head,3);
-            Villager resident=EntityType.VILLAGER.create(level);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);
+            Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);
             resident.moveTo(61.5,-57,8.5,0F,0F);level.addFreshEntity(resident);worker=resident.getUUID();
             var homes=ResidenceData.get(level);check(homes.link(level,HOME,resident).equals("ok"),"Visual resident link failed");homes.renameResident(worker,"Morador Contratável");homes.reserveBed(worker,level.dimension(),HOME,BED);
             resident.startSleeping(BED);
@@ -225,13 +225,13 @@ public final class EmploymentVisualCheck {
             System.out.println("PROFESSIONAL_GALLERY_TARGET_PASSED");
         }
         if(ticks==875)server.execute(()->{
-            var player=server.getPlayerList().getPlayer(playerId);var resident=(Villager)player.getLevel().getEntity(worker);
-            var level=player.getLevel();
+            var player=server.getPlayerList().getPlayer(playerId);var resident=(Villager)player.level().getEntity(worker);
+            var level=player.level();
             ResidenceData.get(level).renameResident(worker,"Alexandria de Campo Verde e Vale do Sol");
             ResidenceData.get(level).applyResidentName(resident);
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),4,99);
             var event=new PlayerInteractEvent.EntityInteract(player,InteractionHand.MAIN_HAND,resident);MinecraftForge.EVENT_BUS.post(event);
-            check(event.isCanceled()&&player.containerMenu instanceof WorkMenu menu&&menu.inventory==station(player.getLevel(),POST),"Worker did not open the block's exact inventory");shared=true;
+            check(event.isCanceled()&&player.containerMenu instanceof WorkMenu menu&&menu.inventory==station(player.level(),POST),"Worker did not open the block's exact inventory");shared=true;
             System.out.println("EMPLOYMENT_INVENTORY_SHARED_PASSED");
         });
         if(ticks==887){
@@ -286,7 +286,7 @@ public final class EmploymentVisualCheck {
         if(ticks==935)server.execute(()->{
             var level=server.overworld();var player=server.getPlayerList().getPlayer(playerId);var s=station(level,POST);
             level.destroyBlock(POST,true);check(!s.active&&s.worker==null,"Broken workstation still employed worker");
-            var drops=level.getEntitiesOfClass(ItemEntity.class,new AABB(POST).inflate(2));
+            var drops=level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(POST)).inflate(2));
             var recovery=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
             check(recovery.size()==1&&EmploymentData.get(level).station(s.id)==null
                 &&ItemStack.isSameItemSameComponents(recovery.get(0).getItem(),new ItemStack(WorkModule.INDUSTRIAL.get())),
@@ -322,7 +322,7 @@ public final class EmploymentVisualCheck {
         if(ticks==950)mc.player.closeContainer();
         if(ticks==955)server.execute(()->{
             approvedConfig=net.minecraftforge.fml.config.ConfigTracker.INSTANCE.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
-            EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.getLevel(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
+            EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.level(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
         if(ticks==985){
             selectWorker(mc);click(screen(mc),"Padeiro");check(!button(screen(mc),"Contratar").active,"Commercial hire was enabled without a decided price");capture(mc,"visual-commercial-pending.png");
             var menu=(WorkMenu)mc.player.containerMenu;WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
@@ -349,8 +349,8 @@ public final class EmploymentVisualCheck {
         });
         if(ticks==1070){check(hired&&shared&&portable&&pending&&rehired,"Employment graphical sequence incomplete");capture(mc,"visual-rehired-progress.png");}
         if(ticks==1080)server.execute(()->{
-            var player=server.getPlayerList().getPlayer(playerId);var level=player.getLevel();
-            var former=EntityType.VILLAGER.create(level);former.setNoAi(true);former.setAge(0);
+            var player=server.getPlayerList().getPlayer(playerId);var level=player.level();
+            var former=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);former.setNoAi(true);former.setAge(0);
             former.moveTo(65.5,-57,8.5,0,0);level.addFreshEntity(former);
             var formerId=former.getUUID();
             check(ResidenceData.get(level).link(level,HOME,former).equals("ok"),"Second resident link failed");
@@ -417,7 +417,7 @@ public final class EmploymentVisualCheck {
         check(ResidenceData.get(level).owner(s.worker).pos.equals(HOME)&&ResidenceData.get(level).bedClaim(s.worker).bed().equals(BED),"Housing/bed link lost after restart");
         var vacant=station(level,COMMERCIAL);
         check(vacant.worker==null&&vacant.getItem(31).getCount()==20,"Dismissed workstation did not stay vacant");
-        var dismissed=vacant.commerce.getUUID("visual_dismissed_worker");
+        var dismissed=vacant.commerce.read("visual_dismissed_worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         check(ResidenceData.get(level).owner(dismissed).pos.equals(HOME)
             &&WorkforceData.get(level).worker(dismissed).orElseThrow().workstation().isEmpty()
             &&WorkforceData.get(level).progress(dismissed,Profession.BAKER.id()).equals(new WorkforceData.Progress(2,31))

@@ -92,7 +92,7 @@ public final class ResidentialMeals {
 
     public static boolean ownsNavigation(Villager villager) {
         var tags = villager.getPersistentData();
-        return tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompoundOrEmpty(DELIVERY).getBoolean("paused");
+        return tags.contains(EATING) || tags.contains(DELIVERY) && !tags.getCompoundOrEmpty(DELIVERY).getBooleanOr("paused", false);
     }
 
     private static boolean belowMealThreshold(ServerLevel level,Villager resident,int hunger) {
@@ -121,7 +121,7 @@ public final class ResidentialMeals {
         var tags = villager.getPersistentData();
         for (String key : List.of(DELIVERY, EATING)) {
             var task = tags.getCompoundOrEmpty(key);
-            if (task.contains("feet") && task.getLong("feet") == pos.asLong()) return true;
+            if (task.contains("feet") && task.getLongOr("feet", 0L) == pos.asLong()) return true;
         }
         return false;
     }
@@ -140,8 +140,8 @@ public final class ResidentialMeals {
         }
 
         var delivery=tags.getCompoundOrEmpty(DELIVERY);
-        boolean placingCargo=delivery.getBoolean("returning")&&cargoCount(delivery)>0
-                &&home.pos.asLong()==delivery.getLong("anchor")&&resident.getUUID().equals(home.mealCourier)
+        boolean placingCargo=delivery.getBooleanOr("returning", false)&&cargoCount(delivery)>0
+                &&home.pos.asLong()==delivery.getLongOr("anchor", 0L)&&resident.getUUID().equals(home.mealCourier)
                 &&allowed(level,resident)&&!VillagerResidenceEvents.deliveringFragments(resident)
                 &&data.residentHunger(resident.getUUID())>=ResidentHunger.MEAL_THRESHOLD;
         if(placingCargo)stopEating(resident);
@@ -151,7 +151,7 @@ public final class ResidentialMeals {
         }
         if (tags.contains(DELIVERY)) {
             var job=tags.getCompoundOrEmpty(DELIVERY);
-            if (job.getLong("anchor")!=home.pos.asLong() || !resident.getUUID().equals(home.mealCourier)) {
+            if (job.getLongOr("anchor", 0L)!=home.pos.asLong() || !resident.getUUID().equals(home.mealCourier)) {
                 saveCargo(resident,job);
                 finish(level,resident);
                 return false;
@@ -162,15 +162,15 @@ public final class ResidentialMeals {
                 return false;
             }
             // Routes are rebuilt after the entity loads, using the persisted destination and cargo.
-            if (STARTED_DELIVERIES.add(resident) || job.getBoolean("paused")) {
+            if (STARTED_DELIVERIES.add(resident) || job.getBooleanOr("paused", false)) {
                 job.remove("paused");
                 job.remove("paused_at");
                 job.putLong("started",level.getGameTime());
                 ResidentialLadderRoute.takeOverForDelivery(resident);
                 FarmerLogistics.stopRoute(resident);
             }
-            if (level.getGameTime()-job.getLong("started")>=TRIP_TIMEOUT) {
-                if(job.getBoolean("returning"))deferPlate(level,resident,job);
+            if (level.getGameTime()-job.getLongOr("started", 0L)>=TRIP_TIMEOUT) {
+                if(job.getBooleanOr("returning", false))deferPlate(level,resident,job);
                 else defer(level,resident,job);
                 return false;
             }
@@ -215,7 +215,7 @@ public final class ResidentialMeals {
 
     private static boolean safeToApproachMeal(Villager resident) {
         return resident.isAlive()&&!resident.isNoAi()&&!resident.isTrading()
-                &&!resident.isPassenger()&&!resident.isInWaterOrBubble()&&!resident.isInLava()&&!resident.isOnFire()
+                &&!resident.isPassenger()&&!resident.isInWater()&&!resident.isInLava()&&!resident.isOnFire()
                 &&!br.com.kraftcity.employment.Employment.fleeing(resident)&&!hostileNearby(resident)&&resident.getTarget()==null;
     }
 
@@ -250,8 +250,8 @@ public final class ResidentialMeals {
             var current=level.getEntity(home.mealCourier);
             if(current instanceof Villager active&&active.getPersistentData().contains(DELIVERY)){
                 var job=active.getPersistentData().getCompoundOrEmpty(DELIVERY);
-                if(!job.getBoolean("paused")||!job.contains("paused_at")
-                        ||now-job.getLong("paused_at")<TRIP_TIMEOUT)return false;
+                if(!job.getBooleanOr("paused", false)||!job.contains("paused_at")
+                        ||now-job.getLongOr("paused_at", 0L)<TRIP_TIMEOUT)return false;
                 saveCargo(active,job);
                 finish(level,active);
             }
@@ -315,7 +315,7 @@ public final class ResidentialMeals {
         job.putLong("started",now);
         var stock=candidate.getPersistentData().getCompoundOrEmpty(READY_CARGO);
         if(stock.contains(order.food.name())){
-            job.put("cargo",stock.getList(order.food.name(),Tag.TAG_COMPOUND).copy());
+            job.put("cargo",stock.getListOrEmpty(order.food.name()).copy());
             stock.remove(order.food.name());
         }
         if(order.source!=null)setSource(job,order.source,order.chestApproach);
@@ -337,7 +337,7 @@ public final class ResidentialMeals {
                               Supplier<List<ProfessionalSupply.Source>> suppliers) {
         var retries=resident.getPersistentData().getCompoundOrEmpty(PLATE_RETRIES);
         long now=level.getGameTime();
-        for(var key:List.copyOf(retries.getAllKeys()))if(retries.getLong(key)<=now)retries.remove(key);
+        for(var key:List.copyOf(retries.keySet()))if(retries.getLongOr(key, 0L)<=now)retries.remove(key);
         if(retries.isEmpty())resident.getPersistentData().remove(PLATE_RETRIES);
         // A plate or chest can be considered again for another food in the same search.
         var plateApproaches=new HashMap<BlockPos,Optional<BlockPos>>();
@@ -345,7 +345,7 @@ public final class ResidentialMeals {
         for (var food : MENU) {
             var candidates=deliveryPlates(level,home,resident,food,null,plates);
             if (candidates.isEmpty()) continue;
-            var stock = resident.getPersistentData().getCompoundOrEmpty(READY_CARGO).getList(food.name(), Tag.TAG_COMPOUND);
+            var stock = resident.getPersistentData().getCompoundOrEmpty(READY_CARGO).getListOrEmpty(food.name());
             boolean carrying = count(stock) > 0;
             List<Source> availableSources = List.of();
             if (!carrying) {
@@ -374,7 +374,7 @@ public final class ResidentialMeals {
         var retries=resident.getPersistentData().getCompoundOrEmpty(PLATE_RETRIES);
         long now=level.getGameTime();
         return plates.stream().filter(pos->!pos.equals(skip)&&isPlate(level,home,pos)
-                &&militaryAllowed(level,resident,pos)&&retries.getLong(Long.toString(pos.asLong()))<=now
+                &&militaryAllowed(level,resident,pos)&&retries.getLongOr(Long.toString(pos.asLong()), 0L)<=now
                 &&IronPlateBlock.needed(level.getBlockState(pos),food)>0)
             .sorted(Comparator.<BlockPos>comparingInt(pos->IronPlateBlock.food(level.getBlockState(pos))==Food.EMPTY?0:1)
                 .thenComparingInt(pos->platePreference(level,home,pos,food))).toList();
@@ -564,7 +564,7 @@ public final class ResidentialMeals {
         var tags=resident.getPersistentData();
         var stock=tags.getCompoundOrEmpty(READY_CARGO);
         var meal=job.getStringOr("meal", "");
-        var held=stock.getList(meal,Tag.TAG_COMPOUND);
+        var held=stock.getListOrEmpty(meal);
         held.addAll(cargo.copy());
         stock.put(meal,held);
         tags.put(READY_CARGO,stock);
@@ -703,7 +703,7 @@ public final class ResidentialMeals {
         }
         var cargo = job.getListOrEmpty("cargo");
         while (moved > 0) {
-            var stack = ItemStack.of(cargo.getCompound(0));
+            var stack = ItemStack.of(cargo.getCompoundOrEmpty(0));
             int used = Math.min(moved, stack.getCount());
             moved -= used;
             stack.shrink(used);
@@ -923,7 +923,7 @@ public final class ResidentialMeals {
             if(tags.contains(EATING))return finishMeal(level,data,resident,task);
             return false;
         }
-        if(task.contains("anchor")&&task.getLong("anchor")!=home.pos.asLong()){
+        if(task.contains("anchor")&&task.getLongOr("anchor", 0L)!=home.pos.asLong()){
             stopEating(resident);
             return false;
         }
@@ -1001,7 +1001,7 @@ public final class ResidentialMeals {
         if(held<1||!nearVisible(level,resident,pos)){
             task.remove("bite_at");
             if(held==0||held<0&&eligiblePosition(level,resident,feet)&&walk(level,resident,feet)==0)return true;
-            var rejected=task.getList("unreachable_feet",Tag.TAG_LONG);
+            var rejected=task.getListOrEmpty("unreachable_feet");
             rejected.add(net.minecraft.nbt.LongTag.valueOf(feet.asLong()));
             task.put("unreachable_feet",rejected);
             var alternative=mealApproach(level,home,resident,pos,rejected);
@@ -1015,7 +1015,7 @@ public final class ResidentialMeals {
             FarmerLogistics.stopRoute(resident);
             resident.swing(InteractionHand.MAIN_HAND);
             task.putLong("bite_at", now + EAT_TICKS);
-        } else if (now >= task.getLong("bite_at")) {
+        } else if (now >= task.getLongOr("bite_at", 0L)) {
             var state = level.getBlockState(pos);
             var food = type(state);
             if (takePortion(level, pos, state)) {
@@ -1351,7 +1351,7 @@ public final class ResidentialMeals {
 
     private static void pauseDelivery(Villager resident) {
         var tags=resident.getPersistentData();
-        if(tags.contains(DELIVERY)&&!tags.getCompoundOrEmpty(DELIVERY).getBoolean("paused")){
+        if(tags.contains(DELIVERY)&&!tags.getCompoundOrEmpty(DELIVERY).getBooleanOr("paused", false)){
             tags.getCompoundOrEmpty(DELIVERY).putBoolean("paused",true);
             ResidentialLadderRoute.cancelDelivery(resident);
             WALKS.remove(resident);
@@ -1370,7 +1370,7 @@ public final class ResidentialMeals {
         saveCargo(resident,job);
         var tags=resident.getPersistentData();
         var stock=tags.getCompoundOrEmpty(READY_CARGO);
-        for(var meal:MENU)for(var entry:stock.getList(meal.name(),Tag.TAG_COMPOUND))
+        for(var meal:MENU)for(var entry:stock.getListOrEmpty(meal.name()))
             resident.spawnAtLocation(ItemStack.of((CompoundTag)entry));
         tags.remove(READY_CARGO);
         tags.remove(PARTIAL_MEAL_UNTIL);
@@ -1383,7 +1383,7 @@ public final class ResidentialMeals {
         if (!tags.contains(DELIVERY)) return;
         var job = tags.getCompoundOrEmpty(DELIVERY);
         var data = ResidenceData.get(level);
-        var home = data.home(level, BlockPos.of(job.getLong("anchor")));
+        var home = data.home(level, BlockPos.of(job.getLongOr("anchor", 0L)));
         if (home != null && resident.getUUID().equals(home.mealCourier)) {
             home.mealCourier = null;
             data.setDirty();

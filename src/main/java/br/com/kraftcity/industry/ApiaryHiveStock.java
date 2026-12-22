@@ -195,7 +195,7 @@ final class ApiaryHiveStock {
         var direction=facing(level,station,pos,area);
         var item=station.getItem(slot);
         if(direction==null||!isHive(item)||!IndustrialWork.allowed(level,station,worker,pos,null,"apiary_hive_place")
-                ||!isolated(level,support)||!level.isEmptyBlock(pos)||!level.getEntities(worker,new AABB(pos)).isEmpty()
+                ||!isolated(level,support)||!level.isEmptyBlock(pos)||!level.getEntities(worker,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos))).isEmpty()
                 ||station.getItem(slot)!=item)return false;
         var actor=IndustrialWork.actor(level,station,worker);
         var placed=item.copy();
