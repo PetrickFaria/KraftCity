@@ -247,7 +247,8 @@ public final class Military {
     private static int priority(ServerLevel level,EmploymentData.Station station,Villager soldier,LivingEntity candidate,MilitaryArea area){
         if(!(candidate instanceof Mob)||!candidate.isAlive()||candidate.isInvulnerable()||!inTargetArea(station,area,candidate.position())||ally(level,soldier,candidate))
             return Integer.MAX_VALUE;
-        if(!selected(station,candidate.getType())||!mayFight(station,candidate))return Integer.MAX_VALUE;
+        if(!selected(station,candidate.getType())||!mayFight(station,candidate)
+                ||MilitaryTravelDefense.rejects(soldier,candidate))return Integer.MAX_VALUE;
         if(mode(station)==Mode.FOLLOW){
             var player=linkedPlayer(level,station);
             if(player!=null&&area.contains(player.position())){
@@ -323,7 +324,8 @@ public final class Military {
 
     private static boolean eligible(ServerLevel level,EmploymentData.Station station,Villager soldier,LivingEntity candidate,MilitaryArea area){
         return candidate instanceof Mob&&candidate.isAlive()&&!candidate.isInvulnerable()&&inTargetArea(station,area,candidate.position())
-            &&!ally(level,soldier,candidate)&&selected(station,candidate.getType())&&mayFight(station,candidate);
+            &&!ally(level,soldier,candidate)&&selected(station,candidate.getType())&&mayFight(station,candidate)
+            &&!MilitaryTravelDefense.rejects(soldier,candidate);
     }
 
     private static boolean canEngage(EmploymentData.Station station,Villager soldier,LivingEntity target,
@@ -674,6 +676,8 @@ public final class Military {
                 boolean inside=area.contains(owner.position());
                 var destination=inside?owner.position():area.nearest(owner.position());
                 if(v.position().distanceToSqr(destination)>(inside?49:1)){
+                    if(v.getY()-destination.y>=2&&v.distanceToSqr(guardPost(s))<=16
+                            &&ResidentialLadderRoute.startWorkplace(l,v,workFeet,false,MilitaryArea.WALK))return;
                     if(!area.approach(v,destination,MilitaryArea.WALK)&&v.tickCount%10==0)navigation.stop();
                     return;
                 }
@@ -945,6 +949,7 @@ public final class Military {
     private static boolean retreat(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area){
         var threats=level.getEntitiesOfClass(Mob.class,soldier.getBoundingBox().inflate(6),mob->
             mob!=soldier&&mob.isAlive()&&!ally(level,soldier,mob)&&mob.distanceToSqr(soldier)<=36
+                &&!MilitaryTravelDefense.rejects(soldier,mob)
                 &&(mob.getTarget()==soldier||struck(soldier,mob)
                     ||mob instanceof Creeper creeper&&creeper.getSwellDir()>0
                     ||mob.distanceToSqr(soldier)<16&&priority(level,station,soldier,mob,area)!=Integer.MAX_VALUE));

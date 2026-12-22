@@ -19,9 +19,7 @@ public final class ResidentThreats {
     private ResidentThreats() {}
 
     static boolean protectedFromCreeper(ServerLevel level, LivingEntity target) {
-        if (!(target instanceof Villager villager)) return false;
-        var home = ResidenceData.get(level).owner(villager.getUUID());
-        return home != null && home.dimension.equals(level.dimension());
+        return target instanceof Villager villager && ResidenceData.get(level).owner(villager.getUUID()) != null;
     }
 
     static Mob closest(ServerLevel level, Villager resident, boolean creepersOnly, boolean employed) {

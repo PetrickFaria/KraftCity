@@ -17,18 +17,24 @@ import net.minecraft.world.phys.Vec3;
 final class MilitaryTravelDefense {
     private static final String SHOT_TARGET = "KraftCityTravelDefenseTarget";
     private static final Map<Villager, Incident> INCIDENTS = new WeakHashMap<>();
+    private static final Map<Villager, Rejected> REJECTED = new WeakHashMap<>();
+
+    private record Rejected(Mob attacker, long until) {}
 
     private static final class Incident {
         final Mob attacker;
         final MilitaryArea localArea;
         long lastHit;
         long lastSeen;
+        long lastProgress;
+        double nearestDistance;
         boolean started;
 
         Incident(Villager soldier, Mob attacker, long now) {
             this.attacker = attacker;
             localArea = new MilitaryArea(new AABB(soldier.position(), soldier.position()).inflate(22, 10, 22));
-            lastHit = lastSeen = now;
+            lastHit = lastSeen = lastProgress = now;
+            nearestDistance = soldier.distanceToSqr(attacker);
         }
     }
 
@@ -39,6 +45,7 @@ final class MilitaryTravelDefense {
                 || !Military.defenseAttacker(level, station, soldier, attacker)) return;
         var incident = INCIDENTS.get(soldier);
         long now = level.getGameTime();
+        if (rejects(soldier,attacker)) return;
         if (incident != null && incident.attacker == attacker) {
             incident.lastHit = now;
             return;
@@ -66,8 +73,19 @@ final class MilitaryTravelDefense {
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         var incident = INCIDENTS.get(soldier);
         if (incident == null) return false;
-        if (!valid(level, station, soldier, incident)) {
+        long now = level.getGameTime();
+        var distance = soldier.distanceToSqr(incident.attacker);
+        if (distance + 1 < incident.nearestDistance) {
+            incident.nearestDistance = distance;
+            incident.lastProgress = now;
+        }
+        boolean stalled = now - incident.lastProgress > 160 || now - incident.lastSeen > 55;
+        if (stalled || !valid(level, station, soldier, incident)) {
             INCIDENTS.remove(soldier);
+            // A mob above a ledge can keep landing hits while a sword has no way to
+            // reach it. Give the original journey time to move past that position.
+            if (stalled && incident.attacker.isAlive())
+                REJECTED.put(soldier, new Rejected(incident.attacker, now + 120));
             if (incident.started) Military.finishTravelDefense(level, station, soldier);
             return false;
         }
@@ -86,6 +104,11 @@ final class MilitaryTravelDefense {
 
     static boolean active(Villager soldier) {
         return INCIDENTS.containsKey(soldier);
+    }
+
+    static boolean rejects(Villager soldier,LivingEntity attacker) {
+        var rejected = REJECTED.get(soldier);
+        return rejected != null && rejected.attacker == attacker && soldier.level.getGameTime() < rejected.until;
     }
 
     static Vec3 limit(Villager soldier, Vec3 movement) {
@@ -113,10 +136,12 @@ final class MilitaryTravelDefense {
 
     static void hit(ServerLevel level,Villager soldier,LivingEntity target) {
         var incident = INCIDENTS.get(soldier);
-        if (incident != null && incident.started && incident.attacker == target) incident.lastHit = level.getGameTime();
+        if (incident != null && incident.started && incident.attacker == target)
+            incident.lastHit = incident.lastProgress = level.getGameTime();
     }
 
     static void remove(Villager soldier) {
         INCIDENTS.remove(soldier);
+        REJECTED.remove(soldier);
     }
 }

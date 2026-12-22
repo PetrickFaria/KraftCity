@@ -58,8 +58,7 @@ public final class MilitaryGameTests {
     @GameTest(template="empty",timeoutTicks=1350,batch="military_travel_defense")
     public static void guard_archer_defends_outside_post_range_and_resumes_the_commute(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(245760,0,196608));
-        area.include(h.absolutePos(new BlockPos(44,38,8)).offset(area.offset));
-        area.include(h.absolutePos(new BlockPos(60,38,8)).offset(area.offset));
+        for(int x=8;x<=64;x+=8)area.include(h.absolutePos(new BlockPos(x,38,8)).offset(area.offset));
         area.whenReady(h,()->{
             var f=fixture(h,38,area.offset);
             for(var pos:BlockPos.betweenClosed(f.p.offset(-2,0,-4),f.p.offset(48,0,4)))
@@ -110,6 +109,34 @@ public final class MilitaryGameTests {
                 .thenWaitUntil(()->check(f.v.isSleeping()&&f.v.getSleepingPos().filter(bed::equals).isPresent(),
                     "Soldier did not finish the return trip after combat: "+f.v.position()))
                 .thenExecute(()->{f.v.discard();f.l.setDayTime(1000);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=800,batch="military_unreachable_travel_attacker")
+    public static void travelling_swordsman_leaves_an_unreachable_archer_instead_of_stalling(GameTestHelper h){
+        var island=new IsolatedGameTestArea(h,new BlockPos(248832,0,196608));
+        for(int x=8;x<=48;x+=8)island.include(h.absolutePos(new BlockPos(x,38,8)).offset(island.offset));
+        island.whenReady(h,()->{
+            var f=fixture(h,38,island.offset);
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-3),f.p.offset(31,0,3)))
+                if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            mode(f,Military.Mode.GUARD);
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            f.s.military.putBoolean("guard_order",true);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(21).above()));
+            f.v.setNoAi(false);
+            var attacker=mob(f,EntityType.SKELETON,27);
+            attacker.setNoGravity(true);
+            attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+            attacker.setPos(attacker.position().add(0,9,0));
+            var projectile=new Arrow(f.l,attacker);
+            var shot=DamageSource.arrow(projectile,attacker);
+            check(f.v.hurt(shot,.2F),"The skeleton's hit did not register");
+            h.startSequence().thenWaitUntil(()->check(Military.defendingDuringTravel(f.v),"Initial attack was ignored"))
+                .thenExecuteFor(220,()->{if(f.l.getGameTime()%15==0)f.v.hurt(shot,.2F);})
+                .thenWaitUntil(()->check(!Military.defendingDuringTravel(f.v)&&f.v.getX()<f.p.getX()+20,
+                    "The swordsman did not resume the route past the inaccessible attacker: "+f.v.position()))
+                .thenExecute(()->{attacker.discard();f.v.discard();island.release();}).thenSucceed();
         });
     }
 
