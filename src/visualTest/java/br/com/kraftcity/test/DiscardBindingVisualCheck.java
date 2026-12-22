@@ -143,8 +143,8 @@ final class DiscardBindingVisualCheck {
         return profession==Profession.LUMBERJACK||profession==Profession.WOLF_TRAINER;
     }
 
-    private static int selectedWidth(Profession profession) {
-        return profession==Profession.LUMBERJACK?35:11;
+    private static int expectedWidth(Profession profession) {
+        return profession==Profession.LUMBERJACK?35:7;
     }
 
     private static boolean verifyAreaControls(Minecraft mc,Profession profession) {
@@ -152,17 +152,24 @@ final class DiscardBindingVisualCheck {
         var menu=work.getMenu();
         if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.snapshot==null)return false;
         boolean lumberjack=profession==Profession.LUMBERJACK;
-        int width=selectedWidth(profession);
+        int width=expectedWidth(profession);
         if(areaStep==0){
             check(menu.snapshot.level()==5&&menu.snapshot.size()==(lumberjack?15:7),
                     "Level progression automatically changed the area for "+profession);
-            var sizes=lumberjack?List.of("15×15×21","25×25×21","35×35×21","45×45×21","55×55×21")
-                    :List.of("7×7×5","9×9×5","11×11×5","13×13×5","15×15×5");
-            for(var size:sizes){
-                var option=button(mc,size);
-                check(option!=null&&option.active,"Missing area option "+size+" for "+profession);
+            if(lumberjack){
+                var sizes=List.of("15×15×21","25×25×21","35×35×21","45×45×21","55×55×21");
+                for(var size:sizes){
+                    var option=button(mc,size);
+                    check(option!=null&&option.active,"Missing area option "+size+" for "+profession);
+                }
+                button(mc,"35×35×21").onPress();
+            }else{
+                var fixed=button(mc,"7×7×5");
+                check(fixed!=null&&!fixed.active,"Trainer's fixed area must be displayed and read-only");
+                for(var size:List.of("9×9×5","11×11×5","13×13×5","15×15×5"))
+                    check(button(mc,size)==null,"Trainer displayed an unsupported size "+size);
+                check(!fixed.mouseClicked(fixed.x+1,fixed.y+1,0),"Trainer's fixed area accepted a click");
             }
-            button(mc,sizes.get(2)).onPress();
         }else if(areaStep==1){
             if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
             check(!menu.snapshot.preview(),"Unexpected initial area preview for "+profession);
@@ -600,7 +607,7 @@ final class DiscardBindingVisualCheck {
             if(checkArea(profession)){
                 boolean lumberjack=profession==Profession.LUMBERJACK;
                 var area=IndustrialWork.area(level,station);
-                int width=selectedWidth(profession);
+                int width=expectedWidth(profession);
                 check(IndustrialRules.size(level,station)==width&&station.industry.getBoolean("preview")
                         &&area.getXsize()==width&&area.getZsize()==width
                         &&area.minY==station.pos.getY()+(lumberjack?-5:1)
