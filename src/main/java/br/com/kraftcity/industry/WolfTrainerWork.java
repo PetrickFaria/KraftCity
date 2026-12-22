@@ -46,6 +46,7 @@ public final class WolfTrainerWork {
     private static final long BITE_INTERVAL=200;
     private static final long EXIT_GRACE=100;
     private static final double BARK_RANGE_SQ=12.25;
+    private static final double INTIMIDATION_DISTANCE_SQ=4.41;
     private static final int DEFENSE_RADIUS=RADIUS+6;
     static final String CARETAKER="KraftCityCaretaker";
     private static final String POST = "KCIndustryStation";
@@ -445,12 +446,14 @@ public final class WolfTrainerWork {
                 || !validTarget(Vec3.atCenterOf(station.pos), target)) return;
         long now = level.getGameTime();
         double distance = wolf.distanceToSqr(target);
-        if (distance > BARK_RANGE_SQ || !wolf.hasLineOfSight(target)) {
-            if(distance+.5<control.closest){
-                control.closest=distance;
-                control.approachProgress=now;
-            }
-            if(now-control.approachProgress>=60){
+        if(distance+.5<control.closest){
+            control.closest=distance;
+            control.approachProgress=now;
+        }
+        boolean stalled=now-control.approachProgress>=60;
+        double barkRange=stalled?BARK_RANGE_SQ:INTIMIDATION_DISTANCE_SQ;
+        if (distance > barkRange || !wolf.hasLineOfSight(target)) {
+            if(stalled){
                 control.unreachable=target.getUUID();
                 control.retryTargetAt=now+100;
                 release(level,wolf,control);
@@ -463,12 +466,16 @@ public final class WolfTrainerWork {
             var towardWolf = wolf.position().subtract(target.position()).multiply(1,0,1).normalize();
             var stop = new BlockPos(target.position().add(towardWolf.scale(1.75)));
             var path = wolf.getNavigation().createPath(stop,0);
-            if (path == null || !path.canReach()) path = wolf.getNavigation().createPath(target,0);
+            if(path==null||!path.canReach()||path.getNodeCount()==0
+                    ||path.getEntityPosAtNode(wolf,path.getNodeCount()-1).distanceToSqr(target.position())>INTIMIDATION_DISTANCE_SQ)
+                path=wolf.getNavigation().createPath(target,0);
             if (path != null && path.canReach() && permitsPath(level,wolf,path)) wolf.getNavigation().moveTo(path,1.1);
             return;
         }
-        control.approachProgress=now;
-        control.closest=distance;
+        if(distance<=INTIMIDATION_DISTANCE_SQ){
+            control.approachProgress=now;
+            control.closest=distance;
+        }
         wolf.getNavigation().stop();
         wolf.getLookControl().setLookAt(target,30,30);
         if (now >= control.nextBark) {
