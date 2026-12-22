@@ -5254,23 +5254,36 @@ public final class IndustryGameTests {
                 if(Math.abs(pos.getX()-home.getX())==5||Math.abs(pos.getZ()-home.getZ())==5)
                     f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             var wheat=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
-            var start=Vec3.atBottomCenterOf(f.p.offset(1,1,2));
-            f.v.setPos(start.x,start.y,start.z);
-            f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,4));
+            var start=Vec3.atBottomCenterOf(f.p.south().above());
+            f.v.setPos(start.x,start.y+.25,start.z);
+            f.v.setNoAi(false);
             var zombie=EntityType.ZOMBIE.create(f.l);
             zombie.setNoAi(true);zombie.setInvulnerable(true);zombie.setPersistenceRequired();
             zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
-            zombie.setPos(start.x,start.y,start.z-1.5);zombie.setTarget(f.v);
-            f.l.addFreshEntity(zombie);
-            f.v.setNoAi(false);
-            check(!br.com.residenciasaldeoes.VillagerResidenceEvents.seekResidentialSafety(f.l,f.v,zombie),
-                "The field retreat fixture unexpectedly offered an accessible shelter");
-            h.startSequence().thenWaitUntil(()->check(Employment.fleeing(f.v),
+            zombie.setPos(start.x+1.5,start.y,start.z);zombie.setTarget(f.v);
+            h.startSequence().thenWaitUntil(()->check(f.v.isOnGround(),"farmer has not settled on the field"))
+            .thenExecute(()->{
+                var retreat=f.v.getNavigation().createPath(f.p.south().west().above(),0);
+                check(br.com.kraftcity.employment.ResidentThreats.safePath(f.v,zombie,retreat),
+                    "The field retreat fixture has no clear retreat away from the zombie: worker="+f.v.position()
+                    +" path="+(retreat==null?"none":retreat.getNodeCount()+" nodes, reached="+retreat.canReach()));
+                check(!br.com.residenciasaldeoes.VillagerResidenceEvents.seekResidentialSafety(f.l,f.v,zombie),
+                    "The field retreat fixture unexpectedly offered an accessible shelter");
+                f.l.addFreshEntity(zombie);
+                f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,4));
+            }).thenWaitUntil(()->check(Employment.fleeing(f.v),
                 "worker did not detect zombie: worker="+f.v.position()+" zombie="+zombie.position()
                 +" alive="+zombie.isAlive()+" target="+zombie.getTarget()))
             .thenWaitUntil(()->{
-                check(IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),"worker fled beyond the field");
+                var field=IndustrialWork.area(f.l,f.s);
+                var route=f.v.getNavigation().getPath();
+                check(field.contains(f.v.position().add(0,.125,0)),"worker fled beyond the field: start="+start
+                    +" worker="+f.v.position()+" field="+field+" time="+f.l.getDayTime()
+                    +" route="+(route==null?"none":route.getTarget()));
                 check(f.v.distanceToSqr(start)>.9,"worker has not moved away from the zombie");
+                check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==7,"harvest continued during danger");
+            }).thenExecuteFor(10,()->{
+                check(IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),"worker left the field during danger");
                 check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==7,"harvest continued during danger");
             }).thenExecute(zombie::discard).thenWaitUntil(()->{
                 check(!Employment.fleeing(f.v),"worker resumed before the danger expired");
