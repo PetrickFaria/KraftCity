@@ -96,6 +96,12 @@ public final class MilitaryEvents {
         if(source instanceof SoldierZombie z&&Military.isSoldier(z)){var gear=Military.station(z);var sword=gear.equipment.getItem(0);if(sword.getItem() instanceof net.minecraft.world.item.SwordItem)sword.hurtAndBreak(1,z,x->x.broadcastBreakEvent(EquipmentSlot.MAINHAND));gear.setChanged();}
         if(source instanceof Player p)for(var s:EmploymentData.get(l).stations())if(s.active&&Military.military(s)&&s.worker!=null&&s.military.hasUUID("player")&&p.getUUID().equals(s.military.getUUID("player"))){s.military.putUUID("orderedTarget",e.getEntity().getUUID());s.military.putLong("orderAt",l.getGameTime());var orders=s.military.getCompound("orders");for(String key:java.util.Set.copyOf(orders.getAllKeys()))if(l.getGameTime()-orders.getLong(key)>MilitaryModule.CONTRIBUTION_TICKS.get())orders.remove(key);orders.putLong(e.getEntity().getUUID().toString(),l.getGameTime());s.military.put("orders",orders);s.setChanged();}
     }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public void skeletonShot(LivingAttackEvent event){
+        if(event.getEntity() instanceof Villager soldier&&soldier.level instanceof ServerLevel level
+                &&event.getSource().getEntity() instanceof net.minecraft.world.entity.monster.AbstractSkeleton skeleton
+                &&event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.AbstractArrow)
+            MilitaryTravelDefense.attacked(level,Military.station(soldier),soldier,skeleton,true);
+    }
     @SubscribeEvent public void projectile(ProjectileImpactEvent event){
         var projectile=event.getProjectile();
         boolean tracked=projectile.getPersistentData().hasUUID("KCSoldierShot");

@@ -176,9 +176,15 @@ public final class IndustrialEvents {
     public void died(net.minecraftforge.event.entity.living.LivingDeathEvent e){
         if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel)LumberjackWork.pause(v);
     }
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    public void livestockDied(net.minecraftforge.event.entity.living.LivingDeathEvent event){
+        if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level)
+            ButcherWork.removeAnimal(level,animal);
+    }
     @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
-        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
-            ButcherWork.removed(level,animal);
+        if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level
+                &&animal.getRemovalReason()!=null&&animal.getRemovalReason().shouldDestroy()){
+            ButcherWork.removeAnimal(level,animal);
         }
         if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel){
             WolfTrainerWork.endFlight(mob,true);

@@ -56,6 +56,8 @@ public final class FarmerLogistics {
     private static final Map<Villager,Long> NEXT_DISCARD=new WeakHashMap<>();
     private static final Map<Villager,Long> AIRBORNE_SINCE=new WeakHashMap<>();
     private record Route(BlockPos target,BlockPos endpoint,double remaining,long progress,int retries){}
+    private record LivestockRoute(UUID animal,Path path){}
+    private static final Map<Villager,LivestockRoute> LIVESTOCK_ROUTES=new WeakHashMap<>();
     private record Pickup(UUID item,long nextScan){}
     private record Pursuit(UUID item,double closest,long lastProgress){}
     private static final Map<Villager,Pursuit> PURSUITS=new WeakHashMap<>();
@@ -199,8 +201,16 @@ public final class FarmerLogistics {
 
     static int approachLivestock(ServerLevel level,Villager worker,net.minecraft.world.entity.animal.Animal animal){
         var target=animal.blockPosition();
-        return approach(level,worker,target,1.38,1,path->!path.getTarget().equals(target)
+        int result=approach(level,worker,target,1.38,1,path->!path.getTarget().equals(target)
             &&collisionClear(level,worker,path,true)&&clearOfNearbyLivestock(level,worker,path));
+        if(result==0)LIVESTOCK_ROUTES.put(worker,new LivestockRoute(animal.getUUID(),worker.getNavigation().getPath()));
+        return result;
+    }
+
+    static void stopLivestockRoute(Villager worker,net.minecraft.world.entity.animal.Animal animal){
+        var route=LIVESTOCK_ROUTES.get(worker);
+        if(route!=null&&route.animal().equals(animal.getUUID())&&route.path()==worker.getNavigation().getPath())
+            stopRoute(worker);
     }
 
     private static boolean collisionClear(ServerLevel level,Villager worker,Path path){
@@ -1107,6 +1117,7 @@ public final class FarmerLogistics {
     }
 
     public static void stopRoute(Villager v){
+        LIVESTOCK_ROUTES.remove(v);
         INVENTORY_TRIPS.remove(v);
         ROUTES.remove(v);
         AIRBORNE_SINCE.remove(v);

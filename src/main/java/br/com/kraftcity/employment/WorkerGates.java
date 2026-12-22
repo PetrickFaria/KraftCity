@@ -41,6 +41,7 @@ public final class WorkerGates {
     private static final Map<ServerLevel,Map<BlockPos,OpenDoor>> OPENED_DOORS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_OPEN=new WeakHashMap<>();
     private static final int CROSSING_GRACE=20;
+    private static final int CLOSE_RETRY=40;
 
     private static final class FenceLeases extends SavedData {
         private final Map<BlockPos,GateLease> gates=new HashMap<>();
@@ -152,9 +153,9 @@ public final class WorkerGates {
         return state.getValue(BlockStateProperties.OPEN)||open(level,worker,station,pos,state,false);
     }
 
-    public static boolean openForRestingWolf(ServerLevel level,EmploymentData.Station station,
+    public static boolean openForProfessionalWolf(ServerLevel level,EmploymentData.Station station,
                                              Wolf wolf,BlockPos pos){
-        if(!br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(level,wolf,pos)
+        if(!br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(level,wolf,pos)
                 ||!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4)return false;
         var state=level.getBlockState(pos);
         if(!(state.getBlock() instanceof FenceGateBlock))return false;
@@ -204,6 +205,11 @@ public final class WorkerGates {
         return true;
     }
 
+    public static boolean leasedBy(ServerLevel level,BlockPos pos,UUID worker){
+        var lease=FenceLeases.get(level).gates.get(pos);
+        return lease!=null&&lease.worker().equals(worker);
+    }
+
     private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
                                 BlockPos pos,net.minecraft.world.level.block.state.BlockState state,boolean door){
         return open(level,worker,station,pos,state,door,worker);
@@ -215,7 +221,10 @@ public final class WorkerGates {
         var actor=actor(level,station,worker);
         if((station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")))return false;
         if(traveler!=worker)actor.setPos(traveler.position());
-        return openPassage(level,actor,traveler,worker.getUUID(),pos,state,door);
+        boolean opened=openPassage(level,actor,traveler,worker.getUUID(),pos,state,door);
+        if(opened&&!door&&station!=null&&station.profession==Profession.BREEDER)
+            br.com.kraftcity.industry.ButcherWork.trackBreederGate(level,station,pos);
+        return opened;
     }
 
     private static boolean openPassage(ServerLevel level,net.minecraft.server.level.ServerPlayer actor,Mob traveler,
@@ -284,7 +293,8 @@ public final class WorkerGates {
             if(!level.getWorldBorder().isWithinBounds(pos))return true;
             var worker=level.getEntity(lease.worker()) instanceof Villager villager?villager:null;
             var station=EmploymentData.get(level).assigned(lease.worker());
-            if(worker!=null&&station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,"close_gate"))return true;
+            if(worker!=null&&station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,"close_gate"))
+                return retryFenceClose(level,data,entry,station);
             var actor=worker==null?FakePlayerFactory.get(level,new GameProfile(lease.worker(),"KCWorker"))
                 :actor(level,station,worker);
             // A lease may outlive the opener's loaded chunk or employment.
@@ -294,13 +304,26 @@ public final class WorkerGates {
                 actor.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
             }
             if(!level.mayInteract(actor,pos)||!br.com.kraftcity.logistics.DiscardChests.canOpen(level,pos,actor)
-                    ||level.getBlockState(pos)!=state)return true;
+                    ||level.getBlockState(pos)!=state)return retryFenceClose(level,data,entry,station);
             var hit=new BlockHitResult(center,lease.facing(),pos,false);
             var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
-            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return true;
+            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)
+                return retryFenceClose(level,data,entry,station);
             state.use(level,actor,InteractionHand.MAIN_HAND,hit);
-            return true;
+            var after=level.getBlockState(pos);
+            return !(after.getBlock() instanceof FenceGateBlock)||!after.getValue(BlockStateProperties.OPEN)
+                    ||retryFenceClose(level,data,entry,station);
         }))data.setDirty();
+    }
+
+    private static boolean retryFenceClose(ServerLevel level,FenceLeases data,Map.Entry<BlockPos,GateLease> entry,
+                                           EmploymentData.Station station){
+        var lease=entry.getValue();
+        entry.setValue(new GateLease(lease.block(),lease.facing(),lease.worker(),level.getGameTime()+CLOSE_RETRY));
+        data.setDirty();
+        if(station!=null&&station.worker!=null&&station.profession==Profession.BREEDER)
+            IndustrialWork.alert(level,station,"gate_close","O fechamento do portão foi impedido. Nova tentativa em instantes.");
+        return false;
     }
 
     private static boolean crossing(ServerLevel level,BlockPos pos,BlockState gate){
@@ -309,7 +332,7 @@ public final class WorkerGates {
         for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(pos).inflate(1,0,1),
                 mob->!mob.isNoAi()&&!mob.isSleeping()&&(mob instanceof Villager
                     ||mob instanceof net.minecraft.world.entity.animal.Wolf wolf
-                        &&br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(level,wolf,pos)))){
+                        &&br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(level,wolf,pos)))){
             var path=worker.getNavigation().getPath();
             if(path==null||path.isDone()||worker.horizontalCollision)continue;
             var motion=worker.getDeltaMovement();

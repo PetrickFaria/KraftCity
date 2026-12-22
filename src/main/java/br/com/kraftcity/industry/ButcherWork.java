@@ -322,9 +322,12 @@ public final class ButcherWork {
                 var center=station.pos.atY(gate.getY());
                 inside=new net.minecraft.world.phys.AABB(center.offset(1-radius,0,1-radius),center.offset(radius,5,radius));
             }else inward=ButcherFence.manualGateInward(station,gate,state,inside);
-            if(inward==null||registered(station,animal))continue;
+            if(inward==null)continue;
             var offset=animal.position().subtract(Vec3.atBottomCenterOf(gate));
-            if(offset.x*inward.getStepX()+offset.z*inward.getStepZ()>0)continue;
+            double side=offset.x*inward.getStepX()+offset.z*inward.getStepZ();
+            if(side>=0&&station.profession==Profession.BREEDER
+                    &&br.com.kraftcity.employment.WorkerGates.leasedBy(level,gate,station.worker))return true;
+            if(side>0||registered(station,animal))continue;
             var records=station.industry.getList(HERD,Tag.TAG_COMPOUND);
             if(HerdQuotas.applies(station.profession)){
                 var species=HerdQuotas.identify(animal);
@@ -341,6 +344,10 @@ public final class ButcherWork {
                     &&area.contains(other.position())).size()>=capacity)return true;
         }
         return false;
+    }
+
+    public static void trackBreederGate(ServerLevel level,EmploymentData.Station station,BlockPos gate){
+        ButcherFence.trackBreederGate(level,station,gate);
     }
 
     static boolean canReduce(ServerLevel level, EmploymentData.Station station, net.minecraft.world.phys.AABB target) {
@@ -451,7 +458,7 @@ public final class ButcherWork {
             if (station.profession == Profession.WOLF_TRAINER) {
                 if (station.industry.hasUUID("butcher_worker")
                         && !station.worker.equals(station.industry.getUUID("butcher_worker"))) orphanWolfRecords(station);
-            } else {
+            } else if(station.profession!=Profession.BREEDER){
                 station.industry.remove(HERD);
             }
             station.industry.remove(CYCLES);
@@ -613,7 +620,8 @@ public final class ButcherWork {
 
     private static List<Animal> configuredAnimals(ServerLevel level,EmploymentData.Station station,
             net.minecraft.world.phys.AABB area,ListTag herd,long now,int capacity){
-        if(station.profession==Profession.BUTCHER)reconcileBreeders(level,station,herd);
+        if(station.profession==Profession.BUTCHER||station.profession==Profession.BREEDER)
+            reconcileBreeders(level,station,herd);
         var slots=new java.util.EnumMap<HerdQuotas.Species,Integer>(HerdQuotas.Species.class);
         for(var tag:herd){
             var record=(CompoundTag)tag;
@@ -651,6 +659,7 @@ public final class ButcherWork {
             var species=recordSpecies(record);
             var animal=entity instanceof Animal a?a:null;
             if(animal!=null&&(!animal.isAlive()||!owns(station,animal))){
+                if(!animal.isAlive())cancelAnimalWork(level,station,animal);
                 herd.remove(i);
                 station.setChanged();
                 continue;
@@ -687,17 +696,19 @@ public final class ButcherWork {
             var actual=HerdQuotas.identify(animal);
             if(actual==null||recordSpecies(record)!=null&&recordSpecies(record)!=actual)continue;
             var tags=animal.getPersistentData();
-            if(!owns(station,animal)&&!tags.hasUUID(OWNER)&&!tags.hasUUID(WORKER))claim(station,animal);
+            if(!owns(station,animal)&&(!tags.hasUUID(OWNER)&&!tags.hasUUID(WORKER)
+                    ||station.profession==Profession.BREEDER&&tags.hasUUID(OWNER)&&station.id.equals(tags.getUUID(OWNER))))
+                claim(station,animal);
         }
     }
 
     static boolean manageConfigured(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(!HerdQuotas.applies(station.profession)||worker.isNoAi())return false;
         var area=IndustrialWork.area(level,station);
-        var candidates=level.getEntitiesOfClass(Animal.class,area.inflate(1,0,1),animal->animal.isAlive()
+        var search=station.profession==Profession.BREEDER?area:area.inflate(1,0,1);
+        var candidates=level.getEntitiesOfClass(Animal.class,search,animal->animal.isAlive()
             &&!protectedAnimal(animal)&&!protectedAnimal(level,animal)
-            &&(station.profession!=Profession.BUTCHER||!ownedElsewhere(level,station,animal))
-            &&area.inflate(1,0,1).contains(animal.position()));
+            &&!ownedElsewhere(level,station,animal)&&search.contains(animal.position()));
         candidates.sort(Comparator.<Animal>comparingInt(animal->ButcherFence.guiding(level,worker,animal)?0:1)
             .thenComparingDouble(worker::distanceToSqr).thenComparingInt(Animal::getId));
         boolean shrinking=station.industry.contains("husbandry_pending_width");
@@ -717,12 +728,6 @@ public final class ButcherWork {
         }
         if(station.profession==Profession.BUTCHER)
             return manageButcherSurplus(level,station,worker,area,candidates);
-        for(var animal:candidates){
-            var species=HerdQuotas.identify(animal);
-            if(species==null&&!(animal instanceof Sheep||animal instanceof Rabbit))continue;
-            if(!shrinking&&species!=null&&configuredOccupancy(station,species)<HerdQuotas.configured(station,species))continue;
-            if(ButcherFence.evict(level,station,worker,animal))return true;
-        }
         return false;
     }
 
@@ -900,15 +905,15 @@ public final class ButcherWork {
         return true;
     }
 
-    private static boolean returnBreeders(ServerLevel level,EmploymentData.Station station,Villager worker){
+    static boolean returnBreeders(ServerLevel level,EmploymentData.Station station,Villager worker){
         var area=IndustrialWork.area(level,station);
         var nearby=area.inflate(8,1,8);
         for(var entry:records(station,HERD)){
             var breeder=(CompoundTag)entry;
             if(breeder.getBoolean("excess")||!(level.getEntity(breeder.getUUID("id")) instanceof Animal adult)
-                    ||!adult.isAlive()||adult.isBaby()||!owns(station,adult)||area.contains(adult.position())
+                    ||!adult.isAlive()||!owns(station,adult)||area.contains(adult.position())
                     ||!nearby.contains(adult.position()))continue;
-            if(station.profession==Profession.BUTCHER&&ButcherFence.returnBreeder(level,station,worker,adult))return true;
+            if(ButcherFence.returnBreeder(level,station,worker,adult))return true;
             int travel=approach(worker,adult);
             if(travel==0)return true;
             if(travel>0&&IndustrialWork.allowed(level,station,worker,adult.blockPosition(),adult,"guide_herd")
@@ -1121,24 +1126,47 @@ public final class ButcherWork {
         if (observations.isEmpty()) data.remove(CANDIDATES);
     }
 
-    static void removed(ServerLevel level, Animal animal) {
+    static void removeAnimal(ServerLevel level, Animal animal) {
         var data = animal.getPersistentData();
-        if (!data.hasUUID(OWNER) || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
+        ButcherFence.cancelGuide(level,animal);
+        if (!data.hasUUID(OWNER)) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
         if (station == null || !IndustrialRules.husbandry(station.profession)
-                || !(animal instanceof Wolf && station.profession == Profession.WOLF_TRAINER)
+                || station.profession!=Profession.BREEDER && !(animal instanceof Wolf && station.profession == Profession.WOLF_TRAINER)
                     && (station.worker == null || !owns(station, animal))) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {
             if (animal.getUUID().equals(slots.getCompound(i).getUUID("id"))) slots.remove(i);
         }
-        var cycles = records(station, CYCLES);
-        for (int i = 0; i < cycles.size(); i++) {
-            var cycle = cycles.getCompound(i);
-            if (cycle.hasUUID("child") && animal.getUUID().equals(cycle.getUUID("child"))) cycle.putBoolean("dead", true);
-        }
+        cancelAnimalWork(level,station,animal);
         station.setChanged();
         if(animal instanceof Wolf)WolfTerritory.policyChanged();
+    }
+
+    private static void cancelAnimalWork(ServerLevel level,EmploymentData.Station station,Animal animal){
+        var cycles=records(station,CYCLES);
+        UUID id=animal.getUUID();
+        for(int i=cycles.size()-1;i>=0;i--){
+            var cycle = cycles.getCompound(i);
+            if(cycle.hasUUID("child")){
+                if(id.equals(cycle.getUUID("child")))cycle.putBoolean("dead",true);
+                continue;
+            }
+            if(!cycle.hasUUID("pair")||!cycle.hasUUID("first")||!cycle.hasUUID("second"))continue;
+            if(!id.equals(cycle.getUUID("first"))&&!id.equals(cycle.getUUID("second")))continue;
+            UUID partner=id.equals(cycle.getUUID("first"))?cycle.getUUID("second"):cycle.getUUID("first");
+            if(level.getEntity(partner) instanceof Animal survivor){
+                var data=survivor.getPersistentData();
+                if(data.hasUUID(PAIR)&&cycle.getUUID("pair").equals(data.getUUID(PAIR))){
+                    survivor.resetLove();
+                    data.remove(PAIR);
+                }
+            }
+            cycles.remove(i);
+        }
+        if(station.profession==Profession.BREEDER&&station.worker!=null
+                &&level.getEntity(station.worker) instanceof Villager worker)
+            FarmerLogistics.stopLivestockRoute(worker,animal);
     }
 
     private static boolean validChild(EmploymentData.Station station, Animal child, CompoundTag cycle) {

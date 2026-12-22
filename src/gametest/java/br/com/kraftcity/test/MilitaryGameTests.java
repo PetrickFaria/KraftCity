@@ -104,12 +104,94 @@ public final class MilitaryGameTests {
             var attacker=mob(f,EntityType.ZOMBIE,1);
             check(f.v.hurt(DamageSource.mobAttack(attacker),1),"Soldier was not hit on the way home");
             float health=attacker.getHealth();
-            h.startSequence().thenWaitUntil(()->check(attacker.getHealth()<health,"Off-duty sword did not return the attack"))
+            h.startSequence().thenWaitUntil(()->check(attacker.getHealth()<health
+                    &&f.v.getMainHandItem()==f.s.equipment.getItem(0)&&f.v.getMainHandItem().getDamageValue()>0,
+                    "Off-duty travel defense did not hit with the equipped sword and debit its durability"))
                 .thenExecute(attacker::discard)
                 .thenWaitUntil(()->check(f.v.isSleeping()&&f.v.getSleepingPos().filter(bed::equals).isPresent(),
                     "Soldier did not finish the return trip after combat: "+f.v.position()))
                 .thenExecute(()->{f.v.discard();f.l.setDayTime(1000);area.release();}).thenSucceed();
         });
+    }
+
+    @GameTest(template="empty",timeoutTicks=500,batch="military_unshielded_skeleton_retreat")
+    public static void soldier_without_shield_runs_toward_shelter_with_sword(GameTestHelper h){
+        exerciseSkeletonRetreat(h,false,new BlockPos(269312,0,196608));
+    }
+
+    @GameTest(template="empty",timeoutTicks=550,batch="military_shielded_skeleton_retreat")
+    public static void soldier_recedes_with_shield_blocks_a_real_arrow_and_continues_after_breakage(GameTestHelper h){
+        exerciseSkeletonRetreat(h,true,new BlockPos(270336,0,196608));
+    }
+
+    private static void exerciseSkeletonRetreat(GameTestHelper h,boolean shielded,BlockPos offset){
+        var isolated=new IsolatedGameTestArea(h,offset);
+        isolated.whenReady(h,()->{
+            var f=fixture(h,38,isolated.offset);
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-12,0,-12),f.p.offset(15,0,5)))
+                if(!cell.equals(f.p)&&!cell.equals(f.home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(var roof:BlockPos.betweenClosed(f.home.offset(-4,4,-4),f.home.offset(3,4,4)))
+                f.l.setBlockAndUpdate(roof,Blocks.STONE.defaultBlockState());
+            for(var wall:BlockPos.betweenClosed(f.home.offset(3,1,-4),f.home.offset(3,3,4)))
+                f.l.setBlockAndUpdate(wall,Blocks.STONE.defaultBlockState());
+            var door=f.home.offset(3,1,2);
+            var oak=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.EAST);
+            f.l.setBlockAndUpdate(door,oak);
+            f.l.setBlockAndUpdate(door.above(),oak.setValue(DoorBlock.HALF,net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+            f.l.setDayTime(14500);
+            mode(f,Military.Mode.FREE);
+            var sword=new ItemStack(Items.IRON_SWORD);
+            var shield=new ItemStack(Items.SHIELD);
+            f.s.equipment.setItem(0,sword);
+            if(shielded)f.s.equipment.setItem(1,shield);
+            Military.bind(f.s,f.v);
+            var origin=Vec3.atBottomCenterOf(f.p.offset(4,1,2));
+            f.v.setPos(origin);
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            var attacker=mob(f,EntityType.SKELETON,11);
+            attacker.setPos(attacker.getX(),attacker.getY(),origin.z);
+            var initial=new Arrow(f.l,attacker);
+            initial.setPos(attacker.position());
+            check(f.v.hurt(DamageSource.arrow(initial,attacker),1),"Opening projectile did not register");
+            var sequence=h.startSequence().thenWaitUntil(()->{
+                check(Military.defendingDuringTravel(f.v)&&f.v.getX()<origin.x-.45,"The soldier did not retreat toward the home");
+                check(f.v.getMainHandItem()==sword&&sword.getDamageValue()==0,"Retreat stowed or used the equipped sword");
+                if(shielded)check(f.v.isBlocking()&&f.v.getLookAngle().x>.6,"Soldier advanced backward without facing the attacker with the shield");
+                else check(!f.v.isBlocking(),"Unshielded soldier claimed to be blocking");
+            });
+            if(shielded){
+                var health=new float[1];
+                sequence.thenExecute(()->{
+                    health[0]=f.v.getHealth();
+                    fireSkeletonArrow(f,attacker);
+                }).thenWaitUntil(()->check(shield.getDamageValue()>0&&f.v.getHealth()>=health[0],
+                    "A real arrow did not block and wear the shield while retreating"))
+                    .thenExecute(()->{
+                        // Leave only the final two durability points for a second real impact.
+                        shield.setDamageValue(shield.getMaxDamage()-2);
+                        fireSkeletonArrow(f,attacker);
+                    }).thenWaitUntil(()->check(shield.isEmpty()&&!f.v.isBlocking()&&f.v.getMainHandItem()==sword,
+                        "Broken shield did not fall back to unshielded retreat"));
+            }
+            sequence.thenWaitUntil(()->check(ResidenceData.get(f.l).owner(f.v.getUUID()).contains(f.v.blockPosition())
+                    &&f.v.getX()<door.getX()+.05&&!Military.defendingDuringTravel(f.v),
+                    "The soldier did not pass the entrance and finish sheltering: "+f.v.position()))
+                .thenExecute(()->{
+                    var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                    check(saved.equipment.getItem(0).is(Items.IRON_SWORD)&&saved.equipment.getItem(1).isEmpty(),
+                        "Retreat lost the sword or restored a broken shield");
+                    attacker.discard();f.v.discard();isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    private static void fireSkeletonArrow(F fixture,Skeleton skeleton){
+        var arrow=new Arrow(fixture.l,skeleton);
+        var aim=fixture.v.position().add(0,1.25,0).subtract(arrow.position());
+        arrow.setBaseDamage(3);
+        arrow.shoot(aim.x,aim.y,aim.z,2.4F,0);
+        check(fixture.l.addFreshEntity(arrow),"Could not launch the skeleton's arrow");
     }
 
     @GameTest(template="empty",timeoutTicks=800,batch="military_unreachable_travel_attacker")

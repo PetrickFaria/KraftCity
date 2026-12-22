@@ -460,8 +460,8 @@ public final class IndustrialWork {
     private static boolean animals(ServerLevel l,EmploymentData.Station s,Villager v,Profession profession){
         List<Animal> animals=ButcherWork.regularAnimals(l,s);
         if(profession==Profession.BREEDER&&!v.isNoAi()){
-            if(FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)
-                    ||ButcherWork.manageConfigured(l,s,v)||FarmerLogistics.relieveStockPressure(l,s,v)
+            if(ButcherWork.returnBreeders(l,s,v)||ButcherWork.manageConfigured(l,s,v)
+                    ||FarmerLogistics.collect(l,s,v)||ButcherWork.milk(l,s,v,animals)||FarmerLogistics.relieveStockPressure(l,s,v)
                     ||br.com.kraftcity.commerce.SpecialtyWork.reclaimBreederBuckets(l,s,v)
                     ||FarmerLogistics.deliverCollected(l,s,v))return true;
         }
@@ -469,7 +469,9 @@ public final class IndustrialWork {
         int capacity=IndustrialRules.husbandryCapacity(l,s);
         if(animals.isEmpty()&&(profession!=Profession.WOLF_TRAINER||ButcherWork.linkedWolfCount(l,s)==0)
                 &&(profession!=Profession.BREEDER||HerdQuotas.total(s)>0))
-            alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
+            alert(l,s,"animals",profession==Profession.BREEDER&&ButcherWork.recordedAnimalCount(s)>0
+                    ?"Há animais vinculados fora da área, jovens ou em chunks não carregados."
+                    :"Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.WOLF_TRAINER){
             int cared=ButcherWork.linkedWolfCount(l,s);
             if(cared<capacity&&reassociateWolf(l,s,v,animals))return true;

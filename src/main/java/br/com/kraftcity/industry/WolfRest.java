@@ -206,7 +206,7 @@ final class WolfRest extends Goal {
             if(!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4)continue;
             var state=level.getBlockState(pos);
             if(!(state.getBlock() instanceof FenceGateBlock)||state.getValue(FenceGateBlock.OPEN))continue;
-            if(!canCrossGate(level,pos)||!WorkerGates.openForRestingWolf(level,station,wolf,pos)){
+            if(!canCrossGate(level,pos)||!WorkerGates.openForProfessionalWolf(level,station,wolf,pos)){
                 refusedGate=pos;
                 gateRetry=level.getGameTime()+100;
                 wolf.getNavigation().stop();

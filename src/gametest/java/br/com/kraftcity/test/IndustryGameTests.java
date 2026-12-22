@@ -4490,6 +4490,189 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=780,batch="breeder_replacements")
+    public static void escaped_cow_and_chicken_release_their_places_for_live_replacements(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(267264,0,196608));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BREEDER,24,isolated.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,9)))
+                if(!cell.equals(f.p)&&!cell.equals(home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
+                if(Math.abs(cell.getX()-f.p.getX())==3||Math.abs(cell.getZ()-f.p.getZ())==3)
+                    f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+            var gate=f.p.south(3).above();
+            var gateState=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH);
+            f.l.setBlockAndUpdate(gate,gateState);
+            configure(f,HerdQuotas.Species.COW,1);
+            configure(f,HerdQuotas.Species.CHICKEN,1);
+            var oldCow=penAnimal(f,EntityType.COW,f.p.south(2));
+            var oldHen=penAnimal(f,EntityType.CHICKEN,f.p.south(1).east());
+            oldCow.setNoAi(true);
+            oldHen.setNoAi(true);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east().above()));
+            f.v.setNoAi(false);
+            var area=IndustrialWork.area(f.l,f.s);
+            h.startSequence().thenWaitUntil(()->check(linkedHerd(f,oldCow)&&linkedHerd(f,oldHen),"Original pair not admitted"))
+                .thenExecute(()->{
+                    check(h.getTick()<=210,"Initial admission exceeded the pen's three-second observation and walk");
+                    f.v.setNoAi(true);
+                    f.l.setBlockAndUpdate(gate,gateState.setValue(FenceGateBlock.OPEN,true));
+                    for(var animal:List.of(oldCow,oldHen)){
+                        animal.setPos(Vec3.atBottomCenterOf(gate.north()));
+                        // Model the player's open gate with ordinary collision-checked movement.
+                        for(int i=0;i<10;i++)animal.move(MoverType.SELF,new Vec3(0,0,.3));
+                        check(!area.contains(animal.position()),"Original animal failed to leave through the open gate");
+                    }
+                    f.l.setBlockAndUpdate(gate,gateState);
+                    oldCow.setNoAi(false);
+                    oldHen.setNoAi(false);
+                    f.v.setNoAi(false);
+                }).thenWaitUntil(()->check(area.contains(oldCow.position())&&area.contains(oldHen.position()),
+                    "The breeder did not retrieve both escaped animals: "+oldCow.position()+" / "+oldHen.position()))
+                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Recovery left the gate open"))
+                .thenExecute(()->{
+                    check(h.getTick()<=600,"The two separate gate crossings did not finish within the recovery window");
+                    oldCow.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
+                    oldHen.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
+                    check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(f.s)==0,"Death left a ghost quota");
+                    var newCow=penAnimal(f,EntityType.COW,f.p.east().north());
+                    var newHen=penAnimal(f,EntityType.CHICKEN,f.p.east().south());
+                    newCow.setNoAi(true);
+                    newHen.setNoAi(true);
+                    long replacementStarted=f.l.getGameTime();
+                    h.startSequence().thenWaitUntil(()->check(linkedHerd(f,newCow)&&linkedHerd(f,newHen),
+                        "Replacements were not admitted within "+(f.l.getGameTime()-replacementStarted)+" ticks: worker="+f.v.position()+" path="+
+                        f.v.getNavigation().getTargetPos()+" cow="+newCow.position()+newCow.getPersistentData()+
+                        " hen="+newHen.position()+newHen.getPersistentData()+" visible="+f.v.hasLineOfSight(newHen)+
+                        " ground="+f.v.isOnGround()+" nav="+!f.v.getNavigation().isDone()+" owned="+IndustrialWork.ownsNavigation(f.v)+
+                        " items="+f.l.getEntitiesOfClass(ItemEntity.class,area.inflate(2)).stream().map(item->item.getItem().toString()).toList()+
+                        " worker_data="+f.v.getPersistentData()+" station="+f.s.industry))
+                        .thenExecute(()->{
+                            check(f.l.getGameTime()-replacementStarted<=170,"Replacement admission exceeded observation and approach time");
+                            var loaded=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                            check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(loaded)==2
+                                &&area.contains(newCow.position())&&area.contains(newHen.position())
+                                &&f.l.getBlockState(gate).equals(gateState),"Replacement herd or manual gate did not persist");
+                            newCow.discard();newHen.discard();f.v.discard();isolated.release();
+                        }).thenSucceed();
+                });
+        });
+    }
+
+    private static boolean linkedHerd(F fixture,Animal animal){
+        var data=animal.getPersistentData();
+        return data.hasUUID("KCIndustryStation")&&fixture.s.id.equals(data.getUUID("KCIndustryStation"))
+            &&data.hasUUID("KCHerdWorker")&&fixture.v.getUUID().equals(data.getUUID("KCHerdWorker"));
+    }
+
+    @GameTest(template="empty",timeoutTicks=340,batch="breeder_interrupted_gate")
+    public static void breeder_gate_closes_after_interruption_and_a_denied_interaction(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(268800,0,196608));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.BREEDER,24,isolated.offset,post->{});
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,6)))
+                if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(int x:new int[]{-2,-1,1,2})f.l.setBlockAndUpdate(f.p.offset(x,1,3),Blocks.OAK_FENCE.defaultBlockState());
+            var gate=f.p.south(3).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH));
+            f.v.setPos(Vec3.atBottomCenterOf(gate.north().east()));
+            f.v.setNoAi(false);
+            check(br.com.kraftcity.employment.WorkerGates.openFenceGate(f.l,f.v,gate),"Worker failed to open the gate");
+            for(var animal:List.of(penAnimal(f,EntityType.COW,gate.north().below()),
+                                   penAnimal(f,EntityType.CHICKEN,gate.north().below()))){
+                for(int i=0;i<10;i++)animal.move(MoverType.SELF,new Vec3(0,0,.24));
+                check(animal.getZ()<gate.getZ()+.5,"Livestock left through a gate opened by the worker");
+                animal.discard();
+            }
+            var denied=new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.function.Consumer<net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock> denyOnce=event->{
+                if(event.getLevel()==f.l&&event.getPos().equals(gate)&&denied.compareAndSet(false,true))
+                    event.setCanceled(true);
+            };
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(denyOnce);
+            h.runAfterDelay(280,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(denyOnce));
+            f.v.setNoAi(true);
+            h.startSequence().thenWaitUntil(()->check(denied.get(),"Gate closure was never attempted after interruption"))
+                .thenExecute(()->check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The closure bypassed protection"))
+                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The interrupted gate never closed on retry"))
+                .thenExecute(()->{
+                    net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(denyOnce);
+                    f.v.discard();isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=370,batch="wolf_patrol_gate")
+    public static void blacklisted_cow_is_reached_through_the_closed_trainer_gate(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(269312,0,196608));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,24,isolated.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,12)))
+                if(!cell.equals(f.p)&&!cell.equals(home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
+                if(Math.abs(cell.getX()-f.p.getX())==3||Math.abs(cell.getZ()-f.p.getZ())==3)
+                    f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
+            var gate=f.p.south(3).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.SOUTH));
+            var cow=penAnimal(f,EntityType.COW,f.p.south(8));
+            cow.setNoAi(true);
+            var wolf=restWolf(f,f.p.south());
+            check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(EntityType.COW)),"Cow was not added to the blacklist");
+            h.startSequence().thenWaitUntil(()->check(f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN)
+                ||wolf.getZ()>gate.getZ()+1,"The wolf did not open a route through its closed gate: "+wolf.position()))
+                .thenWaitUntil(()->check(cow.getPersistentData().getCompound("KraftCityWolfTerritories").contains(f.s.id.toString()),
+                    "The wolf did not bark beyond the gate: "+wolf.position()))
+                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"The patrol left the gate open"))
+                .thenExecute(()->{
+                    check(wolf.getZ()>gate.getZ()+1&&cow.isAlive()&&cow.getHealth()==cow.getMaxHealth(),
+                        "The patrol did not reach the cow unharmed");
+                    wolf.discard();cow.discard();f.v.discard();isolated.release();
+                }).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=440,batch="wolf_three_blacklisted_species")
+    public static void wolves_expulse_cows_chickens_and_pigs_without_biting(GameTestHelper h){
+        var isolated=new IsolatedGameTestArea(h,new BlockPos(268288,0,196608));
+        for(int x=36;x<=68;x+=8)for(int z=-8;z<=8;z+=8)
+            isolated.include(h.absolutePos(new BlockPos(8+x,24,8+z)).offset(isolated.offset));
+        isolated.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,24,isolated.offset,post->{});
+            level(f,5,0);
+            for(var cell:BlockPos.betweenClosed(f.p.offset(38,0,-8),f.p.offset(65,0,8)))
+                f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+            var animals=List.of(penAnimal(f,EntityType.COW,f.p.offset(47,0,-4)),
+                penAnimal(f,EntityType.CHICKEN,f.p.offset(47,0,0)),penAnimal(f,EntityType.PIG,f.p.offset(47,0,4)));
+            var wolves=new ArrayList<Wolf>();
+            for(var animal:animals){
+                animal.setNoAi(true);
+                check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(animal.getType())),"Blacklist failed to save a species");
+            }
+            for(int i=-4;i<=4;i+=2)wolves.add(restWolf(f,f.p.offset(44,0,i)));
+            var center=Vec3.atCenterOf(f.p);
+            h.startSequence().thenWaitUntil(()->check(animals.stream().allMatch(animal->animal.getPersistentData()
+                    .getCompound("KraftCityWolfTerritories").contains(f.s.id.toString())),"Not all three species were marked"))
+                .thenExecute(()->animals.forEach(animal->animal.setNoAi(false)))
+                .thenWaitUntil(()->check(animals.stream().allMatch(animal->animal.distanceToSqr(center)>2500),
+                    "The three animals did not walk out of the boundary"))
+                .thenExecute(()->{
+                    for(var animal:animals){
+                        check(animal.isAlive()&&animal.getHealth()==animal.getMaxHealth(),"Territorial barking injured an animal");
+                        var step=center.subtract(animal.position()).multiply(1,0,1).normalize()
+                            .scale(animal.position().distanceTo(center)-48);
+                        animal.move(MoverType.SELF,step);
+                        check(animal.distanceToSqr(center)>2500,"Territorial mark allowed an immediate return");
+                        check(WolfTrainerWork.toggleEnemy(f.s,Registry.ENTITY_TYPE.getKey(animal.getType())),"Blacklist did not clear a species");
+                        animal.move(MoverType.SELF,step);
+                        check(animal.distanceToSqr(center)<2500,"Removed species was still blocked");
+                    }
+                    f.v.discard();wolves.forEach(Entity::discard);animals.forEach(Entity::discard);isolated.release();
+                }).thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=560,batch="orphan_wolf_reassociation")
     public static void new_trainer_recovers_old_wolves_before_a_wild_wolf(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(262144,0,196608));

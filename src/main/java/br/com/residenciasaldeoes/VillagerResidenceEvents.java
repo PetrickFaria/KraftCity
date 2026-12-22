@@ -1278,6 +1278,36 @@ public class VillagerResidenceEvents {
             &&navigation.moveTo(path,br.com.kraftcity.employment.Employment.PANIC_SPEED);
     }
 
+    public static boolean routeToSoldierShelter(ServerLevel level,Villager soldier,LivingEntity threat,
+                                                ResidenceData.Home home,double speed){
+        if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
+                ||!(level.getBlockEntity(home.pos) instanceof ResidentialAnchorBlockEntity))return false;
+        var navigation=soldier.getNavigation();
+        for(boolean covered:new boolean[]{true,false}){
+            var target=findSafeSpot(level,soldier,home,covered,true,threat);
+            if(target==null)continue;
+            var path=residentialPath(soldier,target,home.pos,true);
+            if(br.com.kraftcity.employment.ResidentThreats.safePath(soldier,threat,path)
+                    &&safeShelterPath(level,soldier,path)&&navigation.moveTo(path,speed))return true;
+        }
+        var landing=findSafeSpot(level,soldier,home,false);
+        return landing!=null&&br.com.kraftcity.employment.ResidentialLadderRoute.start(level,soldier,landing,speed);
+    }
+
+    public static boolean safeShelterPath(ServerLevel level,Villager soldier,Path path){
+        if(!br.com.kraftcity.industry.FarmerLogistics.walkableRoute(level,soldier,path))return false;
+        var previous=soldier.blockPosition();
+        for(int index=path.getNextNodeIndex();index<path.getNodeCount();index++){
+            var next=path.getNode(index).asBlockPos();
+            if(!level.hasChunkAt(next)||previous.getY()-next.getY()>1||!level.getFluidState(next).isEmpty()
+                    ||!level.getFluidState(next.below()).isEmpty()
+                    ||level.getBlockState(next).isBurning(level,next)
+                    ||level.getBlockState(next.below()).isBurning(level,next.below()))return false;
+            previous=next;
+        }
+        return true;
+    }
+
     public static boolean needsResidentialRoute(ServerLevel level,Villager resident){
         var state=resident.getPersistentData();
         long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);

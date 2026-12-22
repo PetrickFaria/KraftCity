@@ -45,6 +45,7 @@ public final class WolfTrainerWork {
     public static final int RADIUS=50;
     private static final long BITE_INTERVAL=200;
     private static final long EXIT_GRACE=100;
+    private static final double BARK_RANGE_SQ=12.25;
     private static final int DEFENSE_RADIUS=RADIUS+6;
     static final String CARETAKER="KraftCityCaretaker";
     private static final String POST = "KCIndustryStation";
@@ -54,6 +55,7 @@ public final class WolfTrainerWork {
     private static final Map<Wolf,Control> CONTROLS=new WeakHashMap<>();
     private static final Map<Mob,Flight> FLIGHTS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<UUID,Reservation>> RESERVATIONS=new WeakHashMap<>();
+    private static final Map<EmploymentData.Station,Long> NEXT_SCAN=new WeakHashMap<>();
     private record Reservation(UUID wolf,long until){}
     private record Pair(Wolf wolf,Mob target,double distance){}
 
@@ -66,6 +68,12 @@ public final class WolfTrainerWork {
         long nextPatrol;
         long nextApproach;
         long nextBark;
+        long approachProgress;
+        double closest;
+        UUID unreachable;
+        long retryTargetAt;
+        BlockPos refusedGate;
+        long gateRetry;
         java.lang.ref.WeakReference<WolfRest> rest;
     }
 
@@ -215,6 +223,7 @@ public final class WolfTrainerWork {
                 if(wolf.getTarget()!=target)wolf.setTarget(target);
             }
         }
+        if(working&&control.defense==null)openPatrolGate(level,station,wolf,control);
         if(wolf.tickCount%10==0&&!permitsPath(level,wolf,wolf.getNavigation().getPath()))wolf.getNavigation().stop();
     }
 
@@ -276,6 +285,9 @@ public final class WolfTrainerWork {
     }
 
     private static void assign(ServerLevel level,EmploymentData.Station station,Vec3 center){
+        long now=level.getGameTime();
+        if(now<NEXT_SCAN.getOrDefault(station,Long.MIN_VALUE))return;
+        NEXT_SCAN.put(station,now+10);
         var search=new AABB(station.pos).inflate(RADIUS);
         var wolves=level.getEntitiesOfClass(Wolf.class,search,wolf->wolf.isAlive()&&!wolf.isOrderedToSit()
                 &&within(center,wolf.position())&&station(level,wolf)==station);
@@ -288,7 +300,11 @@ public final class WolfTrainerWork {
         for(var wolf:wolves){
             var state=control(wolf);
             if(state.intimidation!=null||state.defense!=null)continue;
-            for(var target:targets)if(wolf.hasLineOfSight(target))pairs.add(new Pair(wolf,target,wolf.distanceToSqr(target)));
+            for(var target:targets){
+                if(target.getUUID().equals(state.unreachable)&&now<state.retryTargetAt)continue;
+                double distance=wolf.distanceToSqr(target);
+                pairs.add(new Pair(wolf,target,distance+(wolf.hasLineOfSight(target)?0:36)));
+            }
         }
         pairs.sort(Comparator.comparingDouble(Pair::distance).thenComparing(pair->pair.wolf().getUUID())
                 .thenComparing(pair->pair.target().getUUID()));
@@ -296,6 +312,8 @@ public final class WolfTrainerWork {
             var state=control(pair.wolf());
             if(state.intimidation==null&&reserve(level,pair.wolf(),pair.target())){
                 state.intimidation=pair.target().getUUID();
+                state.closest=pair.wolf().distanceToSqr(pair.target());
+                state.approachProgress=now;
                 pair.wolf().setTarget(pair.target());
             }
         }
@@ -427,16 +445,30 @@ public final class WolfTrainerWork {
                 || !validTarget(Vec3.atCenterOf(station.pos), target)) return;
         long now = level.getGameTime();
         double distance = wolf.distanceToSqr(target);
-        if (distance > 4.41 || !wolf.hasLineOfSight(target)) {
+        if (distance > BARK_RANGE_SQ || !wolf.hasLineOfSight(target)) {
+            if(distance+.5<control.closest){
+                control.closest=distance;
+                control.approachProgress=now;
+            }
+            if(now-control.approachProgress>=60){
+                control.unreachable=target.getUUID();
+                control.retryTargetAt=now+100;
+                release(level,wolf,control);
+                wolf.setTarget(null);
+                wolf.getNavigation().stop();
+                return;
+            }
             if (now < control.nextApproach) return;
             control.nextApproach = now + 10;
             var towardWolf = wolf.position().subtract(target.position()).multiply(1,0,1).normalize();
             var stop = new BlockPos(target.position().add(towardWolf.scale(1.75)));
             var path = wolf.getNavigation().createPath(stop,0);
             if (path == null || !path.canReach()) path = wolf.getNavigation().createPath(target,0);
-            if (path != null && permitsPath(level,wolf,path)) wolf.getNavigation().moveTo(path,1.1);
+            if (path != null && path.canReach() && permitsPath(level,wolf,path)) wolf.getNavigation().moveTo(path,1.1);
             return;
         }
+        control.approachProgress=now;
+        control.closest=distance;
         wolf.getNavigation().stop();
         wolf.getLookControl().setLookAt(target,30,30);
         if (now >= control.nextBark) {
@@ -447,10 +479,34 @@ public final class WolfTrainerWork {
         }
     }
 
-    public static boolean canCrossRestGate(ServerLevel level,Wolf wolf,BlockPos pos){
+    private static void openPatrolGate(ServerLevel level,EmploymentData.Station station,Wolf wolf,Control control){
+        var navigation=wolf.getNavigation();
+        var path=navigation.getPath();
+        if(path==null||path.isDone())return;
+        for(int i=path.getNextNodeIndex();i<Math.min(path.getNodeCount(),path.getNextNodeIndex()+3);i++){
+            var pos=path.getNode(i).asBlockPos();
+            if(!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4)continue;
+            var state=level.getBlockState(pos);
+            if(!(state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock)
+                    ||state.getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN))continue;
+            if(!canCrossGate(level,wolf,pos)||!br.com.kraftcity.employment.WorkerGates.openForProfessionalWolf(level,station,wolf,pos)){
+                control.refusedGate=pos;
+                control.gateRetry=level.getGameTime()+100;
+                navigation.stop();
+            }
+            return;
+        }
+    }
+
+    public static boolean canCrossGate(ServerLevel level,Wolf wolf,BlockPos pos){
         var control=CONTROLS.get(wolf);
         var rest=control==null?null:control.rest.get();
-        return rest!=null&&rest.canCrossGate(level,pos);
+        if(rest!=null&&rest.canCrossGate(level,pos))return true;
+        if(control==null||!control.assigned||control.defense!=null||!IndustrialWork.day(level)
+                ||wolf.isOrderedToSit()||wolf.isLeashed()||wolf.isPassenger()
+                ||level.getGameTime()<control.gateRetry&&pos.equals(control.refusedGate))return false;
+        var station=liveAssignment(level,wolf);
+        return station!=null&&IndustrialWork.area(level,station).inflate(1,0,1).contains(Vec3.atBottomCenterOf(pos));
     }
 
     public static boolean permitsPath(ServerLevel level,Wolf wolf,Path path){

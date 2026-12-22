@@ -57,7 +57,7 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         if(mob instanceof Wolf wolf
                 &&callback.getReturnValue()==BlockPathTypes.FENCE
                 &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock
-                &&br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(world,wolf,pos)){
+                &&br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(world,wolf,pos)){
             callback.setReturnValue(BlockPathTypes.WALKABLE_DOOR);
         }
         if(!(mob instanceof Villager worker))return;
