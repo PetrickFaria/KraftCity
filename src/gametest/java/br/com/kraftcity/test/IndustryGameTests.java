@@ -5239,34 +5239,44 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=200,batch="industry")
     public static void farmer_flees_within_field_and_returns_to_work(GameTestHelper h){
-        var f=fixture(h,Profession.FARMER);
-        var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
-        for(var pos:BlockPos.betweenClosed(f.p.offset(-9,0,-9),f.p.offset(9,0,9))){
-            if(pos.equals(f.p)||pos.equals(home))continue;
-            int distance=Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()));
-            f.l.setBlock(pos.below(Math.max(0,distance-7)),Blocks.STONE.defaultBlockState(),3);
-        }
-        var wheat=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
-        var start=Vec3.atBottomCenterOf(f.p.offset(1,1,2));
-        f.v.setPos(start.x,start.y,start.z);
-        f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,4));
-        var zombie=EntityType.ZOMBIE.create(f.l);
-        zombie.setNoAi(true);zombie.setInvulnerable(true);zombie.setPersistenceRequired();
-        zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
-        zombie.setPos(start.x,start.y,start.z-1.5);zombie.setTarget(f.v);
-        f.l.addFreshEntity(zombie);
-        f.v.setNoAi(false);
-        h.startSequence().thenWaitUntil(()->check(Employment.fleeing(f.v),
-            "worker did not detect zombie: worker="+f.v.position()+" zombie="+zombie.position()
-            +" alive="+zombie.isAlive()+" target="+zombie.getTarget()))
-        .thenWaitUntil(()->{
-            check(IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),"worker fled beyond the field");
-            check(f.v.distanceToSqr(start)>.9,"worker has not moved away from the zombie");
-            check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==7,"harvest continued during danger");
-        }).thenExecute(zombie::discard).thenWaitUntil(()->{
-            check(!Employment.fleeing(f.v),"worker resumed before the danger expired");
-            check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==0,"worker did not return to harvest");
-        }).thenSucceed();
+        var area=new IsolatedGameTestArea(h,new BlockPos(249856,0,196608));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.FARMER,30,area.offset,post->{});
+            var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-9,0,-9),f.p.offset(9,0,9))){
+                if(pos.equals(f.p)||pos.equals(home))continue;
+                int distance=Math.max(Math.abs(pos.getX()-f.p.getX()),Math.abs(pos.getZ()-f.p.getZ()));
+                f.l.setBlock(pos.below(Math.max(0,distance-7)),Blocks.STONE.defaultBlockState(),3);
+            }
+            // Exercise the local field retreat with the linked home inaccessible.
+            // Other cases cover using the home when its route is available.
+            for(var pos:BlockPos.betweenClosed(home.offset(-5,0,-5),home.offset(5,4,5)))
+                if(Math.abs(pos.getX()-home.getX())==5||Math.abs(pos.getZ()-home.getZ())==5)
+                    f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            var wheat=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
+            var start=Vec3.atBottomCenterOf(f.p.offset(1,1,2));
+            f.v.setPos(start.x,start.y,start.z);
+            f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,4));
+            var zombie=EntityType.ZOMBIE.create(f.l);
+            zombie.setNoAi(true);zombie.setInvulnerable(true);zombie.setPersistenceRequired();
+            zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+            zombie.setPos(start.x,start.y,start.z-1.5);zombie.setTarget(f.v);
+            f.l.addFreshEntity(zombie);
+            f.v.setNoAi(false);
+            check(!br.com.residenciasaldeoes.VillagerResidenceEvents.seekResidentialSafety(f.l,f.v,zombie),
+                "The field retreat fixture unexpectedly offered an accessible shelter");
+            h.startSequence().thenWaitUntil(()->check(Employment.fleeing(f.v),
+                "worker did not detect zombie: worker="+f.v.position()+" zombie="+zombie.position()
+                +" alive="+zombie.isAlive()+" target="+zombie.getTarget()))
+            .thenWaitUntil(()->{
+                check(IndustrialWork.area(f.l,f.s).contains(f.v.position().add(0,.125,0)),"worker fled beyond the field");
+                check(f.v.distanceToSqr(start)>.9,"worker has not moved away from the zombie");
+                check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==7,"harvest continued during danger");
+            }).thenExecute(zombie::discard).thenWaitUntil(()->{
+                check(!Employment.fleeing(f.v),"worker resumed before the danger expired");
+                check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==0,"worker did not return to harvest");
+        }).thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=150,batch="kc154_pressure")
