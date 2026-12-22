@@ -6,12 +6,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.*;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.*;
 import net.minecraftforge.server.ServerLifecycleHooks;
@@ -41,7 +43,24 @@ public final class EmploymentEvents {
         if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager
             &&WorkerConversion.blockedIdentity(level,villager))event.setCanceled(true);
     }
-    @SubscribeEvent public void joined(EntityJoinLevelEvent event){if(event.getEntity() instanceof Villager v&&event.getLevel() instanceof ServerLevel l){var s=EmploymentData.get(l).assigned(v.getUUID());if(s!=null&&!s.dimension.equals(l.dimension()))Employment.release(l,v.getUUID(),"aldeão entrou em outra dimensão");else Employment.valid(l,v.getUUID());}}
+    @SubscribeEvent public void joined(EntityJoinLevelEvent event){
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (event.getEntity() instanceof Creeper creeper && ResidentThreats.protectedFromCreeper(level, creeper.getTarget())) {
+            creeper.setTarget(null);
+            if (!creeper.isIgnited()) creeper.setSwellDir(-1);
+        } else if (event.getEntity() instanceof Villager villager) {
+            var station = EmploymentData.get(level).assigned(villager.getUUID());
+            if (station != null && !station.dimension.equals(level.dimension()))
+                Employment.release(level, villager.getUUID(), "aldeão entrou em outra dimensão");
+            else Employment.valid(level, villager.getUUID());
+        }
+    }
+
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void protectResidentsFromCreepers(LivingChangeTargetEvent event) {
+        if (event.getEntity() instanceof Creeper creeper && creeper.level instanceof ServerLevel level
+                && ResidentThreats.protectedFromCreeper(level, event.getNewTarget())) event.setCanceled(true);
+    }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
         if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel level){

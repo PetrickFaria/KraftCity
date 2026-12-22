@@ -22,9 +22,9 @@ assets=root/'assets/residenciasaldeoes'
 models=assets/'models/block'
 textures=assets/'textures'
 
-def pixel_tile(texture):
+def pixel_tile(texture, size):
     pixels=(textures/f'{texture}.png').read_bytes()
-    assert pixels[:8]==bytes.fromhex('89504e470d0a1a0a') and struct.unpack('>II',pixels[16:24])==(16,16), texture
+    assert pixels[:8]==bytes.fromhex('89504e470d0a1a0a') and struct.unpack('>II',pixels[16:24])==(size,size), texture
     return pixels
 
 categories={
@@ -45,8 +45,10 @@ assert shell['textures']=={'particle':'#side','north':'#side','east':'#side','so
 sides=set()
 tops=set()
 for category,roles in categories.items():
-    side=f'block/workshops/{category}_side'
-    pixels=pixel_tile(side)
+    side=f'block/workshops/{category}_carved_side'
+    base=f'block/workshops/{category}_carved_base'
+    pixels=pixel_tile(side,64)
+    pixel_tile(base,64)
     assert pixels not in sides, category
     sides.add(pixels)
     expected_models={category,*(f'work_{role}' for role in roles)}
@@ -60,11 +62,29 @@ for category,roles in categories.items():
         expected_rotations={('',0)} if name=='work_aquarist' else {('north',0),('east',90),('south',180),('west',270)}
         assert rotations==expected_rotations, state_file
         model=json.loads((models/f'{name}.json').read_text())
+
+        if name=='work_grill_cook':
+            assert model=={'parent':'minecraft:block/orientable','textures':{
+                'front':'minecraft:block/smoker_front','side':'minecraft:block/smoker_side',
+                'top':'minecraft:block/smoker_top'}}
+            continue
+        if name=='work_grill_cook_lit':
+            assert model=={'parent':'residenciasaldeoes:block/work_grill_cook',
+                           'textures':{'front':'minecraft:block/smoker_front_on'}}
+            continue
         assert model['parent']=='residenciasaldeoes:block/workstation_shell' and 'elements' not in model, name
         expected_top=f'block/workshops/{name}_top'
+        if name=='work_aquarist':
+            assert model['textures']=={'side':'residenciasaldeoes:block/workshops/industrial_side',
+                                       'top':f'residenciasaldeoes:{expected_top}',
+                                       'base':'residenciasaldeoes:block/workshops/material_slate'}, name
+            protected={'industrial_side':'9208f1830a44899a93c5fd71c02fdac03d6c49208b854f9934af870c06510734','work_aquarist_top':'83fd9a1f9904b06b2ee6c76a9b09e821bdd86b7ceff1164724cd6660a3c941cc','material_slate':'2d382587f53c2911118bf7216edd0991bae26960095395a86dda205e6eec5ddc'}
+            for asset,digest in protected.items():
+                assert hashlib.sha256(pixel_tile(f'block/workshops/{asset}',16)).hexdigest()==digest, asset
+            continue
         assert model['textures']=={'side':f'residenciasaldeoes:{side}','top':f'residenciasaldeoes:{expected_top}',
-                                   'base':'residenciasaldeoes:block/workshops/material_slate'}, name
-        pixels=pixel_tile(expected_top)
+                                   'base':f'residenciasaldeoes:{base}'},name
+        pixels=pixel_tile(expected_top,64)
         assert pixels not in tops, name
         tops.add(pixels)
 

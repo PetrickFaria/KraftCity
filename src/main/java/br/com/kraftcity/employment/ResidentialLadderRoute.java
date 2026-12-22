@@ -33,7 +33,7 @@ public final class ResidentialLadderRoute {
 
     private record Access(BlockPos entrance, BlockPos start, BlockPos end, BlockPos exit) {}
     private record Approach(Access access,Stage stage,Path path) {}
-    private record Commute(BlockPos destination, Path path, long retryAt) {}
+    private record Commute(BlockPos destination, Path path, long retryAt, boolean military) {}
     private record WorkplaceSearch(BlockPos post, boolean ascending, long retryAt) {}
 
     private static final class Route {
@@ -72,18 +72,29 @@ public final class ResidentialLadderRoute {
                 &&worker.getNavigation().getPath()==commute.path&&!commute.path.isDone();
     }
 
+    public static boolean marchingToDuty(Villager worker){
+        var commute=COMMUTES.get(worker);
+        return commute!=null&&commute.military&&walkingOut(worker,commute.destination);
+    }
+
     /** A commute can go around the building before it heads toward the post. */
     public static boolean leaveForWork(ServerLevel level,Villager worker,BlockPos destination,double speed){
-        return leaveForWork(level,worker,destination,speed,false);
+        return leaveForWork(level,worker,destination,speed,false,false);
     }
 
     /** The entrance to a raised workplace may be uphill after leaving a lower floor of the residence. */
     public static boolean leaveForWorkViaGround(ServerLevel level,Villager worker,BlockPos destination,double speed){
-        return leaveForWork(level,worker,destination,speed,true);
+        return leaveForWork(level,worker,destination,speed,true,false);
+    }
+
+    /** A checked intermediate landing can take a soldier out of a tall residence
+     * when a single search cannot connect the bed to a distant or raised post. */
+    public static boolean leaveForMilitaryDuty(ServerLevel level,Villager worker,BlockPos destination,double speed){
+        return leaveForWork(level,worker,destination,speed,true,true);
     }
 
     private static boolean leaveForWork(ServerLevel level,Villager worker,BlockPos destination,double speed,
-                                        boolean tryGroundLanding){
+                                        boolean tryGroundLanding,boolean military){
         if(walkingOut(worker,destination)||tick(level,worker,speed))return true;
         confirmFooting(worker);
         var home=ResidenceData.get(level).owner(worker.getUUID());
@@ -101,17 +112,32 @@ public final class ResidentialLadderRoute {
         // A nearby upper floor can still require reaching a staircase at the far end of the building.
         if(Math.abs(worker.getBlockY()-destination.getY())>=3)range=Math.max(range,VERTICAL_COMMUTE_RANGE);
         var path=walkingPath(worker,Set.of(destination),range);
-        if(path!=null&&path.canReach()&&FarmerLogistics.walkableRoute(level,worker,path)
+        if(path!=null&&(path.canReach()||military&&advancingMilitaryPath(level,worker,destination,path))
+                &&FarmerLogistics.walkableRoute(level,worker,path)
                 &&worker.getNavigation().moveTo(path,speed)){
             worker.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
-            COMMUTES.put(worker,new Commute(destination.immutable(),path,now+20));
+            COMMUTES.put(worker,new Commute(destination.immutable(),path,now+20,military));
             return true;
         }
-        COMMUTES.put(worker,new Commute(destination.immutable(),null,now+SEARCH_INTERVAL));
+        COMMUTES.put(worker,new Commute(destination.immutable(),null,now+SEARCH_INTERVAL,military));
         if(start(level,worker,destination,speed,null,tryGroundLanding))return true;
         com.mojang.logging.LogUtils.getLogger().debug("Resident {} at {} found no walking or residential ladder route to {}",
                 worker.getUUID(),worker.blockPosition(),destination);
         return false;
+    }
+
+    private static boolean advancingMilitaryPath(ServerLevel level,Villager worker,BlockPos destination,Path path){
+        if(path.getNodeCount()<3||path.getEndNode()==null)return false;
+        var landing=path.getEndNode().asBlockPos();
+        var end=Vec3.atBottomCenterOf(landing);
+        var goal=Vec3.atBottomCenterOf(destination);
+        if(worker.distanceToSqr(end)<4||end.distanceTo(goal)+2>worker.position().distanceTo(goal)
+                ||!level.hasChunkAt(landing)||!level.getFluidState(landing).isEmpty()
+                ||!clear(level,worker,landing)
+                ||!level.getBlockState(landing.below()).isFaceSturdy(level,landing.below(),Direction.UP))return false;
+        for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++)
+            if(!level.hasChunkAt(path.getNode(i).asBlockPos()))return false;
+        return true;
     }
 
     public static Path walkingPath(Villager worker,Set<BlockPos> destinations,float range){

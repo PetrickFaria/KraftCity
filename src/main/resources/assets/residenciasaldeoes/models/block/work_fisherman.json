@@ -1,8 +1,8 @@
 {
   "parent": "residenciasaldeoes:block/workstation_shell",
   "textures": {
-    "side": "residenciasaldeoes:block/workshops/industrial_side",
+    "side": "residenciasaldeoes:block/workshops/industrial_carved_side",
     "top": "residenciasaldeoes:block/workshops/work_fisherman_top",
-    "base": "residenciasaldeoes:block/workshops/material_slate"
+    "base": "residenciasaldeoes:block/workshops/industrial_carved_base"
   }
 }

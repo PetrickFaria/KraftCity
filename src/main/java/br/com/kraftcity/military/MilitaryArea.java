@@ -37,7 +37,11 @@ final class MilitaryArea {
     private final AABB bounds;
 
     MilitaryArea(EmploymentData.Station station){
-        bounds=boundsAt(station.pos);
+        this(boundsAt(station.pos));
+    }
+
+    MilitaryArea(AABB bounds){
+        this.bounds=bounds;
     }
 
     static AABB boundsAt(BlockPos post){

@@ -54,6 +54,113 @@ public final class MilitaryGameTests {
         f.l.getEntitiesOfClass(Monster.class,f.v.getBoundingBox().inflate(40)).forEach(Entity::discard);
     }
     private static void mode(F f,Military.Mode mode){f.s.military.putString("mode",mode.name());}
+
+    @GameTest(template="empty",timeoutTicks=1350,batch="military_travel_defense")
+    public static void guard_archer_defends_outside_post_range_and_resumes_the_commute(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(245760,0,196608));
+        area.include(h.absolutePos(new BlockPos(44,38,8)).offset(area.offset));
+        area.include(h.absolutePos(new BlockPos(60,38,8)).offset(area.offset));
+        area.whenReady(h,()->{
+            var f=fixture(h,38,area.offset);
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-2,0,-4),f.p.offset(48,0,4)))
+                if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            mode(f,Military.Mode.GUARD);
+            f.s.equipment.setItem(0,new ItemStack(Items.BOW));
+            f.s.setItem(0,new ItemStack(Items.ARROW,8));
+            f.s.military.putBoolean("guard_order",true);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(29).above()));
+            f.v.setOnGround(true);
+            f.v.setNoAi(false);
+            var attacker=mob(f,EntityType.SKELETON,35);
+            attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+            check(f.v.hurt(DamageSource.mobAttack(attacker),1),"Archer did not receive the attack in transit");
+            float health=attacker.getHealth();
+            h.startSequence().thenWaitUntil(()->check(Military.defendingDuringTravel(f.v),"Hit did not start transit defence"))
+                .thenWaitUntil(()->check(attacker.getHealth()<health&&f.s.countItem(Items.ARROW)<8,
+                    "Archer failed to hit the attacker outside the post's firing range: "+f.v.position()
+                    +" / "+attacker.position()+" / "+f.s.military+" / "+f.s.countItem(Items.ARROW)))
+                .thenExecute(attacker::discard)
+                .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.04
+                    &&!Military.defendingDuringTravel(f.v)&&Military.mode(f.s)==Military.Mode.GUARD,
+                    "Archer did not resume the interrupted route: "+f.v.position()))
+                .thenExecute(()->{f.v.discard();area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=550,batch="military_travel_home_defense")
+    public static void off_duty_soldier_replies_to_damage_before_continuing_home(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,new BlockPos(246784,0,196608));
+        area.whenReady(h,()->{
+            var f=fixture(h,38,area.offset);
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-8,0,-8),f.p.offset(8,0,8)))
+                if(!pos.equals(f.p)&&!pos.equals(f.home))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            var bed=f.home.east().above();
+            f.l.setBlockAndUpdate(bed,Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD).setValue(BedBlock.FACING,Direction.NORTH));
+            f.l.setBlockAndUpdate(bed.south(),Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH));
+            mode(f,Military.Mode.FREE);
+            f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));
+            f.l.setDayTime(14500);
+            f.v.setNoAi(false);
+            var attacker=mob(f,EntityType.ZOMBIE,1);
+            check(f.v.hurt(DamageSource.mobAttack(attacker),1),"Soldier was not hit on the way home");
+            float health=attacker.getHealth();
+            h.startSequence().thenWaitUntil(()->check(attacker.getHealth()<health,"Off-duty sword did not return the attack"))
+                .thenExecute(attacker::discard)
+                .thenWaitUntil(()->check(f.v.isSleeping()&&f.v.getSleepingPos().filter(bed::equals).isPresent(),
+                    "Soldier did not finish the return trip after combat: "+f.v.position()))
+                .thenExecute(()->{f.v.discard();f.l.setDayTime(1000);area.release();}).thenSucceed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=1000,batch="military_elevated_partial_commute")
+    public static void awakened_guard_descends_before_the_entire_route_to_the_post_is_available(GameTestHelper h){
+        var island=new IsolatedGameTestArea(h,new BlockPos(247808,0,196608));
+        island.whenReady(h,()->{
+            var level=h.getLevel();
+            var base=h.absolutePos(new BlockPos(8,34,8)).offset(island.offset);
+            var home=base.offset(-9,8,0);
+            var post=base.east(8);
+            for(var block:BlockPos.betweenClosed(base.offset(-3,0,-4),base.offset(11,0,4)))
+                level.setBlockAndUpdate(block,Blocks.STONE.defaultBlockState());
+            for(int step=1;step<=8;step++)for(int side=-1;side<=1;side++)
+                level.setBlockAndUpdate(base.offset(-step,step,side),Blocks.STONE.defaultBlockState());
+            for(var block:BlockPos.betweenClosed(home.offset(-3,0,-3),home.offset(1,0,3)))
+                level.setBlockAndUpdate(block,Blocks.OAK_PLANKS.defaultBlockState());
+            level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
+            var bed=home.west().above();
+            var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+            level.setBlockAndUpdate(bed,bedState.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+            level.setBlockAndUpdate(bed.south(),bedState);
+            var worker=EntityType.VILLAGER.create(level);
+            worker.setNoAi(true);
+            worker.setPos(Vec3.atBottomCenterOf(bed.west()));
+            check(level.addFreshEntity(worker)&&ResidenceData.get(level).link(level,home,worker).equals("ok"),"Upper residence fixture");
+            level.setBlockAndUpdate(post,WorkModule.MILITARY.get().defaultBlockState());
+            var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
+            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"UpperGuard"));
+            player.setPos(Vec3.atBottomCenterOf(post.above()));
+            station.setItem(31,new ItemStack(Items.EMERALD,30));
+            check(Employment.hire(player,station,worker.getUUID(),Profession.SOLDIER).equals("ok"),"Upper guard contract");
+            station.military.putString("mode","GUARD");
+            station.military.putBoolean("offDuty",true);
+            station.equipment.setItem(0,new ItemStack(Items.BOW));
+            level.setBlockAndUpdate(post.above(),Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(post.above(2),Blocks.STONE.defaultBlockState());
+            level.setDayTime(14500);
+            worker.startSleeping(bed);
+            worker.setNoAi(false);
+            h.startSequence().thenIdle(4).thenExecute(()->{
+                check(worker.isSleeping(),"Guard did not begin asleep next to the raised route");
+                level.setDayTime(1000);
+            }).thenWaitUntil(()->check(!worker.isSleeping()&&worker.getY()<=base.getY()+2,
+                "The guard waited in the bedroom for a complete route instead of descending: "+worker.position()))
+            .thenExecute(()->{level.removeBlock(post.above(2),false);level.removeBlock(post.above(),false);})
+            .thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.04,
+                "Guard failed to complete the trip after the obstruction cleared: "+worker.position()))
+            .thenExecute(()->{worker.discard();island.release();}).thenSucceed();
+        });
+    }
     @GameTest(template="empty",timeoutTicks=40,batch="military") public static void contract_cost_fifteen_one_worker_physical_soldier_and_home(GameTestHelper h){var f=fixture(h);check(f.s.getItem(31).getCount()==15&&f.l.getBlockState(f.p).is(WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get()),"Physical post/payment");check(!Employment.hire(f.player,f.s,f.v.getUUID(),Profession.SOLDIER).equals("ok")&&f.s.getItem(31).getCount()==15,"Double hire");check(ResidenceData.get(f.l).owner(f.v.getUUID())!=null&&f.v.getMaxHealth()==14,"Home and initial health");h.succeed();}
     @GameTest(template="empty",timeoutTicks=40,batch="military")
     public static void dismissed_zombie_soldier_keeps_identity_cure_and_discount(GameTestHelper h){

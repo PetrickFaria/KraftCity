@@ -125,6 +125,8 @@ public class VillagerResidenceEvents {
         if(villager.level instanceof ServerLevel level)villager.getBrain().stopAll(level,villager);
         villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         villager.getBrain().eraseMemory(MemoryModuleType.PATH);
+        villager.getBrain().eraseMemory(MemoryModuleType.LOOK_TARGET);
+        villager.getBrain().eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
         villager.getNavigation().stop();
     }
     private static final double NIGHT_DOOR_WALK_SPEED=br.com.kraftcity.employment.Employment.WALK_SPEED;
@@ -1385,6 +1387,7 @@ public class VillagerResidenceEvents {
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(villager))return;
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(villager))return;
         if(br.com.kraftcity.employment.Employment.fleeing(villager))return;
+        if(br.com.kraftcity.military.Military.defendingDuringTravel(villager))return;
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);
         if(villager.tickCount%20==0&&ResidenceData.get(level).owner(villager.getUUID())!=null)

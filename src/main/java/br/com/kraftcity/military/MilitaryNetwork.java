@@ -53,12 +53,7 @@ public final class MilitaryNetwork {
         return List.copyOf(entries);
     }
     public static void apply(ServerPlayer p,SoldierMenu m,int command,String value){var s=m.station();if(s==null||!m.stillValid(p))return;
-        switch(command){case 0->{try{var mode=Military.Mode.valueOf(value);s.military.putString("mode",mode.name());if(mode==Military.Mode.FOLLOW)s.military.putUUID("player",p.getUUID());
-                if(mode==Military.Mode.GUARD)s.military.putBoolean("guard_order",true);
-                else s.military.remove("guard_order");
-                if(s.worker!=null&&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager soldier)
-                    Military.clearTask(soldier,s);
-                s.military.remove("target");s.military.remove("orderedTarget");s.military.remove("orders");}catch(IllegalArgumentException ignored){}}
+        switch(command){case 0->{try{Military.applyOrder(p,s,Military.Mode.valueOf(value));}catch(IllegalArgumentException ignored){}}
             case 1->{if(value.equals("DAY")||value.equals("NIGHT"))s.military.putString("shift",value);}
             case 2->{var key=ResourceLocation.tryParse(value);var type=key==null?null:ForgeRegistries.ENTITY_TYPES.getValue(key);if(type!=null&&type!=EntityType.PLAYER)Military.select(s,type,!Military.selected(s,type));}
             case 3->{}case 4->{if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}

@@ -17,8 +17,10 @@ public final class MilitaryEvents {
     @SubscribeEvent public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l))return;
         if(e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot
-            &&shot.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier))
+            &&shot.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier)){
             shot.getPersistentData().putUUID("KCSoldierShot",soldier.getUUID());
+            if(!e.loadedFromDisk())MilitaryTravelDefense.markShot(soldier,shot);
+        }
         if(e.getEntity() instanceof Villager v){var job=Military.station(v);if(Military.military(job))Military.bind(job,v);else if(v.getPersistentData().getBoolean("KCSoldier")){for(var slot:Military.GEAR)v.setItemSlot(slot,net.minecraft.world.item.ItemStack.EMPTY);v.getPersistentData().remove("KCSoldier");Military.residentHealth(l,v);}return;}if(!(e.getEntity() instanceof SoldierZombie z))return;var s=Military.station(z);
         if(s!=null&&(!s.dimension.equals(l.dimension())||!s.active))Employment.release(l,z.getUUID());
         if(s!=null&&s.active&&z.getUUID().equals(s.worker)&&s.dimension.equals(l.dimension())){Military.stats(l,z);Military.bind(s,z);}else for(var slot:Military.GEAR)z.setItemSlot(slot,net.minecraft.world.item.ItemStack.EMPTY);
@@ -38,6 +40,7 @@ public final class MilitaryEvents {
         if(e.getEntity() instanceof Villager soldier){
             MilitaryCombatMovement.clear(soldier);
             MilitaryMelee.clear(soldier);
+            MilitaryTravelDefense.remove(soldier);
             return;
         }
         if(!(e.getEntity() instanceof SoldierZombie z)||z.getRemovalReason()==null||!z.getRemovalReason().shouldDestroy())return;
@@ -80,8 +83,15 @@ public final class MilitaryEvents {
     }
     @SubscribeEvent(priority=EventPriority.LOWEST) public void damage(LivingDamageEvent e){
         if(e.getAmount()<=0||!(e.getEntity().level instanceof ServerLevel l))return;var source=e.getSource().getEntity();
+        if(e.getEntity() instanceof Villager soldier&&source instanceof Mob attacker)
+            MilitaryTravelDefense.attacked(l,Military.station(soldier),soldier,attacker);
         if(source instanceof Villager v&&Military.isSoldier(v)){
-            var s=Military.station(v);if(!Military.authorized(l,s,v,e.getEntity())){e.setCanceled(true);return;}Military.contribute(l,e.getEntity(),v.getUUID());
+            var s=Military.station(v);
+            boolean defence=e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot
+                    &&MilitaryTravelDefense.shotAllows(shot,e.getEntity())&&Military.defenseAttacker(l,s,v,e.getEntity());
+            if(!defence&&!Military.authorized(l,s,v,e.getEntity())){e.setCanceled(true);return;}
+            MilitaryTravelDefense.hit(l,v,e.getEntity());
+            Military.contribute(l,e.getEntity(),v.getUUID());
         }
         if(source instanceof SoldierZombie z&&Military.isSoldier(z)){var gear=Military.station(z);var sword=gear.equipment.getItem(0);if(sword.getItem() instanceof net.minecraft.world.item.SwordItem)sword.hurtAndBreak(1,z,x->x.broadcastBreakEvent(EquipmentSlot.MAINHAND));gear.setChanged();}
         if(source instanceof Player p)for(var s:EmploymentData.get(l).stations())if(s.active&&Military.military(s)&&s.worker!=null&&s.military.hasUUID("player")&&p.getUUID().equals(s.military.getUUID("player"))){s.military.putUUID("orderedTarget",e.getEntity().getUUID());s.military.putLong("orderAt",l.getGameTime());var orders=s.military.getCompound("orders");for(String key:java.util.Set.copyOf(orders.getAllKeys()))if(l.getGameTime()-orders.getLong(key)>MilitaryModule.CONTRIBUTION_TICKS.get())orders.remove(key);orders.putLong(e.getEntity().getUUID().toString(),l.getGameTime());s.military.put("orders",orders);s.setChanged();}
@@ -92,12 +102,22 @@ public final class MilitaryEvents {
         if(!(projectile.level instanceof ServerLevel level))return;
         var owner=projectile.getOwner();
         if(!tracked&&!(owner instanceof Villager candidate&&Military.isSoldier(candidate)))return;
-        if(!(owner instanceof Villager soldier)||!Military.isSoldier(soldier)
-            ||!Military.insideArea(Military.station(soldier),event.getRayTraceResult().getLocation())
-            ||event.getRayTraceResult() instanceof EntityHitResult hit&&hit.getEntity() instanceof LivingEntity target
-                &&!Military.authorized(level,Military.station(soldier),soldier,target)){
+        if(!(owner instanceof Villager soldier)||!Military.isSoldier(soldier)||!permitsImpact(level,soldier,projectile,event)){
             projectile.discard();
             event.setCanceled(true);
         }
+    }
+
+    private static boolean permitsImpact(ServerLevel level,Villager soldier,net.minecraft.world.entity.projectile.Projectile shot,
+                                         ProjectileImpactEvent event){
+        var station=Military.station(soldier);
+        if(MilitaryTravelDefense.isDefensiveShot(shot)){
+            return !(event.getRayTraceResult() instanceof EntityHitResult hit)
+                ||hit.getEntity() instanceof LivingEntity target&&MilitaryTravelDefense.shotAllows(shot,target)
+                    &&Military.defenseAttacker(level,station,soldier,target);
+        }
+        return Military.insideArea(station,event.getRayTraceResult().getLocation())
+            &&(!(event.getRayTraceResult() instanceof EntityHitResult hit)||!(hit.getEntity() instanceof LivingEntity target)
+                ||Military.authorized(level,station,soldier,target));
     }
 }

@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -89,19 +90,26 @@ public final class ResidentDefenseGameTests {
     }
 
     @GameTest(template = "empty", batch = "resident_creeper_vanilla_pursuit", timeoutTicks = 350)
-    public static void creeper_uses_normal_pursuit_and_fuse_against_a_resident(GameTestHelper h) {
+    public static void creeper_ignores_resident_and_still_uses_vanilla_fuse_against_player(GameTestHelper h) {
         start(h, 168960, false, scene -> {
-            var creeper = spawn(scene, EntityType.CREEPER, 9);
-            var initial = creeper.position();
-            h.startSequence().thenWaitUntil(() -> check(creeper.getTarget() == scene.villager, "Creeper did not acquire the resident"))
-                .thenWaitUntil(() -> {
-                    check(creeper.isAlive(), "Creeper exploded before walking");
-                    check(creeper.position().distanceToSqr(initial) >= 1, "Creeper did not pursue the resident");
-                }).thenWaitUntil(() -> {
-                    check(creeper.isAlive(), "No vanilla fuse was observed before detonation");
-                    check(creeper.distanceToSqr(scene.villager) < 10 && creeper.getSwellDir() > 0,
-                        "Creeper is yet to begin the normal fuse");
-                }).thenExecute(() -> finish(scene, creeper)).thenSucceed();
+            var creeper = spawn(scene, EntityType.CREEPER, 2);
+            var player = net.minecraftforge.common.util.FakePlayerFactory.get(scene.level,
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "CreeperTarget"));
+            var initialHealth = scene.villager.getHealth();
+            h.startSequence().thenExecuteFor(45, () -> {
+                creeper.setTarget(scene.villager);
+                check(creeper.getTarget() != scene.villager, "Creeper acquired the protected resident");
+                check(creeper.isAlive() && creeper.getSwellDir() <= 0 && scene.villager.getHealth() == initialHealth,
+                    "Creeper swelled beside the resident without a player");
+            }).thenExecute(() -> {
+                player.setPos(creeper.position().add(2, 0, 0));
+                scene.level.addNewPlayer(player);
+                creeper.setTarget(player);
+                creeper.setTarget(scene.villager);
+                check(creeper.getTarget() == player, "Resident protection cancelled an existing player attack");
+            }).thenWaitUntil(() -> check(creeper.getSwellDir() > 0, "Vanilla fuse against player did not start"))
+                .thenWaitUntil(() -> check(!creeper.isAlive(), "Vanilla explosion against player did not finish"))
+                .thenExecute(() -> { player.discard(); finish(scene, creeper); }).thenSucceed();
         });
     }
 
@@ -110,8 +118,7 @@ public final class ResidentDefenseGameTests {
         start(h, 169984, true, scene -> {
             scene.level.setDayTime(1000);
             var creeper = spawn(scene, EntityType.CREEPER, 6);
-            creeper.setNoAi(true);
-            creeper.setTarget(scene.villager);
+            primeForEscape(creeper);
             var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
             var start = scene.villager.position();
             h.startSequence().thenWaitUntil(() -> {
@@ -131,8 +138,7 @@ public final class ResidentDefenseGameTests {
     public static void resident_moves_away_when_a_creeper_blocks_the_way_home(GameTestHelper h) {
         start(h, 173056, true, scene -> {
             var creeper = spawn(scene, EntityType.CREEPER, -4);
-            creeper.setNoAi(true);
-            creeper.setTarget(scene.villager);
+            primeForEscape(creeper);
             var start = scene.villager.position();
             var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
             double distance = creeper.distanceToSqr(scene.villager);
@@ -188,6 +194,15 @@ public final class ResidentDefenseGameTests {
         mob.setPos(Vec3.atBottomCenterOf(scene.origin.east(east).above()));
         check(scene.level.addFreshEntity(mob), "Could not add " + type);
         return mob;
+    }
+
+    private static void primeForEscape(Creeper creeper) {
+        creeper.setNoAi(true);
+        var nbt = new net.minecraft.nbt.CompoundTag();
+        creeper.addAdditionalSaveData(nbt);
+        nbt.putShort("Fuse", (short) 300);
+        creeper.readAdditionalSaveData(nbt);
+        creeper.ignite();
     }
 
     private static void finish(Scene scene, Mob... mobs) {

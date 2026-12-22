@@ -1,8 +1,6 @@
 {
-  "parent": "residenciasaldeoes:block/workstation_shell",
+  "parent": "residenciasaldeoes:block/work_grill_cook",
   "textures": {
-    "side": "residenciasaldeoes:block/workshops/commercial_side",
-    "top": "residenciasaldeoes:block/workshops/work_grill_cook_lit_top",
-    "base": "residenciasaldeoes:block/workshops/material_slate"
+    "front": "minecraft:block/smoker_front_on"
   }
 }

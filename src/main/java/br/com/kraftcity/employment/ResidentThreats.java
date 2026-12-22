@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.Comparator;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -17,6 +18,12 @@ public final class ResidentThreats {
 
     private ResidentThreats() {}
 
+    static boolean protectedFromCreeper(ServerLevel level, LivingEntity target) {
+        if (!(target instanceof Villager villager)) return false;
+        var home = ResidenceData.get(level).owner(villager.getUUID());
+        return home != null && home.dimension.equals(level.dimension());
+    }
+
     static Mob closest(ServerLevel level, Villager resident, boolean creepersOnly, boolean employed) {
         return level.getEntitiesOfClass(Mob.class, resident.getBoundingBox().inflate(NOTICE_RANGE), mob ->
                 (!creepersOnly || mob instanceof Creeper) && threatening(resident, mob, employed)).stream()
@@ -31,7 +38,7 @@ public final class ResidentThreats {
         if (mob.getTarget() == resident || resident.getLastHurtByMob() == mob
                 && resident.tickCount - resident.getLastHurtByMobTimestamp() < 60) return true;
         if (mob instanceof Creeper creeper) {
-            return (!creeper.isNoAi() || creeper.getSwellDir() > 0) && resident.hasLineOfSight(mob);
+            return (creeper.isIgnited() || creeper.getSwellDir() > 0) && resident.hasLineOfSight(mob);
         }
         // Keep the early zombie warning even before its target selector runs.
         return distance <= 64 && mob instanceof Zombie
