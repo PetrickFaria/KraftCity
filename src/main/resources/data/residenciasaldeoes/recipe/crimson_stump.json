@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:crimson_stem",
+    "minecraft:crimson_stem"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:crimson_stump",
+    "count": 4
+  }
+}

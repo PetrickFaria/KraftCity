@@ -28,9 +28,9 @@ def discover():
             raise ValueError(f'Could not identify each annotated GameTest in {path}')
         for method in methods:
             options = method[2]
-            batch = re.search(r'\bbatch\s*=\s*"([^"]+)"', options)
+            batch = re.search(r'\benvironment\s*=\s*"residenciasaldeoes:batch/([^"]+)"', options)
             batch_name = batch[1] if batch else 'defaultBatch'
-            maximum = re.search(r'\btimeoutTicks\s*=\s*(\d+)', options)
+            maximum = re.search(r'\bmaxTicks\s*=\s*(\d+)', options)
             cost = int(maximum[1]) if maximum else 100
             item = test_id(relative, method)
             batches[batch_name].append(item)

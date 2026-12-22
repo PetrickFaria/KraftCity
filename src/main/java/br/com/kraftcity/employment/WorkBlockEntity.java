@@ -35,6 +35,6 @@ public final class WorkBlockEntity extends BlockEntity {
         }
         var s=data.station(identity);return s!=null&&s.at(server,worldPosition)?s:null;
     }
-    @Override protected void saveAdditional(CompoundTag tag){super.saveAdditional(tag);if(identity!=null)tag.putUUID("station",identity);}
-    @Override public void load(CompoundTag tag){super.load(tag);identity=tag.hasUUID("station")?tag.getUUID("station"):null;}
+    @Override protected void saveAdditional(CompoundTag tag){super.saveAdditional(tag);if(identity!=null)tag.store("station", net.minecraft.core.UUIDUtil.CODEC,identity);}
+    @Override public void load(CompoundTag tag){super.load(tag);identity=tag.read("station", net.minecraft.core.UUIDUtil.CODEC).isPresent()?tag.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;}
 }

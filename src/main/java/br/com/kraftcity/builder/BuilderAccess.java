@@ -15,7 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.WallBlock;
@@ -31,7 +31,7 @@ final class BuilderAccess {
 
     static boolean atStand(ServerLevel level, BuilderData.Job job, Villager worker) {
         var feet=job.stands.get(worker.getUUID());
-        if (feet==null || !worker.isOnGround() || worker.isInWaterOrBubble() || worker.isInLava()) return false;
+        if (feet==null || !worker.onGround() || worker.isInWaterOrBubble() || worker.isInLava()) return false;
         var center=Vec3.atBottomCenterOf(feet);
         return worker.blockPosition().equals(feet) && worker.distanceToSqr(center)<=ARRIVAL_SQUARED
                 && standingAt(level,worker,feet)!=null;
@@ -66,7 +66,7 @@ final class BuilderAccess {
             return true;
         }
         if (ResidentialLadderRoute.tick(level,worker,Employment.WORK_SPEED)) return false;
-        if (!worker.isOnGround() || (worker.isNoAi() && feet!=null)) return false;
+        if (!worker.onGround() || (worker.isNoAi() && feet!=null)) return false;
         long now=level.getGameTime();
         if (feet!=null && standingAt(level,worker,feet)!=null) {
             if (worker.blockPosition().equals(feet)) {

@@ -1,73 +1,131 @@
-buildscript {
- repositories { maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }; mavenCentral() }
- dependencies { classpath 'org.spongepowered:mixingradle:0.7.38' }
+plugins {
+    id 'java'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '7.0.42'
 }
-plugins { id 'eclipse'; id 'maven-publish'; id 'net.minecraftforge.gradle' version '5.1.77' }
-apply plugin: 'org.spongepowered.mixin'
-version = project.property('mod_version')
+
+version = mod_version
 group = 'br.com.residenciasaldeoes'
-archivesBaseName = 'kraftcity'
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-minecraft {
- mappings channel: 'official', version: '1.19.2'
- runs {
-  configureEach { workingDirectory project.file('run'); property 'forge.logging.console.level', 'info'; mods { residenciasaldeoes { source sourceSets.main } } }
-  client {}
-  server { args '--nogui' }
- }
+base.archivesName = "kraftcity-${minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+sourceSets {
+    gametest {
+        def testDirectory = providers.gradleProperty('gametest_java_directory')
+        if (testDirectory.present) {
+            java.setSrcDirs([file(testDirectory.get())])
+        }
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+    visualTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
 }
-repositories { mavenCentral(); maven { url = 'https://repo.spongepowered.org/repository/maven-public/' } }
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
 dependencies {
- minecraft 'net.minecraftforge:forge:1.19.2-43.5.0'
- compileOnly 'org.spongepowered:mixin:0.8.5'
- annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
 }
-mixin {
- add sourceSets.main, 'residencias.refmap.json'
- config 'residencias.mixins.json'
-}
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-processResources {
- inputs.property 'mod_version', project.version
- filesMatching('META-INF/mods.toml') { expand mod_version: project.version }
-}
-jar { manifest { attributes(['Specification-Title':'KraftCity','Specification-Vendor':'OpenAI','Specification-Version':'1','Implementation-Title':project.name,'Implementation-Version':project.jar.archiveVersion]) } }
-jar.finalizedBy('reobfJar')
 
-sourceSets {
- gametest {
-  if (project.hasProperty('gametest_java_directory')) java.setSrcDirs([file(project.property('gametest_java_directory'))])
-  compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-  runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
- }
-}
-configurations {
- gametestImplementation.extendsFrom implementation
- gametestCompileOnly.extendsFrom compileOnly
-}
 minecraft.runs {
- gameTestServer {
-  workingDirectory project.file('run-gametest')
-  property 'forge.enabledGameTestNamespaces', 'residenciasaldeoes'
-  mods { residenciasaldeoes { source sourceSets.main; source sourceSets.gametest } }
- }
+    configureEach {
+        workingDir = layout.projectDirectory.dir('run')
+        systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
+        systemProperty 'forge.logging.console.level', 'info'
+        args '--mixin.config=residencias.mixins.json'
+        ['kraftcity.harvestTrace', 'kraftcity.harvestTrace.dimension', 'kraftcity.harvestTrace.post'].each { key ->
+            if (System.getProperty(key) != null) {
+                systemProperty key, System.getProperty(key)
+            }
+        }
+    }
+    register('client') {
+        if (providers.gradleProperty('visual_check').present) {
+            mods {
+                register(mod_id) { sources sourceSets.main, sourceSets.visualTest }
+            }
+            systemProperty 'residencias.visualCheck', 'true'
+            systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present
+            systemProperty 'kraftcity.builderVisualOnly', providers.gradleProperty('builder_visual_only').present
+            systemProperty 'residencias.visualRestore', providers.gradleProperty('visual_restore').present
+            args '--width', '1600', '--height', '900'
+        }
+    }
+    register('server') {
+        args '--nogui'
+    }
+    register('gameTestServer') {
+        workingDir = layout.projectDirectory.dir('run-gametest')
+        systemProperty 'forge.enabledGameTestNamespaces', mod_id
+        mods {
+            register(mod_id) { sources sourceSets.main, sourceSets.gametest }
+        }
+    }
 }
 
-sourceSets {
- visualTest { compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath; runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath }
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn tasks.named('gametestClasses')
 }
-minecraft.runs.configureEach {
- ["kraftcity.harvestTrace", "kraftcity.harvestTrace.dimension", "kraftcity.harvestTrace.post"].each { key ->
-  if (System.getProperty(key) != null) property key, System.getProperty(key)
- }
+if (providers.gradleProperty('visual_check').present) {
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        dependsOn tasks.named('visualTestClasses')
+    }
 }
-minecraft.runs.client {
- if (project.hasProperty("visual_check")) {
-  property "residencias.visualCheck", "true"
-  if (project.hasProperty("commerce_visual_only")) property "kraftcity.commerceVisualOnly", "true"
-  if (project.hasProperty("builder_visual_only")) property "kraftcity.builderVisualOnly", "true"
-  if (project.hasProperty("visual_restore")) property "residencias.visualRestore", "true"
-  args "--width", "1600", "--height", "900"
- }
- mods { residenciasaldeoes { source sourceSets.visualTest } }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
+
+tasks.named('processResources', ProcessResources) {
+    def metadata = [mod_version: project.version, minecraft_version: minecraft_version, forge_version: forge_version]
+    inputs.properties metadata
+    filesMatching('META-INF/mods.toml') { expand metadata }
+}
+
+tasks.named('jar', Jar) {
+    manifest {
+        attributes('Specification-Title': 'KraftCity',
+                'Implementation-Title': project.name,
+                'Implementation-Version': project.version,
+                'MixinConfigs': 'residencias.mixins.json')
+    }
+}
+
+// Each former GameTest batch has a distinct environment in the new runner.
+// Residence batches use the same world reset as their former BeforeBatch hooks.
+def generateGameTestEnvironments = tasks.register('generateGameTestEnvironments') {
+    def sources = sourceSets.gametest.java
+    def destination = layout.buildDirectory.dir('generated/gametest-environments')
+    inputs.files sources
+    outputs.dir destination
+    doLast {
+        def environments = new TreeSet<String>()
+        sources.files.each { source ->
+            (source.getText('UTF-8') =~ /environment\s*=\s*"residenciasaldeoes:batch\/([a-z0-9_-]+)"/).each { match ->
+                environments.add(match[1])
+            }
+        }
+        def residenceResets = ['physical', 'full', 'dawn', 'floor', 'missing', 'available', 'index', 'lid', 'doors',
+                               'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'outputs', 'sleep'] as Set
+        def output = destination.get().asFile
+        project.delete(output)
+        def batchDirectory = new File(output, 'data/residenciasaldeoes/test_environment/batch')
+        batchDirectory.mkdirs()
+        environments.each { name ->
+            def environment = residenceResets.contains(name)
+                    ? [type: 'residenciasaldeoes:clear_residence_fixture']
+                    : [type: 'minecraft:all_of', definitions: []]
+            new File(batchDirectory, "${name}.json").setText(groovy.json.JsonOutput.toJson(environment) + '\n', 'UTF-8')
+        }
+    }
+}
+sourceSets.gametest.resources.srcDir(generateGameTestEnvironments)

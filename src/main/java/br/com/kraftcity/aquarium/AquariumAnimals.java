@@ -13,8 +13,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.animal.Squid;
-import net.minecraft.world.entity.animal.Bucketable;
+import net.minecraft.world.entity.animal.squid.Squid;
+import net.minecraft.world.entity.Bucketable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -23,8 +23,8 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 
 public final class AquariumAnimals {
     static final int RANGE = 25;
@@ -34,29 +34,29 @@ public final class AquariumAnimals {
     private static final String NURSERY_UNTIL = "KraftCityAquariumBirthUntil";
 
     private static CompoundTag slots(EmploymentData.Station station) {
-        return AquaristWork.state(station).getCompound("links");
+        return AquaristWork.state(station).getCompoundOrEmpty("links");
     }
 
     static CompoundTag link(EmploymentData.Station station, int slot) {
-        return slots(station).getCompound(Integer.toString(slot));
+        return slots(station).getCompoundOrEmpty(Integer.toString(slot));
     }
 
     static void bind(EmploymentData.Station station, int slot, AquaticSpecies species, Mob animal, ItemStack receipt) {
         var entries = slots(station);
         var link = new CompoundTag();
-        link.putUUID("animal", animal.getUUID());
+        link.store("animal", net.minecraft.core.UUIDUtil.CODEC, animal.getUUID());
         link.putInt("species", species==null?-1:species.ordinal());
         if(species==null) link.put("receipt",receipt.save(new CompoundTag()));
         entries.put(Integer.toString(slot), link);
         AquaristWork.state(station).put("links", entries);
-        animal.getPersistentData().putUUID(POST, station.id);
+        animal.getPersistentData().store(POST, net.minecraft.core.UUIDUtil.CODEC, station.id);
         animal.getPersistentData().putInt(SLOT, slot);
         station.setChanged();
     }
 
     static void protectNewborn(EmploymentData.Station station, Mob child, long now) {
         child.setPersistenceRequired();
-        child.getPersistentData().putUUID(NURSERY, station.id);
+        child.getPersistentData().store(NURSERY, net.minecraft.core.UUIDUtil.CODEC, station.id);
         child.getPersistentData().putLong(NURSERY_UNTIL, now + 200);
     }
 
@@ -70,11 +70,11 @@ public final class AquariumAnimals {
     private static EmploymentData.Station owner(ServerLevel level, Entity animal) {
         if (!(animal instanceof Bucketable || animal instanceof Squid)) return null;
         var data = animal.getPersistentData();
-        if (!data.hasUUID(POST)) return null;
-        var station = EmploymentData.get(level).station(data.getUUID(POST));
+        if (!data.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return null;
+        var station = EmploymentData.get(level).station(data.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if (station != null && station.active && station.worker != null && station.profession == Profession.AQUARIST
                 && station.dimension.equals(level.dimension())) {
-            var entry = link(station, data.getInt(SLOT));
+            var entry = link(station, data.getIntOr(SLOT, 0));
             if (entry.hasUUID("animal") && entry.getUUID("animal").equals(animal.getUUID())) return station;
         }
         clearTags(data);
@@ -96,7 +96,7 @@ public final class AquariumAnimals {
     }
 
     static Mob linked(ServerLevel level, EmploymentData.Station station, CompoundTag entry) {
-        if (!entry.hasUUID("animal") || !(level.getEntity(entry.getUUID("animal")) instanceof Mob mob)
+        if (!entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent() || !(level.getEntity(entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof Mob mob)
                 || !mob.isAlive() || owner(level, mob) != station) return null;
         return mob;
     }
@@ -104,8 +104,8 @@ public final class AquariumAnimals {
     static List<Mob> adults(ServerLevel level, EmploymentData.Station station, AquaticSpecies species, boolean ready) {
         var result = new ArrayList<Mob>();
         var links = slots(station);
-        for (var key : links.getAllKeys()) {
-            var link = links.getCompound(key);
+        for (var key : links.keySet()) {
+            var link = links.getCompoundOrEmpty(key);
             if (link.getInt("species") != species.ordinal()) continue;
             Mob animal = linked(level, station, link);
             if (animal == null || animal.isBaby()) continue;
@@ -123,8 +123,8 @@ public final class AquariumAnimals {
     static int caredFor(ServerLevel level, EmploymentData.Station station) {
         int count = 0;
         var links = slots(station);
-        for (var key : links.getAllKeys()) {
-            Mob animal = linked(level, station, links.getCompound(key));
+        for (var key : links.keySet()) {
+            Mob animal = linked(level, station, links.getCompoundOrEmpty(key));
             if (animal != null && care(level, station, animal)) count++;
         }
         return count;
@@ -138,13 +138,13 @@ public final class AquariumAnimals {
     public static int display(ServerLevel level, EmploymentData.Station station, int slot) {
         var entry = link(station, slot);
         if (entry.isEmpty()) return 0;
-        int species = entry.getInt("species");
+        int species = entry.getIntOr("species", 0);
         if(species<0||species>=4) {
-            if(entry.hasUUID("animal")) return linked(level,station,entry)!=null?17:18;
-            return entry.getBoolean("dead")?19:20;
+            if(entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent()) return linked(level,station,entry)!=null?17:18;
+            return entry.getBooleanOr("dead", false)?19:20;
         }
-        if (entry.hasUUID("animal")) return (linked(level, station, entry) != null ? 1 : 5) + species;
-        return (entry.getBoolean("dead") ? 9 : 13) + species;
+        if (entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent()) return (linked(level, station, entry) != null ? 1 : 5) + species;
+        return (entry.getBooleanOr("dead", false) ? 9 : 13) + species;
     }
 
     static void unlink(ServerLevel level, EmploymentData.Station station, int slot) {
@@ -154,8 +154,8 @@ public final class AquariumAnimals {
     private static void unlink(ServerLevel level, EmploymentData.Station station, int slot, boolean dead) {
         if (slot < 0 || slot >= AquaristWork.MAX_ANIMALS) return;
         var entry = link(station, slot);
-        if (!entry.hasUUID("animal")) return;
-        var id = entry.getUUID("animal");
+        if (!entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent()) return;
+        var id = entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         if (AquariumBuckets.represents(station.getItem(slot), id)) station.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
         if (dead) {
             entry.remove("animal");
@@ -181,17 +181,17 @@ public final class AquariumAnimals {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    @SubscribeEvent(priority = Priority.LOWEST)
     public static void transferred(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
                 || !(animal instanceof Bucketable || animal instanceof Squid)) return;
         var tag = animal.getPersistentData();
-        if (!tag.hasUUID(POST)) return;
-        var station = EmploymentData.get(level).station(tag.getUUID(POST));
+        if (!tag.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return;
+        var station = EmploymentData.get(level).station(tag.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if (station == null || station.dimension.equals(level.dimension())) return;
         var previousWorld = level.getServer().getLevel(station.dimension);
         if (previousWorld != null) {
-            int slot = tag.getInt(SLOT);
+            int slot = tag.getIntOr(SLOT, 0);
             var entry = link(station, slot);
             if (entry.hasUUID("animal") && animal.getUUID().equals(entry.getUUID("animal")))
                 unlink(previousWorld, station, slot);
@@ -199,26 +199,26 @@ public final class AquariumAnimals {
         clearTags(tag);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    @SubscribeEvent(priority = Priority.LOWEST)
     public static void removed(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
                 || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
         var station = owner(level, animal);
         if (station != null) {
-            unlink(level, station, animal.getPersistentData().getInt(SLOT), animal.getRemovalReason() == Entity.RemovalReason.KILLED);
+            unlink(level, station, animal.getPersistentData().getIntOr(SLOT, 0), animal.getRemovalReason() == Entity.RemovalReason.KILLED);
             clearTags(animal.getPersistentData());
         }
     }
 
     public static boolean protects(LivingEntity attacker, LivingEntity target) {
-        if (target == null || !(attacker.level instanceof ServerLevel level)) return false;
+        if (target == null || !(attacker.level() instanceof ServerLevel level)) return false;
         var station = owner(level, attacker);
         if (station == null) return false;
         if (target instanceof net.minecraft.world.entity.player.Player || target.getUUID().equals(station.worker)) return true;
         if (owner(level, target) == station) return true;
         var tag = target.getPersistentData();
-        return tag.hasUUID(NURSERY) && tag.getUUID(NURSERY).equals(station.id)
-                && tag.getLong(NURSERY_UNTIL) > level.getGameTime() && contains(station.pos, target.blockPosition());
+        return tag.read(NURSERY, net.minecraft.core.UUIDUtil.CODEC).isPresent() && tag.read(NURSERY, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(station.id)
+                && tag.getLongOr(NURSERY_UNTIL, 0L) > level.getGameTime() && contains(station.pos, target.blockPosition());
     }
 
     @SubscribeEvent
@@ -234,7 +234,7 @@ public final class AquariumAnimals {
 
     @SubscribeEvent
     public static void tick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof Mob animal) || !(animal.level instanceof ServerLevel level)) return;
+        if (!(event.getEntity() instanceof Mob animal) || !(animal.level() instanceof ServerLevel level)) return;
         var station = owner(level, animal);
         if (station == null) return;
         if (protects(animal, animal.getTarget())) animal.setTarget(null);
@@ -276,7 +276,7 @@ public final class AquariumAnimals {
     }
 
     public static Vec3 keepInWater(Entity entity, Vec3 motion) {
-        if (!(entity.level instanceof ServerLevel level) || motion.lengthSqr() < 1.0E-8) return motion;
+        if (!(entity.level() instanceof ServerLevel level) || motion.lengthSqr() < 1.0E-8) return motion;
         var station = owner(level, entity);
         if (station == null) return motion;
         var point = entity.position();
@@ -297,7 +297,7 @@ public final class AquariumAnimals {
     }
 
     public static Vec3 keepResolvedMovementInAquarium(Entity entity, Vec3 movement) {
-        if (!(entity.level instanceof ServerLevel level) || movement.lengthSqr() < 1.0E-8) return movement;
+        if (!(entity.level() instanceof ServerLevel level) || movement.lengthSqr() < 1.0E-8) return movement;
         var station = owner(level, entity);
         if (station == null) return movement;
         var start = entity.position();

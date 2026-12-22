@@ -12,7 +12,7 @@ import br.com.kraftcity.employment.Profession;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 
 final class MilitaryLoot {
@@ -136,6 +136,6 @@ final class MilitaryLoot {
 
     private static int space(ItemStack stored,ItemStack stack){
         if(stored.isEmpty())return stack.getMaxStackSize();
-        return ItemStack.isSameItemSameTags(stored,stack)?Math.max(0,stored.getMaxStackSize()-stored.getCount()):0;
+        return ItemStack.isSameItemSameComponents(stored,stack)?Math.max(0,stored.getMaxStackSize()-stored.getCount()):0;
     }
 }

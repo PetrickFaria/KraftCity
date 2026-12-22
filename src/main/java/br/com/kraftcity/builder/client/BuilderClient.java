@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.*;
 import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.texture.*;
 import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.*;
@@ -23,7 +23,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.*;
 import net.minecraftforge.client.model.BakedModelWrapper;
 import net.minecraftforge.client.model.data.ModelData;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
@@ -77,15 +77,15 @@ public final class BuilderClient {
     private static final Map<Integer,Component> MISSING=new HashMap<>();
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
-    public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getString("type")){
-        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))){m.snapshot=t;m.page=t.getInt("page");if(t.hasUUID("selectedSchema"))m.selectedSchema=t.getUUID("selectedSchema");m.selectedJob=t.hasUUID("selectedJob")?t.getUUID("selectedJob"):null;if(t.contains("library"))m.library=t.getList("library",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.refreshWidgets();}}
-        case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")&&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen s)s.materials(t);}
+    public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getStringOr("type", "")){
+        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){m.snapshot=t;m.page=t.getIntOr("page", 0);if(t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).isPresent())m.selectedSchema=t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();m.selectedJob=t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;if(t.contains("library"))m.library=t.getListOrEmpty("library").stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.refreshWidgets();}}
+        case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BuilderScreen s)s.materials(t);}
         case "unknown_blocks"->{
-            if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getInt("menu")
-                    &&m.stationId.equals(t.getUUID("station"))&&mc.screen instanceof BuilderScreen screen)screen.unknownBlocks(t);
+            if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)
+                    &&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BuilderScreen screen)screen.unknownBlocks(t);
         }
         case "editor"->{
-            if(t.getString("mode").equals("close_placement")){
+            if(t.getStringOr("mode", "").equals("close_placement")){
                 observing=false;
                 if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
             }else mc.setScreen(new BlueprintEditorScreen());
@@ -93,96 +93,96 @@ public final class BuilderClient {
         case "engineer_selection","engineer_name","engineer_result"->EngineerPaperClient.receive(mc,t);
         case "paper_unavailable"->PaperProjectionClient.unavailable(mc,t);
         case "preview"->{
-            if(t.getBoolean("hasPaper")&&!PaperProjectionClient.matchesHeld(mc,t))break;
-            UUID next=t.getUUID("draft");
+            if(t.getBooleanOr("hasPaper", false)&&!PaperProjectionClient.matchesHeld(mc,t))break;
+            UUID next=t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
             boolean different=!next.equals(draft);
-            boolean samePaper=t.getBoolean("hasPaper")&&preview.getBoolean("hasPaper")
-                &&t.getUUID("paper").equals(preview.getUUID("paper"))&&t.getUUID("schema").equals(schema);
+            boolean samePaper=t.getBooleanOr("hasPaper", false)&&preview.getBooleanOr("hasPaper", false)
+                &&t.read("paper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(preview.read("paper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&t.read("schema", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(schema);
             if(different&&!samePaper){CELLS.clear();clearMeshes();}
             draft=next;
             preview=t;
             planning=new CompoundTag();
-            revision=t.getInt("revision");
-            schema=t.getUUID("schema");
-            previewDimension=t.getString("dimension");
-            size=BlockPos.of(t.getLong("size"));
-            origin=BlockPos.of(t.getLong("origin"));
-            rotation=t.getInt("rotation");
-            mirror=t.getInt("mirror");
-            total=t.getInt("total");
-            plannedProjections=t.getList("positions",Tag.TAG_COMPOUND).stream().limit(8).map(row->{
+            revision=t.getIntOr("revision", 0);
+            schema=t.read("schema", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+            previewDimension=t.getStringOr("dimension", "");
+            size=BlockPos.of(t.getLongOr("size", 0L));
+            origin=BlockPos.of(t.getLongOr("origin", 0L));
+            rotation=t.getIntOr("rotation", 0);
+            mirror=t.getIntOr("mirror", 0);
+            total=t.getIntOr("total", 0);
+            plannedProjections=t.getListOrEmpty("positions").stream().limit(8).map(row->{
                 var position=(CompoundTag)row;
-                return new PlannedProjection(position.getUUID("id"),new BuilderPlanning.Placement(
-                    BlockPos.of(position.getLong("origin")),position.getInt("rotation"),position.getInt("mirror")),
-                    position.getBoolean("conflicts"));
+                return new PlannedProjection(position.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),new BuilderPlanning.Placement(
+                    BlockPos.of(position.getLongOr("origin", 0L)),position.getIntOr("rotation", 0),position.getIntOr("mirror", 0)),
+                    position.getBooleanOr("conflicts", false));
             }).toList();
             if(different){showProjection=true;observing=false;}
             PaperProjectionClient.preview(mc,t);
         }
         case "cells"->{
-            if(draft==null||!draft.equals(t.getUUID("draft"))||t.getInt("start")!=CELLS.size())break;
-            var positions=t.getLongArray("positions");
-            var states=t.getIntArray("states");
+            if(draft==null||!draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())||t.getIntOr("start", 0)!=CELLS.size())break;
+            var positions=t.getLongArray("positions").orElseGet(() -> new long[0]);
+            var states=t.getIntArray("states").orElseGet(() -> new int[0]);
             if(positions.length!=states.length||positions.length>512||CELLS.size()+positions.length>total||total>1048576)break;
             for(int i=0;i<positions.length;i++)CELLS.add(new Blueprint.Cell(BlockPos.of(positions[i]),Block.stateById(states[i])));
         }
         case "paper_checking"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))){revision=t.getInt("revision");planning=new CompoundTag();}
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){revision=t.getIntOr("revision", 0);planning=new CompoundTag();}
         }
         case "paper_deployed"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft")))PaperProjectionClient.deployed();
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))PaperProjectionClient.deployed();
         }
         case "paper_coordinates"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))&&PaperProjectionClient.active(mc))
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&PaperProjectionClient.active(mc))
                 mc.setScreen(new BlueprintCoordinatesScreen(t));
         }
         case "paper_coordinates_applied"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))&&mc.screen instanceof BlueprintCoordinatesScreen coordinates)
-                coordinates.result(t.getString("error"));
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BlueprintCoordinatesScreen coordinates)
+                coordinates.result(t.getStringOr("error", ""));
         }
         case "replace_warning"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision")
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&revision==t.getIntOr("revision", 0)
                     &&mc.screen instanceof BlueprintEditorScreen editor)editor.confirmReplacement(t);
         }
         case "planning"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))&&revision==t.getInt("revision")){planning=t;preview.putBoolean("confirming",false);}
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&revision==t.getIntOr("revision", 0)){planning=t;preview.putBoolean("confirming",false);}
         }
         case "clear_preview"->{
-            if(draft!=null&&draft.equals(t.getUUID("draft"))){
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
                 clearPreview();
                 PaperProjectionClient.logout();
                 if(mc.screen instanceof BlueprintEditorScreen||mc.screen instanceof BlueprintCoordinatesScreen)mc.setScreen(null);
             }
         }
-        case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDouble("x"),t.getDouble("y"),t.getDouble("z")),Vec3.atCenterOf(BlockPos.of(t.getLong("target"))),Block.stateById(t.getInt("state")),t.getLong("time"),Math.max(1,t.getInt("duration"))));WORKING.put(t.getInt("entity"),mc.level.getGameTime()+25);}}
+        case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDoubleOr("x", 0D),t.getDoubleOr("y", 0D),t.getDoubleOr("z", 0D)),Vec3.atCenterOf(BlockPos.of(t.getLongOr("target", 0L))),Block.stateById(t.getIntOr("state", 0)),t.getLongOr("time", 0L),Math.max(1,t.getIntOr("duration", 0))));WORKING.put(t.getIntOr("entity", 0),mc.level.getGameTime()+25);}}
         case "works"->{
-            if(mc.level==null||!mc.level.dimension().location().toString().equals(t.getString("dimension")))break;
-            jobsDimension=t.getString("dimension");
-            jobs=t.getList("jobs",Tag.TAG_COMPOUND).stream().map(x->(CompoundTag)x).toList();
+            if(mc.level==null||!mc.level.dimension().identifier().toString().equals(t.getStringOr("dimension", "")))break;
+            jobsDimension=t.getStringOr("dimension", "");
+            jobs=t.getListOrEmpty("jobs").stream().map(x->(CompoundTag)x).toList();
             WORKING.clear();
             MISSING.clear();
-            if(mc.level!=null)for(var j:jobs)for(var raw:j.getList("workers",Tag.TAG_COMPOUND)){
+            if(mc.level!=null)for(var j:jobs)for(var raw:j.getListOrEmpty("workers")){
                 var worker=(CompoundTag)raw;
-                int entity=worker.getInt("entity");
-                if(worker.getBoolean("working"))WORKING.put(entity,mc.level.getGameTime()+15);
+                int entity=worker.getIntOr("entity", 0);
+                if(worker.getBooleanOr("working", false))WORKING.put(entity,mc.level.getGameTime()+15);
                 if(worker.contains("missing",Tag.TAG_STRING))
-                    MISSING.put(entity,Component.translatable("gui.kraftcity.builder_missing",Component.translatable(worker.getString("missing"))));
+                    MISSING.put(entity,Component.translatable("gui.kraftcity.builder_missing",Component.translatable(worker.getStringOr("missing", ""))));
                 else if(worker.contains("impediment",Tag.TAG_STRING))
-                    MISSING.put(entity,Component.literal(worker.getString("impediment")));
+                    MISSING.put(entity,Component.literal(worker.getStringOr("impediment", "")));
             }
         }
     }}
     public static Component missing(net.minecraft.world.entity.Entity entity){
-        if(!entity.level.dimension().location().toString().equals(jobsDimension))return null;
+        if(!entity.level().dimension().identifier().toString().equals(jobsDimension))return null;
         return MISSING.get(entity.getId());
     }
 
-    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level.isClientSide
-        &&e.level.dimension().location().toString().equals(jobsDimension)
-        &&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level.getGameTime();}
+    public static boolean working(net.minecraft.world.entity.Entity e){return e!=null&&e.level().isClientSide
+        &&e.level().dimension().identifier().toString().equals(jobsDimension)
+        &&!(e instanceof net.minecraft.world.entity.LivingEntity v&&v.isSleeping())&&WORKING.getOrDefault(e.getId(),-1L)>=e.level().getGameTime();}
     public static int previewCells(){return CELLS.size();}
     public static BlockPos previewOrigin(){var display=PaperProjectionClient.displayed(Minecraft.getInstance());return display==null?origin:display.origin();}
-    public static boolean paperFixed(){return preview.getBoolean("fixed");}
+    public static boolean paperFixed(){return preview.getBooleanOr("fixed", false);}
     static BlockPos previewSize(){return size;}
     static BuilderPlanning.Placement placement(){return new BuilderPlanning.Placement(origin,rotation,mirror);}
     public static CompoundTag planningReport(){return planning.copy();}
@@ -237,8 +237,8 @@ public final class BuilderClient {
         mc.setScreen(new BlueprintEditorScreen());
     }
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
-        if(event.phase!=TickEvent.Phase.END)return;
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event){
+
         EngineerPaperClient.tick(Minecraft.getInstance());
         PaperProjectionClient.tick(Minecraft.getInstance());
         while(EDIT_PLACEMENT.consumeClick()){
@@ -252,7 +252,7 @@ public final class BuilderClient {
     }
 
     @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Post event){
-        if(!observing||draft==null||preview.getBoolean("hasPaper")||!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()))return;
+        if(!observing||draft==null||preview.getBooleanOr("hasPaper", false)||!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()))return;
         var mc=Minecraft.getInstance();
         if(mc.screen!=null||mc.options.hideGui)return;
         var text=Component.translatable("gui.residenciasaldeoes.builder_placement_hint",EDIT_PLACEMENT.getTranslatedKeyMessage());
@@ -405,7 +405,7 @@ public final class BuilderClient {
             dispatcher.getModelRenderer().renderModel(pose.last(),out,state,model,red,green,blue,
                 15728880,OverlayTexture.NO_OVERLAY,ModelData.EMPTY,layer);
     }
-    private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(new net.minecraft.resources.ResourceLocation("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
+    private static void fluid(BlockState state,PoseStack pose,VertexConsumer out){boolean water=state.is(Blocks.WATER);var sprite=Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",water?"block/water_still":"block/lava_still"));int color=water?0x3F76E4:0xFFFFFF;float[][][] faces={{{0,1,0},{0,1,1},{1,1,1},{1,1,0}},{{0,0,1},{0,0,0},{1,0,0},{1,0,1}},{{0,0,0},{0,1,0},{1,1,0},{1,0,0}},{{1,0,1},{1,1,1},{0,1,1},{0,0,1}},{{0,0,1},{0,1,1},{0,1,0},{0,0,0}},{{1,0,0},{1,1,0},{1,1,1},{1,0,1}}};int[][] normals={{0,1,0},{0,-1,0},{0,0,-1},{0,0,1},{-1,0,0},{1,0,0}};for(int f=0;f<6;f++)for(int i=0;i<4;i++){var v=faces[f][i];out.vertex(pose.last().pose(),v[0],v[1],v[2]).color((color>>16)&255,(color>>8)&255,color&255,255).uv(i==0||i==1?sprite.getU0():sprite.getU1(),i==0||i==3?sprite.getV1():sprite.getV0()).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(15728880).normal(pose.last().normal(),normals[f][0],normals[f][1],normals[f][2]).endVertex();}}
     private static final class OculusShadows {
         private static final boolean INSTALLED=net.minecraftforge.fml.ModList.get().isLoaded("oculus");
         private static final java.lang.reflect.Method ACTIVE=find();
@@ -431,10 +431,10 @@ public final class BuilderClient {
     }
     @SubscribeEvent public static void render(RenderLevelStageEvent event){if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS||shadows())return;var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;var pose=event.getPoseStack();var cam=event.getCamera().getPosition();
         renderedProjections=0;
-        if(schema!=null&&showProjection&&mc.level.dimension().location().toString().equals(previewDimension)
-                &&(!preview.getBoolean("allConfirmed")||observing||mc.screen instanceof BlueprintEditorScreen
+        if(schema!=null&&showProjection&&mc.level.dimension().identifier().toString().equals(previewDimension)
+                &&(!preview.getBooleanOr("allConfirmed", false)||observing||mc.screen instanceof BlueprintEditorScreen
                     ||mc.screen instanceof BlueprintCoordinatesScreen)){
-            var display=preview.getBoolean("hasPaper")?PaperProjectionClient.displayed(mc):placement();
+            var display=preview.getBooleanOr("hasPaper", false)?PaperProjectionClient.displayed(mc):placement();
             updateGeometry(display);
             for(var planned:plannedProjections)
                 drawProjection(event,pose,cam,planned.placement,true,planned.conflicts);
@@ -442,24 +442,24 @@ public final class BuilderClient {
         }else if(!GEOMETRY.isEmpty()||bakingKey!=-1)clearMeshes();
         EngineerPaperClient.render(mc,event);
         renderFlights(mc,pose,cam,event.getPartialTick());
-        if(!mc.level.dimension().location().toString().equals(jobsDimension))return;
+        if(!mc.level.dimension().identifier().toString().equals(jobsDimension))return;
         var buffers=OVERLAYS;
         for(var j:jobs){
-            for(long post:j.getLongArray("posts")){
+            for(long post:j.getLongArray("posts").orElseGet(() -> new long[0])){
                 if(br.com.kraftcity.employment.client.LimitRenderer.mode(BlockPos.of(post))!=br.com.kraftcity.logistics.LimitViews.Mode.AREA)continue;
-                var site=BlockPos.of(j.getLong("site"));
-                box(event,new AABB(site,site.offset(BlockPos.of(j.getLong("extent")))),.3F,.65F,1F);
+                var site=BlockPos.of(j.getLongOr("site", 0L));
+                box(event,new AABB(site,site.offset(BlockPos.of(j.getLongOr("extent", 0L)))),.3F,.65F,1F);
                 break;
             }
-            if(j.getBoolean("complete"))continue;
-            var center=new Vec3(j.getDouble("labelX"),j.getDouble("labelY"),j.getDouble("labelZ"));
+            if(j.getBooleanOr("complete", false))continue;
+            var center=new Vec3(j.getDoubleOr("labelX", 0D),j.getDoubleOr("labelY", 0D),j.getDoubleOr("labelZ", 0D));
             if(cam.distanceToSqr(center)>4096)continue;
-            int percent=SchematicPlacement.percent(j.getInt("done"),j.getInt("total"),false);
+            int percent=SchematicPlacement.percent(j.getIntOr("done", 0),j.getIntOr("total", 0),false);
             pose.pushPose();
             pose.translate(center.x-cam.x,center.y-cam.y,center.z-cam.z);
             pose.mulPose(event.getCamera().rotation());
             pose.scale(-.025F,-.025F,.025F);
-            var name=Component.literal(j.getString("name"));
+            var name=Component.literal(j.getStringOr("name", ""));
             var progress=Component.literal(percent+"%");
             int progressWidth=mc.font.width(progress);
             int barWidth=54;
@@ -471,7 +471,7 @@ public final class BuilderClient {
             progressRect(pose,bar,barLeft,1,barLeft+barWidth,8,0xFF385A40);
             progressRect(pose,bar,barLeft+1,2,barLeft+barWidth-1,7,0xFF212820);
             if(percent>0)progressRect(pose,bar,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF53DC68);
-            var status=Component.literal(j.getString("status"));
+            var status=Component.literal(j.getStringOr("status", ""));
             if(mc.font.width(status)>0)
                 mc.font.drawInBatch(status,-mc.font.width(status)/2F,11,0xFFFFDD99,false,pose.last().pose(),buffers,false,0x70203040,15728880);
             pose.popPose();
@@ -554,8 +554,8 @@ public final class BuilderClient {
         var origin=display.origin();
         var geometry=GEOMETRY.get(geometryKey(display));
         var special=geometry==null?SPECIAL:geometry.special;
-        var marks=settled&&planning.contains("origin")&&planning.getLong("origin")==origin.asLong()
-            ?planning.getList("marks",Tag.TAG_COMPOUND):new ListTag();
+        var marks=settled&&planning.contains("origin")&&planning.getLongOr("origin", 0L)==origin.asLong()
+            ?planning.getListOrEmpty("marks"):new ListTag();
         if(marks.isEmpty()&&special.isEmpty())return;
         var buffers=MultiBufferSource.immediate(new BufferBuilder(4096));
         var lines=buffers.getBuffer(RenderType.lines());
@@ -571,9 +571,9 @@ public final class BuilderClient {
         var statuses=BuilderPlanning.Status.values();
         for(var raw:marks){
             var mark=(CompoundTag)raw;
-            int status=mark.getInt("status");
+            int status=mark.getIntOr("status", 0);
             if(status<0||status>=statuses.length)continue;
-            var box=new AABB(BlockPos.of(mark.getLong("pos"))).inflate(.005);
+            var box=new AABB(BlockPos.of(mark.getLongOr("pos", 0L))).inflate(.005);
             if(!event.getFrustum().isVisible(box))continue;
             switch(statuses[status]){
                 case SATISFIED -> LevelRenderer.renderLineBox(pose,lines,box,.35F,.88F,.45F,.75F);

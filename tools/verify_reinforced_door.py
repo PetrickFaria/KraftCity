@@ -5,20 +5,20 @@ import zlib
 
 root=Path('src/main');java=root/'java/br/com/residenciasaldeoes';resources=root/'resources'
 main=(java/'ResidenciasDosAldeoes.java').read_text();door=(java/'block/ReinforcedDoorBlock.java').read_text()
-assert 'BLOCKS.register("reinforced_door", ReinforcedDoorBlock::new)' in main
-assert 'ITEMS.register("reinforced_door"' in main and 'CreativeModeTab.TAB_DECORATIONS' in main
+assert 'BLOCKS.register("reinforced_door", () -> new ReinforcedDoorBlock(BLOCKS.key("reinforced_door")))' in main
+assert 'ITEMS.register("reinforced_door"' in main and 'CreativeModeTabs.FUNCTIONAL_BLOCKS' in main
 assert 'extends DoorBlock' in door and 'panelShape' not in door
 assert 'getShape(' not in door and 'getCollisionShape(' not in door
-assert '.strength(5.0F, 5.0F)' in door and 'Material.WOOD' in door
+assert '.strength(5.0F, 5.0F)' in door and 'MapColor.WOOD' in door
 assert 'InteractionResult use(' not in door and 'super.use(' not in door
 assert 'DoorBlock' in door, 'Use the inherited vanilla door state and interaction behavior.'
 item=json.loads((resources/'assets/residenciasaldeoes/models/item/reinforced_door.json').read_text())
 assert item['display']['gui']['scale']==[0.75,1.0,1.0]
-recipe=json.loads((resources/'data/residenciasaldeoes/recipes/reinforced_door.json').read_text())
+recipe=json.loads((resources/'data/residenciasaldeoes/recipe/reinforced_door.json').read_text())
 assert recipe['pattern']==['INI','NDN','INI']
-assert recipe['key']['I']['item']=='minecraft:iron_ingot'
-assert recipe['key']['N']['item']=='minecraft:iron_nugget'
-assert recipe['key']['D']['tag']=='residenciasaldeoes:vanilla_doors'
+assert recipe['key']['I']=='minecraft:iron_ingot'
+assert recipe['key']['N']=='minecraft:iron_nugget'
+assert recipe['key']['D']=='#residenciasaldeoes:vanilla_doors'
 states=json.loads((resources/'assets/residenciasaldeoes/blockstates/reinforced_door.json').read_text())['variants']
 assert len(states)==64
 assert all(states[k]['model'].split('/')[-1].startswith('reinforced_door_') for k in states)

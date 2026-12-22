@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "M M",
+    "MMM",
+    "MMM"
+  ],
+  "key": {
+    "M": "#minecraft:stone_tool_materials"
+  },
+  "result": {
+    "id": "residenciasaldeoes:stone_chestplate"
+  }
+}

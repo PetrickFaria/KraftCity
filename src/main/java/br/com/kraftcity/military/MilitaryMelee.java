@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.block.Blocks;
@@ -44,7 +44,7 @@ final class MilitaryMelee {
             MOVEMENT.put(soldier,movement);
         }
         boolean inRange=inReach(soldier,target)&&soldier.hasLineOfSight(target);
-        long attackAt=station.military.getLong("attackAt");
+        long attackAt=station.military.getLongOr("attackAt", 0L);
         if(now<attackAt-7){
             if(movement.retreat!=null&&now<movement.retreatUntil&&stepBack(level,soldier,target,area,movement.retreat))return;
             hold(soldier,target);

@@ -15,7 +15,7 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.*;
@@ -95,7 +95,7 @@ public final class EmploymentVisualCheck {
             }
             check(altered>0,"The profession XP fill retained the old color");
         }catch(java.io.IOException ex){throw new IllegalStateException(ex);}
-        var skin=new net.minecraft.resources.ResourceLocation("textures/entity/villager/villager.png");
+        var skin=net.minecraft.resources.Identifier.parse("textures/entity/villager/villager.png");
         var arms=br.com.kraftcity.employment.client.WorkerTextures.arms(skin,br.com.kraftcity.employment.client.WorkerTextures.DEFAULT_ROBE);
         var pixels=((net.minecraft.client.renderer.texture.DynamicTexture)mc.getTextureManager().getTexture(arms)).getPixels();
         for(int y=22;y<38;y++)for(int x=44;x<60;x++)
@@ -105,7 +105,7 @@ public final class EmploymentVisualCheck {
             check(pixels.getPixelRGBA(44,30)==robe.getPixelRGBA(24,29),"Default sleeve did not use the brown robe");
         }catch(java.io.IOException ex){throw new IllegalStateException(ex);}
         check(pixels.getPixelRGBA(44,30)!=pixels.getPixelRGBA(44,35),"Sleeve and hand did not use distinct texels");
-        var custom=new net.minecraft.resources.ResourceLocation("residenciasaldeoes","test_custom_sleeve_uv");
+        var custom=net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","test_custom_sleeve_uv");
         var customPixels=new com.mojang.blaze3d.platform.NativeImage(64,64,true);
         customPixels.setPixelRGBA(48,22,0xFF102030);
         customPixels.setPixelRGBA(44,26,0x7D552211);
@@ -269,7 +269,7 @@ public final class EmploymentVisualCheck {
             var confirm=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b->b.getMessage().getString().equals("Demitir")).findFirst().orElseThrow();
             confirm.onPress();
-            WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,menu.snapshot.epoch()));
+            WorkNetwork.CHANNEL.send(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,menu.snapshot.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
         }
         if(ticks==925){
             check(button(screen(mc),"Demitir")==null&&button(screen(mc),"Contratar")!=null,"Dismiss UI remained available at vacant post");
@@ -289,7 +289,7 @@ public final class EmploymentVisualCheck {
             var drops=level.getEntitiesOfClass(ItemEntity.class,new AABB(POST).inflate(2));
             var recovery=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
             check(recovery.size()==1&&EmploymentData.get(level).station(s.id)==null
-                &&ItemStack.isSameItemSameTags(recovery.get(0).getItem(),new ItemStack(WorkModule.INDUSTRIAL.get())),
+                &&ItemStack.isSameItemSameComponents(recovery.get(0).getItem(),new ItemStack(WorkModule.INDUSTRIAL.get())),
                 "Missing stackable generic recovery or stale identity");
             var token=recovery.get(0).getItem().copy();
             recovery.get(0).discard();
@@ -311,7 +311,7 @@ public final class EmploymentVisualCheck {
             check(restored==13&&replacement.getItem(27).is(Items.IRON_HOE),"Recovery lost or copied inventory");
             replacement.setItem(0,new ItemStack(Items.APPLE,restored));
             replacement.setItem(31,new ItemStack(Items.EMERALD));
-            var helper=net.minecraftforge.common.util.FakePlayerFactory.get(level,
+            var helper=br.com.kraftcity.compat.WorkerActor.get(level,
                 new com.mojang.authlib.GameProfile(UUID.randomUUID(),"RecoveryTest"));
             helper.setPos(POST.getX()+.5,POST.getY()+1,POST.getZ()+1.5);
             check(Employment.hire(helper,replacement,worker,Profession.FARMER).equals("ok"),"Generic post could not rehire worker");
@@ -325,7 +325,7 @@ public final class EmploymentVisualCheck {
             EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.getLevel(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
         if(ticks==985){
             selectWorker(mc);click(screen(mc),"Padeiro");check(!button(screen(mc),"Contratar").active,"Commercial hire was enabled without a decided price");capture(mc,"visual-commercial-pending.png");
-            var menu=(WorkMenu)mc.player.containerMenu;WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()));
+            var menu=(WorkMenu)mc.player.containerMenu;WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
         }
         if(ticks==995)mc.player.closeContainer();
         if(ticks==1000)server.execute(()->{

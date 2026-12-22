@@ -10,7 +10,6 @@ import net.minecraft.world.*;
 import net.minecraft.world.entity.player.*;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.*;
-import net.minecraftforge.network.NetworkHooks;
 
 public final class SoldierMenu extends AbstractContainerMenu {
     public static final int STORAGE=9, GEAR_START=32, PLAYER_START=38;
@@ -59,9 +58,9 @@ public final class SoldierMenu extends AbstractContainerMenu {
         return i>=2&&i<Military.GEAR.length&&(stack.getItem() instanceof ArmorItem armor&&armor.getSlot()==Military.GEAR[i]
             ||stack.getEquipmentSlot()==Military.GEAR[i]);
     }
-    public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
-    public static void open(ServerPlayer p,EmploymentData.Station s,UUID via){NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->new SoldierMenu(id,inv,s.id,s.pos,via,s),Component.literal("Soldado")),b->{b.writeUUID(s.id);b.writeBlockPos(s.pos);b.writeBoolean(via!=null);if(via!=null)b.writeUUID(via);});}
-    @Override public boolean stillValid(Player p){if(p.level.isClientSide)return true;if(p!=player||!(p.level instanceof ServerLevel l))return false;var s=station();if(s==null||!s.at(l,pos)||!Military.military(s))return false;if(via!=null)return Employment.validWorkerMenu(p,s,via,workerEpoch);return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof WorkBlockEntity be&&stationId.equals(be.identity())&&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;}
+    public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
+    public static void open(ServerPlayer p,EmploymentData.Station s,UUID via){p.openMenu(new SimpleMenuProvider((id,inv,x)->new SoldierMenu(id,inv,s.id,s.pos,via,s),Component.literal("Soldado")),b->{b.writeUUID(s.id);b.writeBlockPos(s.pos);b.writeBoolean(via!=null);if(via!=null)b.writeUUID(via);});}
+    @Override public boolean stillValid(Player p){if(p.level().isClientSide)return true;if(p!=player||!(p.level() instanceof ServerLevel l))return false;var s=station();if(s==null||!s.at(l,pos)||!Military.military(s))return false;if(via!=null)return Employment.validWorkerMenu(p,s,via,workerEpoch);return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof WorkBlockEntity be&&stationId.equals(be.identity())&&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)MilitaryNetwork.send(p,this,false);}super.broadcastChanges();}
     @Override public void clicked(int index,int button,ClickType type,Player actor){
         if(!stillValid(actor))return;
@@ -83,7 +82,7 @@ public final class SoldierMenu extends AbstractContainerMenu {
 
     private void syncEquipment(){
         var station=station();
-        if(station!=null&&station.worker!=null&&player.level instanceof ServerLevel level
+        if(station!=null&&station.worker!=null&&player.level() instanceof ServerLevel level
             &&level.getEntity(station.worker) instanceof net.minecraft.world.entity.Mob mob)Military.bind(station,mob);
     }
 

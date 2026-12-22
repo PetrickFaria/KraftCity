@@ -11,20 +11,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.ForgeHooksClient;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
@@ -34,7 +34,7 @@ public final class FishingLines {
     private static final Map<Integer,Vector4f> ROD_TIPS=new HashMap<>();
     private static ClientLevel dimension;
     private static boolean capturingRods;
-    private static final RenderType BOBBER=RenderType.entityCutout(new ResourceLocation("textures/entity/fishing_hook.png"));
+    private static final RenderType BOBBER=RenderType.entityCutout(Identifier.parse("textures/entity/fishing_hook.png"));
     private static final MultiBufferSource.BufferSource BUFFER=MultiBufferSource.immediateWithBuffers(
             Map.of(RenderType.lines(),new BufferBuilder(1024),BOBBER,new BufferBuilder(1024)),new BufferBuilder(256));
 
@@ -55,7 +55,7 @@ public final class FishingLines {
 
     public static boolean casting(Villager worker) {
         var line=LINES.get(worker.getId());
-        return line!=null&&line.worker.equals(worker.getUUID())&&worker.level.getGameTime()<line.expires;
+        return line!=null&&line.worker.equals(worker.getUUID())&&worker.level().getGameTime()<line.expires;
     }
 
     public static boolean biting(Villager worker) {
@@ -65,7 +65,7 @@ public final class FishingLines {
     public static void recordRodTip(PoseStack pose,Villager worker,ItemStack item,ItemTransforms.TransformType transform) {
         if(!capturingRods||!(item.getItem() instanceof FishingRodItem)||!casting(worker))return;
         var renderer=Minecraft.getInstance().getItemRenderer();
-        var model=renderer.getModel(item,worker.level,worker,worker.getId()+transform.ordinal());
+        var model=renderer.getModel(item,worker.level(),worker,worker.getId()+transform.ordinal());
         pose.pushPose();
         ForgeHooksClient.handleCameraTransforms(pose,model,transform,false);
         pose.translate(-.5,-.5,-.5);

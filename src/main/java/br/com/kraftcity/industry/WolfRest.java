@@ -16,7 +16,7 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.Vec3;
 
@@ -56,7 +56,7 @@ final class WolfRest extends Goal {
     }
 
     @Override public boolean canUse() {
-        return wolf.level instanceof ServerLevel level && (!IndustrialWork.day(level) || orphan.test(level))
+        return wolf.level() instanceof ServerLevel level && (!IndustrialWork.day(level) || orphan.test(level))
                 && wolf.getTarget() == null && !wolf.isOrderedToSit() && !wolf.isPassenger()
                 && !wolf.isLeashed() && workplace.apply(level) != null;
     }
@@ -97,7 +97,7 @@ final class WolfRest extends Goal {
     }
 
     @Override public void tick() {
-        if (!(wolf.level instanceof ServerLevel level)) return;
+        if (!(wolf.level() instanceof ServerLevel level)) return;
         boolean waitingForTrainer = orphan.test(level);
         if (IndustrialWork.day(level) && !waitingForTrainer) {
             wake(wolf);

@@ -4,7 +4,7 @@ import br.com.kraftcity.employment.Employment;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -12,22 +12,22 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidentDefenseGameTests {
     private record Scene(IsolatedGameTestArea area, ServerLevel level, BlockPos origin, Villager villager) {}
 
-    @GameTest(template = "empty", batch = "resident_zombie_vanilla_combat", timeoutTicks = 320)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_zombie_vanilla_combat", maxTicks=320)
     public static void zombie_and_husk_use_their_attacks_on_residents(GameTestHelper h) {
         start(h, 165888, false, scene -> {
             var zombie = spawn(scene, EntityType.ZOMBIE, 7);
@@ -45,7 +45,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_skeleton_vanilla_combat", timeoutTicks = 380)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_skeleton_vanilla_combat", maxTicks=380)
     public static void skeleton_fires_arrows_at_a_registered_resident(GameTestHelper h) {
         start(h, 166912, false, scene -> {
             var skeleton = spawn(scene, EntityType.SKELETON, 10);
@@ -58,7 +58,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_drowned_and_stray", timeoutTicks = 350)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_drowned_and_stray", maxTicks=350)
     public static void drowned_and_stray_can_select_residents_at_night(GameTestHelper h) {
         start(h, 172032, false, scene -> {
             var drowned = spawn(scene, EntityType.DROWNED, 11);
@@ -72,7 +72,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_spider_brightness", timeoutTicks = 380)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_spider_brightness", maxTicks=380)
     public static void spider_targets_residents_in_darkness_and_stays_neutral_in_daylight(GameTestHelper h) {
         start(h, 167936, false, scene -> {
             var spider = spawn(scene, EntityType.SPIDER, 7);
@@ -89,11 +89,11 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_creeper_vanilla_pursuit", timeoutTicks = 350)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_creeper_vanilla_pursuit", maxTicks=350)
     public static void creeper_ignores_resident_and_still_uses_vanilla_fuse_against_player(GameTestHelper h) {
         start(h, 168960, false, scene -> {
             var creeper = spawn(scene, EntityType.CREEPER, 2);
-            var player = net.minecraftforge.common.util.FakePlayerFactory.get(scene.level,
+            var player = br.com.kraftcity.compat.WorkerActor.get(scene.level,
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "CreeperTarget"));
             var initialHealth = scene.villager.getHealth();
             h.startSequence().thenExecuteFor(45, () -> {
@@ -113,7 +113,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_creeper_shelter", timeoutTicks = 420)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_creeper_shelter", maxTicks=420)
     public static void resident_evades_a_creeper_and_reaches_a_safe_home_in_daylight(GameTestHelper h) {
         start(h, 169984, true, scene -> {
             scene.level.setDayTime(1000);
@@ -134,7 +134,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_unsafe_home_route", timeoutTicks = 430)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_unsafe_home_route", maxTicks=430)
     public static void resident_moves_away_when_a_creeper_blocks_the_way_home(GameTestHelper h) {
         start(h, 173056, true, scene -> {
             var creeper = spawn(scene, EntityType.CREEPER, -4);
@@ -155,7 +155,7 @@ public final class ResidentDefenseGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "resident_neutral_mobs", timeoutTicks = 240)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_neutral_mobs", maxTicks=240)
     public static void neutral_enderman_and_zombified_piglin_keep_their_aggro_rules(GameTestHelper h) {
         start(h, 171008, false, scene -> {
             var enderman = spawn(scene, EntityType.ENDERMAN, 8);

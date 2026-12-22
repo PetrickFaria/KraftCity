@@ -7,7 +7,7 @@ import br.com.kraftcity.employment.Profession;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 
 final class ButcherFoodSupply {
@@ -57,7 +57,7 @@ final class ButcherFoodSupply {
                            Predicate<ItemStack> desired, int needed, String action) {
         return SpecialtyWork.collectIndustrialSupply(level, station, worker, desired, needed, action, (stack, commit) -> {
             var carried = cargo(station);
-            if (!carried.isEmpty() && !ItemStack.isSameItemSameTags(carried, stack)) return false;
+            if (!carried.isEmpty() && !ItemStack.isSameItemSameComponents(carried, stack)) return false;
             var combined = stack.copy();
             combined.grow(carried.getCount());
             if (!store(station, combined, false)) return false;
@@ -85,14 +85,14 @@ final class ButcherFoodSupply {
     }
 
     private static ItemStack cargo(EmploymentData.Station station) {
-        return ItemStack.of(station.industry.getCompound(CARGO));
+        return ItemStack.of(station.industry.getCompoundOrEmpty(CARGO));
     }
 
     private static boolean store(EmploymentData.Station station, ItemStack stack, boolean commit) {
         int slot = reserveSlot(stack);
         int count = 0;
         var existing = slot < 0 ? ItemStack.EMPTY : station.getItem(slot);
-        if (slot >= 0 && (existing.isEmpty() || ItemStack.isSameItemSameTags(existing, stack))) {
+        if (slot >= 0 && (existing.isEmpty() || ItemStack.isSameItemSameComponents(existing, stack))) {
             count = Math.min(stack.getCount(), stack.getMaxStackSize() - existing.getCount());
         }
         var remainder = stack.copy();

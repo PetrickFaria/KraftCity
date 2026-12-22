@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:mangrove_log",
+    "minecraft:mangrove_log"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:mangrove_stump",
+    "count": 4
+  }
+}

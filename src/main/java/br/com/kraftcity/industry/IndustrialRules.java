@@ -61,7 +61,7 @@ public final class IndustrialRules {
     }
     public static int husbandryCapacity(ServerLevel level,EmploymentData.Station station){
         if(station.profession==Profession.WOLF_TRAINER)return level(level,station);
-        int pending=station.industry.getInt("husbandry_pending_width");
+        int pending=station.industry.getIntOr("husbandry_pending_width", 0);
         return husbandryCapacity(pending>=7?pending:size(level,station));
     }
     public static int lumberjackWidth(int option){return 15+10*option;}
@@ -79,13 +79,13 @@ public final class IndustrialRules {
         if(s.profession==Profession.MINER)return 7;
         if(s.profession==Profession.WOLF_TRAINER)return WOLF_TRAINER_WIDTH;
         int max=maximumSize(s.profession,level(l,s));
-        int selected=s.industry.getInt("size");
+        int selected=s.industry.getIntOr("size", 0);
         if(s.profession==Profession.LUMBERJACK){
             if(!s.industry.contains("lumberjack_width")){
                 int option=selected>=5&&selected<=25&&selected%5==0?selected/5-1:0;
                 setLumberjackWidth(s,lumberjackWidth(option));
             }
-            int width=s.industry.getInt("lumberjack_width");
+            int width=s.industry.getIntOr("lumberjack_width", 0);
             return validLumberjackWidth(width,s.worker==null?lumberjackWidth(4):max)?width:lumberjackWidth(0);
         }
         if(s.profession==Profession.COLLECTOR){
@@ -99,7 +99,7 @@ public final class IndustrialRules {
                 int migrated=selected>=7&&validSize(selected,15)?selected+4:minimumSize(s.profession);
                 setApiaryWidth(s,migrated);
             }
-            int width=s.industry.getInt("apiary_width");
+            int width=s.industry.getIntOr("apiary_width", 0);
             return width>=minimumSize(s.profession)&&validSize(width,19)?width:minimumSize(s.profession);
         }
         if(husbandry(s.profession)){
@@ -108,7 +108,7 @@ public final class IndustrialRules {
                 s.industry.putInt("butcher_width",validSize(selected,legacyMax)?Math.max(7,selected):7);
                 s.setChanged();
             }
-            int saved=s.industry.getInt("butcher_width");
+            int saved=s.industry.getIntOr("butcher_width", 0);
             int limit=s.worker==null?15:max;
             int width=validSize(saved,15)?Math.max(7,Math.min(limit,saved)):7;
             if(saved!=width){
@@ -119,7 +119,7 @@ public final class IndustrialRules {
         }
         if(s.profession==Profession.FARMER){
             if(validSize(selected,13))return selected;
-            int legacy=s.industry.getInt("zigzag_size");
+            int legacy=s.industry.getIntOr("zigzag_size", 0);
             selected=validSize(legacy,13)?legacy:max;
             s.industry.putInt("size",selected);
             s.setChanged();

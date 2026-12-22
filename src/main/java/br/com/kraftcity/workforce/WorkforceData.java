@@ -13,7 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -37,7 +37,7 @@ public final class WorkforceData extends SavedData {
             if(level<0||xp<0||fraction<0||fraction>=XP_PARTS)throw new IllegalArgumentException("Invalid progression");
         }
     }
-    private final Map<UUID,Map<ResourceLocation,Progress>> history=new LinkedHashMap<>();
+    private final Map<UUID,Map<Identifier,Progress>> history=new LinkedHashMap<>();
     public boolean hasEmploymentHistory(UUID worker){
         var record=workers.get(worker);
         return history.getOrDefault(worker,Map.of()).entrySet().stream()
@@ -49,25 +49,25 @@ public final class WorkforceData extends SavedData {
         return validLevel(progress(worker,profession.id()).level());
     }
 
-    private static boolean knownProfession(ResourceLocation id){
+    private static boolean knownProfession(Identifier id){
         return java.util.Arrays.stream(br.com.kraftcity.employment.Profession.values()).anyMatch(job -> job.id().equals(id));
     }
 
     private static boolean validLevel(int level){
         return level>=1 && level<=5;
     }
-    public Progress progress(UUID worker,ResourceLocation profession){
+    public Progress progress(UUID worker,Identifier profession){
         Progress saved=history.getOrDefault(worker,Map.of()).get(profession);
         if(saved!=null)return saved;
         WorkerRecord current=workers.get(worker);
         return new Progress(current!=null&&current.profession().filter(profession::equals).isPresent()?current.level():0,0);
     }
     /** Restores an exact saved or administrative value. Earned work goes through awardExperience. */
-    public void setProgress(UUID worker,ResourceLocation profession,int level,long xp){
+    public void setProgress(UUID worker,Identifier profession,int level,long xp){
         setProgress(worker,profession,new Progress(level,xp));
     }
 
-    public void setLevel(UUID worker,ResourceLocation profession,int level){
+    public void setLevel(UUID worker,Identifier profession,int level){
         var old=progress(worker,profession);
         setProgress(worker,profession,new Progress(level,old.xp(),old.fraction()));
     }
@@ -119,7 +119,7 @@ public final class WorkforceData extends SavedData {
         setDirty();
     }
 
-    private void setProgress(UUID worker,ResourceLocation profession,Progress progress){
+    private void setProgress(UUID worker,Identifier profession,Progress progress){
         history.computeIfAbsent(worker,k->new LinkedHashMap<>()).put(profession,progress);
         WorkerRecord current=workers.get(worker);
         if(current!=null&&current.profession().filter(profession::equals).isPresent())
@@ -158,19 +158,19 @@ public final class WorkforceData extends SavedData {
         ListTag entries = new ListTag();
         for (WorkerRecord worker : workers.values()) {
             CompoundTag entry = new CompoundTag();
-            entry.putUUID("id", worker.id());
+            entry.store("id", net.minecraft.core.UUIDUtil.CODEC, worker.id());
             worker.profession().ifPresent(id -> entry.putString("profession", id.toString()));
             entry.putInt("level", worker.level());
             worker.workstation().ifPresent(post -> {
                 CompoundTag p = new CompoundTag();
                 p.putString("type", post.type().toString());
-                p.putString("dimension", post.dimension().location().toString());
+                p.putString("dimension", post.dimension().identifier().toString());
                 p.putLong("position", post.position().asLong());
                 entry.put("workstation", p);
             });
             worker.area().ifPresent(area -> {
                 CompoundTag a = new CompoundTag();
-                a.putString("dimension", area.dimension().location().toString());
+                a.putString("dimension", area.dimension().identifier().toString());
                 a.putLong("min", area.min().asLong());
                 a.putLong("max", area.max().asLong());
                 entry.put("area", a);
@@ -183,7 +183,7 @@ public final class WorkforceData extends SavedData {
         tag.put("workers", entries);
         ListTag past=new ListTag();
         history.forEach((id,professions)->professions.forEach((profession,progress)->{
-            CompoundTag e=new CompoundTag();e.putUUID("id",id);e.putString("profession",profession.toString());
+            CompoundTag e=new CompoundTag();e.store("id", net.minecraft.core.UUIDUtil.CODEC,id);e.putString("profession",profession.toString());
             e.putInt("level",progress.level());e.putLong("xp",progress.xp());
             if(progress.fraction()>0)e.putInt("xp_fraction",progress.fraction());
             past.add(e);
@@ -196,51 +196,51 @@ public final class WorkforceData extends SavedData {
     }
 
     public static WorkforceData load(CompoundTag tag) {
-        if (tag.getInt("schema") != SCHEMA) {
-            throw new IllegalArgumentException("Unsupported KraftCity workforce schema: " + tag.getInt("schema"));
+        if (tag.getIntOr("schema", 0) != SCHEMA) {
+            throw new IllegalArgumentException("Unsupported KraftCity workforce schema: " + tag.getIntOr("schema", 0));
         }
         WorkforceData data = new WorkforceData();
-        boolean oldWolfProfession=!tag.getBoolean("wolf_trainer_split");
-        for (Tag raw : tag.getList("workers", Tag.TAG_COMPOUND)) {
+        boolean oldWolfProfession=!tag.getBooleanOr("wolf_trainer_split", false);
+        for (Tag raw : tag.getListOrEmpty("workers")) {
             CompoundTag entry = (CompoundTag) raw;
-            Optional<ResourceLocation> profession = entry.contains("profession", Tag.TAG_STRING)
-                    ? Optional.of(savedProfession(entry.getString("profession"),oldWolfProfession)) : Optional.empty();
+            Optional<Identifier> profession = entry.contains("profession", Tag.TAG_STRING)
+                    ? Optional.of(savedProfession(entry.getStringOr("profession", ""),oldWolfProfession)) : Optional.empty();
             Optional<Workstation> post = Optional.empty();
             if (entry.contains("workstation", Tag.TAG_COMPOUND)) {
-                CompoundTag p = entry.getCompound("workstation");
-                post = Optional.of(new Workstation(savedProfession(p.getString("type"),oldWolfProfession),
-                        dimension(p), BlockPos.of(p.getLong("position"))));
+                CompoundTag p = entry.getCompoundOrEmpty("workstation");
+                post = Optional.of(new Workstation(savedProfession(p.getStringOr("type", ""),oldWolfProfession),
+                        dimension(p), BlockPos.of(p.getLongOr("position", 0L))));
             }
             Optional<WorkArea> area = Optional.empty();
             if (entry.contains("area", Tag.TAG_COMPOUND)) {
-                CompoundTag a = entry.getCompound("area");
-                area = Optional.of(new WorkArea(dimension(a), BlockPos.of(a.getLong("min")), BlockPos.of(a.getLong("max"))));
+                CompoundTag a = entry.getCompoundOrEmpty("area");
+                area = Optional.of(new WorkArea(dimension(a), BlockPos.of(a.getLongOr("min", 0L)), BlockPos.of(a.getLongOr("max", 0L))));
             }
             List<ItemStack> inventory = new java.util.ArrayList<>();
-            for (Tag stack : entry.getList("inventory", Tag.TAG_COMPOUND)) inventory.add(ItemStack.of((CompoundTag) stack));
-            WorkerRecord worker = new WorkerRecord(entry.getUUID("id"), profession, entry.getInt("level"), post, area, inventory);
+            for (Tag stack : entry.getListOrEmpty("inventory")) inventory.add(ItemStack.of((CompoundTag) stack));
+            WorkerRecord worker = new WorkerRecord(entry.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), profession, entry.getIntOr("level", 0), post, area, inventory);
             if (data.workers.putIfAbsent(worker.id(), worker) != null) {
                 throw new IllegalArgumentException("Duplicate worker UUID: " + worker.id());
             }
         }
-        for(Tag raw:tag.getList("profession_history",Tag.TAG_COMPOUND)){
+        for(Tag raw:tag.getListOrEmpty("profession_history")){
             CompoundTag e=(CompoundTag)raw;
-            data.history.computeIfAbsent(e.getUUID("id"),k->new LinkedHashMap<>())
-                .put(savedProfession(e.getString("profession"),oldWolfProfession),new Progress(e.getInt("level"),e.getLong("xp"),
-                    net.minecraft.util.Mth.clamp(e.getInt("xp_fraction"),0,XP_PARTS-1)));
+            data.history.computeIfAbsent(e.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),k->new LinkedHashMap<>())
+                .put(savedProfession(e.getStringOr("profession", ""),oldWolfProfession),new Progress(e.getIntOr("level", 0),e.getLongOr("xp", 0L),
+                    Math.clamp(e.getIntOr("xp_fraction", 0),0,XP_PARTS-1)));
         }
-        var kills=tag.getCompound("soldier_kills");
+        var kills=tag.getCompoundOrEmpty("soldier_kills");
         for(var key:kills.getAllKeys())data.militaryKills.put(UUID.fromString(key),Math.max(0,kills.getLong(key)));
         data.setDirty(oldWolfProfession);
-        if(!tag.getBoolean("earned_levels_restored"))data.restoreEarnedLevels();
+        if(!tag.getBooleanOr("earned_levels_restored", false))data.restoreEarnedLevels();
         return data;
     }
 
-    private static ResourceLocation savedProfession(String name,boolean oldWolfProfession){
-        var id=new ResourceLocation(name);
+    private static Identifier savedProfession(String name,boolean oldWolfProfession){
+        var id=Identifier.parse(name);
         return oldWolfProfession&&id.equals(Profession.BREEDER.id())?Profession.WOLF_TRAINER.id():id;
     }
     private static ResourceKey<Level> dimension(CompoundTag tag) {
-        return ResourceKey.create(Registry.DIMENSION_REGISTRY, new ResourceLocation(tag.getString("dimension")));
+        return ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, Identifier.parse(tag.getStringOr("dimension", "")));
     }
 }

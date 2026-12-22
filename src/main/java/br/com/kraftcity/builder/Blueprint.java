@@ -3,7 +3,7 @@ package br.com.kraftcity.builder;
 import java.util.*;
 import net.minecraft.core.*;
 import net.minecraft.nbt.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.*;
@@ -37,7 +37,7 @@ public final class Blueprint {
             minX=Math.min(minX,c.pos.getX()); minY=Math.min(minY,c.pos.getY()); minZ=Math.min(minZ,c.pos.getZ());
             maxX=Math.max(maxX,c.pos.getX()); maxY=Math.max(maxY,c.pos.getY()); maxZ=Math.max(maxZ,c.pos.getZ());
             var missing=unresolved.get(c.pos);
-            if(missing!=null){unknown.merge(missing.getString("Name"),1,Integer::sum);continue;}
+            if(missing!=null){unknown.merge(missing.getStringOr("Name", ""),1,Integer::sum);continue;}
             if(unsafe(c.state))errors.add("Bloco não autorizado: "+key(c.state));
             Item item=material(c.state);if(item==Items.AIR)errors.add("Sem procedimento seguro: "+key(c.state));else if(primary(i))counts.merge(item,materialAmount(c.state),Integer::sum);if(waterlogged(c.state))counts.merge(Items.WATER_BUCKET,1,Integer::sum);
             if(c.state.getBlock() instanceof CropBlock&&c.state.getValue(((CropBlock)c.state.getBlock()).getAgeProperty())>0)errors.add("Cultivo maduro exige crescimento: "+key(c.state));
@@ -115,7 +115,7 @@ public final class Blueprint {
 
     public CompoundTag save(){
         var t=new CompoundTag();
-        t.putUUID("id",id);
+        t.store("id", net.minecraft.core.UUIDUtil.CODEC,id);
         t.putString("name",name);
         t.putString("digest",digest);
         t.put("size",coordinates(size));
@@ -152,11 +152,11 @@ public final class Blueprint {
     }
 
     public static Blueprint read(CompoundTag t,String name,String digest){
-        return read(t,name,false,true,t.hasUUID("id")?t.getUUID("id"):UUID.randomUUID());
+        return read(t,name,false,true,t.read("id", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():UUID.randomUUID());
     }
 
     static Blueprint readStored(CompoundTag tag){
-        return read(tag,tag.getString("name"),true,false,tag.getUUID("id"));
+        return read(tag,tag.getStringOr("name", ""),true,false,tag.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
     }
 
     static Blueprint readImport(CompoundTag tag,String name,UUID exportedId){
@@ -176,12 +176,12 @@ public final class Blueprint {
         var missing=new HashMap<Integer,CompoundTag>();
         for(var raw:palette){
             var p=(CompoundTag)raw;
-            var key=ResourceLocation.tryParse(p.getString("Name"));
+            var key=Identifier.tryParse(p.getStringOr("Name", ""));
             if(!p.contains("Name",Tag.TAG_STRING)||key==null||key.getPath().isEmpty()||key.toString().length()>256)
                 throw new IllegalArgumentException("Identificador de bloco inválido");
             if(p.contains("Properties")&&!p.contains("Properties",Tag.TAG_COMPOUND))
                 throw new IllegalArgumentException("Properties inválido: "+key);
-            var props=p.getCompound("Properties");
+            var props=p.getCompoundOrEmpty("Properties");
             for(String property:props.getAllKeys())if(!props.contains(property,Tag.TAG_STRING))
                 throw new IllegalArgumentException("Valor de propriedade inválido: "+key+" "+property);
             if(!ForgeRegistries.BLOCKS.containsKey(key)){
@@ -210,7 +210,7 @@ public final class Blueprint {
         for(var raw:rawBlocks){
             var b=(CompoundTag)raw;
             var at=position(b,"pos");
-            int index=b.getInt("state");
+            int index=b.getIntOr("state", 0);
             if(!b.contains("state",Tag.TAG_INT)||index<0||index>=states.size())throw new IllegalArgumentException("Índice de paleta inválido em "+at.toShortString());
             if(at.getX()<0||at.getY()<0||at.getZ()<0||at.getX()>=size.getX()||at.getY()>=size.getY()||at.getZ()>=size.getZ()){
                 throw new IllegalArgumentException("Posição fora da região: "+at.toShortString());
@@ -244,7 +244,7 @@ public final class Blueprint {
     private static BlockPos position(CompoundTag tag,String name){
         var values=list(tag,name,Tag.TAG_INT);
         if(values.size()!=3)throw new IllegalArgumentException("Coordenadas inválidas: "+name);
-        return new BlockPos(values.getInt(0),values.getInt(1),values.getInt(2));
+        return new BlockPos(values.getIntOr(0, 0),values.getIntOr(1, 0),values.getIntOr(2, 0));
     }
 
     public static BlockPos transform(BlockPos p,BlockPos size,int turns,int mirror){int x=mirror==1?size.getX()-1-p.getX():p.getX(),z=mirror==2?size.getZ()-1-p.getZ():p.getZ();return switch(Math.floorMod(turns,4)){case 1->new BlockPos(size.getZ()-1-z,p.getY(),x);case 2->new BlockPos(size.getX()-1-x,p.getY(),size.getZ()-1-z);case 3->new BlockPos(z,p.getY(),size.getX()-1-x);default->new BlockPos(x,p.getY(),z);};}

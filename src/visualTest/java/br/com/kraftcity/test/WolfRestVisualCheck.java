@@ -27,7 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -106,7 +106,7 @@ final class WolfRestVisualCheck {
         System.out.println("WOLF_VANILLA_SIT_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
     }
 
-    private static float[] modelPose(net.minecraft.client.model.WolfModel<Wolf> model,Wolf wolf) throws ReflectiveOperationException {
+    private static float[] modelPose(net.minecraft.client.model.animal.wolf.WolfModel<Wolf> model,Wolf wolf) throws ReflectiveOperationException {
         model.prepareMobModel(wolf,0,0,0);
         model.setupAnim(wolf,0,0,0,0,0);
         var names=java.util.List.of("head","body","upperBody","tail","rightHindLeg","leftHindLeg","rightFrontLeg","leftFrontLeg");

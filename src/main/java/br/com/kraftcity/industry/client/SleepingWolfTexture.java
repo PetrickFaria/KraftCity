@@ -9,24 +9,24 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraftforge.fml.ModList;
 
 /** Keep the active wolf texture and replace only the eye pixels in the vanilla UV layout. */
 public final class SleepingWolfTexture extends AbstractTexture {
-    private static final Map<ResourceLocation, ResourceLocation> TEXTURES = new HashMap<>();
+    private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
     private static final Map<Wolf,Selection> SELECTED = new WeakHashMap<>();
-    private record Selection(ResourceLocation original,ResourceLocation resting,int readyAt) {}
-    private final ResourceLocation original;
+    private record Selection(Identifier original,Identifier resting,int readyAt) {}
+    private final Identifier original;
 
-    private SleepingWolfTexture(ResourceLocation original) {
+    private SleepingWolfTexture(Identifier original) {
         this.original = original;
     }
 
-    public static ResourceLocation get(Wolf wolf,ResourceLocation original) {
+    public static Identifier get(Wolf wolf,Identifier original) {
         var cached=SELECTED.get(wolf);
         if(cached!=null&&cached.original.equals(original)&&wolf.tickCount<cached.readyAt)return cached.resting;
         var selected=EtfTexture.variant(wolf,original);
@@ -36,9 +36,9 @@ public final class SleepingWolfTexture extends AbstractTexture {
         return resting;
     }
 
-    private static ResourceLocation get(ResourceLocation original) {
+    private static Identifier get(Identifier original) {
         return TEXTURES.computeIfAbsent(original, key -> {
-            var location = new ResourceLocation("residenciasaldeoes", "sleeping_wolf/" + key.getNamespace() + "/" + key.getPath());
+            var location = Identifier.fromNamespaceAndPath("residenciasaldeoes", "sleeping_wolf/" + key.getNamespace() + "/" + key.getPath());
             Minecraft.getInstance().getTextureManager().register(location, new SleepingWolfTexture(key));
             return location;
         });
@@ -51,15 +51,15 @@ public final class SleepingWolfTexture extends AbstractTexture {
             if(!ModList.get().isLoaded("entity_texture_features"))return null;
             try {
                 return Class.forName("traben.entity_texture_features.ETFApi").getMethod(
-                        "getCurrentETFVariantTextureOfEntity",Entity.class,ResourceLocation.class);
+                        "getCurrentETFVariantTextureOfEntity",Entity.class,Identifier.class);
             } catch (ReflectiveOperationException | LinkageError unavailable) {
                 return null;
             }
         }
 
-        private static ResourceLocation variant(Wolf wolf,ResourceLocation original) {
+        private static Identifier variant(Wolf wolf,Identifier original) {
             if(VARIANT!=null)try {
-                if(VARIANT.invoke(null,wolf,original) instanceof ResourceLocation variant) return variant;
+                if(VARIANT.invoke(null,wolf,original) instanceof Identifier variant) return variant;
             } catch (ReflectiveOperationException | LinkageError unavailable) {
                 return original;
             }

@@ -3,14 +3,14 @@ package br.com.residenciasaldeoes.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import br.com.residenciasaldeoes.data.SkinApplicationMode;
 import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.layers.VillagerProfessionLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.client.renderer.entity.VillagerRenderer;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -81,7 +81,7 @@ public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel
     @Override public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight, Villager villager,
                                  float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
                                  float netHeadYaw, float headPitch) {
-        ResourceLocation skin = VillagerSkinTextures.get(villager.getUUID());
+        Identifier skin = VillagerSkinTextures.get(villager.getUUID());
         if (skin == null) return;
         boolean complete=VillagerSkinTextures.isComplete(villager.getUUID());
         if(ResidentAppearanceModels.usesSteve(villager)){
@@ -107,13 +107,13 @@ public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel
         renderPieces(poses,buffers,light,villager,model,VillagerSkinTextures.accessories(villager.getUUID()));
     }
 
-    private void renderSteveSkin(PoseStack poses,MultiBufferSource buffers,int light,ResourceLocation skin){
+    private void renderSteveSkin(PoseStack poses,MultiBufferSource buffers,int light,Identifier skin){
         Object parentModel=getParentModel();
         if(parentModel instanceof EntityModel<?> model)model.renderToBuffer(poses,buffers.getBuffer(ResidentSkinRenderType.layer(skin)),light,
                 OverlayTexture.NO_OVERLAY,1.0F,1.0F,1.0F,1.0F);
     }
 
-    private void renderSkin(PoseStack poses,MultiBufferSource buffers,int light,ResourceLocation skin){
+    private void renderSkin(PoseStack poses,MultiBufferSource buffers,int light,Identifier skin){
         getParentModel().renderToBuffer(poses,buffers.getBuffer(ResidentSkinRenderType.layer(skin)),light,
                 OverlayTexture.NO_OVERLAY,1.0F,1.0F,1.0F,1.0F);
     }
@@ -121,7 +121,7 @@ public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel
     /** Extra clothing and accessories are cuboids attached in the local coordinates of vanilla model parts. */
     private static void renderPieces(PoseStack poses,MultiBufferSource buffers,int light,Villager villager,
                                      VillagerModel<Villager> model,List<VillagerSkinTextures.PreparedPart> parts){
-        for(var piece:parts){ResourceLocation texture=VillagerSkinTextures.extraTexture(villager.getUUID(),piece.texture());if(texture==null)continue;
+        for(var piece:parts){Identifier texture=VillagerSkinTextures.extraTexture(villager.getUUID(),piece.texture());if(texture==null)continue;
             net.minecraft.client.model.geom.ModelPart root=model.root();
             net.minecraft.client.model.geom.ModelPart anchor=switch(piece.anchor()){
                 case "HEAD"->model.getHead();case "BODY"->root.getChild("body");case "ARMS"->root.getChild("arms");

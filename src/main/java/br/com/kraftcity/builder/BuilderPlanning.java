@@ -1,5 +1,8 @@
 package br.com.kraftcity.builder;
 
+import net.minecraftforge.eventbus.api.bus.CancellableEventBus;
+import net.minecraftforge.eventbus.api.event.MutableEvent;
+import net.minecraftforge.eventbus.api.event.characteristic.Cancellable;
 import br.com.kraftcity.employment.EmploymentData;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,16 +32,13 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.Cancelable;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /** Server-side, read-only inspection of a possible placement. */
@@ -201,10 +201,10 @@ public final class BuilderPlanning {
 
     public static Map<BlockPos,BlockState> approved(CompoundTag plan) {
         if(plan==null||!plan.contains("replacements",Tag.TAG_LONG_ARRAY))return Map.of();
-        var palette=plan.getList("replacementPalette",Tag.TAG_COMPOUND);
+        var palette=plan.getListOrEmpty("replacementPalette");
         var states=new ArrayList<BlockState>(palette.size());
         for(var raw:palette)states.add(NbtUtils.readBlockState((CompoundTag)raw));
-        var entries=plan.getLongArray("replacements");
+        var entries=plan.getLongArray("replacements").orElseGet(() -> new long[0]);
         if(entries.length%2!=0)return Map.of();
         var result=new LinkedHashMap<BlockPos,BlockState>();
         for(int i=0;i<entries.length;i+=2){
@@ -256,8 +256,8 @@ public final class BuilderPlanning {
     public enum Access { TERRAIN, STOCK, CAPTURE }
 
     /** Claim integrations can deny read-only planning checks without simulating a player click. */
-    @Cancelable
-    public static final class AccessCheck extends Event {
+    public static final class AccessCheck extends MutableEvent implements Cancellable {
+        public static final CancellableEventBus<AccessCheck> BUS = CancellableEventBus.create(AccessCheck.class);
         public final ServerLevel level;
         public final ServerPlayer player;
         public final BlockPos pos;
@@ -273,7 +273,7 @@ public final class BuilderPlanning {
 
     static boolean mayInspect(ServerLevel level,ServerPlayer player,BlockPos pos,Access access) {
         return player.mayBuild() && level.mayInteract(player,pos)
-            && !MinecraftForge.EVENT_BUS.post(new AccessCheck(level,player,pos,access));
+            && !AccessCheck.BUS.post(new AccessCheck(level,player,pos,access));
     }
 
     /** Supplies planned neighbors to vanilla support checks without writing a block or loading a chunk. */
@@ -303,7 +303,7 @@ public final class BuilderPlanning {
         @Override public boolean hasChunk(int x,int z) { return getChunk(x,z,ChunkStatus.FULL,false) != null; }
         @Override public BlockGetter getChunkForCollisions(int x,int z) { return hasChunk(x,z) ? this : null; }
         @Override public int getHeight(Heightmap.Types type,int x,int z) {
-            return hasChunk(x >> 4,z >> 4) ? level.getHeight(type,x,z) : level.getMinBuildHeight();
+            return hasChunk(x >> 4,z >> 4) ? level.getHeight(type,x,z) : level.getMinY();
         }
         @Override public int getSkyDarken() { return level.getSkyDarken(); }
         @Override public BiomeManager getBiomeManager() { return level.getBiomeManager(); }

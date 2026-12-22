@@ -16,7 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -136,7 +136,7 @@ public final class ResidentWorkplaceRoutes {
     }
 
     public static boolean ownsNavigation(Villager resident) {
-        return VISITS.containsKey(resident) && resident.level instanceof ServerLevel level
+        return VISITS.containsKey(resident) && resident.level() instanceof ServerLevel level
             && unemployed(level, resident) && canVisit(level, resident);
     }
 
@@ -185,7 +185,7 @@ public final class ResidentWorkplaceRoutes {
         }
 
         long now = level.getGameTime();
-        if (!canVisit(level, resident) || !navigation.isDone() || !resident.isOnGround()
+        if (!canVisit(level, resident) || !navigation.isDone() || !resident.onGround()
                 || now < NEXT_VISIT.getOrDefault(resident, 0L)) return;
 
         var enclosing = areas.stream().filter(area -> area.contains(resident.position().add(0,.125,0)))
@@ -286,8 +286,8 @@ public final class ResidentWorkplaceRoutes {
     private static List<BlockPos> edgeSpots(BlockPos start, AABB area, Villager near) {
         int west = (int) area.minX, east = (int) area.maxX - 1;
         int north = (int) area.minZ, south = (int) area.maxZ - 1;
-        int x = Mth.clamp(near.getBlockX(), west, east);
-        int z = Mth.clamp(near.getBlockZ(), north, south);
+        int x = Math.clamp(near.getBlockX(), west, east);
+        int z = Math.clamp(near.getBlockZ(), north, south);
         var spots = new ArrayList<BlockPos>();
         for (int distance = 1; distance <= 3; distance++) {
             for (int dy : new int[]{0, -1, 1}) {

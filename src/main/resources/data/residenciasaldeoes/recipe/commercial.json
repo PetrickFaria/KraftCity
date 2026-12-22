@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PCP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "C": "minecraft:crafting_table"
+  },
+  "result": {
+    "id": "residenciasaldeoes:commercial",
+    "count": 1
+  }
+}

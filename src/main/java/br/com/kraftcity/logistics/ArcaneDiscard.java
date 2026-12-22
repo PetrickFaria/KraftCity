@@ -5,7 +5,7 @@ import com.mojang.logging.LogUtils;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +21,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 final class ArcaneDiscard {
     private static final String MOD = "bausarcanos";
     private static final String CHEST_CLASS = "br.com.petrick.bausarcanos.ArcaneChest";
-    private static final ResourceLocation ENDER = new ResourceLocation(MOD, "bau_ender");
+    private static final Identifier ENDER = Identifier.fromNamespaceAndPath(MOD, "bau_ender");
     private static final String OWNER = "discard_arcane_owner";
     private static final String CHANNEL = "discard_arcane_channel";
     private record Api(Field channel, Method get, Method inventory) {}
@@ -86,15 +86,15 @@ final class ArcaneDiscard {
 
     static boolean authorize(BlockEntity tile, ServerPlayer player, EmploymentData.Station station,boolean source) {
         int channel = channel(tile);
-        if (channel==0 || !unobstructed(player.getLevel(), tile)) return false;
-        station.industry.putUUID(bindingKey(OWNER,source), player.getUUID());
+        if (channel==0 || !unobstructed(player.level(), tile)) return false;
+        station.industry.store(bindingKey(OWNER,source), net.minecraft.core.UUIDUtil.CODEC, player.getUUID());
         station.industry.putInt(bindingKey(CHANNEL,source), channel);
         return true;
     }
 
     static boolean channelMatches(BlockEntity tile, EmploymentData.Station station,boolean source) {
         int channel = channel(tile);
-        return channel!=0 && station.industry.hasUUID(bindingKey(OWNER,source)) && station.industry.getInt(bindingKey(CHANNEL,source))==channel;
+        return channel!=0 && station.industry.read(bindingKey(OWNER,source), net.minecraft.core.UUIDUtil.CODEC).isPresent() && station.industry.getIntOr(bindingKey(CHANNEL,source), 0)==channel;
     }
 
     static void clear(EmploymentData.Station station,boolean source) {
@@ -104,9 +104,9 @@ final class ArcaneDiscard {
 
     static boolean sameChannel(EmploymentData.Station station){
         var data=station.industry;
-        return data.hasUUID(OWNER)&&data.hasUUID(bindingKey(OWNER,true))
-            &&data.getUUID(OWNER).equals(data.getUUID(bindingKey(OWNER,true)))
-            &&data.getInt(CHANNEL)==data.getInt(bindingKey(CHANNEL,true));
+        return data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&data.read(bindingKey(OWNER,true), net.minecraft.core.UUIDUtil.CODEC).isPresent()
+            &&data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(data.read(bindingKey(OWNER,true), net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+            &&data.getIntOr(CHANNEL, 0)==data.getIntOr(bindingKey(CHANNEL,true), 0);
     }
 
     private static boolean unobstructed(ServerLevel level, BlockEntity tile) {
@@ -117,10 +117,10 @@ final class ArcaneDiscard {
     static SimpleContainer builderInventory(ServerLevel level, BlockEntity tile, EmploymentData.Station station, UUID owner) {
         if (!isEnder(tile) || !tile.getBlockPos().equals(DiscardBinding.peekBoundPosition(level,station))
                 || !channelMatches(tile, station, false) || !unobstructed(level, tile)
-                || !owner.equals(station.industry.getUUID(OWNER))) return null;
+                || !owner.equals(station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) return null;
         var player = level.getServer().getPlayerList().getPlayer(owner);
         if (player == null || player.isSpectator() || !level.mayInteract(player, tile.getBlockPos())) return null;
-        return ownerInventory(level, owner, station.industry.getInt(CHANNEL));
+        return ownerInventory(level, owner, station.industry.getIntOr(CHANNEL, 0));
     }
 
     private static SimpleContainer ownerInventory(ServerLevel level, UUID owner, int channel) {
@@ -150,9 +150,9 @@ final class ArcaneDiscard {
             :DiscardBinding.targets(level,station,tile.getBlockPos());
         if (!linked || !channelMatches(tile, station,source)
             || !unobstructed(level, tile)) return null;
-        var owner = level.getServer().getPlayerList().getPlayer(station.industry.getUUID(bindingKey(OWNER,source)));
+        var owner = level.getServer().getPlayerList().getPlayer(station.industry.read(bindingKey(OWNER,source), net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if (owner==null || !level.mayInteract(owner, tile.getBlockPos())) return null;
-        var inventory = ownerInventory(level, owner.getUUID(), station.industry.getInt(bindingKey(CHANNEL,source)));
+        var inventory = ownerInventory(level, owner.getUUID(), station.industry.getIntOr(bindingKey(CHANNEL,source), 0));
         if (inventory == null) return null;
         return new InvWrapper(inventory) {
             @Override public ItemStack extractItem(int slot, int amount, boolean simulate) {

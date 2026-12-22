@@ -8,7 +8,7 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "residenciasaldeoes")
@@ -18,7 +18,7 @@ public final class LumberjackRecoveryCommand {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("lenhador").requires(source -> source.hasPermission(2)).then(
+            Commands.literal("lenhador").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("recuperar_arvore").then(
                     Commands.argument("posto", BlockPosArgument.blockPos()).then(
                         Commands.argument("raiz", BlockPosArgument.blockPos()).then(

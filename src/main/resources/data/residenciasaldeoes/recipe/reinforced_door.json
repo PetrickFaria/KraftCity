@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "INI",
+    "NDN",
+    "INI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "N": "minecraft:iron_nugget",
+    "D": "#residenciasaldeoes:vanilla_doors"
+  },
+  "result": {
+    "id": "residenciasaldeoes:reinforced_door",
+    "count": 1
+  }
+}

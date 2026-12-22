@@ -13,14 +13,11 @@ import br.com.residenciasaldeoes.menu.AnchorMenu;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.network.PacketDistributor;
 
 public final class LimitViews {
@@ -61,8 +58,8 @@ public final class LimitViews {
     }
 
     public static Mode mode(EmploymentData.Station station) {
-        if (station.industry.contains(WORK_MODE)) return Mode.read(station.industry.getInt(WORK_MODE));
-        return station.industry.getBoolean("preview") ? Mode.AREA : Mode.OFF;
+        if (station.industry.contains(WORK_MODE)) return Mode.read(station.industry.getIntOr(WORK_MODE, 0));
+        return station.industry.getBooleanOr("preview", false) ? Mode.AREA : Mode.OFF;
     }
 
     public static void set(EmploymentData.Station station, Mode mode) {
@@ -72,11 +69,11 @@ public final class LimitViews {
     }
 
     public static void sync(ServerPlayer player) {
-        var level = player.getLevel();
+        var level = player.level();
         var entries = new ArrayList<Entry>();
         for (var home : ResidenceData.get(level).homes()) {
             if (!home.dimension.equals(level.dimension()) || !level.hasChunkAt(home.pos)) continue;
-            var mode = ModNetwork.previewMode(player, home.dimension.location(), home.pos);
+            var mode = ModNetwork.previewMode(player, home.dimension.identifier(), home.pos);
             if (mode != Mode.OFF) entries.add(new Entry(home.pos, System.RESIDENTIAL, mode));
         }
         for (var station : EmploymentData.get(level).stations()) {
@@ -84,14 +81,14 @@ public final class LimitViews {
             var mode = mode(station);
             if (mode != Mode.OFF) entries.add(new Entry(station.pos, system(station), mode));
         }
-        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Snapshot(level.dimension().location(),
-                List.copyOf(entries.subList(0, Math.min(entries.size(), 4096)))));
+        ModNetwork.CHANNEL.send(new Snapshot(level.dimension().identifier(),
+                List.copyOf(entries.subList(0, Math.min(entries.size(), 4096)))), PacketDistributor.PLAYER.with(player));
     }
 
     public record Cycle(BlockPos pos) {
         public void encode(FriendlyByteBuf buf) { buf.writeBlockPos(pos); }
         public static Cycle decode(FriendlyByteBuf buf) { return new Cycle(buf.readBlockPos()); }
-        public void handle(Supplier<NetworkEvent.Context> context) {
+        public void handle(CustomPayloadEvent.Context context) {
             var ctx = context.get();
             var player = ctx.getSender();
             if (player != null && player.containerMenu.stillValid(player)) {
@@ -99,7 +96,7 @@ public final class LimitViews {
                 var level = player.getLevel();
                 if (menu instanceof AnchorMenu anchor && anchor.workResident() == null && pos.equals(anchor.getPos())
                         && level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity) {
-                    var dimension = level.dimension().location();
+                    var dimension = level.dimension().identifier();
                     ModNetwork.setPreviewMode(player, dimension, pos, ModNetwork.previewMode(player, dimension, pos).next());
                     VillagerResidenceEvents.syncPreviews(player);
                     ctx.setPacketHandled(true);
@@ -121,9 +118,9 @@ public final class LimitViews {
         }
     }
 
-    public record Snapshot(ResourceLocation dimension, List<Entry> entries) {
+    public record Snapshot(Identifier dimension, List<Entry> entries) {
         public void encode(FriendlyByteBuf buf) {
-            buf.writeResourceLocation(dimension);
+            buf.writeIdentifier(dimension);
             buf.writeVarInt(entries.size());
             for (var entry : entries) {
                 buf.writeBlockPos(entry.pos);
@@ -133,7 +130,7 @@ public final class LimitViews {
         }
 
         public static Snapshot decode(FriendlyByteBuf buf) {
-            var dimension = buf.readResourceLocation();
+            var dimension = buf.readIdentifier();
             int count = buf.readVarInt();
             if (count < 0 || count > 4096) throw new IllegalArgumentException("Invalid limit view count");
             var entries = new ArrayList<Entry>(count);
@@ -143,10 +140,10 @@ public final class LimitViews {
             return new Snapshot(dimension, List.copyOf(entries));
         }
 
-        public void handle(Supplier<NetworkEvent.Context> context) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+        public void handle(CustomPayloadEvent.Context context) {
+            br.com.kraftcity.core.ClientCallbacks.run(() ->
                     br.com.kraftcity.employment.client.LimitRenderer.receive(dimension, entries));
-            context.get().setPacketHandled(true);
+            context.setPacketHandled(true);
         }
     }
 

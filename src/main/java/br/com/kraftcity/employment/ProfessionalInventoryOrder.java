@@ -45,7 +45,7 @@ public final class ProfessionalInventoryOrder {
             var remainder=stack.copy();
             if(remainder.isStackable()){
                 for(var stackInOrder:stacks){
-                    if(!ItemStack.isSameItemSameTags(remainder,stackInOrder))continue;
+                    if(!ItemStack.isSameItemSameComponents(remainder,stackInOrder))continue;
                     int amount=Math.min(remainder.getCount(),capacity(container,stackInOrder)-stackInOrder.getCount());
                     if(amount<=0)continue;
                     stackInOrder.grow(amount);

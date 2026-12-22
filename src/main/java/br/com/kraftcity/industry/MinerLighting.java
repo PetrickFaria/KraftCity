@@ -10,7 +10,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -30,8 +30,8 @@ final class MinerLighting {
     static void plan(ServerLevel level,EmploymentData.Station station,BlockPos origin,Direction direction,int size,int depth) {
         boolean vertical=direction.getAxis().isVertical();
         var left=vertical?Direction.WEST:direction.getCounterClockWise();
-        var pending=station.industry.getList(PENDING,Tag.TAG_COMPOUND);
-        var invalid=station.industry.getList(INVALID,Tag.TAG_LONG);
+        var pending=station.industry.getListOrEmpty(PENDING);
+        var invalid=station.industry.getListOrEmpty(INVALID);
         for(var side:new Direction[]{left,left.getOpposite()}){
             var pos=origin.relative(direction,depth).relative(side,size/2);
             var state=Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING,side.getOpposite());
@@ -47,7 +47,7 @@ final class MinerLighting {
                 }
             }
             long key=pos.asLong();
-            if(illuminated(level,pos)||pending.stream().anyMatch(tag->((CompoundTag)tag).getLong("position")==key)
+            if(illuminated(level,pos)||pending.stream().anyMatch(tag->((CompoundTag)tag).getLongOr("position", 0L)==key)
                     ||invalid.stream().anyMatch(tag->((net.minecraft.nbt.LongTag)tag).getAsLong()==key))continue;
             var entry=new CompoundTag();
             entry.putLong("position",key);
@@ -61,7 +61,7 @@ final class MinerLighting {
     }
 
     static boolean service(ServerLevel level,EmploymentData.Station station,Villager worker,int size,boolean mayResupply) {
-        var pending=station.industry.getList(PENDING,Tag.TAG_COMPOUND);
+        var pending=station.industry.getListOrEmpty(PENDING);
         long now=level.getGameTime();
         if(pending.isEmpty()||now<RETRY.getOrDefault(worker,0L))return false;
         var stock=oneTorch(level,station);
@@ -140,7 +140,7 @@ final class MinerLighting {
         pending.remove(index);
         if(pending.isEmpty())station.industry.remove(PENDING);
         if(!lit){
-            var invalid=station.industry.getList(INVALID,Tag.TAG_LONG);
+            var invalid=station.industry.getListOrEmpty(INVALID);
             invalid.add(net.minecraft.nbt.LongTag.valueOf(pos.asLong()));
             station.industry.put(INVALID,invalid);
         }

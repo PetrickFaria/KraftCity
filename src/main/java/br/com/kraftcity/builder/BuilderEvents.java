@@ -3,13 +3,13 @@ package br.com.kraftcity.builder;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class BuilderEvents {
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent event){
-        if(event.phase!=TickEvent.Phase.END)return;
-        var server=event.getServer();
+    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post event){
+
+        var server=event.server();
         BuilderWork.tick(server.overworld());
         BlueprintLibrary.tickCaptures(server);
         BuilderDrafts.tick(server);

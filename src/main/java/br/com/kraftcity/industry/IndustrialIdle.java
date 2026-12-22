@@ -13,10 +13,10 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BushBlock;
-import net.minecraft.world.level.block.FarmBlock;
+import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -39,12 +39,12 @@ public final class IndustrialIdle {
 
     static void enforceDeadline(Villager worker){
         var walk=WALKS.get(worker);
-        if(walk==null||walk.deadline()==0||worker.level.getGameTime()<walk.deadline())return;
+        if(walk==null||walk.deadline()==0||worker.level().getGameTime()<walk.deadline())return;
         boolean walking=walk.path()!=null&&worker.getNavigation().getPath()==walk.path();
         interrupt(worker);
         if(!(IndustrialWork.ownsNavigation(worker)||br.com.kraftcity.commerce.CommercialWork.ownsNavigation(worker))||!walking&&!worker.getNavigation().isDone())return;
         if(walking)worker.getMoveControl().setWantedPosition(worker.getX(),worker.getY(),worker.getZ(),0);
-        pause(worker,worker.level.getGameTime(),true);
+        pause(worker,worker.level().getGameTime(),true);
     }
 
     public static void tick(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -133,7 +133,7 @@ public final class IndustrialIdle {
         if(!area.contains(center)||!level.hasChunkAt(pos))return false;
         var feet=level.getBlockState(pos);
         var floor=level.getBlockState(pos.below());
-        return !(feet.getBlock() instanceof BushBlock)&&!(floor.getBlock() instanceof FarmBlock)
+        return !(feet.getBlock() instanceof BushBlock)&&!(floor.getBlock() instanceof FarmlandBlock)
             &&!floor.is(Blocks.MAGMA_BLOCK)&&!feet.is(Blocks.POWDER_SNOW)
             &&!(floor.getBlock() instanceof net.minecraft.world.level.block.CampfireBlock)
             &&!feet.isBurning(level,pos)&&!floor.isBurning(level,pos.below())

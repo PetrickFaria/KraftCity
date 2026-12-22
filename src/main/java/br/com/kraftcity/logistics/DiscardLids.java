@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -33,7 +33,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.level.ChunkEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -50,7 +50,7 @@ public final class DiscardLids {
     private static final Map<ServerLevel,Set<BlockPos>> BARRELS_TO_RESET=new IdentityHashMap<>();
 
     public static boolean accessible(ServerLevel level,Villager worker,BlockPos pos){
-        if(!worker.isAlive()||worker.level!=level||!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
+        if(!worker.isAlive()||worker.level()!=level||!level.hasChunkAt(pos)||worker.distanceToSqr(Vec3.atCenterOf(pos))>9)return false;
         var hit=level.clip(new ClipContext(worker.getEyePosition(),Vec3.atCenterOf(pos),
             ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,worker));
         return hit.getType()==HitResult.Type.MISS||hit.getBlockPos().equals(pos);
@@ -122,8 +122,8 @@ public final class DiscardLids {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.LevelTickEvent event){
-        if(event.phase!=TickEvent.Phase.END||!(event.level instanceof ServerLevel level))return;
+    public static void tick(TickEvent.LevelTickEvent.Post event){
+        if(!(event.level() instanceof ServerLevel level))return;
         resetLoadedBarrels(level);
         var openTiles=OPEN.get(level);
         if(openTiles==null)return;

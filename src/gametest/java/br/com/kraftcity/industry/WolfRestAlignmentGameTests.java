@@ -3,15 +3,15 @@ package br.com.kraftcity.industry;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class WolfRestAlignmentGameTests {
-    @GameTest(template="empty",batch="trainer_blueprints")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/trainer_blueprints")
     public static void all_five_blueprints_rotate_without_moving_or_repeating_blue_squares(GameTestHelper helper) {
         var origin=helper.absolutePos(new BlockPos(4,2,8));
         int[][][] blue = {

@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.Vec3;
 
 public final class BuilderCrew {
@@ -72,7 +72,7 @@ public final class BuilderCrew {
             reserved.add(feet);
             if(ProfessionalReturn.idleAt(level,worker,feet,front)){
                 worker.getPersistentData().remove("KCIndustrialReturnToPost");
-                if(station.industry.getBoolean("builder_return")){
+                if(station.industry.getBooleanOr("builder_return", false)){
                     station.industry.remove("builder_return");
                     station.setChanged();
                 }

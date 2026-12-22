@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.aquarium.AquaristWork;
@@ -93,7 +94,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         }
         if(aquaristLayout) {
             if (container instanceof EmploymentData.Station station && player instanceof ServerPlayer server)
-                AquariumStock.prepare(server.getLevel(), station);
+                AquariumStock.prepare(server.level(), station);
             addAquariumSlots();
         } else if(!hiring){
             int stockX=fieldLayout?FARM_GRID_X:bakerLayout?BAKER_GRID_X:94;
@@ -104,8 +105,8 @@ public final class WorkMenu extends AbstractContainerMenu {
                 addCommercialRecipeSlots();
                 bakerProgress = addDataSlot(stationData(station -> station.profession==Profession.BAKER
                         ? BakerWork.displayedProgress(station) : station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()
-                        ? station.commerce.getInt("elapsed") : BakerWork.RECIPE_TICKS));
-                bakerInputLocked = addDataSlot(stationData(station -> station.commerce.getInt("elapsed") > 0 ? 1 : 0));
+                        ? station.commerce.getIntOr("elapsed", 0) : BakerWork.RECIPE_TICKS));
+                bakerInputLocked = addDataSlot(stationData(station -> station.commerce.getIntOr("elapsed", 0) > 0 ? 1 : 0));
             }
             if(fieldLayout){
                 boolean husbandry=br.com.kraftcity.industry.IndustrialRules.husbandry(this.profession);
@@ -160,10 +161,10 @@ public final class WorkMenu extends AbstractContainerMenu {
 
     private void addAquariumSlots() {
         aquaristLevel = addDataSlot(stationData(station -> station.worker == null ? 0
-                : br.com.kraftcity.industry.IndustrialRules.level(((ServerPlayer)player).getLevel(), station)));
+                : br.com.kraftcity.industry.IndustrialRules.level(((ServerPlayer)player).level(), station)));
         for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) {
             final int index = slot;
-            aquaticAnimals[slot] = addDataSlot(stationData(station -> AquariumAnimals.display(((ServerPlayer) player).getLevel(), station, index)));
+            aquaticAnimals[slot] = addDataSlot(stationData(station -> AquariumAnimals.display(((ServerPlayer) player).level(), station, index)));
             int row = slot < 5 ? 0 : slot < 10 ? 1 : 2;
             addSlot(new Slot(inventory, index, AQUARIUM_WIDTH / 2 - 8 + 18 * AQUARIUM_COLUMNS[slot], 63 + 18 * row) {
                 @Override public boolean isActive() { return !settingsPage && (index < aquaristCapacity() || hasItem()); }
@@ -181,7 +182,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         });
         for (var species : AquaticSpecies.values()) {
             breedingQueues[species.ordinal()] = addDataSlot(stationData(station ->
-                    AquaristWork.canQueue(((ServerPlayer) player).getLevel(), station, species)
+                    AquaristWork.canQueue(((ServerPlayer) player).level(), station, species)
                             ? AquaristWork.pending(station, species) + 1 : 0));
         }
     }
@@ -193,9 +194,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     /** Queue widgets depend on the synchronized slot state, even when only data slots change. */
     @Override public void setData(int index, int value) {
         super.setData(index, value);
-        if (aquaristLayout && player.level.isClientSide)
-            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
-                    () -> () -> br.com.kraftcity.employment.client.WorkScreen.refreshAquarium(this));
+        if (aquaristLayout && player.level().isClientSide)
+            br.com.kraftcity.core.ClientCallbacks.run(() -> br.com.kraftcity.employment.client.WorkScreen.refreshAquarium(this));
     }
     private void addCommercialRecipeSlots() {
         boolean baker=profession==Profession.BAKER;
@@ -266,10 +266,10 @@ public final class WorkMenu extends AbstractContainerMenu {
             @Override public boolean mayPickup(Player player){return !bakerLayout||isActive();}
         };
     }
-    public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
+    public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
     @Override public boolean stillValid(Player p){
-        if(p.level.isClientSide)return true;
-        if(p!=player||!(p.level instanceof ServerLevel l))return false;
+        if(p.level().isClientSide)return true;
+        if(p!=player||!(p.level() instanceof ServerLevel l))return false;
         var s=station();
         if(s==null||hiring&&!s.canHire()||!s.at(l,pos)||s!=inventory||s.profession!=profession)return false;
         if(viaWorker!=null)return Employment.validWorkerMenu(p,s,viaWorker,workerEpoch);
@@ -281,8 +281,8 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
     public void selectMilitaryCandidate(ServerPlayer p,UUID worker){
         if(!hiring||sector!=Profession.Sector.MILITARY||!stillValid(p))return;
-        boolean eligible=Employment.candidates(p.getLevel()).stream().anyMatch(v->v.getUUID().equals(worker));
-        int price=eligible?Employment.cost(p.getLevel(),Profession.SOLDIER,worker):0;
+        boolean eligible=Employment.candidates(p.level()).stream().anyMatch(v->v.getUUID().equals(worker));
+        int price=eligible?Employment.cost(p.level(),Profession.SOLDIER,worker):0;
         setMilitaryPaymentLimit(price);
         var station=station();
         var payment=station.getItem(EmploymentData.PAYMENT);
@@ -303,14 +303,14 @@ public final class WorkMenu extends AbstractContainerMenu {
         var station=station();
         var job=Profession.values()[selected];
         if(job.sector!=station.sector)return;
-        if(Employment.cost(player.getLevel(),job,worker)==0
-                &&br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker,job)){
-            if(!player.isAlive()||!player.mayBuild()||player.isSpectator()||!player.getLevel().mayInteract(player,pos))return;
+        if(Employment.cost(player.level(),job,worker)==0
+                &&br.com.kraftcity.workforce.WorkforceData.get(player.level()).hasEmploymentHistory(worker,job)){
+            if(!player.isAlive()||!player.mayBuild()||player.isSpectator()||!player.level().mayInteract(player,pos))return;
             var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),
                     net.minecraft.core.Direction.UP,pos,false);
-            var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
-            if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY||!stillValid(player))return;
-            if(br.com.kraftcity.workforce.WorkforceData.get(player.getLevel()).hasEmploymentHistory(worker,job)){
+            boolean canInteract = BlockInteraction.canUseBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
+            if(!canInteract||!stillValid(player))return;
+            if(br.com.kraftcity.workforce.WorkforceData.get(player.level()).hasEmploymentHistory(worker,job)){
                 var result=Employment.hire(player,station,worker,Profession.values()[selected]);
                 status=result.equals("ok")?"Recontratação gratuita concluída.":"Morador ou posto indisponível.";
                 if(result.equals("ok")){
@@ -328,7 +328,7 @@ public final class WorkMenu extends AbstractContainerMenu {
         var job=Profession.values()[selected];
         var station=station();
         var payment=station.getItem(EmploymentData.PAYMENT);
-        int price=Employment.cost(p.getLevel(),job,worker);
+        int price=Employment.cost(p.level(),job,worker);
         if((job==Profession.FARMER||job==Profession.BEEKEEPER||job==Profession.LUMBERJACK||job==Profession.COLLECTOR||job==Profession.SOLDIER)&&price>=0&&payment.is(Items.EMERALD)&&payment.getCount()>price
             &&!roomFor(p.getInventory(),payment,payment.getCount()-price)){
             status="Libere espaço para receber o troco.";
@@ -344,7 +344,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     private static boolean roomFor(Inventory inventory,ItemStack stack,int count){
         for(var existing:inventory.items){
             if(existing.isEmpty())count-=stack.getMaxStackSize();
-            else if(ItemStack.isSameItemSameTags(existing,stack))
+            else if(ItemStack.isSameItemSameComponents(existing,stack))
                 count-=Math.max(0,stack.getMaxStackSize()-existing.getCount());
             if(count<=0)return true;
         }
@@ -357,11 +357,11 @@ public final class WorkMenu extends AbstractContainerMenu {
         station.setItem(EmploymentData.PAYMENT,balance);
     }
     public void recoverBalance(ServerPlayer p){
-        if(!fieldLayout||!stillValid(p)||!p.mayBuild()||p.isSpectator()||!p.getLevel().mayInteract(p,pos))return;
+        if(!fieldLayout||!stillValid(p)||!p.mayBuild()||p.isSpectator()||!p.level().mayInteract(p,pos))return;
         var station=station();
         var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(pos),net.minecraft.core.Direction.UP,pos,false);
-        var event=net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,InteractionHand.MAIN_HAND,pos,hit);
-        if(event.isCanceled()||event.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY||!stillValid(p))return;
+        boolean canInteract = BlockInteraction.canUseBlock(p,InteractionHand.MAIN_HAND,pos,hit);
+        if(!canInteract||!stillValid(p))return;
         returnBalance(p,station);
         sync(p);
     }
@@ -370,7 +370,7 @@ public final class WorkMenu extends AbstractContainerMenu {
     public void openHiring(ServerPlayer p){if(stillValid(p)&&station().canHire()){var s=station();p.closeContainer();WorkBlock.open(p,s,null,true);}}
     @Override public void broadcastChanges(){
         if(player instanceof ServerPlayer p){var s=station();if(!stillValid(p)||s==null||(hiring&&!s.canHire())||(!hiring&&s.profession==null)){p.closeContainer();return;}
-            long now=p.level.getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
+            long now=p.level().getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
         super.broadcastChanges();
     }
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
@@ -384,7 +384,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                 return;
             }
             super.clicked(slot,button,type,p);
-            if (canEditAquarium(server)) AquariumStock.stock(server.getLevel(), station());
+            if (canEditAquarium(server)) AquariumStock.stock(server.level(), station());
             return;
         }
         super.clicked(slot,button,type,p);
@@ -396,14 +396,14 @@ public final class WorkMenu extends AbstractContainerMenu {
     }
 
     private boolean canEditAquarium(ServerPlayer player) {
-        return player.mayBuild() && !player.isSpectator() && player.getLevel().mayInteract(player, pos);
+        return player.mayBuild() && !player.isSpectator() && player.level().mayInteract(player, pos);
     }
 
     private boolean aquariumAccepts(ItemStack stack) {
         if (!(player instanceof ServerPlayer server)) return AquariumBuckets.supports(stack);
-        if (AquariumBuckets.canInsert(server.getLevel(),stack)) return true;
+        if (AquariumBuckets.canInsert(server.level(),stack)) return true;
         if (!stack.isEmpty() && stack.getItem() instanceof net.minecraft.world.item.BucketItem)
-            server.displayClientMessage(net.minecraft.network.chat.Component.literal("Esse balde de animal ainda não é compatível."),true);
+            server.sendSystemMessage(net.minecraft.network.chat.Component.literal("Esse balde de animal ainda não é compatível."),true);
         return false;
     }
 
@@ -414,14 +414,14 @@ public final class WorkMenu extends AbstractContainerMenu {
         if (!replacement.isEmpty() && (slot >= aquaristCapacity() || replacement.getCount() != 1
                 || !aquariumAccepts(replacement))) return;
         var post = station();
-        if (AquariumStock.collect(player.getLevel(), post, slot, bucket -> {
+        if (AquariumStock.collect(player.level(), post, slot, bucket -> {
             if (hotbar < 0) setCarried(bucket);
             else playerInventory.setItem(hotbar, bucket);
             return true;
         })) {
             if (!replacement.isEmpty()) {
                 post.setItem(slot, replacement);
-                AquariumStock.stock(player.getLevel(), post);
+                AquariumStock.stock(player.level(), post);
             }
         }
     }
@@ -433,7 +433,7 @@ public final class WorkMenu extends AbstractContainerMenu {
             int destination = inventory.getFreeSlot();
             if (destination < 0) return ItemStack.EMPTY;
             var before = getSlot(index).getItem().copy();
-            return AquariumStock.collect(server.getLevel(), station(), index, bucket -> {
+            return AquariumStock.collect(server.level(), station(), index, bucket -> {
                 if (!inventory.getItem(destination).isEmpty()) return false;
                 inventory.setItem(destination, bucket);
                 return true;

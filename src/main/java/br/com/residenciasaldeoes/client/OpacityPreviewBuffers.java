@@ -2,7 +2,7 @@ package br.com.residenciasaldeoes.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 /** Applies the selected alpha to every model pass, including the vanilla skin. */
 public final class OpacityPreviewBuffers implements MultiBufferSource {

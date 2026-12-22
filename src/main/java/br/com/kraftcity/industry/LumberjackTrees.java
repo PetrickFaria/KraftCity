@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.KraftSavedData;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,12 +22,15 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.level.BlockEvent;
 
 /** Conservative recognition of a rooted trunk with a naturally supported crown. */
 final class LumberjackTrees extends SavedData {
+    private static final SavedDataType<LumberjackTrees> TYPE = KraftSavedData.type(
+            "kraftcity_placed_logs", LumberjackTrees::new, LumberjackTrees::read, LumberjackTrees::save);
     static final int HEIGHT = 32;
     static final int RADIUS = 8;
     static final int MAX_LOGS = 160;
@@ -36,15 +41,15 @@ final class LumberjackTrees extends SavedData {
 
     private static LumberjackTrees read(CompoundTag nbt) {
         var result = new LumberjackTrees();
-        for (long pos : nbt.getLongArray("constructed")) result.constructed.add(pos);
+        for (long pos : nbt.getLongArray("constructed").orElseGet(() -> new long[0])) result.constructed.add(pos);
         return result;
     }
 
     private static LumberjackTrees get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(LumberjackTrees::read, LumberjackTrees::new, "kraftcity_placed_logs");
+        return KraftSavedData.get(level, TYPE);
     }
 
-    @Override public CompoundTag save(CompoundTag nbt) {
+    private CompoundTag save(CompoundTag nbt) {
         nbt.putLongArray("constructed", constructed.stream().mapToLong(Long::longValue).toArray());
         return nbt;
     }

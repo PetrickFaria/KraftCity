@@ -10,7 +10,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -29,7 +29,7 @@ final class ButcherDeferredDrops extends SavedData {
         var drop = new ItemEntity(level, worker.getX(), worker.getY() + .15, worker.getZ(), stacks.getFirst().copy());
         drop.setDeltaMovement(0, 0, 0);
         drop.setDefaultPickUpDelay();
-        drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION, station.id);
+        drop.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC, station.id);
         if (!level.addFreshEntity(drop)) return false;
         stacks.removeFirst();
         if (stacks.isEmpty()) drops.waiting.remove(worker.getUUID());
@@ -39,7 +39,7 @@ final class ButcherDeferredDrops extends SavedData {
 
     static ButcherDeferredDrops load(CompoundTag tag) {
         var drops = new ButcherDeferredDrops();
-        var workers = tag.getList("workers", Tag.TAG_COMPOUND);
+        var workers = tag.getListOrEmpty("workers");
         for (int i = 0; i < workers.size(); i++) {
             var entry = workers.getCompound(i);
             if (!entry.hasUUID("worker")) continue;
@@ -58,7 +58,7 @@ final class ButcherDeferredDrops extends SavedData {
         var workers = new ListTag();
         waiting.forEach((worker, stacks) -> {
             var entry = new CompoundTag();
-            entry.putUUID("worker", worker);
+            entry.store("worker", net.minecraft.core.UUIDUtil.CODEC, worker);
             var deferred = new ListTag();
             for (var stack : stacks) deferred.add(stack.save(new CompoundTag()));
             entry.put("deferred", deferred);

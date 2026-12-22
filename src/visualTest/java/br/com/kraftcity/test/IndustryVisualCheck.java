@@ -13,7 +13,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 
@@ -22,9 +24,9 @@ import net.minecraft.world.level.block.*;
 public final class IndustryVisualCheck {
     private static String pendingCapture,completedCapture;
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent
-    public static void captureFrame(net.minecraftforge.event.TickEvent.RenderTickEvent event){
-        if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END||pendingCapture==null)return;
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
+    public static void captureFrame(net.minecraftforge.event.TickEvent.RenderTickEvent.Post event){
+        if(pendingCapture==null)return;
         var mc=Minecraft.getInstance();
         Screenshot.grab(new File("../build"),pendingCapture,mc.getMainRenderTarget(),message->{});
         completedCapture=pendingCapture;
@@ -40,7 +42,7 @@ public final class IndustryVisualCheck {
     private static int bindingDelay,boundsWait;
     private static volatile boolean chestSelected;
     private static List<ItemStack> stockBeforeCapture;
-    private static final net.minecraft.resources.ResourceLocation ARCANE = new net.minecraft.resources.ResourceLocation("bausarcanos","bau_ender");
+    private static final net.minecraft.resources.Identifier ARCANE = net.minecraft.resources.Identifier.fromNamespaceAndPath("bausarcanos","bau_ender");
     private static final Map<Profession,UUID> ids=new EnumMap<>(Profession.class);
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     // Keep the demo workstations away from the generated GameTest grid.

@@ -3,12 +3,12 @@ package br.com.residenciasaldeoes.client;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid=ResidenciasDosAldeoes.MODID,value=Dist.CLIENT)
@@ -26,7 +26,7 @@ public final class ResidentRegistrationInput {
         event.setCanceled(true);
         event.setSwingHand(false);
         active=false;
-        ModNetwork.CHANNEL.sendToServer(new ModNetwork.CancelRegistration());
+        ModNetwork.CHANNEL.send(new ModNetwork.CancelRegistration(), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){active=false;}

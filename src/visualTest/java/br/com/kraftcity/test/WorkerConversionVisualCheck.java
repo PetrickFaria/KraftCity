@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -14,13 +15,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.ZombieVillager;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
 
 public final class WorkerConversionVisualCheck {
     private static final BlockPos POST=new BlockPos(184,-57,45);
@@ -45,7 +45,7 @@ public final class WorkerConversionVisualCheck {
         level.addFreshEntity(worker);
         var id=worker.getUUID();
         check("ok".equals(ResidenceData.get(level).link(level,HOME,worker)),"Farmer test residence");
-        var actor=FakePlayerFactory.getMinecraft(level);
+        var actor=WorkerActor.getMinecraft(level);
         actor.setPos(Vec3.atBottomCenterOf(POST.south()));
         station.setItem(31,new ItemStack(Items.EMERALD,16));
         check("ok".equals(Employment.hire(actor,station,id,Profession.FARMER)),"Farmer test hire");

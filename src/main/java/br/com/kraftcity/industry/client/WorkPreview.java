@@ -3,14 +3,14 @@ package br.com.kraftcity.industry.client;
 import br.com.kraftcity.industry.IndustryNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.ModList;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -59,7 +59,7 @@ public final class WorkPreview {
         RenderSystem.depthMask(false);
         VertexConsumer fill=null;
         for(var e:entries){
-            if(!mc.level.dimension().location().equals(e.dimension()))continue;
+            if(!mc.level.dimension().identifier().equals(e.dimension()))continue;
             BlockPos pos=e.pos();int r=e.size()/2;
             double renderDistance=mc.options.renderDistance().get()*16.0+16.0;
             if(cam.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)>renderDistance*renderDistance)continue;

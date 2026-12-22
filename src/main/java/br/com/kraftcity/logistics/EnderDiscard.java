@@ -1,8 +1,8 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.compat.WorkerActor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
-import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 
@@ -33,7 +33,7 @@ public final class EnderDiscard {
         var data=chest.getPersistentData();
         if (!data.hasUUID(OWNER)) return null;
         var player=level.getServer().getPlayerList().getPlayer(data.getUUID(OWNER));
-        if (player==null || player instanceof FakePlayer || !level.mayInteract(player,chest.getBlockPos())) return null;
+        if (player==null || player instanceof WorkerActor || !level.mayInteract(player,chest.getBlockPos())) return null;
         return new InvWrapper(player.getEnderChestInventory()) {
             @Override public net.minecraft.world.item.ItemStack extractItem(int slot,int amount,boolean simulate) {
                 return extract?super.extractItem(slot,amount,simulate):net.minecraft.world.item.ItemStack.EMPTY;

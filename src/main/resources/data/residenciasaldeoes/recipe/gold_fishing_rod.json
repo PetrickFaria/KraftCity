@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  M",
+    " MS",
+    "M S"
+  ],
+  "key": {
+    "M": "minecraft:gold_ingot",
+    "S": "minecraft:string"
+  },
+  "result": {
+    "id": "residenciasaldeoes:gold_fishing_rod"
+  }
+}

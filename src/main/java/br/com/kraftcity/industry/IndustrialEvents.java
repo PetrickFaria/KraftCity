@@ -5,16 +5,17 @@ import java.util.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.animal.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraftforge.event.*;
 import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 public final class IndustrialEvents {
     private final Map<UUID,Long> next=new HashMap<>();private int cursor;
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent e){
-        var server=ServerLifecycleHooks.getCurrentServer();if(e.phase!=TickEvent.Phase.END||server==null)return;
+    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post e){
+        var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         for(var level:server.getAllLevels())LumberjackPlantings.settleGrowth(level);
         long now=server.getTickCount();
         var industrial=EmploymentData.get(server.overworld()).stations().stream().filter(IndustrialWork::industrial).toList();
@@ -51,7 +52,7 @@ public final class IndustrialEvents {
         }
         if(station.profession==Profession.FISHERMAN&&level.getEntity(station.worker) instanceof Villager fisher
                 &&FishermanWork.casting(fisher)){
-            int elapsed=station.industry.getInt("fish_elapsed");
+            int elapsed=station.industry.getIntOr("fish_elapsed", 0);
             int duration=FishermanWork.duration(IndustrialRules.level(level,station));
             int biteStart=FishermanWork.biteStart(duration);
             int boundary=elapsed<biteStart?biteStart:duration;
@@ -59,26 +60,26 @@ public final class IndustrialEvents {
         }
         next.put(station.id,now+interval);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
         LumberjackTrees.placed(event);
         if(event.getLevel() instanceof ServerLevel level
-            &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof net.minecraftforge.common.util.FakePlayer)
+            &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof br.com.kraftcity.compat.WorkerActor)
             &&!event.isCanceled()){
             LumberjackPlantings.placed(level,event.getPos(),event.getPlacedBlock());
             ButcherFence.forgetPlacement(level,event.getPos());
         }
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void broke(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
         if(event.getLevel() instanceof ServerLevel level
-            &&!(event.getPlayer() instanceof net.minecraftforge.common.util.FakePlayer)&&!event.isCanceled())
+            &&!(event.getPlayer() instanceof br.com.kraftcity.compat.WorkerActor)&&!event.isCanceled())
             {
                 LumberjackPlantings.playerBroke(level,event.getPos());
                 ButcherFence.forgetPlacement(level,event.getPos());
             }
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void fenceExplosion(net.minecraftforge.event.level.ExplosionEvent.Detonate event){
         if(event.getLevel() instanceof ServerLevel level)
             for(var pos:event.getAffectedBlocks()){
@@ -89,7 +90,7 @@ public final class IndustrialEvents {
             }
     }
     @SubscribeEvent public void trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
-        if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l){
+        if(e.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel l){
             var station=EmploymentData.get(l).assigned(v.getUUID());
             if(station!=null&&!FarmerLogistics.allowsTrample(v,e.getPos())){
                 e.setCanceled(true);
@@ -97,17 +98,17 @@ public final class IndustrialEvents {
             }
         }
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void butcherBirth(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
         ButcherWork.birth(event);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
-        if(event.getEntity() instanceof Villager worker&&worker.level instanceof ServerLevel)
+        if(event.getEntity() instanceof Villager worker&&worker.level() instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
-        if(event.getEntity() instanceof Animal animal&&animal.level instanceof ServerLevel level)
+        if(event.getEntity() instanceof Animal animal&&animal.level() instanceof ServerLevel level)
             ButcherWork.observeMovement(level,animal);
-        if(event.getEntity() instanceof net.minecraft.world.entity.Mob mob&&mob.level instanceof ServerLevel level){
+        if(event.getEntity() instanceof net.minecraft.world.entity.Mob mob&&mob.level() instanceof ServerLevel level){
             WolfTrainerWork.endFlight(mob,false);
             WolfTerritory.tick(level,mob);
         }
@@ -117,9 +118,9 @@ public final class IndustrialEvents {
         if(e.getEntity() instanceof Wolf wolf&&wolf.level instanceof ServerLevel level )
             WolfTrainerWork.tick(level,wolf);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
-        if(event.getEntity() instanceof net.minecraft.world.entity.Mob animal&&animal.level instanceof ServerLevel level
+        if(event.getEntity() instanceof net.minecraft.world.entity.Mob animal&&animal.level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof Wolf wolf&&WolfTrainerWork.managed(level,wolf)
                 &&WolfTrainerWork.protectedTarget(level,animal)){
             event.setCanceled(true);
@@ -130,14 +131,14 @@ public final class IndustrialEvents {
         }
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void wolfDefense(net.minecraftforge.event.entity.living.LivingDamageEvent event){
-        if(event.getAmount()>0&&event.getEntity().level instanceof ServerLevel level
+        if(event.getAmount()>0&&event.getEntity().level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker)
             WolfTrainerWork.defend(level,event.getEntity(),attacker);
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
         if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel)
             WolfTerritory.joined(mob);
@@ -147,18 +148,18 @@ public final class IndustrialEvents {
         }
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel l&&!Employment.active(v))IndustrialWork.restoreHand(v);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void butcherDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event){
-        if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level
+        if(event.getEntity() instanceof Animal animal && animal.level() instanceof ServerLevel level
             && event.getSource().getEntity() instanceof Villager worker) {
             var station=ButcherWork.slaughterStation(level,animal,worker);
             if(station==null)return;
             var drops = event.getDrops();
-            drops.forEach(drop -> drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id));
+            drops.forEach(drop -> drop.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id));
             var data = animal.getPersistentData();
-            if (!data.getBoolean(ButcherWork.GOLD_SLAUGHTER)) return;
+            if (!data.getBooleanOr(ButcherWork.GOLD_SLAUGHTER, false)) return;
             data.remove(ButcherWork.GOLD_SLAUGHTER);
-            var goods = drops.stream().filter(drop -> drop.getPersistentData().hasUUID(FarmerLogistics.HARVEST_STATION)
+            var goods = drops.stream().filter(drop -> drop.getPersistentData().read(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 && ProfessionalLoot.matches(Profession.BUTCHER, drop.getItem())).toList();
             if (goods.isEmpty() || !ProfessionalToolOutput.rollGoldBonus(level.random)) return;
             for (var original : goods) {
@@ -166,19 +167,19 @@ public final class IndustrialEvents {
                     original.getZ(), original.getItem().copy());
                 extra.setDeltaMovement(original.getDeltaMovement());
                 extra.setDefaultPickUpDelay();
-                extra.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id);
+                extra.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id);
                 drops.add(extra);
             }
         }
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGH)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.HIGH)
     public void died(net.minecraftforge.event.entity.living.LivingDeathEvent e){
-        if(e.getEntity() instanceof Villager v&&v.level instanceof ServerLevel)LumberjackWork.pause(v);
+        if(e.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel)LumberjackWork.pause(v);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void livestockDied(net.minecraftforge.event.entity.living.LivingDeathEvent event){
-        if(event.getEntity() instanceof Animal animal && animal.level instanceof ServerLevel level)
+        if(event.getEntity() instanceof Animal animal && animal.level() instanceof ServerLevel level)
             ButcherWork.removeAnimal(level,animal);
     }
     @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){

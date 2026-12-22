@@ -14,11 +14,11 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private UUID selected;
     private Profession profession;
@@ -123,7 +123,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                     addDiscardButton(248,butcher?116:165,94,current.discardLinked());
             }
             if(menu.snapshot!=null&&!menu.snapshot.employed())
-                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
+                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
             return;
         }
         var snapshot=menu.snapshot;var candidates=snapshot==null?List.<WorkNetwork.Candidate>of():snapshot.candidates();
@@ -159,7 +159,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(industrial)addPagination(181,161,professionPage,numberOfPages,value->professionPage=value);
         boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire(profession));
         Button hire=addRenderableWidget(new KraftButton(leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
-            if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
+            if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
@@ -168,7 +168,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if (state == null) return;
         if (!state.employed()) {
             addRenderableWidget(new KraftButton(leftPos+201,topPos+119,96,16,Component.literal("Contratar"),
-                    button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2))));
+                    button->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
             return;
         }
         pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
@@ -216,7 +216,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(menu.recoveryPage||state==null)return;
         if(!state.employed()){
             if(!menu.settingsPage)addRenderableWidget(new KraftButton(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
-                    b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
+                    b->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
             return;
         }
         if(!menu.settingsPage){
@@ -329,18 +329,18 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,KraftGui.CONTROL_HEIGHT,
             Component.translatable("gui.kraftcity.dismiss"),button->minecraft.setScreen(new KraftConfirmScreen(confirmed->{
                 minecraft.setScreen(this);
-                if(confirmed)WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()));
+                if(confirmed)WorkNetwork.CHANNEL.send(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
             },Component.literal("Demitir trabalhador?"),Component.literal("O trabalhador conserva seu histórico profissional."),
                 Component.literal("Demitir"),Component.literal("Cancelar")))));
     }
     private void addAppearance(int x,int y,int width){
         addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
-            button->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));
+            button->WorkNetwork.CHANNEL.send(new WorkNetwork.Appearance(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
     }
     private void addUpgrade(int x,int y,int width,int level){
         var button=addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
-                b->WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId)),
+                b->WorkNetwork.CHANNEL.send(new WorkNetwork.Upgrade(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg()),
                 (b,pose,mouseX,mouseY)->{
                     if(b.active)renderTooltip(pose,Component.literal("10 esmeraldas por nível"),mouseX,mouseY);
                 }));
@@ -348,7 +348,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
 
     private void hireAction(int operation){
-        WorkNetwork.CHANNEL.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),operation));
+        WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),operation), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
     private int farmerXpWidth(){
         var state=menu.snapshot;
@@ -387,7 +387,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(font.width(name)>available)name=font.plainSubstrByWidth(name,Math.max(0,available-font.width("…"))).stripTrailing()+"…";
         return name+suffix;
     }
-    private void option(int size,int command){WorkNetwork.CHANNEL.sendToServer(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command));}
+    private void option(int size,int command){WorkNetwork.CHANNEL.send(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}
     @Override protected void renderBg(PoseStack pose,float partial,int mx,int my){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?29:23);

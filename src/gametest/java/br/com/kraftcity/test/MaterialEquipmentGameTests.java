@@ -1,33 +1,33 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.equipment.MaterialEquipment;
 import br.com.kraftcity.industry.IndustrialTools;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder(KraftCity.MOD_ID)
-@PrefixGameTestTemplate(false)
+@GameTestNamespace(KraftCity.MOD_ID)
+@GameTestDontPrefix
 public final class MaterialEquipmentGameTests {
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void seven_player_bows_shoot_real_arrows_with_wear_and_enchantments(GameTestHelper test) {
         var level = test.getLevel();
-        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "EquipmentArcher"));
+        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "EquipmentArcher"));
         player.moveTo(test.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)), 0, 0);
         var materials = List.of(Items.OAK_PLANKS, Items.COBBLESTONE, Items.IRON_INGOT, Items.GOLD_INGOT,
             Items.EMERALD, Items.DIAMOND, Items.NETHERITE_INGOT);
@@ -67,7 +67,7 @@ public final class MaterialEquipmentGameTests {
         test.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void gold_uses_stone_durability_and_preserves_existing_item_data(GameTestHelper test) {
         var gold = List.of(Items.GOLDEN_AXE, Items.GOLDEN_PICKAXE, Items.GOLDEN_HOE, Items.GOLDEN_SHOVEL,
             Items.GOLDEN_SWORD, IndustrialTools.SHEARS.get(2).get(), IndustrialTools.RODS.get(2).get(),
@@ -99,7 +99,7 @@ public final class MaterialEquipmentGameTests {
         test.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void fourteen_new_equipment_recipes_and_the_vanilla_bow_are_available(GameTestHelper test) {
         var recipes = test.getLevel().getRecipeManager();
         var registered = java.util.stream.Stream.of(MaterialEquipment.BOWS, MaterialEquipment.WOOD_ARMOR,
@@ -109,15 +109,15 @@ public final class MaterialEquipmentGameTests {
             var result = recipes.byKey(entry.getId()).orElseThrow().getResultItem();
             check(result.is(entry.get()) && result.getCount()==1, "Wrong recipe result: " + entry.getId());
         }
-        check(recipes.byKey(new ResourceLocation("minecraft", "bow")).orElseThrow().getResultItem().is(Items.BOW),
+        check(recipes.byKey(Identifier.fromNamespaceAndPath("minecraft", "bow")).orElseThrow().getResultItem().is(Items.BOW),
             "Original bow recipe missing");
         test.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_emerald_armor")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_emerald_armor")
     public static void emerald_armor_has_distinct_recipes_and_durable_enchantable_pieces(GameTestHelper h) {
         var results=new java.util.HashSet<net.minecraft.world.entity.EquipmentSlot>();
-        var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmeraldArmor"));
+        var player=WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmeraldArmor"));
         for(var entry:MaterialEquipment.EMERALD_ARMOR){
             var armor=entry.get();
             var recipe=(net.minecraft.world.item.crafting.ShapedRecipe)h.getLevel().getRecipeManager().byKey(entry.getId()).orElseThrow();
@@ -132,9 +132,9 @@ public final class MaterialEquipmentGameTests {
             var stack=recipe.assemble(grid);
             var slot=armor.getSlot();
             check(recipe.matches(grid,h.getLevel())&&stack.is(armor)&&stack.getCount()==1&&results.add(slot),"Invalid armor output or slot");
-            check(armor.getDefense()<=net.minecraft.world.item.ArmorMaterials.DIAMOND.getDefenseForSlot(slot)
-                    &&armor.getDefense()>=net.minecraft.world.item.ArmorMaterials.IRON.getDefenseForSlot(slot)
-                    &&armor.getMaxDamage()<net.minecraft.world.item.ArmorMaterials.DIAMOND.getDurabilityForSlot(slot),"Invalid armor tier");
+            check(armor.getDefense()<=net.minecraft.world.item.equipment.ArmorMaterials.DIAMOND.getDefenseForSlot(slot)
+                    &&armor.getDefense()>=net.minecraft.world.item.equipment.ArmorMaterials.IRON.getDefenseForSlot(slot)
+                    &&armor.getMaxDamage()<net.minecraft.world.item.equipment.ArmorMaterials.DIAMOND.getDurabilityForSlot(slot),"Invalid armor tier");
             check(armor.getToughness()==1&&armor.isValidRepairItem(stack,new ItemStack(Items.EMERALD))
                     &&Enchantments.ALL_DAMAGE_PROTECTION.canEnchant(stack),"Armor attributes, repair or enchanting");
             stack.setDamageValue(19);

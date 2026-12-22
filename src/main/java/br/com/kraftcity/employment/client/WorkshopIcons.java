@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 import javax.imageio.ImageIO;
 import net.minecraft.client.resources.ClientPackSource;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.VanillaPackResources;
@@ -27,10 +27,10 @@ import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.AddPackFindersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@Mod.EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, value = Dist.CLIENT)
 public final class WorkshopIcons implements PackResources {
     private static final String ID = "kraftcity:workshop_icons";
     private static final String DIRECTORY = "textures/block/workshops/";
@@ -55,13 +55,13 @@ public final class WorkshopIcons implements PackResources {
         Map.entry("work_soldier", new Icon("military", "equipment")),
         Map.entry("work_builder", new Icon("builder", "tools"))
     );
-    private static final Map<ResourceLocation, Icon> TEXTURES = new HashMap<>();
+    private static final Map<Identifier, Icon> TEXTURES = new HashMap<>();
     static {
         ICONS.forEach((name, icon) -> TEXTURES.put(
-            new ResourceLocation(ResidenciasDosAldeoes.MODID, DIRECTORY + name + "_top.png"), icon));
+            Identifier.fromNamespaceAndPath(ResidenciasDosAldeoes.MODID, DIRECTORY + name + "_top.png"), icon));
     }
 
-    private final Map<ResourceLocation, byte[]> baked = new HashMap<>();
+    private final Map<Identifier, byte[]> baked = new HashMap<>();
     private final VanillaPackResources vanilla = new VanillaPackResources(ClientPackSource.BUILT_IN, "minecraft");
 
     @SubscribeEvent
@@ -79,11 +79,11 @@ public final class WorkshopIcons implements PackResources {
     @Override public Set<String> getNamespaces(PackType type) {
         return type == PackType.CLIENT_RESOURCES ? Set.of(ResidenciasDosAldeoes.MODID) : Set.of();
     }
-    @Override public boolean hasResource(PackType type, ResourceLocation id) {
+    @Override public boolean hasResource(PackType type, Identifier id) {
         return type == PackType.CLIENT_RESOURCES && TEXTURES.containsKey(id);
     }
-    @Override public Collection<ResourceLocation> getResources(PackType type, String namespace, String path,
-                                                                Predicate<ResourceLocation> filter) {
+    @Override public Collection<Identifier> getResources(PackType type, String namespace, String path,
+                                                                Predicate<Identifier> filter) {
         if (type != PackType.CLIENT_RESOURCES || !namespace.equals(ResidenciasDosAldeoes.MODID)) return Set.of();
         return TEXTURES.keySet().stream().filter(id -> id.getPath().startsWith(path + "/")).filter(filter).toList();
     }
@@ -95,7 +95,7 @@ public final class WorkshopIcons implements PackResources {
                 ClientPackSource.BUILT_IN.getPackFormat(PackType.CLIENT_RESOURCES));
     }
 
-    @Override public synchronized InputStream getResource(PackType type, ResourceLocation id) throws IOException {
+    @Override public synchronized InputStream getResource(PackType type, Identifier id) throws IOException {
         if (!hasResource(type,id)) throw new FileNotFoundException(id.toString());
         byte[] png = baked.get(id);
         if (png == null) {
@@ -156,7 +156,7 @@ public final class WorkshopIcons implements PackResources {
     }
 
     private BufferedImage texture(String path) throws IOException {
-        var id = new ResourceLocation("minecraft","textures/" + path + ".png");
+        var id = Identifier.fromNamespaceAndPath("minecraft","textures/" + path + ".png");
         try (var stream = vanilla.getResource(PackType.CLIENT_RESOURCES,id)) {
             var image = ImageIO.read(stream);
             if (image == null) throw new IOException(id.toString());

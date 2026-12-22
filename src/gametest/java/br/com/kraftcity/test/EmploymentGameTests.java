@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -11,7 +12,7 @@ import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.*;
+import net.minecraft.world.entity.npc.villager.*;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -19,13 +20,12 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import net.minecraft.core.Direction;
-import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.*;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class EmploymentGameTests {
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void discarded_capture_resident_rebinds_history_without_automatic_employment(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);UUID old=f.resident.getUUID();
         check(attempt(f,Profession.FARMER).equals("ok"),"Capture fixture hire failed");
@@ -38,7 +38,7 @@ public final class EmploymentGameTests {
         check(f.station.worker==null&&workforce.worker(replacement.getUUID()).orElseThrow().workstation().isEmpty(),"Capture automatically restored employment");
         check(Employment.hire(f.player,f.station,replacement.getUUID(),Profession.FARMER).equals("ok"),"Captured resident could not be explicitly rehired");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void all_ten_industrial_choices_create_distinct_registered_professional_blocks(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);int index=0;
         for(Profession profession:Profession.values())if(profession.sector==Profession.Sector.INDUSTRIAL){
@@ -51,7 +51,7 @@ public final class EmploymentGameTests {
         }
         check(index==11,"Expected eleven industrial choices, including the Miner and the Aquarist");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void candidate_filter_excludes_babies_nitwits_vanilla_workers_and_nonresidents(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var baby=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
@@ -63,7 +63,7 @@ public final class EmploymentGameTests {
         check(ids.contains(f.resident.getUUID()),"Eligible resident missing");
         for(Villager v:List.of(baby,nitwit,farmer,outsider))check(!ids.contains(v.getUUID()),"Ineligible candidate listed: "+v.getUUID());h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void loaded_orphan_post_reconciles_to_one_recoverable_inventory(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);check(attempt(f,Profession.FARMER).equals("ok"),"Orphan fixture hire failed");
         f.station.setItem(0,new ItemStack(Items.CARROT,11));
@@ -80,7 +80,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=90,batch="employment_persisted_identity")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=90,environment="residenciasaldeoes:batch/employment_persisted_identity")
     public static void persisted_workers_repair_block_identity_without_rehire_across_professions(GameTestHelper h){
         var level=h.getLevel();
         var home=h.absolutePos(new BlockPos(2,2,2));
@@ -93,7 +93,7 @@ public final class EmploymentGameTests {
                 Profession.WOLF_TRAINER,Profession.FISHERMAN,Profession.MINER,Profession.BAKER,
                 Profession.CONFECTIONER,Profession.GRILL_COOK,Profession.SOLDIER,Profession.BUILDER);
         var stations=new ArrayList<EmploymentData.Station>();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EmploymentRecovery"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"EmploymentRecovery"));
         var workforce=WorkforceData.get(level);
         for(int i=0;i<jobs.size();i++){
             var profession=jobs.get(i);
@@ -120,7 +120,7 @@ public final class EmploymentGameTests {
             stations.add(station);
         }
         var sequence=h.startSequence();
-        long initialDay=level.getDayTime();
+        long initialDay=level.getOverworldClockTime();
         for(int day=0;day<4;day++){
             long phase=initialDay+(day+1)*24000L;
             sequence.thenExecuteAfter(15,()->{
@@ -155,12 +155,12 @@ public final class EmploymentGameTests {
         h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
         var resident=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),home,resident).equals("ok"),"Fixture resident link failed");
-        var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
+        var player=WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         check(player.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64,"Fake player was not positioned near the workstation: "+player.position());
         var s=((WorkBlockEntity)h.getLevel().getBlockEntity(pos)).station();s.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,30));
         return new Fixture(h.getLevel(),player,resident,home,pos,s);
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void industrial_hiring_is_atomic_transforms_real_block_and_keeps_home_and_bed(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);var homes=ResidenceData.get(f.level);
         BlockPos bed=f.home.offset(1,1,1);homes.reserveBed(f.resident.getUUID(),f.level.dimension(),f.home,bed);
@@ -172,7 +172,7 @@ public final class EmploymentGameTests {
         check(Employment.indicator(f.level,f.resident.getUUID(),false),"Assigned real workbench is not green");
         check(!attempt(f,Profession.FARMER).equals("ok")&&f.station.getItem(31).getCount()==20,"Double click charged twice");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void dismissal_is_guarded_and_rehire_preserves_profession_specific_history(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var id=f.resident.getUUID();
@@ -209,7 +209,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void invalid_selections_and_missing_funds_do_not_mutate_or_charge(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);f.station.setItem(31,new ItemStack(Items.EMERALD,9));
         check(attempt(f,Profession.FARMER).equals("payment"),"Insufficient payment accepted");
@@ -219,7 +219,7 @@ public final class EmploymentGameTests {
         check(!attempt(f,Profession.FARMER).equals("ok"),"Non-emerald payment accepted");
         check(f.station.worker==null&&f.station.profession==null&&f.level.getBlockState(f.pos).is(WorkModule.INDUSTRIAL.get()),"Invalid hire mutated block");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void commercial_explicit_pause_cannot_charge(GameTestHelper h){
         var original=net.minecraftforge.fml.config.ConfigTracker.INSTANCE.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
         EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());
@@ -233,7 +233,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void losing_housing_releases_job_but_same_profession_rehire_restores_progress(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);UUID id=f.resident.getUUID();
         check(attempt(f,Profession.BEEKEEPER).equals("ok"),"Initial hire failed");
@@ -247,19 +247,19 @@ public final class EmploymentGameTests {
         check(workers.worker(id).orElseThrow().level()==4&&workers.progress(id,Profession.BEEKEEPER.id()).xp()==1234,"Progress lost on rehire");
         check(WorkforceData.load(workers.save(new CompoundTag())).progress(id,Profession.BEEKEEPER.id()).xp()==1234,"Progress history lost in NBT");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void competing_players_and_posts_cannot_assign_a_second_worker(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);var second=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,2));second.setNoAi(true);second.setAge(0);
         ResidenceData.get(f.level).link(f.level,f.home,second);
         check(attempt(f,Profession.FARMER).equals("ok"),"First hire failed");
-        var competitor=FakePlayerFactory.get(f.level,new GameProfile(UUID.randomUUID(),"OtherEmployer"));competitor.setPos(f.pos.getX()+.5,f.pos.getY(),f.pos.getZ()+1.5);
+        var competitor=WorkerActor.get(f.level,new GameProfile(UUID.randomUUID(),"OtherEmployer"));competitor.setPos(f.pos.getX()+.5,f.pos.getY(),f.pos.getZ()+1.5);
         check(!Employment.hire(competitor,f.station,second.getUUID(),Profession.FARMER).equals("ok"),"Post accepted a second worker from another player");
         BlockPos other=f.pos.offset(0,0,3);f.level.setBlock(other,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var station=((WorkBlockEntity)f.level.getBlockEntity(other)).station();station.setItem(31,new ItemStack(Items.EMERALD,10));
         check(!Employment.hire(f.player,station,f.resident.getUUID(),Profession.FARMER).equals("ok"),"Worker accepted a second post");
         check(station.getItem(31).getCount()==10&&f.station.getItem(31).getCount()==20,"Competition consumed payment");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void block_break_drops_stackable_generic_and_inventory_once(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.BUTCHER).equals("ok"),"Hire failed");
@@ -279,7 +279,7 @@ public final class EmploymentGameTests {
         check(EmploymentData.get(f.level).station(f.station.id)==null,"retained obsolete station");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void generic_industrial_survival_drop_stacks_and_creative_removes_without_drop(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var block=WorkModule.INDUSTRIAL.get();
@@ -291,7 +291,7 @@ public final class EmploymentGameTests {
         check(dropped.size()==1,"survival did not drop exactly one generic block");
         var stack=dropped.get(0).getItem();
         var plain=new ItemStack(block,63);
-        check(ItemStack.isSameItemSameTags(stack,plain)&&stack.getMaxStackSize()==64,
+        check(ItemStack.isSameItemSameComponents(stack,plain)&&stack.getMaxStackSize()==64,
             "survival made a tagged or unstackable generic block");
         var chest=new net.minecraft.world.SimpleContainer(1);
         chest.setItem(0,plain);
@@ -307,7 +307,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void reopened_block_and_worker_menus_share_exact_inventory_and_currency_filter(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.FARMER).equals("ok"),"Menu fixture hire failed");
@@ -325,7 +325,7 @@ public final class EmploymentGameTests {
         var reconnected=new WorkMenu(43,f.player.getInventory(),f.station,false,null);
         check(reconnected.slots.get(0).getItem().getCount()==7,"Reconnect lost block items");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="fisher_paid_progress")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/fisher_paid_progress")
     public static void fisherman_payment_is_independent_of_catches_and_never_skips_a_level(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.FISHERMAN).equals("ok"),"Fishing fixture hire");
@@ -356,7 +356,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kc178_miner_payment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kc178_miner_payment")
     public static void mined_blocks_unlock_free_levels_at_each_hundred(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var miner=Profession.MINER;
@@ -386,7 +386,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="builder_paid_levels")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/builder_paid_levels")
     public static void builder_retains_fractional_progress_and_requires_fresh_payment_per_level(GameTestHelper h){
         var f=fixture(h,Profession.Sector.BUILDER);
         f.station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.BUILDER)));
@@ -434,7 +434,7 @@ public final class EmploymentGameTests {
         finally{payload.release();}
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void initial_checkout_charges_by_sector_and_level_payment_remains_ten(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         var professions=new Profession[]{Profession.FARMER,Profession.BAKER,Profession.SOLDIER,Profession.BUILDER};
@@ -463,7 +463,7 @@ public final class EmploymentGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void hiring_checkout_limits_payment_to_one_level_and_refunds_on_close(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         f.station.setItem(EmploymentData.PAYMENT,ItemStack.EMPTY);
@@ -508,7 +508,7 @@ public final class EmploymentGameTests {
         check(f.station.getItem(31).getCount()==25&&f.station.countItem(Items.EMERALD)==74,"Hidden balance used by quick move");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="profession_menu_distance")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/profession_menu_distance")
     public static void a_worker_menu_survives_distance_and_rejects_replacement_or_unloaded_worker(GameTestHelper h){
         var chunks=new IsolatedGameTestArea(h,new BlockPos(16384,0,12288));
         var post=h.absolutePos(new BlockPos(8,2,2)).offset(chunks.offset);
@@ -522,7 +522,7 @@ public final class EmploymentGameTests {
             var resident=IsolatedGameTestArea.spawnVillager(h,new BlockPos(3,2,2),chunks.offset);
             resident.setNoAi(true);
             check(ResidenceData.get(level).link(level,home,resident).equals("ok"),"Fixture resident link failed");
-            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EmployerTest"));
+            var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"EmployerTest"));
             player.setPos(Vec3.atBottomCenterOf(post.south()));
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
             station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,30));
@@ -543,7 +543,7 @@ public final class EmploymentGameTests {
             int input=EmploymentData.COMMON+3;
             check(!menu.quickMoveStack(f.player,input).isEmpty()&&f.station.countItem(Items.OAK_LOG)==6,
                     "Remote quick-move did not use authoritative inventory");
-            var outsider=FakePlayerFactory.get(f.level,new GameProfile(UUID.randomUUID(),"OtherViewer"));
+            var outsider=WorkerActor.get(f.level,new GameProfile(UUID.randomUUID(),"OtherViewer"));
             check(!menu.stillValid(outsider),"another player inherited the session");
             Employment.release(f.level,worker);
             check(!menu.stillValid(f.player),"unlinked session was retained");
@@ -558,7 +558,7 @@ public final class EmploymentGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="profession_stock_order")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/profession_stock_order")
     public static void automatic_order_consolidates_common_stock_without_moving_slots_or_converting_nbt(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.FARMER).equals("ok"),"Storage fixture hire");
@@ -590,7 +590,7 @@ public final class EmploymentGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void death_and_dimension_changes_clear_assignment_without_deleting_history(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);UUID id=f.resident.getUUID();check(attempt(f,Profession.FARMER).equals("ok"),"Death fixture hire failed");
         WorkforceData.get(f.level).setProgress(id,Profession.FARMER.id(),2,99);
@@ -602,10 +602,10 @@ public final class EmploymentGameTests {
         f.resident.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,Float.MAX_VALUE);
         check(f.station.worker==null&&WorkforceData.get(f.level).progress(id,Profession.FARMER.id()).level()==2,"Death left job or erased history");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void generic_work_blocks_stack_to_64_and_recovery_tokens_stay_individual(GameTestHelper h){
         var level=h.getLevel();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"StackingTest"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StackingTest"));
         int index=0;
         for(var sector:Profession.Sector.values()){
             var stack=new ItemStack(WorkModule.generic(sector),64);
@@ -634,7 +634,7 @@ public final class EmploymentGameTests {
     }
 
 
-    @GameTest(template="empty",batch="worker_pickup_command",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_pickup_command",maxTicks=80)
     public static void worker_pickup_command_uses_the_held_registry_id_and_checks_permissions(GameTestHelper h) throws Exception {
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
         check(attempt(f,Profession.COLLECTOR).equals("ok"),"Collector fixture hire failed");

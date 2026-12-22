@@ -192,7 +192,7 @@ final class DiscardBindingVisualCheck {
             onServer(mc,player->{
                 var level=player.getLevel();
                 var station=station(level,index);
-                var worker=(net.minecraft.world.entity.npc.Villager)level.getEntity(station.worker);
+                var worker=(net.minecraft.world.entity.npc.villager.Villager)level.getEntity(station.worker);
                 check(worker!=null,"Chest interaction worker missing");
                 worker.setPos(Vec3.atBottomCenterOf(pos.north()));
                 player.closeContainer();
@@ -372,7 +372,7 @@ final class DiscardBindingVisualCheck {
             case 1 -> click(mc,"startUseItem",hit(floor,Direction.UP));
             case 2 -> mouseClick(mc,org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT,hit(wall,Direction.EAST));
             case 3 -> {
-                var entity=mc.level.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class,
+                var entity=mc.level.getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
                     new AABB(pos).inflate(4)).stream().findFirst().orElseThrow();
                 click(mc,"startAttack",new EntityHitResult(entity));
             }

@@ -1,35 +1,35 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.workforce.WorkforceData;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class RemoteLevelPaymentGameTests {
-    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_payment_unloaded_post", maxTicks=40)
     public static void fisherman_levels_through_villager_with_workstation_unloaded(GameTestHelper helper) {
         levelsThroughVillager(helper, Profession.FISHERMAN, 37);
     }
 
-    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_payment_unloaded_post", maxTicks=40)
     public static void aquarist_levels_through_villager_with_workstation_unloaded(GameTestHelper helper) {
         levelsThroughVillager(helper, Profession.AQUARIST, 0);
     }
 
-    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_payment_unloaded_post", maxTicks=40)
     public static void migration_restores_earned_ranks_without_consuming_xp(GameTestHelper helper) {
         var old=new WorkforceData();
         var fish=UUID.randomUUID();
@@ -61,7 +61,7 @@ public final class RemoteLevelPaymentGameTests {
         helper.succeed();
     }
 
-    @GameTest(template="empty", batch="professional_payment_unloaded_post", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_payment_unloaded_post", maxTicks=40)
     public static void automatic_level_invalidates_a_funded_checkout_and_refunds(GameTestHelper helper) {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
@@ -75,7 +75,7 @@ public final class RemoteLevelPaymentGameTests {
         var station=EmploymentData.get(level).create(profession.sector,level,helper.absolutePos(home).east(8192));
         station.profession=profession;
         station.hireWorker(worker);
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"EarnedLevelPayment"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"EarnedLevelPayment"));
         player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
         var data=WorkforceData.get(level);
         data.setProgress(worker,profession.id(),1,24);
@@ -108,7 +108,7 @@ public final class RemoteLevelPaymentGameTests {
         var station=EmploymentData.get(level).create(profession.sector,level,distantPosition);
         station.profession=profession;
         station.hireWorker(worker);
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"RemoteLevelPayment"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"RemoteLevelPayment"));
         player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
         var workforce=WorkforceData.get(level);
         for(int rank=1;rank<=4;rank++){

@@ -49,7 +49,7 @@ public abstract class FullnessEffectInstanceMixin implements FullnessRegeneratio
     @Inject(method = "loadSpecifiedEffect", at = @At("RETURN"))
     private static void kraftcity$loadFullness(MobEffect effect, CompoundTag tag,
                                                CallbackInfoReturnable<MobEffectInstance> cir) {
-        if (effect == MobEffects.REGENERATION && tag.getBoolean(FULLNESS_REGENERATION)) {
+        if (effect == MobEffects.REGENERATION && tag.getBooleanOr(FULLNESS_REGENERATION, false)) {
             ((FullnessRegeneration) cir.getReturnValue()).kraftcity$setFullnessRegeneration(true);
         }
     }

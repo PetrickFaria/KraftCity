@@ -6,22 +6,22 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
-import net.minecraft.Util;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.Util;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterShadersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 
 /** A blend pass only for imported resident textures containing fractional alpha. */
-@Mod.EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@Mod.EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, value = Dist.CLIENT)
 public final class ResidentSkinRenderType extends RenderType {
     private static ShaderInstance shader;
     private static final ShaderStateShard SKIN_SHADER = new ShaderStateShard(() -> shader);
-    private static final Function<ResourceLocation, RenderType> ALPHA = Util.memoize(texture ->
+    private static final Function<Identifier, RenderType> ALPHA = Util.memoize(texture ->
             create("resident_skin_alpha", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 256, true, true,
                     CompositeState.builder()
                             .setShaderState(SKIN_SHADER)
@@ -39,15 +39,15 @@ public final class ResidentSkinRenderType extends RenderType {
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceManager(),
-                new ResourceLocation(ResidenciasDosAldeoes.MODID, "resident_skin_alpha"), DefaultVertexFormat.NEW_ENTITY),
+                Identifier.fromNamespaceAndPath(ResidenciasDosAldeoes.MODID, "resident_skin_alpha"), DefaultVertexFormat.NEW_ENTITY),
                 loaded -> shader = loaded);
     }
 
-    public static RenderType layer(ResourceLocation texture) {
+    public static RenderType layer(Identifier texture) {
         return VillagerSkinTextures.hasFractionalAlpha(texture) ? blended(texture) : RenderType.entityCutoutNoCull(texture);
     }
 
-    public static RenderType blended(ResourceLocation texture) {
+    public static RenderType blended(Identifier texture) {
         // Iris/Oculus hooks Minecraft's entity shader suppliers when composing
         // the world. The standalone Forge shader bypasses those hooks.
         if (shader == null || (!ResidentOpacity.isPreviewRendering() && ShaderPack.ACTIVE.getAsBoolean())) {

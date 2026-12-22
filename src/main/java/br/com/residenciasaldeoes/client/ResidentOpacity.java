@@ -24,7 +24,7 @@ public final class ResidentOpacity {
 
     public static void beginRender(net.minecraft.world.entity.Entity entity) {
         RENDERING.remove();
-        if (entity instanceof net.minecraft.world.entity.npc.Villager villager) {
+        if (entity instanceof net.minecraft.world.entity.npc.villager.Villager villager) {
             int opacity = get(villager.getUUID());
             if (opacity < 100) RENDERING.set(opacity);
         }
@@ -32,7 +32,7 @@ public final class ResidentOpacity {
     public static void endRender() { RENDERING.remove(); }
     /** Explicit render scope for the temporary villager drawn by the skin customizer. */
     public static void beginPreviewRender(net.minecraft.world.entity.Entity entity) {
-        PREVIEW_RENDERING.set(entity instanceof net.minecraft.world.entity.npc.Villager villager ? get(villager.getUUID()) : 100);
+        PREVIEW_RENDERING.set(entity instanceof net.minecraft.world.entity.npc.villager.Villager villager ? get(villager.getUUID()) : 100);
     }
     public static boolean isPreviewRendering() { return PREVIEW_RENDERING.get() != null; }
     public static void endPreviewRender() { PREVIEW_RENDERING.remove(); }

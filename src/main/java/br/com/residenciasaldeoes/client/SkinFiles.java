@@ -3,7 +3,7 @@ package br.com.residenciasaldeoes.client;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.WardrobePackage;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import br.com.residenciasaldeoes.data.SkinDirectory;
 import java.io.*;
@@ -14,7 +14,7 @@ import java.util.*;
 public final class SkinFiles {
     public static final int MAX_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
     private SkinFiles(){}
-    public record SkinFile(String id,String label,Path path,ResourceLocation resource){}
+    public record SkinFile(String id,String label,Path path,Identifier resource){}
     public static Path directory(){return SkinDirectory.prepare();}
     public static List<SkinFile> list(){
         try{Path dir=directory();Files.createDirectories(dir);Map<String,SkinFile> found=new LinkedHashMap<>();

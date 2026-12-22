@@ -15,14 +15,14 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.npc.*;
+import net.minecraft.world.entity.npc.villager.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.damagesource.DamageSource;
 
@@ -34,12 +34,12 @@ public final class Military {
     private static final Set<UUID> TRANSFERRING=new HashSet<>();
     private static final Map<Villager,BlockPos> WEAPON_ROUTES=new WeakHashMap<>();
     public static boolean transferring(UUID id){return TRANSFERRING.contains(id);}
-    public static EmploymentData.Station station(LivingEntity v){if(!(v.level instanceof ServerLevel l))return null;var data=EmploymentData.get(l);var active=data.assigned(v.getUUID());if(active!=null)return active;
-        return v instanceof SoldierZombie?data.stations().stream().filter(s->s.military.getBoolean("zombie")&&s.military.hasUUID("identity")&&s.military.getUUID("identity").equals(v.getUUID())).findFirst().orElse(null):null;}
+    public static EmploymentData.Station station(LivingEntity v){if(!(v.level() instanceof ServerLevel l))return null;var data=EmploymentData.get(l);var active=data.assigned(v.getUUID());if(active!=null)return active;
+        return v instanceof SoldierZombie?data.stations().stream().filter(s->s.military.getBooleanOr("zombie", false)&&s.military.read("identity", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&s.military.read("identity", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(v.getUUID())).findFirst().orElse(null):null;}
     public static boolean military(EmploymentData.Station s){return s!=null&&s.profession==Profession.SOLDIER;}
     public static boolean isSoldier(LivingEntity v){return military(station(v));}
-    public static Mode mode(EmploymentData.Station s){String value=s.military.getString("mode");if(value.equals("KEEP")||value.equals("MANTER"))return Mode.GUARD;try{return Mode.valueOf(value);}catch(Exception e){return Mode.FREE;}}
-    public static Shift shift(EmploymentData.Station s){return s.military.getString("shift").equals("NIGHT")?Shift.NIGHT:Shift.DAY;}
+    public static Mode mode(EmploymentData.Station s){String value=s.military.getStringOr("mode", "");if(value.equals("KEEP")||value.equals("MANTER"))return Mode.GUARD;try{return Mode.valueOf(value);}catch(Exception e){return Mode.FREE;}}
+    public static Shift shift(EmploymentData.Station s){return s.military.getStringOr("shift", "").equals("NIGHT")?Shift.NIGHT:Shift.DAY;}
     public static int level(long milliXp){return 1+(int)Math.min(4,milliXp/75000);}
     public static int level(ServerLevel l,UUID id){
         var data=WorkforceData.get(l);
@@ -86,7 +86,7 @@ public final class Military {
     }
 
     static boolean defenseAttacker(ServerLevel level,EmploymentData.Station station,Villager soldier,LivingEntity attacker){
-        return attacker instanceof net.minecraft.world.entity.monster.Enemy&&attacker.level==level
+        return attacker instanceof net.minecraft.world.entity.monster.Enemy&&attacker.level()==level
                 &&attacker.isAlive()&&!attacker.isInvulnerable()&&!ally(level,soldier,attacker)
                 &&selected(station,attacker.getType())&&mayFight(station,attacker);
     }
@@ -114,8 +114,8 @@ public final class Military {
     }
     public static double health(int level){return 14+4*(Math.min(5,Math.max(1,level))-1);}
     public static void trained(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player){
-        if(!s.military.hasUUID("player"))s.military.putUUID("player",player.getUUID());
-        s.military.putUUID("identity",v.getUUID());s.military.remove("target");s.military.remove("zombie");v.getPersistentData().putBoolean("KCSoldier",true);
+        if(!s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent())s.military.store("player", net.minecraft.core.UUIDUtil.CODEC,player.getUUID());
+        s.military.store("identity", net.minecraft.core.UUIDUtil.CODEC,v.getUUID());s.military.remove("target");s.military.remove("zombie");v.getPersistentData().putBoolean("KCSoldier",true);
         if(!v.getPersistentData().contains("KraftCityOriginalHealth"))v.getPersistentData().putDouble("KraftCityOriginalHealth",v.getAttribute(Attributes.MAX_HEALTH).getBaseValue());
         stats(l,v);bind(s,v);s.setChanged();
     }
@@ -124,18 +124,18 @@ public final class Military {
             v.getPersistentData().putDouble("KraftCityOriginalHealth",20);
         var a=v.getAttribute(Attributes.MAX_HEALTH);if(a!=null)a.setBaseValue(health(level(l,v.getUUID())));if(v.getHealth()>v.getMaxHealth())v.setHealth(v.getMaxHealth());}
     public static boolean onDuty(ServerLevel l,EmploymentData.Station s){
-        long t=Math.floorMod(l.getDayTime(),24000);
+        long t=Math.floorMod(l.getOverworldClockTime(),24000);
         if(shift(s)==Shift.NIGHT)return t>=VillagerResidenceEvents.SUNSET&&t<VillagerResidenceEvents.NIGHT_END;
         return VillagerResidenceEvents.civilianWorkHours(t);
     }
 
     public static boolean restTransition(ServerLevel level,EmploymentData.Station station){
-        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getDayTime());
-        return Math.floorMod(level.getDayTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
+        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime());
+        return Math.floorMod(level.getOverworldClockTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
     }
 
     public static boolean preparingNightShift(ServerLevel level,EmploymentData.Station station){
-        return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getDayTime());
+        return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime());
     }
 
     public static boolean canCarryResidentialSupplies(EmploymentData.Station station){
@@ -170,7 +170,7 @@ public final class Military {
     public static boolean selected(EmploymentData.Station s,EntityType<?> type){
         var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
         if(key==null)return false;
-        var choices=s.military.getCompound("blacklist");
+        var choices=s.military.getCompoundOrEmpty("blacklist");
         if(type==EntityType.CREEPER&&!choices.contains(key.toString()))
             return rangedWeapon(s.equipment.getItem(0));
         if(s.military.contains("blacklist",net.minecraft.nbt.Tag.TAG_COMPOUND))return choices.getBoolean(key.toString());
@@ -179,7 +179,7 @@ public final class Military {
     public static void select(EmploymentData.Station s,EntityType<?> type,boolean on){
         var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
         if(key==null)return;
-        var choices=s.military.getCompound("blacklist");
+        var choices=s.military.getCompoundOrEmpty("blacklist");
         if(!s.military.contains("blacklist",net.minecraft.nbt.Tag.TAG_COMPOUND)){
             for(var candidate:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES)
                 if(candidate!=EntityType.CREEPER&&selected(s,candidate))
@@ -232,7 +232,7 @@ public final class Military {
     }
 
     static Player linkedPlayer(ServerLevel level,EmploymentData.Station station){
-        return station.military.hasUUID("player")?level.getPlayerByUUID(station.military.getUUID("player")):null;
+        return station.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent()?level.getPlayerByUUID(station.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()):null;
     }
 
     private static boolean struck(LivingEntity victim,LivingEntity attacker){
@@ -253,7 +253,7 @@ public final class Military {
             var player=linkedPlayer(level,station);
             if(player!=null&&area.contains(player.position())){
                 if(struck(player,candidate))return 0;
-                var orders=station.military.getCompound("orders");
+                var orders=station.military.getCompoundOrEmpty("orders");
                 String key=candidate.getUUID().toString();
                 if(candidate.distanceToSqr(player)<=100&&orders.contains(key)&&level.getGameTime()-orders.getLong(key)>=0
                     &&level.getGameTime()-orders.getLong(key)<=MilitaryModule.CONTRIBUTION_TICKS.get())return 0;
@@ -292,7 +292,7 @@ public final class Military {
         boolean ranged=rangedWeapon(weapon);
         boolean stationary=rangedGuard(s,weapon)&&onDuty(l,s);
         if(stationary&&!atGuardPost(s,v))return null;
-        UUID previous=s.military.hasUUID("target")?s.military.getUUID("target"):null;
+        UUID previous=s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()?s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
         double distance=Double.POSITIVE_INFINITY;
         var mode=mode(s);
         boolean protectsTerritory=mode==Mode.FREE||mode==Mode.GUARD;
@@ -393,7 +393,7 @@ public final class Military {
             clearTask(worker,station);
             state.putBoolean("resting",true);
         }
-        long day=Math.floorDiv(level.getDayTime()+1000L,24000L);
+        long day=Math.floorDiv(level.getOverworldClockTime()+1000L,24000L);
         if(state.contains("discard_rest_day")&&state.getLong("discard_rest_day")==day)
             return continueRestDiscard(level,station,worker);
         state.putLong("discard_rest_day",day);
@@ -405,7 +405,7 @@ public final class Military {
     private static boolean continueRestDiscard(ServerLevel level,EmploymentData.Station station,Villager worker){
         var state=station.military;
         if(!state.contains("discard_rest_until"))return false;
-        if(restTransition(level,station)&&level.getGameTime()<state.getLong("discard_rest_until")
+        if(restTransition(level,station)&&level.getGameTime()<state.getLongOr("discard_rest_until", 0L)
                 &&MilitaryDiscard.tick(level,station,worker,new MilitaryArea(station),null,true))return true;
         state.remove("discard_rest_until");
         station.setChanged();
@@ -443,7 +443,7 @@ public final class Military {
     }
 
     public static boolean supplyIsSafe(ServerLevel level,EmploymentData.Station station,Villager soldier){
-        return !station.military.hasUUID("target") && target(level, station, soldier) == null;
+        return !station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent() && target(level, station, soldier) == null;
     }
 
     public static void prepareMealNavigation(Villager resident) {
@@ -491,11 +491,11 @@ public final class Military {
 
     static void applyOrder(ServerPlayer player,EmploymentData.Station station,Mode mode){
         station.military.putString("mode",mode.name());
-        if(mode==Mode.FOLLOW)station.military.putUUID("player",player.getUUID());
+        if(mode==Mode.FOLLOW)station.military.store("player", net.minecraft.core.UUIDUtil.CODEC,player.getUUID());
         if(mode==Mode.GUARD)station.military.putBoolean("guard_order",true);
         else station.military.remove("guard_order");
         clearGuardExit(station);
-        if(station.worker!=null&&player.getLevel().getEntity(station.worker) instanceof Villager soldier){
+        if(station.worker!=null&&player.level().getEntity(station.worker) instanceof Villager soldier){
             clearTask(soldier,station);
             if(!soldier.onClimbable())ResidentialLadderRoute.cancelCommute(soldier);
         }
@@ -540,16 +540,16 @@ public final class Military {
             var immediateThreat=guardThreatAtRest(l,s,v);
             if(immediateThreat!=null){
                 s.military.remove("resting");
-                if(!s.military.hasUUID("target")||!s.military.getUUID("target").equals(immediateThreat.getUUID())){
+                if(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(immediateThreat.getUUID())){
                     clearTask(v,s);
-                    s.military.putUUID("target",immediateThreat.getUUID());
+                    s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,immediateThreat.getUUID());
                     s.setChanged();
                 }
                 MilitaryPursuit.observe(v,immediateThreat,true);
                 combat(l,s,v,immediateThreat);
                 return;
             }
-            if(!s.military.getBoolean("offDuty")){
+            if(!s.military.getBooleanOr("offDuty", false)){
                 s.military.putBoolean("offDuty",true);
                 s.setChanged();
             }
@@ -562,7 +562,7 @@ public final class Military {
         }
         s.military.remove("resting");
         s.military.remove("discard_rest_until");
-        if(s.military.getBoolean("offDuty")||v.isSleeping()){
+        if(s.military.getBooleanOr("offDuty", false)||v.isSleeping()){
             s.military.remove("offDuty");
             if(v.isSleeping())v.stopSleeping();
             clearTask(v,s);
@@ -573,13 +573,13 @@ public final class Military {
         }
         heal(l,v);
         var navigation=v.getNavigation();
-        if(mode(s)==Mode.GUARD&&!area.contains(v.position())&&s.military.hasUUID("target")){
+        if(mode(s)==Mode.GUARD&&!area.contains(v.position())&&s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             clearTask(v,s);
             orderGuardReturn(s,v);
         }
-        boolean availableForCommute=!Employment.fleeing(v)&&!s.military.hasUUID("target");
+        boolean availableForCommute=!Employment.fleeing(v)&&!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent();
         if(availableForCommute&&br.com.kraftcity.employment.ResidentialLadderRoute.tick(l,v,MilitaryArea.WALK))return;
-        if(availableForCommute&&s.military.getBoolean("meal_return")){
+        if(availableForCommute&&s.military.getBooleanOr("meal_return", false)){
             if(br.com.kraftcity.employment.ResidentialLadderRoute.descendToWork(l,v,
                     s.pos.above(),mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
             if(!area.contains(v.position())){
@@ -589,7 +589,7 @@ public final class Military {
                 s.setChanged();
             }
         }
-        if(s.military.getBoolean("wooden_weapon_trip")){
+        if(s.military.getBooleanOr("wooden_weapon_trip", false)){
             if(SoldierMenu.validGear(0,s.equipment.getItem(0))){
                 ProfessionalReturn.completeSupply(v,s,"soldier_craft_sword");
             }else if(target(l,s,v)==null){
@@ -606,7 +606,7 @@ public final class Military {
         if(availableForCommute&&departElevatedHome(l,s,v,area,workFeet))return;
         if(area.contains(v.position())&&!area.permits(navigation.getPath()))navigation.stop();
         if(!area.contains(v.position())){
-            if(mode(s)==Mode.GUARD&&!s.military.getBoolean("guard_order"))orderGuardReturn(s,v);
+            if(mode(s)==Mode.GUARD&&!s.military.getBooleanOr("guard_order", false))orderGuardReturn(s,v);
             if(availableForCommute&&ResidentialLadderRoute.leaveForMilitaryDuty(l,v,workFeet,
                     mode(s)==Mode.GUARD?MilitaryArea.CHASE:MilitaryArea.WALK))return;
             if(guardReturning(l,v)&&approachGuardPost(l,v,workFeet,area,MilitaryArea.CHASE))return;
@@ -614,7 +614,7 @@ public final class Military {
                 br.com.kraftcity.employment.ResidentialLadderRoute.start(l,v,workFeet,MilitaryArea.WALK);
             return;
         }
-        LivingEntity threat=s.military.hasUUID("target")&&l.getEntity(s.military.getUUID("target")) instanceof LivingEntity current
+        LivingEntity threat=s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&l.getEntity(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof LivingEntity current
             &&eligible(l,s,v,current,area)&&(priority(l,s,v,current,area)!=Integer.MAX_VALUE||MilitaryPursuit.remembered(v,current))
             ?current:null;
         var weapon=s.equipment.getItem(0);
@@ -623,13 +623,13 @@ public final class Military {
         if(stationary&&threat!=null&&(!v.hasLineOfSight(threat)||!inGuardRange(s,v,threat)))threat=null;
         if(threat!=null&&!v.hasLineOfSight(threat)&&MilitaryPursuit.seenBefore(v,threat)
             &&!MilitaryPursuit.remembered(v,threat))threat=null;
-        if(v.tickCount%10==0||threat==null&&s.military.hasUUID("target")){
+        if(v.tickCount%10==0||threat==null&&s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             MilitaryPursuit.prune(v,l);
             threat=target(l,s,v);
         }
         if(threat!=null){
-            if(!s.military.hasUUID("target")||!s.military.getUUID("target").equals(threat.getUUID()))clearTask(v,s);
-            s.military.putUUID("target",threat.getUUID());
+            if(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(threat.getUUID()))clearTask(v,s);
+            s.military.store("target", net.minecraft.core.UUIDUtil.CODEC,threat.getUUID());
             if(v.hasLineOfSight(threat)){
                 MilitaryPursuit.observe(v,threat,true);
                 combat(l,s,v,threat);
@@ -644,14 +644,14 @@ public final class Military {
             s.setChanged();
             return;
         }
-        if(s.military.hasUUID("target")){
+        if(s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             clearTask(v,s);
             if(mode(s)==Mode.GUARD)orderGuardReturn(s,v);
         }
         if(prepareWeapon(l,s,v))return;
         if(!stationary&&rangedWeapon(weapon)&&retreat(l,s,v,area))return;
-        boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBoolean("guard_order");
-        if(returningToGuard&&!s.military.getBoolean("guard_exit_checked")&&area.leaveResidence(l,s,v))return;
+        boolean returningToGuard=mode(s)==Mode.GUARD&&s.military.getBooleanOr("guard_order", false);
+        if(returningToGuard&&!s.military.getBooleanOr("guard_exit_checked", false)&&area.leaveResidence(l,s,v))return;
         if(!bowGuard(s)&&mode(s)!=Mode.FOLLOW&&MilitaryLoot.collect(l,s,v,area,true))return;
         MilitaryLoot.finish(v);
         if(!bowGuard(s)&&MilitaryDiscard.tick(l,s,v,area,mode(s)==Mode.FOLLOW?linkedPlayer(l,s):null,false))return;
@@ -752,7 +752,7 @@ public final class Military {
         if(result!=br.com.kraftcity.industry.WorkerTools.Result.WORKING)return false;
         if(!soldier.getNavigation().isDone())
             WEAPON_ROUTES.put(soldier,soldier.getNavigation().getTargetPos());
-        if(!station.military.getBoolean("wooden_weapon_trip")){
+        if(!station.military.getBooleanOr("wooden_weapon_trip", false)){
             station.military.putBoolean("wooden_weapon_trip",true);
             station.setChanged();
         }
@@ -802,7 +802,7 @@ public final class Military {
                 stopAim(s,v);
                 if(v.distanceToSqr(post)<=.25)centerGuard(s,v);
                 else{
-                    if(!s.military.getBoolean("guard_order"))orderGuardReturn(s,v);
+                    if(!s.military.getBooleanOr("guard_order", false))orderGuardReturn(s,v);
                     if(!ResidentialLadderRoute.tick(l,v,MilitaryArea.CHASE))
                         approachGuardPost(l,v,s.pos.above(),area,MilitaryArea.CHASE);
                 }
@@ -827,14 +827,14 @@ public final class Military {
         }
         MilitaryCombatMovement.clear(v);
         long now=l.getGameTime();
-        if(now<s.military.getLong("retreatUntil")){Vec3 away=v.position().subtract(t.position()).normalize().scale(3);area.move(v,area.nearest(v.position().add(away.x,0,away.z)),MilitaryArea.CHASE);return;}
+        if(now<s.military.getLongOr("retreatUntil", 0L)){Vec3 away=v.position().subtract(t.position()).normalize().scale(3);area.move(v,area.nearest(v.position().add(away.x,0,away.z)),MilitaryArea.CHASE);return;}
         if(distance>4){
             if(mode(s)!=Mode.GUARD||!area.leaveGuardPost(s.pos,v,t.position()))area.approach(v,t.position(),MilitaryArea.CHASE);
             shield(v,true);
             return;
         }
         if(!v.hasLineOfSight(t)){area.move(v,t.position(),MilitaryArea.CHASE);shield(v,true);return;}
-        v.getNavigation().stop();if(now<s.military.getLong("attackAt")){shield(v,true);return;}
+        v.getNavigation().stop();if(now<s.military.getLongOr("attackAt", 0L)){shield(v,true);return;}
         v.stopUsingItem();v.swing(InteractionHand.MAIN_HAND);
         if(v.doHurtTarget(t)){s.military.putLong("lastMeleeHitAt",now);if(weapon.getItem() instanceof SwordItem||weapon.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP))weapon.hurtAndBreak(1,v,e->e.broadcastBreakEvent(EquipmentSlot.MAINHAND));s.setChanged();}
         s.military.putLong("attackAt",now+28);s.military.putLong("retreatUntil",now+10);
@@ -885,7 +885,7 @@ public final class Military {
             s.military.remove("drawAt");v.stopUsingItem();return;
         }
         boolean crossbow=weapon.getItem() instanceof CrossbowItem;
-        if(crossbow&&l.getGameTime()<s.military.getLong("crossbowReadyAt")-CrossbowItem.getChargeDuration(weapon)){
+        if(crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L)-CrossbowItem.getChargeDuration(weapon)){
             s.military.remove("drawAt");v.stopUsingItem();return;
         }
         int load=crossbow?CrossbowItem.getChargeDuration(weapon):20;
@@ -895,7 +895,7 @@ public final class Military {
                 v.stopUsingItem();v.startUsingItem(InteractionHand.MAIN_HAND);
                 return;
             }
-            if(l.getGameTime()-s.military.getLong("drawAt")<load)return;
+            if(l.getGameTime()-s.military.getLongOr("drawAt", 0L)<load)return;
         }
         float speed=crossbow?3.15F:1.6F;
         var direction=MilitaryAim.trajectory(l,v,t,speed);
@@ -914,7 +914,7 @@ public final class Military {
         if(l.getEntitiesOfClass(LivingEntity.class,box,entity->entity!=v&&entity!=t&&ally(l,v,entity)).stream()
             .anyMatch(entity->entity.getBoundingBox().inflate(.15).clip(line,end).isPresent()))return;
         if(crossbow&&CrossbowItem.isCharged(weapon)){
-            if(l.getGameTime()<s.military.getLong("crossbowReadyAt"))return;
+            if(l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L))return;
             v.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,lookPoint);
             CrossbowItem.performShooting(l,v,InteractionHand.MAIN_HAND,weapon,speed,.35F);
             CrossbowItem.setCharged(weapon,false);
@@ -924,9 +924,9 @@ public final class Military {
         if(!s.military.contains("drawAt")){s.military.putLong("drawAt",l.getGameTime());v.stopUsingItem();v.startUsingItem(InteractionHand.MAIN_HAND);return;}
         int quick=EnchantmentHelper.getItemEnchantmentLevel(Enchantments.QUICK_CHARGE,weapon);
         load=crossbow?Math.max(5,25-5*quick):20;
-        if(l.getGameTime()-s.military.getLong("drawAt")<load
+        if(l.getGameTime()-s.military.getLongOr("drawAt", 0L)<load
             ||weapon.getItem() instanceof BowItem&&l.getGameTime()<MilitaryBow.readyAt(s,v)
-            ||crossbow&&l.getGameTime()<s.military.getLong("crossbowReadyAt"))return;
+            ||crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L))return;
         int slot=ammo(s);if(slot<0)return;var ammunition=s.getItem(slot);boolean infinity=weapon.getItem() instanceof BowItem&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS,weapon)>0&&ammunition.is(Items.ARROW);
         int shots=weapon.getItem() instanceof CrossbowItem&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.MULTISHOT,weapon)>0?3:1;
         int fired=0;
@@ -936,7 +936,7 @@ public final class Military {
             else if(stationary&&weapon.getItem() instanceof BowItem bow)arrow=bow.customArrow(arrow);
             if(weapon.getItem() instanceof CrossbowItem){arrow.setShotFromCrossbow(true);arrow.setPierceLevel((byte)EnchantmentHelper.getItemEnchantmentLevel(Enchantments.PIERCING,weapon));}
             if(EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FLAMING_ARROWS,weapon)>0)arrow.setSecondsOnFire(100);
-            arrow.pickup=net.minecraft.world.entity.projectile.AbstractArrow.Pickup.DISALLOWED;
+            arrow.pickup=net.minecraft.world.entity.projectile.arrow.AbstractArrow.Pickup.DISALLOWED;
             arrow.shoot(direction.x,direction.y,direction.z,speed,.35F);
             if(shots>1)arrow.setDeltaMovement(arrow.getDeltaMovement().yRot((float)Math.toRadians((i-1)*10)));arrow.getPersistentData().putUUID("KCSoldierShot",v.getUUID());
             if(weapon.getItem() instanceof BowItem)arrow.getPersistentData().putBoolean("KCSoldierBow",true);
@@ -983,18 +983,18 @@ public final class Military {
         return threats.stream().mapToDouble(mob->mob.distanceToSqr(point)).min().orElse(Double.POSITIVE_INFINITY);
     }
 
-    public static void contribute(ServerLevel l,LivingEntity target,UUID soldier){var c=target.getPersistentData().getCompound("KCMilitaryContributors");c.putLong(soldier.toString(),l.getGameTime());target.getPersistentData().put("KCMilitaryContributors",c);target.getPersistentData().putUUID("KCMilitaryLast",soldier);}
+    public static void contribute(ServerLevel l,LivingEntity target,UUID soldier){var c=target.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");c.putLong(soldier.toString(),l.getGameTime());target.getPersistentData().put("KCMilitaryContributors",c);target.getPersistentData().store("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC,soldier);}
     public static void award(ServerLevel l,LivingEntity dead,Entity killer){
-        var c=dead.getPersistentData().getCompound("KCMilitaryContributors");
+        var c=dead.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");
         if(c.isEmpty())return;
         dead.getPersistentData().remove("KCMilitaryContributors");
         long now=l.getGameTime();int reward=l.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)?dead.getExperienceReward():0;
         UUID finalSoldier=killer instanceof LivingEntity v&&isSoldier(v)?v.getUUID():null;
-        UUID last=dead.getPersistentData().hasUUID("KCMilitaryLast")?dead.getPersistentData().getUUID("KCMilitaryLast"):null;
+        UUID last=dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).isPresent()?dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
         for(String key:c.getAllKeys())try{UUID id=UUID.fromString(key);if(now-c.getLong(key)>MilitaryModule.CONTRIBUTION_TICKS.get()||now<c.getLong(key))continue;
             int permille=id.equals(finalSoldier)?1000:killer instanceof Player&&id.equals(last)?500:finalSoldier!=null||killer instanceof Player?100:0;
             if(permille==0)continue;var data=WorkforceData.get(l);
-            if(id.equals(finalSoldier)&&!dead.getPersistentData().getBoolean("KCMilitaryKillRecorded")){
+            if(id.equals(finalSoldier)&&!dead.getPersistentData().getBooleanOr("KCMilitaryKillRecorded", false)){
                 data.recordSoldierKill(id);
                 dead.getPersistentData().putBoolean("KCMilitaryKillRecorded",true);
             }
@@ -1009,8 +1009,8 @@ public final class Military {
         stats(l,z);z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(v.getAttributeBaseValue(Attributes.ATTACK_DAMAGE));z.setHealth(Math.max(1,Math.min(v.getHealth(),z.getMaxHealth())));bind(s,z);TRANSFERRING.add(v.getUUID());try{for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.discard();l.addFreshEntity(z);}finally{TRANSFERRING.remove(v.getUUID());}s.setChanged();if(l.getEntity(z.getUUID())==z)notice(l,s,z,"zombified");return z;
     }
     public static void detachZombie(ServerLevel level,EmploymentData.Station station){
-        if(!station.military.getBoolean("zombie"))return;
-        EmploymentData.get(level).saveDetachedSoldier(station.worker,station.military.getCompound("villager"));
+        if(!station.military.getBooleanOr("zombie", false))return;
+        EmploymentData.get(level).saveDetachedSoldier(station.worker,station.military.getCompoundOrEmpty("villager"));
         station.military.remove("zombie");
         station.military.remove("villager");
         station.military.remove("identity");
@@ -1018,8 +1018,8 @@ public final class Military {
     }
     public static Villager cure(ServerLevel l,SoldierZombie z){
         var s=station(z);var data=EmploymentData.get(l);
-        boolean attached=military(s)&&s.military.getBoolean("zombie");
-        var nbt=attached?s.military.getCompound("villager").copy():data.detachedSoldier(z.getUUID());
+        boolean attached=military(s)&&s.military.getBooleanOr("zombie", false);
+        var nbt=attached?s.military.getCompoundOrEmpty("villager").copy():data.detachedSoldier(z.getUUID());
         if(!attached&&nbt.isEmpty())return null;
         var v=EntityType.VILLAGER.create(l);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");v.load(nbt);v.setUUID(z.getUUID());v.moveTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().setProfession(VillagerProfession.NONE));
         if(attached){s.military.remove("zombie");s.military.remove("villager");s.setChanged();}
@@ -1053,9 +1053,9 @@ public final class Military {
 
     private static void sendNotice(ServerLevel level,EmploymentData.Station station,LivingEntity soldier,
                                    net.minecraft.network.chat.Component message){
-        UUID owner=station!=null&&station.military.hasUUID("player")?station.military.getUUID("player"):null;
+        UUID owner=station!=null&&station.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent()?station.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
         for(var player:level.getServer().getPlayerList().getPlayers()){
-            if(player.getUUID().equals(owner)||player.level==level&&player.distanceToSqr(soldier)<=64*64)
+            if(player.getUUID().equals(owner)||player.level()==level&&player.distanceToSqr(soldier)<=64*64)
                 player.sendSystemMessage(message);
         }
     }

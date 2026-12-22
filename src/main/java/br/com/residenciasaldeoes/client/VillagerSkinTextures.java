@@ -10,7 +10,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
 import java.io.ByteArrayInputStream;
@@ -20,19 +20,19 @@ import java.util.*;
 public final class VillagerSkinTextures {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Set<Integer> SUPPORTED_SIZES = Set.of(64, 128, 256, 512, 1024);
-    private static final Map<UUID, ResourceLocation> TEXTURES = new HashMap<>();
-    private static final Set<ResourceLocation> FRACTIONAL_ALPHA = new HashSet<>();
+    private static final Map<UUID, Identifier> TEXTURES = new HashMap<>();
+    private static final Set<Identifier> FRACTIONAL_ALPHA = new HashSet<>();
     private static final Map<UUID, byte[]> PNGS = new HashMap<>();
     private static final Map<UUID, SkinApplicationMode> MODES = new HashMap<>();
     private static final Map<UUID, WardrobePackage> WARDROBES = new HashMap<>();
-    private static final Map<UUID, Map<String, ResourceLocation>> EXTRA_TEXTURES = new HashMap<>();
+    private static final Map<UUID, Map<String, Identifier>> EXTRA_TEXTURES = new HashMap<>();
     private static final Map<UUID, Map<String, Integer>> EXTRA_TEXTURE_SCALES = new HashMap<>();
     public record PreparedPart(String anchor, ModelPart model, String texture) {}
     private static final Map<UUID, List<PreparedPart>> OUTER_PARTS = new HashMap<>(), ACCESSORIES = new HashMap<>();
 
     private VillagerSkinTextures() {}
 
-    private record RegisteredTexture(ResourceLocation location, int scale) {}
+    private record RegisteredTexture(Identifier location, int scale) {}
 
     public static void receive(UUID resident, String key, byte[] png) {
         receive(resident, key, png, SkinApplicationMode.COMPLETE);
@@ -61,7 +61,7 @@ public final class VillagerSkinTextures {
             }
             // VillagerModel uses normalized UVs based on a 64x64 atlas. The adapter,
             // when applicable, only fills Fresh Animations' otherwise-empty facial UVs.
-            ResourceLocation location = textureLocation(resident);
+            Identifier location = textureLocation(resident);
             boolean fractional = containsFractionalAlpha(image);
             dynamic = new DynamicTexture(image);
             image = null; // DynamicTexture owns the rendered RGBA image from here.
@@ -101,7 +101,7 @@ public final class VillagerSkinTextures {
         try {
             WardrobePackage pack = WardrobePackage.parse(bytes);
             releaseExtras(id);
-            Map<String, ResourceLocation> textures = new HashMap<>();
+            Map<String, Identifier> textures = new HashMap<>();
             Map<String, Integer> scales = new HashMap<>();
             RegisteredTexture base = registerPng(id, "base", pack.texture(pack.baseTexture()), mode == null || mode == SkinApplicationMode.COMPLETE);
             for (String path : allTexturePaths(pack)) {
@@ -132,7 +132,7 @@ public final class VillagerSkinTextures {
         return false;
     }
 
-    public static boolean hasFractionalAlpha(ResourceLocation texture) {
+    public static boolean hasFractionalAlpha(Identifier texture) {
         return FRACTIONAL_ALPHA.contains(texture);
     }
 
@@ -162,7 +162,7 @@ public final class VillagerSkinTextures {
             dynamic = new DynamicTexture(image);
             image = null; // DynamicTexture owns the image.
             dynamic.setFilter(false, false);
-            ResourceLocation location = textureLocation(id, path);
+            Identifier location = textureLocation(id, path);
             Minecraft.getInstance().getTextureManager().register(location, dynamic);
             if (fractional) FRACTIONAL_ALPHA.add(location); else FRACTIONAL_ALPHA.remove(location);
             dynamic = null; // TextureManager owns the texture.
@@ -199,16 +199,16 @@ public final class VillagerSkinTextures {
         return List.copyOf(prepared);
     }
 
-    private static ResourceLocation textureLocation(UUID id, String path) {
+    private static Identifier textureLocation(UUID id, String path) {
         String safe = path.replace('/', '_').replace('.', '_');
-        return new ResourceLocation(ResidenciasDosAldeoes.MODID,
+        return Identifier.fromNamespaceAndPath(ResidenciasDosAldeoes.MODID,
                 "resident_skins/" + id.toString().replace("-", "") + "_" + safe);
     }
 
     private static void releaseExtras(UUID id) {
-        Map<String, ResourceLocation> textures = EXTRA_TEXTURES.remove(id);
+        Map<String, Identifier> textures = EXTRA_TEXTURES.remove(id);
         if (textures != null) {
-            for (ResourceLocation location : textures.values()) {
+            for (Identifier location : textures.values()) {
                 FRACTIONAL_ALPHA.remove(location);
                 Minecraft.getInstance().getTextureManager().release(location);
             }
@@ -216,7 +216,7 @@ public final class VillagerSkinTextures {
         EXTRA_TEXTURE_SCALES.remove(id);
     }
 
-    public static ResourceLocation get(UUID resident) { return TEXTURES.get(resident); }
+    public static Identifier get(UUID resident) { return TEXTURES.get(resident); }
     public static SkinApplicationMode mode(UUID resident) { return MODES.getOrDefault(resident, SkinApplicationMode.COMPLETE); }
     public static boolean isComplete(UUID resident) {
         return TEXTURES.containsKey(resident) && mode(resident) == SkinApplicationMode.COMPLETE;
@@ -226,8 +226,8 @@ public final class VillagerSkinTextures {
         return png == null ? null : png.clone();
     }
     public static WardrobePackage wardrobe(UUID resident) { return WARDROBES.get(resident); }
-    public static ResourceLocation extraTexture(UUID resident, String name) {
-        Map<String, ResourceLocation> textures = EXTRA_TEXTURES.get(resident);
+    public static Identifier extraTexture(UUID resident, String name) {
+        Map<String, Identifier> textures = EXTRA_TEXTURES.get(resident);
         return textures == null ? null : textures.get(name);
     }
     public static List<PreparedPart> outerParts(UUID id) { return OUTER_PARTS.getOrDefault(id, List.of()); }
@@ -235,7 +235,7 @@ public final class VillagerSkinTextures {
 
     public static void clear(UUID resident) {
         Minecraft minecraft = Minecraft.getInstance();
-        ResourceLocation texture = TEXTURES.remove(resident);
+        Identifier texture = TEXTURES.remove(resident);
         if (texture != null) {
             FRACTIONAL_ALPHA.remove(texture);
             minecraft.getTextureManager().release(texture);
@@ -250,7 +250,7 @@ public final class VillagerSkinTextures {
 
     public static void clearAll() {
         Minecraft minecraft = Minecraft.getInstance();
-        for (ResourceLocation texture : TEXTURES.values()) minecraft.getTextureManager().release(texture);
+        for (Identifier texture : TEXTURES.values()) minecraft.getTextureManager().release(texture);
         TEXTURES.clear();
         for (UUID id : new ArrayList<>(EXTRA_TEXTURES.keySet())) releaseExtras(id);
         WARDROBES.clear();
@@ -262,5 +262,5 @@ public final class VillagerSkinTextures {
         FRACTIONAL_ALPHA.clear();
     }
 
-    private static ResourceLocation textureLocation(UUID id) { return textureLocation(id, "base"); }
+    private static Identifier textureLocation(UUID id) { return textureLocation(id, "base"); }
 }

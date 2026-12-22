@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -24,14 +25,12 @@ import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
-import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
@@ -47,13 +46,12 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
 /** An isolated, replayable district. The observer records transitions without steering residents. */
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidentDistrictGameTests {
     private static final BlockPos OFFSET = new BlockPos(32768, 0, 28672);
     private static final int[] STOREYS = {1, 2, 5, 10};
@@ -155,7 +153,7 @@ public final class ResidentDistrictGameTests {
                         : navigation.isDone() ? "no_route" : "walking";
                 trace.append(String.format(Locale.ROOT,
                         "%d\t%d\t%s\t%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d%n",
-                        elapsed, level.getDayTime(), worker.getUUID(), station.profession.path,
+                        elapsed, level.getOverworldClockTime(), worker.getUUID(), station.profession.path,
                         progress.level(), hunger, home.toShortString(), station.pos.toShortString(),
                         worker.blockPosition().toShortString(), owner, target == null ? "-" : target.toShortString(),
                         path == null ? "-" : path.getNextNodeIndex() + "/" + path.getNodeCount(),
@@ -164,12 +162,12 @@ public final class ResidentDistrictGameTests {
         }
     }
 
-    @GameTest(template="empty", batch="resident_mixed_district_audit", timeoutTicks=3250)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_mixed_district_audit", maxTicks=3250)
     public static void mixed_district_observes_real_work_and_meal_handoffs(GameTestHelper h) {
         startDistrict(h, Scenario.PROFESSIONS, OBSERVATION_TICKS);
     }
 
-    @GameTest(template = "empty", timeoutTicks = 1000, batch = "dense_apiary_elevated_storm")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1000, environment="residenciasaldeoes:batch/dense_apiary_elevated_storm")
     public static void beekeeper_crosses_the_district_to_its_elevated_bed_during_thunder(GameTestHelper h) {
         var level = h.getLevel();
         var district = new IsolatedGameTestArea(h, new BlockPos(155648, 0, 155648));
@@ -217,16 +215,11 @@ public final class ResidentDistrictGameTests {
         });
     }
 
-    @GameTestGenerator
-    public static List<TestFunction> prolongedDistrictObservation() {
-        var days = System.getenv("KRAFTCITY_AUDIT_DAYS");
-        if (days == null) return List.of();
-        int count = Integer.parseInt(days);
-        if (count < 1 || count > 10) throw new IllegalArgumentException("Audit duration must be between 1 and 10 Minecraft days");
+    public static void prolongedDistrictObservation(GameTestHelper helper) {
+        int days = Integer.parseInt(System.getenv("KRAFTCITY_AUDIT_DAYS"));
+        if (days < 1 || days > 10) throw new IllegalArgumentException("Audit duration must be between 1 and 10 Minecraft days");
         var scenario = Scenario.valueOf(System.getenv().getOrDefault("KRAFTCITY_AUDIT_SCENARIO", "PROFESSIONS"));
-        int duration = count * 24_000;
-        return List.of(new TestFunction("resident_prolonged_district", "resident_prolonged_district_" + scenario.name().toLowerCase(Locale.ROOT),
-                "residenciasaldeoes:empty", duration + 200, 0, true, helper -> startDistrict(helper, scenario, duration)));
+        startDistrict(helper, scenario, days * 24_000);
     }
 
     private static void startDistrict(GameTestHelper h, Scenario scenario, int duration) {
@@ -411,7 +404,7 @@ public final class ResidentDistrictGameTests {
         if (job == Profession.GRILL_COOK) post = post.above();
         level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
         var station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
-        var boss = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "DistrictAudit"));
+        var boss = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "DistrictAudit"));
         boss.setPos(Vec3.atBottomCenterOf(post.south().above()));
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, 64));
         check("ok".equals(Employment.hire(boss, station, worker.getUUID(), job)), "hiring " + job);

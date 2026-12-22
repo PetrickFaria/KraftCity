@@ -6,7 +6,7 @@ tests=Path('src/gametest/java/br/com/residenciasaldeoes/test/ResidenceGameTests.
 mods=(Path('src/main/resources/META-INF/mods.toml')).read_text().lower()
 assert 'residenciasaldeoes_resident_identity' in data
 assert 'residentIdentityOwners.put(identity,id)' in data
-assert 'resident_identity' in data and 'u.hasUUID("resident_identity")' in data
+assert 'resident_identity' in data and 'u.read("resident_identity", net.minecraft.core.UUIDUtil.CODEC).isPresent()' in data
 assert 'reconcileCapturedResident(ServerLevel level,Villager villager)' in data
 assert 'serverLevel.getEntity(current)!=null' in data and 'if(owner(id)!=null)return false' in data
 assert 'data.reconcileCapturedResident(sl,v)' in events

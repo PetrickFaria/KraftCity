@@ -33,8 +33,8 @@ final class EngineerPaper {
         resetCorners(legacy);
         legacy.remove(DIMENSION);
         var data = SELECTIONS.computeIfAbsent(player, ignored -> new CompoundTag());
-        String dimension = player.level.dimension().location().toString();
-        if (!dimension.equals(data.getString(DIMENSION))) {
+        String dimension = player.level().dimension().identifier().toString();
+        if (!dimension.equals(data.getStringOr(DIMENSION, ""))) {
             cancel(player);
             resetCorners(data);
             data.putString(DIMENSION, dimension);
@@ -49,12 +49,12 @@ final class EngineerPaper {
     }
 
     private static int distance(CompoundTag data) {
-        return data.contains(DISTANCE) ? EngineerSelection.distance(data.getInt(DISTANCE)) : EngineerSelection.DEFAULT_DISTANCE;
+        return data.contains(DISTANCE) ? EngineerSelection.distance(data.getIntOr(DISTANCE, 0)) : EngineerSelection.DEFAULT_DISTANCE;
     }
 
     private static Bounds bounds(CompoundTag data) {
         if (!data.contains(FIRST) || !data.contains(SECOND)) return null;
-        return EngineerSelection.between(BlockPos.of(data.getLong(FIRST)), BlockPos.of(data.getLong(SECOND)));
+        return EngineerSelection.between(BlockPos.of(data.getLongOr(FIRST, 0L)), BlockPos.of(data.getLongOr(SECOND, 0L)));
     }
 
     static void use(ServerPlayer player, BlockPos clicked) {
@@ -74,19 +74,19 @@ final class EngineerPaper {
                 return;
             }
             cancel(player);
-            var confirmation = new Confirmation(UUID.randomUUID(), player.level.dimension(), bounds);
+            var confirmation = new Confirmation(UUID.randomUUID(), player.level().dimension(), bounds);
             CONFIRMATIONS.put(player, confirmation);
             var tag = packet("engineer_name", confirmation.token());
-            tag.putString("dimension", player.level.dimension().location().toString());
+            tag.putString("dimension", player.level().dimension().identifier().toString());
             tag.putLong("size", bounds.size().asLong());
             tag.putLong("volume", bounds.volume());
             BuilderNetwork.message(player, tag);
             return;
         }
         var corner = clicked == null ? pointAtCursor(player, distance(data)) : clicked;
-        var first = data.contains(FIRST) ? BlockPos.of(data.getLong(FIRST)) : corner;
+        var first = data.contains(FIRST) ? BlockPos.of(data.getLongOr(FIRST, 0L)) : corner;
         String error = validate(player, EngineerSelection.between(first, corner));
-        if (error.isEmpty() && !BuilderPlanning.mayInspect(player.getLevel(), player, corner, BuilderPlanning.Access.CAPTURE))
+        if (error.isEmpty() && !BuilderPlanning.mayInspect(player.level(), player, corner, BuilderPlanning.Access.CAPTURE))
             error = "Sem permissão para selecionar este ponto.";
         if (error.isEmpty()) data.putLong(data.contains(FIRST) ? SECOND : FIRST, corner.asLong());
         sync(player, data, 0, error);
@@ -99,7 +99,7 @@ final class EngineerPaper {
     }
 
     static String validate(ServerPlayer player, Bounds bounds) {
-        var level = player.getLevel();
+        var level = player.level();
         String error = EngineerSelection.geometryError(level, bounds, player.position());
         if (!error.isEmpty()) return error;
         if (!player.mayBuild() || !level.mayInteract(player, bounds.min()) || !level.mayInteract(player, bounds.max()))
@@ -184,7 +184,7 @@ final class EngineerPaper {
     static boolean validCapture(ServerPlayer player, UUID token) {
         var active = CONFIRMATIONS.get(player);
         return holding(player) && active != null && active.token().equals(token)
-            && active.dimension().equals(player.level.dimension());
+            && active.dimension().equals(player.level().dimension());
     }
 
     static void complete(ServerPlayer player, UUID token, Blueprint blueprint) {
@@ -207,19 +207,19 @@ final class EngineerPaper {
     private static CompoundTag packet(String type, UUID token) {
         var tag = new CompoundTag();
         tag.putString("type", type);
-        tag.putUUID("token", token);
+        tag.store("token", net.minecraft.core.UUIDUtil.CODEC, token);
         return tag;
     }
 
     private static void sync(ServerPlayer player, CompoundTag data, int acknowledged, String error) {
         var tag = new CompoundTag();
         tag.putString("type", "engineer_selection");
-        tag.putString("dimension", data.getString(DIMENSION));
+        tag.putString("dimension", data.getStringOr(DIMENSION, ""));
         tag.putInt("distance", distance(data));
         tag.putInt("ack", acknowledged);
         tag.putString("error", error);
-        if (data.contains(FIRST)) tag.putLong("a", data.getLong(FIRST));
-        if (data.contains(SECOND)) tag.putLong("b", data.getLong(SECOND));
+        if (data.contains(FIRST)) tag.putLong("a", data.getLongOr(FIRST, 0L));
+        if (data.contains(SECOND)) tag.putLong("b", data.getLongOr(SECOND, 0L));
         BuilderNetwork.message(player, tag);
     }
 

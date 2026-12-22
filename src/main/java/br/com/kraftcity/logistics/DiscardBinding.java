@@ -1,5 +1,6 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -11,11 +12,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.common.util.FakePlayer;
 
 public final class DiscardBinding {
     private static final String TARGET = "discard_binding_pos";
@@ -34,7 +34,7 @@ public final class DiscardBinding {
     }
 
     private static void begin(ServerPlayer player, EmploymentData.Station station, boolean source) {
-        var level = player.getLevel();
+        var level = player.level();
         if (!valid(level, station) || source && station.profession != Profession.COLLECTOR
                 || !level.mayInteract(player, station.pos) || !realPlayer(player)) {
             ChestSelection.message(player, "Você não tem acesso para vincular um recipiente a este trabalhador.");
@@ -46,7 +46,7 @@ public final class DiscardBinding {
     }
 
     private static void select(ServerPlayer player, UUID id, long epoch, boolean source, BlockPos pos) {
-        var level = player.getLevel();
+        var level = player.level();
         var station = EmploymentData.get(level).station(id);
         if (!realPlayer(player) || !valid(level, station) || !level.mayInteract(player, station.pos)
                 || Employment.epoch(station) != epoch || source && station.profession != Profession.COLLECTOR) {
@@ -115,7 +115,7 @@ public final class DiscardBinding {
     }
 
     private static boolean realPlayer(ServerPlayer player) {
-        return player.mayBuild() && !player.isSpectator() && !(player instanceof FakePlayer)
+        return player.mayBuild() && !player.isSpectator() && !(player instanceof WorkerActor)
             && player.server.getPlayerList().getPlayer(player.getUUID())==player;
     }
 
@@ -127,16 +127,16 @@ public final class DiscardBinding {
     }
 
     public static BlockPos boundPosition(ServerLevel level,EmploymentData.Station station){
-        return linked(level,station)?BlockPos.of(station.industry.getLong(TARGET)):null;
+        return linked(level,station)?BlockPos.of(station.industry.getLongOr(TARGET, 0L)):null;
     }
 
     static BlockPos peekBoundPosition(ServerLevel level,EmploymentData.Station station){
-        return linked(level,station,false,false)?BlockPos.of(station.industry.getLong(TARGET)):null;
+        return linked(level,station,false,false)?BlockPos.of(station.industry.getLongOr(TARGET, 0L)):null;
     }
 
     static BlockPos recordedPosition(EmploymentData.Station station){
-        return station.industry.hasUUID(ID)&&station.industry.contains(TARGET,net.minecraft.nbt.Tag.TAG_LONG)
-                ?BlockPos.of(station.industry.getLong(TARGET)):null;
+        return station.industry.read(ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&station.industry.contains(TARGET,net.minecraft.nbt.Tag.TAG_LONG)
+                ?BlockPos.of(station.industry.getLongOr(TARGET, 0L)):null;
     }
 
     private static boolean inRange(ServerLevel level, EmploymentData.Station station, BlockPos pos, boolean source) {
@@ -145,7 +145,7 @@ public final class DiscardBinding {
     }
 
     public static BlockPos sourcePosition(ServerLevel level, EmploymentData.Station station) {
-        return sourceLinked(level,station) ? BlockPos.of(station.industry.getLong(SOURCE_TARGET)) : null;
+        return sourceLinked(level,station) ? BlockPos.of(station.industry.getLongOr(SOURCE_TARGET, 0L)) : null;
     }
 
     public static boolean sourceLinked(ServerLevel level, EmploymentData.Station station) {
@@ -162,8 +162,8 @@ public final class DiscardBinding {
 
     private static boolean linked(ServerLevel level,EmploymentData.Station station,boolean source,boolean clearInvalid){
         String identifier=source?SOURCE_ID:ID;
-        if (!station.industry.hasUUID(identifier)) return false;
-        var pos = BlockPos.of(station.industry.getLong(source?SOURCE_TARGET:TARGET));
+        if (!station.industry.read(identifier, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return false;
+        var pos = BlockPos.of(station.industry.getLongOr(source?SOURCE_TARGET:TARGET, 0L));
         if (!inRange(level,station,pos,source)) {
             if(clearInvalid)clear(station,source);
             return false;
@@ -171,7 +171,7 @@ public final class DiscardBinding {
         if (level.hasChunkAt(pos)) {
             var tile = level.getBlockEntity(pos);
             if (tile==null || !tile.getPersistentData().hasUUID(TILE_ID)
-                || !station.industry.getUUID(identifier).equals(tile.getPersistentData().getUUID(TILE_ID))
+                || !station.industry.read(identifier, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(tile.getPersistentData().getUUID(TILE_ID))
                 || ArcaneDiscard.isEnder(tile) && !ArcaneDiscard.channelMatches(tile, station,source)) {
                 if(clearInvalid)clear(station,source);
                 return false;
@@ -181,11 +181,11 @@ public final class DiscardBinding {
     }
 
     public static UUID bindingIdentity(EmploymentData.Station station) {
-        return station.industry.hasUUID(ID) ? station.industry.getUUID(ID) : null;
+        return station.industry.read(ID, net.minecraft.core.UUIDUtil.CODEC).isPresent() ? station.industry.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow() : null;
     }
 
     static boolean targets(ServerLevel level, EmploymentData.Station station, BlockPos pos) {
-        return linked(level, station) && station.industry.getLong(TARGET)==pos.asLong();
+        return linked(level, station) && station.industry.getLongOr(TARGET, 0L)==pos.asLong();
     }
 
     static boolean permitsEnder(ServerLevel level, EmploymentData.Station station, EnderChestBlockEntity chest) {
@@ -202,9 +202,9 @@ public final class DiscardBinding {
     }
 
     private static void unlink(ServerPlayer player, EmploymentData.Station station, boolean source) {
-        if (!valid(player.getLevel(), station) || !realPlayer(player)
+        if (!valid(player.level(), station) || !realPlayer(player)
             || source && station.profession!=Profession.COLLECTOR
-            || !player.getLevel().mayInteract(player, station.pos) || !linked(player.getLevel(), station,source)) return;
+            || !player.level().mayInteract(player, station.pos) || !linked(player.level(), station,source)) return;
         clear(station,source);
         ChestSelection.cancel(player);
         ChestSelection.message(player,source?"Baú de Coleta desvinculado.":station.profession==Profession.COLLECTOR
@@ -221,7 +221,7 @@ public final class DiscardBinding {
 
     public static List<BlockPos> destinations(ServerLevel level, EmploymentData.Station station, AABB area) {
         if (linked(level, station)) {
-            var target = BlockPos.of(station.industry.getLong(TARGET));
+            var target = BlockPos.of(station.industry.getLongOr(TARGET, 0L));
             return level.hasChunkAt(target) ? List.of(target) : List.of();
         }
         return allowsAutomaticDestination(station) ? DiscardChests.destinations(level, station, area) : List.of();
@@ -229,7 +229,7 @@ public final class DiscardBinding {
 
     private static boolean allowsAutomaticDestination(EmploymentData.Station station) {
         return !br.com.kraftcity.industry.IndustrialWork.eveningOnly(station.profession)
-            && !station.industry.getBoolean(MANUAL_ONLY) && station.profession != Profession.LUMBERJACK
+            && !station.industry.getBooleanOr(MANUAL_ONLY, false) && station.profession != Profession.LUMBERJACK
             && station.profession != Profession.COLLECTOR && station.sector != Profession.Sector.COMMERCIAL
             && station.profession != Profession.SOLDIER && station.profession != Profession.BUILDER;
     }

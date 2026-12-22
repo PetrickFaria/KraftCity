@@ -15,10 +15,10 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
@@ -205,8 +205,8 @@ public final class GuiRefinementCheck {
         capture=part;
     }
 
-    @SubscribeEvent public static void afterFrame(TickEvent.RenderTickEvent event) {
-        if(event.phase!=TickEvent.Phase.END||capture==null)return;
+    @SubscribeEvent public static void afterFrame(TickEvent.RenderTickEvent.Post event) {
+        if(capture==null)return;
         var mc=Minecraft.getInstance();
         Screenshot.grab(new File("../build"),"visual-gui-refinement-"+capture+".png",mc.getMainRenderTarget(),message->{});
         capture=null;
@@ -283,7 +283,7 @@ public final class GuiRefinementCheck {
         int dialogX=screen.getGuiLeft()+26, dialogY=screen.getGuiTop()+21;
         if(tick==500){
             var custom=SkinFiles.directory().resolve("Refinamento.png");
-            try(var input=mc.getResourceManager().open(new ResourceLocation("textures/entity/villager/villager.png"));
+            try(var input=mc.getResourceManager().open(Identifier.parse("textures/entity/villager/villager.png"));
                 var skin=NativeImage.read(input)){
                 Files.createDirectories(custom.getParent());
                 for(int y=0;y<12;y++)for(int x=40;x<48;x++)skin.setPixelRGBA(x,y,0x80B588DC);

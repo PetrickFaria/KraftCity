@@ -1,7 +1,7 @@
 package br.com.kraftcity.employment;
 
 import java.util.Arrays;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Stable operational identities shared by employment and profession implementations. */
 public enum Profession {
@@ -26,7 +26,7 @@ public enum Profession {
     public final String path, label;
     public final Sector sector;
     Profession(String path, String label, Sector sector) { this.path=path; this.label=label; this.sector=sector; }
-    public ResourceLocation id() { return new ResourceLocation("kraftcity", path); }
+    public Identifier id() { return Identifier.fromNamespaceAndPath("kraftcity", path); }
     public static Profession byId(String id) { return Arrays.stream(values()).filter(p->p.id().toString().equals(id)).findFirst().orElse(null); }
 
     public int experienceGoal(int level) {

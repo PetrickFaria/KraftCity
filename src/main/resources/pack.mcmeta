@@ -1,1 +1,7 @@
-{"pack":{"description":"KraftCity resources","pack_format":9}}
+{
+  "pack": {
+    "description": "KraftCity resources",
+    "min_format": 104,
+    "max_format": 129
+  }
+}

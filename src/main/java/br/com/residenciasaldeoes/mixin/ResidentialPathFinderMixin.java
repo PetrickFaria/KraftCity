@@ -10,7 +10,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
@@ -40,7 +40,7 @@ public abstract class ResidentialPathFinderMixin {
     private void kraftcity$routeResident(PathNavigationRegion region, Mob mob, Set<BlockPos> targets,
             float range, int accuracy, float visitLimit, CallbackInfoReturnable<Path> callback) {
         if (kraftcity$planningForResident || !(mob instanceof Villager resident)
-                || !(resident.level instanceof ServerLevel level)) return;
+                || !(resident.level() instanceof ServerLevel level)) return;
         var search = new AABB(resident.blockPosition()).inflate(range + 2);
         var sites = BuilderSafety.routingAreas(level, resident, search);
         var exclusions = ResidentWorkplaceRoutes.exclusions(level, resident);
@@ -84,7 +84,7 @@ public abstract class ResidentialPathFinderMixin {
             float range, int accuracy, float visitLimit, CallbackInfoReturnable<Path> callback) {
         Path direct = callback.getReturnValue();
         if (kraftcity$residentialCostLevel != null || direct == null || !direct.canReach() || direct.getNodeCount() < 3
-                || !(mob instanceof Villager worker) || !(worker.level instanceof ServerLevel level)
+                || !(mob instanceof Villager worker) || !(worker.level() instanceof ServerLevel level)
                 || !ResidentialRoutes.prefersExterior(level, worker)) return;
         int exposure = ResidentialRoutes.exposure(level, direct);
         if (exposure == 0 || exposure == direct.getNodeCount() - 1

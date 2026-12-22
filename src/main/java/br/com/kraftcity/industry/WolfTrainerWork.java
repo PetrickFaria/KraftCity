@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -31,11 +31,11 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.animal.Bee;
-import net.minecraft.world.entity.animal.horse.AbstractHorse;
-import net.minecraft.world.entity.animal.Wolf;
-import net.minecraft.world.entity.npc.AbstractVillager;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.animal.equine.AbstractHorse;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -79,21 +79,21 @@ public final class WolfTrainerWork {
     }
 
     public static boolean hasProfessionalBond(Wolf wolf) {
-        return wolf.isTame() && wolf.getOwnerUUID() == null && wolf.getPersistentData().hasUUID(CARETAKER);
+        return wolf.isTame() && wolf.getOwnerUUID() == null && wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent();
     }
 
     static boolean linkedTo(EmploymentData.Station station, Wolf wolf) {
         var saved = wolf.getPersistentData();
         return station.profession == Profession.WOLF_TRAINER && station.worker != null
                 && wolf.getOwnerUUID() == null && wolf.isTame()
-                && saved.hasUUID(CARETAKER) && station.worker.equals(saved.getUUID(CARETAKER))
-                && (!saved.hasUUID(POST) || station.id.equals(saved.getUUID(POST)));
+                && saved.read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent() && station.worker.equals(saved.read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+                && (!saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent() || station.id.equals(saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()));
     }
 
     static EmploymentData.Station liveAssignment(ServerLevel level, Wolf wolf) {
         var saved = wolf.getPersistentData();
         if (!hasProfessionalBond(wolf)) return null;
-        var owner = saved.getUUID(CARETAKER);
+        var owner = saved.read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var station = EmploymentData.get(level).assigned(owner);
         return station != null && station.at(level, station.pos) && linkedTo(station, wolf)
                 && !ButcherWork.wolfOrphan(station, wolf.getUUID()) ? station : null;
@@ -106,8 +106,8 @@ public final class WolfTrainerWork {
 
     private static EmploymentData.Station orphanPost(ServerLevel level, Wolf wolf) {
         var saved = wolf.getPersistentData();
-        if (!saved.hasUUID(POST) || liveAssignment(level, wolf) != null) return null;
-        var post = EmploymentData.get(level).station(saved.getUUID(POST));
+        if (!saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent() || liveAssignment(level, wolf) != null) return null;
+        var post = EmploymentData.get(level).station(saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         return post != null && post.profession == Profession.WOLF_TRAINER && post.at(level, post.pos) ? post : null;
     }
 
@@ -136,7 +136,7 @@ public final class WolfTrainerWork {
     }
 
     static void restoreTaming(Wolf wolf){
-        if(wolf.isTame()||wolf.getOwnerUUID()!=null||!wolf.getPersistentData().hasUUID(CARETAKER))return;
+        if(wolf.isTame()||wolf.getOwnerUUID()!=null||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
         // Vanilla restores taming from a player owner. Professional wolves store the caretaker instead.
         var maximumHealth=wolf.getAttribute(Attributes.MAX_HEALTH);
         var attackDamage=wolf.getAttribute(Attributes.ATTACK_DAMAGE);
@@ -150,7 +150,7 @@ public final class WolfTrainerWork {
     }
 
     static boolean availableForWork(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
-        return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().hasUUID(CARETAKER)
+        return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 || liveAssignment(level, wolf) == station || orphanAt(level, station, wolf));
     }
 
@@ -195,9 +195,9 @@ public final class WolfTrainerWork {
         boolean working=IndustrialWork.day(level);
         if(working||wolf.getTarget()!=null)WolfRest.wake(wolf);
         if(station.industry.contains(COLLAR)){
-            int color=station.industry.getInt(COLLAR);
+            int color=station.industry.getIntOr(COLLAR, 0);
             var saved=wolf.getPersistentData();
-            if(!saved.contains(APPLIED_COLLAR)||saved.getInt(APPLIED_COLLAR)!=color){
+            if(!saved.contains(APPLIED_COLLAR)||saved.getIntOr(APPLIED_COLLAR, 0)!=color){
                 wolf.setCollarColor(DyeColor.byId(color));
                 saved.putInt(APPLIED_COLLAR,color);
             }
@@ -238,7 +238,7 @@ public final class WolfTrainerWork {
 
     private static boolean eligible(LivingEntity entity){
         return entity instanceof Mob mob&&mob.isAlive()&&notProtectedKinds(mob)
-            &&(!(mob.level instanceof ServerLevel level)||!protectedTarget(level,mob));
+            &&(!(mob.level() instanceof ServerLevel level)||!protectedTarget(level,mob));
     }
 
     static boolean protectedTarget(ServerLevel level, Mob mob) {
@@ -372,8 +372,8 @@ public final class WolfTrainerWork {
 
     /** Null keeps the wolf's normal bite for defense and for wolves outside KraftCity management. */
     public static Boolean territorialBite(Wolf wolf,Entity target){
-        if(!(wolf.level instanceof ServerLevel level)||wolf.getOwnerUUID()!=null||!wolf.isTame()
-            ||!wolf.getPersistentData().hasUUID(CARETAKER))return null;
+        if(!(wolf.level() instanceof ServerLevel level)||wolf.getOwnerUUID()!=null||!wolf.isTame()
+            ||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return null;
         var station=station(level,wolf);
         if(station==null)return false;
         if(wolf.isOrderedToSit()||!(target instanceof LivingEntity victim))return false;
@@ -406,7 +406,7 @@ public final class WolfTrainerWork {
             }
             @Override public boolean canContinueToUse(){return canUse();}
             @Override public void tick(){
-                if(wolf.level instanceof ServerLevel level&&wolf.getTarget() instanceof Mob mob)
+                if(wolf.level() instanceof ServerLevel level&&wolf.getTarget() instanceof Mob mob)
                     intimidate(level,wolf,mob,control);
             }
             @Override public void stop(){wolf.getNavigation().stop();}
@@ -414,12 +414,12 @@ public final class WolfTrainerWork {
         goals.addGoal(5,new Goal(){
             {setFlags(EnumSet.of(Flag.MOVE));}
             @Override public boolean canUse(){
-                return wolf.level instanceof ServerLevel level&&IndustrialWork.day(level)&&station(level,wolf)!=null
+                return wolf.level() instanceof ServerLevel level&&IndustrialWork.day(level)&&station(level,wolf)!=null
                     &&!wolf.isOrderedToSit()&&wolf.getTarget()==null;
             }
             @Override public boolean canContinueToUse(){return canUse();}
             @Override public void tick(){
-                if(!(wolf.level instanceof ServerLevel level)||!wolf.getNavigation().isDone()
+                if(!(wolf.level() instanceof ServerLevel level)||!wolf.getNavigation().isDone()
                         ||level.getGameTime()<control.nextPatrol)return;
                 var station=station(level,wolf);
                 if(station==null)return;
@@ -566,17 +566,17 @@ public final class WolfTrainerWork {
         }
 
         boolean active(){
-            if(!(target.level instanceof ServerLevel level)||!validTarget(center,target)||!IndustrialWork.day(level))return false;
+            if(!(target.level() instanceof ServerLevel level)||!validTarget(center,target)||!IndustrialWork.day(level))return false;
             var claim=reservations(level).get(target.getUUID());
             return claim!=null&&source.equals(claim.wolf())&&reserved(level,target.getUUID());
         }
 
         @Override public boolean canUse(){
-            if(!active()||target.level.getGameTime()<retryAt)return false;
-            retryAt=target.level.getGameTime()+25;
+            if(!active()||target.level().getGameTime()<retryAt)return false;
+            retryAt=target.level().getGameTime()+25;
             double distance=target.position().distanceToSqr(center);
             var outward=target.position().subtract(center).multiply(1,0,1).normalize();
-            if(outward.lengthSqr()<.001&&target.level instanceof ServerLevel level&&level.getEntity(source) instanceof Wolf wolf)
+            if(outward.lengthSqr()<.001&&target.level() instanceof ServerLevel level&&level.getEntity(source) instanceof Wolf wolf)
                 outward=target.position().subtract(wolf.position()).multiply(1,0,1).normalize();
             if(outward.lengthSqr()<.001)outward=new Vec3(1,0,0);
             int paths=0;
@@ -587,10 +587,10 @@ public final class WolfTrainerWork {
                     if(center.distanceToSqr(end)<=distance)continue;
                     for(int height:new int[]{0,1,-1,2,-2}){
                         var pos=new BlockPos(end).above(height);
-                        if(!target.level.hasChunkAt(pos)||!target.level.getWorldBorder().isWithinBounds(pos)
-                                ||!target.level.getFluidState(pos).isEmpty()
-                                ||!target.level.getBlockState(pos).getCollisionShape(target.level,pos).isEmpty()
-                                ||target.level.getBlockState(pos.below()).getCollisionShape(target.level,pos.below()).isEmpty())continue;
+                        if(!target.level().hasChunkAt(pos)||!target.level().getWorldBorder().isWithinBounds(pos)
+                                ||!target.level().getFluidState(pos).isEmpty()
+                                ||!target.level().getBlockState(pos).getCollisionShape(target.level(),pos).isEmpty()
+                                ||target.level().getBlockState(pos.below()).getCollisionShape(target.level(),pos.below()).isEmpty())continue;
                         if(++paths>8)return false;
                         var candidate=target.getNavigation().createPath(pos,0);
                         if(candidate!=null&&candidate.canReach()&&safe(candidate)&&candidate.getEndNode()!=null
@@ -608,9 +608,9 @@ public final class WolfTrainerWork {
             BlockPos previous=target.blockPosition();
             for(int index=candidate.getNextNodeIndex();index<candidate.getNodeCount();index++){
                 var node=candidate.getNode(index).asBlockPos();
-                if(!target.level.hasChunkAt(node)||previous.getY()-node.getY()>2
-                        ||!target.level.getFluidState(node).isEmpty()||target.level.getBlockState(node).isBurning(target.level,node)
-                        ||target.level.getBlockState(node.below()).isBurning(target.level,node.below()))return false;
+                if(!target.level().hasChunkAt(node)||previous.getY()-node.getY()>2
+                        ||!target.level().getFluidState(node).isEmpty()||target.level().getBlockState(node).isBurning(target.level(),node)
+                        ||target.level().getBlockState(node.below()).isBurning(target.level(),node.below()))return false;
                 previous=node;
             }
             return true;
@@ -651,17 +651,17 @@ public final class WolfTrainerWork {
             ||entity instanceof br.com.kraftcity.military.SoldierZombie);
     }
 
-    public static boolean toggleEnemy(EmploymentData.Station station,ResourceLocation type){
+    public static boolean toggleEnemy(EmploymentData.Station station,Identifier type){
         var entry=Registry.ENTITY_TYPE.getOptional(type).orElse(null);
         return entry!=null&&entry!=EntityType.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
     }
 
-    static boolean toggleEnemy(EmploymentData.Station station,ResourceLocation type,Mob probe){
+    static boolean toggleEnemy(EmploymentData.Station station,Identifier type,Mob probe){
         return catalogTarget(probe)&&toggle(station,type);
     }
 
-    private static boolean toggle(EmploymentData.Station station,ResourceLocation type){
-        var list=station.industry.getCompound(BLACKLIST);
+    private static boolean toggle(EmploymentData.Station station,Identifier type){
+        var list=station.industry.getCompoundOrEmpty(BLACKLIST);
         if(list.contains(type.toString()))list.remove(type.toString());
         else {
             if(list.size()>=128)return false;
@@ -674,9 +674,9 @@ public final class WolfTrainerWork {
     }
 
     static void migrateBlacklist(ServerLevel level,EmploymentData.Station station){
-        var list=station.industry.getCompound(BLACKLIST);
+        var list=station.industry.getCompoundOrEmpty(BLACKLIST);
         for(var key:List.copyOf(list.getAllKeys())){
-            var id=ResourceLocation.tryParse(key);
+            var id=Identifier.tryParse(key);
             var type=id==null?null:Registry.ENTITY_TYPE.getOptional(id).orElse(null);
             // Retain unavailable mod registrations in case the mod is added back.
             if(type==null&&id!=null&&!id.getNamespace().equals("minecraft"))continue;
@@ -693,16 +693,16 @@ public final class WolfTrainerWork {
 
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){
         var key=Registry.ENTITY_TYPE.getKey(type);
-        return key!=null&&station.industry.getCompound(BLACKLIST).getBoolean(key.toString());
+        return key!=null&&station.industry.getCompoundOrEmpty(BLACKLIST).getBoolean(key.toString());
     }
 
     static void preserveCollarOnReassociation(EmploymentData.Station station, Wolf wolf) {
         if (station.industry.contains(COLLAR))
-            wolf.getPersistentData().putInt(APPLIED_COLLAR, station.industry.getInt(COLLAR));
+            wolf.getPersistentData().putInt(APPLIED_COLLAR, station.industry.getIntOr(COLLAR, 0));
     }
 
     public static DyeColor changeCollar(EmploymentData.Station station,int direction){
-        int color=station.industry.contains(COLLAR)?station.industry.getInt(COLLAR):DyeColor.RED.getId();
+        int color=station.industry.contains(COLLAR)?station.industry.getIntOr(COLLAR, 0):DyeColor.RED.getId();
         if(direction!=0){
             color=Math.floorMod(color+Integer.signum(direction),DyeColor.values().length);
             station.industry.putInt(COLLAR,color);

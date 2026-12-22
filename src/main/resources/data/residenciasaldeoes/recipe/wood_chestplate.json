@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "M M",
+    "MMM",
+    "MMM"
+  ],
+  "key": {
+    "M": "#minecraft:planks"
+  },
+  "result": {
+    "id": "residenciasaldeoes:wood_chestplate"
+  }
+}

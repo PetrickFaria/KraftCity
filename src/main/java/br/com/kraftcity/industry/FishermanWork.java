@@ -9,7 +9,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -61,7 +61,7 @@ public final class FishermanWork {
     }
 
     static boolean discardDue(EmploymentData.Station station){
-        return station.industry.getInt(DISCARD_COUNT)>=DISCARD_INTERVAL;
+        return station.industry.getIntOr(DISCARD_COUNT, 0)>=DISCARD_INTERVAL;
     }
 
     static void discarded(EmploymentData.Station station,int[] remaining){
@@ -141,7 +141,7 @@ public final class FishermanWork {
     }
 
     public static int duration(int level) {
-        return (IndustrialRules.MAX_LEVEL+1-net.minecraft.util.Mth.clamp(level,1,IndustrialRules.MAX_LEVEL))*TICKS_PER_MINUTE;
+        return (IndustrialRules.MAX_LEVEL+1-Math.clamp(level,1,IndustrialRules.MAX_LEVEL))*TICKS_PER_MINUTE;
     }
 
     public static int biteStart(int duration) {
@@ -158,9 +158,9 @@ public final class FishermanWork {
 
     public static int displayedElapsed(EmploymentData.Station station,int duration) {
         if(station.industry.contains(PENDING))return duration;
-        if(station.industry.hasUUID(OWNER)&&!station.industry.getUUID(OWNER).equals(station.worker))return 0;
-        int elapsed=Math.max(0,station.industry.getInt(ELAPSED));
-        int savedDuration=station.industry.getInt(DURATION);
+        if(station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(station.worker))return 0;
+        int elapsed=Math.max(0,station.industry.getIntOr(ELAPSED, 0));
+        int savedDuration=station.industry.getIntOr(DURATION, 0);
         if(savedDuration==duration)return Math.min(elapsed,duration);
         if(savedDuration>0)elapsed=(int)((long)Math.min(elapsed,savedDuration)*duration/savedDuration);
         return Math.min(elapsed,duration-1);
@@ -219,8 +219,8 @@ public final class FishermanWork {
                 // Prefer the shortest horizontal displacement and stay inside the certified square.
                 for(var cell:BlockPos.betweenClosed(surface.offset(-WATER_RADIUS,0,-WATER_RADIUS),
                         surface.offset(WATER_RADIUS,0,WATER_RADIUS))){
-                    double x=net.minecraft.util.Mth.clamp(tip.x,cell.getX()+.12,cell.getX()+.88);
-                    double z=net.minecraft.util.Mth.clamp(tip.z,cell.getZ()+.12,cell.getZ()+.88);
+                    double x=Math.clamp(tip.x,cell.getX()+.12,cell.getX()+.88);
+                    double z=Math.clamp(tip.z,cell.getZ()+.12,cell.getZ()+.88);
                     double dx=x-tip.x,dz=z-tip.z;
                     double offset=dx*dx+dz*dz;
                     if(offset>=distance)continue;
@@ -337,13 +337,13 @@ public final class FishermanWork {
                 ||!IndustrialWork.allowed(level,station,worker,hook,null,"fish")){pause(worker);return true;}
         int duration=duration(IndustrialRules.level(level,station));
         int previous=displayedElapsed(station,duration);
-        boolean ownerChanged=!station.industry.hasUUID(OWNER)||!worker.getUUID().equals(station.industry.getUUID(OWNER));
-        if(!station.industry.hasUUID(OWNER)||ownerChanged&&!station.industry.contains(PENDING))
-            station.industry.putUUID(OWNER,worker.getUUID());
+        boolean ownerChanged=!station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!worker.getUUID().equals(station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        if(!station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()||ownerChanged&&!station.industry.contains(PENDING))
+            station.industry.store(OWNER, net.minecraft.core.UUIDUtil.CODEC,worker.getUUID());
         long now=level.getGameTime();
         var last=CASTS.put(worker,new Cast(target,now));
         boolean casting=last==null||!last.target.equals(target);
-        boolean durationChanged=station.industry.getInt(DURATION)!=duration;
+        boolean durationChanged=station.industry.getIntOr(DURATION, 0)!=duration;
         int ticks=casting||durationChanged||ownerChanged?0:(int)Math.min(duration-previous,Math.max(0,now-last.tick));
         int elapsed=previous+ticks;
         if(durationChanged||ownerChanged||elapsed!=previous){
@@ -367,11 +367,11 @@ public final class FishermanWork {
             return true;
         }
 
-        ItemStack catchStack=ItemStack.of(station.industry.getCompound(PENDING));
+        ItemStack catchStack=ItemStack.of(station.industry.getCompoundOrEmpty(PENDING));
         if(catchStack.isEmpty()){
             var context=new LootContext.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(hook))
                     .withParameter(LootContextParams.TOOL,new ItemStack(Items.FISHING_ROD)).withParameter(LootContextParams.THIS_ENTITY,worker);
-            var drops=level.getServer().getLootTables().get(new ResourceLocation("gameplay/fishing/fish"))
+            var drops=level.getServer().getLootTables().get(Identifier.parse("gameplay/fishing/fish"))
                     .getRandomItems(context.create(LootContextParamSets.FISHING));
             if(drops.isEmpty()){
                 station.industry.remove(ELAPSED);
@@ -393,12 +393,12 @@ public final class FishermanWork {
         pause(worker);
         worker.swing(InteractionHand.MAIN_HAND);
         level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_RETRIEVE,SoundSource.NEUTRAL,.6F,1F);
-        var catcher=station.industry.hasUUID(OWNER)?station.industry.getUUID(OWNER):worker.getUUID();
+        var catcher=station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()?station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow():worker.getUUID();
         if(catcher.equals(worker.getUUID()))IndustrialRules.wear(level,station,rod);
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
         workforce.awardExperience(catcher,Profession.FISHERMAN,1);
         station.industry.putInt(DISCARD_COUNT,Math.min(DISCARD_INTERVAL,
-                Math.max(0,station.industry.getInt(DISCARD_COUNT))+1));
+                Math.max(0,station.industry.getIntOr(DISCARD_COUNT, 0))+1));
         station.industry.remove(PENDING);
         station.industry.remove(ELAPSED);
         station.industry.remove(OWNER);

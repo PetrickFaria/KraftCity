@@ -1,14 +1,15 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.KraftCity;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.advancements.CriteriaTriggers;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -17,14 +18,13 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.GameRules;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 import net.minecraftforge.registries.ForgeRegistries;
 
-@GameTestHolder(KraftCity.MOD_ID)
-@PrefixGameTestTemplate(false)
+@GameTestNamespace(KraftCity.MOD_ID)
+@GameTestDontPrefix
 public final class MainBlockRecipeGameTests {
     private record Craft(String name,List<Item> centers) {}
     private static final List<Craft> CRAFTS=List.of(
@@ -37,18 +37,18 @@ public final class MainBlockRecipeGameTests {
     private static final Item[] MIXED={Items.SPRUCE_PLANKS,Items.BIRCH_PLANKS,Items.MANGROVE_PLANKS,
         Items.WARPED_PLANKS,Items.CRIMSON_PLANKS,Items.ACACIA_PLANKS,Items.OAK_PLANKS,Items.DARK_OAK_PLANKS};
 
-    @GameTest(template="empty",batch="main_block_recipes",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/main_block_recipes",maxTicks=40)
     public static void five_main_blocks_unlock_and_craft_with_vanilla_ingredients(GameTestHelper h) {
         var level=h.getLevel();
-        // Forge deliberately disables advancement awards on FakePlayer.
+        // Forge deliberately disables advancement awards on WorkerActor.
         var player=new ServerPlayer(level.getServer(),level,new GameProfile(UUID.randomUUID(),"KCRecipes"),null);
-        player.connection=new FakePlayer(level,new GameProfile(UUID.randomUUID(),"KCRecipesNet")).connection;
+        player.connection=new WorkerActor(level,new GameProfile(UUID.randomUUID(),"KCRecipesNet")).connection;
         var previous=level.getGameRules().getBoolean(GameRules.RULE_LIMITED_CRAFTING);
         level.getGameRules().getRule(GameRules.RULE_LIMITED_CRAFTING).set(true,level.getServer());
         try {
             var manager=level.getRecipeManager();
             for(var craft:CRAFTS){
-                var id=new ResourceLocation(KraftCity.MOD_ID,craft.name());
+                var id=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,craft.name());
                 var expected=ForgeRegistries.ITEMS.getValue(id);
                 check(expected!=null&&expected!=Items.AIR,"Unregistered block item "+id);
                 var recipes=manager.getAllRecipesFor(RecipeType.CRAFTING).stream()
@@ -57,7 +57,7 @@ public final class MainBlockRecipeGameTests {
                     "Expected exactly one recipe-book recipe for "+id);
                 var recipe=recipes.get(0);
                 var advancement=level.getServer().getAdvancements()
-                    .getAdvancement(new ResourceLocation(KraftCity.MOD_ID,"recipes/decorations/"+craft.name()));
+                    .getAdvancement(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"recipes/decorations/"+craft.name()));
                 check(advancement!=null&&List.of(advancement.getRewards().getRecipes()).contains(id),
                     "Recipe has no inventory-based recipe-book reward "+id);
                 Item center=craft.centers().get(0);

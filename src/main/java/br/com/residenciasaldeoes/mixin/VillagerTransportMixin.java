@@ -4,7 +4,7 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.data.ResidentSpawnRules;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.AABB;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,7 +26,7 @@ public abstract class VillagerTransportMixin {
             callback.cancel();
             return;
         }
-        if(villager.level instanceof net.minecraft.server.level.ServerLevel
+        if(villager.level() instanceof net.minecraft.server.level.ServerLevel
                 &&(villager.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
                 ||villager.getPersistentData().contains("residenciasaldeoes_night_door_task")))
             callback.cancel();
@@ -35,7 +35,7 @@ public abstract class VillagerTransportMixin {
     @Inject(method="customServerAiStep",at=@At("TAIL"))
     private void residenciasaldeoes$holdSleepingResidentStill(CallbackInfo callback) {
         Villager villager=(Villager)(Object)this;
-        if(villager.level instanceof ServerLevel level
+        if(villager.level() instanceof ServerLevel level
                 &&villager.isSleeping()
                 &&ResidenceData.get(level).owner(villager.getUUID())!=null)
             br.com.residenciasaldeoes.VillagerResidenceEvents.stabilizeSleepingResident(villager);

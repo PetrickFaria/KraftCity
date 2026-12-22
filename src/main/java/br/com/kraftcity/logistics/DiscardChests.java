@@ -1,11 +1,12 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.WorkBlock;
 import br.com.kraftcity.industry.IndustrialWork;
 import net.minecraft.core.Direction;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
@@ -157,16 +158,16 @@ public final class DiscardChests {
 
     public static IItemHandler handler(BlockEntity be,Villager worker,Direction side){
         if(be instanceof EnderChestBlockEntity chest&&be.getBlockState().is(Blocks.ENDER_CHEST)){
-            var station=worker.level instanceof ServerLevel level?EmploymentData.get(level).assigned(worker.getUUID()):null;
+            var station=worker.level() instanceof ServerLevel level?EmploymentData.get(level).assigned(worker.getUUID()):null;
             return station!=null&&(station.profession==br.com.kraftcity.employment.Profession.FARMER
                 ||station.profession==br.com.kraftcity.employment.Profession.BEEKEEPER
                 ||station.profession==br.com.kraftcity.employment.Profession.COLLECTOR
                 ||station.profession==br.com.kraftcity.employment.Profession.LUMBERJACK
                 ||station.profession==br.com.kraftcity.employment.Profession.SOLDIER)
-                &&DiscardBinding.permitsEnder((ServerLevel)worker.level,station,chest)?EnderDiscard.inventory(chest):null;
+                &&DiscardBinding.permitsEnder((ServerLevel)worker.level(),station,chest)?EnderDiscard.inventory(chest):null;
         }
         if(ArcaneDiscard.isEnder(be)){
-            if(!(worker.level instanceof ServerLevel level))return null;
+            if(!(worker.level() instanceof ServerLevel level))return null;
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             return station==null?null:ArcaneDiscard.inventory(level,be,station);
         }
@@ -272,7 +273,7 @@ public final class DiscardChests {
                 var stored=container.getItem(slot);
                 int limit=Math.min(container.getMaxStackSize(),stack.getMaxStackSize());
                 if(container.canPlaceItem(slot,stack)&&(stored.isEmpty()
-                    ||ItemStack.isSameItemSameTags(stored,stack)&&stored.getCount()<limit))return true;
+                    ||ItemStack.isSameItemSameComponents(stored,stack)&&stored.getCount()<limit))return true;
             }
         }
         return false;
@@ -299,8 +300,8 @@ public final class DiscardChests {
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos))return;
         var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),interactionSide(pos,worker),pos,false);
-        var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(actor,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
-        if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
+        boolean canInteract = BlockInteraction.canUseBlock(actor,net.minecraft.world.InteractionHand.MAIN_HAND,pos,hit);
+        if(!canInteract
             ||!DiscardLids.accessible(level,worker,pos)||!station.hasWorker(worker.getUUID())||!Employment.valid(level,worker.getUUID())
             || !DiscardBinding.permitsDestination(level,station,pos))return;
         var container=at(level,pos);

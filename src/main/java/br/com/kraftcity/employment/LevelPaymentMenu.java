@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.UUID;
 import net.minecraft.network.FriendlyByteBuf;
@@ -13,7 +14,6 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.network.NetworkHooks;
 
 public final class LevelPaymentMenu extends AbstractContainerMenu {
     public static final int COST = 10;
@@ -88,7 +88,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     @Override public void broadcastChanges(){
         if(current()>0&&viewer instanceof ServerPlayer player){
-            var progress=WorkforceData.get(player.getLevel()).progress(worker,profession.id());
+            var progress=WorkforceData.get(player.level()).progress(worker,profession.id());
             int xp=(int)Math.min(Integer.MAX_VALUE,progress.xp());
             blocks.set(0,(short)xp);
             blocks.set(1,(short)(xp>>>16));
@@ -115,16 +115,16 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
     }
 
     private EmploymentData.Station station(Player player){
-        return player instanceof ServerPlayer p?EmploymentData.get(p.getLevel()).station(stationId):null;
+        return player instanceof ServerPlayer p?EmploymentData.get(p.level()).station(stationId):null;
     }
 
     @Override public boolean stillValid(Player player){
-        if(player.level.isClientSide)return true;
+        if(player.level().isClientSide)return true;
         return player instanceof ServerPlayer p&&valid(p,station(p));
     }
 
     private boolean valid(ServerPlayer p,EmploymentData.Station post){
-        var level=p.getLevel();
+        var level=p.level();
         if(post==null||!post.at(level,post.pos)
                 ||!p.mayBuild()||p.isSpectator()||!p.isAlive()||!level.mayInteract(p,post.pos)
                 ||Employment.epoch(post)!=epoch)return false;
@@ -137,7 +137,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         var entity=level.getEntity(worker);
         if(current()==0)return atPost&&post.canHire()&&profession.sector==post.sector
                 &&(post.profession==null||post.profession==profession)&&price()>0&&EmploymentConfig.cost(post.sector)==price()
-                &&entity instanceof net.minecraft.world.entity.npc.Villager villager&&Employment.eligible(level,villager)
+                &&entity instanceof net.minecraft.world.entity.npc.villager.Villager villager&&Employment.eligible(level,villager)
                 &&(profession==Profession.BUILDER||!WorkforceData.get(level).hasEmploymentHistory(worker,profession));
         var source=viaWorker==null?null:level.getEntity(viaWorker);
         boolean access=viaWorker!=null?source!=null&&p.distanceToSqr(source)<64&&Employment.validWorkerMenu(p,post,viaWorker,epoch)
@@ -151,9 +151,9 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
 
     static int level(EmploymentData.Station post,ServerPlayer player,UUID worker){
         if(post.profession==Profession.BUILDER)
-            return Math.max(1,WorkforceData.get(player.getLevel()).progress(worker,Profession.BUILDER.id()).level());
-        return post.profession==Profession.SOLDIER?br.com.kraftcity.military.Military.level(player.getLevel(),post.worker)
-                :br.com.kraftcity.industry.IndustrialRules.level(player.getLevel(),post);
+            return Math.max(1,WorkforceData.get(player.level()).progress(worker,Profession.BUILDER.id()).level());
+        return post.profession==Profession.SOLDIER?br.com.kraftcity.military.Military.level(player.level(),post.worker)
+                :br.com.kraftcity.industry.IndustrialRules.level(player.level(),post);
     }
 
     @Override public boolean clickMenuButton(Player player,int action){
@@ -176,8 +176,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         }
         var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(post.pos),
                 net.minecraft.core.Direction.UP,post.pos,false);
-        var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(p,net.minecraft.world.InteractionHand.MAIN_HAND,post.pos,hit);
-        if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
+        boolean canInteract = BlockInteraction.canUseBlock(p,net.minecraft.world.InteractionHand.MAIN_HAND,post.pos,hit);
+        if(!canInteract
                 ||p.containerMenu!=this||!canConfirm()||!valid(p,station(p))){
             feedback(p,"O pagamento não está disponível para este posto.");
             p.closeContainer();
@@ -188,10 +188,10 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             String result=Employment.hire(p,post,worker,profession,true);
             if(!result.equals("ok")){p.closeContainer();return false;}
         }else{
-            var data=WorkforceData.get(p.getLevel());
+            var data=WorkforceData.get(p.level());
             data.setLevel(worker,profession.id(),previous+1);
-            if(profession==Profession.SOLDIER&&p.getLevel().getEntity(worker) instanceof net.minecraft.world.entity.LivingEntity living)
-                br.com.kraftcity.military.Military.stats(p.getLevel(),living);
+            if(profession==Profession.SOLDIER&&p.level().getEntity(worker) instanceof net.minecraft.world.entity.LivingEntity living)
+                br.com.kraftcity.military.Military.stats(p.level(),living);
         }
         funds.setItem(0,ItemStack.EMPTY);
         if(previous>0&&previous<4){
@@ -240,7 +240,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             feedback(player,"O trabalhador já está no nível máximo.");
             return;
         }
-        var name=br.com.residenciasaldeoes.data.ResidenceData.get(player.getLevel()).residentName(worker);
+        var name=br.com.residenciasaldeoes.data.ResidenceData.get(player.level()).residentName(worker);
         if(name.length()>128)name=name.substring(0,128);
         String label=name;
         long epoch=Employment.epoch(post);
@@ -249,7 +249,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
             if(current>0)probe.showUnavailable(player);
             return;
         }
-        NetworkHooks.openScreen(player,new SimpleMenuProvider((id,inventory,p)->
+        player.openMenu(new SimpleMenuProvider((id,inventory,p)->
                 new LevelPaymentMenu(id,inventory,post.id,worker,profession,current,epoch,label,viaWorker),Component.literal(
                 current==0?"Confirmar Contratação":"Aumentar Nível")),buffer->{
             buffer.writeUUID(post.id);buffer.writeUUID(worker);buffer.writeEnum(profession);
@@ -261,5 +261,5 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         feedback(player,"O nível ou o vínculo profissional mudou, ou o posto está inacessível.");
     }
 
-    static void feedback(ServerPlayer player,String text){player.displayClientMessage(Component.literal(text),true);}
+    static void feedback(ServerPlayer player,String text){player.sendSystemMessage(Component.literal(text),true);}
 }

@@ -1,5 +1,7 @@
 package br.com.residenciasaldeoes.block;
 
+import br.com.kraftcity.compat.BlockInteraction;
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.logistics.ChestSelection;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
@@ -10,15 +12,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemHandlerHelper;
 import net.minecraftforge.items.wrapper.InvWrapper;
@@ -62,7 +60,7 @@ public final class ResidenceChestBinding {
             ChestSelection.message(player, "Seleção encerrada. Abra a residência para tentar novamente.");
             return;
         }
-        var level=player.getLevel();
+        var level=player.level();
         if(!br.com.kraftcity.logistics.ProfessionalSupply.withinRange(anchor.getBlockPos(),pos)){
             ChestSelection.message(player,"O recipiente deve estar a até 100 blocos da residência.");
             return;
@@ -117,9 +115,9 @@ public final class ResidenceChestBinding {
         var actor=actor(level,courier);
         if(!level.mayInteract(actor,pos)||!DiscardChests.canOpen(level,pos,actor))return false;
         var side=DiscardChests.interactionSide(pos,courier);
-        var permission=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,
+        boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,
             new BlockHitResult(Vec3.atCenterOf(pos),side,pos,false));
-        return !permission.isCanceled()&&permission.getUseBlock()!=Event.Result.DENY
+        return canInteract
             &&DiscardChests.canOpen(level,pos,actor)&&level.getBlockEntity(pos)!=null;
     }
 
@@ -143,15 +141,15 @@ public final class ResidenceChestBinding {
         return tile.getCapability(type).orElse(null);
     }
 
-    private static FakePlayer actor(ServerLevel level,Villager courier) {
-        var actor=FakePlayerFactory.get(level,new GameProfile(courier.getUUID(),"KraftCityCourier"));
+    private static WorkerActor actor(ServerLevel level,Villager courier) {
+        var actor=WorkerActor.get(level,new GameProfile(courier.getUUID(),"KraftCityCourier"));
         actor.setPos(courier.getX(),courier.getY(),courier.getZ());
         return actor;
     }
 
     private static boolean canEdit(ServerPlayer player,ResidentialAnchorBlockEntity anchor) {
-        var level=player.getLevel();
-        return player.mayBuild()&&!player.isSpectator()&&!(player instanceof FakePlayer)
+        var level=player.level();
+        return player.mayBuild()&&!player.isSpectator()&&!(player instanceof WorkerActor)
             &&level.hasChunkAt(anchor.getBlockPos())&&level.getBlockEntity(anchor.getBlockPos())==anchor
             &&level.mayInteract(player,anchor.getBlockPos());
     }

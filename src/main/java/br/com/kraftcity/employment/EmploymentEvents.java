@@ -7,7 +7,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
@@ -15,7 +15,8 @@ import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.*;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.server.ServerLifecycleHooks;
 
 public final class EmploymentEvents {
@@ -30,15 +31,15 @@ public final class EmploymentEvents {
             ||!event.getEntity().getRemovalReason().shouldDestroy())return;
         if(event.getEntity() instanceof Villager v&&!EmploymentData.get(level).awaitingCure(v.getUUID())
             &&!br.com.kraftcity.military.Military.transferring(v.getUUID()))Employment.release(level,v.getUUID(),"entidade removida: "+v.getRemovalReason());
-        if(event.getEntity() instanceof net.minecraft.world.entity.monster.ZombieVillager zombie)
+        if(event.getEntity() instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager zombie)
             WorkerConversion.loseInfectedWorker(level,zombie.getUUID());
     }
     @SubscribeEvent public void workerBreeding(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
         if(event.getParentA() instanceof Villager first&&Employment.active(first)
             ||event.getParentB() instanceof Villager second&&Employment.active(second))event.setCanceled(true);
     }
-    @SubscribeEvent public void died(LivingDeathEvent event){if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel l&&!WorkerConversion.mayInfect(v,event.getSource())&&!br.com.kraftcity.military.Military.isSoldier(v))Employment.release(l,v.getUUID(),"morte do trabalhador");}
-    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    @SubscribeEvent public void died(LivingDeathEvent event){if(event.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel l&&!WorkerConversion.mayInfect(v,event.getSource())&&!br.com.kraftcity.military.Military.isSoldier(v))Employment.release(l,v.getUUID(),"morte do trabalhador");}
+    @SubscribeEvent(priority=Priority.HIGHEST)
     public void denyDuplicateInfectedIdentity(EntityJoinLevelEvent event){
         if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager
             &&WorkerConversion.blockedIdentity(level,villager))event.setCanceled(true);
@@ -56,14 +57,14 @@ public final class EmploymentEvents {
         }
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST)
+    @SubscribeEvent(priority=Priority.LOWEST)
     public void protectResidentsFromCreepers(LivingChangeTargetEvent event) {
-        if (event.getEntity() instanceof Creeper creeper && creeper.level instanceof ServerLevel level
+        if (event.getEntity() instanceof Creeper creeper && creeper.level() instanceof ServerLevel level
                 && ResidentThreats.protectedFromCreeper(level, event.getNewTarget())) event.setCanceled(true);
     }
-    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    @SubscribeEvent(priority=Priority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
-        if(event.getEntity() instanceof Villager v&&v.level instanceof ServerLevel level){
+        if(event.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel level){
             var station = EmploymentData.get(level).assigned(v.getUUID());
             boolean aquarist = station != null && station.profession == Profession.AQUARIST;
             if (aquarist) {
@@ -85,8 +86,8 @@ public final class EmploymentEvents {
         }
     }
 
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent event){
-        var server=ServerLifecycleHooks.getCurrentServer();if(event.phase!=TickEvent.Phase.END||server==null)return;
+    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post event){
+        var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         WorkerConversion.finishDeaths(server);
         if(server.getTickCount()%5==0)for(var level:server.getAllLevels())WorkerGates.closeVacant(level);
         if(server.getTickCount()%10==0)for(var s:EmploymentData.get(server.overworld()).stations()){
@@ -109,8 +110,7 @@ public final class EmploymentEvents {
                     :s.sector==Profession.Sector.COMMERCIAL&&br.com.kraftcity.commerce.CommercialWork.animatingProduction(level,s,worker));
                 boolean floating=working&&!interrupted&&s.profession==Profession.AQUARIST
                         &&br.com.kraftcity.aquarium.AquaristWork.floating(worker);
-                WorkNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(()->worker),
-                    new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,floating,stowed));
+                WorkNetwork.CHANNEL.send(new WorkNetwork.Activity(worker.getId(),worker.getUUID(),s.profession,working&&!interrupted,producing,floating,stowed), net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(worker));
             }
         }
         if(server.getTickCount()%20!=0)return;
@@ -134,11 +134,11 @@ public final class EmploymentEvents {
         return view;
     }
 
-    @SubscribeEvent(priority=EventPriority.HIGH) public void interact(PlayerInteractEvent.EntityInteract event){
+    @SubscribeEvent(priority=Priority.HIGH) public void interact(PlayerInteractEvent.EntityInteract event){
         if(!(event.getEntity() instanceof ServerPlayer player)||!(event.getTarget() instanceof Villager v)||event.getHand()!=InteractionHand.MAIN_HAND)return;
-        var data=player.getPersistentData();if(data.getBoolean("residenciasaldeoes_register")||data.getBoolean("residenciasaldeoes_unlink"))return;
-        if(Employment.valid(player.getLevel(),v.getUUID())){
-            var s=EmploymentData.get(player.getLevel()).assigned(v.getUUID());
+        var data=player.getPersistentData();if(data.getBooleanOr("residenciasaldeoes_register", false)||data.getBooleanOr("residenciasaldeoes_unlink", false))return;
+        if(Employment.valid(player.level(),v.getUUID())){
+            var s=EmploymentData.get(player.level()).assigned(v.getUUID());
             WorkBlock.open(player,s,v.getUUID());event.setCanceled(true);event.setCancellationResult(InteractionResult.SUCCESS);
         }
     }

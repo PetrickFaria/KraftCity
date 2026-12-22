@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:spruce_log",
+    "minecraft:spruce_log"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:spruce_stump",
+    "count": 4
+  }
+}

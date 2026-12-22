@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PCP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "C": "minecraft:wooden_sword"
+  },
+  "result": {
+    "id": "residenciasaldeoes:military",
+    "count": 1
+  }
+}

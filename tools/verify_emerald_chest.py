@@ -3,11 +3,11 @@ import json
 import struct
 root=Path('src/main');java=root/'java/br/com/residenciasaldeoes';resources=root/'resources'
 main=(java/'ResidenciasDosAldeoes.java').read_text();block=(java/'block/EmeraldChestBlock.java').read_text();be=(java/'block/EmeraldChestBlockEntity.java').read_text();anchor=(java/'block/ResidentialAnchorBlockEntity.java').read_text();events=(java/'VillagerResidenceEvents.java').read_text();renderer=(java/'client/EmeraldChestRenderer.java').read_text()
-assert 'BLOCKS.register("emerald_chest", EmeraldChestBlock::new)' in main
+assert 'BLOCKS.register("emerald_chest", () -> new EmeraldChestBlock(BLOCKS.key("emerald_chest")))' in main
 assert 'ITEMS.register("emerald_chest"' in main and 'BLOCK_ENTITIES.register("emerald_chest"' in main
 assert 'extends ChestBlock' in block and 'ChestType.SINGLE' in block
 assert 'extends ChestBlockEntity' in be and 'ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()' in be
-assert 'ItemStack.isSameItemSameTags' in be and 'stack.shrink(moved)' in be and 'ForgeCapabilities.ITEM_HANDLER' in be
+assert 'ItemStack.isSameItemSameComponents' in be and 'stack.shrink(moved)' in be and 'ForgeCapabilities.ITEM_HANDLER' in be
 assert 'new InvWrapper(this)' in be and 'if (!stack.isEmpty() && !stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())) return stack;' in be
 assert 'return LazyOptional.empty()' not in be
 assert 'if (!stack.isEmpty() && !canPlaceItem(slot, stack)) return;' in be

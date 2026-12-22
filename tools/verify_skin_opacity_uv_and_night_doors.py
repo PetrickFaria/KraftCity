@@ -114,7 +114,7 @@ door_route = events.split("private boolean tickNightDoorClosure", 1)[1].split(
 assert "findApproach(level,doorPos,villager" in door_route and "NIGHT_DOOR_WALK_SPEED" in door_route
 assert "pathStaysInside(path,home)" in door_route and "path.canReach()" in door_route
 assert "villager.getNavigation().stop();" in events and "door.setOpen(villager,level,state,doorPos,opening)" in events
-assert "now-task.getLong(\"last_progress\")>=200L" in events and "attempts>=3" in events
+assert "now-task.getLongOr(\"last_progress\", 0L)>=200L" in events and "attempts>=3" in events
 assert "NIGHT_DOOR_RESUME" in events and "putBoolean(NIGHT_DOOR_RESUME,true)" in events
 assert "residenciasaldeoes_night_wander" in events and "tickNightWander(level,villager,home)" in events
 assert "60L+villager.getRandom().nextInt(81)" in events

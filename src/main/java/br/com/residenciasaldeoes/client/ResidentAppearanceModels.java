@@ -3,8 +3,8 @@ package br.com.residenciasaldeoes.client;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidentModelType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.npc.villager.Villager;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ResidentAppearanceModels {
     public static final net.minecraft.client.model.geom.ModelLayerLocation STEVE_LAYER =
             new net.minecraft.client.model.geom.ModelLayerLocation(
-                    new ResourceLocation(ResidenciasDosAldeoes.MODID, "resident_steve"), "main");
+                    Identifier.fromNamespaceAndPath(ResidenciasDosAldeoes.MODID, "resident_steve"), "main");
     private static final Map<UUID, ResidentModelType> TYPES = new ConcurrentHashMap<>();
     private static SteveVillagerModel steveModel;
 

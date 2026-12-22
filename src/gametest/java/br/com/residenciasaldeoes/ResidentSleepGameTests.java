@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.*;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -7,28 +8,27 @@ import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidentSleepGameTests {
     private static void check(boolean condition,String message){
         if(!condition)throw new GameTestAssertException(message);
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="resident_healing_contracts")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/resident_healing_contracts")
     public static void sleep_recovers_one_hp_every_six_hundred_ticks_for_all_resident_contracts(GameTestHelper helper){
         var level=helper.getLevel();
         var home=helper.absolutePos(new BlockPos(5,2,5));
@@ -46,7 +46,7 @@ public final class ResidentSleepGameTests {
         villager.setNoAi(true);
         check(homes.link(level,home,villager).equals("ok"),"Resident link failed");
         var post=home.north(3).above();
-        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HealingTest"));
+        var employer=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"HealingTest"));
         employer.setPos(post.getX()+.5,post.getY(),post.getZ()+.5);
 
         for(var job:new Profession[]{null,Profession.FARMER,Profession.BAKER,Profession.SOLDIER,Profession.BUILDER}){
@@ -113,7 +113,7 @@ public final class ResidentSleepGameTests {
         helper.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=680,batch="resident_healing_real_ticks")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=680,environment="residenciasaldeoes:batch/resident_healing_real_ticks")
     public static void injured_resident_heals_only_after_real_sleep_ticks(GameTestHelper helper){
         var level=helper.getLevel();
         var home=helper.absolutePos(new BlockPos(5,2,5));

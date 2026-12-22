@@ -22,7 +22,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -62,7 +62,7 @@ final class ButcherFence {
     private ButcherFence() {}
 
     private static ItemStack stock(EmploymentData.Station station, String key) {
-        return ItemStack.of(station.industry.getCompound(key));
+        return ItemStack.of(station.industry.getCompoundOrEmpty(key));
     }
 
     private static void store(EmploymentData.Station station, String key, ItemStack stack) {
@@ -114,14 +114,14 @@ final class ButcherFence {
     static void retire(ServerLevel level,EmploymentData.Station station){
         if(station.profession!=Profession.BUTCHER&&station.profession!=Profession.BREEDER)return;
         var state=station.industry;
-        var stock=state.getList(RETIRED_STOCK,Tag.TAG_COMPOUND);
+        var stock=state.getListOrEmpty(RETIRED_STOCK);
         boolean changed=false;
         if(OLD_TASK.stream().anyMatch(state::contains)){
             for(var key:List.of(PLANKS,STICKS,FENCES,GATE))saveRetired(stock,stock(station,key));
             for(var item:reservedPieces(station))saveRetired(stock,item);
             saveRetired(stock,remainingPieces(level,station));
             OLD_TASK.forEach(state::remove);
-            var alerts=state.getCompound("alerts");
+            var alerts=state.getCompoundOrEmpty("alerts");
             for(var key:List.of("fence_gate","fence_terrain","fence_access"))alerts.remove(key);
             changed=true;
         }
@@ -248,7 +248,7 @@ final class ButcherFence {
         String key=Long.toString(position.asLong());
         for(var station:EmploymentData.get(level).stations()){
             if(!station.at(level,station.pos)||!builds(station.profession))continue;
-            var owned=station.industry.getCompound("husbandry_fence_placements");
+            var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
             if(!owned.contains(key))continue;
             owned.remove(key);
             station.setChanged();
@@ -257,7 +257,7 @@ final class ButcherFence {
 
     private static boolean recoverOldFence(ServerLevel level,EmploymentData.Station station,Villager worker,
                                            BlockPos center,int radius,List<BlockPos> gates){
-        var owned=station.industry.getCompound("husbandry_fence_placements");
+        var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
         var placements=new ArrayList<>(owned.getAllKeys());
         placements.sort(Comparator.comparingDouble(key->BlockPos.of(Long.parseLong(key)).distToCenterSqr(worker.position())));
         for(String key:placements){
@@ -283,7 +283,7 @@ final class ButcherFence {
                     &&crossGates(level,worker,center,radius,gates,false,null)>=0)return true;
                 continue;
             }
-            if(!station.industry.getList("butcher_herd",Tag.TAG_COMPOUND).isEmpty()){
+            if(!station.industry.getListOrEmpty("butcher_herd").isEmpty()){
                 var open=gates.stream().filter(gate->level.getBlockState(gate).getBlock() instanceof FenceGateBlock
                     &&level.getBlockState(gate).getValue(FenceGateBlock.OPEN)).findFirst().orElse(null);
                 if(open!=null){
@@ -304,7 +304,7 @@ final class ButcherFence {
 
     static boolean returnInside(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(IndustrialWork.area(level,station).contains(worker.position()))return false;
-        int floor=station.industry.contains("butcher_fence_y")?station.industry.getInt("butcher_fence_y"):station.pos.getY()+1;
+        int floor=station.industry.contains("butcher_fence_y")?station.industry.getIntOr("butcher_fence_y", 0):station.pos.getY()+1;
         var center=station.pos.atY(floor);
         for(var direction:Direction.Plane.HORIZONTAL)
             if(FarmerLogistics.approachWalkableCell(level,worker,center.relative(direction,2))==0)return true;
@@ -457,12 +457,12 @@ final class ButcherFence {
         // Keep a valid movement plan usable even if the worker misses a work check.
         long until=level.getGameTime()+CROSSING_TICKS;
         passes.put(gate,new GatePass(animal.getUUID(),until));
-        if(java.util.Arrays.stream(station.industry.getLongArray(EVICTION_LEASES)).anyMatch(pos->pos==gate.asLong()))
+        if(java.util.Arrays.stream(station.industry.getLongArray(EVICTION_LEASES).orElseGet(() -> new long[0])).anyMatch(pos->pos==gate.asLong()))
             br.com.kraftcity.employment.WorkerGates.restoreFenceGateLease(level,worker,gate,until);
     }
 
     private static void rememberGateLease(EmploymentData.Station station,BlockPos gate){
-        var leased=station.industry.getLongArray(EVICTION_LEASES);
+        var leased=station.industry.getLongArray(EVICTION_LEASES).orElseGet(() -> new long[0]);
         if(java.util.Arrays.stream(leased).anyMatch(pos->pos==gate.asLong()))return;
         station.industry.putLongArray(EVICTION_LEASES,java.util.stream.LongStream.concat(
             java.util.Arrays.stream(leased),java.util.stream.LongStream.of(gate.asLong())).toArray());
@@ -546,7 +546,7 @@ final class ButcherFence {
         }
 
         @Override public boolean canUse(){
-            if(animal.level!=level)return false;
+            if(animal.level()!=level)return false;
             var plan=EVICTION_MOVEMENT.get(animal);
             if(plan==null)return false;
             var route=plan.crossing();
@@ -664,7 +664,7 @@ final class ButcherFence {
     }
 
     static boolean restoreEvictionLeases(ServerLevel level,EmploymentData.Station station,Villager worker){
-        var leased=station.industry.getLongArray(EVICTION_LEASES);
+        var leased=station.industry.getLongArray(EVICTION_LEASES).orElseGet(() -> new long[0]);
         if(leased.length==0)return false;
         var passes=EVICTIONS.getOrDefault(level,Map.of());
         var pending=java.util.Arrays.stream(leased).filter(pos->{
@@ -739,7 +739,7 @@ final class ButcherFence {
         }
         stack.shrink(1);
         store(station, productKey, stack);
-        var owned=station.industry.getCompound("husbandry_fence_placements");
+        var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
         owned.putString(Long.toString(target.asLong()),net.minecraft.core.Registry.BLOCK.getKey(state.getBlock()).toString());
         station.industry.put("husbandry_fence_placements",owned);
         station.setChanged();
@@ -748,7 +748,7 @@ final class ButcherFence {
 
     private static boolean ownedRail(ServerLevel level,EmploymentData.Station station,BlockPos pos){
         return level.getBlockState(pos).is(BlockTags.WOODEN_FENCES)
-                &&ownsBlock(level,station.industry.getCompound("husbandry_fence_placements"),pos);
+                &&ownsBlock(level,station.industry.getCompoundOrEmpty("husbandry_fence_placements"),pos);
     }
 
     static boolean leadsOutThroughGate(ServerLevel level,EmploymentData.Station station,Villager worker,Path path){
@@ -791,7 +791,7 @@ final class ButcherFence {
         int length=start.distManhattan(finish);
         if(workTarget!=null){
             double projected=Vec3.atBottomCenterOf(workTarget).subtract(origin).dot(axis);
-            length=net.minecraft.util.Mth.clamp((int)Math.round(projected),1,length);
+            length=Math.clamp((int)Math.round(projected),1,length);
             finish=start.relative(direction,length);
             if(finish.distSqr(workTarget)>4)return -1;
         }
@@ -886,7 +886,7 @@ final class ButcherFence {
     }
 
     private static int fenceHeight(ServerLevel level, EmploymentData.Station station, int radius) {
-        int selected = station.industry.getInt("butcher_fence_y");
+        int selected = station.industry.getIntOr("butcher_fence_y", 0);
         if (station.industry.contains("butcher_fence_y") && Math.abs(selected - station.pos.getY()) <= 2) return selected;
         int best = -1;
         int y = station.pos.getY() + 1;
@@ -977,7 +977,7 @@ final class ButcherFence {
 
     private static boolean relocateGate(ServerLevel level,EmploymentData.Station station,Villager worker,
                                         BlockPos center,int radius,List<BlockPos> gates,Direction front){
-        var owned=station.industry.getCompound("husbandry_fence_placements");
+        var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
         if(gates.stream().anyMatch(pos->onSide(center,pos,front,radius)))return false;
         var old=gates.stream().filter(pos->ownsBlock(level,owned,pos)).findFirst().orElse(null);
         if(old==null)return false;
@@ -1034,11 +1034,11 @@ final class ButcherFence {
     }
 
     private static boolean ownsBlock(ServerLevel level,net.minecraft.nbt.CompoundTag owned,BlockPos pos){
-        return owned.getString(Long.toString(pos.asLong())).equals(net.minecraft.core.Registry.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
+        return owned.getStringOr(Long.toString(pos.asLong()), "").equals(net.minecraft.core.Registry.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
     }
 
     static ItemStack remainingPieces(ServerLevel level,EmploymentData.Station station){
-        int credit=station.industry.getInt("fence_piece_credit");
+        int credit=station.industry.getIntOr("fence_piece_credit", 0);
         if(credit<=0)return ItemStack.EMPTY;
         var species=stock(station,"fence_credit_species");
         var pieces=product(level,species,false);
@@ -1061,7 +1061,7 @@ final class ButcherFence {
     }
 
     static List<ItemStack> reservedPieces(EmploymentData.Station station){
-        var items=station.industry.getList(SUPPLY,Tag.TAG_COMPOUND);
+        var items=station.industry.getListOrEmpty(SUPPLY);
         var pieces=new ArrayList<ItemStack>();
         for(int i=0;i<items.size();i++){
             var stack=ItemStack.of(items.getCompound(i));
@@ -1073,7 +1073,7 @@ final class ButcherFence {
     private static ItemStack takeReserved(EmploymentData.Station station,boolean gate){
         var items=reserved(station);
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompound(i));
+            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
             if(!(gate?gate(stack):rail(stack)))continue;
             items.remove(i);
             store(station,gate?GATE:FENCES,stack);
@@ -1086,7 +1086,7 @@ final class ButcherFence {
         int total=stock(station,gate?GATE:FENCES).getCount();
         var items=reserved(station);
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompound(i));
+            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
             if(gate?gate(stack):rail(stack))total+=stack.getCount();
         }
         return total;
@@ -1107,7 +1107,7 @@ final class ButcherFence {
                                    int fencesNeeded,boolean gateNeeded){
         int fences=reserveExisting(station,false,fencesNeeded-reservedCount(station,false));
         int gates=gateNeeded?reserveExisting(station,true,1-reservedCount(station,true)):0;
-        int credit=station.industry.getInt("fence_piece_credit");
+        int credit=station.industry.getIntOr("fence_piece_credit", 0);
         var species=stock(station,"fence_credit_species");
         while(fences+gates>0){
             if(credit<=0){

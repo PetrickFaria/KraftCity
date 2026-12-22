@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -11,10 +12,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
@@ -71,7 +72,7 @@ public final class FarmerWork {
         if(worker.isNoAi())return false;
         var preferred=SEED_ROUTE.get(worker);
         var missing=new java.util.LinkedHashSet<Item>();
-        var pending=station.industry.getCompound("farmer_replant");
+        var pending=station.industry.getCompoundOrEmpty("farmer_replant");
         boolean fallow=false;
         for(var base:plots)for(int y=0;y<HEIGHT;y++){
             var pos=base.above(y);
@@ -80,7 +81,7 @@ public final class FarmerWork {
             if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))continue;
             String crop=pending.getString(Long.toString(pos.asLong()));
             if(crop.isEmpty()){fallow=true;continue;}
-            var type=net.minecraft.resources.ResourceLocation.tryParse(crop);
+            var type=net.minecraft.resources.Identifier.tryParse(crop);
             if(type==null)continue;
             var seeds=seed(level,pos,Registry.BLOCK.get(type).defaultBlockState());
             if(seeds!=Items.AIR)missing.add(seeds);
@@ -112,7 +113,7 @@ public final class FarmerWork {
             return false;
         }
         int size=IndustrialRules.size(l,s);
-        if(s.industry.getInt("zigzag_size")!=size||s.industry.contains("zigzag_corner")){
+        if(s.industry.getIntOr("zigzag_size", 0)!=size||s.industry.contains("zigzag_corner")){
             s.industry.putInt("zigzag_size",size);
             s.industry.remove("zigzag_corner");
             s.industry.putInt("zigzag_harvest",0);
@@ -142,7 +143,7 @@ public final class FarmerWork {
 
     private static boolean harvest(ServerLevel l,EmploymentData.Station s,Villager v,int size,List<BlockPos> path,ItemStack tool){
         int total=path.size()*HEIGHT;
-        int cursor=s.industry.getInt("zigzag_harvest");
+        int cursor=s.industry.getIntOr("zigzag_harvest", 0);
         for(int scan=0;scan<total;scan++){
             int index=Math.floorMod(cursor+scan,total);
             var pos=path.get(index/HEIGHT).above(index%HEIGHT);
@@ -233,7 +234,7 @@ public final class FarmerWork {
             dropHarvest(l,s,pos,stack,false);
         FarmerLogistics.rescan(v);
         if(!replant){
-            var pending=s.industry.getCompound("farmer_replant");
+            var pending=s.industry.getCompoundOrEmpty("farmer_replant");
             pending.putString(Long.toString(pos.asLong()),Registry.BLOCK.getKey(crop).toString());
             s.industry.put("farmer_replant",pending);
             IndustrialWork.alert(l,s,"seed","Falta semente para replantar a mesma cultura.");
@@ -316,7 +317,7 @@ public final class FarmerWork {
         var drop=new ItemEntity(level,pos.getX()+.5,pos.getY()+(raised?.4:.2),pos.getZ()+.5,stack);
         drop.setDeltaMovement(0,raised?.075:0,0);
         if(raised)drop.setDefaultPickUpDelay();
-        drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id);
+        drop.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id);
         level.addFreshEntity(drop);
     }
 
@@ -357,7 +358,7 @@ public final class FarmerWork {
             if(candidate!=null){
                 int travel=FarmerLogistics.approachCell(l,v,candidate,false);
                 if(travel==0)return true;
-                if(travel>0&&v.isOnGround()&&IndustrialWork.allowed(l,s,v,candidate.below(),null,"farmer_fruit_space")){
+                if(travel>0&&v.onGround()&&IndustrialWork.allowed(l,s,v,candidate.below(),null,"farmer_fruit_space")){
                     var obstacle=l.getBlockState(candidate);
                     if(!obstacle.isAir()){
                         if(!IndustrialWork.breakAllowed(l,s,v,candidate)||l.getBlockState(candidate)!=obstacle
@@ -391,7 +392,7 @@ public final class FarmerWork {
             }
             FarmerLogistics.defer(v,pos,l.getGameTime());
         }
-        if(s.industry.getBoolean("farmer_cane_planted")){
+        if(s.industry.getBooleanOr("farmer_cane_planted", false)){
             s.industry.remove("farmer_cane_planted");
             s.industry.putInt("zigzag_plant",0);
             s.industry.putInt("zigzag_harvest",0);
@@ -424,9 +425,9 @@ public final class FarmerWork {
     }
     private static boolean sow(ServerLevel l,EmploymentData.Station s,Villager v,int size,List<BlockPos> path,ItemStack tool){
         if(IndustrialWork.find(s,x->plant(x)!=null,0,EmploymentData.COMMON)<0)return false;
-        var pending=s.industry.getCompound("farmer_replant");
+        var pending=s.industry.getCompoundOrEmpty("farmer_replant");
         int total=path.size()*HEIGHT;
-        int cursor=s.industry.getInt("zigzag_plant");
+        int cursor=s.industry.getIntOr("zigzag_plant", 0);
         // An empty plot with a saved species is maintained before opening a new one.
         for(boolean repair:new boolean[]{true,false}){
             if(repair&&pending.isEmpty())continue;
@@ -458,7 +459,7 @@ public final class FarmerWork {
     }
     private static int sowingSlot(ServerLevel l,EmploymentData.Station s,int size,BlockPos pos){
         var key=Long.toString(pos.asLong());
-        var pending=s.industry.getCompound("farmer_replant").getString(key);
+        var pending=s.industry.getCompoundOrEmpty("farmer_replant").getString(key);
         var soil=l.getBlockState(pos.below());
         if(!soil.is(Blocks.FARMLAND)&&!tillable(soil))return -1;
         int slot=-1,best=0;
@@ -492,8 +493,8 @@ public final class FarmerWork {
             var actor=IndustrialWork.actor(l,s,v);
             var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(ground),
                 net.minecraft.core.Direction.UP,ground,false);
-            var interaction=net.minecraftforge.common.ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,ground,hit);
-            if(interaction.isCanceled()||interaction.getUseItem()==net.minecraftforge.eventbus.api.Event.Result.DENY)return false;
+            boolean canInteract = BlockInteraction.canUseItem(actor,InteractionHand.MAIN_HAND,ground,hit);
+            if(!canInteract)return false;
             var context=new net.minecraft.world.item.context.UseOnContext(actor,InteractionHand.MAIN_HAND,hit);
             var tillAction=net.minecraftforge.common.ToolActions.HOE_TILL;
             var result=soil.getToolModifiedState(context,tillAction,true);
@@ -510,7 +511,7 @@ public final class FarmerWork {
         if(crop.canSurvive(l,pos)&&l.setBlock(pos,crop,3)){
             s.removeItem(slot,1);
             v.swing(InteractionHand.MAIN_HAND,true);
-            s.industry.getCompound("farmer_replant").remove(Long.toString(pos.asLong()));
+            s.industry.getCompoundOrEmpty("farmer_replant").remove(Long.toString(pos.asLong()));
             s.setChanged();
             if(till)IndustrialRules.wear(l,s,tool);
             return true;

@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.logistics.DiscardChests;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -14,7 +15,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.animal.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.common.*;
 import net.minecraftforge.common.util.*;
+import br.com.kraftcity.compat.WorkerActor;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.player.*;
 import net.minecraftforge.event.level.BlockEvent;
@@ -41,10 +45,10 @@ public final class IndustrialWork {
     public static boolean industrial(EmploymentData.Station s){return s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.INDUSTRIAL;}
     public static boolean ownsNavigation(Villager v){
         if(br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
-        if(!(v.level instanceof ServerLevel l))return false;
+        if(!(v.level() instanceof ServerLevel l))return false;
         var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&industrial(s)&&(day(l)||FarmerLogistics.ending(v))&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)
-            &&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+            &&!v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
             &&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
             &&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
@@ -61,7 +65,7 @@ public final class IndustrialWork {
         return station!=null&&eveningOnly(station.profession)?Employment.WALK_SPEED:Employment.WORK_SPEED;
     }
     public static boolean day(ServerLevel l){
-        return br.com.residenciasaldeoes.VillagerResidenceEvents.civilianWorkHours(l.getDayTime());
+        return br.com.residenciasaldeoes.VillagerResidenceEvents.civilianWorkHours(l.getOverworldClockTime());
     }
     public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.AQUARIST)return br.com.kraftcity.aquarium.AquaristWork.bounds(s.pos);if(s.profession==Profession.MINER)return MinerWork.circulation(s.pos);if(s.profession==Profession.FISHERMAN)return FishermanWork.bounds(s.pos);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(s.pos.offset(-r,1,-r),s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1)) : new AABB(s.pos.offset(-r,-3,-r),s.pos.offset(r+1,4,r+1));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
@@ -74,7 +78,7 @@ public final class IndustrialWork {
             return;
         }
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(v))return;
-        boolean returningHome=v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");
+        boolean returningHome=v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false);
         if(returningHome||IndustrialRules.centeredArea(s.profession)&&(l.isThundering()||!day(l)||v.isSleeping()))
             v.getPersistentData().putBoolean("KCIndustrialReturnToPost",true);
         if(l.isThundering()||Employment.fleeing(v)){
@@ -110,7 +114,7 @@ public final class IndustrialWork {
             return;
         }
         if(s.profession==Profession.FISHERMAN&&(ProfessionalReturn.pending(s,v)
-                ||v.getPersistentData().getBoolean("KCIndustrialReturnToPost"))){
+                ||v.getPersistentData().getBooleanOr("KCIndustrialReturnToPost", false))){
             if(br.com.kraftcity.employment.ResidentialLadderRoute.active(v))return;
             if(!FishermanWork.returnToDock(l,s,v))return;
             ProfessionalReturn.complete(v);
@@ -118,7 +122,7 @@ public final class IndustrialWork {
         }
         if(ProfessionalReturn.afterTrip(l,s,v))return;
         if(s.profession==Profession.LUMBERJACK&&!v.isNoAi()&&leaveOverlappingHome(l,s,v))return;
-        if(v.getPersistentData().getBoolean("KCIndustrialReturnToPost")){
+        if(v.getPersistentData().getBooleanOr("KCIndustrialReturnToPost", false)){
             boolean resumesOwnRoute=s.profession==Profession.MINER&&s.industry.contains("mining_task")
                     ||FarmerLogistics.reachedField(l,s,v)
                     ||s.profession==Profession.LUMBERJACK&&area(l,s).contains(v.position())
@@ -126,7 +130,7 @@ public final class IndustrialWork {
             if(!resumesOwnRoute&&resumeAtPost(l,s,v))return;
             v.getPersistentData().remove("KCIndustrialReturnToPost");
         }
-        if(s.profession==Profession.WOLF_TRAINER&&s.industry.getBoolean("trainer_return_with_bones")){
+        if(s.profession==Profession.WOLF_TRAINER&&s.industry.getBooleanOr("trainer_return_with_bones", false)){
             if(resumeAtPost(l,s,v))return;
             s.industry.remove("trainer_return_with_bones");
             s.setChanged();
@@ -196,30 +200,30 @@ public final class IndustrialWork {
     }
 
     public static void alert(ServerLevel l,EmploymentData.Station s,String cause,String message){
-        CompoundTag alerts=s.industry.getCompound("alerts");long now=l.getGameTime();
-        if(alerts.contains(cause)&&now>=alerts.getLong(cause)&&now-alerts.getLong(cause)<300)return;
+        CompoundTag alerts=s.industry.getCompoundOrEmpty("alerts");long now=l.getGameTime();
+        if(alerts.contains(cause)&&now>=alerts.getLongOr(cause, 0L)&&now-alerts.getLongOr(cause, 0L)<300)return;
         alerts.putLong(cause,now);s.industry.put("alerts",alerts);s.setChanged();
         if(s.profession==Profession.FISHERMAN&&cause.equals("water"))
-            com.mojang.logging.LogUtils.getLogger().debug("Fishing post {} in {}: {}",s.pos,l.dimension().location(),message);
+            com.mojang.logging.LogUtils.getLogger().debug("Fishing post {} in {}: {}",s.pos,l.dimension().identifier(),message);
         for(ServerPlayer p:l.players())if(p.distanceToSqr(Vec3.atCenterOf(s.pos))<=4096)
             p.sendSystemMessage(Component.literal("[KraftCity · "+s.profession.label+" · "+s.worker.toString().substring(0,6)+"] "+message));
     }
-    public static FakePlayer actor(ServerLevel l,EmploymentData.Station s,Villager v){
-        var p=FakePlayerFactory.get(l,new GameProfile(v.getUUID(),"KCWorker"));p.setPos(v.getX(),v.getY(),v.getZ());p.setItemInHand(InteractionHand.MAIN_HAND,s.getItem(27).copy());return p;
+    public static WorkerActor actor(ServerLevel l,EmploymentData.Station s,Villager v){
+        var p=WorkerActor.get(l,new GameProfile(v.getUUID(),"KCWorker"));p.setPos(v.getX(),v.getY(),v.getZ());p.setItemInHand(InteractionHand.MAIN_HAND,s.getItem(27).copy());return p;
     }
     public static boolean allowed(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos pos,Entity target,String action){
         if(!l.hasChunkAt(pos)||!l.getWorldBorder().isWithinBounds(pos))return false;
         var p=actor(l,s,v);
         if(action.equals("apiary_tame"))p.setItemInHand(InteractionHand.MAIN_HAND,v.getMainHandItem().copy());
         boolean denied=!br.com.kraftcity.logistics.DiscardChests.canOpen(l,pos,p);
-        denied|=MinecraftForge.EVENT_BUS.post(new WorkActionEvent(l,s,v,pos,target,action));
-        if(target!=null)denied|=MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(p,InteractionHand.MAIN_HAND,target));
+        denied|=WorkActionEvent.BUS.post(new WorkActionEvent(l,s,v,pos,target,action));
+        if(target!=null)denied|=PlayerInteractEvent.EntityInteractSpecific.BUS.post(new PlayerInteractEvent.EntityInteractSpecific(p, InteractionHand.MAIN_HAND, target, net.minecraft.world.phys.Vec3.ZERO));
         if(denied)alert(l,s,"protection","A proteção recusou esta ação de trabalho.");
         return !denied;
     }
     private static boolean reach(Villager v,BlockPos p){
         if(v.distanceToSqr(Vec3.atCenterOf(p))<=9){v.getNavigation().stop();v.lookAt(EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(p));return true;}
-        v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,professionalSpeed((ServerLevel)v.level,v));return false;
+        v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,professionalSpeed((ServerLevel)v.level(),v));return false;
     }
     private static void showTool(Villager v,EmploymentData.Station s){
         if(!v.getPersistentData().contains("KCOriginalHand"))v.getPersistentData().put("KCOriginalHand",v.getMainHandItem().save(new CompoundTag()));
@@ -241,10 +245,10 @@ public final class IndustrialWork {
     }
     public static void restoreHand(Villager v){
         if(v.getPersistentData().contains("KCFarmerOriginalPickup")){
-            v.setCanPickUpLoot(v.getPersistentData().getBoolean("KCFarmerOriginalPickup"));
+            v.setCanPickUpLoot(v.getPersistentData().getBooleanOr("KCFarmerOriginalPickup", false));
             v.getPersistentData().remove("KCFarmerOriginalPickup");
         }
-        if(v.getPersistentData().contains("KCOriginalHand")){v.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(v.getPersistentData().getCompound("KCOriginalHand")));v.setDropChance(EquipmentSlot.MAINHAND,.085F);v.getPersistentData().remove("KCOriginalHand");}
+        if(v.getPersistentData().contains("KCOriginalHand")){v.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(v.getPersistentData().getCompoundOrEmpty("KCOriginalHand")));v.setDropChance(EquipmentSlot.MAINHAND,.085F);v.getPersistentData().remove("KCOriginalHand");}
     }
     private static void move(EmploymentData.Station s,int slot,Predicate<ItemStack> match){
         if(!s.getItem(slot).isEmpty())return;
@@ -359,21 +363,21 @@ public final class IndustrialWork {
             ItemStack old=target.getItem(i);if(!target.canPlaceItem(i,rest))continue;
             int capacity=Math.min(target.getMaxStackSize(),rest.getMaxStackSize());
             if(old.isEmpty()){ItemStack n=rest.split(Math.min(rest.getCount(),capacity));target.setItem(i,n);}
-            else if(ItemStack.isSameItemSameTags(old,rest)){int n=Math.min(rest.getCount(),capacity-old.getCount());if(n>0){old.grow(n);rest.shrink(n);target.setChanged();}}
+            else if(ItemStack.isSameItemSameComponents(old,rest)){int n=Math.min(rest.getCount(),capacity-old.getCount());if(n>0){old.grow(n);rest.shrink(n);target.setChanged();}}
         }return rest;
     }
     static boolean breakAllowed(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos p){
         if(!allowed(l,s,v,p,null,"harvest"))return false;
         var actor=actor(l,s,v);
         if(s.profession!=Profession.FARMER&&s.profession!=Profession.LUMBERJACK){
-            return !MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(l,p,l.getBlockState(p),actor));
+            return BlockInteraction.canBreak(l,p,l.getBlockState(p),actor);
         }
         // This event is a permission probe. Exposing the hoe makes player-tool
         // listeners perform their own harvest before KraftCity commits its target.
         var tool=actor.getMainHandItem();
         actor.setItemInHand(InteractionHand.MAIN_HAND,ItemStack.EMPTY);
         try{
-            return !MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(l,p,l.getBlockState(p),actor));
+            return BlockInteraction.canBreak(l,p,l.getBlockState(p),actor);
         }finally{
             actor.setItemInHand(InteractionHand.MAIN_HAND,tool);
         }
@@ -386,25 +390,14 @@ public final class IndustrialWork {
         var snapshot=BlockSnapshot.create(l.dimension(),l,p);
         // Event listeners can inspect the proposed state without observing a
         // premature replacement in the world or running its block callbacks.
-        return !MinecraftForge.EVENT_BUS.post(new ProposedPlacement(snapshot,l.getBlockState(p.below()),actor(l,s,v),next));
-    }
-
-    @net.minecraftforge.eventbus.api.Cancelable
-    private static final class ProposedPlacement extends BlockEvent.EntityPlaceEvent {
-        private final BlockState proposed;
-
-        ProposedPlacement(BlockSnapshot snapshot,BlockState support,Player actor,BlockState proposed){
-            super(snapshot,support,actor);
-            this.proposed=proposed;
-        }
-
-        @Override public BlockState getState(){return proposed==null?super.getState():proposed;}
-        @Override public BlockState getPlacedBlock(){return proposed==null?super.getPlacedBlock():proposed;}
+        var event = new BlockEvent.EntityPlaceEvent(snapshot, l.getBlockState(p.below()), actor(l, s, v));
+        ((br.com.residenciasaldeoes.mixin.PlacementStateAccessor) (Object) event).kraftcity$setPlacedBlock(next);
+        return !BlockEvent.EntityPlaceEvent.BUS.post(event);
     }
 
     private static boolean supplyHusbandry(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(worker.isNoAi())return false;
-        var herd=station.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var herd=station.industry.getListOrEmpty("butcher_herd");
         if(herd.isEmpty())return false;
         return herd.size()>=2&&find(station,stack->stack.is(Items.WHEAT),0,31)<0
             &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(level,station,worker,Profession.FARMER,
@@ -412,7 +405,7 @@ public final class IndustrialWork {
     }
 
     private static boolean supplyWolfMeat(ServerLevel level,EmploymentData.Station station,Villager worker){
-        return !worker.isNoAi()&&station.industry.getList("butcher_herd",net.minecraft.nbt.Tag.TAG_COMPOUND).size()>=2
+        return !worker.isNoAi()&&station.industry.getListOrEmpty("butcher_herd").size()>=2
             &&find(station,IndustrialWork::wolfFood,0,31)<0
             &&br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfession(level,station,worker,Profession.BUTCHER,
                 IndustrialWork::wolfFood,2);
@@ -500,7 +493,7 @@ public final class IndustrialWork {
             var tool=s.getItem(27);if(!(tool.getItem() instanceof ShearsItem)){alert(l,s,"tool","Faltam tesouras utilizáveis.");return false;}
             for(var animal:animals)if(animal instanceof Sheep sheep&&sheep.readyForShearing()){
                 if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
-                Item wool=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation(sheep.getColor().getName()+"_wool")).asItem();
+                Item wool=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();
                 var result=new ItemStack(wool,1+l.random.nextInt(3));
                 var reserved = result.copy();
                 reserved.setCount(result.getCount() * ProfessionalToolOutput.capacityMultiplier(tool));
@@ -549,7 +542,7 @@ public final class IndustrialWork {
     }
 
     private static boolean breed(ServerLevel l,EmploymentData.Station s,Villager v,List<Animal> animals,Profession profession){
-        if(s.industry.contains("bred")&&l.getGameTime()-s.industry.getLong("bred")<EmploymentConfig.BREED_TICKS.get())return false;
+        if(s.industry.contains("bred")&&l.getGameTime()-s.industry.getLongOr("bred", 0L)<EmploymentConfig.BREED_TICKS.get())return false;
         for(Animal a:animals){
             if(a.isBaby()||a.getAge()!=0||a.isInLove())continue;
             if(profession==Profession.BREEDER){
@@ -572,9 +565,9 @@ public final class IndustrialWork {
                 if(!allowed(l,s,v,a.blockPosition(),a,"breed")||!allowed(l,s,v,b.blockPosition(),b,"breed"))return true;
                 AgeableMob baby=a.getBreedOffspring(l,b);if(baby==null)return true;
                 var event=new net.minecraftforge.event.entity.living.BabyEntitySpawnEvent(a,b,baby);
-                if(MinecraftForge.EVENT_BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
+                if(BabyEntitySpawnEvent.BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
                 baby.setBaby(true);baby.moveTo(a.getX(),a.getY(),a.getZ(),0,0);
-                baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().putUUID("KCIndustryStation",s.id);
+                baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().store("KCIndustryStation", net.minecraft.core.UUIDUtil.CODEC,s.id);
                 if(profession==Profession.WOLF_TRAINER){
                     if(!(baby instanceof Wolf pup)||ButcherWork.linkedWolfCount(l,s)>=IndustrialRules.husbandryCapacity(l,s)
                             ||!(a instanceof Wolf first)||!(b instanceof Wolf second)||first.isOrderedToSit()||second.isOrderedToSit()

@@ -2,26 +2,26 @@ package br.com.residenciasaldeoes;
 
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidentPassageGameTests {
-    @GameTest(template="empty",batch="resident_pedestrian_corridor",timeoutTicks=220)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/resident_pedestrian_corridor",maxTicks=220)
     public static void residents_pass_each_other_in_a_one_block_corridor(GameTestHelper helper) {
         crossing(helper,true);
     }
 
-    @GameTest(template="empty",batch="resident_pedestrian_open",timeoutTicks=220)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/resident_pedestrian_open",maxTicks=220)
     public static void residents_can_use_a_clear_siding_to_pass(GameTestHelper helper) {
         crossing(helper,false);
     }
@@ -51,7 +51,7 @@ public final class ResidentPassageGameTests {
             furthest[0]=Math.max(furthest[0],first.blockPosition().getX());
             furthest[1]=Math.min(furthest[1],second.blockPosition().getX());
         });
-        helper.startSequence().thenWaitUntil(()->check(first.isOnGround()&&second.isOnGround(),"The residents have not landed"))
+        helper.startSequence().thenWaitUntil(()->check(first.onGround()&&second.onGround(),"The residents have not landed"))
             .thenExecute(()->{
                 walk(first,to);
                 walk(second,from);

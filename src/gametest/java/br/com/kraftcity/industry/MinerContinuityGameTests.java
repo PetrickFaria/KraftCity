@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.compat.WorkerActor;
 import static br.com.kraftcity.industry.MinerGameTests.check;
 
 import br.com.kraftcity.employment.Employment;
@@ -17,28 +18,26 @@ import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class MinerContinuityGameTests {
-    private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,FakePlayer boss) {}
+    private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,WorkerActor boss) {}
 
-    @GameTest(template="empty",batch="kc178_miner_vanilla_rate",timeoutTicks=200)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc178_miner_vanilla_rate",maxTicks=200)
     public static void miner_uses_vanilla_hardness_and_counts_exactly_one_completed_block(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(47104,0,49152));
         var post=h.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
@@ -97,7 +96,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc178_miner_distant_supply",timeoutTicks=1900)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc178_miner_distant_supply",maxTicks=1900)
     public static void miner_with_broken_pickaxe_at_ninety_walks_to_a_post_relative_supplier_and_back(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(47104,0,51200));
         var post=h.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
@@ -153,7 +152,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc177_miner_low_ledge",timeoutTicks=430)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_miner_low_ledge",maxTicks=430)
     public static void miner_reaches_a_low_ledge_and_cuts_beneath_a_solid_overhang(GameTestHelper helper) {
         var area = new IsolatedGameTestArea(helper, new BlockPos(34816, 0, 32768));
         var post = helper.absolutePos(new BlockPos(4, 5, 4)).offset(area.offset);
@@ -189,7 +188,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc177_miner_hazard",timeoutTicks=300)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_miner_hazard",maxTicks=300)
     public static void miner_leaves_the_stone_seal_in_place_when_there_is_lava_behind_it(GameTestHelper helper) {
         var area = new IsolatedGameTestArea(helper, new BlockPos(34816, 0, 34816));
         var post = helper.absolutePos(new BlockPos(4, 5, 4)).offset(area.offset);
@@ -214,15 +213,15 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_limit",timeoutTicks=12000)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_limit",maxTicks=12000)
     public static void miner_digs_to_the_hundredth_block_without_torches(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,32768));
         var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
         for(int x=0;x<=112;x+=16)area.include(post.east(x));
         area.whenReady(helper,()->{
             var mine=setup(helper,area,post,101);
-            var daylight=mine.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
-            var weather=mine.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE);
+            var daylight=mine.level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DAYLIGHT);
+            var weather=mine.level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_WEATHER_CYCLE);
             boolean advancesDay=daylight.get();
             boolean changesWeather=weather.get();
             daylight.set(false,mine.level.getServer());
@@ -253,7 +252,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_lighting",timeoutTicks=1100)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_lighting",maxTicks=1100)
     public static void miner_relights_saved_points_without_obstructing_excavation(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,34816));
         var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
@@ -310,7 +309,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_discard",timeoutTicks=720)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_discard",maxTicks=720)
     public static void miner_empties_a_full_inventory_and_resumes_the_same_excavation(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,43008));
         var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
@@ -341,7 +340,7 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_meal",timeoutTicks=1000)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_meal",maxTicks=1000)
     public static void miner_walks_to_eat_and_continues_its_original_cut(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(32768,0,51200));
         var post=helper.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
@@ -371,22 +370,22 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_width_5",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_width_5",maxTicks=850)
     public static void miner_cuts_the_edges_of_a_five_wide_section(GameTestHelper helper){
         widerSection(helper,5,36864);
     }
 
-    @GameTest(template="empty",batch="kc176_miner_width_7",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_width_7",maxTicks=850)
     public static void miner_cuts_the_edges_of_a_seven_wide_section(GameTestHelper helper){
         widerSection(helper,7,45056);
     }
 
-    @GameTest(template="empty",batch="kc176_miner_width_9",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_width_9",maxTicks=850)
     public static void miner_cuts_the_edges_of_a_nine_wide_section(GameTestHelper helper){
         widerSection(helper,9,47104);
     }
 
-    @GameTest(template="empty",batch="kc176_miner_width_11",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_width_11",maxTicks=850)
     public static void miner_cuts_the_edges_of_an_eleven_wide_section(GameTestHelper helper){
         widerSection(helper,11,49152);
     }
@@ -436,12 +435,12 @@ public final class MinerContinuityGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc176_miner_landing_5",timeoutTicks=3200)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_landing_5",maxTicks=3200)
     public static void miner_descends_and_returns_via_a_five_wide_landing(GameTestHelper helper){
         descending(helper,5,38912);
     }
 
-    @GameTest(template="empty",batch="kc176_miner_landing_7",timeoutTicks=6100)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc176_miner_landing_7",maxTicks=6100)
     public static void miner_descends_and_returns_via_a_seven_wide_landing(GameTestHelper helper){
         descending(helper,7,40960);
     }
@@ -499,7 +498,7 @@ public final class MinerContinuityGameTests {
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"could not link miner to home");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
         boss.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"could not hire miner");

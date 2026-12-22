@@ -11,25 +11,25 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 import net.minecraftforge.registries.ForgeRegistries;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class FoundationGameTests {
     private static void check(boolean condition, String message) {
         if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(message);
     }
 
-    @GameTest(template="empty", timeoutTicks=40, batch="residential_dimensions")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/residential_dimensions")
     public static void residential_dimensions_capacity_and_legacy_links(GameTestHelper h) {
         var level = h.getLevel();
         var origin = h.absolutePos(new BlockPos(8, 2, 8));
@@ -41,7 +41,7 @@ public final class FoundationGameTests {
         check(home.contains(origin.above(25)) && !home.contains(origin.above(26))
                 && !home.contains(origin) && !home.contains(origin.east(2).above()), "Incorrect 3×3×25 bounds");
         check(!anchor.setHeight(26) && !anchor.setHeight(2), "Accepted invalid height");
-        var residents = new ArrayList<net.minecraft.world.entity.npc.Villager>();
+        var residents = new ArrayList<net.minecraft.world.entity.npc.villager.Villager>();
         for (int index = 0; index <= 7; index++) {
             var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level);
             villager.setNoAi(true);
@@ -91,7 +91,7 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void residential_place_remove_releases_links_beds_and_saved_home(GameTestHelper h) {
         BlockPos local = new BlockPos(6, 2, 6);
         BlockPos absolute = h.absolutePos(local);
@@ -124,10 +124,10 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void workforce_round_trip_preserves_unknown_profession_dimensions_and_inventory(GameTestHelper h) {
         UUID id = UUID.randomUUID();
-        var profession = new ResourceLocation("future_module", "profession");
+        var profession = Identifier.fromNamespaceAndPath("future_module", "profession");
         var post = new Workstation(CityModule.INDUSTRIAL.id(), Level.NETHER, new BlockPos(-9, 42, 7));
         var area = new WorkArea(Level.OVERWORLD, new BlockPos(-20, -64, -8), new BlockPos(4, 30, 12));
         WorkforceData data = new WorkforceData();
@@ -141,7 +141,7 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void worker_snapshots_cannot_mutate_saved_inventory(GameTestHelper h) {
         ItemStack input = new ItemStack(Items.EMERALD, 8);
         List<ItemStack> inventory = new ArrayList<>(List.of(input));
@@ -160,7 +160,7 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void workforce_storage_is_shared_across_dimensions_and_separate_from_residences(GameTestHelper h) {
         var data = WorkforceData.get(h.getLevel());
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
@@ -175,7 +175,7 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void foundation_rejects_unknown_schema_duplicate_workers_and_invalid_bounds(GameTestHelper h) {
         boolean schemaRejected = false;
         CompoundTag future = new CompoundTag(); future.putInt("schema", 99);
@@ -196,7 +196,7 @@ public final class FoundationGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void kraftcity_exposes_existing_items_without_registering_placeholder_blocks(GameTestHelper h) {
         check(net.minecraftforge.fml.ModList.get().getModContainerById(KraftCity.MOD_ID).orElseThrow()
                 .getModInfo().getDisplayName().equals("KraftCity"), "Public mod name did not change");
@@ -206,10 +206,10 @@ public final class FoundationGameTests {
         KraftCity.CREATIVE_TAB.fillItemList(items);
         check(items.size() == 11 && items.get(0).is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
         check(ForgeRegistries.BLOCKS.getKey(ResidenciasDosAldeoes.ANCHOR.get())
-                .equals(new ResourceLocation("residenciasaldeoes", "ancora_residencial")), "Residential ID changed");
+                .equals(Identifier.fromNamespaceAndPath("residenciasaldeoes", "ancora_residencial")), "Residential ID changed");
         check(ForgeRegistries.BLOCKS.getKeys().stream().noneMatch(id -> id.getNamespace().equals("kraftcity")), "Placeholder blocks registered");
         for (String recipe : List.of("ancora_residencial", "reinforced_door", "emerald_from_fragment")) {
-            check(h.getLevel().getRecipeManager().byKey(new ResourceLocation(KraftCity.MOD_ID, recipe)).isPresent(), "Recipe missing: " + recipe);
+            check(h.getLevel().getRecipeManager().byKey(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, recipe)).isPresent(), "Recipe missing: " + recipe);
         }
         h.succeed();
     }

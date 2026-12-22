@@ -1,0 +1,38 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "residenciasaldeoes:iron_plate",
+          "functions": [
+            {
+              "function": "minecraft:copy_state",
+              "block": "residenciasaldeoes:iron_plate",
+              "properties": [
+                "food",
+                "portions",
+                "roast_credit"
+              ],
+              "condition": {
+                "term": {
+                  "type": "minecraft:match_block",
+                  "blocks": "residenciasaldeoes:iron_plate",
+                  "state": {
+                    "food": "empty"
+                  }
+                },
+                "type": "minecraft:inverted"
+              }
+            }
+          ]
+        }
+      ],
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      }
+    }
+  ]
+}

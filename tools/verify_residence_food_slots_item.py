@@ -45,24 +45,24 @@ assert lang["item.residenciasaldeoes.emerald_fragment"]=="Fragmento de Esmeralda
 assert 'EMERALD_FRAGMENT = ITEMS.register("emerald_fragment"' in main
 model=json.loads((root/"src/main/resources/assets/residenciasaldeoes/models/item/emerald_fragment.json").read_text())
 assert model["textures"]["layer0"]=="residenciasaldeoes:item/emerald_fragment"
-recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json").read_text())
-assert recipe["pattern"]==["###","###","###"] and recipe["result"]=={"item":"minecraft:emerald","count":1}
+recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipe/emerald_from_fragment.json").read_text())
+assert recipe["pattern"]==["###","###","###"] and recipe["result"]=={"id":"minecraft:emerald","count":1}
 tex=root/"src/main/resources/assets/residenciasaldeoes/textures/item/emerald_fragment.png"
 data=tex.read_bytes()
 assert data[:8]==bytes.fromhex("89504e470d0a1a0a")
 assert struct.unpack(">II",data[16:24])==(16,16)
 assert data[24]==8 and data[25]==6, "Texture must be 8-bit RGBA so alpha transparency is supported"
-recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipes").glob("*.json"))
+recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipe").glob("*.json"))
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
-assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipes/emerald_from_fragment.json"]
+assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipe/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION="18"' in network and 'b.writeByte(e.hunger())' in network
+assert 'VERSION=18' in network and 'b.writeByte(e.hunger())' in network
 assert 'b.writeVarInt(e.size());b.writeVarInt(e.height());' in network
 assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
 assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fartura: %s/16"
 assert 'IronPlateBlock.food(state)' in menu
 assert 'ResidentHunger.MAX/2-1' in screen
-plate_recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipes/iron_plate.json").read_text())
-assert plate_recipe["pattern"]==["III"] and plate_recipe["key"]["I"]["item"]=="minecraft:iron_ingot"
-assert plate_recipe["result"]=={"item":"residenciasaldeoes:iron_plate"}
+plate_recipe=json.loads((root/"src/main/resources/data/residenciasaldeoes/recipe/iron_plate.json").read_text())
+assert plate_recipe["pattern"]==["III"] and plate_recipe["key"]["I"]=="minecraft:iron_ingot"
+assert plate_recipe["result"]=={"id":"residenciasaldeoes:iron_plate"}
 print("Residence food, output slots, item, recipe, localization, and physical return checks passed.")

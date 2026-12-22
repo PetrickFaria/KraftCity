@@ -2,21 +2,21 @@ package br.com.kraftcity.builder;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class EngineerGameTests {
     private static void check(boolean condition, String message) {
         if (!condition) throw new GameTestAssertException(message);
     }
 
-    @GameTest(template = "empty", batch = "builder_engineer")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_engineer")
     public static void reversed_corners_include_the_two_endpoint_blocks(GameTestHelper h) {
         var a = new BlockPos(-14, 22, 9);
         var b = new BlockPos(-17, 21, 11);
@@ -28,7 +28,7 @@ public final class EngineerGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "builder_engineer")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_engineer")
     public static void ray_picks_each_face_and_changes_only_that_side(GameTestHelper h) {
         var bounds = EngineerSelection.between(BlockPos.ZERO, new BlockPos(2, 2, 2));
         var center = bounds.box().getCenter();
@@ -46,7 +46,7 @@ public final class EngineerGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "builder_engineer")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_engineer")
     public static void live_world_limits_reject_empty_oversized_and_outside_selections(GameTestHelper h) {
         var level = h.getLevel();
         var at = h.absolutePos(new BlockPos(1, 2, 1));
@@ -58,7 +58,7 @@ public final class EngineerGameTests {
         check(EngineerSelection.geometryError(level, large, eye).isEmpty(), "A valid large volume was denied");
         var oversized = EngineerSelection.between(at, at.offset(127, 127, 127));
         check(EngineerSelection.geometryError(level, oversized, eye).contains("Limite"), "Illegal volume was accepted");
-        var bottom = at.atY(level.getMinBuildHeight());
+        var bottom = at.atY(level.getMinY());
         check(EngineerSelection.geometryError(level, EngineerSelection.between(bottom, bottom), Vec3.atCenterOf(bottom)).isEmpty(),
             "Lower valid layer was rejected");
         check(EngineerSelection.geometryError(level, EngineerSelection.between(bottom.below(), bottom), Vec3.atCenterOf(bottom))
@@ -71,7 +71,7 @@ public final class EngineerGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "builder_engineer")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_engineer")
     public static void air_target_and_capture_names_are_bounded(GameTestHelper h) {
         var eye = new Vec3(-2.25, 64.5, 3.5);
         var look = new Vec3(0, 0, -1);

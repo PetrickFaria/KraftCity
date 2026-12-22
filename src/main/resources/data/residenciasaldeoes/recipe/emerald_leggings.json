@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MMM",
+    "M M",
+    "M M"
+  ],
+  "key": {
+    "M": "minecraft:emerald"
+  },
+  "result": {
+    "id": "residenciasaldeoes:emerald_leggings"
+  }
+}

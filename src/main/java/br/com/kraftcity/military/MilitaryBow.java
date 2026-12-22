@@ -2,8 +2,8 @@ package br.com.kraftcity.military;
 
 import br.com.kraftcity.employment.EmploymentData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 
 final class MilitaryBow {
@@ -14,9 +14,9 @@ final class MilitaryBow {
 
     static long readyAt(EmploymentData.Station station,Villager soldier){
         var data=soldier.getPersistentData();
-        if(data.contains(DEADLINE))return updatedDeadline(data.getLong(DEADLINE),data.getInt(SAVED_INTERVAL));
-        if(station.military.hasUUID("bowWorker")&&!station.military.getUUID("bowWorker").equals(soldier.getUUID()))return 0;
-        return updatedDeadline(station.military.getLong("bowReadyAt"),station.military.getInt("bowInterval"));
+        if(data.contains(DEADLINE))return updatedDeadline(data.getLongOr(DEADLINE, 0L),data.getIntOr(SAVED_INTERVAL, 0));
+        if(station.military.read("bowWorker", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!station.military.read("bowWorker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(soldier.getUUID()))return 0;
+        return updatedDeadline(station.military.getLongOr("bowReadyAt", 0L),station.military.getIntOr("bowInterval", 0));
     }
 
     private static long updatedDeadline(long deadline,int savedInterval){
@@ -27,7 +27,7 @@ final class MilitaryBow {
     static boolean admit(ServerLevel level,Villager soldier,AbstractArrow arrow){
         var station=Military.station(soldier);
         if(!Military.military(station)||arrow.shotFromCrossbow()
-            ||!arrow.getPersistentData().getBoolean("KCSoldierBow")&&!(soldier.getMainHandItem().getItem() instanceof BowItem))return true;
+            ||!arrow.getPersistentData().getBooleanOr("KCSoldierBow", false)&&!(soldier.getMainHandItem().getItem() instanceof BowItem))return true;
         long tick=level.getGameTime();
         if(tick<readyAt(station,soldier))return false;
         long next=tick+INTERVAL;
@@ -35,7 +35,7 @@ final class MilitaryBow {
         soldier.getPersistentData().putInt(SAVED_INTERVAL,INTERVAL);
         station.military.putLong("bowReadyAt",next);
         station.military.putInt("bowInterval",INTERVAL);
-        station.military.putUUID("bowWorker",soldier.getUUID());
+        station.military.store("bowWorker", net.minecraft.core.UUIDUtil.CODEC,soldier.getUUID());
         station.setChanged();
         arrow.getPersistentData().putLong("KCSoldierBowTick",tick);
         return true;

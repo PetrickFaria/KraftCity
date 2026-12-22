@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:oak_log",
+    "minecraft:oak_log"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:oak_stump",
+    "count": 4
+  }
+}

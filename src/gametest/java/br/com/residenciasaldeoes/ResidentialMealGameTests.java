@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -16,14 +17,14 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -33,14 +34,13 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidentialMealGameTests {
-    @GameTest(template = "empty", batch = "residential_food_rules", timeoutTicks = 40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_food_rules", maxTicks=40)
     public static void plates_and_vanilla_cake_share_seven_actual_portions(GameTestHelper h) {
         var level = h.getLevel();
         var food = h.absolutePos(new BlockPos(3, 3, 3));
@@ -66,7 +66,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "residential_food_rules", timeoutTicks = 40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_food_rules", maxTicks=40)
     public static void hunger_migrates_and_starvation_only_floors_its_own_damage(GameTestHelper h) {
         var level = h.getLevel();
         var home = home(h);
@@ -105,7 +105,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "residential_food_delivery", timeoutTicks = 680)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_food_delivery", maxTicks=680)
     public static void resident_replenishes_player_plate_from_two_bakers_and_shares(GameTestHelper h) {
         var level = h.getLevel();
         level.setDayTime(1000);
@@ -154,7 +154,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_five_tables",timeoutTicks=145)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_five_tables",maxTicks=145)
     public static void five_tables_keep_their_order_when_one_is_blocked_and_reopened(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -183,14 +183,14 @@ public final class ResidentialMealGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "residential_roast_delivery", timeoutTicks = 560)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_roast_delivery", maxTicks=560)
     public static void roast_plate_accepts_five_mixed_meats_and_provides_seven_bites(GameTestHelper h) {
         regionalDelivery(h, Profession.GRILL_COOK, Food.ROAST,
                 new ItemStack(Items.COOKED_BEEF, 2), new ItemStack(Items.COOKED_CHICKEN, 2),
                 new ItemStack(Items.COOKED_PORKCHOP, 1));
     }
 
-    @GameTest(template = "empty", batch = "residential_cake_delivery", timeoutTicks = 560)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_cake_delivery", maxTicks=560)
     public static void confectioner_supplies_full_cake_to_an_iron_plate(GameTestHelper h) {
         var area = new br.com.kraftcity.test.IsolatedGameTestArea(h, new BlockPos(65536,0,28672));
         var origin = h.absolutePos(new BlockPos(7,2,7)).offset(area.offset);
@@ -228,12 +228,12 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_batch_bread",timeoutTicks=900)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_batch_bread",maxTicks=900)
     public static void one_bread_trip_fills_five_empty_plates(GameTestHelper h){
         fivePlatesOneTrip(h,Profession.BAKER,Items.BREAD,Food.BREAD);
     }
 
-    @GameTest(template="empty",batch="residential_batch_roast",timeoutTicks=900)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_batch_roast",maxTicks=900)
     public static void one_roast_trip_fills_five_empty_plates(GameTestHelper h){
         fivePlatesOneTrip(h,Profession.GRILL_COOK,Items.COOKED_BEEF,Food.ROAST);
     }
@@ -263,7 +263,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_cake_fallback",timeoutTicks=1700)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_cake_fallback",maxTicks=1700)
     public static void five_empty_plates_accept_cakes_from_multiple_professional_chests(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -302,7 +302,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_food_priority",timeoutTicks=1250)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_food_priority",maxTicks=1250)
     public static void empty_plates_take_bread_then_roast_then_cake_from_another_profession(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -358,19 +358,19 @@ public final class ResidentialMealGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty",batch="stump_support",timeoutTicks=45)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/stump_support",maxTicks=45)
     public static void all_nine_stumps_have_half_height_and_a_real_composite_support(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(4,4,4));
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
         var crafting=new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
-            var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",wood+"_stump"));
-            var slab=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+"_slab"));
+            var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
+            var slab=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_slab"));
             String logSuffix=wood.equals("crimson")||wood.equals("warped")?"_stem":"_log";
-            var log=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+logSuffix));
-            var planks=net.minecraft.core.Registry.ITEM.get(new net.minecraft.resources.ResourceLocation("minecraft",wood+"_planks"));
+            var log=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+logSuffix));
+            var planks=net.minecraft.core.Registry.ITEM.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_planks"));
             var recipes=level.getRecipeManager();
             var recipeType=net.minecraft.world.item.crafting.RecipeType.CRAFTING;
             crafting.setItem(0,new ItemStack(log));
@@ -404,13 +404,13 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="stump_mixed_woods",timeoutTicks=45)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/stump_mixed_woods",maxTicks=45)
     public static void oak_stump_supports_and_returns_a_spruce_top(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(4,4,4));
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
-        var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes","oak_stump"));
+        var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
         level.setBlockAndUpdate(pos,stump.defaultBlockState());
         var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
         var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
@@ -431,7 +431,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="residential_food_worker",timeoutTicks=420)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_food_worker",maxTicks=420)
     public static void hungry_worker_eats_multiple_portions_and_retains_employment(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(6500);
@@ -446,7 +446,7 @@ public final class ResidentialMealGameTests {
         var post=home.east(7);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HungryWorker"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"HungryWorker"));
         boss.setPos(post.getX()+.5,post.getY()+1,post.getZ()+1.5);
         worker.setPos(boss.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -461,7 +461,7 @@ public final class ResidentialMealGameTests {
         }).thenWaitUntil(()->check(worker.distanceToSqr(Vec3.atCenterOf(post))<=9,"worker did not return after eating")).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_original_gate",timeoutTicks=580)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_original_gate",maxTicks=580)
     public static void collector_crosses_residential_gate_and_eats_at_the_corner_plate(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(6500);
@@ -491,7 +491,7 @@ public final class ResidentialMealGameTests {
     private static EmploymentData.Station hireMealWorker(ServerLevel level,Villager worker,BlockPos post,Profession profession){
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MealRoute"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MealRoute"));
         worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
         boss.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -517,7 +517,7 @@ public final class ResidentialMealGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_soldier_outside_area",timeoutTicks=1800)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_soldier_outside_area",maxTicks=1800)
     public static void garrison_eats_in_residence_outside_military_area_and_returns(GameTestHelper h){
         var level=h.getLevel();
         // The corridor extends beyond the chunks ticked by the default test structure.
@@ -570,7 +570,7 @@ public final class ResidentialMealGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_queue_single",timeoutTicks=510)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_queue_single",maxTicks=510)
     public static void three_residents_share_one_plate_in_request_order(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(12100);
@@ -610,7 +610,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->List.of(first,second,third).forEach(Villager::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_queue_two_plates",timeoutTicks=580)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_queue_two_plates",maxTicks=580)
     public static void free_plates_feed_in_parallel_and_an_unloaded_resident_releases_its_seat(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1500);
@@ -647,7 +647,7 @@ public final class ResidentialMealGameTests {
             }).thenExecute(()->List.of(first,third).forEach(Villager::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_queue_destroyed_plate",timeoutTicks=330)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_queue_destroyed_plate",maxTicks=330)
     public static void destroying_the_last_plate_releases_the_diner_and_waiting_resident(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1500);
@@ -678,7 +678,7 @@ public final class ResidentialMealGameTests {
                 }).thenExecute(()->List.of(diner,waiting).forEach(Villager::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_interrupted_dusk_meal",timeoutTicks=410)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_interrupted_dusk_meal",maxTicks=410)
     public static void dusk_meal_is_retried_when_the_first_claim_ends_without_a_bite(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(143360,0,143360));
         area.whenReady(h,()->{
@@ -716,7 +716,7 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_partial_meal_retry",timeoutTicks=560)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_partial_meal_retry",maxTicks=560)
     public static void a_partial_meal_finishes_when_the_only_remaining_plate_becomes_reachable(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -748,7 +748,7 @@ public final class ResidentialMealGameTests {
           }).thenExecute(diner::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="meal_queue_player_takes_last_portion",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_queue_player_takes_last_portion",maxTicks=850)
     public static void player_empties_a_roast_plate_then_courier_refills_and_worker_returns(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1500);
@@ -763,7 +763,7 @@ public final class ResidentialMealGameTests {
         var station=hireMealWorker(level,worker,post,Profession.LUMBERJACK);
         var supplier=supplier(level,home.east(12),Profession.GRILL_COOK);
         var data=ResidenceData.get(level);
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"FinalPortion"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"FinalPortion"));
         player.setPos(Vec3.atBottomCenterOf(plate.south()));
         player.getFoodData().setFoodLevel(0);
         h.startSequence().thenWaitUntil(()->check(plate.equals(reservedPlate(level,worker)),"worker did not reserve roast"))
@@ -790,12 +790,12 @@ public final class ResidentialMealGameTests {
         return ticket==null?null:ticket.plate;
     }
 
-    @GameTest(template="empty", batch="iron_plate_state", timeoutTicks=60)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/iron_plate_state", maxTicks=60)
     public static void iron_plate_craft_servings_and_support_drop_keep_actual_contents(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(4,4,4));
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
-        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "IronPlateTester"));
+        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "IronPlateTester"));
         var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
         var grid = new net.minecraft.world.inventory.CraftingContainer(player.inventoryMenu,3,3);
         for(int cell=6;cell<9;cell++) grid.setItem(cell,new ItemStack(Items.IRON_INGOT));
@@ -826,14 +826,14 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", batch="roast_plate_credits", timeoutTicks=60)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/roast_plate_credits", maxTicks=60)
     public static void five_mixed_meats_offer_seven_bites_and_fractional_refills_survive_save(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(4,4,4));
         var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
-        var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "RoastCreditTester"));
+        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "RoastCreditTester"));
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
         var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
         var meats = List.of(Items.COOKED_BEEF, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
@@ -866,7 +866,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty", batch="roast_plate_legacy", timeoutTicks=60)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/roast_plate_legacy", maxTicks=60)
     public static void legacy_overfilled_roast_saves_keep_every_paid_credit(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(4,4,4));
@@ -896,17 +896,17 @@ public final class ResidentialMealGameTests {
         return eaten;
     }
 
-    @GameTest(template="empty", batch="resident_bread_nutrition", timeoutTicks=310)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_bread_nutrition", maxTicks=310)
     public static void resident_recovers_one_bar_from_a_bite_of_bread(GameTestHelper h) {
         verifyBiteNutrition(h, Food.BREAD, 9);
     }
 
-    @GameTest(template="empty", batch="resident_roast_nutrition", timeoutTicks=310)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_roast_nutrition", maxTicks=310)
     public static void resident_recovers_two_bars_from_a_bite_of_roast(GameTestHelper h) {
         verifyBiteNutrition(h, Food.ROAST, 11);
     }
 
-    @GameTest(template="empty", batch="resident_cake_nutrition", timeoutTicks=310)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_cake_nutrition", maxTicks=310)
     public static void resident_recovers_three_bars_from_a_bite_of_cake(GameTestHelper h) {
         verifyBiteNutrition(h, Food.CAKE, 13);
     }
@@ -931,7 +931,7 @@ public final class ResidentialMealGameTests {
                 .thenExecute(diner::discard).thenSucceed();
     }
 
-    @GameTest(template="empty", batch="resident_hunger_clock", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_hunger_clock", maxTicks=40)
     public static void active_ticks_empty_eight_bars_at_the_two_approved_rates(GameTestHelper h) {
         var level=h.getLevel();
         var home=home(h);
@@ -941,7 +941,7 @@ public final class ResidentialMealGameTests {
         var post=home.east(7);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"NutritionClock"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"NutritionClock"));
         boss.setPos(Vec3.atBottomCenterOf(post.south().above()));
         worker.setPos(boss.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -960,7 +960,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="resident_hunger_migration",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/resident_hunger_migration",maxTicks=40)
     public static void hunger_progress_survives_migration_hiring_dismissal_and_entity_reload(GameTestHelper h) {
         var level=h.getLevel();
         var home=home(h);
@@ -972,7 +972,7 @@ public final class ResidentialMealGameTests {
         var post=home.east(7);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HungerMigration"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"HungerMigration"));
         boss.setPos(Vec3.atBottomCenterOf(post.south().above()));
         worker.setPos(boss.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -990,7 +990,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="resident_fullness_regeneration",timeoutTicks=340)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/resident_fullness_regeneration",maxTicks=340)
     public static void meal_applies_regeneration_only_on_crossing_fullness(GameTestHelper h) {
         var level=h.getLevel();
         var anchor=home(h);
@@ -1015,7 +1015,7 @@ public final class ResidentialMealGameTests {
         saved.addEffect(vanillaRegeneration);
         saved.baseTick();
         check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==regeneration.getColor(),"Ordinary regeneration retained the fullness tint");
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"RegenerationTest"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"RegenerationTest"));
         player.setPos(resident.position());
         player.addEffect(new net.minecraft.world.effect.MobEffectInstance(regeneration,300));
         player.baseTick();
@@ -1036,7 +1036,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty", batch="resident_multiple_plates", timeoutTicks=460)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_multiple_plates", maxTicks=460)
     public static void resident_continues_across_plates_then_eats_again_at_dusk(GameTestHelper h) {
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -1071,7 +1071,7 @@ public final class ResidentialMealGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty", batch="garrison_meal", timeoutTicks=500)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/garrison_meal", maxTicks=500)
     public static void garrison_soldier_eats_at_half_hunger_and_runs_to_the_same_post(GameTestHelper h) {
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(49152,0,49152));
         var origin=h.absolutePos(new BlockPos(5,2,5)).offset(area.offset);
@@ -1096,7 +1096,7 @@ public final class ResidentialMealGameTests {
         var post=home.east(9);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MealGuard"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MealGuard"));
         boss.setPos(Vec3.atBottomCenterOf(post.south().above()));
         soldier.setPos(Vec3.atBottomCenterOf(post.above()));
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -1108,10 +1108,10 @@ public final class ResidentialMealGameTests {
                 +soldier.position()+", hunger="+data.residentHunger(soldier.getUUID())+" station="+station.military
                 +" safety="+br.com.kraftcity.military.Military.mealIsSafe(level,station,soldier)
                 +" path="+VillagerResidenceEvents.findApproach(level,plate,soldier,data.owner(soldier.getUUID())::contains)
-                +" ai="+!soldier.isNoAi()+" onGround="+soldier.isOnGround()+" tags="+soldier.getPersistentData()))
+                +" ai="+!soldier.isNoAi()+" onGround="+soldier.onGround()+" tags="+soldier.getPersistentData()))
                 .thenWaitUntil(()->check(data.residentHunger(soldier.getUUID())==16
                         &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==5,"garrison did not eat two cake slices at "+soldier.position()
-                        +" hunger="+data.residentHunger(soldier.getUUID())+" state="+level.getBlockState(plate)+" time="+level.getDayTime()))
+                        +" hunger="+data.residentHunger(soldier.getUUID())+" state="+level.getBlockState(plate)+" time="+level.getOverworldClockTime()))
                 .thenWaitUntil(()->{
                     check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"soldier did not return to its post");
                     check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
@@ -1119,17 +1119,17 @@ public final class ResidentialMealGameTests {
                 }).thenExecute(()->{soldier.discard();area.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty", batch="residential_nine_unemployed", timeoutTicks=1450)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_nine_unemployed", maxTicks=1450)
     public static void nine_residents_use_the_only_unemployed_courier_for_fragments_and_all_three_foods(GameTestHelper h) {
         completeResidentialRound(h, false);
     }
 
-    @GameTest(template="empty", batch="residential_nine_employed", timeoutTicks=1450)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_nine_employed", maxTicks=1450)
     public static void nine_employed_residents_use_the_first_registered_courier_for_fragments_and_all_three_foods(GameTestHelper h) {
         completeResidentialRound(h, true);
     }
 
-    @GameTest(template="empty",batch="kc177_resident_courier_return",timeoutTicks=450)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_resident_courier_return",maxTicks=450)
     public static void breeder_keeps_a_deferred_cake_and_walks_back_to_work(GameTestHelper h) {
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -1141,7 +1141,7 @@ public final class ResidentialMealGameTests {
         var post=home.east(12).south(2);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.BREEDER).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"CourierReturnTest"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"CourierReturnTest"));
         worker.setPos(Vec3.atBottomCenterOf(post.above()));
         player.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -1175,7 +1175,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="kc177_meal_plate_recovery",timeoutTicks=450)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_meal_plate_recovery",maxTicks=450)
     public static void refused_plate_does_not_restart_the_same_courier_trip(GameTestHelper h) {
         var level=h.getLevel();
         level.setDayTime(1200);
@@ -1222,7 +1222,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->worker.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="kc177_meal_plate_recovery",timeoutTicks=120)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_meal_plate_recovery",maxTicks=120)
     public static void courier_steps_into_reach_of_a_plate_on_a_slab(GameTestHelper h) {
         var level=h.getLevel();
         level.setDayTime(1200);
@@ -1271,7 +1271,7 @@ public final class ResidentialMealGameTests {
             this.worker=worker;
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void deny(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
             if(event.getLevel()==level&&event.getPos().equals(plate)&&event.getEntity().getUUID().equals(worker)){
                 refused=true;
@@ -1314,7 +1314,7 @@ public final class ResidentialMealGameTests {
                 var post=home.offset(5+index,0,-3);
                 level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get().defaultBlockState());
                 var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-                var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MealRound"));
+                var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MealRound"));
                 boss.setPos(Vec3.atBottomCenterOf(post.above()));
                 worker.setPos(boss.position());
                 station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
@@ -1409,7 +1409,7 @@ public final class ResidentialMealGameTests {
         baker.setPos(Vec3.atBottomCenterOf(post.south().above()));
         level.addFreshEntity(baker);
         check(ResidenceData.get(level).link(level, house, baker).equals("ok"), "baker residence");
-        var owner = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "ResidentialMealTest"));
+        var owner = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "ResidentialMealTest"));
         owner.setPos(baker.position());
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, 30));
         check(Employment.hire(owner, station, baker.getUUID(), profession).equals("ok"), "supplier employment");
@@ -1428,27 +1428,27 @@ public final class ResidentialMealGameTests {
     private record ApartmentMeal(BlockPos home,BlockPos lowerFloor,Villager courier,List<BlockPos> plates,
                                  BarrelBlockEntity supplier,boolean[] ladderTrips){}
 
-    @GameTest(template="empty",batch="residential_load_05",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_load_05",maxTicks=850)
     public static void five_residents_finish_a_concurrent_meal(GameTestHelper h){
         concurrentMeals(h,5);
     }
 
-    @GameTest(template="empty",batch="residential_load_10",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_load_10",maxTicks=850)
     public static void ten_residents_finish_concurrent_meals(GameTestHelper h){
         concurrentMeals(h,10);
     }
 
-    @GameTest(template="empty",batch="residential_load_15",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_load_15",maxTicks=850)
     public static void fifteen_residents_finish_concurrent_meals(GameTestHelper h){
         concurrentMeals(h,15);
     }
 
-    @GameTest(template="empty",batch="residential_load_30",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_load_30",maxTicks=850)
     public static void thirty_residents_finish_concurrent_meals(GameTestHelper h){
         concurrentMeals(h,30);
     }
 
-    @GameTest(template="empty",batch="residential_load_50",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_load_50",maxTicks=850)
     public static void fifty_residents_finish_concurrent_meals(GameTestHelper h){
         concurrentMeals(h,50);
     }
@@ -1544,13 +1544,13 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_elevated_bread",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_bread",maxTicks=850)
     public static void courier_fills_apartment_plate_after_collecting_bread_downstairs(GameTestHelper h){
         var meal=apartmentMeal(h,5,0,1,Profession.BAKER,Items.BREAD,7,false);
         h.succeedWhen(()->checkApartmentMeal(h.getLevel(),meal,Food.BREAD));
     }
 
-    @GameTest(template="empty",batch="residential_upper_landing",timeoutTicks=1050)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_upper_landing",maxTicks=1050)
     public static void courier_reaches_plate_above_the_anchor_landing(GameTestHelper h) {
         var level = h.getLevel();
         var meal = apartmentMeal(h, 10, 0, 1, Profession.BAKER, Items.BREAD, 7, false);
@@ -1572,7 +1572,7 @@ public final class ResidentialMealGameTests {
         h.succeedWhen(() -> checkApartmentMeal(level, served, Food.BREAD));
     }
 
-    @GameTest(template="empty",batch="residential_elevated_roast",timeoutTicks=1250)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_roast",maxTicks=1250)
     public static void unemployed_courier_fills_five_high_plates_with_only_roast(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,20,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,25,false);
@@ -1587,7 +1587,7 @@ public final class ResidentialMealGameTests {
           .thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_food_at_new_boundary",timeoutTicks=1400)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_food_at_new_boundary",maxTicks=1400)
     public static void courier_actually_retrieves_bread_at_minus_twenty_five_and_serves_the_plate(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,31,5,1,Profession.BAKER,Items.BREAD,7,false);
@@ -1600,7 +1600,7 @@ public final class ResidentialMealGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_food_upwards_at_boundary",timeoutTicks=1350)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_food_upwards_at_boundary",maxTicks=1350)
     public static void a_three_block_high_home_gets_food_from_twenty_five_blocks_above(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -1633,7 +1633,7 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_loaded_courier_cargo",timeoutTicks=1050)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_loaded_courier_cargo",maxTicks=1050)
     public static void an_unloaded_courier_resumes_with_exactly_the_saved_cargo(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,10,0,1,Profession.BAKER,Items.BREAD,7,false);
@@ -1671,7 +1671,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(()->loaded[0].discard()).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_elevated_diner",timeoutTicks=1200)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_diner",maxTicks=1200)
     public static void a_hungry_collector_eats_upstairs_then_walks_back_and_collects_an_item(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,0,true,true);
@@ -1706,7 +1706,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(worker::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_elevated_guard_return",timeoutTicks=950)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_guard_return",maxTicks=950)
     public static void garrison_finishes_an_upstairs_meal_and_descends_to_guard(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,0,false);
@@ -1732,7 +1732,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(soldier::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_off_duty_hunger",timeoutTicks=550)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_off_duty_hunger",maxTicks=550)
     public static void off_duty_guard_eats_with_a_stale_target_and_keeps_the_same_bed(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);
@@ -1769,7 +1769,7 @@ public final class ResidentialMealGameTests {
             .thenExecute(soldier::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_upper_door_at_night",timeoutTicks=700)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_upper_door_at_night",maxTicks=700)
     public static void breeder_crosses_upper_door_after_climbing_to_the_edge_of_its_home(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);
@@ -1816,7 +1816,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(worker::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_meal_progress",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_meal_progress",maxTicks=40)
     public static void stationary_meal_claim_expires_and_progress_renews_only_its_own_claim(GameTestHelper h){
         var level=h.getLevel();
         var home=home(h);
@@ -1840,7 +1840,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="residential_guard_meal_open_exit",timeoutTicks=600)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_guard_meal_open_exit",maxTicks=600)
     public static void garrison_leaves_meal_through_open_exit_when_a_gate_is_unreachable(GameTestHelper h) {
         var level = h.getLevel();
         level.setDayTime(1000);
@@ -1870,7 +1870,7 @@ public final class ResidentialMealGameTests {
         }).thenExecute(soldier::discard).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_reloaded_meal_owner",timeoutTicks=300)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_reloaded_meal_owner",maxTicks=300)
     public static void full_resident_releases_legacy_meal_focus_and_returns_to_work(GameTestHelper h) {
         var level = h.getLevel();
         level.setDayTime(1000);
@@ -1907,7 +1907,7 @@ public final class ResidentialMealGameTests {
                 "resident did not resume work after yielding the legacy meal")).thenExecute(worker::discard).thenSucceed();
     }
 
-    @GameTest(template="empty", batch="residential_meal_emergency_handoff", timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_meal_emergency_handoff", maxTicks=40)
     public static void a_stale_full_meal_does_not_erase_panic_movement_or_focus(GameTestHelper h) {
         var level = h.getLevel();
         var home = home(h);
@@ -1948,7 +1948,7 @@ public final class ResidentialMealGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="residential_meal_near_ladder_landing",timeoutTicks=470)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_meal_near_ladder_landing",maxTicks=470)
     public static void hungry_resident_replans_from_the_last_two_rungs_and_eats(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -1983,7 +1983,7 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_meal_seat_index",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_meal_seat_index",maxTicks=40)
     public static void meal_seats_move_and_release_their_column_in_the_same_tick(GameTestHelper h) {
         var level=h.getLevel();
         var home=home(h);
@@ -2017,7 +2017,7 @@ public final class ResidentialMealGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="residential_courier_handoff",timeoutTicks=1300)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_courier_handoff",maxTicks=1300)
     public static void a_resident_trapped_in_a_room_does_not_prevent_seven_plates_being_served(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -2056,7 +2056,7 @@ public final class ResidentialMealGameTests {
                 }).thenExecute(()->List.of(stuck,substitute).forEach(Villager::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_elevated_employed",timeoutTicks=1500)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_employed",maxTicks=1500)
     public static void first_employed_courier_delivers_cake_and_resumes_work_from_tall_apartment(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,45,29,2,Profession.CONFECTIONER,Items.CAKE,2,true);
@@ -2077,7 +2077,7 @@ public final class ResidentialMealGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_elevated_pause",timeoutTicks=1450)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_pause",maxTicks=1450)
     public static void upstairs_courier_keeps_cargo_when_dusk_interrupts_the_ladder_trip(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,61,47,1,Profession.BAKER,Items.BREAD,7,false);
@@ -2097,7 +2097,7 @@ public final class ResidentialMealGameTests {
           }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_sunset_tables_and_sleep",timeoutTicks=990)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_sunset_tables_and_sleep",maxTicks=990)
     public static void sunset_courier_fills_five_plates_then_eats_and_sleeps(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,12,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,25,false);
@@ -2111,13 +2111,13 @@ public final class ResidentialMealGameTests {
         level.setDayTime(VillagerResidenceEvents.SUNSET);
         h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.ROAST))
             .thenExecute(()->{
-                check(VillagerResidenceEvents.sunsetHours(level.getDayTime()),"The courier filled the plates outside Sunset");
+                check(VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()),"The courier filled the plates outside Sunset");
                 data.setResidentHunger(meal.courier.getUUID(),12);
             }).thenWaitUntil(()->{
                 check(data.residentHunger(meal.courier.getUUID())==16&&!ResidentialMeals.eating(meal.courier),
                     "The courier did not finish the Sunset meal");
             }).thenExecute(()->{
-                check(!meal.courier.isSleeping()&&VillagerResidenceEvents.sunsetHours(level.getDayTime()),
+                check(!meal.courier.isSleeping()&&VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()),
                     "Sleeping began before Night or hunger was handled too late");
                 for(var table:meal.plates)check(MealReservations.diner(level,table)==null,"A dinner claim remained after fullness");
                 level.setDayTime(VillagerResidenceEvents.NIGHT_START);
@@ -2126,7 +2126,7 @@ public final class ResidentialMealGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_elevated_blocked_ladder",timeoutTicks=1050)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_elevated_blocked_ladder",maxTicks=1050)
     public static void blocked_ladder_keeps_supplier_stock_until_the_route_reopens(GameTestHelper h){
         var level=h.getLevel();
         var meal=apartmentMeal(h,12,0,1,Profession.BAKER,Items.BREAD,7,false);
@@ -2140,7 +2140,7 @@ public final class ResidentialMealGameTests {
         }).thenWaitUntil(()->checkApartmentMeal(level,meal,Food.BREAD)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="residential_meal_staircase",timeoutTicks=850)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_meal_staircase",maxTicks=850)
     public static void food_courier_crosses_an_apartment_door_and_a_narrow_staircase(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -2264,7 +2264,7 @@ public final class ResidentialMealGameTests {
         if (!condition) throw new GameTestAssertException(description);
     }
 
-    @GameTest(template="empty",batch="residential_ladder_at_home_boundary",timeoutTicks=450)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/residential_ladder_at_home_boundary",maxTicks=450)
     public static void breeder_finishes_a_ladder_route_that_enters_the_residential_bounds_before_the_exit(GameTestHelper h) {
         var level=h.getLevel();
         level.setDayTime(VillagerResidenceEvents.NIGHT_START+100);

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:warped_stem",
+    "minecraft:warped_stem"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:warped_stump",
+    "count": 4
+  }
+}

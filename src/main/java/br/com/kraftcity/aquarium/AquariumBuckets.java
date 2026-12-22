@@ -1,5 +1,7 @@
 package br.com.kraftcity.aquarium;
 
+import br.com.kraftcity.persistence.KraftSavedData;
+
 import br.com.residenciasaldeoes.mixin.MobBucketTypeAccessor;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -17,8 +19,8 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Bucketable;
-import net.minecraft.world.entity.animal.Squid;
+import net.minecraft.world.entity.Bucketable;
+import net.minecraft.world.entity.animal.squid.Squid;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -31,11 +33,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -65,7 +68,7 @@ public final class AquariumBuckets {
         }
     };
 
-    public static void register(IEventBus bus) {
+    public static void register(BusGroup bus) {
         ITEMS.register(bus);
     }
 
@@ -230,29 +233,30 @@ public final class AquariumBuckets {
     }
 
     private static CaptureLedger ledger(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(CaptureLedger::load, CaptureLedger::new,
-                "kraftcity_aquarium_captures");
+        return KraftSavedData.get(level.getServer().overworld(), CaptureLedger.TYPE);
     }
 
     private static final class CaptureLedger extends SavedData {
+        private static final SavedDataType<CaptureLedger> TYPE = KraftSavedData.type(
+                "kraftcity_aquarium_captures", CaptureLedger::new, CaptureLedger::load, CaptureLedger::save);
         final Map<UUID, UUID> captured = new HashMap<>();
 
         static CaptureLedger load(CompoundTag tag) {
             var ledger = new CaptureLedger();
-            for (Tag value : tag.getList("captures", Tag.TAG_COMPOUND)) {
+            for (Tag value : tag.getListOrEmpty("captures")) {
                 var entry = (CompoundTag)value;
-                if (entry.hasUUID("animal") && entry.hasUUID("token"))
-                    ledger.captured.put(entry.getUUID("animal"), entry.getUUID("token"));
+                if (entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent() && entry.read("token", net.minecraft.core.UUIDUtil.CODEC).isPresent())
+                    ledger.captured.put(entry.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), entry.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             }
             return ledger;
         }
 
-        @Override public CompoundTag save(CompoundTag tag) {
+        private CompoundTag save(CompoundTag tag) {
             var entries = new ListTag();
             captured.forEach((animal, token) -> {
                 var entry = new CompoundTag();
-                entry.putUUID("animal", animal);
-                entry.putUUID("token", token);
+                entry.store("animal", net.minecraft.core.UUIDUtil.CODEC, animal);
+                entry.store("token", net.minecraft.core.UUIDUtil.CODEC, token);
                 entries.add(entry);
             });
             tag.put("captures", entries);

@@ -10,7 +10,7 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -63,7 +63,7 @@ public final class MaterialEquipment {
             EMERALD_BOW.get(), DIAMOND_BOW.get(), NETHERITE_BOW.get());
     }
 
-    public static void register(IEventBus bus) {
+    public static void register(BusGroup bus) {
         ITEMS.register(bus);
     }
 

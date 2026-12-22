@@ -8,16 +8,16 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Vector3f;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 
 public final class SoldierArmorLayer extends RenderLayer<Villager,VillagerModel<Villager>> {
     private final HumanoidModel<Villager> poseModel;
@@ -32,7 +32,7 @@ public final class SoldierArmorLayer extends RenderLayer<Villager,VillagerModel<
         poseModel=new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR));
         var adapter=new RenderLayerParent<Villager,HumanoidModel<Villager>>(){
             @Override public HumanoidModel<Villager> getModel(){return poseModel;}
-            @Override public ResourceLocation getTextureLocation(Villager villager){
+            @Override public Identifier getTextureLocation(Villager villager){
                 return parent.getTextureLocation(villager);
             }
         };

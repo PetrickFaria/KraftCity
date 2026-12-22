@@ -2,7 +2,7 @@ package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.client.WorkerPose;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;

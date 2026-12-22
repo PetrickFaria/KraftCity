@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
@@ -9,12 +10,12 @@ import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
@@ -22,12 +23,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class FarmerStormGameTests {
     private static final String HARVEST = "Farmer did not harvest in ordinary rain or resume after thunder";
 
@@ -41,7 +41,7 @@ public final class FarmerStormGameTests {
         }
     }
 
-    @GameTest(template="empty",batch="farmer_storm_lifecycle",timeoutTicks=1800)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/farmer_storm_lifecycle",maxTicks=1800)
     public static void three_farmers_walk_under_cover_sleep_and_resume_after_thunder(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -114,14 +114,14 @@ public final class FarmerStormGameTests {
         check("ok".equals(ResidenceData.get(level).link(level,home,farmer)),"Link storm residence");
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var actor=FakePlayerFactory.getMinecraft(level);
+        var actor=WorkerActor.getMinecraft(level);
         actor.setPos(Vec3.atBottomCenterOf(post.east().above()));
         station.setItem(31,new ItemStack(Items.EMERALD,16));
         check("ok".equals(Employment.hire(actor,station,farmer.getUUID(),Profession.FARMER)),"Hire storm farmer");
         station.setItem(27,new ItemStack(Items.IRON_HOE));
         station.setItem(0,new ItemStack(Items.WHEAT_SEEDS,32));
         var crop=post.east(2).above();
-        level.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE,7));
+        level.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE,7));
         ripen(level,crop);
         farmer.setPos(Vec3.atBottomCenterOf(crop.west()));
         return new Farm(farmer,home,bed,crop);

@@ -52,7 +52,7 @@ public final class EmeraldChestBlockEntity extends ChestBlockEntity {
         return super.triggerEvent(id,count);
     }
     @Override public net.minecraft.nbt.CompoundTag getUpdateTag(){var tag=super.getUpdateTag();tag.putInt("courier_openers",getCourierOpeners());tag.putInt("player_openers",level==null?0:ChestBlockEntity.getOpenCount(level,worldPosition));return tag;}
-    @Override public void handleUpdateTag(net.minecraft.nbt.CompoundTag tag){load(tag);playerOpeners=tag.getInt("player_openers");courierOpeners=tag.getInt("courier_openers");super.triggerEvent(1,playerOpeners+courierOpeners);}
+    @Override public void handleUpdateTag(net.minecraft.nbt.CompoundTag tag){load(tag);playerOpeners=tag.getIntOr("player_openers", 0);courierOpeners=tag.getIntOr("courier_openers", 0);super.triggerEvent(1,playerOpeners+courierOpeners);}
 
     private final LazyOptional<IItemHandler> itemHandler = LazyOptional.of(() -> new InvWrapper(this) {
         @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
@@ -102,7 +102,7 @@ public final class EmeraldChestBlockEntity extends ChestBlockEntity {
                 movedStack.setCount(moved);
                 setItem(slot, movedStack);
                 stack.shrink(moved);
-            } else if (canPlaceItem(slot, stack) && ItemStack.isSameItemSameTags(present, stack)) {
+            } else if (canPlaceItem(slot, stack) && ItemStack.isSameItemSameComponents(present, stack)) {
                 int moved = Math.min(stack.getCount(), present.getMaxStackSize() - present.getCount());
                 if (moved > 0) { present.grow(moved); stack.shrink(moved); setChanged(); }
             }

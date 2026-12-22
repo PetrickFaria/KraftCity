@@ -94,7 +94,7 @@ public final class FoundationVisualCheck {
             IronPlateBlock.add(level, FRACTIONAL_ROAST, Food.ROAST, 1);
             IronPlateBlock.take(level, FRACTIONAL_ROAST);
             for(int i=0;i<WOODS.size();i++){
-                var stump=net.minecraft.core.Registry.BLOCK.get(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",WOODS.get(i)+"_stump"));
+                var stump=net.minecraft.core.Registry.BLOCK.get(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",WOODS.get(i)+"_stump"));
                 var post=STUMPS.east(i*2);
                 var table=post.south(3);
                 level.setBlockAndUpdate(post.below(),Blocks.STONE.defaultBlockState());

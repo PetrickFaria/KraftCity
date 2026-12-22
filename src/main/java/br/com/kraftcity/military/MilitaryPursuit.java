@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.Vec3;
 
 /** A sighting records a position. Losing sight never advances that position or refreshes its deadline. */
@@ -15,13 +15,13 @@ final class MilitaryPursuit {
 
     static void observe(Villager soldier,LivingEntity target,boolean visible){
         SIGHTINGS.computeIfAbsent(soldier,v->new HashMap<>())
-            .put(target.getUUID(),new Sighting(target.position(),soldier.level.getGameTime(),visible));
+            .put(target.getUUID(),new Sighting(target.position(),soldier.level().getGameTime(),visible));
     }
 
     static boolean remembered(Villager soldier,LivingEntity target){
         var entry=SIGHTINGS.getOrDefault(soldier,Map.of()).get(target.getUUID());
         int search=MilitaryModule.SEARCH_TICKS.get();
-        return entry!=null&&soldier.level.getGameTime()-entry.tick<(entry.visible?search:Math.max(400,search));
+        return entry!=null&&soldier.level().getGameTime()-entry.tick<(entry.visible?search:Math.max(400,search));
     }
 
     static Vec3 lastPosition(Villager soldier,LivingEntity target){

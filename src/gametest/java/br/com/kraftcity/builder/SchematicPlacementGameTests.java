@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -20,17 +20,17 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class SchematicPlacementGameTests {
     private static void check(boolean condition, String message) {
         if (!condition) throw new GameTestAssertException(message);
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void unknown_native_blocks_require_consent_and_preserve_the_original(GameTestHelper h) {
         var imported=new Blueprint(UUID.randomUUID(),"Integração",new BlockPos(6,4,3),List.of(
             new Blueprint.Cell(new BlockPos(1,1,1),Blocks.STONE.defaultBlockState()),
@@ -83,7 +83,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void brokered_materials_exclude_task_reservations_and_keep_real_blockers(GameTestHelper h) {
         var data=new BuilderData();
         data.stock.setItem(26,new ItemStack(Items.STONE,20));
@@ -110,7 +110,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void progress_only_reaches_one_hundred_after_verification(GameTestHelper h) {
         for (int progress : new int[]{0,25,50,75,99})
             check(SchematicPlacement.percent(progress,100,false)==progress,"Incorrect displayed percentage "+progress);
@@ -119,7 +119,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void odd_even_and_large_holograms_share_the_ground_anchor(GameTestHelper h) {
         var top = h.absolutePos(new BlockPos(2,1,2));
         for (var size : new BlockPos[]{new BlockPos(5,4,5),new BlockPos(15,10,15),
@@ -137,7 +137,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void relative_inputs_scroll_and_select_the_expected_axes(GameTestHelper h) {
         var size = new BlockPos(8,7,4);
         var original = new Placement(h.absolutePos(new BlockPos(2,1,2)),0,0);
@@ -173,11 +173,11 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void clipping_and_directional_models_match_construction(GameTestHelper h) {
         var size = new BlockPos(8,7,4);
         var level = h.getLevel();
-        var origin = h.absolutePos(new BlockPos(2,1,2)).atY(level.getMaxBuildHeight()-size.getY());
+        var origin = h.absolutePos(new BlockPos(2,1,2)).atY((level.getMaxY() + 1)-size.getY());
         var upper = new Placement(origin,1,1);
         check(SchematicPlacement.positionError(level,upper,size,origin).isEmpty(),"Last valid layer was rejected");
         check(!SchematicPlacement.positionError(level,SchematicPlacement.adjust(upper,size,Mode.VERTICAL,Direction.SOUTH,Direction.NORTH,1),size,origin).isEmpty(),
@@ -192,7 +192,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void unconfirmed_projection_survives_storage_without_starting_an_order(GameTestHelper h) {
         var data=new BuilderData();
         var draft=new BuilderData.Paper(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
@@ -217,7 +217,7 @@ public final class SchematicPlacementGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="builder_schematic")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void ranks_start_at_the_left_corner_and_labels_use_the_transformed_dimensions(GameTestHelper h) {
         var origin=h.absolutePos(new BlockPos(7,2,3));
         var sizes=List.of(new BlockPos(3,2,3),new BlockPos(5,2,5),new BlockPos(10,2,10),new BlockPos(4,7,3),new BlockPos(1,1,1),new BlockPos(17,4,6),

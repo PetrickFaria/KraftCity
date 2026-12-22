@@ -1,5 +1,6 @@
 package br.com.kraftcity.builder;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -28,15 +29,13 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 
@@ -302,7 +301,7 @@ final class BuilderSupply {
     private static boolean accepts(BuilderData data,ItemStack item,boolean fuel){
         if(!fuel)return BuilderWork.insert(data.stock,item,false);
         var reserve=data.stock.getItem(BuilderData.EMERALDS);
-        return item.is(Items.EMERALD)&&(reserve.isEmpty()||ItemStack.isSameItemSameTags(reserve,item))
+        return item.is(Items.EMERALD)&&(reserve.isEmpty()||ItemStack.isSameItemSameComponents(reserve,item))
                 &&reserve.getCount()+item.getCount()<=item.getMaxStackSize();
     }
 
@@ -318,9 +317,9 @@ final class BuilderSupply {
         var actor=IndustrialWork.actor(level,station,worker);
         if(!DiscardLids.accessible(level,worker,pos)||!level.mayInteract(actor,pos)
                 ||!IndustrialWork.allowed(level,station,worker,pos,null,"builder_supply"))return false;
-        var event=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,
+        boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,
                 new BlockHitResult(Vec3.atCenterOf(pos),DiscardChests.interactionSide(pos,worker),pos,false));
-        return !event.isCanceled()&&event.getUseBlock()!=Event.Result.DENY&&Employment.valid(level,worker.getUUID())
+        return canInteract&&Employment.valid(level,worker.getUUID())
                 &&DiscardLids.accessible(level,worker,pos)&&valid(level,station,pickup);
     }
 

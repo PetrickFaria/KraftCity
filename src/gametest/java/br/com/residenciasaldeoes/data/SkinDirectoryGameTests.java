@@ -4,15 +4,15 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class SkinDirectoryGameTests {
-    @GameTest(template = "empty", batch = "professional_skin_directory")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_skin_directory")
     public static void legacy_skin_migration_preserves_both_folders_and_destination_conflicts(GameTestHelper test)
             throws IOException {
         var directory = Files.createTempDirectory("kraftcity-skin-migration-");

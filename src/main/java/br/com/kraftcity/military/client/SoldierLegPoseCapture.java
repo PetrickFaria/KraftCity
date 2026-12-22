@@ -9,9 +9,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.equipment.ArmorMaterials;
 
 /** Records the matrices that emitted the visible leg geometry in the current render. */
 public final class SoldierLegPoseCapture {

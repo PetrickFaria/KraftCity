@@ -21,7 +21,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -73,7 +73,7 @@ public final class LumberjackWork {
         boolean depositRoute;
 
         void suspendCut(Villager worker) {
-            if(crackStage>=0&&chopping!=null&&worker.level instanceof ServerLevel level)
+            if(crackStage>=0&&chopping!=null&&worker.level() instanceof ServerLevel level)
                 level.destroyBlockProgress(worker.getId(),chopping,-1);
             crackStage=-1;
         }
@@ -123,7 +123,7 @@ public final class LumberjackWork {
     }
 
     static boolean startedTree(EmploymentData.Station station){
-        var job=station.industry.getCompound(JOB);
+        var job=station.industry.getCompoundOrEmpty(JOB);
         return !job.isEmpty()&&(!job.contains("started")||job.getBoolean("started"));
     }
 
@@ -144,7 +144,7 @@ public final class LumberjackWork {
 
     private static boolean prepareAxe(ServerLevel level,EmploymentData.Station station,Villager worker,Session session){
         var fromChest="lumberjack_return_with_log";
-        if(station.industry.getBoolean(fromChest)){
+        if(station.industry.getBooleanOr(fromChest, false)){
             if(IndustrialWork.resumeAtPost(level,station,worker))return true;
             station.industry.remove(fromChest);
             station.setChanged();
@@ -182,11 +182,11 @@ public final class LumberjackWork {
             session.resetCut(worker);
         }
         var axe = station.getItem(EmploymentData.TOOL);
-        if(cutTicks(axe)==0&&station.industry.getBoolean("lumberjack_return_with_log")){
+        if(cutTicks(axe)==0&&station.industry.getBooleanOr("lumberjack_return_with_log", false)){
             if(prepareAxe(level,station,worker,session))return true;
             axe=station.getItem(EmploymentData.TOOL);
         }
-        var job = station.industry.getCompound(JOB);
+        var job = station.industry.getCompoundOrEmpty(JOB);
         if(job.hasUUID("worker")&&!worker.getUUID().equals(job.getUUID("worker"))){
             clear(station,worker,session);
             job=new CompoundTag();
@@ -243,7 +243,7 @@ public final class LumberjackWork {
             if(session.depositRoute)return true;
             FarmerLogistics.rescan(worker);
         }
-        var finishing=station.industry.getCompound(FINISHING);
+        var finishing=station.industry.getCompoundOrEmpty(FINISHING);
         long now=level.getGameTime();
         long collectAfter=finishing.getLong("collect_after");
         if(!finishing.isEmpty()&&!finishing.getBoolean("collected")
@@ -303,7 +303,7 @@ public final class LumberjackWork {
             session.scanAfter=now+SEARCH_INTERVAL;
             selectPlanting(level,station,worker,session,area,null);
             if(session.planting!=null&&plant(level,station,worker,session,area))return true;
-            if(now>=station.industry.getLong("lumberjack_next_tree")){
+            if(now>=station.industry.getLongOr("lumberjack_next_tree", 0L)){
                 var tree=selectTree(level,station,worker,session,area);
                 if(tree!=null){
                     job=write(level,tree,worker);
@@ -334,8 +334,8 @@ public final class LumberjackWork {
 
     private static boolean finishPlanting(ServerLevel level,EmploymentData.Station station,Villager worker,
                                           Session session,AABB area,CompoundTag finishing){
-        if(!finishing.hasUUID("plot"))return false;
-        var id=finishing.getUUID("plot");
+        if(!finishing.read("plot", net.minecraft.core.UUIDUtil.CODEC).isPresent())return false;
+        var id=finishing.read("plot", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var plot=LumberjackPlantings.get(level).ready(id);
         if(plot==null)return false;
         var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(plot.block());
@@ -363,7 +363,7 @@ public final class LumberjackWork {
             if(stack.getCount()>=needed)return needed;
             if(target<0){target=slot;continue;}
             var stored=station.getItem(target);
-            if(!ItemStack.isSameItemSameTags(stored,stack))continue;
+            if(!ItemStack.isSameItemSameComponents(stored,stack))continue;
             int move=Math.min(needed-stored.getCount(),stack.getCount());
             stored.grow(move);
             station.removeItem(slot,move);
@@ -390,8 +390,8 @@ public final class LumberjackWork {
         var bases = new ArrayList<BlockPos>();
         int reach = LumberjackTrees.RADIUS;
         int minX=(int)area.minX-reach, maxX=(int)area.maxX-1+reach;
-        int minY=Math.max(level.getMinBuildHeight()+1,(int)area.minY-LumberjackTrees.HEIGHT+1);
-        int maxY=Math.min(level.getMaxBuildHeight(),(int)area.maxY)-1;
+        int minY=Math.max(level.getMinY()+1,(int)area.minY-LumberjackTrees.HEIGHT+1);
+        int maxY=Math.min((level.getMaxY() + 1),(int)area.maxY)-1;
         int minZ=(int)area.minZ-reach, maxZ=(int)area.maxZ-1+reach;
         for(int cx=minX>>4;cx<=maxX>>4;cx++)for(int cz=minZ>>4;cz<=maxZ>>4;cz++){
             var chunk=level.getChunkSource().getChunkNow(cx,cz);
@@ -433,9 +433,9 @@ public final class LumberjackWork {
         for (var other : EmploymentData.get(level).stations()) {
             if (other == station || !other.active || other.worker == null || other.profession != Profession.LUMBERJACK
                     || !other.dimension.equals(station.dimension) || !other.industry.contains(JOB)) continue;
-            var logs = other.industry.getCompound(JOB).getList("logs", Tag.TAG_COMPOUND);
+            var logs = other.industry.getCompoundOrEmpty(JOB).getList("logs", Tag.TAG_COMPOUND);
             for (var entry : logs) {
-                long pos = ((CompoundTag) entry).getLong("pos");
+                long pos = ((CompoundTag) entry).getLongOr("pos", 0L);
                 if (tree.logs().stream().anyMatch(log -> log.pos().asLong() == pos)) return true;
             }
         }
@@ -444,13 +444,13 @@ public final class LumberjackWork {
 
     private static CompoundTag write(ServerLevel level,LumberjackTrees.Tree tree,Villager worker) {
         var job = new CompoundTag();
-        job.putUUID("worker",worker.getUUID());
+        job.store("worker", net.minecraft.core.UUIDUtil.CODEC,worker.getUUID());
         job.putLong("base", tree.base().asLong());
         var roots = tree.logs().stream().map(LumberjackTrees.Log::pos)
                 .filter(pos -> pos.getY()==tree.base().getY()).mapToLong(BlockPos::asLong).toArray();
         job.putLongArray("roots",roots);
         LumberjackPlantings.get(level).claim(job);
-        if(!job.hasUUID("planting")&&tree.sapling()!=null)
+        if(!job.read("planting", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&tree.sapling()!=null)
             job.putString("planting_seed",net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(tree.sapling()).toString());
         var logs = new ListTag();
         for (var log : tree.logs()) {
@@ -478,25 +478,25 @@ public final class LumberjackWork {
     }
 
     static AABB certifiedPickupBounds(EmploymentData.Station station,AABB area) {
-        var work=station.industry.getCompound(JOB);
-        if(work.isEmpty())work=station.industry.getCompound(FINISHING);
+        var work=station.industry.getCompoundOrEmpty(JOB);
+        if(work.isEmpty())work=station.industry.getCompoundOrEmpty(FINISHING);
         if(!work.contains("drop_min")||!work.contains("drop_max"))return area;
         return area.minmax(new AABB(BlockPos.of(work.getLong("drop_min")),BlockPos.of(work.getLong("drop_max"))));
     }
 
     private static boolean jobLoaded(ServerLevel level,CompoundTag job) {
-        for (var row : job.getList("logs",Tag.TAG_COMPOUND)) {
-            if (!level.hasChunkAt(BlockPos.of(((CompoundTag)row).getLong("pos")))) return false;
+        for (var row : job.getListOrEmpty("logs")) {
+            if (!level.hasChunkAt(BlockPos.of(((CompoundTag)row).getLongOr("pos", 0L)))) return false;
         }
         return true;
     }
 
     private static boolean eligibleInArea(AABB area, CompoundTag job) {
-        var footprint = job.getLongArray("footprint");
+        var footprint = job.getLongArray("footprint").orElseGet(() -> new long[0]);
         if (footprint.length == 0) {
             // Existing jobs already had their roots validated before the first strike.
-            if (!area.contains(Vec3.atCenterOf(BlockPos.of(job.getLong("base"))))) return false;
-            for (long root : job.getLongArray("roots"))
+            if (!area.contains(Vec3.atCenterOf(BlockPos.of(job.getLongOr("base", 0L))))) return false;
+            for (long root : job.getLongArray("roots").orElseGet(() -> new long[0]))
                 if (!area.contains(Vec3.atCenterOf(BlockPos.of(root)))) return false;
             return true;
         }
@@ -511,29 +511,29 @@ public final class LumberjackWork {
     }
 
     private static boolean validJob(ServerLevel level, AABB area, CompoundTag job) {
-        BlockPos base = BlockPos.of(job.getLong("base"));
+        BlockPos base = BlockPos.of(job.getLongOr("base", 0L));
         if (!eligibleInArea(area, job) || !LumberjackTrees.loaded(level, base)) return false;
-        for (long key : job.getLongArray("roots")) {
+        for (long key : job.getLongArray("roots").orElseGet(() -> new long[0])) {
             var root = BlockPos.of(key);
             if (!LumberjackTrees.loaded(level,root)
                     || !LumberjackTrees.rootSupport(level.getBlockState(root.below()))) return false;
         }
-        var logs = job.getList("logs", Tag.TAG_COMPOUND);
+        var logs = job.getListOrEmpty("logs");
         if (logs.isEmpty() || logs.size() > LumberjackTrees.MAX_LOGS) return false;
         for (var row : logs) {
             var entry = (CompoundTag) row;
-            BlockPos pos = BlockPos.of(entry.getLong("pos"));
+            BlockPos pos = BlockPos.of(entry.getLongOr("pos", 0L));
             if (!LumberjackTrees.loaded(level, pos) || LumberjackTrees.placed(level, pos)
-                    || !entry.getCompound("state").equals(NbtUtils.writeBlockState(level.getBlockState(pos)))) return false;
+                    || !entry.getCompoundOrEmpty("state").equals(NbtUtils.writeBlockState(level.getBlockState(pos)))) return false;
         }
         return true;
     }
 
     private static boolean chop(ServerLevel level, EmploymentData.Station station, Villager worker, Session session,
                                 AABB area, CompoundTag job, ItemStack axe) {
-        var logs = job.getList("logs", Tag.TAG_COMPOUND);
+        var logs = job.getListOrEmpty("logs");
         var first = logs.getCompound(0);
-        BlockPos target = BlockPos.of(first.getLong("pos")), base = BlockPos.of(job.getLong("base"));
+        BlockPos target = BlockPos.of(first.getLong("pos")), base = BlockPos.of(job.getLongOr("base", 0L));
         if (!LumberjackTrees.loaded(level,target)
                 || LumberjackTrees.placed(level,target)
                 || !first.getCompound("state").equals(NbtUtils.writeBlockState(level.getBlockState(target)))) {
@@ -571,7 +571,7 @@ public final class LumberjackWork {
         boolean sameLog = target.equals(session.chopping);
         boolean changedAxe = sameLog && !ItemStack.matches(axe, session.axe);
         if (!sameLog || changedAxe) {
-            if (!job.getBoolean("started")) {
+            if (!job.getBooleanOr("started", false)) {
                 job.putBoolean("started", true);
                 station.setChanged();
             }
@@ -610,19 +610,19 @@ public final class LumberjackWork {
         }
         int multiplier = drops.stream().anyMatch(LumberjackWork::logDrop)
             ? ProfessionalToolOutput.goldMultiplier(axe, level.random) : 1;
-        if(level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS))
+        if(level.getGameRules().getBoolean(net.minecraft.world.level.gamerules.GameRules.RULE_DOBLOCKDROPS))
             for(var stack : ProfessionalToolOutput.multiplied(drops, LumberjackWork::logDrop, multiplier)){
             if(stack.isEmpty())continue;
             var drop=new ItemEntity(level,target.getX()+.5,target.getY()+.5,target.getZ()+.5,stack);
             drop.setDeltaMovement(Vec3.ZERO);
             drop.setDefaultPickUpDelay();
-            drop.getPersistentData().putUUID(FarmerLogistics.HARVEST_STATION,station.id);
+            drop.getPersistentData().store(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id);
             level.addFreshEntity(drop);
         }
         FarmerLogistics.rescan(worker);
         axe.hurtAndBreak(1,worker,v -> v.broadcastBreakEvent(InteractionHand.MAIN_HAND));
         if (TRACE) LOGGER.info("Lumberjack worker={} broke log {} using a {}-tick axe",worker.getUUID(),target,duration);
-        station.industry.putLong("lumberjack_cut_count",station.industry.getLong("lumberjack_cut_count")+1);
+        station.industry.putLong("lumberjack_cut_count",station.industry.getLongOr("lumberjack_cut_count", 0L)+1);
         IndustrialRules.progress(level,station);
         logs.remove(0);
         session.resetCut(worker);
@@ -638,16 +638,16 @@ public final class LumberjackWork {
     }
 
     private static void finishTree(ServerLevel level,EmploymentData.Station station,Villager worker,Session session,CompoundTag job){
-        LumberjackCanopy.finish(level,station,worker,job.getLongArray("canopy"));
+        LumberjackCanopy.finish(level,station,worker,job.getLongArray("canopy").orElseGet(() -> new long[0]));
         LumberjackPlantings.get(level).completed(job);
         var finishing=new CompoundTag();
         // Fresh drops need time to land and become collectible after the last cut.
         finishing.putLong("collect_after",level.getGameTime()+40);
         if(job.contains("drop_min")&&job.contains("drop_max")) {
-            finishing.putLong("drop_min",job.getLong("drop_min"));
-            finishing.putLong("drop_max",job.getLong("drop_max"));
+            finishing.putLong("drop_min",job.getLongOr("drop_min", 0L));
+            finishing.putLong("drop_max",job.getLongOr("drop_max", 0L));
         }
-        if(job.hasUUID("planting"))finishing.putUUID("plot",job.getUUID("planting"));
+        if(job.read("planting", net.minecraft.core.UUIDUtil.CODEC).isPresent())finishing.store("plot", net.minecraft.core.UUIDUtil.CODEC,job.read("planting", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         station.industry.put(FINISHING,finishing);
         session.stockAfter=0;
         station.industry.putLong("lumberjack_next_tree",level.getGameTime()+100);
@@ -664,7 +664,7 @@ public final class LumberjackWork {
         station.industry.remove(JOB);
         station.setChanged();
         session.resetCut(worker);
-        session.scanAfter = Math.max(session.scanAfter, worker.level.getGameTime()+10);
+        session.scanAfter = Math.max(session.scanAfter, worker.level().getGameTime()+10);
         session.routeAfter=0;
         stop(worker,session);
     }
@@ -675,7 +675,7 @@ public final class LumberjackWork {
         // A short oak may grow around a worker whose idle walk ended on its own work post.
         // From the top of that block the worker can reach down to the adjoining root.
         return target.equals(base) && base.getY() == post.getY() && base.distManhattan(post) == 1
-                && worker.isOnGround() && worker.blockPosition().equals(post.above()) && area.contains(worker.position());
+                && worker.onGround() && worker.blockPosition().equals(post.above()) && area.contains(worker.position());
     }
 
     private static boolean reachable(ServerLevel level, Villager worker, AABB area, BlockPos target, BlockPos base, boolean choppingTree) {
@@ -701,8 +701,8 @@ public final class LumberjackWork {
         if (clearTo(level, worker, eyes, target, center, choppingTree)) return true;
         if (!choppingTree) return false;
         // The post or an upper log may hide the center while an exposed edge can be reached.
-        double x = net.minecraft.util.Mth.clamp(eyes.x, target.getX() + .0625, target.getX() + .9375);
-        double z = net.minecraft.util.Mth.clamp(eyes.z, target.getZ() + .0625, target.getZ() + .9375);
+        double x = Math.clamp(eyes.x, target.getX() + .0625, target.getX() + .9375);
+        double z = Math.clamp(eyes.z, target.getZ() + .0625, target.getZ() + .9375);
         var xFace = new Vec3(x, center.y, center.z);
         var zFace = new Vec3(center.x, center.y, z);
         return clearChopFace(level, worker, eyes, target, xFace)
@@ -884,7 +884,7 @@ public final class LumberjackWork {
                         seed.shrink(placed);
                         plantings.replanted(plot,block);
                         worker.swing(InteractionHand.MAIN_HAND,true);
-                        station.industry.putLong("lumberjack_plant_count",station.industry.getLong("lumberjack_plant_count")+placed);
+                        station.industry.putLong("lumberjack_plant_count",station.industry.getLongOr("lumberjack_plant_count", 0L)+placed);
                         IndustrialRules.progress(level,station);
                         session.planting = null;
                         stop(worker,session);

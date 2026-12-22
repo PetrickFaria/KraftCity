@@ -5,7 +5,7 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 
 public final class ResidentHunger {
     public static final int MAX = 16;
@@ -27,7 +27,7 @@ public final class ResidentHunger {
             if (!tag.contains(ELAPSED)) {
                 boolean previous = tag.contains(PREVIOUS_ELAPSED);
                 int oldCost = previous ? 24_000 : 18_000;
-                int oldProgress = net.minecraft.util.Mth.clamp(tag.getInt(previous ? PREVIOUS_ELAPSED : LEGACY_ELAPSED), 0, oldCost - 1);
+                int oldProgress = Math.clamp(tag.getIntOr(previous ? PREVIOUS_ELAPSED : LEGACY_ELAPSED, 0), 0, oldCost - 1);
                 tag.putInt(ELAPSED, hunger == 0 ? 0 : oldProgress * POINT_COST / oldCost);
             }
             tag.remove(PREVIOUS_ELAPSED);
@@ -35,7 +35,7 @@ public final class ResidentHunger {
         }
         if (hunger > 0) {
             // Four units per server tick yields 9,000 ticks per point, five yields 7,200.
-            int accumulated = tag.getInt(ELAPSED) + (EmploymentData.get(level).assigned(resident.getUUID()) == null ? 4 : 5);
+            int accumulated = tag.getIntOr(ELAPSED, 0) + (EmploymentData.get(level).assigned(resident.getUUID()) == null ? 4 : 5);
             if (accumulated >= POINT_COST) {
                 data.setResidentHunger(resident.getUUID(), --hunger);
                 accumulated -= POINT_COST;

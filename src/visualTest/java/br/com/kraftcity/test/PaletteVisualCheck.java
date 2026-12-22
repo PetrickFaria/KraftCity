@@ -11,7 +11,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
@@ -34,8 +34,8 @@ public final class PaletteVisualCheck {
     }
 
     @SubscribeEvent
-    public static void render(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || pending == null) return;
+    public static void render(TickEvent.RenderTickEvent.Post event) {
+        if (pending == null) return;
         var scene = pending;
         pending = null;
         var mc = Minecraft.getInstance();

@@ -42,6 +42,13 @@ def main():
                 lambda match: match[0] if not args.days and match[3] == "mixed_district_observes_real_work_and_meal_handoffs"
                 else match[0][len(match[1]):], source.read_text()
             ))
+        if args.days:
+            source = scratch / SOURCES / "br/com/kraftcity/test/ResidentDistrictGameTests.java"
+            method = "    public static void prolongedDistrictObservation(GameTestHelper helper)"
+            limits = args.days * 24_000 + 200
+            source.write_text(source.read_text().replace(method,
+                f'    @GameTest(structure="residenciasaldeoes:empty", maxTicks={limits}, '
+                'environment="residenciasaldeoes:batch/resident_prolonged_district")\n' + method))
         server = scratch / "run-gametest"
         server.mkdir()
         (server / "server.properties").write_text(

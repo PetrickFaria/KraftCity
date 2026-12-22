@@ -8,8 +8,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.animal.Bee;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -24,11 +24,11 @@ public final class ApiaryBeeFlight {
             {setFlags(EnumSet.of(Flag.MOVE));}
             @Override public boolean canUse(){
                 var lure=LURES.get(bee);
-                return lure!=null&&bee.level.getGameTime()<lure.expires&&lure.worker.isAlive()
-                    &&lure.worker.level==bee.level&&bee.distanceToSqr(lure.worker)<=144
+                return lure!=null&&bee.level().getGameTime()<lure.expires&&lure.worker.isAlive()
+                    &&lure.worker.level()==bee.level()&&bee.distanceToSqr(lure.worker)<=144
                     &&IndustrialWork.ownsNavigation(lure.worker)&&!Employment.fleeing(lure.worker)
                     &&ApiaryWork.validInput(2,lure.worker.getMainHandItem())
-                    &&!bee.isAngry()&&!bee.isInLove()&&!bee.level.isRaining()&&!bee.level.isNight();
+                    &&!bee.isAngry()&&!bee.isInLove()&&!bee.level().isRaining()&&!bee.level().isNight();
             }
             @Override public boolean canContinueToUse(){return canUse();}
             @Override public boolean requiresUpdateEveryTick(){return true;}
@@ -40,7 +40,7 @@ public final class ApiaryBeeFlight {
                 var destination=active.destination;
                 var navigation=bee.getNavigation();
                 if(bee.position().distanceToSqr(destination)<=.16)return;
-                var hit=bee.level.clip(new net.minecraft.world.level.ClipContext(
+                var hit=bee.level().clip(new net.minecraft.world.level.ClipContext(
                     bee.position().add(0,bee.getBbHeight()/2,0),destination.add(0,bee.getBbHeight()/2,0),
                     net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,bee));
                 if(hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS){
@@ -59,7 +59,7 @@ public final class ApiaryBeeFlight {
         if(!luredBy(bee,worker)&&Boolean.getBoolean("kraftcity.debugApiaryTaming"))
             com.mojang.logging.LogUtils.getLogger().info("Apiary lure worker={} bee={} destination={}",
                 worker.getUUID(),bee.getUUID(),destination);
-        LURES.put(bee,new Lure(worker,destination,bee.level.getGameTime()
+        LURES.put(bee,new Lure(worker,destination,bee.level().getGameTime()
             +Math.max(30,br.com.kraftcity.employment.EmploymentConfig.ACTION_TICKS.get()+20)));
     }
 
@@ -70,7 +70,7 @@ public final class ApiaryBeeFlight {
 
     static boolean luredBy(Bee bee,Villager worker){
         var lure=LURES.get(bee);
-        return lure!=null&&lure.worker==worker&&lure.expires>bee.level.getGameTime()
+        return lure!=null&&lure.worker==worker&&lure.expires>bee.level().getGameTime()
             &&bee.distanceToSqr(worker)<=144;
     }
 
@@ -83,7 +83,7 @@ public final class ApiaryBeeFlight {
     }
 
     public static Vec3 limitMovement(Bee bee,Vec3 movement){
-        if(!(bee.level instanceof ServerLevel level)||movement.lengthSqr()==0)return movement;
+        if(!(bee.level() instanceof ServerLevel level)||movement.lengthSqr()==0)return movement;
         var territory=ApiaryWork.territory(level,bee);
         if(territory==null)return movement;
         var limits=feetBounds(bee,territory);
@@ -115,8 +115,8 @@ public final class ApiaryBeeFlight {
     }
 
     private static Vec3 nearest(AABB area,Vec3 point){
-        return new Vec3(Mth.clamp(point.x,area.minX,area.maxX),
-            Mth.clamp(point.y,area.minY,area.maxY),Mth.clamp(point.z,area.minZ,area.maxZ));
+        return new Vec3(Math.clamp(point.x,area.minX,area.maxX),
+            Math.clamp(point.y,area.minY,area.maxY),Math.clamp(point.z,area.minZ,area.maxZ));
     }
 
     private ApiaryBeeFlight(){}

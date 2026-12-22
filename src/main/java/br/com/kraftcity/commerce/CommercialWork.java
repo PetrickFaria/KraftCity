@@ -10,7 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.phys.*;
@@ -24,13 +24,13 @@ public final class CommercialWork {
     private static final Map<Villager,Production> PRODUCTION=new WeakHashMap<>();
 
     static void animateProduction(ServerLevel level, EmploymentData.Station station, Villager worker) {
-        PRODUCTION.put(worker,new Production(station.id,station.commerce.getLong("epoch"),level.getGameTime()));
+        PRODUCTION.put(worker,new Production(station.id,station.commerce.getLongOr("epoch", 0L),level.getGameTime()));
     }
 
     public static boolean animatingProduction(ServerLevel level, EmploymentData.Station station, Villager worker) {
         var animation=PRODUCTION.get(worker);
         return animation!=null&&animation.station().equals(station.id)
-            &&animation.epoch()==station.commerce.getLong("epoch")
+            &&animation.epoch()==station.commerce.getLongOr("epoch", 0L)
             &&level.getGameTime()-animation.at()<=10&&ownsNavigation(worker);
     }
     public static boolean commercial(EmploymentData.Station s){return s!=null&&s.active&&s.worker!=null&&s.profession!=null&&s.sector==Profession.Sector.COMMERCIAL;}
@@ -61,27 +61,27 @@ public final class CommercialWork {
 
     public static boolean ownsNavigation(Villager v){
         if(br.com.kraftcity.employment.ResidentWaterEscape.active(v)||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v))return false;
-        if(!(v.level instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
+        if(!(v.level() instanceof ServerLevel l))return false;var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&commercial(s)&&l.hasChunkAt(s.pos)&&!v.isSleeping()&&!l.isThundering()&&!Employment.fleeing(v)&&IndustrialWork.day(l)
-            &&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+            &&!v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
             &&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean beforeHome(ServerLevel level,Villager worker){
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime())
                 ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker)
                 ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker))return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID()))return false;
         if(station.profession==Profession.BAKER)BakerWork.migrate(station);
         if(station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&station.getItem(EmploymentData.BAKER_CARGO).isEmpty())return false;
-        long day=Math.floorDiv(level.getDayTime(),24000);
+        long day=Math.floorDiv(level.getOverworldClockTime(),24000);
         long now=level.getGameTime();
-        if(!station.commerce.contains("sunset_delivery_day")||station.commerce.getLong("sunset_delivery_day")!=day){
+        if(!station.commerce.contains("sunset_delivery_day")||station.commerce.getLongOr("sunset_delivery_day", 0L)!=day){
             station.commerce.putLong("sunset_delivery_day",day);
             station.commerce.putLong("sunset_delivery_until",now+220);
             station.setChanged();
         }
-        if(now>=station.commerce.getLong("sunset_delivery_until")){
+        if(now>=station.commerce.getLongOr("sunset_delivery_until", 0L)){
             IndustrialWork.alert(level,station,"discard_pending","Descarte pendente. Os produtos foram preservados no posto.");
             return false;
         }
@@ -92,7 +92,7 @@ public final class CommercialWork {
     public static void tick(ServerLevel l,EmploymentData.Station s){
         if(!commercial(s)||!l.hasChunkAt(s.pos)||!(l.getEntity(s.worker) instanceof Villager v)){SAMPLES.remove(s.id);return;}
         if(br.com.kraftcity.builder.BuilderSafety.evacuating(v)){SAMPLES.remove(s.id);return;}
-        long now=l.getGameTime(),epoch=s.commerce.getLong("epoch");var old=SAMPLES.put(s.id,new Sample(now,v.tickCount,s.worker,epoch,s.pos));
+        long now=l.getGameTime(),epoch=s.commerce.getLongOr("epoch", 0L);var old=SAMPLES.put(s.id,new Sample(now,v.tickCount,s.worker,epoch,s.pos));
         int delta=old!=null&&old.worker.equals(s.worker)&&old.epoch==epoch&&old.pos.equals(s.pos)&&v.tickCount>=old.workerAge?
             (int)Math.min(20,Math.max(0,Math.min(now-old.at,v.tickCount-old.workerAge))):0;
         step(l,s,delta);
@@ -124,7 +124,7 @@ public final class CommercialWork {
         }
         var plans=CommercialRecipes.plans(l,s.profession);
         if(plans.isEmpty()){state(s,"Receita aprovada indisponível.");return;}
-        String id=s.commerce.getString("recipe");
+        String id=s.commerce.getStringOr("recipe", "");
         var plan=id.isEmpty()?plans.get(0):CommercialRecipes.byId(l,s.profession,id);
         if(plan==null){state(s,"Receita removida; operação pausada.");return;}
         bake(l,s,v,plan,elapsedTicks);
@@ -144,7 +144,7 @@ public final class CommercialWork {
         }
         int remaining = BakerWork.breadRemaining(level, station, worker);
         if (remaining == 0) return;
-        int previousElapsed = station.commerce.getInt("elapsed");
+        int previousElapsed = station.commerce.getIntOr("elapsed", 0);
         if (previousElapsed == 0) {
             BakerWork.stageBatch(station, remaining);
         } else if (station.getItem(EmploymentData.BAKER_INPUT).getCount() < BakerWork.WHEAT_PER_LOAF) {
@@ -181,11 +181,11 @@ public final class CommercialWork {
         if(s.sector==Profession.Sector.COMMERCIAL) for(int slot=EmploymentData.BAKER_INPUT;slot<EmploymentData.COMMERCIAL_SLOTS;slot++)
             if(s.getItem(slot).is(input)) bakery+=s.getItem(slot).getCount();
         int n=s.getItem(28).is(input)?s.getItem(28).getCount():0;for(int i=0;i<27;i++)if(s.getItem(i).is(input))n+=s.getItem(i).getCount();return n+bakery;}
-    static void state(EmploymentData.Station s,String value){if(!s.commerce.getString("status").equals(value)){s.commerce.putString("status",value);s.setChanged();}}
+    static void state(EmploymentData.Station s,String value){if(!s.commerce.getStringOr("status", "").equals(value)){s.commerce.putString("status",value);s.setChanged();}}
     private static void pause(EmploymentData.Station s){state(s,"Pausa noturna/retorno residencial; progresso preservado.");}
     static boolean fuelAvailable(EmploymentData.Station s,CommercialRecipes.Plan plan){
         if(EmploymentConfig.COOKING_FUEL.get()!=EmploymentConfig.CookingFuel.VANILLA_FUEL)return false;
-        long heat=s.commerce.getLong("heat");
+        long heat=s.commerce.getLongOr("heat", 0L);
         for(int i=0;i<31&&heat<plan.heat();i++)if(i!=27&&i!=28&&i!=29)heat+=(long)ForgeHooks.getBurnTime(s.getItem(i),RecipeType.SMELTING)*s.getItem(i).getCount();
         return heat>=plan.heat();
     }

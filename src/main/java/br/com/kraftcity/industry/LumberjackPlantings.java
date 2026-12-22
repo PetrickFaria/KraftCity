@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.persistence.KraftSavedData;
+
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import java.util.ArrayList;
@@ -15,27 +17,29 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.SaplingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /** Per-dimension provenance, independent of which worker operates a post. */
 public final class LumberjackPlantings extends SavedData {
-    record Plot(UUID id,ResourceLocation block,List<BlockPos> roots,boolean ready){}
-    private record Growth(ResourceLocation block,List<BlockPos> roots){}
+    private static final SavedDataType<LumberjackPlantings> TYPE = KraftSavedData.type(
+            "kraftcity_lumberjack_plantings", LumberjackPlantings::new, LumberjackPlantings::read, LumberjackPlantings::save);
+    record Plot(UUID id,Identifier block,List<BlockPos> roots,boolean ready){}
+    private record Growth(Identifier block,List<BlockPos> roots){}
     private static final Map<ServerLevel,List<Growth>> CAPTURED_GROWTH=new WeakHashMap<>();
-    private final Map<BlockPos,ResourceLocation> seedlings=new HashMap<>();
+    private final Map<BlockPos,Identifier> seedlings=new HashMap<>();
     private final Map<BlockPos,Plot> grownRoots=new HashMap<>();
     private final Map<UUID,Plot> plots=new HashMap<>();
 
     static LumberjackPlantings get(ServerLevel level){
-        return level.getDataStorage().computeIfAbsent(LumberjackPlantings::read,LumberjackPlantings::new,
-            "kraftcity_lumberjack_plantings");
+        return KraftSavedData.get(level, TYPE);
     }
 
     static void placed(ServerLevel level,BlockPos pos,BlockState state){
@@ -86,21 +90,21 @@ public final class LumberjackPlantings extends SavedData {
 
     void claim(CompoundTag job){
         Set<BlockPos> roots=new HashSet<>();
-        Arrays.stream(job.getLongArray("roots")).mapToObj(BlockPos::of).forEach(roots::add);
-        var plot=grownRoots.get(BlockPos.of(job.getLong("base")));
-        if(plot!=null&&roots.equals(Set.copyOf(plot.roots())))job.putUUID("planting",plot.id());
+        Arrays.stream(job.getLongArray("roots").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).forEach(roots::add);
+        var plot=grownRoots.get(BlockPos.of(job.getLongOr("base", 0L)));
+        if(plot!=null&&roots.equals(Set.copyOf(plot.roots())))job.store("planting", net.minecraft.core.UUIDUtil.CODEC,plot.id());
     }
 
     void completed(CompoundTag job){
         Plot plot;
-        if(job.hasUUID("planting")){
-            plot=plots.get(job.getUUID("planting"));
+        if(job.read("planting", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+            plot=plots.get(job.read("planting", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         }else if(job.contains("planting_seed",Tag.TAG_STRING)){
-            var block=ResourceLocation.tryParse(job.getString("planting_seed"));
-            var roots=Arrays.stream(job.getLongArray("roots")).mapToObj(BlockPos::of).distinct().toList();
+            var block=Identifier.tryParse(job.getStringOr("planting_seed", ""));
+            var roots=Arrays.stream(job.getLongArray("roots").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).distinct().toList();
             if(block==null||roots.size()!=1&&roots.size()!=4)return;
             plot=new Plot(UUID.randomUUID(),block,roots,false);
-            job.putUUID("planting",plot.id());
+            job.store("planting", net.minecraft.core.UUIDUtil.CODEC,plot.id());
         }else return;
         if(plot==null||plot.ready())return;
         remove(plot);
@@ -144,22 +148,22 @@ public final class LumberjackPlantings extends SavedData {
 
     private static LumberjackPlantings read(CompoundTag nbt){
         var data=new LumberjackPlantings();
-        for(var entry:nbt.getList("seedlings",Tag.TAG_COMPOUND)){
+        for(var entry:nbt.getListOrEmpty("seedlings")){
             var row=(CompoundTag)entry;
-            var block=ResourceLocation.tryParse(row.getString("block"));
-            if(block!=null)data.seedlings.put(BlockPos.of(row.getLong("pos")),block);
+            var block=Identifier.tryParse(row.getStringOr("block", ""));
+            if(block!=null)data.seedlings.put(BlockPos.of(row.getLongOr("pos", 0L)),block);
         }
-        for(var entry:nbt.getList("plots",Tag.TAG_COMPOUND)){
+        for(var entry:nbt.getListOrEmpty("plots")){
             var row=(CompoundTag)entry;
-            var block=ResourceLocation.tryParse(row.getString("block"));
-            var roots=Arrays.stream(row.getLongArray("roots")).mapToObj(BlockPos::of).distinct().toList();
-            if(block!=null&&row.hasUUID("id")&&(roots.size()==1||roots.size()==4))
-                data.add(new Plot(row.getUUID("id"),block,roots,row.getBoolean("ready")));
+            var block=Identifier.tryParse(row.getStringOr("block", ""));
+            var roots=Arrays.stream(row.getLongArray("roots").orElseGet(() -> new long[0])).mapToObj(BlockPos::of).distinct().toList();
+            if(block!=null&&row.read("id", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&(roots.size()==1||roots.size()==4))
+                data.add(new Plot(row.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),block,roots,row.getBooleanOr("ready", false)));
         }
         return data;
     }
 
-    @Override public CompoundTag save(CompoundTag nbt){
+    private CompoundTag save(CompoundTag nbt){
         var starts=new ListTag();
         seedlings.forEach((pos,block)->{
             var row=new CompoundTag();
@@ -170,7 +174,7 @@ public final class LumberjackPlantings extends SavedData {
         var records=new ListTag();
         for(var plot:plots.values()){
             var row=new CompoundTag();
-            row.putUUID("id",plot.id());
+            row.store("id", net.minecraft.core.UUIDUtil.CODEC,plot.id());
             row.putString("block",plot.block().toString());
             row.putLongArray("roots",plot.roots().stream().mapToLong(BlockPos::asLong).toArray());
             row.putBoolean("ready",plot.ready());

@@ -58,7 +58,7 @@ public final class EngineerSelection {
             new BlockPos(Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ())));
     }
 
-    public static int distance(int value) { return Mth.clamp(value, 1, MAX_AIR_DISTANCE); }
+    public static int distance(int value) { return Math.clamp(value, 1, MAX_AIR_DISTANCE); }
 
     public static BlockPos inAir(Vec3 eye, Vec3 look, int distance) {
         return new BlockPos(eye.add(look.scale(distance)));

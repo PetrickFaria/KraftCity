@@ -35,7 +35,7 @@ public final class GrillWorkBlock extends WorkBlock {
         if(!state.getValue(BlockStateProperties.LIT))return;
         if(level.getBlockEntity(position) instanceof WorkBlockEntity post&&post.station()!=null){
             var station=post.station();
-            long age=level.getGameTime()-station.commerce.getLong("smoker_last_active");
+            long age=level.getGameTime()-station.commerce.getLongOr("smoker_last_active", 0L);
             if(station.worker!=null&&station.commerce.contains("smoker_last_active")&&age>=0&&age<20){
                 level.scheduleTick(position,this,20);
                 return;

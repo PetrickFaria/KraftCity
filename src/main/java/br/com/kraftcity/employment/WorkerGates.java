@@ -1,10 +1,13 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.BlockInteraction;
+import br.com.kraftcity.compat.WorkerActor;
+import br.com.kraftcity.persistence.KraftSavedData;
+
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import com.mojang.authlib.GameProfile;
-import net.minecraftforge.common.util.FakePlayerFactory;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -14,12 +17,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Wolf;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -27,51 +30,52 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.registries.ForgeRegistries;
 
 public final class WorkerGates {
     private record OpenDoor(Block block,UUID worker,long closeAfter){}
-    private record GateLease(ResourceLocation block,Direction facing,UUID worker,long closeAfter){}
+    private record GateLease(Identifier block,Direction facing,UUID worker,long closeAfter){}
     private static final Map<ServerLevel,Map<BlockPos,OpenDoor>> OPENED_DOORS=new WeakHashMap<>();
     private static final Map<Villager,Long> NEXT_OPEN=new WeakHashMap<>();
     private static final int CROSSING_GRACE=20;
     private static final int CLOSE_RETRY=40;
 
     private static final class FenceLeases extends SavedData {
+        private static final SavedDataType<FenceLeases> TYPE = KraftSavedData.type(
+                "kraftcity_fence_passages", FenceLeases::new, FenceLeases::load, FenceLeases::save);
         private final Map<BlockPos,GateLease> gates=new HashMap<>();
 
         static FenceLeases get(ServerLevel level){
-            return level.getDataStorage().computeIfAbsent(FenceLeases::load,FenceLeases::new,"kraftcity_fence_passages");
+            return KraftSavedData.get(level, TYPE);
         }
 
         private static FenceLeases load(CompoundTag tag){
             var result=new FenceLeases();
-            for(var entry:tag.getList("gates",Tag.TAG_COMPOUND)){
+            for(var entry:tag.getListOrEmpty("gates")){
                 var data=(CompoundTag)entry;
-                var block=ResourceLocation.tryParse(data.getString("block"));
-                var facing=Direction.byName(data.getString("facing"));
-                if(block!=null&&facing!=null&&data.hasUUID("worker")){
-                    result.gates.put(BlockPos.of(data.getLong("pos")),
-                        new GateLease(block,facing,data.getUUID("worker"),data.getLong("after")));
+                var block=Identifier.tryParse(data.getStringOr("block", ""));
+                var facing=Direction.byName(data.getStringOr("facing", ""));
+                if(block!=null&&facing!=null&&data.read("worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+                    result.gates.put(BlockPos.of(data.getLongOr("pos", 0L)),
+                        new GateLease(block,facing,data.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),data.getLongOr("after", 0L)));
                 }
             }
             return result;
         }
 
-        @Override public CompoundTag save(CompoundTag tag){
+        private CompoundTag save(CompoundTag tag){
             var list=new ListTag();
             gates.forEach((pos,lease)->{
                 var data=new CompoundTag();
                 data.putLong("pos",pos.asLong());
                 data.putString("block",lease.block().toString());
                 data.putString("facing",lease.facing().getName());
-                data.putUUID("worker",lease.worker());
+                data.store("worker", net.minecraft.core.UUIDUtil.CODEC,lease.worker());
                 data.putLong("after",lease.closeAfter());
                 list.add(data);
             });
@@ -163,7 +167,7 @@ public final class WorkerGates {
         if(station.worker!=null&&level.getEntity(station.worker) instanceof Villager trainer)
             return open(level,trainer,station,pos,state,false,wolf);
         if(!br.com.kraftcity.industry.WolfTrainerWork.orphanAt(level,station,wolf))return false;
-        var traveler=FakePlayerFactory.get(level,new GameProfile(wolf.getUUID(),"KCWorker"));
+        var traveler=WorkerActor.get(level,new GameProfile(wolf.getUUID(),"KCWorker"));
         traveler.setPos(wolf.position());
         traveler.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
         return br.com.kraftcity.logistics.DiscardChests.canOpen(level,pos,traveler)
@@ -231,9 +235,9 @@ public final class WorkerGates {
                                        UUID opener,BlockPos pos,BlockState state,boolean door){
         var hit=new BlockHitResult(Vec3.atCenterOf(pos),traveler.getDirection().getOpposite(),pos,false);
         if(!level.getWorldBorder().isWithinBounds(pos)||!level.mayInteract(actor,pos))return false;
-        var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
-        if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return false;
-        state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+        boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+        if(!canInteract||level.getBlockState(pos)!=state)return false;
+        state.useWithoutItem(level, actor, hit);
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
         long now=level.getGameTime();
@@ -244,7 +248,7 @@ public final class WorkerGates {
 
     private static net.minecraft.server.level.ServerPlayer actor(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(station!=null)return IndustrialWork.actor(level,station,worker);
-        var actor=FakePlayerFactory.get(level,new GameProfile(worker.getUUID(),"KCWorker"));
+        var actor=WorkerActor.get(level,new GameProfile(worker.getUUID(),"KCWorker"));
         actor.setPos(worker.position());
         actor.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
         return actor;
@@ -271,9 +275,9 @@ public final class WorkerGates {
             var actor=actor(level,station,worker);
             if(!level.mayInteract(actor,pos))return true;
             var hit=new BlockHitResult(Vec3.atCenterOf(pos),worker.getDirection().getOpposite(),pos,false);
-            var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
-            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return true;
-            state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+            boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+            if(!canInteract||level.getBlockState(pos)!=state)return true;
+            state.useWithoutItem(level, actor, hit);
             return true;
         });
     }
@@ -295,7 +299,7 @@ public final class WorkerGates {
             var station=EmploymentData.get(level).assigned(lease.worker());
             if(worker!=null&&station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,"close_gate"))
                 return retryFenceClose(level,data,entry,station);
-            var actor=worker==null?FakePlayerFactory.get(level,new GameProfile(lease.worker(),"KCWorker"))
+            var actor=worker==null?WorkerActor.get(level,new GameProfile(lease.worker(),"KCWorker"))
                 :actor(level,station,worker);
             // A lease may outlive the opener's loaded chunk or employment.
             var center=Vec3.atCenterOf(pos);
@@ -306,10 +310,10 @@ public final class WorkerGates {
             if(!level.mayInteract(actor,pos)||!br.com.kraftcity.logistics.DiscardChests.canOpen(level,pos,actor)
                     ||level.getBlockState(pos)!=state)return retryFenceClose(level,data,entry,station);
             var hit=new BlockHitResult(center,lease.facing(),pos,false);
-            var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
-            if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)
+            boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
+            if(!canInteract||level.getBlockState(pos)!=state)
                 return retryFenceClose(level,data,entry,station);
-            state.use(level,actor,InteractionHand.MAIN_HAND,hit);
+            state.useWithoutItem(level, actor, hit);
             var after=level.getBlockState(pos);
             return !(after.getBlock() instanceof FenceGateBlock)||!after.getValue(BlockStateProperties.OPEN)
                     ||retryFenceClose(level,data,entry,station);
@@ -331,7 +335,7 @@ public final class WorkerGates {
         var center=Vec3.atBottomCenterOf(pos);
         for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(pos).inflate(1,0,1),
                 mob->!mob.isNoAi()&&!mob.isSleeping()&&(mob instanceof Villager
-                    ||mob instanceof net.minecraft.world.entity.animal.Wolf wolf
+                    ||mob instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf
                         &&br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(level,wolf,pos)))){
             var path=worker.getNavigation().getPath();
             if(path==null||path.isDone()||worker.horizontalCollision)continue;

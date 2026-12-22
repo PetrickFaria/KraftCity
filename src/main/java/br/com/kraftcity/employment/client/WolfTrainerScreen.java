@@ -40,7 +40,7 @@ public final class WolfTrainerScreen extends Screen {
     }
 
     private void send(int command,String mob){
-        WorkNetwork.CHANNEL.sendToServer(new IndustryNetwork.TrainerPolicy(menu.containerId,menu.stationId,command,mob));
+        WorkNetwork.CHANNEL.send(new IndustryNetwork.TrainerPolicy(menu.containerId,menu.stationId,command,mob), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     @Override public void render(PoseStack pose,int mouseX,int mouseY,float tick){

@@ -11,7 +11,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
 
@@ -77,7 +77,7 @@ final class MealReservations {
     private MealReservations() {}
 
     private static long column(BlockPos position){
-        return ChunkPos.asLong(position.getX(),position.getZ());
+        return ChunkPos.pack(position.getX(),position.getZ());
     }
 
     private static Queue live(ServerLevel level){
@@ -104,7 +104,7 @@ final class MealReservations {
 
     static Ticket request(ServerLevel level,Villager resident,BlockPos home,CompoundTag task){
         var queue=LEVELS.computeIfAbsent(level,ignored->new Queue());
-        long order=task.contains("requested")?task.getLong("requested")
+        long order=task.contains("requested")?task.getLongOr("requested", 0L)
                 :Math.max(queue.lastRequest+1,level.getGameTime()*1024);
         queue.lastRequest=Math.max(queue.lastRequest,order);
         task.putLong("requested",order);

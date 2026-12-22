@@ -11,7 +11,6 @@ import net.minecraft.world.*;
 import net.minecraft.world.entity.player.*;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.*;
-import net.minecraftforge.network.NetworkHooks;
 
 public final class BuilderMenu extends AbstractContainerMenu {
     public final UUID stationId,via;public final BlockPos pos;public final Container stock,contract;private final Player player;
@@ -53,7 +52,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
         viewingPersonal=personal&&selected!=null;
         player=inv.player;
         workerEpoch=s==null?0:Employment.epoch(s);
-        var data=player.level instanceof ServerLevel level?BuilderData.get(level):null;
+        var data=player.level() instanceof ServerLevel level?BuilderData.get(level):null;
         stock=data==null?new SimpleContainer(32):data.stock;
         contract=s==null?new SimpleContainer(32):s;
         inventory=viewingPersonal?(data==null?new SimpleContainer(BuilderData.STORAGE):data.personalStock(selected)):stock;
@@ -100,19 +99,19 @@ public final class BuilderMenu extends AbstractContainerMenu {
         return stack.is(BuilderModule.PAPER.get())&&stack.hasTag()&&stack.getTag().getBoolean("Confirmed");
     }
 
-    public EmploymentData.Station station(){return player.level instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
+    public EmploymentData.Station station(){return player.level() instanceof ServerLevel l?EmploymentData.get(l).station(stationId):null;}
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via){
         open(p,s,via,s.hasWorker(via)?via:s.worker,false);
     }
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal){
-        var active=BuilderData.get(p.getLevel()).activeJob(s);
+        var active=BuilderData.get(p.level()).activeJob(s);
         open(p,s,via,selected,personal,personal||active!=null?PROJECTS:PREPARATION);
     }
 
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via,UUID selected,boolean personal,int page){
-        var active=BuilderData.get(p.getLevel()).activeJob(s);
-        NetworkHooks.openScreen(p,new SimpleMenuProvider((id,inv,x)->{
+        var active=BuilderData.get(p.level()).activeJob(s);
+        p.openMenu(new SimpleMenuProvider((id,inv,x)->{
             var menu=new BuilderMenu(id,inv,s.id,s.pos,via,selected,personal,s);
             menu.page=page;
             menu.selectedJob=active==null?null:active.id;
@@ -130,8 +129,8 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     @Override public boolean stillValid(Player p){
-        if(p.level.isClientSide)return true;
-        if(p!=player||!(p.level instanceof ServerLevel level))return false;
+        if(p.level().isClientSide)return true;
+        if(p!=player||!(p.level() instanceof ServerLevel level))return false;
         var post=station();
         if(post==null||!post.at(level,pos)||post.sector!=Profession.Sector.BUILDER
                 ||selectedWorker!=null&&!post.hasWorker(selectedWorker))return false;
@@ -139,7 +138,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
         return level.hasChunkAt(pos)&&level.getBlockEntity(pos) instanceof WorkBlockEntity be&&post.id.equals(be.identity())
             &&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;
     }
-    public void sync(ServerPlayer p){var d=BuilderData.get(p.getLevel());boolean lib=lastLibrary!=d.library.size();lastLibrary=d.library.size();BuilderNetwork.send(p,this,lib);}
+    public void sync(ServerPlayer p){var d=BuilderData.get(p.level());boolean lib=lastLibrary!=d.library.size();lastLibrary=d.library.size();BuilderNetwork.send(p,this,lib);}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)sync(p);}super.broadcastChanges();}
     @Override public void clicked(int slot,int button,ClickType type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
     @Override public boolean canDragTo(Slot slot){return slot.isActive()&&super.canDragTo(slot);}

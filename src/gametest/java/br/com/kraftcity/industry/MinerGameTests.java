@@ -1,5 +1,6 @@
 package br.com.kraftcity.industry;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -16,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -29,14 +30,13 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class MinerGameTests {
-    @GameTest(template="empty",batch="miner_geometry",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_geometry",maxTicks=40)
     public static void mine_cross_sections_follow_world_axes_and_unlock_in_order(GameTestHelper h){
         var origin=h.absolutePos(new BlockPos(3,4,3));
         for(int level=1;level<=5;level++){
@@ -57,21 +57,21 @@ public final class MinerGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="miner_walk",timeoutTicks=360)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_walk",maxTicks=360)
     public static void miner_walks_east_cuts_one_face_and_preserves_bedrock(GameTestHelper h){
         horizontal(h,Direction.EAST);
     }
 
-    @GameTest(template="empty",batch="miner_walk_west",timeoutTicks=420)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_walk_west",maxTicks=420)
     public static void miner_walks_west_and_returns(GameTestHelper h){horizontal(h,Direction.WEST);}
 
-    @GameTest(template="empty",batch="miner_walk_north",timeoutTicks=360)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_walk_north",maxTicks=360)
     public static void miner_walks_north_and_returns(GameTestHelper h){horizontal(h,Direction.NORTH);}
 
-    @GameTest(template="empty",batch="miner_walk_south",timeoutTicks=360)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_walk_south",maxTicks=360)
     public static void miner_walks_south_and_returns(GameTestHelper h){horizontal(h,Direction.SOUTH);}
 
-    @GameTest(template="empty",batch="kc177_miner_busy_workshops",timeoutTicks=360)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_miner_busy_workshops",maxTicks=360)
     public static void miner_keeps_its_cutting_cadence_with_other_workshops_registered(GameTestHelper h) {
         var level=h.getLevel();
         var registry=EmploymentData.get(level);
@@ -108,7 +108,7 @@ public final class MinerGameTests {
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MineTest"));
         boss.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
@@ -133,7 +133,7 @@ public final class MinerGameTests {
         }).thenExecute(()->background.forEach(stationInBackground->stationInBackground.active=false)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="miner_crafting_and_light",timeoutTicks=1500)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_crafting_and_light",maxTicks=1500)
     public static void miner_crafts_a_pickaxe_and_lights_both_walls_at_ten_blocks(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(0,0,6144));
         area.whenReady(h,()->{
@@ -159,7 +159,7 @@ public final class MinerGameTests {
             worker.setAge(0);
             check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-            var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"TunnelCraftTest"));
+            var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"TunnelCraftTest"));
             boss.setPos(worker.position());
             station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
             String hired=Employment.hire(boss,station,worker.getUUID(),Profession.MINER);
@@ -192,12 +192,12 @@ public final class MinerGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="miner_vertical_up",timeoutTicks=680)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_vertical_up",maxTicks=680)
     public static void miner_ascends_three_levels_using_a_wall_stairway(GameTestHelper h){
         vertical(h,Direction.UP);
     }
 
-    @GameTest(template="empty",batch="miner_vertical_down",timeoutTicks=680)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_vertical_down",maxTicks=680)
     public static void miner_descends_three_levels_using_a_wall_stairway(GameTestHelper h){
         vertical(h,Direction.DOWN);
     }
@@ -219,7 +219,7 @@ public final class MinerGameTests {
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var boss=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ShaftTest"));
+        var boss=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"ShaftTest"));
         boss.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
         check(Employment.hire(boss,station,worker.getUUID(),Profession.MINER).equals("ok"),"hire miner");
@@ -263,7 +263,7 @@ public final class MinerGameTests {
                         +" task="+station.industry.getCompound("mining_task")+" route="+worker.getNavigation().getPath())).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="miner_geometry",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_geometry",maxTicks=40)
     public static void old_stock_compacts_preserves_overflow_and_keeps_equipment_indices(GameTestHelper h){
         var level=h.getLevel();
         var post=h.absolutePos(new BlockPos(2,3,2));

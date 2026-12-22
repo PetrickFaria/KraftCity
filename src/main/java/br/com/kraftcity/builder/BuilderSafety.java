@@ -14,7 +14,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -64,7 +64,7 @@ public final class BuilderSafety {
         for (var area : areas) {
             for (int x = chunk(area.minX); x <= chunk(Math.nextDown(area.maxX)); x++) {
                 for (int z = chunk(area.minZ); z <= chunk(Math.nextDown(area.maxZ)); z++) {
-                    chunks.computeIfAbsent(ChunkPos.asLong(x,z), ignored -> new ArrayList<>()).add(area);
+                    chunks.computeIfAbsent(ChunkPos.pack(x,z), ignored -> new ArrayList<>()).add(area);
                 }
             }
         }
@@ -83,11 +83,11 @@ public final class BuilderSafety {
         if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > index.chunks.size())
             return index.areas.stream().filter(region::intersects).toList();
         if (x1 == x2 && z1 == z2)
-            return index.chunks.getOrDefault(ChunkPos.asLong(x1,z1), List.of()).stream()
+            return index.chunks.getOrDefault(ChunkPos.pack(x1,z1), List.of()).stream()
                 .filter(region::intersects).toList();
         var candidates = new LinkedHashSet<AABB>();
         for (int x=x1; x<=x2; x++) for (int z=z1; z<=z2; z++)
-            candidates.addAll(index.chunks.getOrDefault(ChunkPos.asLong(x,z), List.of()));
+            candidates.addAll(index.chunks.getOrDefault(ChunkPos.pack(x,z), List.of()));
         return candidates.stream().filter(region::intersects).toList();
     }
 
@@ -96,7 +96,7 @@ public final class BuilderSafety {
     }
 
     public static boolean evacuating(Villager villager) {
-        return villager.level instanceof ServerLevel level
+        return villager.level() instanceof ServerLevel level
             && !nearby(level, villager.getBoundingBox()).isEmpty() && resident(level, villager);
     }
 
@@ -175,7 +175,7 @@ public final class BuilderSafety {
     private static LinkedHashSet<BlockPos> exits(ServerLevel level, Villager resident, BlockPos from,
                                                AABB area, int clearance) {
         int west=(int)area.minX, east=(int)area.maxX-1, north=(int)area.minZ, south=(int)area.maxZ-1;
-        int nearX=Mth.clamp(from.getX(),west,east), nearZ=Mth.clamp(from.getZ(),north,south);
+        int nearX=Math.clamp(from.getX(),west,east), nearZ=Math.clamp(from.getZ(),north,south);
         var destinations = new LinkedHashSet<BlockPos>();
         for (int y : new int[]{from.getY(),from.getY()-1,from.getY()+1,from.getY()-2,from.getY()+2,(int)area.minY}) {
             for (int x : samples(west,east,nearX)) {
@@ -192,7 +192,7 @@ public final class BuilderSafety {
 
     private static List<Integer> samples(int min, int max, int near) {
         var values = new LinkedHashSet<Integer>();
-        for (int delta = -3; delta <= 3; delta++) values.add(Mth.clamp(near+delta,min,max));
+        for (int delta = -3; delta <= 3; delta++) values.add(Math.clamp(near+delta,min,max));
         for (int value = min; value <= max; value += 8) values.add(value);
         values.add(max);
         return List.copyOf(values);

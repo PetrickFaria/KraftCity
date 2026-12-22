@@ -31,9 +31,9 @@ public final class BlueprintLibrary {
         }
         String name=path.getFileName().toString().replaceFirst("\\.nbt$","");
         UUID id=null;
-        if(data.hasUUID("id")&&name.equals("kc-"+data.getUUID("id"))){
-            id=data.getUUID("id");
-            if(data.contains("name",Tag.TAG_STRING))name=data.getString("name");
+        if(data.read("id", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&name.equals("kc-"+data.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
+            id=data.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+            if(data.contains("name",Tag.TAG_STRING))name=data.getStringOr("name", "");
         }
         if(name.isBlank())name="Esquema";
         return Blueprint.readImport(data,name.substring(0,Math.min(80,name.length())),id);
@@ -110,7 +110,7 @@ public final class BlueprintLibrary {
         Capture(ServerPlayer player, EngineerSelection.Bounds bounds, String name, UUID token) {
             this.player = player.getUUID();
             this.token = token;
-            this.level = player.getLevel();
+            this.level = player.level();
             this.bounds = bounds;
             this.size = bounds.size();
             this.name = name;
@@ -127,7 +127,7 @@ public final class BlueprintLibrary {
         if (CAPTURES.containsKey(player.getUUID())) return "Captura já em andamento.";
         String error = EngineerPaper.validate(player, bounds);
         if (!error.isEmpty()) return error;
-        if (nameInUse(BuilderData.get(player.getLevel()), name)) return "Já existe um esquema com esse nome.";
+        if (nameInUse(BuilderData.get(player.level()), name)) return "Já existe um esquema com esse nome.";
         CAPTURES.put(player.getUUID(), new Capture(player, bounds, name, token));
         return "";
     }
@@ -144,7 +144,7 @@ public final class BlueprintLibrary {
         for (int offset = 0; offset < captures.size() && budget > 0; offset++) {
             var capture = captures.get((start + offset) % captures.size());
             var player = server.getPlayerList().getPlayer(capture.player);
-            if (player == null || player.level != capture.level || !EngineerPaper.validCapture(player, capture.token)) {
+            if (player == null || player.level() != capture.level || !EngineerPaper.validCapture(player, capture.token)) {
                 CAPTURES.remove(capture.player);
                 if (player != null) EngineerPaper.result(player, capture.token, "A captura foi interrompida.", false);
                 continue;

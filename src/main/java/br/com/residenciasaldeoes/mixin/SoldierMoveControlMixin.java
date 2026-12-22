@@ -20,7 +20,7 @@ public abstract class SoldierMoveControlMixin {
     @Inject(method="tick",at=@At("HEAD"))
     private void kraftcity$rememberWaypoint(CallbackInfo ci){
         kraftcity$hasWaypoint=((MoveControl)(Object)this).hasWanted()
-            ||!mob.isOnGround()&&mob.getNavigation().isInProgress();
+            ||!mob.onGround()&&mob.getNavigation().isInProgress();
     }
 
     @Inject(method="tick",at=@At("RETURN"))

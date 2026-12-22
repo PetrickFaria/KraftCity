@@ -6,35 +6,33 @@ import br.com.kraftcity.commerce.CommercialWork;
 
 import br.com.kraftcity.workforce.WorkforceData;
 import java.util.*;
-import java.util.function.Supplier;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.network.*;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.network.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=NetworkRegistry.newSimpleChannel(new ResourceLocation("residenciasaldeoes","employment"),()->"39","39"::equals,"39"::equals);
+    public static final SimpleChannel CHANNEL=ChannelBuilder.named(Identifier.fromNamespaceAndPath("residenciasaldeoes","employment")).networkProtocolVersion(39).simpleChannel();
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
     public record Hire(int menu,UUID station,UUID worker,int profession){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
         static Hire decode(FriendlyByteBuf b){return new Hire(b.readVarInt(),b.readUUID(),b.readUUID(),b.readInt());}
-        void handle(Supplier<NetworkEvent.Context> ctx){var p=ctx.get().getSender();
+        void handle(CustomPayloadEvent.Context ctx){var p=ctx.getSender();
             if(p!=null&&p.containerMenu instanceof WorkMenu m&&m.containerId==menu&&m.stationId.equals(station)){
                 if(profession==-2)m.openHiring(p);else if(profession==-3)m.recoverBalance(p);else m.openPayment(p,worker,profession);
             }
-            ctx.get().setPacketHandled(true);
+            ctx.setPacketHandled(true);
         }
     }
     public record Dismiss(int menu,UUID station,long epoch){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeLong(epoch);}
         static Dismiss decode(FriendlyByteBuf b){return new Dismiss(b.readVarInt(),b.readUUID(),b.readLong());}
-        void handle(Supplier<NetworkEvent.Context> ctx){
-            var player=ctx.get().getSender();
+        void handle(CustomPayloadEvent.Context ctx){
+            var player=ctx.getSender();
             if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
                 var current=player.containerMenu;
                 EmploymentData.Station target=null;
@@ -48,13 +46,13 @@ public final class WorkNetwork {
                     if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target.pos))<64)WorkBlock.open(player,target);
                 }
             }
-            ctx.get().setPacketHandled(true);
+            ctx.setPacketHandled(true);
         }
     }
     public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,int herdQuotas){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);b.writeBoolean(collectorSourceLinked);
             b.writeCollection(quotas,(buffer,quota)->{
-                buffer.writeResourceLocation(quota.item());
+                buffer.writeIdentifier(quota.item());
                 buffer.writeVarInt(quota.used());
                 buffer.writeVarInt(quota.limit());
             });
@@ -67,10 +65,10 @@ public final class WorkNetwork {
             if(count<0||count>256)throw new IllegalArgumentException("Ingredient quota snapshot too large");
             var quotas=new ArrayList<SpecialtyWork.IngredientQuota>(count);
             for(int index=0;index<count;index++)
-                quotas.add(new SpecialtyWork.IngredientQuota(b.readResourceLocation(),b.readVarInt(),b.readVarInt()));
+                quotas.add(new SpecialtyWork.IngredientQuota(b.readIdentifier(),b.readVarInt(),b.readVarInt()));
             return List.copyOf(quotas);
         }
-        void handle(Supplier<NetworkEvent.Context> ctx){DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.get().setPacketHandled(true);}
+        void handle(CustomPayloadEvent.Context ctx){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.setPacketHandled(true);}
     }
     public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,
                            boolean floating,net.minecraft.world.item.ItemStack stowed){
@@ -82,23 +80,23 @@ public final class WorkNetwork {
             return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),
                     b.readBoolean(),b.readBoolean(),b.readItem());
         }
-        void handle(Supplier<NetworkEvent.Context> c){
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->br.com.kraftcity.employment.client.WorkerPose.receive(
+        void handle(CustomPayloadEvent.Context c){
+            br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkerPose.receive(
                     entity,worker,profession,working,producing,floating,stowed));
-            c.get().setPacketHandled(true);
+            c.setPacketHandled(true);
         }
     }
     public record Upgrade(int menu,UUID station){
         void encode(FriendlyByteBuf data){data.writeVarInt(menu);data.writeUUID(station);}
         static Upgrade decode(FriendlyByteBuf data){return new Upgrade(data.readVarInt(),data.readUUID());}
-        void handle(Supplier<NetworkEvent.Context> ctx){
-            var player=ctx.get().getSender();
+        void handle(CustomPayloadEvent.Context ctx){
+            var player=ctx.getSender();
             if(player!=null&&player.containerMenu.containerId==menu){
                 var current=player.containerMenu;
                 if(!current.stillValid(player)){
                     if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
                         LevelPaymentMenu.feedback(player,"O posto do Construtor está inacessível ou o vínculo mudou.");
-                    ctx.get().setPacketHandled(true);
+                    ctx.setPacketHandled(true);
                     return;
                 }
                 EmploymentData.Station post=null;
@@ -112,14 +110,14 @@ public final class WorkNetwork {
                 else if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
                     LevelPaymentMenu.feedback(player,"O posto não tem um Construtor vinculado.");
             }
-            ctx.get().setPacketHandled(true);
+            ctx.setPacketHandled(true);
         }
     }
     public record Appearance(int menu,UUID station){
         void encode(FriendlyByteBuf data){data.writeVarInt(menu);data.writeUUID(station);}
         static Appearance decode(FriendlyByteBuf data){return new Appearance(data.readVarInt(),data.readUUID());}
-        void handle(Supplier<NetworkEvent.Context> ctx){
-            var player=ctx.get().getSender();
+        void handle(CustomPayloadEvent.Context ctx){
+            var player=ctx.getSender();
             if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
                 var current=player.containerMenu;
                 EmploymentData.Station post=null;
@@ -131,7 +129,7 @@ public final class WorkNetwork {
                     br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,viaWorker(current),selected);
                 }
             }
-            ctx.get().setPacketHandled(true);
+            ctx.setPacketHandled(true);
         }
     }
     public static void manageBuilder(ServerPlayer player,br.com.kraftcity.builder.BuilderMenu menu,
@@ -170,45 +168,45 @@ public final class WorkNetwork {
         CHANNEL.messageBuilder(Snapshot.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(Snapshot::encode).decoder(Snapshot::decode).consumerMainThread(Snapshot::handle).add();
     }
     public static void send(ServerPlayer p,WorkMenu menu,String status){
-        var s=menu.station();if(s==null)return;var home=br.com.residenciasaldeoes.data.ResidenceData.get(p.getLevel());
-        var workforce=WorkforceData.get(p.getLevel());
-        var candidates=menu.hiring?Employment.candidates(p.getLevel()).stream().map(v->new Candidate(v.getUUID(),
+        var s=menu.station();if(s==null)return;var home=br.com.residenciasaldeoes.data.ResidenceData.get(p.level());
+        var workforce=WorkforceData.get(p.level());
+        var candidates=menu.hiring?Employment.candidates(p.level()).stream().map(v->new Candidate(v.getUUID(),
                 home.residentName(v.getUUID()),java.util.Arrays.stream(Profession.values())
                     .filter(job->job.sector==s.sector&&workforce.hasEmploymentHistory(v.getUUID(),job))
                     .mapToLong(job->1L<<job.ordinal()).reduce(0,(a,b)->a|b))).toList():List.<Candidate>of();
-        var progress=s.worker!=null&&s.profession!=null?br.com.kraftcity.workforce.WorkforceData.get(p.getLevel()).progress(s.worker,s.profession.id()):new br.com.kraftcity.workforce.WorkforceData.Progress(0,0);
-        String operationStatus=s.commerce.getString("status");
+        var progress=s.worker!=null&&s.profession!=null?br.com.kraftcity.workforce.WorkforceData.get(p.level()).progress(s.worker,s.profession.id()):new br.com.kraftcity.workforce.WorkforceData.Progress(0,0);
+        String operationStatus=s.commerce.getStringOr("status", "");
         boolean bakery=s.profession==Profession.BAKER;
-        int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getInt("elapsed");
-        int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.getLevel(),s):progress.level();
+        int elapsed=bakery?BakerWork.displayedProgress(s):s.commerce.getIntOr("elapsed", 0);
+        int level=s.worker!=null?br.com.kraftcity.industry.IndustrialRules.level(p.level(),s):progress.level();
         int duration=s.sector==Profession.Sector.COMMERCIAL?BakerWork.RECIPE_TICKS:CommercialWork.duration(level);
         if(s.profession==Profession.MINER){
-            operationStatus=s.industry.getString("mining_status");
+            operationStatus=s.industry.getStringOr("mining_status", "");
         }else if(s.profession==Profession.FISHERMAN){
             duration=br.com.kraftcity.industry.FishermanWork.duration(level);
             elapsed=br.com.kraftcity.industry.FishermanWork.displayedElapsed(s,duration);
         }else if(s.profession==Profession.BEEKEEPER){
-            operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
+            operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.level(),s);
         }else if(s.profession==Profession.AQUARIST){
             operationStatus=br.com.kraftcity.aquarium.AquaristWork.status(s);
         }else if(s.profession==Profession.WOLF_TRAINER){
-            operationStatus=br.com.kraftcity.industry.WolfTrainerWork.populationLabel(p.getLevel(),s);
+            operationStatus=br.com.kraftcity.industry.WolfTrainerWork.populationLabel(p.level(),s);
         }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
-            int capacity=br.com.kraftcity.industry.IndustrialRules.husbandryCapacity(br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s));
+            int capacity=br.com.kraftcity.industry.IndustrialRules.husbandryCapacity(br.com.kraftcity.industry.IndustrialRules.size(p.level(),s));
             operationStatus="Animais "+br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(s)+"/"+capacity;
         }
-        if(bakery && s.worker!=null && p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager baker){
+        if(bakery && s.worker!=null && p.level().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.villager.Villager baker){
             int limit=BakerWork.wheatLimit(level);
-            int collected=BakerWork.collected(p.getLevel(),baker);
+            int collected=BakerWork.collected(p.level(),baker);
             operationStatus="Trigo hoje: "+collected+"/"+limit+" (restam "+Math.max(0,limit-collected)+") · "+operationStatus;
         }
-        var worker=s.worker!=null&&p.getLevel().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.Villager v?v:null;
-        var quotas=SpecialtyWork.visibleQuotas(p.getLevel(),s,worker);
-        int meatToday=s.profession==Profession.GRILL_COOK?SpecialtyWork.grillMeatToday(p.getLevel(),worker):0;
-        CHANNEL.send(PacketDistributor.PLAYER.with(()->p),new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),(s.profession==Profession.MINER?br.com.kraftcity.industry.MinerWork.selectedSize(s):br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s)),s.industry.getBoolean("preview"),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLong("heat"),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.getLevel(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.getLevel(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)));
+        var worker=s.worker!=null&&p.level().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.villager.Villager v?v:null;
+        var quotas=SpecialtyWork.visibleQuotas(p.level(),s,worker);
+        int meatToday=s.profession==Profession.GRILL_COOK?SpecialtyWork.grillMeatToday(p.level(),worker):0;
+        CHANNEL.send(new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),(s.profession==Profession.MINER?br.com.kraftcity.industry.MinerWork.selectedSize(s):br.com.kraftcity.industry.IndustrialRules.size(p.level(),s)),s.industry.getBooleanOr("preview", false),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLongOr("heat", 0L),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.level(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.level(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)), PacketDistributor.PLAYER.with(p));
     }
     private static String workerName(ServerPlayer player,EmploymentData.Station station,br.com.residenciasaldeoes.data.ResidenceData home){
-        var entity=player.getLevel().getEntity(station.worker);
+        var entity=player.level().getEntity(station.worker);
         var custom=entity==null?null:entity.getCustomName();
         String name=custom==null?home.residentName(station.worker):custom.getString();
         return name.length()<=128?name:name.substring(0,Character.isHighSurrogate(name.charAt(127))?127:128);

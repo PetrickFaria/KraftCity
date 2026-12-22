@@ -9,7 +9,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 
 /** The inventory stack is a receipt while its animal is in the world and a filled bucket on collection. */
@@ -18,7 +18,7 @@ public final class AquariumStock {
     private static final Set<UUID> CHANGING = new HashSet<>();
 
     public static boolean linked(EmploymentData.Station post, int slot) {
-        return AquariumAnimals.link(post, slot).hasUUID("animal");
+        return AquariumAnimals.link(post, slot).read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent();
     }
 
     public static void prepare(ServerLevel level, EmploymentData.Station post) {
@@ -26,15 +26,15 @@ public final class AquariumStock {
         for (int slot = 0; slot < AquaristWork.MAX_ANIMALS; slot++) {
             var bond = AquariumAnimals.link(post, slot);
             var stack = post.getItem(slot);
-            if (!bond.hasUUID("animal")) {
+            if (!bond.read("animal", net.minecraft.core.UUIDUtil.CODEC).isPresent()) {
                 if (AquariumBuckets.isBound(stack)) post.setItem(slot, ItemStack.EMPTY);
                 continue;
             }
-            var animalId = bond.getUUID("animal");
+            var animalId = bond.read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
             if (AquariumBuckets.represents(stack, animalId)) continue;
-            int species = bond.getInt("species");
+            int species = bond.getIntOr("species", 0);
             var types = AquaticSpecies.values();
-            var receipt=species<0?ItemStack.of(bond.getCompound("receipt"))
+            var receipt=species<0?ItemStack.of(bond.getCompoundOrEmpty("receipt"))
                 :species<types.length?new ItemStack(types[species].bucket()):ItemStack.EMPTY;
             if(receipt.isEmpty()) continue;
             if (!stack.isEmpty() && !AquariumBuckets.isBound(stack) && !returnLegacyItem(level, post, slot)) continue;

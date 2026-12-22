@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import java.io.File;
 
@@ -60,8 +60,8 @@ public final class VisualClientCheck {
                 &&br.com.kraftcity.test.FarmerVisualCheck.verifyWorkersSleepAgain(mc)))mc.stop();
     }
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event){
-        if(event.phase!=TickEvent.Phase.END||!Boolean.getBoolean("residencias.visualCheck"))return;
+    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event){
+        if(!Boolean.getBoolean("residencias.visualCheck"))return;
         Minecraft mc=Minecraft.getInstance();
         if(!requested&&mc.screen instanceof TitleScreen){requested=true;mc.createWorldOpenFlows().loadLevel(new TitleScreen(),"visual-check");}
         if(mc.player==null||mc.getSingleplayerServer()==null)return;
@@ -86,7 +86,7 @@ public final class VisualClientCheck {
                 if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();br.com.kraftcity.test.CommerceVisualCheck.verifyRestore(l);br.com.kraftcity.test.MilitaryVisualCheck.verifyRestore(l);br.com.kraftcity.test.BuilderVisualCheck.verifyRestore(l);});}
                 ticks++;
                 restoreOperations(mc);
-            }else{if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).setGameMode(net.minecraft.world.level.GameType.CREATIVE);});}br.com.kraftcity.test.CommerceVisualCheck.tick(mc,0);}return;
+            }else{if(!scene){scene=true;mc.getSingleplayerServer().execute(()->{var l=mc.getSingleplayerServer().overworld();l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).setGameMode(net.minecraft.world.level.GameType.CREATIVE);});}br.com.kraftcity.test.CommerceVisualCheck.tick(mc,0);}return;
         }
         if(Boolean.getBoolean("kraftcity.builderVisualOnly")){if(Boolean.getBoolean("residencias.visualRestore")){if(!scene){scene=true;mc.getSingleplayerServer().execute(()->br.com.kraftcity.test.BuilderVisualCheck.verifyRestore(mc.getSingleplayerServer().overworld()));}ticks++;br.com.kraftcity.test.BuilderVisualCheck.restoredTick(mc,ticks);if(ticks==1160)mc.stop();}else{if(!scene){scene=true;}br.com.kraftcity.test.BuilderVisualCheck.tick(mc,0);if(br.com.kraftcity.test.BuilderVisualCheck.done())mc.stop();}return;}
         if(Boolean.getBoolean("kraftcity.militaryVisualOnly")&&!Boolean.getBoolean("residencias.visualRestore")){
@@ -154,7 +154,7 @@ public final class VisualClientCheck {
                 level.setWeatherParameters(12000,0,false,false);
                 level.setRainLevel(0F);
                 level.setThunderLevel(0F);
-                level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,server);
+                level.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,server);
                 level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new net.minecraft.world.phys.AABB(-5,-64,0,24,-44,31)).forEach(net.minecraft.world.entity.Entity::discard);
                 for(int x=-5;x<=23;x++)for(int z=0;z<=30;z++){
                     level.setBlock(new BlockPos(x,-59,z),Blocks.SMOOTH_STONE.defaultBlockState(),3);
@@ -245,7 +245,7 @@ public final class VisualClientCheck {
                     var home=br.com.residenciasaldeoes.data.ResidenceData.get(level).home(level,anchorPos);
                     boolean courierInFlight=false;
                     String route="";
-                    for(var id:home.residents)if(level.getEntity(id) instanceof net.minecraft.world.entity.npc.Villager resident){
+                    for(var id:home.residents)if(level.getEntity(id) instanceof net.minecraft.world.entity.npc.villager.Villager resident){
                         var data=resident.getPersistentData();
                         courierInFlight|=data.contains("residenciasaldeoes_emerald_transfer");
                         var job=data.getCompound("residenciasaldeoes_emerald_transfer");
@@ -392,7 +392,7 @@ public final class VisualClientCheck {
         if(ticks==555&&multiOpacityVillagerIds.length==MULTI_OPACITY_PERCENTAGES.length){
             for(int i=0;i<multiOpacityVillagerIds.length;i++){
                 var entity=mc.level.getEntity(multiOpacityVillagerIds[i]);
-                if(!(entity instanceof net.minecraft.world.entity.npc.Villager resident)
+                if(!(entity instanceof net.minecraft.world.entity.npc.villager.Villager resident)
                         ||!br.com.residenciasaldeoes.client.ResidentAppearanceModels.usesSteve(resident)
                         ||br.com.residenciasaldeoes.client.ResidentOpacity.get(resident.getUUID())!=MULTI_OPACITY_PERCENTAGES[i])
                     throw new IllegalStateException("Per-resident Steve opacity was not synchronized for slot "+i);
@@ -401,14 +401,14 @@ public final class VisualClientCheck {
         }
         if(ticks==560&&opacityVillagerEntityId>=0){
             var entity=mc.level.getEntity(opacityVillagerEntityId);
-            if(!(entity instanceof net.minecraft.world.entity.npc.Villager resident)
+            if(!(entity instanceof net.minecraft.world.entity.npc.villager.Villager resident)
                     ||!br.com.residenciasaldeoes.client.ResidentAppearanceModels.usesSteve(resident)
                     ||br.com.residenciasaldeoes.client.ResidentOpacity.get(resident.getUUID())!=50)
                 throw new IllegalStateException("Steve 50% opacity/model data was not synchronized to the client renderer");
             opacityScenePrepared=true;
         }
         if(opacityScenePrepared){
-            var resident=(net.minecraft.world.entity.npc.Villager)mc.level.getEntity(opacityVillagerEntityId);
+            var resident=(net.minecraft.world.entity.npc.villager.Villager)mc.level.getEntity(opacityVillagerEntityId);
             for(int i=0;i<OPACITY_PERCENTAGES.length;i++){
                 int setTick=560+i*3,captureTick=setTick+2;
                 if(ticks==setTick)br.com.residenciasaldeoes.client.ResidentOpacity.set(resident.getUUID(),OPACITY_PERCENTAGES[i]);

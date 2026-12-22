@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MMM",
+    "M M",
+    "M M"
+  ],
+  "key": {
+    "M": "#minecraft:stone_tool_materials"
+  },
+  "result": {
+    "id": "residenciasaldeoes:stone_leggings"
+  }
+}

@@ -15,8 +15,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -143,7 +143,7 @@ public final class ResidentPassage {
     }
 
     private static BlockPos findSiding(ServerLevel level,Villager worker,Vec3 heading){
-        if(!worker.isOnGround()||worker.onClimbable()||Employment.fleeing(worker)||BuilderSafety.evacuating(worker))return null;
+        if(!worker.onGround()||worker.onClimbable()||Employment.fleeing(worker)||BuilderSafety.evacuating(worker))return null;
         var forward=Direction.getNearest(heading.x,0,heading.z);
         var right=worker.blockPosition().relative(forward.getClockWise());
         if(clear(level,worker,right,Vec3.atBottomCenterOf(right)))return right;
@@ -154,7 +154,7 @@ public final class ResidentPassage {
     private static boolean clear(ServerLevel level,Villager worker,BlockPos feet,Vec3 destination){
         if(!level.hasChunkAt(feet)||!level.getWorldBorder().isWithinBounds(feet)
                 ||!level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),Direction.UP)
-                ||WalkNodeEvaluator.getBlockPathTypeStatic(level,feet.mutable())!=BlockPathTypes.WALKABLE
+                ||WalkNodeEvaluator.getBlockPathTypeStatic(level,feet.mutable())!=PathType.WALKABLE
                 ||!ResidentWorkplaceRoutes.canStep(ResidentWorkplaceRoutes.exclusions(level,worker),worker.position(),destination))return false;
         var from=worker.position();
         if(BuilderSafety.hasProtectedSites(level)
@@ -164,7 +164,7 @@ public final class ResidentPassage {
     }
 
     private static void stepAside(ServerLevel level,Villager worker,BlockPos feet){
-        if(!worker.isOnGround()||worker.onClimbable()||Employment.fleeing(worker)||BuilderSafety.evacuating(worker))return;
+        if(!worker.onGround()||worker.onClimbable()||Employment.fleeing(worker)||BuilderSafety.evacuating(worker))return;
         var target=Vec3.atBottomCenterOf(feet);
         if(!clear(level,worker,feet,target))return;
         var toward=heading(worker.position(),target);

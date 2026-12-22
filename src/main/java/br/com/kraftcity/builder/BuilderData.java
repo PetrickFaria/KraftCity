@@ -434,22 +434,22 @@ public final class BuilderData extends SavedData {
         return "Obra retomada.";
     }
     public UUID assigned(UUID worker){for(var j:jobs.values())if(!j.cancelled&&j.workers.containsKey(worker))return j.id;return null;}
-    @Override public CompoundTag save(CompoundTag root){root.putInt("schema",DATA_SCHEMA);root.putInt("ink",ink);root.putInt("charge",charge);root.put("stock",items(stock));if(printing!=null)root.putUUID("printing",printing);root.putInt("printTicks",printTicks);root.putInt("printPaid",printPaid);
+    @Override public CompoundTag save(CompoundTag root){root.putInt("schema",DATA_SCHEMA);root.putInt("ink",ink);root.putInt("charge",charge);root.put("stock",items(stock));if(printing!=null)root.store("printing", net.minecraft.core.UUIDUtil.CODEC,printing);root.putInt("printTicks",printTicks);root.putInt("printPaid",printPaid);
         if(storedInkSacs>0)root.putInt("storedInkSacs",storedInkSacs);
         var personal=new ListTag();
         personalStock.forEach((id,inventory)->{
             var contents=items(inventory);
             if(contents.isEmpty())return;
             var row=new CompoundTag();
-            row.putUUID("worker",id);
+            row.store("worker", net.minecraft.core.UUIDUtil.CODEC,id);
             row.put("items",contents);
             personal.add(row);
         });
         root.put("worker_stock",personal);
-        var lib=new ListTag();for(var b:library.values())lib.add(b.save());root.put("library",lib);var ps=new ListTag();for(var p:papers.values()){var t=new CompoundTag();t.putUUID("id",p.id);t.putUUID("schemaId",p.schema);t.putUUID("owner",p.owner);t.putBoolean("confirmed",p.confirmed);t.putBoolean("positioned",p.positioned);t.putBoolean("issued",p.issued);if(p.heldForReturn)t.putBoolean("heldForReturn",true);if(p.recycled)t.putBoolean("recycled",true);if(p.replacement!=null){
+        var lib=new ListTag();for(var b:library.values())lib.add(b.save());root.put("library",lib);var ps=new ListTag();for(var p:papers.values()){var t=new CompoundTag();t.store("id", net.minecraft.core.UUIDUtil.CODEC,p.id);t.store("schemaId", net.minecraft.core.UUIDUtil.CODEC,p.schema);t.store("owner", net.minecraft.core.UUIDUtil.CODEC,p.owner);t.putBoolean("confirmed",p.confirmed);t.putBoolean("positioned",p.positioned);t.putBoolean("issued",p.issued);if(p.heldForReturn)t.putBoolean("heldForReturn",true);if(p.recycled)t.putBoolean("recycled",true);if(p.replacement!=null){
             t.putString("replacement",net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(p.replacement).toString());
             t.putLongArray("replacementPositions",p.replacementPositions.stream().mapToLong(BlockPos::asLong).toArray());
-        }if(p.parent!=null)t.putUUID("parent",p.parent);
+        }if(p.parent!=null)t.store("parent", net.minecraft.core.UUIDUtil.CODEC,p.parent);
         if(!p.copies.isEmpty()){
             var copies=new ListTag();
             p.copies.forEach(id->copies.add(net.minecraft.nbt.NbtUtils.createUUID(id)));
@@ -461,8 +461,8 @@ public final class BuilderData extends SavedData {
             p.approvedOverlaps.forEach(id->overlaps.add(net.minecraft.nbt.NbtUtils.createUUID(id)));
             t.put("approvedOverlaps",overlaps);
         }
-        t.putString("dimension",p.dimension.location().toString());t.putLong("origin",p.origin.asLong());t.putInt("rotation",p.rotation);t.putInt("mirror",p.mirror);t.putInt("reference",p.reference.get2DDataValue());t.putInt("front",p.front.get2DDataValue());if(p.job!=null)t.putUUID("job",p.job);if(p.sourceStation!=null)t.putUUID("sourceStation",p.sourceStation);if(p.plan!=null)t.put("plan",p.plan.copy());ps.add(t);}root.put("papers",ps);
-        var js=new ListTag();for(var j:jobs.values()){var t=new CompoundTag();t.putUUID("id",j.id);t.putUUID("paper",j.paper);t.putBoolean("replace",j.replace);t.putBoolean("paused",j.paused);if(!j.reportedImpediment.isEmpty())t.putString("reportedImpediment",j.reportedImpediment);t.putBoolean("cancelled",j.cancelled);t.putBoolean("verified",j.verified);
+        t.putString("dimension",p.dimension.identifier().toString());t.putLong("origin",p.origin.asLong());t.putInt("rotation",p.rotation);t.putInt("mirror",p.mirror);t.putInt("reference",p.reference.get2DDataValue());t.putInt("front",p.front.get2DDataValue());if(p.job!=null)t.store("job", net.minecraft.core.UUIDUtil.CODEC,p.job);if(p.sourceStation!=null)t.store("sourceStation", net.minecraft.core.UUIDUtil.CODEC,p.sourceStation);if(p.plan!=null)t.put("plan",p.plan.copy());ps.add(t);}root.put("papers",ps);
+        var js=new ListTag();for(var j:jobs.values()){var t=new CompoundTag();t.store("id", net.minecraft.core.UUIDUtil.CODEC,j.id);t.store("paper", net.minecraft.core.UUIDUtil.CODEC,j.paper);t.putBoolean("replace",j.replace);t.putBoolean("paused",j.paused);if(!j.reportedImpediment.isEmpty())t.putString("reportedImpediment",j.reportedImpediment);t.putBoolean("cancelled",j.cancelled);t.putBoolean("verified",j.verified);
         var suspended=new CompoundTag();j.suspended.forEach((index,elapsed)->suspended.putInt(index.toString(),elapsed));t.put("suspended",suspended);
         var shortages=new CompoundTag();j.notified.forEach((item,amount)->shortages.putInt(
             net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString(),amount));t.put("notifiedMissing",shortages);
@@ -481,73 +481,73 @@ public final class BuilderData extends SavedData {
             blocked.putInt("amount",j.blocked.amount());
             t.put("blockingMaterial",blocked);
         }
-        t.putInt("phaseCursor",j.cursor);t.putInt("placed",j.placed);t.putLongArray("done",j.done.toLongArray());t.putLongArray("credits",j.credits.toLongArray());t.putString("status",j.status);var ws=new ListTag();for(var w:j.workers.entrySet()){var e=new CompoundTag();e.putUUID("id",w.getKey());e.putInt("role",w.getValue());var stand=j.standingPosition(w.getKey());if(stand!=null)e.putLong("stand",stand.asLong());ws.add(e);}t.put("workers",ws);var ts=new ListTag();for(var task:j.tasks.values()){var e=new CompoundTag();e.putInt("index",task.index);e.putUUID("worker",task.worker);e.putInt("elapsed",task.elapsed);ts.add(e);}t.put("tasks",ts);js.add(t);}root.put("jobs",js);return root;
+        t.putInt("phaseCursor",j.cursor);t.putInt("placed",j.placed);t.putLongArray("done",j.done.toLongArray());t.putLongArray("credits",j.credits.toLongArray());t.putString("status",j.status);var ws=new ListTag();for(var w:j.workers.entrySet()){var e=new CompoundTag();e.store("id", net.minecraft.core.UUIDUtil.CODEC,w.getKey());e.putInt("role",w.getValue());var stand=j.standingPosition(w.getKey());if(stand!=null)e.putLong("stand",stand.asLong());ws.add(e);}t.put("workers",ws);var ts=new ListTag();for(var task:j.tasks.values()){var e=new CompoundTag();e.putInt("index",task.index);e.store("worker", net.minecraft.core.UUIDUtil.CODEC,task.worker);e.putInt("elapsed",task.elapsed);ts.add(e);}t.put("tasks",ts);js.add(t);}root.put("jobs",js);return root;
     }
     public static ListTag items(Container c){var list=new ListTag();for(int i=0;i<c.getContainerSize();i++)if(!c.getItem(i).isEmpty()){var e=c.getItem(i).save(new CompoundTag());e.putInt("slot",i);list.add(e);}return list;}
-    public static BuilderData load(CompoundTag root){int schema=root.getInt("schema");
+    public static BuilderData load(CompoundTag root){int schema=root.getIntOr("schema", 0);
         if(schema!=1&&schema!=DATA_SCHEMA)throw new IllegalArgumentException("Unknown builder schema");
         var d=new BuilderData();
-        d.ink=root.getInt("ink");
+        d.ink=root.getIntOr("ink", 0);
         int capacity=schema==1?PREVIOUS_MAX_CHARGE:MAX_CHARGE;
-        int charge=root.getInt("charge");
+        int charge=root.getIntOr("charge", 0);
         if(d.ink<0||d.ink>MAX_INK||charge<0||charge>capacity)throw new IllegalArgumentException("Invalid builder charge");
         d.charge=charge*MAX_CHARGE/capacity;
-        d.storedInkSacs=Math.max(0,root.getInt("storedInkSacs"));
-        for(var raw:root.getList("stock",Tag.TAG_COMPOUND)){var e=(CompoundTag)raw;int slot=e.getInt("slot");if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
-        for(var raw:root.getList("worker_stock",Tag.TAG_COMPOUND)){
+        d.storedInkSacs=Math.max(0,root.getIntOr("storedInkSacs", 0));
+        for(var raw:root.getListOrEmpty("stock")){var e=(CompoundTag)raw;int slot=e.getIntOr("slot", 0);if(slot<0||slot>=32)throw new IllegalArgumentException("Invalid builder slot");br.com.kraftcity.employment.EmploymentData.restoreStack(d.stock,slot,ItemStack.of(e));}
+        for(var raw:root.getListOrEmpty("worker_stock")){
             var row=(CompoundTag)raw;
-            var inventory=d.personalStock(row.getUUID("worker"));
-            for(var item:row.getList("items",Tag.TAG_COMPOUND)){
+            var inventory=d.personalStock(row.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+            for(var item:row.getListOrEmpty("items")){
                 var stack=(CompoundTag)item;
-                int slot=stack.getInt("slot");
+                int slot=stack.getIntOr("slot", 0);
                 if(slot<0||slot>=STORAGE)throw new IllegalArgumentException("Invalid worker stock slot");
                 br.com.kraftcity.employment.EmploymentData.restoreStack(inventory,slot,ItemStack.of(stack));
             }
         }
-        for(var raw:root.getList("library",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var b=Blueprint.readStored(t);d.library.put(b.id,b);}
-        for(var raw:root.getList("papers",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=new Paper(t.getUUID("id"),t.getUUID("schemaId"),t.getUUID("owner"));p.confirmed=t.getBoolean("confirmed");p.positioned=t.getBoolean("positioned")||p.confirmed;p.issued=t.getBoolean("issued");p.heldForReturn=t.getBoolean("heldForReturn");p.recycled=t.getBoolean("recycled");
-            if(t.hasUUID("parent"))p.parent=t.getUUID("parent");
-            for(var copy:t.getList("copies",Tag.TAG_INT_ARRAY)){
+        for(var raw:root.getListOrEmpty("library")){var t=(CompoundTag)raw;var b=Blueprint.readStored(t);d.library.put(b.id,b);}
+        for(var raw:root.getListOrEmpty("papers")){var t=(CompoundTag)raw;var p=new Paper(t.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),t.read("schemaId", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),t.read("owner", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());p.confirmed=t.getBooleanOr("confirmed", false);p.positioned=t.getBooleanOr("positioned", false)||p.confirmed;p.issued=t.getBooleanOr("issued", false);p.heldForReturn=t.getBooleanOr("heldForReturn", false);p.recycled=t.getBooleanOr("recycled", false);
+            if(t.read("parent", net.minecraft.core.UUIDUtil.CODEC).isPresent())p.parent=t.read("parent", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+            for(var copy:t.getListOrEmpty("copies")){
                 if(p.copies.size()==Paper.MAX_USES-1)break;
                 var id=net.minecraft.nbt.NbtUtils.loadUUID(copy);
                 if(!id.equals(p.id)&&!p.copies.contains(id))p.copies.add(id);
             }
-            p.editing=Math.max(0,Math.min(p.uses()-1,t.getInt("editing")));
-            for(var overlap:t.getList("approvedOverlaps",Tag.TAG_INT_ARRAY)){
+            p.editing=Math.max(0,Math.min(p.uses()-1,t.getIntOr("editing", 0)));
+            for(var overlap:t.getListOrEmpty("approvedOverlaps")){
                 if(p.approvedOverlaps.size()==Paper.MAX_USES-1)break;
                 p.approvedOverlaps.add(net.minecraft.nbt.NbtUtils.loadUUID(overlap));
             }
             if(t.contains("replacement",Tag.TAG_STRING)){
-                var id=ResourceLocation.tryParse(t.getString("replacement"));
+                var id=Identifier.tryParse(t.getStringOr("replacement", ""));
                 if(id!=null){
                     var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(id);
                     if(Blueprint.canReplaceWith(block)){
                         p.replacement=block;
                         var source=d.library.get(p.schema);
                         if(source!=null)
-                            p.replacementPositions=Arrays.stream(t.getLongArray("replacementPositions"))
+                            p.replacementPositions=Arrays.stream(t.getLongArray("replacementPositions").orElseGet(() -> new long[0]))
                                 .mapToObj(BlockPos::of).filter(source.indices::containsKey)
                                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
                     }
                 }
             }
-            p.dimension=ResourceKey.create(Registry.DIMENSION_REGISTRY,new ResourceLocation(t.getString("dimension")));p.origin=BlockPos.of(t.getLong("origin"));p.rotation=Math.floorMod(t.getInt("rotation"),4);p.mirror=Math.max(0,Math.min(2,t.getInt("mirror")));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getInt("reference"));p.front=t.contains("front",Tag.TAG_INT)?Direction.from2DDataValue(t.getInt("front"))
+            p.dimension=ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,Identifier.parse(t.getStringOr("dimension", "")));p.origin=BlockPos.of(t.getLongOr("origin", 0L));p.rotation=Math.floorMod(t.getIntOr("rotation", 0),4);p.mirror=Math.max(0,Math.min(2,t.getIntOr("mirror", 0)));if(t.contains("reference",Tag.TAG_INT))p.reference=Direction.from2DDataValue(t.getIntOr("reference", 0));p.front=t.contains("front",Tag.TAG_INT)?Direction.from2DDataValue(t.getIntOr("front", 0))
             :t.contains("reference",Tag.TAG_INT)?SchematicPlacement.unorient(p.reference.getOpposite(),p.rotation,p.mirror)
-            :Direction.NORTH;p.job=t.hasUUID("job")?t.getUUID("job"):null;p.sourceStation=t.hasUUID("sourceStation")?t.getUUID("sourceStation"):null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompound("plan"):null;d.papers.put(p.id,p);}
-        for(var raw:root.getList("jobs",Tag.TAG_COMPOUND)){var t=(CompoundTag)raw;var p=d.papers.get(t.getUUID("paper"));if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.getUUID("id"),p,t.getBoolean("replace"));j.paused=t.getBoolean("paused");j.reportedImpediment=t.getString("reportedImpediment");j.cancelled=t.getBoolean("cancelled");j.verified=t.getBoolean("verified");
-        j.prepared=t.getBoolean("prepared");
-        if(t.contains("crewWork"))j.crewWork=t.getInt("crewWork");
-        var credit=t.getCompound("crewCredit");
+            :Direction.NORTH;p.job=t.read("job", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("job", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;p.sourceStation=t.read("sourceStation", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("sourceStation", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;p.plan=t.contains("plan",Tag.TAG_COMPOUND)?t.getCompoundOrEmpty("plan"):null;d.papers.put(p.id,p);}
+        for(var raw:root.getListOrEmpty("jobs")){var t=(CompoundTag)raw;var p=d.papers.get(t.read("paper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());if(p==null||!d.library.containsKey(p.schema))throw new IllegalArgumentException("Orphan builder job");var j=new Job(t.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),p,t.getBooleanOr("replace", false));j.paused=t.getBooleanOr("paused", false);j.reportedImpediment=t.getStringOr("reportedImpediment", "");j.cancelled=t.getBooleanOr("cancelled", false);j.verified=t.getBooleanOr("verified", false);
+        j.prepared=t.getBooleanOr("prepared", false);
+        if(t.contains("crewWork"))j.crewWork=t.getIntOr("crewWork", 0);
+        var credit=t.getCompoundOrEmpty("crewCredit");
         for(var id:credit.getAllKeys())j.crewCredit.put(UUID.fromString(id),credit.getInt(id));
-        if(t.contains("lastPlacementAt",Tag.TAG_LONG))j.lastPlacementAt=t.getLong("lastPlacementAt");
+        if(t.contains("lastPlacementAt",Tag.TAG_LONG))j.lastPlacementAt=t.getLongOr("lastPlacementAt", 0L);
         int size=d.library.get(p.schema).cells.size();
-        boolean migrated=t.getInt("sequentialWork")>=1;
+        boolean migrated=t.getIntOr("sequentialWork", 0)>=1;
         // Expose progress from the two-phase order. The scheduler always rebuilds
         // from the completion bits, including when an old save supplies only "cursor".
-        j.cursor=Math.max(0,Math.min(size,t.getInt("phaseCursor")));
+        j.cursor=Math.max(0,Math.min(size,t.getIntOr("phaseCursor", 0)));
         if(migrated){
-            var blocked=t.getCompound("blockingMaterial");
-            var key=ResourceLocation.tryParse(blocked.getString("item"));
+            var blocked=t.getCompoundOrEmpty("blockingMaterial");
+            var key=Identifier.tryParse(blocked.getString("item"));
             var material=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
             int cell=blocked.getInt("cell"),amount=blocked.getInt("amount");
             if(material!=null&&material!=Items.AIR&&cell>=0&&cell<size&&amount>0){
@@ -557,7 +557,7 @@ public final class BuilderData extends SavedData {
         }
         // Previous releases used twice as many active ticks for the same placement.
         int divisor=migrated?1:2;
-        var suspended=t.getCompound("suspended");
+        var suspended=t.getCompoundOrEmpty("suspended");
         for(var key:suspended.getAllKeys()){
             try{
                 int index=Integer.parseInt(key),elapsed=suspended.getInt(key)/divisor;
@@ -565,27 +565,27 @@ public final class BuilderData extends SavedData {
             }catch(NumberFormatException ignored){}
         }
         if(!j.verified)j.reconcileCursor=0;
-        var shortages=t.getCompound("notifiedMissing");
+        var shortages=t.getCompoundOrEmpty("notifiedMissing");
         for(var itemKey:shortages.getAllKeys()){
-            var key=ResourceLocation.tryParse(itemKey);
+            var key=Identifier.tryParse(itemKey);
             var item=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
             int amount=shortages.getInt(itemKey);
             if(item!=null&&item!=Items.AIR&&amount>0&&amount<=64)j.notified.put(item,amount);
         }
-        j.placed=t.getInt("placed");j.done.or(BitSet.valueOf(t.getLongArray("done")));j.credits.or(BitSet.valueOf(t.getLongArray("credits")));
+        j.placed=t.getIntOr("placed", 0);j.done.or(BitSet.valueOf(t.getLongArray("done").orElseGet(() -> new long[0])));j.credits.or(BitSet.valueOf(t.getLongArray("credits").orElseGet(() -> new long[0])));
         // Older saves recorded completion without separating placed blocks from those found in place.
         // Treat their completed cells as already accounted for while preserving each worker's stored XP.
         j.creditedPlacements.or(t.contains("creditedPlacements",Tag.TAG_LONG_ARRAY)
-            ?BitSet.valueOf(t.getLongArray("creditedPlacements")):j.done);
-        j.status=t.getString("status");for(var e:t.getList("workers",Tag.TAG_COMPOUND)){var w=(CompoundTag)e;var worker=w.getUUID("id");int role=w.getInt("role");j.workers.put(worker,role);
+            ?BitSet.valueOf(t.getLongArray("creditedPlacements").orElseGet(() -> new long[0])):j.done);
+        j.status=t.getStringOr("status", "");for(var e:t.getListOrEmpty("workers")){var w=(CompoundTag)e;var worker=w.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();int role=w.getIntOr("role", 0);j.workers.put(worker,role);
             if(role>=0&&role<4&&w.contains("stand",Tag.TAG_LONG)){
-                var stand=BlockPos.of(w.getLong("stand"));
+                var stand=BlockPos.of(w.getLongOr("stand", 0L));
                 if(BuilderAccess.inShell(j,d.library.get(p.schema),stand,role)&&!j.stands.containsValue(stand))
                     j.stands.put(worker,stand);
             }
-        }for(var e:t.getList("tasks",Tag.TAG_COMPOUND)){var task=(CompoundTag)e;var a=new Task(task.getInt("index"),task.getUUID("worker"));a.elapsed=Math.max(0,task.getInt("elapsed")/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
+        }for(var e:t.getListOrEmpty("tasks")){var task=(CompoundTag)e;var a=new Task(task.getIntOr("index", 0),task.read("worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());a.elapsed=Math.max(0,task.getIntOr("elapsed", 0)/divisor);if(a.index>=0&&a.index<size&&j.workers.containsKey(a.worker)&&!j.done.get(a.index)&&j.tasks.values().stream().noneMatch(existing->existing.worker.equals(a.worker)))j.tasks.putIfAbsent(a.index,a);}
         d.jobs.put(j.id,j);}
         d.jobs.values().stream().filter(j->j.verified).forEach(d::completedPaper);
-        d.printing=root.hasUUID("printing")?root.getUUID("printing"):null;d.printPaid=Math.max(0,root.getInt("printPaid"));d.printTicks=Math.max(0,Math.min(100,root.getInt("printTicks")));d.setDirty(schema!=DATA_SCHEMA);return d;
+        d.printing=root.read("printing", net.minecraft.core.UUIDUtil.CODEC).isPresent()?root.read("printing", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;d.printPaid=Math.max(0,root.getIntOr("printPaid", 0));d.printTicks=Math.max(0,Math.min(100,root.getIntOr("printTicks", 0)));d.setDirty(schema!=DATA_SCHEMA);return d;
     }
 }

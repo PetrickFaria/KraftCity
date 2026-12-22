@@ -16,7 +16,7 @@ import net.minecraft.core.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
@@ -25,7 +25,7 @@ import net.minecraft.world.phys.*;
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
 public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
-    @net.minecraftforge.eventbus.api.SubscribeEvent
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void chat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
@@ -55,7 +55,7 @@ public final class MilitaryVisualCheck {
     private static Button button(Minecraft mc,String text){return mc.screen.children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Military button missing: "+text));}
     private static void click(Minecraft mc,String text){var b=button(mc,text);check(b.active,"Disabled military button "+text);b.onPress();}
     private static ServerPlayer player(Minecraft mc){return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());}
-    private static void setup(ServerPlayer p){var l=p.getLevel();p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));check(Math.floorMod(l.getDayTime(),24000)>=13000,"Commercial pause must remain night");
+    private static void setup(ServerPlayer p){var l=p.getLevel();p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));check(Math.floorMod(l.getOverworldClockTime(),24000)>=13000,"Commercial pause must remain night");
         p.teleportTo(l,POST.getX()+.5,POST.getY(),POST.getZ()+3.5,180,20);
         for(int x=-17;x<=17;x++)for(int z=-17;z<=17;z++){l.setBlock(POST.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<=5;y++)l.setBlock(POST.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(HOME.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),HOME);l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11);
@@ -183,7 +183,7 @@ public final class MilitaryVisualCheck {
                 level.setBlock(post,WorkModule.generic(profession.sector).defaultBlockState(),3);
                 var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
                 station.setItem(31,new ItemStack(Items.EMERALD,32));
-                var employer=net.minecraftforge.common.util.FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"MilitaryIntegration"));
+                var employer=br.com.kraftcity.compat.WorkerActor.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"MilitaryIntegration"));
                 employer.setPos(Vec3.atBottomCenterOf(post.above()));
                 villager.setPos(Vec3.atBottomCenterOf(post.above()));
                 check(Employment.hire(employer,station,villager.getUUID(),profession).equals("ok"),"Integrated hire "+profession);
@@ -461,7 +461,7 @@ public final class MilitaryVisualCheck {
             level.setBlock(post,WorkModule.MILITARY.get().defaultBlockState(),3);
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
             station.setItem(31,new ItemStack(Items.EMERALD,15));
-            var employer=net.minecraftforge.common.util.FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"DeathNotice"));
+            var employer=br.com.kraftcity.compat.WorkerActor.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"DeathNotice"));
             employer.setPos(Vec3.atBottomCenterOf(post.above()));
             resident.setPos(employer.position());
             check(Employment.hire(employer,station,resident.getUUID(),Profession.SOLDIER).equals("ok"),"Notice fixture hire");

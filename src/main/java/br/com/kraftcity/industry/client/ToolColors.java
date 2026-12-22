@@ -7,19 +7,19 @@ import java.io.IOException;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterTextureAtlasSpriteLoadersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
-@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
 public final class ToolColors {
     private static final int[] COLORS={0xAC7948,0xDFDFDF,0xFFD850,0x48E88C,0x65DAF5,0x545361,0x949494};
-    private static final ResourceLocation CAST=new ResourceLocation("cast");
+    private static final Identifier CAST=Identifier.parse("cast");
 
     @SubscribeEvent public static void register(RegisterTextureAtlasSpriteLoadersEvent event){
         event.register("material_tool",(atlas,resources,info,resource,width,height,x,y,mipmap,image)->{
@@ -32,14 +32,14 @@ public final class ToolColors {
         event.enqueueWork(()->{
             var vanilla=ItemProperties.getProperty(Items.FISHING_ROD,CAST);
             net.minecraft.client.renderer.item.ItemPropertyFunction cast=(stack,level,entity,seed)->
-                entity instanceof net.minecraft.world.entity.npc.Villager worker&&FishingLines.casting(worker)
+                entity instanceof net.minecraft.world.entity.npc.villager.Villager worker&&FishingLines.casting(worker)
                     ?1:vanilla.call(stack,level,entity,seed);
             ItemProperties.register(Items.FISHING_ROD,CAST,cast);
             IndustrialTools.RODS.values().forEach(item->ItemProperties.register(item.get(),CAST,cast));
         });
     }
 
-    private static void recolor(ResourceManager resources,ResourceLocation sprite,NativeImage output){
+    private static void recolor(ResourceManager resources,Identifier sprite,NativeImage output){
         String name=sprite.getPath().substring("item/".length());
         int separator=name.indexOf('_');
         String material=name.substring(0,separator);
@@ -69,7 +69,7 @@ public final class ToolColors {
     }
 
     private static NativeImage readVanilla(ResourceManager resources,String name)throws IOException{
-        try(var in=resources.open(new ResourceLocation("minecraft","textures/item/"+name+".png"))){
+        try(var in=resources.open(Identifier.fromNamespaceAndPath("minecraft","textures/item/"+name+".png"))){
             return NativeImage.read(in);
         }
     }

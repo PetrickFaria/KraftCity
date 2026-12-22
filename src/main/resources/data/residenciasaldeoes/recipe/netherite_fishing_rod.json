@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:smithing_transform",
+  "base": "residenciasaldeoes:diamond_fishing_rod",
+  "addition": "minecraft:netherite_ingot",
+  "result": {
+    "id": "residenciasaldeoes:netherite_fishing_rod"
+  }
+}

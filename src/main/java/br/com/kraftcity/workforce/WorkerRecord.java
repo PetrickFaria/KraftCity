@@ -4,11 +4,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Passive snapshot. No profession, progression or inventory size is assigned automatically. */
-public record WorkerRecord(UUID id, Optional<ResourceLocation> profession, int level,
+public record WorkerRecord(UUID id, Optional<Identifier> profession, int level,
                            Optional<Workstation> workstation, Optional<WorkArea> area,
                            List<ItemStack> inventory) {
     public WorkerRecord {

@@ -12,22 +12,22 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes", value=Dist.CLIENT)
 public final class LimitRenderer {
     private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
     private static final BufferBuilder BUFFER = new BufferBuilder(2048);
-    private static ResourceLocation dimension;
+    private static Identifier dimension;
 
-    public static void receive(ResourceLocation world, List<Entry> entries) {
+    public static void receive(Identifier world, List<Entry> entries) {
         dimension = world;
         ENTRIES.clear();
         for (var entry : entries) ENTRIES.put(entry.pos(), entry);
@@ -36,7 +36,7 @@ public final class LimitRenderer {
     public static Mode mode(BlockPos pos) {
         var level = Minecraft.getInstance().level;
         var entry = ENTRIES.get(pos);
-        return entry != null && level != null && level.dimension().location().equals(dimension) ? entry.mode() : Mode.OFF;
+        return entry != null && level != null && level.dimension().identifier().equals(dimension) ? entry.mode() : Mode.OFF;
     }
 
     public static List<BlockPos> shown(System system) {
@@ -51,7 +51,7 @@ public final class LimitRenderer {
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         var level = Minecraft.getInstance().level;
-        if (level == null || !level.dimension().location().equals(dimension)
+        if (level == null || !level.dimension().identifier().equals(dimension)
                 || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
                 || WorkPreview.isOculusShadowPass()) return;
         var pose = event.getPoseStack();

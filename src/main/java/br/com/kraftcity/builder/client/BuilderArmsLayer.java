@@ -6,16 +6,16 @@ import br.com.residenciasaldeoes.client.VillagerSkinTextures;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Vector3f;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.client.model.geom.*;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.client.renderer.*;
-import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Items;
 
@@ -46,7 +46,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
         var skin=VillagerSkinTextures.get(worker.getUUID());
         var texture=skin==null?getTextureLocation(worker):skin;
         var villagerType=net.minecraft.core.Registry.VILLAGER_TYPE.getKey(worker.getVillagerData().getType());
-        var robe=new net.minecraft.resources.ResourceLocation(villagerType.getNamespace(),
+        var robe=net.minecraft.resources.Identifier.fromNamespaceAndPath(villagerType.getNamespace(),
             "textures/entity/villager/type/"+villagerType.getPath()+".png");
         var sleeves=WorkerTextures.arms(texture,robe);
         var pass=skin==null?RenderType.entityTranslucent(sleeves)
@@ -77,7 +77,7 @@ public final class BuilderArmsLayer extends RenderLayer<Villager,VillagerModel<V
         var item=WorkerPose.stowed(worker);
         if(item.isEmpty()||worker.isSleeping()||worker.isInvisible())return;
         var renderer=Minecraft.getInstance().getItemRenderer();
-        var model=renderer.getModel(item,worker.level,worker,worker.getId()+HAND.ordinal());
+        var model=renderer.getModel(item,worker.level(),worker,worker.getId()+HAND.ordinal());
         var scale=model.getTransforms().getTransform(HAND).scale;
         pose.pushPose();
         body.translateAndRotate(pose);

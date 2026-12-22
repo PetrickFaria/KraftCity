@@ -1,7 +1,7 @@
 package br.com.kraftcity.logistics;
 
 import net.minecraft.core.Direction;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraftforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 

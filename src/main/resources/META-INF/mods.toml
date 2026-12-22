@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[43,)"
+loaderVersion="[68,)"
 license="MIT"
 [[mods]]
 modId="residenciasaldeoes"
@@ -10,12 +10,12 @@ description='''KraftCity: residências preservadas, seis profissões industriais
 [[dependencies.residenciasaldeoes]]
 modId="forge"
 mandatory=true
-versionRange="[43.5.0,)"
+versionRange="[${forge_version}]"
 ordering="NONE"
 side="BOTH"
 [[dependencies.residenciasaldeoes]]
 modId="minecraft"
 mandatory=true
-versionRange="[1.19.2,1.20)"
+versionRange="[${minecraft_version}]"
 ordering="NONE"
 side="BOTH"

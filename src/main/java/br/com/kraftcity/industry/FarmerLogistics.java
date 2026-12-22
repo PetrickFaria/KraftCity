@@ -12,7 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StemBlock;
@@ -29,7 +29,7 @@ public final class FarmerLogistics {
 
     static UUID harvestStation(ItemEntity item){
         var data=item.getPersistentData();
-        return data.hasUUID(HARVEST_STATION)?data.getUUID(HARVEST_STATION):null;
+        return data.read(HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).isPresent()?data.read(HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
     }
 
     public static boolean sameHarvestOrigin(ItemEntity first,ItemEntity second){
@@ -38,7 +38,7 @@ public final class FarmerLogistics {
     }
 
     public static boolean blocksVanillaPickup(Villager worker,ItemEntity item){
-        if(!(worker.level instanceof ServerLevel level))return false;
+        if(!(worker.level() instanceof ServerLevel level))return false;
         var jobs=EmploymentData.get(level);
         var station=jobs.assigned(worker.getUUID());
         if(station!=null&&IndustrialWork.industrial(station))return true;
@@ -136,7 +136,7 @@ public final class FarmerLogistics {
     }
 
     private static <T> T withDryDockSearch(Villager worker,java.util.function.Supplier<T> search) {
-        var water=net.minecraft.world.level.pathfinder.BlockPathTypes.WATER;
+        var water=net.minecraft.world.level.pathfinder.PathType.WATER;
         float old=worker.getPathfindingMalus(water);
         var previous=DOCK_PATH.get();
         worker.setPathfindingMalus(water,-1);
@@ -155,7 +155,7 @@ public final class FarmerLogistics {
     }
 
     static BlockPos approachDistantReturn(ServerLevel level, Villager worker, List<BlockPos> choices) {
-        if (choices.isEmpty() || !worker.isOnGround()) return null;
+        if (choices.isEmpty() || !worker.onGround()) return null;
         var navigation = worker.getNavigation();
         Path path;
         // A detour that exhausts the normal node budget can share one search for all eligible positions.
@@ -271,7 +271,7 @@ public final class FarmerLogistics {
         // Ground navigation rejects paths before the first physics tick or mid-jump.
         // A temporary lack of footing does not make a destination inaccessible.
         long now=l.getGameTime();
-        if(!v.isOnGround()&&!v.isInWaterOrBubble()&&!v.isInLava()){
+        if(!v.onGround()&&!v.isInWaterOrBubble()&&!v.isInLava()){
             return now-AIRBORNE_SINCE.computeIfAbsent(v,key->now)<20?0:-1;
         }
         AIRBORNE_SINCE.remove(v);
@@ -424,10 +424,10 @@ public final class FarmerLogistics {
     }
 
     static boolean jumpOn(Villager v,BlockPos soil,BlockPos stem){
-        if(!v.isOnGround()||BLOCKED.getOrDefault(v,Map.of()).getOrDefault(soil.above(),0L)>v.level.getGameTime())return false;
+        if(!v.onGround()||BLOCKED.getOrDefault(v,Map.of()).getOrDefault(soil.above(),0L)>v.level().getGameTime())return false;
         v.getNavigation().stop();
         v.setDeltaMovement(0,v.getDeltaMovement().y,0);
-        JUMPS.put(v,new Jump(soil.immutable(),stem.immutable(),v.level.getGameTime()+30));
+        JUMPS.put(v,new Jump(soil.immutable(),stem.immutable(),v.level().getGameTime()+30));
         v.getJumpControl().jump();
         return true;
     }
@@ -435,7 +435,7 @@ public final class FarmerLogistics {
     static boolean isJumping(Villager v){
         var jump=JUMPS.get(v);
         if(jump==null)return false;
-        if(v.level.getGameTime()<=jump.until&&v.level.getBlockState(jump.soil).is(Blocks.FARMLAND))return true;
+        if(v.level().getGameTime()<=jump.until&&v.level().getBlockState(jump.soil).is(Blocks.FARMLAND))return true;
         JUMPS.remove(v);
         return false;
     }
@@ -451,7 +451,7 @@ public final class FarmerLogistics {
         var stem=level.getBlockState(jump.stem);
         if(!(stem.getBlock() instanceof StemBlock)||stem.getValue(StemBlock.AGE)!=7)return false;
         boolean allowed=ForgeEventFactory.getMobGriefingEvent(level,v)
-            &&!net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent(
+            &&!net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent.BUS.post(new net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent(
                 level,soil,Blocks.DIRT.defaultBlockState(),distance,v));
         JUMPS.remove(v);
         BLOCKED.computeIfAbsent(v,k->new HashMap<>()).put(soil.above().immutable(),level.getGameTime()+100);
@@ -476,8 +476,8 @@ public final class FarmerLogistics {
 
     public static boolean allowsTrample(Villager v,BlockPos soil){
         var jump=JUMPS.get(v);
-        return jump!=null&&v.level.getGameTime()<=jump.until&&jump.soil.equals(soil)
-            &&v.level.getBlockState(soil.above()).isAir();
+        return jump!=null&&v.level().getGameTime()<=jump.until&&jump.soil.equals(soil)
+            &&v.level().getBlockState(soil.above()).isAir();
     }
 
     public static void release(Villager worker){
@@ -638,13 +638,13 @@ public final class FarmerLogistics {
     private static boolean pickupReach(ServerLevel level,Villager worker,ItemEntity item,boolean raised,boolean fromBank){
         var box=item.getBoundingBox();
         var position=worker.position();
-        double x=net.minecraft.util.Mth.clamp(position.x,box.minX,box.maxX);
+        double x=Math.clamp(position.x,box.minX,box.maxX);
         // Lean down from a solid bank to reach a floating item below foot level.
         // The same distance and collision ray still apply.
-        double handY=raised?net.minecraft.util.Mth.clamp(box.getCenter().y,position.y+.45,position.y+1.45)
+        double handY=raised?Math.clamp(box.getCenter().y,position.y+.45,position.y+1.45)
             :position.y+(fromBank?.1:.45);
-        double y=net.minecraft.util.Mth.clamp(handY,box.minY,box.maxY);
-        double z=net.minecraft.util.Mth.clamp(position.z,box.minZ,box.maxZ);
+        double y=Math.clamp(handY,box.minY,box.maxY);
+        double z=Math.clamp(position.z,box.minZ,box.maxZ);
         return new Vec3(position.x,handY,position.z).distanceToSqr(x,y,z)<=1.21
             &&(visible(level,worker,new Vec3(x,y,z),null)||visible(level,worker,box.getCenter(),null));
     }
@@ -692,7 +692,7 @@ public final class FarmerLogistics {
                 if(visible(level,worker,jumpEye,null)
                         &&level.clip(new ClipContext(jumpEye,item.getBoundingBox().getCenter(),ClipContext.Block.COLLIDER,
                             ClipContext.Fluid.NONE,worker)).getType()==HitResult.Type.MISS){
-                    if(worker.isOnGround())worker.getJumpControl().jump();
+                    if(worker.onGround())worker.getJumpControl().jump();
                     return 0;
                 }
             }
@@ -701,7 +701,7 @@ public final class FarmerLogistics {
     }
 
     private static boolean moveToPickupEdge(ServerLevel level,Villager worker,ItemEntity item,BlockPos cell){
-        if(!worker.isOnGround())return false;
+        if(!worker.onGround())return false;
         var foot=Vec3.atBottomCenterOf(cell);
         var horizontal=new Vec3(item.getX()-foot.x,0,item.getZ()-foot.z);
         if(horizontal.lengthSqr()<.2)return false;
@@ -769,7 +769,7 @@ public final class FarmerLogistics {
     private static boolean hasRoom(EmploymentData.Station s,ItemStack stack){
         for(int i=0;i<EmploymentData.COMMON;i++){
             var stored=s.getItem(i);
-            if(stored.isEmpty()||ItemStack.isSameItemSameTags(stored,stack)&&stored.getCount()<stored.getMaxStackSize())return true;
+            if(stored.isEmpty()||ItemStack.isSameItemSameComponents(stored,stack)&&stored.getCount()<stored.getMaxStackSize())return true;
         }
         return false;
     }
@@ -857,7 +857,7 @@ public final class FarmerLogistics {
         if(need!=null){
             var ingredient=need.ingredient;
             int input=ingredient.isEmpty()?-1:IndustrialWork.find(station,
-                stack->ItemStack.isSameItemSameTags(ingredient,stack),0,EmploymentData.COMMON);
+                stack->ItemStack.isSameItemSameComponents(ingredient,stack),0,EmploymentData.COMMON);
             boolean fits=need.outputs.isEmpty()?roomForUnpredictableLoot(station):
                 IndustrialWork.exchange(station,input,need.amount,need.outputs,false);
             if(fits){
@@ -1105,15 +1105,15 @@ public final class FarmerLogistics {
     }
 
     public static boolean ending(Villager v){
-        if(!(v.level instanceof ServerLevel l))return false;
+        if(!(v.level() instanceof ServerLevel l))return false;
         var s=EmploymentData.get(l).assigned(v.getUUID());
         return s!=null&&IndustrialWork.industrial(s)&&s.industry.contains("farmer_discard_until")
-            &&s.industry.getLong("farmer_discard_until")>l.getGameTime();
+            &&s.industry.getLongOr("farmer_discard_until", 0L)>l.getGameTime();
     }
 
     public static boolean inventoryTrip(Villager worker){
         var until=INVENTORY_TRIPS.get(worker);
-        return until!=null&&worker.level.getGameTime()<until;
+        return until!=null&&worker.level().getGameTime()<until;
     }
 
     public static void stopRoute(Villager v){
@@ -1132,7 +1132,7 @@ public final class FarmerLogistics {
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!fieldWorker(station))return;
         if(station.industry.contains("farmer_discard_until"))finishClosing(station,worker);
-        station.industry.putLong("farmer_discard_day",Math.floorDiv(level.getDayTime(),24000)+1);
+        station.industry.putLong("farmer_discard_day",Math.floorDiv(level.getOverworldClockTime(),24000)+1);
         station.setChanged();
     }
 
@@ -1149,16 +1149,16 @@ public final class FarmerLogistics {
             }
             return false;
         }
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(l.getDayTime())){
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(l.getOverworldClockTime())){
             if(s.industry.contains("farmer_discard_until"))finishDiscard(l,s,v);
             return false;
         }
         if(Employment.fleeing(v)||v.isSleeping()||l.isThundering()
-            ||v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+            ||v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
             ||v.getLastHurtByMob()!=null&&v.getLastHurtByMob().isAlive())return false;
-        long cycle=Math.floorDiv(l.getDayTime(),24000)+1;
+        long cycle=Math.floorDiv(l.getOverworldClockTime(),24000)+1;
         long now=l.getGameTime();
-        if(s.industry.getLong("farmer_discard_day")!=cycle){
+        if(s.industry.getLongOr("farmer_discard_day", 0L)!=cycle){
             s.industry.putLong("farmer_discard_day",cycle);
             s.industry.putLong("farmer_discard_until",now+220);
             s.industry.putLong("farmer_pickup_until",now+120);
@@ -1167,16 +1167,16 @@ public final class FarmerLogistics {
             stopRoute(v);
             rescan(v);
             com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} starts closing at time {}",
-                v.getUUID(),v.position(),l.getDayTime());
+                v.getUUID(),v.position(),l.getOverworldClockTime());
             s.setChanged();
         }
         if(!s.industry.contains("farmer_discard_until"))return false;
-        if(now>=s.industry.getLong("farmer_discard_until")){
+        if(now>=s.industry.getLongOr("farmer_discard_until", 0L)){
             finishDiscard(l,s,v);
             return false;
         }
         if(s.industry.contains("farmer_pickup_until")){
-            if(now<s.industry.getLong("farmer_pickup_until")&&ForgeEventFactory.getMobGriefingEvent(l,v)){
+            if(now<s.industry.getLongOr("farmer_pickup_until", 0L)&&ForgeEventFactory.getMobGriefingEvent(l,v)){
                 if(collect(l,s,v,true))return true;
             }
             s.industry.remove("farmer_pickup_until");
@@ -1184,7 +1184,7 @@ public final class FarmerLogistics {
             s.setChanged();
         }
         var tried=new HashSet<Long>();
-        for(long at:s.industry.getLongArray("farmer_discard_tried"))tried.add(at);
+        for(long at:s.industry.getLongArray("farmer_discard_tried").orElseGet(() -> new long[0]))tried.add(at);
         if(seekDiscard(l,s,v,tried))return true;
         finishDiscard(l,s,v);
         return false;
@@ -1209,7 +1209,7 @@ public final class FarmerLogistics {
             destinations.removeIf(pos->!pos.equals(bound));
         }
         if(station.industry.contains("farmer_discard_pos")){
-            var previous=BlockPos.of(station.industry.getLong("farmer_discard_pos"));
+            var previous=BlockPos.of(station.industry.getLongOr("farmer_discard_pos", 0L));
             if(destinations.remove(previous))destinations.add(0,previous);
         }
         for(var pos:destinations){

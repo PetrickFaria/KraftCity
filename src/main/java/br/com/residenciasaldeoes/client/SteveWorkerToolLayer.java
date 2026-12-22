@@ -6,7 +6,7 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 
 public final class SteveWorkerToolLayer extends RenderLayer<Villager,EntityModel<Villager>> {
     public SteveWorkerToolLayer(RenderLayerParent<Villager,EntityModel<Villager>> parent){super(parent);}

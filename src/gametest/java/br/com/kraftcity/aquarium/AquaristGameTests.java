@@ -1,5 +1,6 @@
 package br.com.kraftcity.aquarium;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.LevelPaymentMenu;
@@ -17,7 +18,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -30,7 +31,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
@@ -43,15 +44,14 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class AquaristGameTests {
     private record Fixture(ServerLevel level, EmploymentData.Station post, Villager worker, ServerPlayer player) {}
 
@@ -77,7 +77,7 @@ public final class AquaristGameTests {
         level.setDayTime(1000);
         level.setWeatherParameters(12000,0,false,false);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
         player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
         worker.setNoAi(true);
         worker.setPersistenceRequired();
@@ -119,7 +119,7 @@ public final class AquaristGameTests {
         return WorkforceData.get(f.level).progress(f.worker.getUUID(),Profession.AQUARIST.id()).xp();
     }
 
-    @GameTest(template="empty",batch="aquarist_transaction",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_transaction",maxTicks=80)
     public static void aquarium_preserves_buckets_variants_and_slots(GameTestHelper h) {
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(139264,0,139264));
         area.whenReady(h,()->exerciseBucketTransaction(h,area));
@@ -145,7 +145,7 @@ public final class AquaristGameTests {
                 "Dry tank consumed a bucket");
         tank(f,3);
         AquaristWork.maintain(f.level,f.post,f.worker);
-        var linked=(net.minecraft.world.entity.animal.TropicalFish) AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,0));
+        var linked=(net.minecraft.world.entity.animal.fish.TropicalFish) AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,0));
         check(linked!=null && linked.getVariant()==65536 && linked.isPersistenceRequired(),
             "Variant or persistence lost: fish="+(linked==null?"absent":linked.getVariant()+"/"+linked.isPersistenceRequired())
                 +", slot="+f.post.getItem(0)+", status="+AquaristWork.state(f.post).getString("status"));
@@ -175,7 +175,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_pufferfish_contact",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_pufferfish_contact",maxTicks=80)
     public static void linked_pufferfish_cannot_hurt_or_poison_its_caretaker_player_or_companion(GameTestHelper h){
         var f=fixture(h);
         tank(f,3);
@@ -203,7 +203,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_extended_buckets",timeoutTicks=120)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_extended_buckets",maxTicks=120)
     public static void aquarium_round_trips_cod_salmon_pufferfish_and_tadpole(GameTestHelper h) {
         var f=fixture(h);
         tank(f,4);
@@ -257,7 +257,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_transaction",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_transaction",maxTicks=80)
     public static void aquarium_transfers_and_migrates_real_inventory_receipts(GameTestHelper h) {
         var f=fixture(h);
         tank(f,4);
@@ -306,7 +306,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_water_boundary",timeoutTicks=40)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_water_boundary",maxTicks=40)
     public static void aquarium_vanilla_step_cannot_climb_out_of_the_water(GameTestHelper h) {
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(140288,0,139264));
         area.whenReady(h,()->{
@@ -332,7 +332,7 @@ public final class AquaristGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="aquarist_breeding",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_breeding",maxTicks=80)
     public static void aquarium_authorizes_each_species_and_spawns_only_one_per_alga(GameTestHelper h) {
         var f=fixture(h);
         tank(f,5);
@@ -376,7 +376,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_breeding",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_breeding",maxTicks=80)
     public static void aquarium_breeds_while_an_unplaced_bucket_waits(GameTestHelper h) {
         var f=fixture(h);
         tank(f,5);
@@ -407,7 +407,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_care",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_care",maxTicks=80)
     public static void aquarium_care_days_and_deaths_use_only_live_bonds(GameTestHelper h) {
         var f=fixture(h);
         tank(f,3);
@@ -460,7 +460,7 @@ public final class AquaristGameTests {
         finally { data.release(); }
     }
 
-    @GameTest(template="empty",batch="aquarist_squid_capture",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_squid_capture",maxTicks=100)
     public static void aquarium_captures_releases_and_rejects_reused_squid_buckets(GameTestHelper h) {
         var f=fixture(h);
         tank(f,4);
@@ -510,7 +510,7 @@ public final class AquaristGameTests {
         }
     }
 
-    @GameTest(template="empty",batch="aquarist_water_access",timeoutTicks=250)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_water_access",maxTicks=250)
     public static void aquarium_uses_flowing_water_and_enters_from_the_bank(GameTestHelper h) {
         var area = new br.com.kraftcity.test.IsolatedGameTestArea(h, new BlockPos(147456, 0, 139264));
         area.whenReady(h, () -> {
@@ -538,7 +538,7 @@ public final class AquaristGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="aquarist_wide_approach",timeoutTicks=720)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_wide_approach",maxTicks=720)
     public static void aquarium_crosses_a_wide_surface_from_the_actual_staircase(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(6,2,6));
         var home=post.offset(6,0,16);
@@ -576,7 +576,7 @@ public final class AquaristGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="aquarist_raised_home",timeoutTicks=820)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_raised_home",maxTicks=820)
     public static void aquarium_descends_from_a_raised_home_then_swims_to_work(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(18,2,8));
         var home=post.west(12).above(14);
@@ -606,7 +606,7 @@ public final class AquaristGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="aquarist_tower_meal",timeoutTicks=1250)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_tower_meal",maxTicks=1250)
     public static void aquarium_uses_the_dry_staircase_for_a_daytime_meal_in_the_tower(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(18,2,8));
         var home=post.west(12).above(14);
@@ -676,7 +676,7 @@ public final class AquaristGameTests {
         return f;
     }
 
-    @GameTest(template="empty",batch="aquarist_recover_entrance",timeoutTicks=520)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_recover_entrance",maxTicks=520)
     public static void aquarium_distinguishes_water_obstructions_and_recovers_when_a_bank_opens(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(6,2,6));
         var home=post.offset(4,0,8);
@@ -705,7 +705,7 @@ public final class AquaristGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="aquarist_five_births",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_five_births",maxTicks=80)
     public static void aquarium_completes_five_authorized_births_without_sharing_a_queue(GameTestHelper h) {
         var f=fixture(h);
         var other=fixture(h,20);
@@ -736,7 +736,7 @@ public final class AquaristGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="aquarist_swim",timeoutTicks=820)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_swim",maxTicks=820)
     public static void aquarium_swims_to_surface_and_back_in_the_work_cycle(GameTestHelper h) {
         var f=fixture(h);
         tank(f,25);
@@ -779,7 +779,7 @@ public final class AquaristGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="aquarist_residence",timeoutTicks=1400)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_residence",maxTicks=1400)
     public static void aquarium_takes_a_meal_sleeps_and_resumes_work(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(10,3,14));
         var home=post.offset(0,3,-8);

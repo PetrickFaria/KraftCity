@@ -14,7 +14,7 @@ import com.mojang.math.Matrix4f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.UUID;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.gui.screens.Screen;
@@ -22,7 +22,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -34,7 +34,7 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
@@ -83,38 +83,38 @@ public final class EngineerPaperClient {
 
     static void send(int op, String value) {
         if (Minecraft.getInstance().getConnection() != null)
-            BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1, NO_STATION, op, value));
+            BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1, NO_STATION, op, value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     static void receive(Minecraft mc, CompoundTag message) {
         if (mc.player == null || mc.level == null) return;
-        switch (message.getString("type")) {
+        switch (message.getStringOr("type", "")) {
             case "engineer_selection" -> {
-                if (!mc.level.dimension().location().toString().equals(message.getString("dimension"))) return;
+                if (!mc.level.dimension().identifier().toString().equals(message.getStringOr("dimension", ""))) return;
                 if (level != mc.level) {
                     clear();
                     level = mc.level;
                 }
-                first = message.contains("a") ? BlockPos.of(message.getLong("a")) : null;
+                first = message.contains("a") ? BlockPos.of(message.getLongOr("a", 0L)) : null;
                 acknowledged = first != null && message.contains("b")
-                    ? EngineerSelection.between(first, BlockPos.of(message.getLong("b"))) : null;
-                baseDistance = EngineerSelection.distance(message.getInt("distance"));
-                int ack = message.getInt("ack");
+                    ? EngineerSelection.between(first, BlockPos.of(message.getLongOr("b", 0L))) : null;
+                baseDistance = EngineerSelection.distance(message.getIntOr("distance", 0));
+                int ack = message.getIntOr("ack", 0);
                 pending.removeIf(scroll -> scroll.sequence() <= ack);
                 synced = true;
-                error = message.getString("error");
+                error = message.getStringOr("error", "");
                 errorUntil = Util.getMillis() + 2500;
                 predict(mc);
             }
             case "engineer_name" -> {
                 if (mc.screen == null && holdsPaper(mc)
-                        && mc.level.dimension().location().toString().equals(message.getString("dimension")))
-                    mc.setScreen(new EngineerSaveScreen(message.getUUID("token"),
-                        BlockPos.of(message.getLong("size")), message.getLong("volume")));
+                        && mc.level.dimension().identifier().toString().equals(message.getStringOr("dimension", "")))
+                    mc.setScreen(new EngineerSaveScreen(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
+                        BlockPos.of(message.getLongOr("size", 0L)), message.getLongOr("volume", 0L)));
             }
             case "engineer_result" -> {
                 if (mc.screen instanceof EngineerSaveScreen screen)
-                    screen.result(message.getUUID("token"), message.getBoolean("saved"), message.getString("error"));
+                    screen.result(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), message.getBooleanOr("saved", false), message.getStringOr("error", ""));
             }
             default -> {}
         }

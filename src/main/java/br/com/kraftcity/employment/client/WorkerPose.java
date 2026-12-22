@@ -7,7 +7,7 @@ import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BowItem;
@@ -51,7 +51,7 @@ public final class WorkerPose {
 
     private static Activity current(Villager worker){
         var state=ACTIVE.get(worker);
-        return state!=null&&state.expires>=worker.level.getGameTime()?state:null;
+        return state!=null&&state.expires>=worker.level().getGameTime()?state:null;
     }
 
     public static ItemStack stowed(Villager worker){
@@ -65,7 +65,7 @@ public final class WorkerPose {
         if(activity==null)return 0;
         return switch(activity.profession){
             case FARMER,SOLDIER,BEEKEEPER,LUMBERJACK,MINER,FISHERMAN ->
-                Mth.sin(Mth.PI*Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
+                Mth.sin(Mth.PI*Math.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
             default -> 0;
         };
     }
@@ -98,7 +98,7 @@ public final class WorkerPose {
         }
         if(profession(worker)!=Profession.LUMBERJACK)return walking-1.1F*action;
         if(!chopping(worker)||worker.isSleeping()||!worker.swinging)return walking;
-        float phase=Mth.clamp(worker.getAttackAnim(age-worker.tickCount),0,1);
+        float phase=Math.clamp(worker.getAttackAnim(age-worker.tickCount),0,1);
         if(phase<.35F)return Mth.lerp(phase/.35F,walking,-2.7F);
         if(phase<.7F)return Mth.lerp((phase-.35F)/.35F,-2.7F,.15F);
         return Mth.lerp((phase-.7F)/.3F,.15F,walking);
@@ -150,8 +150,8 @@ public final class WorkerPose {
             if (aquaristSwimming(worker) && worker.isInWaterOrBubble()) {
                 double horizontal = Math.hypot(worker.getX() - worker.xo, worker.getZ() - worker.zo);
                 double vertical = worker.getY() - worker.yo;
-                float forward = (float) Mth.clamp((horizontal - .012) / .11, 0, 1);
-                float climb = (float) Mth.clamp(vertical / .14, -1, 1);
+                float forward = (float) Math.clamp((horizontal - .012) / .11, 0, 1);
+                float climb = (float) Math.clamp(vertical / .14, -1, 1);
                 target = -63 * forward + climb * (12 + 11 * forward);
             }
             float previous = last == null || worker.tickCount - last.tick > 5 ? 0 : last.angle;
@@ -172,7 +172,7 @@ public final class WorkerPose {
         var item=worker.getMainHandItem();
         boolean bow=item.getItem() instanceof BowItem;
         boolean crossbow=item.getItem() instanceof CrossbowItem;
-        float yaw=Mth.clamp(Mth.wrapDegrees(worker.getYHeadRot()-worker.yBodyRot),-50,50)*Mth.DEG_TO_RAD;
+        float yaw=Math.clamp(Mth.wrapDegrees(worker.getYHeadRot()-worker.yBodyRot),-50,50)*Mth.DEG_TO_RAD;
         float pitch=worker.getXRot()*Mth.DEG_TO_RAD;
         if(crossbow&&(worker.isUsingItem()||CrossbowItem.isCharged(item))){
             int duration=CrossbowItem.getChargeDuration(item);
@@ -184,7 +184,7 @@ public final class WorkerPose {
                 net.minecraft.client.model.AnimationUtils.animateCrossbowHold(right,left,head,true);
             }
         }else if(bow&&worker.isUsingItem()){
-            float draw=Mth.clamp(worker.getTicksUsingItem()/20F,0,1);
+            float draw=Math.clamp(worker.getTicksUsingItem()/20F,0,1);
             right.xRot=-Mth.HALF_PI+pitch;
             left.xRot=right.xRot;
             right.yRot=yaw-.15F-.25F*(1-draw);
@@ -193,7 +193,7 @@ public final class WorkerPose {
     }
 
     public static float walking(float stride,float amount){
-        return Mth.cos(stride*.6662F)*Mth.clamp(amount,0,1);
+        return Mth.cos(stride*.6662F)*Math.clamp(amount,0,1);
     }
 
     private WorkerPose(){}

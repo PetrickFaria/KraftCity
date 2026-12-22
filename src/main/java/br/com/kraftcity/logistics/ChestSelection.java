@@ -5,7 +5,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
-import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -16,17 +15,14 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.common.util.Result;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.PacketDistributor;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes")
@@ -35,7 +31,7 @@ public final class ChestSelection {
     private static final Map<ServerPlayer,Selection> selections = new WeakHashMap<>();
 
     public static void begin(ServerPlayer player, BiConsumer<ServerPlayer,BlockPos> bind) {
-        var selection = new Selection(UUID.randomUUID(), player.getLevel(), bind);
+        var selection = new Selection(UUID.randomUUID(), player.level(), bind);
         selections.put(player, selection);
         player.closeContainer();
         sendMode(player, selection.token());
@@ -54,7 +50,7 @@ public final class ChestSelection {
     }
 
     private static void finish(ServerPlayer player, Selection selection, BlockPos pos) {
-        if (pos == null || selection.level() != player.getLevel() || player.getLevel().getBlockEntity(pos) == null) {
+        if (pos == null || selection.level() != player.level() || player.level().getBlockEntity(pos) == null) {
             message(player, "Seleção cancelada.");
             return;
         }
@@ -62,19 +58,19 @@ public final class ChestSelection {
     }
 
     private static boolean permitted(PlayerInteractEvent.RightClickBlock event) {
-        return !event.isCanceled() && event.getUseBlock() != Event.Result.DENY
-                && event.getUseItem() != Event.Result.DENY;
+        return event.getUseBlock() != Result.DENY
+                && event.getUseItem() != Result.DENY;
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST, receiveCanceled=true)
-    public static void selectBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return;
+    @SubscribeEvent(priority=Priority.LOWEST)
+    public static boolean selectBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return false;
         var selection = take(player, null);
-        if (selection == null) return;
+        if (selection == null) return false;
         boolean allowed = permitted(event);
         event.setCancellationResult(InteractionResult.SUCCESS);
-        event.setCanceled(true);
         finish(player, selection, allowed ? event.getPos() : null);
+        return true;
     }
 
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
@@ -90,22 +86,29 @@ public final class ChestSelection {
     }
 
     private static BlockHitResult visibleHit(ServerPlayer player, BlockHitResult target) {
-        if (target == null || !player.getLevel().hasChunkAt(target.getBlockPos())
+        if (target == null || !player.level().hasChunkAt(target.getBlockPos())
                 || !player.canInteractWith(target.getBlockPos(), .5)) return null;
         var origin = player.getEyePosition();
         var ray = target.getLocation().subtract(origin);
         double reach = player.getReachDistance() + .5;
         if (!Double.isFinite(ray.lengthSqr()) || ray.lengthSqr() > reach * reach) return null;
-        var hit = player.getLevel().clip(new ClipContext(origin, target.getLocation().add(ray.normalize().scale(.01)),
+        var hit = player.level().clip(new ClipContext(origin, target.getLocation().add(ray.normalize().scale(.01)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
         return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(target.getBlockPos()) ? hit : null;
     }
 
     private static void sendMode(ServerPlayer player, UUID token) {
-        ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Mode(token));
+        ModNetwork.CHANNEL.send(new Mode(token), PacketDistributor.PLAYER.with(player));
     }
 
     public static void register(int modeId, int clickId) {
+        PlayerInteractEvent.RightClickBlock.BUS.addListener((event, cancelled) -> {
+            if (cancelled && event.getHand() == InteractionHand.MAIN_HAND
+                    && event.getEntity() instanceof ServerPlayer player) {
+                var selection = take(player, null);
+                if (selection != null) finish(player, selection, null);
+            }
+        });
         ModNetwork.CHANNEL.messageBuilder(Mode.class, modeId, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(Mode::encode).decoder(Mode::decode).consumerMainThread(Mode::handle).add();
         ModNetwork.CHANNEL.messageBuilder(Click.class, clickId, NetworkDirection.PLAY_TO_SERVER)
@@ -120,10 +123,9 @@ public final class ChestSelection {
         static Mode decode(FriendlyByteBuf buffer) {
             return new Mode(buffer.readBoolean() ? buffer.readUUID() : null);
         }
-        void handle(Supplier<NetworkEvent.Context> context) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> br.com.kraftcity.employment.client.ChestSelectionInput.setActive(token));
-            context.get().setPacketHandled(true);
+        void handle(CustomPayloadEvent.Context context) {
+            br.com.kraftcity.core.ClientCallbacks.run(() -> br.com.kraftcity.employment.client.ChestSelectionInput.setActive(token));
+            context.setPacketHandled(true);
         }
     }
 
@@ -136,23 +138,27 @@ public final class ChestSelection {
         static Click decode(FriendlyByteBuf buffer) {
             return new Click(buffer.readUUID(), buffer.readBoolean() ? buffer.readBlockHitResult() : null);
         }
-        void handle(Supplier<NetworkEvent.Context> context) {
-            var player = context.get().getSender();
+        void handle(CustomPayloadEvent.Context context) {
+            var player = context.getSender();
             if (player != null) {
                 var selection = take(player, token);
                 if (selection != null) {
-                    var hit = selection.level() == player.getLevel() ? visibleHit(player, target) : null;
-                    boolean allowed = hit != null && permitted(ForgeHooks.onRightClickBlock(
-                            player, InteractionHand.MAIN_HAND, hit.getBlockPos(), hit));
+                    var hit = selection.level() == player.level() ? visibleHit(player, target) : null;
+                    boolean allowed = false;
+                    if (hit != null) {
+                        var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND,
+                                hit.getBlockPos(), hit);
+                        allowed = !PlayerInteractEvent.RightClickBlock.BUS.post(event) && permitted(event);
+                    }
                     finish(player, selection, allowed ? hit.getBlockPos() : null);
                 }
             }
-            context.get().setPacketHandled(true);
+            context.setPacketHandled(true);
         }
     }
 
     public static void message(ServerPlayer player, String text) {
-        player.displayClientMessage(Component.literal(text), true);
+        player.sendSystemMessage(Component.literal(text), true);
     }
 
     private ChestSelection() {}

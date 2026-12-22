@@ -23,12 +23,12 @@ final class BlueprintCoordinatesScreen extends Screen {
 
     BlueprintCoordinatesScreen(CompoundTag data) {
         super(Component.literal("Coordenadas do esquema"));
-        var origin = BlockPos.of(data.getLong("origin"));
+        var origin = BlockPos.of(data.getLongOr("origin", 0L));
         input[0] = Integer.toString(origin.getX());
         input[1] = Integer.toString(origin.getY());
         input[2] = Integer.toString(origin.getZ());
-        rotation = data.getInt("rotation");
-        mirror = data.getInt("mirror");
+        rotation = data.getIntOr("rotation", 0);
+        mirror = data.getIntOr("mirror", 0);
     }
 
     @Override protected void init() {
@@ -72,7 +72,7 @@ final class BlueprintCoordinatesScreen extends Screen {
         try {
             int x=Integer.parseInt(input[0]), y=Integer.parseInt(input[1]), z=Integer.parseInt(input[2]);
             if (Math.abs((long)x)>=30_000_000 || Math.abs((long)z)>=30_000_000
-                    || y<minecraft.level.getMinBuildHeight() || y>=minecraft.level.getMaxBuildHeight()) {
+                    || y<minecraft.level.getMinY() || y>=(minecraft.level.getMaxY() + 1)) {
                 error="Coordenadas fora dos limites do mundo.";
                 return;
             }

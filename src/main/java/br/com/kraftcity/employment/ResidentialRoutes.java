@@ -6,7 +6,7 @@ import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -19,11 +19,11 @@ public final class ResidentialRoutes {
         if (worker.isSleeping() || worker.isInWater() || worker.getTarget() != null || Employment.fleeing(worker)) return false;
         var station = EmploymentData.get(level).assigned(worker.getUUID());
         if (station == null) return false;
-        if (Military.military(station)) return Military.onDuty(level, station) && !station.military.hasUUID("target");
+        if (Military.military(station)) return Military.onDuty(level, station) && !station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent();
         var state = worker.getPersistentData();
         return IndustrialWork.day(level) && !VillagerResidenceEvents.ownsWorkerRest(worker)
-            && !state.getBoolean("residenciasaldeoes_home_return_active")
-            && !state.getBoolean("residenciasaldeoes_home_return_forced")
+            && !state.getBooleanOr("residenciasaldeoes_home_return_active", false)
+            && !state.getBooleanOr("residenciasaldeoes_home_return_forced", false)
             && !state.contains("residenciasaldeoes_night_door_task")
             && !state.contains("residenciasaldeoes_emerald_transfer");
     }

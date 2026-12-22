@@ -18,17 +18,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraft.world.level.material.Material;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -86,8 +85,8 @@ public final class IronPlateBlock extends Block {
         }
     }
 
-    public IronPlateBlock() {
-        super(Properties.of(Material.METAL).strength(.5F).sound(SoundType.METAL).noOcclusion().noCollission());
+    public IronPlateBlock(net.minecraft.resources.ResourceKey<Block> id) {
+        super(Properties.of().setId(id).mapColor(MapColor.METAL).strength(.5F).sound(BlockSoundSets.METAL).noOcclusion().noCollision());
         registerDefaultState(stateDefinition.any().setValue(FOOD, Food.EMPTY).setValue(PORTIONS, 0));
     }
 
@@ -103,8 +102,9 @@ public final class IronPlateBlock extends Block {
         return canSupportCenter(level, pos.below(), Direction.UP);
     }
 
-    @Override public BlockState updateShape(BlockState state, Direction face, BlockState neighbor, LevelAccessor level,
-                                            BlockPos pos, BlockPos neighborPos) {
+    @Override public BlockState updateShape(BlockState state, LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks,
+                                  BlockPos pos, Direction face, BlockPos neighborPos, BlockState neighbor,
+                                  net.minecraft.util.RandomSource random) {
         // Neighbor updates drop the actual state once, including any servings.
         return face == Direction.DOWN && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : state;
     }
@@ -168,8 +168,8 @@ public final class IronPlateBlock extends Block {
         return level.setBlock(pos, next, UPDATE_ALL) ? food : Food.EMPTY;
     }
 
-    @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
-                                            InteractionHand hand, BlockHitResult hit) {
+    @Override public InteractionResult useItemOn(net.minecraft.world.item.ItemStack used, BlockState state, Level level, BlockPos pos,
+                                       Player player, InteractionHand hand, BlockHitResult hit) {
         var held = player.getItemInHand(hand);
         if (!held.isEmpty()) {
             if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
@@ -179,14 +179,14 @@ public final class IronPlateBlock extends Block {
                     if (!player.getAbilities().instabuild) held.shrink(1);
                     level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
                 } else {
-                    player.displayClientMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"), true);
+                    player.sendSystemMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"), true);
                 }
                 return InteractionResult.CONSUME;
             }
             return InteractionResult.PASS;
         }
         if (food(state) == Food.EMPTY || !player.canEat(false)) return InteractionResult.PASS;
-        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
         var eaten = take(level, pos);
         if (eaten == Food.EMPTY) return InteractionResult.PASS;
         player.getFoodData().eat(eaten.nutrition, .3F);

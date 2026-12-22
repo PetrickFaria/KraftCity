@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.builder.Blueprint;
 import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.industry.IndustrialWork;
@@ -12,24 +13,25 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.common.util.FakePlayerFactory;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@net.minecraftforge.gametest.PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
+@net.minecraftforge.gametest.GameTestDontPrefix
 public final class ResidentWorkplaceGameTests {
     private static void check(boolean condition, String explanation) {
         if (!condition) throw new GameTestAssertException(explanation);
@@ -77,7 +79,7 @@ public final class ResidentWorkplaceGameTests {
 
     private static EmploymentData.Station hireAt(ServerLevel level, EmploymentData.Station work,
                                                  Villager employee, Profession profession) {
-        var employer = FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ResidentRoutesTest"));
+        var employer = WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"ResidentRoutesTest"));
         employer.setPos(Vec3.atBottomCenterOf(work.pos.west().above()));
         work.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
         check(Employment.hire(employer,work,employee.getUUID(),profession).equals("ok"),"Could not hire "+profession);
@@ -86,7 +88,7 @@ public final class ResidentWorkplaceGameTests {
         return work;
     }
 
-    @GameTest(template="empty",timeoutTicks=500,batch="residential_vertical_access")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=500,environment="residenciasaldeoes:batch/residential_vertical_access")
     public static void resident_walks_down_and_up_an_elevated_home_ladder(GameTestHelper h){
         var level=h.getLevel();
         var home=center(h);
@@ -116,7 +118,7 @@ public final class ResidentWorkplaceGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="residential_upper_floor_commute")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/residential_upper_floor_commute")
     public static void collector_descends_from_a_floor_above_its_anchor_and_resumes_collection(GameTestHelper h){
         var level=h.getLevel();
         var home=center(h);
@@ -159,12 +161,12 @@ public final class ResidentWorkplaceGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="soldier_vertical_commute")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/soldier_vertical_commute")
     public static void soldier_reaches_guard_post_from_a_residential_ladder(GameTestHelper h){
         soldierCommute(h,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=1000,batch="soldier_distant_detour")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/soldier_distant_detour")
     public static void apartment_guard_uses_a_ground_floor_exit_facing_away_from_a_distant_post(GameTestHelper h){
         soldierCommute(h,true);
     }
@@ -206,7 +208,7 @@ public final class ResidentWorkplaceGameTests {
         var soldier=resident(level,inside,home);
         level.setBlockAndUpdate(post,WorkModule.PROFESSIONAL.get(Profession.SOLDIER).get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"SoldierLadder"));
+        var employer=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"SoldierLadder"));
         employer.setPos(Vec3.atBottomCenterOf(post.south().above()));
         soldier.setPos(employer.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,32));
@@ -239,17 +241,17 @@ public final class ResidentWorkplaceGameTests {
 
     private enum BuilderDestination { POST, JOB, BLOCKED_JOB }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="builder_vertical_commute")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/builder_vertical_commute")
     public static void builder_descends_from_a_residential_ladder_to_the_idle_post(GameTestHelper h){
         builderCommute(h,BuilderDestination.POST);
     }
 
-    @GameTest(template="empty",timeoutTicks=700,batch="builder_vertical_commute_active")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/builder_vertical_commute_active")
     public static void builder_descends_from_a_residential_ladder_to_an_active_job(GameTestHelper h){
         builderCommute(h,BuilderDestination.JOB);
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="builder_vertical_commute_blocked")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/builder_vertical_commute_blocked")
     public static void builder_finishes_the_ladder_route_when_recruited_into_a_blocked_job(GameTestHelper h){
         builderCommute(h,BuilderDestination.BLOCKED_JOB);
     }
@@ -270,7 +272,7 @@ public final class ResidentWorkplaceGameTests {
         var worker=resident(level,inside,home);
         level.setBlockAndUpdate(post,WorkModule.BUILDER.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"BuilderLadder"));
+        var employer=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"BuilderLadder"));
         employer.setPos(Vec3.atBottomCenterOf(post.south().above()));
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,5));
         check(Employment.hire(employer,station,worker.getUUID(),Profession.BUILDER).equals("ok"),"Builder fixture");
@@ -346,7 +348,7 @@ public final class ResidentWorkplaceGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=240,batch="residential_ladder_facing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=240,environment="residenciasaldeoes:batch/residential_ladder_facing")
     public static void residents_face_all_four_ladders_on_ascent_and_descent(GameTestHelper h){
         var level=h.getLevel();
         var home=center(h);
@@ -393,7 +395,7 @@ public final class ResidentWorkplaceGameTests {
                 "Waiting for four descents")).thenExecute(()->workers.values().forEach(Villager::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty", timeoutTicks=100, batch="resident_workplace_professions")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/resident_workplace_professions")
     public static void resident_pathfinder_rejects_restricted_professions_and_admits_forestry(GameTestHelper h) {
         var level = h.getLevel();
         var post = center(h);
@@ -419,7 +421,7 @@ public final class ResidentWorkplaceGameTests {
         sequence.thenSucceed();
     }
 
-    @GameTest(template="empty", timeoutTicks=300, batch="resident_workplace_overlap_detour")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=300, environment="residenciasaldeoes:batch/resident_workplace_overlap_detour")
     public static void resident_walks_around_a_restriction_inside_an_open_workplace(GameTestHelper h) {
         var level = h.getLevel();
         var post = center(h);
@@ -452,7 +454,7 @@ public final class ResidentWorkplaceGameTests {
         }).thenExecute(() -> walker.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty", timeoutTicks=155, batch="resident_cancel_restricted_target")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=155, environment="residenciasaldeoes:batch/resident_cancel_restricted_target")
     public static void changing_workplace_permissions_clears_the_route_without_repeated_entrance(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(23040,0,18176));
         area.whenReady(h, () -> {
@@ -485,7 +487,7 @@ public final class ResidentWorkplaceGameTests {
         });
     }
 
-    @GameTest(template="empty", timeoutTicks=110, batch="resident_necessary_transit")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=110, environment="residenciasaldeoes:batch/resident_necessary_transit")
     public static void resident_can_cross_the_only_route_home_and_use_a_route_to_escape_fire(GameTestHelper h) {
         var level = h.getLevel();
         var post = center(h);
@@ -514,19 +516,19 @@ public final class ResidentWorkplaceGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_one")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=180, environment="residenciasaldeoes:batch/resident_observation_one")
     public static void resident_observes_from_one_block_outside(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(32768, 0, 24576));
         area.whenReady(h, () -> observation(h,1,false,area));
     }
 
-    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_two")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=180, environment="residenciasaldeoes:batch/resident_observation_two")
     public static void resident_observes_from_two_blocks_outside(GameTestHelper h) { observation(h,2,false); }
 
-    @GameTest(template="empty", timeoutTicks=180, batch="resident_observation_three")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=180, environment="residenciasaldeoes:batch/resident_observation_three")
     public static void resident_observes_from_three_blocks_outside(GameTestHelper h) { observation(h,3,false); }
 
-    @GameTest(template="empty", timeoutTicks=100, batch="resident_observation_gate")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/resident_observation_gate")
     public static void resident_skips_observation_when_only_a_gate_approach_is_available(GameTestHelper h) { observation(h,1,true); }
 
     private static void observation(GameTestHelper h, int distance, boolean gate) {

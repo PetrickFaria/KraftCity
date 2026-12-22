@@ -4,12 +4,12 @@ import br.com.residenciasaldeoes.client.ResidentOpacity;
 import br.com.residenciasaldeoes.client.ResidentSkinRenderType;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
 import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,7 +34,7 @@ public abstract class LivingEntityRendererOpacityMixin {
         }
         if (!glowing && ResidentAppearanceModels.usesSteve(villager) && ResidentOpacity.renderingPercent() < 100) {
             // EntityRenderer declares this abstract method; the mixin target inherits it.
-            ResourceLocation texture = ((EntityRenderer<LivingEntity>) (Object) this).getTextureLocation(entity);
+            Identifier texture = ((EntityRenderer<LivingEntity>) (Object) this).getTextureLocation(entity);
             cir.setReturnValue(RenderType.entityTranslucent(texture));
         }
     }

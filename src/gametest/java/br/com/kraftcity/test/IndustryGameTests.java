@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
 import br.com.kraftcity.logistics.ProfessionalSupply;
@@ -17,8 +18,14 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.*;
+import net.minecraft.world.entity.animal.pig.Pig;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.animal.chicken.Chicken;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.animal.bee.Bee;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.*;
@@ -26,11 +33,13 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.GameTest;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@net.minecraftforge.gametest.PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
+@net.minecraftforge.gametest.GameTestDontPrefix
 public final class IndustryGameTests {
     private record F(ServerLevel l,EmploymentData.Station s,Villager v,BlockPos p){}
     private static void check(boolean v,String m){if(!v)throw new GameTestAssertException(m);}
@@ -56,7 +65,7 @@ public final class IndustryGameTests {
         var v=offset.equals(BlockPos.ZERO)?h.spawn(EntityType.VILLAGER,relative):IsolatedGameTestArea.spawnVillager(h,relative,offset);
         v.setNoAi(true);v.setAge(0);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"residence link");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
-        var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
+        var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"IndustryTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(p)).station();s.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(profession.sector)));
         beforeHire.accept(p);
         String result=Employment.hire(player,s,v.getUUID(),profession);
@@ -74,7 +83,7 @@ public final class IndustryGameTests {
         for(int i=0;i<units;i++)check(HerdQuotas.adjust(f.l,f.s,species,1),"Herd configuration rejected: "+species);
     }
 
-    @GameTest(template="empty",batch="farmer_wooden_hoe")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/farmer_wooden_hoe")
     public static void farmer_crafts_a_wooden_hoe_from_one_owned_log_and_keeps_two_sticks(GameTestHelper h) {
         var f=fixture(h,Profession.FARMER);
         step(f,1);
@@ -88,7 +97,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="farmer_hoe_supplier")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/farmer_hoe_supplier")
     public static void farmer_walks_to_a_linked_collector_for_one_log(GameTestHelper h) {
         var isolated=new IsolatedGameTestArea(h,new BlockPos(8192,0,-8192));
         isolated.whenReady(h,()->{
@@ -112,7 +121,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="kc177_exact_tool_recipes")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_exact_tool_recipes")
     public static void wooden_tools_use_vanilla_ingredients_and_preserve_intermediates(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK);
         var tool=br.com.kraftcity.industry.WorkerTools.Tool.AXE;
@@ -137,7 +146,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="kc177_rod_and_shovel")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/kc177_rod_and_shovel")
     public static void shared_rod_and_shovel_respect_thread_and_save_exact_leftovers(GameTestHelper h) {
         var f=fixture(h,Profession.FISHERMAN);
         f.s.setItem(0,new ItemStack(Items.OAK_LOG,3));
@@ -163,7 +172,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1800,batch="kc177_days_and_tools")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/kc177_days_and_tools")
     public static void farmer_resumes_two_workdays_after_supplier_trips_and_sleep(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(38912,0,32768));
         area.whenReady(h,()->{
@@ -180,7 +189,7 @@ public final class IndustryGameTests {
             chest.setItem(0,new ItemStack(Items.SPRUCE_LOG,3));
             var crop=f.p.east().above();
             var cropState=Blocks.POTATOES.defaultBlockState().setValue(CropBlock.AGE,7);
-            f.l.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+            f.l.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7));
             f.l.setBlockAndUpdate(crop,cropState);
             var bed=home.east().above();
             var foot=Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
@@ -214,7 +223,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1750,batch="kc177_soldier_weapon")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1750,environment="residenciasaldeoes:batch/kc177_soldier_weapon")
     public static void soldier_fetches_only_the_wood_needed_and_returns_before_equipping(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(40960,0,32768));
         var post=h.absolutePos(new BlockPos(8,32,8)).offset(area.offset);
@@ -243,7 +252,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="butcher_unrestricted_pickup")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/butcher_unrestricted_pickup")
     public static void butcher_collects_more_than_five_meats_on_the_same_day(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         for(var at:BlockPos.betweenClosed(f.p.offset(-3,0,-3),f.p.offset(3,0,3)))
@@ -261,12 +270,12 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="butcher_collection_margin")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/butcher_collection_margin")
     public static void butcher_collects_only_the_one_block_margin_after_using_the_opening(GameTestHelper h){
         exerciseCollectionMargin(h,Profession.BUTCHER,Items.BEEF);
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="breeder_collection_margin")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/breeder_collection_margin")
     public static void breeder_collects_only_the_one_block_margin_after_using_the_opening(GameTestHelper h){
         exerciseCollectionMargin(h,Profession.BREEDER,Items.EGG);
     }
@@ -303,7 +312,7 @@ public final class IndustryGameTests {
         return drop;
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="residential_route_preference")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/residential_route_preference")
     public static void professional_path_prefers_exterior_and_keeps_required_residential_access(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR);
         var home=f.p.west();
@@ -345,7 +354,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="residential_idle_preference")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/residential_idle_preference")
     public static void idle_workers_prefer_free_cells_and_keep_work_in_fully_overlapping_areas(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         for(var soil:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
@@ -374,7 +383,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_mature_only_replants_same_species_and_progresses_at_25_50_75_100(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.NETHERITE_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,64));
         BlockPos p=crop(f,Blocks.WHEAT.defaultBlockState());step(f,1);check(count(f,Items.WHEAT)==0,"immature crop harvested");
@@ -387,7 +396,7 @@ public final class IndustryGameTests {
         }
         check(IndustrialRules.size(f.l,f.s)==5,"level progression changed the chosen area");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_automatic_inputs_irrigation_and_no_source_water(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(0,new ItemStack(Items.IRON_HOE));f.s.setItem(1,new ItemStack(Items.BONE_MEAL,8));f.s.setItem(2,new ItemStack(Items.WATER_BUCKET));
         var p=crop(f,Blocks.WHEAT.defaultBlockState());step(f,1);
@@ -405,7 +414,7 @@ public final class IndustryGameTests {
         check(f.l.getFluidState(f.p).isEmpty(),"created water source");
         f.s.setItem(30,ItemStack.EMPTY);check(!Irrigation.hydrates(f.l,p.below()),"ghost irrigation");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_sows_soil_but_leaves_dirt_path_in_zigzag(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var pathBlocks=List.of(f.p.north(),f.p.south());
@@ -432,7 +441,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="farmer_hoe_permissions")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/farmer_hoe_permissions")
     public static void farmer_prepares_coarse_and_rooted_soil_and_respects_hoe_protection(GameTestHelper h){
         // The adjacent structure's builder can retain a protected job at ground level.
         var f=fixture(h,Profession.FARMER,48,post->{});
@@ -475,7 +484,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_legacy_input_is_saved_until_stock_has_room(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
@@ -492,7 +501,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="farmer_yield_subproducts")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/farmer_yield_subproducts")
     public static void wooden_hoe_yield_keeps_potato_subproducts_and_replanting(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var potatoes=(CropBlock)Blocks.POTATOES;
@@ -516,14 +525,14 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_never_tills_without_seed_and_preserves_full_inventory_harvest(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.IRON_HOE));BlockPos p=f.p.east().above();f.l.setBlock(p.below(),Blocks.DIRT.defaultBlockState(),3);step(f,30);
         check(f.l.getBlockState(p.below()).is(Blocks.DIRT),"tilled without plantables");
         p=crop(f,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));for(int i=0;i<EmploymentData.COMMON;i++)f.s.setItem(i,new ItemStack(Items.STONE,64));
         step(f,1);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7,"lost crop when full");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=390,batch="butcher_herd")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=390,environment="residenciasaldeoes:batch/butcher_herd")
     public static void butcher_slaughters_unlinked_surplus_adults_and_preserves_babies(GameTestHelper h){
         var f=butcherPen(h);
         configure(f,HerdQuotas.Species.COW,2);
@@ -543,7 +552,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=620,batch="butcher_herd")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=620,environment="residenciasaldeoes:batch/butcher_herd")
     public static void butcher_keeps_an_absent_member_and_preserves_mixed_species(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(34816,0,20480));
         area.whenReady(h,()->exerciseMixedHerd(h,area));
@@ -578,7 +587,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="butcher_herd")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/butcher_herd")
     public static void butcher_overlapping_posts_admit_once_and_ignore_a_pass_through(GameTestHelper h){
         var f=butcherPen(h);
         var secondPos=f.p.east(2);
@@ -589,7 +598,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(worker);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"second butcher residence");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
         player.setPos(worker.position());
         second.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(second.sector)));
         check(Employment.hire(player,second,worker.getUUID(),Profession.BUTCHER).equals("ok"),"second butcher hire");
@@ -609,7 +618,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/butcher_breeding")
     public static void butcher_feeds_pair_and_waits_for_vanilla_birth_and_growth(GameTestHelper h){
         var f=butcherPen(h);
         configure(f,HerdQuotas.Species.COW,2);
@@ -648,7 +657,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1450,batch="butcher_six_breeders")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1450,environment="residenciasaldeoes:batch/butcher_six_breeders")
     public static void butcher_keeps_six_regular_cows_and_grown_offspring_can_fill_a_vacancy(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,-12288));
         area.whenReady(h,()->{
@@ -698,7 +707,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1800,batch="butcher_five_descendants")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/butcher_five_descendants")
     public static void butcher_completes_five_independent_descendants_after_serialization(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h, new BlockPos(12288, 0, 4096));
         isolated.whenReady(h, () -> {
@@ -797,7 +806,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1400,batch="butcher_mixed_descendants")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1400,environment="residenciasaldeoes:batch/butcher_mixed_descendants")
     public static void butcher_breeds_pigs_and_chickens_again_with_their_first_young_present(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h, new BlockPos(-49152, 0, 49152));
         isolated.whenReady(h, () -> exerciseMixedDescendants(h, isolated));
@@ -871,7 +880,7 @@ public final class IndustryGameTests {
         if (pair.stream().allMatch(Animal::isInLove)) pair.forEach(animal->animal.setNoAi(false));
     }
 
-    @GameTest(template="empty",timeoutTicks=900,batch="kc175_butcher_reserve")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/kc175_butcher_reserve")
     public static void butcher_returns_with_exact_deficits_and_refills_after_breeding(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(-49152,0,-49152));
         isolated.whenReady(h,()->{
@@ -930,7 +939,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=560,batch="kc175_butcher_sole_gate")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=560,environment="residenciasaldeoes:batch/kc175_butcher_sole_gate")
     public static void butcher_finishes_restored_supply_trip_through_a_gate_on_the_far_side(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(-45056,0,-49152));
         isolated.whenReady(h,()->{
@@ -960,7 +969,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty", timeoutTicks=1250, batch="kc177_long_professional_return")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=1250, environment="residenciasaldeoes:batch/kc177_long_professional_return")
     public static void butcher_returns_from_the_residence_around_a_fenced_pen(GameTestHelper h) {
         var isolated = new IsolatedGameTestArea(h,new BlockPos(-53248,0,-57344));
         var post = h.absolutePos(new BlockPos(8,36,8)).offset(isolated.offset);
@@ -997,7 +1006,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_offspring_wolf_protection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/butcher_offspring_wolf_protection")
     public static void butcher_protects_young_and_grown_descendants_on_the_trainer_blacklist(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,36864));
         area.whenReady(h, () -> {
@@ -1012,7 +1021,7 @@ public final class IndustryGameTests {
             caretaker.setNoAi(true);
             var home=ResidenceData.get(f.l).owner(f.v.getUUID());
             check(ResidenceData.get(f.l).link(f.l,home.pos,caretaker).equals("ok"),"trainer residence");
-            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OffspringDefense"));
+            var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"OffspringDefense"));
             player.setPos(Vec3.atBottomCenterOf(trainerPost.south().above()));
             trainer.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.WOLF_TRAINER.sector)));
             String hired=Employment.hire(player,trainer,caretaker.getUUID(),Profession.WOLF_TRAINER);
@@ -1048,7 +1057,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void butcher_area_choices_are_level_gated_and_do_not_grow_automatically(GameTestHelper h) {
         var f=fixture(h,Profession.BUTCHER);
         for(int n=1;n<=5;n++){
@@ -1064,7 +1073,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/butcher_breeding")
     public static void butcher_preserves_lone_cow_and_chicken_broodstock_without_milking(GameTestHelper h){
         var f=butcherPen(h);
         level(f,2,25);
@@ -1099,7 +1108,7 @@ public final class IndustryGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="shepherd_recovers_wrong_axis_gate")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/shepherd_recovers_wrong_axis_gate")
     public static void shepherd_adds_an_exit_without_replacing_the_manual_gate(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -1144,7 +1153,7 @@ public final class IndustryGameTests {
           .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="butcher_breeding")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/butcher_breeding")
     public static void shepherd_crafts_oak_gate_and_repairs_existing_fence_from_bound_lumberjack(GameTestHelper h){
         var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
@@ -1186,17 +1195,17 @@ public final class IndustryGameTests {
                 "worker gate did not open for passage and close again")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="manual_husbandry_butcher")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/manual_husbandry_butcher")
     public static void butcher_preserves_manual_and_formerly_owned_fences(GameTestHelper h){
         manualHusbandry(h,Profession.BUTCHER);
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="manual_husbandry_breeder")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/manual_husbandry_breeder")
     public static void breeder_preserves_manual_and_formerly_owned_fences(GameTestHelper h){
         manualHusbandry(h,Profession.BREEDER);
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="manual_husbandry_unstaffed")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/manual_husbandry_unstaffed")
     public static void unstaffed_husbandry_post_releases_old_materials_on_load(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(3,3,3));
@@ -1265,7 +1274,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=260,batch="husbandry_gate_admission")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/husbandry_gate_admission")
     public static void fully_occupied_pen_blocks_new_animals_at_the_open_gate(GameTestHelper h){
         var f=butcherPen(h);
         configure(f,HerdQuotas.Species.COW,2);
@@ -1292,7 +1301,7 @@ public final class IndustryGameTests {
 
     // Preparing and placing forty pieces alone needs 1,600 ticks. This
     // fixture adds a chest detour and a return through three gates to recover.
-    @GameTest(template="empty",timeoutTicks=3000,batch="butcher_nested_fence_resize")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3000,environment="residenciasaldeoes:batch/butcher_nested_fence_resize")
     public static void shepherd_expands_through_aligned_legacy_gates_before_recovering_its_piece(GameTestHelper h){
         var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
@@ -1336,7 +1345,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="butcher_gate_waypoint")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/butcher_gate_waypoint")
     public static void shepherd_crosses_opening_from_before_waypoint_to_recover_legacy_piece(GameTestHelper h){
         var f=animalPen(h,Profession.SHEPHERD);
         f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.SOUTH));
@@ -1363,7 +1372,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=365,batch="butcher_fence_top_landing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=365,environment="residenciasaldeoes:batch/butcher_fence_top_landing")
     public static void shepherd_steps_down_from_existing_fences_to_complete_the_outer_ring(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);
         level(f,2,25);
@@ -1393,7 +1402,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=365,batch="husbandry_safe_reduction")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=365,environment="residenciasaldeoes:batch/husbandry_safe_reduction")
     public static void butcher_guides_an_admitted_cow_before_reducing_the_area(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         configure(f,HerdQuotas.Species.COW,1);
@@ -1424,7 +1433,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=620,batch="kc155_farmer_pressure")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=620,environment="residenciasaldeoes:batch/kc155_farmer_pressure")
     public static void farmer_unloads_blocked_wheat_despite_room_for_unrelated_crop(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,36,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -1439,13 +1448,13 @@ public final class IndustryGameTests {
         collectorWorker.setNoAi(true);
         check(f.l.addFreshEntity(collectorWorker)&&ResidenceData.get(f.l).link(f.l,home,collectorWorker).equals("ok"),
                 "overlapping collector residency");
-        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"OverlapEmployer"));
+        var employer=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"OverlapEmployer"));
         employer.setPos(collectorWorker.position());
         collector.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer,collector,collectorWorker.getUUID(),Profession.COLLECTOR).equals("ok"),
                 "overlapping collector employment");
         var harvest=f.p.east().above();
-        f.l.setBlockAndUpdate(harvest.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.l.setBlockAndUpdate(harvest.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7));
         var ripe=Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7);
         f.l.setBlockAndUpdate(harvest,ripe);
         var target=f.p.east(6).above();
@@ -1472,7 +1481,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="kc175_farmer_recovery")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/kc175_farmer_recovery")
     public static void farmer_plants_when_stock_cannot_be_discarded(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,36,post->{});
         var target=f.p.east().above();
@@ -1480,7 +1489,7 @@ public final class IndustryGameTests {
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,0,2)))
             if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         for(var pos:List.of(target,mature))f.l.setBlockAndUpdate(pos.below(),
-            Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+            Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7));
         f.l.setBlockAndUpdate(mature,Blocks.CARROTS.defaultBlockState().setValue(CropBlock.AGE,7));
         for(int slot=0;slot<EmploymentData.COMMON;slot++)f.s.setItem(slot,new ItemStack(Items.WHEAT,64));
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS));
@@ -1496,7 +1505,7 @@ public final class IndustryGameTests {
             .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="kc175_farmer_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/kc175_farmer_return")
     public static void farmer_resumes_inside_field_when_post_approach_is_blocked(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,36,post->{});
         level(f,4,75);
@@ -1506,7 +1515,7 @@ public final class IndustryGameTests {
             f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,0,-2),f.p.offset(2,3,2)))
             if(!cell.equals(f.p))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
-        f.l.setBlockAndUpdate(workCell.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.l.setBlockAndUpdate(workCell.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7));
         f.l.setBlockAndUpdate(workCell,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.WOODEN_HOE));
@@ -1524,7 +1533,7 @@ public final class IndustryGameTests {
     }
 
     // Six admissions at twenty-tick decision intervals precede four sequential gate crossings.
-    @GameTest(template="empty",timeoutTicks=1300,batch="kc155_herd_reduction")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1300,environment="residenciasaldeoes:batch/kc155_herd_reduction")
     public static void butcher_reduces_six_registered_animals_peacefully(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(12288,0,8192));
         isolated.whenReady(h,()->exerciseSixAnimalReduction(h,isolated));
@@ -1592,7 +1601,7 @@ public final class IndustryGameTests {
             .thenExecute(()->{f.v.setNoAi(true);isolated.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1600,batch="kc178_butcher_surplus")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1600,environment="residenciasaldeoes:batch/kc178_butcher_surplus")
     public static void butcher_slaughters_selected_surplus_and_guides_unselected_animals_out(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(40960,0,45056));
         isolated.whenReady(h,()->{
@@ -1683,7 +1692,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1600,batch="kc178_butcher_return_breeder")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1600,environment="residenciasaldeoes:batch/kc178_butcher_return_breeder")
     public static void butcher_recovers_sixth_breeder_before_processing_four_surplus_cows(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(43008,0,45056));
         isolated.whenReady(h,()->{
@@ -1732,7 +1741,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=140,batch="herd_gate_lease")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=140,environment="residenciasaldeoes:batch/herd_gate_lease")
     public static void eviction_gate_waits_for_crossing_and_closes_with_animals_clear(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         var gate=f.p.south(3).above();
@@ -1755,7 +1764,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_bounds")
     public static void collector_area_choices_are_exact_and_persist(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR);
         int[] widths={25,55,75,100,125};
@@ -1778,7 +1787,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="collector_bound_freight")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/collector_bound_freight")
     public static void collector_walks_between_the_manually_bound_source_and_destination(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
         isolated.whenReady(h,()->{
@@ -1822,7 +1831,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="kc153_collector_edges")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/kc153_collector_edges")
     public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,43008));
         area.whenReady(h,()->exerciseCollectorCorners(h,area));
@@ -1874,7 +1883,7 @@ public final class IndustryGameTests {
             }).thenExecute(area::release).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="kc153_collector_travel")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/kc153_collector_travel")
     public static void collector_walks_to_a_far_drop_at_maximum_area_with_many_candidates(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,250,post->{});
         level(f,5,100);
@@ -1912,7 +1921,7 @@ public final class IndustryGameTests {
         if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_collector_sharing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_collector_sharing")
     public static void two_collectors_cannot_take_the_same_drop(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,32,post->{});
         var secondPost=f.p.east(4);
@@ -1927,7 +1936,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(worker);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID());
         check(ResidenceData.get(f.l).link(f.l,home.pos,worker).equals("ok"),"second collector residence");
-        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedCollector"));
+        var employer=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SharedCollector"));
         employer.setPos(worker.position());
         second.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer,second,worker.getUUID(),Profession.COLLECTOR).equals("ok"),"second collector hiring");
@@ -1940,7 +1949,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_bounds")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_bounds")
     public static void husbandry_capacity_follows_selected_width(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         check(!IndustrialRules.selectSize(f.l,f.s,9),"level one unlocked nine-block area");
@@ -1953,7 +1962,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="kc153_stock")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/kc153_stock")
     public static void shepherd_preserves_hidden_items_when_stock_is_full(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
         area.whenReady(h,()->{
@@ -1974,12 +1983,12 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_shifts")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_shifts")
     public static void butcher_waits_for_the_evening_bound_chest(GameTestHelper h){
         checksEveningDiscard(h,Profession.BUTCHER,Items.EGG);
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc153_shifts")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_shifts")
     public static void shepherd_waits_for_the_evening_bound_chest(GameTestHelper h){
         checksEveningDiscard(h,Profession.SHEPHERD,Items.WHITE_WOOL);
     }
@@ -2017,7 +2026,7 @@ public final class IndustryGameTests {
             }).thenIdle(4).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=50,batch="kc153_front")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=50,environment="residenciasaldeoes:batch/kc153_front")
     public static void automatic_gate_uses_four_facings_and_moves_an_old_owned_gate(GameTestHelper h){
         var f=animalPen(h,Profession.SHEPHERD);
         for(var at:BlockPos.betweenClosed(f.p.offset(-5,0,-5),f.p.offset(5,0,5)))
@@ -2048,7 +2057,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=950,batch="kc153_three_cows")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/kc153_three_cows")
     public static void three_cow_pen_blocks_a_fourth_and_respects_breeding_cooldown(GameTestHelper h){
         var f=butcherPen(h);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-7,0,-7),f.p.offset(7,0,7))){
@@ -2124,7 +2133,7 @@ public final class IndustryGameTests {
         return animal;
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void shepherd_shears_never_kills_and_expansion_only_breeding(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));f.s.setItem(28,new ItemStack(Items.WHEAT,4));
         var a=animal(f,EntityType.SHEEP,false);var b=animal(f,EntityType.SHEEP,false);step(f,2);
@@ -2135,14 +2144,14 @@ public final class IndustryGameTests {
         check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the selected pasture");
         step(f,1);check(f.l.getEntitiesOfClass(Sheep.class,IndustrialWork.area(f.l,f.s),Sheep::isBaby).size()==1,"expansion failed breeding");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void shepherd_progress_thresholds_and_broken_tool_stop(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);var sheep=animal(f,EntityType.SHEEP,false);f.s.setItem(27,new ItemStack(Items.SHEARS));
         for(int i=1;i<=100;i++){sheep.setSheared(false);step(f,1);var p=WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.SHEPHERD.id());check(p.xp()==i&&p.level()==Math.min(5,1+i/25),"shearing progression #"+i);}
         var tool=new ItemStack(Items.SHEARS);tool.setDamageValue(tool.getMaxDamage()-1);f.s.setItem(27,tool);sheep.setSheared(false);
         step(f,1);sheep.setSheared(false);step(f,1);check(f.s.getItem(27).isEmpty(),"tool did not break");sheep.setSheared(false);step(f,1);check(!sheep.isSheared(),"worked with broken tool");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void fractional_wear_is_exact_for_every_level_and_survives_nbt(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);
         for(int level=1;level<=5;level++){
@@ -2152,13 +2161,13 @@ public final class IndustryGameTests {
             check(tool.getDamageValue()==7-level&&tool.getOrCreateTag().getInt("KraftCityWearQuarters")==0,"fractional wear Lv"+level);
         }h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=420,batch="universal_professional_supply")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/universal_professional_supply")
     public static void farmer_walks_to_own_bound_discard_and_replants_without_taking_other_goods(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,4,post->{});
         for(var pos:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(12,-1,4)))
             f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         var planting=f.p.east().above();
-        f.l.setBlockAndUpdate(planting.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7));
+        f.l.setBlockAndUpdate(planting.below(),Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7));
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.IRON_HOE));
         var chest=bindOverlapBarrel(f.l,f.s,f.p.east(6));
         check(chest.getBlockPos().equals(br.com.kraftcity.logistics.DiscardBinding.boundPosition(f.l,f.s)),"fixture discard is not valid");
@@ -2182,7 +2191,7 @@ public final class IndustryGameTests {
         return center;
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="fisher_water_sources")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/fisher_water_sources")
     public static void fisher_validates_source_sheet_falling_columns_and_submerged_supports(GameTestHelper h) {
         var f=fixture(h,Profession.FISHERMAN);
         var center=fishingWater(f);
@@ -2207,7 +2216,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=150,batch="fisher_stock_revision")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=150,environment="residenciasaldeoes:batch/fisher_stock_revision")
     public static void fisher_requires_complete_water_and_completes_real_fish_table(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
         f.s.setItem(EmploymentData.TOOL,new ItemStack(Items.FISHING_ROD));
@@ -2237,7 +2246,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=240,batch="fisher_stock_revision")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=240,environment="residenciasaldeoes:batch/fisher_stock_revision")
     public static void fisher_levels_use_five_durations_and_all_seven_rods_land_one_fish(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
         fishingWater(f);
@@ -2267,7 +2276,7 @@ public final class IndustryGameTests {
         sequence.thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="kc178_fisher_discard")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/kc178_fisher_discard")
     public static void fisher_stores_four_catches_and_walks_to_discard_the_fifth(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
         fishingWater(f);
@@ -2296,7 +2305,7 @@ public final class IndustryGameTests {
             .thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="kc178_fisher_early_discard")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/kc178_fisher_early_discard")
     public static void fisher_discards_when_full_or_at_sunset_and_preserves_stock_if_blocked(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
         fishingWater(f);
@@ -2325,7 +2334,7 @@ public final class IndustryGameTests {
             .thenExecute(()->{f.l.setDayTime(1000);f.v.setNoAi(true);}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=130,batch="fisher_bite_boundaries")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=130,environment="residenciasaldeoes:batch/fisher_bite_boundaries")
     public static void fishing_bite_is_limited_to_the_final_two_hundred_active_ticks(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
         fishingWater(f);
@@ -2355,7 +2364,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100,batch="fisher_upgrade_and_pending")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/fisher_upgrade_and_pending")
     public static void fisher_rescales_active_progress_and_retries_an_old_catch_without_duplication(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
         fishingWater(f);
@@ -2384,16 +2393,16 @@ public final class IndustryGameTests {
         return count(f,Items.COD)+count(f,Items.SALMON)+count(f,Items.PUFFERFISH)+count(f,Items.TROPICAL_FISH);
     }
 
-    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=5100,environment="residenciasaldeoes:batch/fisher_complete_cycle")
     public static void fisher_diagram_one_north(GameTestHelper h){fullFishingExample(h,1,Direction.NORTH);}
 
-    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=5100,environment="residenciasaldeoes:batch/fisher_complete_cycle")
     public static void fisher_diagram_two_east(GameTestHelper h){fullFishingExample(h,2,Direction.EAST);}
 
-    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=5100,environment="residenciasaldeoes:batch/fisher_complete_cycle")
     public static void fisher_diagram_three_south(GameTestHelper h){fullFishingExample(h,3,Direction.SOUTH);}
 
-    @GameTest(template="empty",timeoutTicks=5100,batch="fisher_complete_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=5100,environment="residenciasaldeoes:batch/fisher_complete_cycle")
     public static void fisher_diagram_four_west(GameTestHelper h){fullFishingExample(h,4,Direction.WEST);}
 
     private static void fullFishingExample(GameTestHelper h,int depth,Direction front){
@@ -2431,19 +2440,19 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=3500,batch="fisher_original_dock")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3500,environment="residenciasaldeoes:batch/fisher_original_dock")
     public static void fisher_casts_into_open_water_beyond_the_intact_dock(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,16384));
         testFishingDock(h,area,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=1800,batch="fisher_dock_after_swimming")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/fisher_dock_after_swimming")
     public static void fisher_exits_the_pool_returns_up_the_intact_dock_and_catches_one_fish(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,17408));
         testFishingDock(h,area,true);
     }
 
-    @GameTest(template="empty",timeoutTicks=1800,batch="fisher_night_from_dock")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/fisher_night_from_dock")
     public static void fisher_leaves_the_raised_dock_and_climbs_home_from_the_ground(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,18432));
         var level=h.getLevel();
@@ -2487,7 +2496,7 @@ public final class IndustryGameTests {
             level.addFreshEntity(worker);
             check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the raised residence");
             var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-            var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"DockNightReturn"));
+            var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"DockNightReturn"));
             player.setPos(worker.position());
             station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
             check(Employment.hire(player,station,worker.getUUID(),Profession.FISHERMAN).equals("ok"),"Could not hire the fisherman");
@@ -2514,7 +2523,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=680,batch="fisher_intermediate_landing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=680,environment="residenciasaldeoes:batch/fisher_intermediate_landing")
     public static void fisher_descends_from_an_intermediate_landing_and_resumes_fishing(GameTestHelper h){
         var level=h.getLevel();
         var post=h.absolutePos(new BlockPos(18,30,8));
@@ -2539,7 +2548,7 @@ public final class IndustryGameTests {
         level.addFreshEntity(worker);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link the fisherman to his raised home");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"IntermediateLanding"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"IntermediateLanding"));
         player.setPos(worker.position());
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,station,worker.getUUID(),Profession.FISHERMAN).equals("ok"),"Could not hire fisherman");
@@ -2570,12 +2579,12 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=680,batch="fisher_safe_stair_descent")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=680,environment="residenciasaldeoes:batch/fisher_safe_stair_descent")
     public static void fisher_takes_the_complete_staircase_instead_of_an_unsafe_drop(GameTestHelper h){
         testFishingStairDescent(h,2,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=680,batch="fisher_supported_stair_start")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=680,environment="residenciasaldeoes:batch/fisher_supported_stair_start")
     public static void fisher_with_one_health_walks_from_an_overhang_without_falling(GameTestHelper h){
         testFishingStairDescent(h,5,true);
     }
@@ -2682,7 +2691,7 @@ public final class IndustryGameTests {
                         check(ResidentWaterEscape.active(f.v)&&f.v.isInWaterOrBubble()
                                 &&f.s.industry.getInt("fish_elapsed")==0,"the swimmer failed to interrupt fishing and take control");
                     }).thenWaitUntil(()->{
-                        check(!ResidentWaterEscape.active(f.v)&&!f.v.isInWaterOrBubble()&&f.v.isOnGround()
+                        check(!ResidentWaterEscape.active(f.v)&&!f.v.isInWaterOrBubble()&&f.v.onGround()
                                 &&f.v.getHealth()==f.v.getMaxHealth(),"no dry exit from the original pool: "+f.v.position());
                     });
             }
@@ -2699,7 +2708,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="fisher_invalid_geometry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/fisher_invalid_geometry")
     public static void fisher_rejects_thin_narrow_falling_or_obstructed_pools(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN,8,post->{});
         var center=fishingWater(f);
@@ -2727,7 +2736,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=6500,batch="fisher_complete_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=6500,environment="residenciasaldeoes:batch/fisher_complete_cycle")
     public static void fisher_crafts_a_rod_and_fishes_for_six_thousand_active_ticks(GameTestHelper h){
         var f=fixture(h,Profession.FISHERMAN);
         var data=EmploymentData.get(f.l);
@@ -2759,7 +2768,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->busyQueue.forEach(station->station.active=false)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=650,batch="trainer_taming")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/trainer_taming")
     public static void trainer_logical_caretaker_no_player_owner_and_no_theft(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         f.s.setItem(28,new ItemStack(Items.BONE,64));
@@ -2778,7 +2787,7 @@ public final class IndustryGameTests {
             check(restored.getPersistentData().getUUID("KraftCityCaretaker").equals(f.v.getUUID()),"caretaker not persistent");
         });
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void trainer_fills_capacity_with_real_wolf_offspring(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);level(f,2,25);f.s.setItem(29,new ItemStack(Items.BEEF,4));
         var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
@@ -2791,7 +2800,7 @@ public final class IndustryGameTests {
         step(f,1);check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).size()==1,"no real wolf child");
         check(count(f,Items.BEEF)==2,"wolf food consumed incorrectly");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=420,batch="trainer_rest_positions")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/trainer_rest_positions")
     public static void trainer_wolves_walk_to_four_rotated_blue_cells_and_resume_at_dawn(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
         level(f,4,75);
@@ -2826,37 +2835,37 @@ public final class IndustryGameTests {
             .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=560,batch="trainer_rest_six")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=560,environment="residenciasaldeoes:batch/trainer_rest_six")
     public static void six_wolves_return_over_mixed_floor_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.NORTH,5,7,6,Set.of(
                 new BlockPos(-2,1,-2),new BlockPos(0,1,-2),new BlockPos(2,1,-2),
                 new BlockPos(-2,1,0),new BlockPos(2,1,0)));
     }
 
-    @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_two")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=430,environment="residenciasaldeoes:batch/trainer_rest_two")
     public static void two_wolves_return_to_south_facing_post_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.SOUTH,2,7,2,Set.of(new BlockPos(-2,1,2),new BlockPos(2,1,2)));
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="trainer_rest_single")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/trainer_rest_single")
     public static void one_wolf_returns_to_west_facing_post_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.WEST,1,7,1,Set.of(new BlockPos(-2,1,0)));
     }
 
-    @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_three")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=430,environment="residenciasaldeoes:batch/trainer_rest_three")
     public static void three_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.NORTH,3,7,3,Set.of(
             new BlockPos(-2,1,-2),new BlockPos(2,1,-2),new BlockPos(0,1,-2)));
     }
 
-    @GameTest(template="empty",timeoutTicks=510,batch="trainer_rest_five")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=510,environment="residenciasaldeoes:batch/trainer_rest_five")
     public static void five_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
         exerciseNightReturn(h,Direction.NORTH,5,7,5,Set.of(
             new BlockPos(-2,1,-2),new BlockPos(0,1,-2),new BlockPos(2,1,-2),
             new BlockPos(-2,1,0),new BlockPos(2,1,0)));
     }
 
-    @GameTest(template="empty",timeoutTicks=540,batch="trainer_rest_changes")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=540,environment="residenciasaldeoes:batch/trainer_rest_changes")
     public static void a_growing_wolf_pack_preserves_the_shared_blue_cells(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(263168,0,196608));
         area.whenReady(h,()->{
@@ -2907,7 +2916,7 @@ public final class IndustryGameTests {
             "Wolves have not settled in the updated formation: "+wolves.stream().map(Wolf::position).toList());
     }
 
-    @GameTest(template="empty",timeoutTicks=440,batch="trainer_rest_gate")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=440,environment="residenciasaldeoes:batch/trainer_rest_gate")
     public static void resting_wolves_enter_a_closed_pen_and_release_its_gate(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
         level(f,2,0);
@@ -2985,7 +2994,7 @@ public final class IndustryGameTests {
                 "Incorrect or overlapping individual positions: "+occupied);
         }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
                 pack.stream().filter(Wolf::isInSittingPose).count()==Math.max(0,number-rank),
-                "Active wolves did not wake or a legacy excess wolf lost its orphan rest: time="+f.l.getDayTime()
+                "Active wolves did not wake or a legacy excess wolf lost its orphan rest: time="+f.l.getOverworldClockTime()
                     +" worker="+f.s.worker+" level="+IndustrialRules.level(f.l,f.s)
                     +" wolves="+pack.stream().map(wolf->wolf.position()+" sit="+wolf.isInSittingPose()+" ordered="
                         +wolf.isOrderedToSit()+" managed="+WolfTrainerWork.managed(f.l,wolf)
@@ -2994,7 +3003,7 @@ public final class IndustryGameTests {
                 .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="trainer_remote_capacity")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/trainer_remote_capacity")
     public static void trainer_counts_unloaded_patrol_and_sitting_wolves_before_breeding(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(26624,0,19456));
         var patrol=h.absolutePos(new BlockPos(28,3,8)).offset(area.offset);
@@ -3035,7 +3044,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="trainer_managed_livestock")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/trainer_managed_livestock")
     public static void trainer_protects_a_cow_crossing_into_a_breeders_area_before_admission(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,24,post->{});
         var post=f.p.east(9);
@@ -3050,7 +3059,7 @@ public final class IndustryGameTests {
         breederWorker.setPos(Vec3.atBottomCenterOf(post.south().above()));
         f.l.addFreshEntity(breederWorker);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,breederWorker).equals("ok"),"Breeder residence");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerDefense"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerDefense"));
         player.setPos(breederWorker.position());
         breeder.setItem(31,new ItemStack(Items.EMERALD,30));
         check(Employment.hire(player,breeder,breederWorker.getUUID(),Profession.BREEDER).equals("ok"),"Breeder hire");
@@ -3085,7 +3094,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=160,batch="wolf_butcher_boundary")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/wolf_butcher_boundary")
     public static void unregistered_cow_is_protected_at_the_butchers_boundary_until_it_leaves(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,24,post->{});
         var post=f.p.east(9);
@@ -3101,7 +3110,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(worker);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,worker).equals("ok"),
             "Butcher residence");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerBoundary"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"TrainerBoundary"));
         player.setPos(worker.position());
         butcher.setItem(31,new ItemStack(Items.EMERALD,30));
         check(Employment.hire(player,butcher,worker.getUUID(),Profession.BUTCHER).equals("ok"),"Butcher hire");
@@ -3126,7 +3135,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100,batch="trainer_restored_taming")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/trainer_restored_taming")
     public static void trained_wolves_remain_active_after_loading_without_a_vanilla_owner(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         level(f,2,0);
@@ -3170,7 +3179,7 @@ public final class IndustryGameTests {
         if(safe)f.l.setBlock(p.below(),Blocks.CAMPFIRE.defaultBlockState(),3);
         return p;
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void beekeeper_bottles_before_shears_no_lost_consumables(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.s.setItem(0,new ItemStack(Items.GLASS_BOTTLE,2));
@@ -3188,7 +3197,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="apiary_outputs")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/apiary_outputs")
     public static void beekeeper_full_inventory_preserves_bottle_and_honey_then_collects_without_smoke(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.s.setItem(28,new ItemStack(Items.GLASS_BOTTLE));
@@ -3213,7 +3222,7 @@ public final class IndustryGameTests {
         return bee;
     }
 
-    @GameTest(template="empty",timeoutTicks=50,batch="apiary_tame")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=50,environment="residenciasaldeoes:batch/apiary_tame")
     public static void beekeeper_bonds_bees_after_one_three_and_five_flowers(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         for(int required:new int[]{1,3,5}){
@@ -3237,7 +3246,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="apiary_breeding")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/apiary_breeding")
     public static void beekeeper_breeds_bees_without_destroying_hives(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         var hive=f.p.west(2).above();
@@ -3257,7 +3266,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=110,batch="apiary_live_capacity")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=110,environment="residenciasaldeoes:batch/apiary_live_capacity")
     public static void apiary_counts_only_live_hives_and_physical_occupants(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER,32,post->{});
         level(f,5,100);
@@ -3295,7 +3304,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=50,batch="apiary_area")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=50,environment="residenciasaldeoes:batch/apiary_area")
     public static void apiary_dimensions_and_hive_limits_follow_manual_selection(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(57344,0,-40960));
         isolated.whenReady(h,()->{
@@ -3348,7 +3357,7 @@ public final class IndustryGameTests {
             }
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="apiary_nectar")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/apiary_nectar")
     public static void apiary_uses_vanilla_nectar_and_protects_only_its_bonded_bees(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.l.setRainLevel(0);
@@ -3389,7 +3398,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="apiary_harvest_safety")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/apiary_harvest_safety")
     public static void apiary_waits_for_stored_and_outdoor_wild_bees_per_hive(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(41472,0,47104));
         isolated.include(h.absolutePos(new BlockPos(28,5,8)).offset(isolated.offset));
@@ -3449,7 +3458,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="apiary_hive_path")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/apiary_hive_path")
     public static void apiary_walks_around_a_wall_to_reach_a_hive(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3467,7 +3476,7 @@ public final class IndustryGameTests {
             "Waiting for a physical approach around the wall"));
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="apiary_held_tools")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/apiary_held_tools")
     public static void apiary_hand_prefers_flower_then_bottle_then_shears(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.v.setPos(Vec3.atBottomCenterOf(f.p.above()));
@@ -3498,7 +3507,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="apiary_lure")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/apiary_lure")
     public static void apiary_lures_at_ten_blocks_and_bonds_only_inside(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3520,22 +3529,22 @@ public final class IndustryGameTests {
             "Waiting for the bee to fly into the apiary for one flower: "+bee.position()));
     }
 
-    @GameTest(template="empty",timeoutTicks=1000,batch="apiary_scheduled_no_hive")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/apiary_scheduled_no_hive")
     public static void apiary_scheduled_taming_without_hive_around_obstacle(GameTestHelper h){
         scheduledTaming(h,Items.POPPY,5,false,true);
     }
 
-    @GameTest(template="empty",timeoutTicks=1000,batch="apiary_scheduled_hive")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/apiary_scheduled_hive")
     public static void apiary_scheduled_taming_with_hive(GameTestHelper h){
         scheduledTaming(h,Items.DANDELION,9,true,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=1000,batch="apiary_scheduled_close")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/apiary_scheduled_close")
     public static void apiary_scheduled_taming_at_two_blocks(GameTestHelper h){
         scheduledTaming(h,Items.CORNFLOWER,2,false,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=160,batch="apiary_scheduled_protection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/apiary_scheduled_protection")
     public static void apiary_taming_uses_flower_in_forge_interaction(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         var start=Vec3.atBottomCenterOf(f.p.above());
@@ -3549,7 +3558,7 @@ public final class IndustryGameTests {
             actualItem[0]=event.getItemStack().is(Items.POPPY);
             if(!actualItem[0])event.setCanceled(true);
         };
-        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.NORMAL,false,
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.listener.Priority.NORMAL,false,
             net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteract.class,protection);
         try{
             step(f,1);
@@ -3590,14 +3599,14 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1200,batch="apiary_three_wild")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1200,environment="residenciasaldeoes:batch/apiary_three_wild")
     public static void three_wild_bees_with_mob_griefing_disabled(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         f.l.setRainLevel(0);
         var start=Vec3.atBottomCenterOf(f.p.above());
         f.v.setPos(start);
-        var rule=f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+        var rule=f.l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_MOBGRIEFING);
         rule.set(false,f.l.getServer());
         h.runAfterDelay(1150,()->rule.set(true,f.l.getServer()));
         var bees=new ArrayList<Bee>();
@@ -3619,7 +3628,7 @@ public final class IndustryGameTests {
     }
 
 
-    @GameTest(template="empty",timeoutTicks=230,batch="apiary_roster_repair")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=230,environment="residenciasaldeoes:batch/apiary_roster_repair")
     public static void apiary_repairs_missing_records_without_touching_live_or_housed_bees(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.l.setRainLevel(0);
@@ -3646,7 +3655,7 @@ public final class IndustryGameTests {
         var last=new ChunkPos(new BlockPos(area.maxX,0,area.maxZ));
         h.startSequence().thenWaitUntil(()->{
             for(int x=first.x;x<=last.x;x++)for(int z=first.z;z<=last.z;z++)
-                check(f.l.getChunkSource().getChunkNow(x,z)!=null&&f.l.areEntitiesLoaded(ChunkPos.asLong(x,z)),
+                check(f.l.getChunkSource().getChunkNow(x,z)!=null&&f.l.areEntitiesLoaded(ChunkPos.pack(x,z)),
                     "Waiting for apiary surroundings");
         }).thenExecute(()->{
             check(server.getCommands().performPrefixedCommand(source,command+orphan+" "+liveId)==0&&roster.size()==3,
@@ -3664,7 +3673,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=350,batch="kc130_idle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=350,environment="residenciasaldeoes:batch/kc130_idle")
     public static void idle_industrial_worker_walks_and_stops_for_work(GameTestHelper h){
         // The GameTest runner keeps other fixtures' stations in the same level.
         // Vertically separate this farm from large neighboring lumberjack areas.
@@ -3692,12 +3701,12 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=90,batch="kc130_bond")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=90,environment="residenciasaldeoes:batch/kc130_bond")
     public static void apiary_worker_death_releases_colony_and_replacement_tames_same_bees(GameTestHelper h){
         verifyApiaryReplacement(h,true);
     }
 
-    @GameTest(template="empty",timeoutTicks=90,batch="apiary_replacement_dismiss")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=90,environment="residenciasaldeoes:batch/apiary_replacement_dismiss")
     public static void apiary_dismissal_requires_replacement_to_tame_before_harvest(GameTestHelper h){
         verifyApiaryReplacement(h,false);
     }
@@ -3720,7 +3729,7 @@ public final class IndustryGameTests {
         var hive=(BeehiveBlockEntity)f.l.getBlockEntity(hivePos);
         hive.addOccupant(colony.get(2),false);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ApiaryReplacement"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"ApiaryReplacement"));
         player.setPos(start);
         if(death)f.v.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,200);
         else {
@@ -3754,7 +3763,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=270,batch="kc130_hive_stock")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=270,environment="residenciasaldeoes:batch/kc130_hive_stock")
     public static void apiary_saves_occupied_nest_and_replaces_it_on_an_isolated_fence(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(102400,0,106496));
         area.whenReady(h,()->{
@@ -3808,7 +3817,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="apiary_hive_front")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/apiary_hive_front")
     public static void apiary_places_the_hive_facing_each_work_block_front(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3831,7 +3840,7 @@ public final class IndustryGameTests {
         sequence.thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=450,batch="kc131_hive_reduction")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=450,environment="residenciasaldeoes:batch/kc131_hive_reduction")
     public static void apiary_shrinks_waits_for_its_bee_and_recognizes_existing_hives_on_expansion(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3879,7 +3888,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=700,batch="kc131_hive_craft")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/kc131_hive_craft")
     public static void apiary_crafts_only_for_open_capacity_and_consumes_exact_split_ingredients(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -3937,7 +3946,7 @@ public final class IndustryGameTests {
             f.s.setItem(slot,full?new ItemStack(Items.COBBLESTONE,64):ItemStack.EMPTY);
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="kc131_comb_reserve")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/kc131_comb_reserve")
     public static void apiary_discards_only_combs_above_the_shared_reserve(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         var pos=f.p.west().above();
@@ -3957,7 +3966,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="kc130_hive_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/kc130_hive_cycle")
     public static void apiary_nectar_visit_shortens_only_for_a_bound_bee(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         f.l.setRainLevel(0);f.l.setThunderLevel(0);f.l.setDayTime(1000);
@@ -3987,7 +3996,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="apiary_boundaries")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/apiary_boundaries")
     public static void apiary_bonded_movement_is_bounded_on_all_six_faces(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         var bee=apiaryBee(f,1);
@@ -4005,7 +4014,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void all_jobs_keep_shared_inventory_and_additive_save_data(GameTestHelper h){
         for(Profession p:Profession.values())if(p.sector==Profession.Sector.INDUSTRIAL){
             var f=fixture(h,p);
@@ -4029,7 +4038,7 @@ public final class IndustryGameTests {
                         &&restored.industry.getCompound("aquarium").getInt("phase_elapsed")==42,"persist aquarium slots and cycle");
             }else check(restored.getItem(0).getCount()==7&&restored.getItem(26).isEmpty()
                     &&restored.industry.getLong("fish_elapsed")==42,"persist "+p);
-            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
+            var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SharedJob"));var a=new WorkMenu(1,player.getInventory(),f.s,false,null);var b=new WorkMenu(2,player.getInventory(),f.s,false,f.v.getUUID());
             int expectedSlots=switch(p){
                 case AQUARIST->52;
                 case BUTCHER->58;
@@ -4044,7 +4053,7 @@ public final class IndustryGameTests {
             f.v.discard();
         }h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_xp_bar_tracks_cumulative_thresholds_and_maximum(GameTestHelper h){
         check(IndustrialRules.farmerXpBarWidth(1,0,182)==0,"empty experience");
         check(IndustrialRules.farmerXpBarWidth(2,38,182)==94,"proportional experience");
@@ -4053,13 +4062,13 @@ public final class IndustryGameTests {
             &&IndustrialRules.farmerXpBarWidth(5,Long.MAX_VALUE,182)==182,"full maximum level bar");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void legacy_employment_schema_loads_without_reset_or_inventory_migration(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(0,new ItemStack(Items.APPLE,13));var tag=EmploymentData.get(f.l).save(new CompoundTag());
         for(Tag raw:tag.getList("stations",Tag.TAG_COMPOUND))((CompoundTag)raw).remove("industry");
         var old=EmploymentData.load(tag).station(f.s.id);check(old.getItem(0).getCount()==13&&old.industry.isEmpty()&&old.worker.equals(f.v.getUUID()),"schema1 compatibility");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void area_selection_respects_level_and_lv5_smaller_options(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         for(int lv=1;lv<=5;lv++){
@@ -4075,7 +4084,7 @@ public final class IndustryGameTests {
         check(IndustrialRules.size(f.l,f.s)==11,"legacy active area lost during migration");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void discard_keeps_plantable_reserve_and_transfers_excess_exactly(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);BlockPos p=f.p.west();f.l.setBlock(p,Blocks.BARREL.defaultBlockState(),3);f.s.industry.putLong("discard",p.asLong());
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,40));f.s.setItem(1,new ItemStack(Items.WHEAT,20));
@@ -4083,7 +4092,7 @@ public final class IndustryGameTests {
         check(f.s.getItem(0).getCount()==10&&count(f,Items.WHEAT)==0,"reserve/excess");int seeds=0,wheat=0;for(int i=0;i<27;i++){if(chest.getItem(i).is(Items.WHEAT_SEEDS))seeds+=chest.getItem(i).getCount();if(chest.getItem(i).is(Items.WHEAT))wheat+=chest.getItem(i).getCount();}
         check(seeds==30&&wheat==20,"discard duplication/loss");IndustrialWork.deposit(f.l,f.s,f.v);check(f.s.getItem(0).getCount()==10,"reserve deposited twice");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void automatic_discard_prioritizes_boundary_left_and_partial_fallback(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var nearLeft=f.p.west(3);
@@ -4109,7 +4118,7 @@ public final class IndustryGameTests {
         f.s.industry.putLong("discard",far.asLong());
         f.s.setItem(0,new ItemStack(Items.CARROT,15));
         var protection=new Object(){
-            @net.minecraftforge.eventbus.api.SubscribeEvent
+            @net.minecraftforge.eventbus.api.listener.SubscribeEvent
             public void protect(WorkActionEvent event){if(event.position.equals(protectedPos))event.setCanceled(true);}
         };
         MinecraftForge.EVENT_BUS.register(protection);
@@ -4126,10 +4135,10 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void protection_cancels_without_consuming_and_alert_is_throttled(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,10));var p=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
-        var listener=new Object(){@net.minecraftforge.eventbus.api.SubscribeEvent public void deny(WorkActionEvent e){if(e.station.id.equals(f.s.id))e.setCanceled(true);}};
+        var listener=new Object(){@net.minecraftforge.eventbus.api.listener.SubscribeEvent public void deny(WorkActionEvent e){if(e.station.id.equals(f.s.id))e.setCanceled(true);}};
         MinecraftForge.EVENT_BUS.register(listener);try{step(f,2);check(f.l.getBlockState(p).getValue(CropBlock.AGE)==7&&f.s.getItem(27).getDamageValue()==0,"protection bypass");long at=f.s.industry.getCompound("alerts").getLong("protection");step(f,1);check(f.s.industry.getCompound("alerts").getLong("protection")==at,"alert spam");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
     private static List<Item> hoeMaterials() {
@@ -4137,14 +4146,14 @@ public final class IndustryGameTests {
             IndustrialTools.HOE.get(), Items.DIAMOND_HOE, Items.NETHERITE_HOE);
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void farmer_registered_hoes_harvest_and_preserve_wear(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,20));
         var target=crop(f,Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,7));
         int[] maximum={1,1,2,3,4,5,7};
         var materials=hoeMaterials();
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"MaterialLoadout"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"MaterialLoadout"));
         var menu=new WorkMenu(1,player.getInventory(),f.s,false,null);
         for(var hoe : materials) {
             var offered=new ItemStack(hoe);
@@ -4174,7 +4183,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kraftcity_material_equipment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void material_yields_are_uniform_and_gold_is_a_single_ten_percent_roll(GameTestHelper h) {
         int[] maxima={1,1,2,3,4,5,7};
         var random=net.minecraft.util.RandomSource.create(6192);
@@ -4200,14 +4209,14 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void custom_tool_recipes_tiers_and_variants_are_registered(GameTestHelper h){
         check(IndustrialTools.tier(new ItemStack(IndustrialTools.HOE.get()))==3,"emerald tier");
         for(String id:List.of("emerald_hoe","emerald_axe","emerald_sword","wood_shears","gold_shears","emerald_shears","diamond_shears","netherite_shears","iron_fishing_rod","gold_fishing_rod","emerald_fishing_rod","diamond_fishing_rod","netherite_fishing_rod","stone_shears","stone_fishing_rod"))
-            check(h.getLevel().getRecipeManager().byKey(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",id)).isPresent(),"missing recipe "+id);
+            check(h.getLevel().getRecipeManager().byKey(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",id)).isPresent(),"missing recipe "+id);
         check(Items.SHEARS.getMaxDamage()==238&&Items.FISHING_ROD.getMaxDamage()==64,"vanilla overwritten");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void seven_materials_and_stone_stack_data(GameTestHelper h){
         var rows=IndustrialTools.matrix();
         var unique=new HashSet<Item>();
@@ -4226,7 +4235,7 @@ public final class IndustryGameTests {
             tool.getOrCreateTag().putString("GameTest","stone");
             check(ItemStack.matches(tool,ItemStack.of(tool.save(new CompoundTag()))),"Stone tool lost NBT");
         }
-        var player=FakePlayerFactory.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"StoneToolCrafting"));
+        var player=WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"StoneToolCrafting"));
         var menu=new net.minecraft.world.inventory.CraftingMenu(0,player.getInventory());
         var grid=new net.minecraft.world.inventory.CraftingContainer(menu,3,3);
         grid.setItem(1,new ItemStack(Items.COBBLESTONE));
@@ -4241,11 +4250,11 @@ public final class IndustryGameTests {
 
     private static void checkStoneRecipe(GameTestHelper h,net.minecraft.world.inventory.CraftingContainer grid,String id,Item item){
         var recipe=h.getLevel().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,h.getLevel()).orElseThrow();
-        check(recipe.getId().equals(new net.minecraft.resources.ResourceLocation("residenciasaldeoes",id))
+        check(recipe.getId().equals(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",id))
             &&recipe.assemble(grid).is(item),"Stone recipe did not craft "+id);
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void shepherd_works_with_stone_shears(GameTestHelper h){
         var shears=new ItemStack(IndustrialTools.matrix().get(3).get(1));
         var shepherd=fixture(h,Profession.SHEPHERD);
@@ -4256,7 +4265,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=600,batch="apiary_bound_wood_supply")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=600,environment="residenciasaldeoes:batch/apiary_bound_wood_supply")
     public static void apiary_walks_to_bound_lumberjack_and_crafts_from_one_log(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-3,0,-2),f.p.offset(3,0,13)))
@@ -4291,7 +4300,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="shepherd_bound_supply")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/shepherd_bound_supply")
     public static void shepherd_walks_to_bound_farmer_supply_without_remote_transfer(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);
         for(var pos:BlockPos.betweenClosed(f.p.offset(-3,0,-2),f.p.offset(3,0,12))){
@@ -4319,7 +4328,7 @@ public final class IndustryGameTests {
         h.succeedWhen(()->check(chest.getItem(0).getCount()==18&&chest.getItem(1).getCount()==20
             &&f.v.distanceToSqr(Vec3.atCenterOf(barrel))<=9,"physical wheat supply not received"));
     }
-    @GameTest(template="empty",timeoutTicks=1050,batch="industry_supply_limit_walk")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1050,environment="residenciasaldeoes:batch/industry_supply_limit_walk")
     public static void shepherd_walks_to_supply_at_100_and_leaves_a_chest_at_101_intact(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(12288,0,-12288));
         area.whenReady(h,()->{
@@ -4362,7 +4371,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=270,batch="industry_shepherd_night_delivery")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=270,environment="residenciasaldeoes:batch/industry_shepherd_night_delivery")
     public static void night_stops_production_deposits_once_and_keeps_home(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -4392,7 +4401,7 @@ public final class IndustryGameTests {
             f.l.setDayTime(1000);
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=90,batch="trainer_care")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=90,environment="residenciasaldeoes:batch/trainer_care")
     public static void trainer_care_keeps_bones_at_or_above_half_and_heals_below(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         var wolf=animal(f,EntityType.WOLF,false);
@@ -4421,20 +4430,20 @@ public final class IndustryGameTests {
             check(f.s.getItem(28).getCount()==2,"care cooldown bypass");
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void two_posts_cannot_shear_or_harvest_same_target_twice(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD);f.s.setItem(27,new ItemStack(Items.SHEARS));var sheep=animal(f,EntityType.SHEEP,false);step(f,1);int n=count(f,Items.WHITE_WOOL);
         var pos=f.p.east(2);f.l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var second=EntityType.VILLAGER.create(f.l);second.setAge(0);second.setNoAi(true);second.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);f.l.addFreshEntity(second);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,second).equals("ok"),"second home");
         var post=((WorkBlockEntity)f.l.getBlockEntity(pos)).station();post.setItem(31,new ItemStack(Items.EMERALD,10));
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SecondJob"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SecondJob"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
         check(Employment.hire(player,post,second.getUUID(),Profession.SHEPHERD).equals("ok"),"second job");post.setItem(27,new ItemStack(Items.SHEARS));IndustrialWork.tick(f.l,post);
         int extra=0;for(int i=0;i<27;i++)if(post.getItem(i).is(Items.WHITE_WOOL))extra+=post.getItem(i).getCount();
         check(n>0&&count(f,Items.WHITE_WOOL)==n&&extra==0,"duplicate shared target action");h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=270,batch="breeder_milk")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=270,environment="residenciasaldeoes:batch/breeder_milk")
     public static void milk_exchange_reuses_freed_slot_and_respects_cooldown(GameTestHelper h){
         var f=animalPen(h,Profession.BREEDER);
         configure(f,HerdQuotas.Species.COW,1);
@@ -4447,7 +4456,7 @@ public final class IndustryGameTests {
                 .thenExecute(()->check(count(f,Items.MILK_BUCKET)==1&&count(f,Items.BUCKET)==1,"milk cooldown bypass")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="breeder_chickens")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/breeder_chickens")
     public static void breeder_walks_for_eggs_and_breeds_chickens_without_slaughter(GameTestHelper h){
         var f=animalPen(h,Profession.BREEDER);
         level(f,2,25);
@@ -4490,7 +4499,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=780,batch="breeder_replacements")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=780,environment="residenciasaldeoes:batch/breeder_replacements")
     public static void escaped_cow_and_chicken_release_their_places_for_live_replacements(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(267264,0,196608));
         isolated.whenReady(h,()->{
@@ -4545,7 +4554,7 @@ public final class IndustryGameTests {
                         "Replacements were not admitted within "+(f.l.getGameTime()-replacementStarted)+" ticks: worker="+f.v.position()+" path="+
                         f.v.getNavigation().getTargetPos()+" cow="+newCow.position()+newCow.getPersistentData()+
                         " hen="+newHen.position()+newHen.getPersistentData()+" visible="+f.v.hasLineOfSight(newHen)+
-                        " ground="+f.v.isOnGround()+" nav="+!f.v.getNavigation().isDone()+" owned="+IndustrialWork.ownsNavigation(f.v)+
+                        " ground="+f.v.onGround()+" nav="+!f.v.getNavigation().isDone()+" owned="+IndustrialWork.ownsNavigation(f.v)+
                         " items="+f.l.getEntitiesOfClass(ItemEntity.class,area.inflate(2)).stream().map(item->item.getItem().toString()).toList()+
                         " worker_data="+f.v.getPersistentData()+" station="+f.s.industry))
                         .thenExecute(()->{
@@ -4566,7 +4575,7 @@ public final class IndustryGameTests {
             &&data.hasUUID("KCHerdWorker")&&fixture.v.getUUID().equals(data.getUUID("KCHerdWorker"));
     }
 
-    @GameTest(template="empty",timeoutTicks=340,batch="breeder_interrupted_gate")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=340,environment="residenciasaldeoes:batch/breeder_interrupted_gate")
     public static void breeder_gate_closes_after_interruption_and_a_denied_interaction(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(268800,0,196608));
         isolated.whenReady(h,()->{
@@ -4603,7 +4612,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=370,batch="wolf_patrol_gate")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=370,environment="residenciasaldeoes:batch/wolf_patrol_gate")
     public static void blacklisted_cow_is_reached_through_the_closed_trainer_gate(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(269312,0,196608));
         isolated.whenReady(h,()->{
@@ -4633,7 +4642,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=440,batch="wolf_three_blacklisted_species")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=440,environment="residenciasaldeoes:batch/wolf_three_blacklisted_species")
     public static void wolves_expulse_cows_chickens_and_pigs_without_biting(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(268288,0,196608));
         for(int x=36;x<=68;x+=8)for(int z=-8;z<=8;z+=8)
@@ -4673,7 +4682,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=560,batch="orphan_wolf_reassociation")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=560,environment="residenciasaldeoes:batch/orphan_wolf_reassociation")
     public static void new_trainer_recovers_old_wolves_before_a_wild_wolf(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(262144,0,196608));
         area.whenReady(h,()->{
@@ -4730,7 +4739,7 @@ public final class IndustryGameTests {
                     unloading.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
                     check(f.l.addFreshEntity(next)&&ResidenceData.get(f.l).link(f.l,house,next).equals("ok"),"Replacement residence");
                     f.s.setItem(31,new ItemStack(Items.EMERALD,64));
-                    var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ReplacementTrainer"));
+                    var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"ReplacementTrainer"));
                     player.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
                     check(Employment.hire(player,f.s,next.getUUID(),Profession.WOLF_TRAINER).equals("ok"),"Replacement hire");
                     next.setPos(Vec3.atBottomCenterOf(f.p.north(2).above()));
@@ -4761,7 +4770,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",batch="trainer_bounds")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/trainer_bounds")
     public static void trainer_has_fixed_area_and_capacity_matching_each_rank(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         f.s.industry.putInt("butcher_width",15);
@@ -4780,7 +4789,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="trainer_legacy_migration")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/trainer_legacy_migration")
     public static void legacy_wolf_profession_retains_post_inventory_and_progress(GameTestHelper h){
         var f=fixture(h,Profession.BREEDER);
         level(f,3,50);
@@ -4799,7 +4808,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=120,batch="professional_routines")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=120,environment="residenciasaldeoes:batch/professional_routines")
     public static void worker_chest_openers_share_a_lid_and_barrel_closes(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var second=EntityType.VILLAGER.create(f.l);
@@ -4824,7 +4833,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="professional_container_transfer")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/professional_container_transfer")
     public static void only_real_nearby_transfer_opens_both_halves_of_a_trapped_chest(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var first=f.p.south(3).above();
@@ -4853,7 +4862,7 @@ public final class IndustryGameTests {
             "Double chest retained a worker")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="professional_routines")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/professional_routines")
     public static void saved_worker_barrel_closes_after_chunk_load(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(3,3,3));
@@ -4870,7 +4879,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=340,batch="trainer_supplier")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=340,environment="residenciasaldeoes:batch/trainer_supplier")
     public static void trainer_walks_to_a_soldiers_bound_barrel_for_bones(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,15)))
@@ -4898,7 +4907,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=450,batch="wolf_intimidation")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=450,environment="residenciasaldeoes:batch/wolf_intimidation")
     public static void one_wolf_claims_a_passive_target_and_the_pack_retaliates_at_full_damage(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         level(f,3,0);
@@ -4913,7 +4922,7 @@ public final class IndustryGameTests {
         var target=animal(f,EntityType.COW,false);
         target.setPos(first.position().add(1,0,0));
         second.setPos(first.position().add(-4,0,0));
-        check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
+        check(WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:cow")),"cow policy");
         float max=target.getHealth();
         WolfTrainerWork.tick(f.l,first);
         check(first.getTarget()==target&&second.getTarget()!=target&&third.getTarget()!=target,
@@ -4931,7 +4940,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="kc178_wolf_flight")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/kc178_wolf_flight")
     public static void three_wolves_claim_different_animals_and_drive_one_past_the_border(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(43008,0,45056));
         // The far side of the pasture can straddle a chunk border on either Z edge.
@@ -4962,7 +4971,7 @@ public final class IndustryGameTests {
             cow.setNoAi(true);
             cows.add(cow);
         }
-        check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow policy");
+        check(WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:cow")),"cow policy");
         var leading=wolves.get(0);
         var center=Vec3.atCenterOf(f.p);
         WolfTrainerWork.tick(f.l,leading);
@@ -4990,7 +4999,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->{cows.forEach(Entity::discard);wolves.forEach(Entity::discard);isolated.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=250,batch="butcher_egg_pickup")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=250,environment="residenciasaldeoes:batch/butcher_egg_pickup")
     public static void butcher_walks_to_an_egg_inside_the_pen_and_stores_it_once(GameTestHelper h){
         var f=butcherPen(h);
         var pos=f.p.east(2).south(2).above();
@@ -5003,7 +5012,7 @@ public final class IndustryGameTests {
             "a valid egg inside the butcher's pen was not collected physically"));
     }
 
-    @GameTest(template="empty",batch="professional_routines")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/professional_routines")
     public static void husbandry_professional_slots_preserve_legacy_items(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         f.s.setItem(28,new ItemStack(Items.CARROT,3));
@@ -5023,7 +5032,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="husbandry_fence_bulk")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/husbandry_fence_bulk")
     public static void shepherd_starts_only_after_reserving_material_for_all_thirty_two_pieces(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD,33,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,6)))
@@ -5052,7 +5061,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="wolf_day_patrol")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/wolf_day_patrol")
     public static void linked_wolf_patrols_and_physically_intimidates_a_selected_mob(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-10,0,-10),f.p.offset(10,0,10)))
@@ -5068,13 +5077,13 @@ public final class IndustryGameTests {
         var health=cow.getHealth();
         h.startSequence().thenWaitUntil(()->check(wolf.distanceToSqr(start)>1,"linked wolf did not patrol. pos="
             +wolf.position()+" ordered="+wolf.isOrderedToSit()+" pose="+wolf.isInSittingPose()+" managed="
-            +WolfTrainerWork.managed(f.l,wolf)+" age="+wolf.tickCount+" day="+f.l.getDayTime()+" goal="
+            +WolfTrainerWork.managed(f.l,wolf)+" age="+wolf.tickCount+" day="+f.l.getOverworldClockTime()+" goal="
             +((br.com.residenciasaldeoes.mixin.MobGoalsAccessor)wolf).kraftcity$goals().getRunningGoals().map(goal->
                 goal.getGoal().getClass().getName()).toList()+" path="+wolf.getNavigation().getPath()))
             .thenExecute(()->{
                 check(cow.getHealth()==health,"wolf hit an unselected passive animal");
                 cow.setPos(wolf.position().add(0,0,5));
-                check(WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:cow")),"cow blacklist");
+                check(WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:cow")),"cow blacklist");
             }).thenWaitUntil(()->check(wolf.getTarget()==cow&&wolf.distanceToSqr(cow)<=4.41,
                 "wolf did not approach a listed animal to within two blocks"))
             .thenExecute(()->cow.setNoAi(false))
@@ -5082,7 +5091,7 @@ public final class IndustryGameTests {
                 "the cow did not begin fleeing without damage")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=340,batch="breeder_wheat_supply")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=340,environment="residenciasaldeoes:batch/breeder_wheat_supply")
     public static void breeder_brings_wheat_from_farmer_and_uses_it_to_make_a_calf(GameTestHelper h){
         var f=fixture(h,Profession.BREEDER);
         level(f,2,25);
@@ -5116,7 +5125,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100,batch="worker_sunset")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/worker_sunset")
     public static void working_villager_starts_toward_home_at_sunset_before_bedtime(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(28672,0,-16384));
         area.whenReady(h,()->{
@@ -5130,7 +5139,7 @@ public final class IndustryGameTests {
             f.l.setDayTime(12000);
             var homeCenter=Vec3.atCenterOf(home.pos);
             h.startSequence().thenWaitUntil(()->{
-                check(f.l.getDayTime()<13000,"residential movement waited for the night");
+                check(f.l.getOverworldClockTime()<13000,"residential movement waited for the night");
                 check(f.v.distanceToSqr(start)>4&&f.v.distanceToSqr(homeCenter)<start.distanceToSqr(homeCenter)-15,
                         "lumberjack did not start moving toward home at sunset: worker="+f.v.position()
                                 +", home="+home.pos+", path="+f.v.getNavigation().getTargetPos());
@@ -5138,7 +5147,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=130,batch="trainer_territory")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=130,environment="residenciasaldeoes:batch/trainer_territory")
     public static void trainer_wolves_respect_territorial_distance_and_player_pets(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,-8192));
         area.whenReady(h,()->{
@@ -5156,7 +5165,7 @@ public final class IndustryGameTests {
             check(f.l.addFreshEntity(creeper),"Creeper fixture");
             WolfTrainerWork.tick(f.l,wolf);
             check(wolf.getTarget()!=creeper,"A default creeper overrode trainer policy");
-            check(!WolfTrainerWork.toggleEnemy(f.s,new net.minecraft.resources.ResourceLocation("minecraft:creeper")),"Hostile type entered the territorial blacklist");
+            check(!WolfTrainerWork.toggleEnemy(f.s,net.minecraft.resources.Identifier.parse("minecraft:creeper")),"Hostile type entered the territorial blacklist");
             var oldPolicy=new CompoundTag();
             oldPolicy.putBoolean("minecraft:creeper",true);
             oldPolicy.putBoolean("minecraft:cow",true);
@@ -5176,7 +5185,7 @@ public final class IndustryGameTests {
             h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void every_job_stops_without_its_indispensable_consumables(GameTestHelper h){
         for(Profession p:Profession.values())if(p.sector==Profession.Sector.INDUSTRIAL){
             var f=fixture(h,p);
@@ -5209,7 +5218,7 @@ public final class IndustryGameTests {
     }
 
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_zigzag_starts_northwest_and_crosses_each_row(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var firstRow=FarmerWork.zigzag(f.p,5);
@@ -5231,7 +5240,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_height_and_single_mature_crop_preserve_manual_neighbors(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var area=IndustrialWork.area(f.l,f.s);
@@ -5253,7 +5262,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_collects_crop_items_at_border(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var at=f.p.east(3).above();
@@ -5271,7 +5280,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_rejects_virtual_cane_and_fruit_keeps_roots_and_neighbor(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(30,new ItemStack(Items.WATER_BUCKET));
@@ -5294,7 +5303,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_night_jump_attempts_one_discard_and_keeps_each_seed_type(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var at=f.p.south().west();
@@ -5315,7 +5324,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_discards_to_forge_inventory_and_keeps_rejected_items(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var at=f.p.south().west();
@@ -5333,7 +5342,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_reserves_the_only_lateral_fruit_cell(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var stem=f.p.offset(2,1,1);
@@ -5358,7 +5367,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_five_by_five_reaps_one_and_preserves_twenty_four_neighbors(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         // Place the 5x5 crop layer above the post and preserve the entire support layer.
@@ -5387,17 +5396,17 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_wheat(GameTestHelper h){walkingHarvest(h,Blocks.WHEAT);}
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_carrots(GameTestHelper h){walkingHarvest(h,Blocks.CARROTS);}
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_potatoes(GameTestHelper h){walkingHarvest(h,Blocks.POTATOES);}
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_beetroot(GameTestHelper h){walkingHarvest(h,Blocks.BEETROOTS);}
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_melon(GameTestHelper h){walkingHarvest(h,Blocks.MELON);}
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void walking_farmer_harvests_only_target_pumpkin(GameTestHelper h){walkingHarvest(h,Blocks.PUMPKIN);}
 
     private static void walkingHarvest(GameTestHelper h,Block kind){
@@ -5409,7 +5418,7 @@ public final class IndustryGameTests {
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(4,-1,4))){
             f.l.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
         }
-        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
         var crop=kind instanceof CropBlock selected?selected:(CropBlock)Blocks.WHEAT;
         var stem=target.east();
         for(var base:FarmerWork.zigzag(f.p,5)){
@@ -5491,7 +5500,7 @@ public final class IndustryGameTests {
         }).thenExecuteFor(15,audit).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_works_in_rain_and_pauses_in_thunder(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));
@@ -5510,7 +5519,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/industry")
     public static void worker_walks_through_fence_gate_and_shuts_it(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-4),f.p.offset(4,0,4))){
@@ -5537,7 +5546,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="kc179_shared_gate_interrupt")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/kc179_shared_gate_interrupt")
     public static void fence_gate_waits_for_occupants_and_closes_even_if_the_worker_disappears(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(57344,0,45056));
         area.whenReady(h,()->{
@@ -5569,7 +5578,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/industry")
     public static void farmer_flees_within_field_and_returns_to_work(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(249856,0,196608));
         area.whenReady(h,()->{
@@ -5593,7 +5602,7 @@ public final class IndustryGameTests {
             zombie.setNoAi(true);zombie.setInvulnerable(true);zombie.setPersistenceRequired();
             zombie.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             zombie.setPos(start.x+1.5,start.y,start.z);zombie.setTarget(f.v);
-            h.startSequence().thenWaitUntil(()->check(f.v.isOnGround(),"farmer has not settled on the field"))
+            h.startSequence().thenWaitUntil(()->check(f.v.onGround(),"farmer has not settled on the field"))
             .thenExecute(()->{
                 var retreat=f.v.getNavigation().createPath(f.p.south().west().above(),0);
                 check(br.com.kraftcity.employment.ResidentThreats.safePath(f.v,zombie,retreat),
@@ -5610,7 +5619,7 @@ public final class IndustryGameTests {
                 var field=IndustrialWork.area(f.l,f.s);
                 var route=f.v.getNavigation().getPath();
                 check(field.contains(f.v.position().add(0,.125,0)),"worker fled beyond the field: start="+start
-                    +" worker="+f.v.position()+" field="+field+" time="+f.l.getDayTime()
+                    +" worker="+f.v.position()+" field="+field+" time="+f.l.getOverworldClockTime()
                     +" route="+(route==null?"none":route.getTarget()));
                 check(f.v.distanceToSqr(start)>.9,"worker has not moved away from the zombie");
                 check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==7,"harvest continued during danger");
@@ -5624,7 +5633,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=150,batch="kc154_pressure")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=150,environment="residenciasaldeoes:batch/kc154_pressure")
     public static void shepherd_unloads_only_when_useful_stock_fills_in_daylight(GameTestHelper h){
         var f=fixture(h,Profession.SHEPHERD,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -5654,7 +5663,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc154_modded_supply")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc154_modded_supply")
     public static void bound_capability_supply_does_not_require_a_farmer(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         var pos=f.p.east().above();
@@ -5701,16 +5710,16 @@ public final class IndustryGameTests {
             return net.minecraftforge.common.util.LazyOptional.empty();
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void attach(net.minecraftforge.event.AttachCapabilitiesEvent<BlockEntity> event){
             if(event.getObject() instanceof BeaconBlockEntity){
-                event.addCapability(new net.minecraft.resources.ResourceLocation("residenciasaldeoes","test_inventory"),this);
+                event.addCapability(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","test_inventory"),this);
                 event.addListener(capability::invalidate);
             }
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_discovers_sided_mod_inventory_and_reserves_ten_across_stacks(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var pos=f.p.east().south();
@@ -5732,7 +5741,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_plants_one_cane_only_with_real_water(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));
@@ -5751,7 +5760,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_collects_before_harvest_and_harvests_before_sowing(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));f.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,4));
@@ -5766,7 +5775,7 @@ public final class IndustryGameTests {
         check(f.l.getBlockState(wheat).getValue(CropBlock.AGE)==0&&f.l.getBlockState(empty).isAir(),"sowing outranked harvest");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=500,batch="farmer_night_lifecycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=500,environment="residenciasaldeoes:batch/farmer_night_lifecycle")
     public static void farmer_discards_carrots_then_sleeps_until_dawn(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -5803,7 +5812,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1500,batch="kc175_farmer_multiday")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1500,environment="residenciasaldeoes:batch/kc175_farmer_multiday")
     public static void farmer_repeats_discard_sleep_and_harvest_over_three_days(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -5846,7 +5855,7 @@ public final class IndustryGameTests {
         sequence.thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=550,batch="farmer_blocked_home_recovery")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=550,environment="residenciasaldeoes:batch/farmer_blocked_home_recovery")
     public static void stranded_farmer_waits_for_a_real_route_to_the_bed(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var homes=ResidenceData.get(f.l);
@@ -5876,19 +5885,19 @@ public final class IndustryGameTests {
             "Emergency recovery changed profession, home or tools")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=850,batch="farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
     public static void farmer_discards_and_walks_twenty_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,20,32);}
 
-    @GameTest(template="empty",timeoutTicks=850,batch="farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
     public static void farmer_discards_and_walks_forty_five_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,45,40);}
 
-    @GameTest(template="empty",timeoutTicks=850,batch="farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
     public static void farmer_discards_and_walks_sixty_four_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,64,48);}
 
-    @GameTest(template="empty",timeoutTicks=850,batch="farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
     public static void farmer_discards_and_walks_ninety_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,90,56);}
 
-    @GameTest(template="empty",timeoutTicks=850,batch="farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
     public static void farmer_discards_and_walks_to_linked_home_a_hundred_blocks_away(GameTestHelper h){verifyLongHomeReturn(h,100,64);}
 
     private static void verifyLongHomeReturn(GameTestHelper h,int distance,int height){
@@ -5914,7 +5923,7 @@ public final class IndustryGameTests {
         level.addFreshEntity(worker);
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Long-range home link failed");
-        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"LongFarmRoute"));
+        var employer=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"LongFarmRoute"));
         employer.setPos(worker.getX(),worker.getY(),worker.getZ());
         station.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer,station,worker.getUUID(),profession).equals("ok"),"Long-range hire failed");
@@ -5938,7 +5947,7 @@ public final class IndustryGameTests {
                 "Long return altered the link or inventory")).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=500,batch="farmer_natural_twilight")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=500,environment="residenciasaldeoes:batch/farmer_natural_twilight")
     public static void blocked_and_full_discard_do_not_delay_bed_or_break_next_route(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -5975,25 +5984,25 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_builder")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/worker_bed_builder")
     public static void builder_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,8192));
         area.whenReady(h,()->workerSleeps(h,Profession.BUILDER,area.offset,area::release));
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_breeder")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/worker_bed_breeder")
     public static void breeder_leaves_at_sunset_and_sleeps_in_the_registered_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-16384,0,12288));
         area.whenReady(h,()->workerSleeps(h,Profession.BREEDER,area.offset,area::release));
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/worker_bed_commerce")
     public static void baker_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,-8192));
         area.whenReady(h,()->workerSleeps(h,Profession.BAKER,area.offset,area::release));
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="worker_bed_blocked_route_retry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/worker_bed_blocked_route_retry")
     public static void worker_keeps_reserved_bed_and_sleeps_after_wall_opens(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-32768,0,8192));
         area.whenReady(h,()->{
@@ -6020,7 +6029,7 @@ public final class IndustryGameTests {
             }).thenWaitUntil(()->{
                 check(f.v.getSleepingPos().filter(bed::equals).isPresent(),"Worker did not retry after the obstruction was removed"
                         +" at "+f.v.position()+", target="+f.v.getNavigation().getTargetPos()+", age="+f.v.tickCount
-                        +", bed="+bed+", phase="+f.l.getDayTime()+", reserved="+data.ownsBed(f.l.dimension(),bed,f.v.getUUID()));
+                        +", bed="+bed+", phase="+f.l.getOverworldClockTime()+", reserved="+data.ownsBed(f.l.dimension(),bed,f.v.getUUID()));
                 check(data.ownsBed(f.l.dimension(),bed,f.v.getUUID()),"Recovered route lost the bed");
             }).thenExecute(()->{
                 f.l.setDayTime(1000);
@@ -6029,7 +6038,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="worker_bed_military")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/worker_bed_military")
     public static void off_duty_soldier_walks_to_registered_residential_bed(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(16384,0,8192));
         area.whenReady(h,()->workerSleeps(h,Profession.SOLDIER,area.offset,area::release));
@@ -6049,12 +6058,12 @@ public final class IndustryGameTests {
         f.l.setDayTime(12001);
         h.startSequence().thenWaitUntil(()->{
             check(f.v.position().distanceToSqr(start)>1,"Worker did not begin returning during Sunset");
-            check(f.l.getDayTime()<13000&&!f.v.isSleeping(),"Worker slept before Night");
+            check(f.l.getOverworldClockTime()<13000&&!f.v.isSleeping(),"Worker slept before Night");
         }).thenExecute(()->f.l.setDayTime(13001)).thenWaitUntil(()->{
             check(f.v.getSleepingPos().filter(head::equals).isPresent(),profession+" has not reached bed "+head
                 +" from "+f.v.position()+" (entityTicks="+f.v.tickCount+", navigation="+f.v.getNavigation().getTargetPos()
-                +", time="+f.l.getDayTime()+", rest="+br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v)
-                +", ground="+f.v.isOnGround()+", data="+f.v.getPersistentData()+")");
+                +", time="+f.l.getOverworldClockTime()+", rest="+br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(f.v)
+                +", ground="+f.v.onGround()+", data="+f.v.getPersistentData()+")");
             check(f.l.getBlockState(head).getValue(BedBlock.OCCUPIED),"registered bed not occupied");
         }).thenExecuteFor(20,()->check(f.v.isSleeping(),profession+" is not staying asleep"))
             .thenExecute(()->f.l.setDayTime(23000))
@@ -6071,14 +6080,14 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void farmer_jumps_physically_on_only_one_empty_cell_beside_mature_stem(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var stem=f.p.offset(-2,1,0);
         var empty=stem.north();
         var neighbor=stem.south();
-        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
         for(var pos:List.of(stem,empty,neighbor))f.l.setBlock(pos.below(),soil,3);
         var mature=Blocks.MELON_STEM.defaultBlockState().setValue(StemBlock.AGE,7);
         var crop=Blocks.CARROTS.defaultBlockState();
@@ -6090,7 +6099,7 @@ public final class IndustryGameTests {
         f.s.setItem(30,new ItemStack(Items.WATER_BUCKET));
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(!f.v.isOnGround()&&f.v.getY()>empty.getY()+.3&&f.v.getX()>=empty.getX()
+            check(!f.v.onGround()&&f.v.getY()>empty.getY()+.3&&f.v.getX()>=empty.getX()
                 &&f.v.getX()<empty.getX()+1&&f.v.getZ()>=empty.getZ()&&f.v.getZ()<empty.getZ()+1,"waiting for physical jump");
         }).thenWaitUntil(()->{
             check(f.l.getBlockState(empty.below()).is(Blocks.DIRT),"jump did not convert the selected cell");
@@ -6099,7 +6108,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=160,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/industry")
     public static void idle_visitor_leaves_occupied_field_while_farmer_stays(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6118,7 +6127,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=160,batch="workplace_overlap")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/workplace_overlap")
     public static void another_worker_leaves_foreign_field_but_can_idle_in_its_overlap(GameTestHelper h){
         // Nearby batches leave active posts that can eliminate every legal exit from the field.
         var area=new IsolatedGameTestArea(h,new BlockPos(19456,0,19456));
@@ -6139,7 +6148,7 @@ public final class IndustryGameTests {
             guest.setPos(start.x,start.y,start.z);
             check(f.l.addFreshEntity(guest),"could not spawn the visiting baker");
             check(ResidenceData.get(f.l).link(f.l,home,guest).equals("ok"),"link guest to existing home");
-            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"WorkplaceVisitTest"));
+            var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"WorkplaceVisitTest"));
             player.setPos(Vec3.atBottomCenterOf(workplace.south()));
             baker.setItem(31,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.COMMERCIAL)));
             check(Employment.hire(player,baker,guest.getUUID(),Profession.BAKER).equals("ok"),"hire visiting baker");
@@ -6171,7 +6180,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="farmer_forge_closing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/farmer_forge_closing")
     public static void farmer_walks_to_sided_forge_inventory_to_discard_at_twilight(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6194,7 +6203,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="forge_partial_after_obstacle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/forge_partial_after_obstacle")
     public static void farmer_walks_around_rejecting_face_and_preserves_unaccepted_excess(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6222,7 +6231,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/industry")
     public static void falling_visitor_cannot_destroy_a_crop_in_an_occupied_field(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var crop=crop(f,Blocks.CARROTS.defaultBlockState());
@@ -6255,7 +6264,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=420,batch="farmer_water_at_night")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/farmer_water_at_night")
     public static void farmer_climbs_out_of_flowing_channel_and_sleeps(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -6280,7 +6289,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.l.setDayTime(1000)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=380,batch="farmer_three_sleepers")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=380,environment="residenciasaldeoes:batch/farmer_three_sleepers")
     public static void three_farmers_share_one_residence_without_sharing_beds(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(12288,0,-8192));
         area.whenReady(h,()->exerciseThreeSleepers(h,area));
@@ -6302,7 +6311,7 @@ public final class IndustryGameTests {
             worker.setPos(post.getX()+.5,post.getY()+1,post.getZ()+1.5);
             f.l.addFreshEntity(worker);
             check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"shared residence rejected farmer");
-            var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ThreeFarmers"));
+            var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"ThreeFarmers"));
             player.setPos(worker.getX(),worker.getY(),worker.getZ());
             station.setItem(31,new ItemStack(Items.EMERALD,10));
             check(Employment.hire(player,station,worker.getUUID(),Profession.FARMER).equals("ok"),"farmer hire in shared home");
@@ -6325,7 +6334,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=350,batch="farmer_homeward_escape")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=350,environment="residenciasaldeoes:batch/farmer_homeward_escape")
     public static void farmer_heads_home_when_pursued_at_night_and_sleeps_after_safety(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(20480,0,10240));
         area.whenReady(h,()->exerciseFarmerNightEscape(h,area));
@@ -6359,7 +6368,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->{f.l.setDayTime(1000);area.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=320,batch="farmer_ground_drop_before_bed")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=320,environment="residenciasaldeoes:batch/farmer_ground_drop_before_bed")
     public static void closing_worker_physically_collects_item_below_farmland_grid_height(GameTestHelper h){
         // Keep the sole bed and its vanilla HOME ticket away from other active villagers.
         var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,4096));
@@ -6372,7 +6381,7 @@ public final class IndustryGameTests {
         buildWalkableFloor(f,home);
         var bed=placeBed(f.l,home.east(2).above());
         var soil=f.p.east(2).north();
-        f.l.setBlock(soil,Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7),3);
+        f.l.setBlock(soil,Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7),3);
         var item=new net.minecraft.world.entity.item.ItemEntity(f.l,soil.getX()+.5,soil.getY()+.9375,
             soil.getZ()+.5,new ItemStack(Items.BEETROOT,6));
         item.setDeltaMovement(Vec3.ZERO);
@@ -6403,7 +6412,7 @@ public final class IndustryGameTests {
         return head;
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="farmer_day_linked_discard")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/farmer_day_linked_discard")
     public static void closing_shared_inventory_accepts_only_authorized_excess_and_worker_returns_to_harvest(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6469,7 +6478,7 @@ public final class IndustryGameTests {
         level.setBlockEntity(new LinkedBeacon(pos,shared,allowed));
     }
 
-    @GameTest(template="empty",timeoutTicks=320,batch="farmer_escapes_after_discard")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=320,environment="residenciasaldeoes:batch/farmer_escapes_after_discard")
     public static void farmer_flees_without_damage_after_leaving_discard_container(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6516,7 +6525,7 @@ public final class IndustryGameTests {
             this.mature=mature;
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void onProposedCrop(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
             if(event.getLevel()!=fixture.l||!event.getPos().equals(target)||event.getEntity()==null
                 ||!event.getEntity().getUUID().equals(fixture.v.getUUID()))return;
@@ -6531,14 +6540,14 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=240,batch="farmer_replant_preflight")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=240,environment="residenciasaldeoes:batch/farmer_replant_preflight")
     public static void real_harvest_route_never_exposes_a_temporary_replant_to_forge(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var mature=((CropBlock)Blocks.WHEAT).getStateForAge(7);
         var target=crop(f,mature);
         var neighbor=target.north();
-        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
         var immature=Blocks.CARROTS.defaultBlockState();
         f.l.setBlock(neighbor.below(),soil,3);
         f.l.setBlock(neighbor,immature,3);
@@ -6559,12 +6568,12 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="farmer_cane_column")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/farmer_cane_column")
     public static void farmer_harvests_only_the_center_cane_and_collects_both_segments(GameTestHelper h){
         caneColumns(h,new int[]{2,3,2});
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="farmer_cane_column")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/farmer_cane_column")
     public static void farmer_preserves_other_adjacent_cane_of_multiple_heights(GameTestHelper h){
         caneColumns(h,new int[]{1,2,3,2,1});
     }
@@ -6607,7 +6616,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void farmer_post_drops_generic_block_and_contents_and_keeps_history(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         level(f,2,36);
@@ -6625,7 +6634,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=230,batch="farmer_water_day_deep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=230,environment="residenciasaldeoes:batch/farmer_water_day_deep")
     public static void farmer_surfaces_from_two_blocks_of_water_and_resumes_work(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -6648,7 +6657,7 @@ public final class IndustryGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="resident_raised_pond_bank")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/resident_raised_pond_bank")
     public static void worker_climbs_the_raised_pond_bank_and_returns_to_bed(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -6667,7 +6676,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         f.l.setDayTime(13000);
         h.startSequence().thenWaitUntil(()->check(ResidentWaterEscape.active(f.v),"The worker did not enter the pond"))
-            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.isOnGround()&&f.v.getY()>=water.getY()+2,
+            .thenWaitUntil(()->check(!f.v.isInWaterOrBubble()&&f.v.onGround()&&f.v.getY()>=water.getY()+2,
                 "The worker could not climb the raised bank: "+f.v.position()))
             .thenWaitUntil(()->check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
                 "The worker left the water but did not return to bed: "+f.v.position()))
@@ -6675,7 +6684,7 @@ public final class IndustryGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="residents_deep_pool")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/residents_deep_pool")
     public static void residents_surface_with_low_air_and_swim_around_walls_to_the_only_bank(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,18432));
         area.whenReady(h,()->{
@@ -6711,7 +6720,7 @@ public final class IndustryGameTests {
                 check(workers.stream().allMatch(ResidentWaterEscape::active),"both residents must swim");
             }).thenWaitUntil(()->{
                 for(var worker:workers){
-                    if(!worker.isInWaterOrBubble()&&worker.isOnGround()&&worker.getZ()>surface.getZ()+10.2
+                    if(!worker.isInWaterOrBubble()&&worker.onGround()&&worker.getZ()>surface.getZ()+10.2
                             &&worker.getHealth()==worker.getMaxHealth()&&worker.getAirSupply()>120) climbed.add(worker.getUUID());
                 }
                 check(climbed.size()==2,"both residents must climb the only bank unharmed: "+workers.stream().map(Villager::position).toList());
@@ -6719,7 +6728,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=140,batch="resident_vanilla_air")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=140,environment="residenciasaldeoes:batch/resident_vanilla_air")
     public static void sealed_water_preserves_vanilla_drowning_and_ignores_unregistered_villagers(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,19456));
         area.whenReady(h,()->testSealedWater(h,area));
@@ -6748,7 +6757,7 @@ public final class IndustryGameTests {
         }).thenExecute(area::release).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="supplier_live_membership")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/supplier_live_membership")
     public static void supplier_lookup_observes_post_destruction_and_chest_rebinding(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,20480));
         area.whenReady(h,()->testLiveSupplier(h,area));
@@ -6780,7 +6789,7 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=200,batch="farmer_pickup_by_fence")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=200,environment="residenciasaldeoes:batch/farmer_pickup_by_fence")
     public static void farmer_collects_a_moving_item_at_a_fence_corner_without_collecting_through_wall(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -6807,7 +6816,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=260,batch="farmer_residential_escape")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/farmer_residential_escape")
     public static void farmer_evades_zombie_inside_residence_and_then_sleeps(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(24576,0,-12288));
         area.whenReady(h,()->exerciseResidentialEscape(h,area));
@@ -6838,7 +6847,7 @@ public final class IndustryGameTests {
         h.startSequence().thenWaitUntil(()->{
             bounds.run();
             check(Employment.fleeing(f.v)&&f.v.distanceToSqr(start)>1,"night worker did not evade the zombie, farmer="+f.v.position()
-                +" threatAlive="+zombie.isAlive()+" target="+zombie.getTarget()+" day="+f.l.getDayTime());
+                +" threatAlive="+zombie.isAlive()+" target="+zombie.getTarget()+" day="+f.l.getOverworldClockTime());
             check(f.v.getLastHurtByMob()==null,"escape required damage");
         }).thenExecuteFor(15,bounds).thenExecute(zombie::discard).thenWaitUntil(()->{
             bounds.run();
@@ -6849,7 +6858,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=340,batch="farmer_collect_in_current")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=340,environment="residenciasaldeoes:batch/farmer_collect_in_current")
     public static void farmer_reaches_item_carried_by_a_current_from_the_bank(GameTestHelper h){
         // Water and the active villager can reach beyond the template box.
         // Use a freshly loaded platform away from the posts left by earlier batches.
@@ -6895,7 +6904,7 @@ public final class IndustryGameTests {
             this.level=level;
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.HIGH)
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.HIGH)
         public void vetoBreak(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
             if(veto&&event.getLevel()==level&&event.getPos().equals(target)){
                 vetoed=true;
@@ -6903,7 +6912,7 @@ public final class IndustryGameTests {
             }
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void onBreak(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
             if(event.getLevel()!=level||!event.getPos().equals(target))return;
             observed=true;
@@ -6915,13 +6924,13 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=240,batch="farmer_area_hoe")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=240,environment="residenciasaldeoes:batch/farmer_area_hoe")
     public static void a_player_hoe_subscriber_cannot_expand_a_real_farmer_harvest(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var wheat=(CropBlock)Blocks.WHEAT;
         var target=f.p.east().north().above();
-        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
         var neighbors=new java.util.LinkedHashMap<BlockPos,BlockState>();
         for(var cell:BlockPos.betweenClosed(target.offset(-1,0,-1),target.offset(1,0,1))){
             if(cell.below().equals(f.p))continue;
@@ -6956,7 +6965,7 @@ public final class IndustryGameTests {
             .thenExecute(()->MinecraftForge.EVENT_BUS.unregister(observer)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=120,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=120,environment="residenciasaldeoes:batch/industry")
     public static void contracted_farmer_never_breeds_and_neighbor_cannot_pocket_tagged_food(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var normal=EntityType.VILLAGER.create(f.l);
@@ -6986,7 +6995,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="industry")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
     public static void bordering_farmer_picks_from_own_field_and_leaves_neighbor_items(GameTestHelper h){
         var f=fixture(h,Profession.FARMER);
         var otherPos=f.p.east(5);
@@ -7014,7 +7023,7 @@ public final class IndustryGameTests {
 
         FarmYieldAudit(F farm,Set<BlockPos> targets){this.farm=farm;this.targets=targets;}
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void drop(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
             if(event.getLevel()!=farm.l||!(event.getEntity() instanceof net.minecraft.world.entity.item.ItemEntity entity))return;
             var data=entity.getPersistentData();
@@ -7022,7 +7031,7 @@ public final class IndustryGameTests {
             if(data.hasUUID(key)&&data.getUUID(key).equals(farm.s.id))drops.merge(entity.getItem().getItem(),entity.getItem().getCount(),Integer::sum);
         }
 
-        @net.minecraftforge.eventbus.api.SubscribeEvent
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent
         public void sound(net.minecraftforge.event.PlayLevelSoundEvent.AtPosition event){
             if(event.getLevel()==farm.l&&targets.contains(new BlockPos(event.getPosition()))
                 &&event.getSource()==net.minecraft.sounds.SoundSource.BLOCKS)sounds++;
@@ -7031,7 +7040,7 @@ public final class IndustryGameTests {
 
     private static final int FARM_YIELD_TIMEOUT = 1800;
 
-    @GameTest(template="empty",timeoutTicks=FARM_YIELD_TIMEOUT,batch="farmer_yield_conservation")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=FARM_YIELD_TIMEOUT,environment="residenciasaldeoes:batch/farmer_yield_conservation")
     public static void physical_harvest_conserves_ten_carrots_ten_potatoes_and_wheat_separately(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,49152));
         area.whenReady(h,()->exercisePhysicalHarvestConservation(h,area));
@@ -7040,7 +7049,7 @@ public final class IndustryGameTests {
     private static void exercisePhysicalHarvestConservation(GameTestHelper h,IsolatedGameTestArea area){
         var f=fixture(h,Profession.FARMER,0,area.offset,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
-        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+        var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
         var plots=new LinkedHashMap<BlockPos,Block>();
         for(var pos:FarmerWork.zigzag(f.p,5)){
             if(pos.below().equals(f.p))continue;
@@ -7062,7 +7071,7 @@ public final class IndustryGameTests {
         caneWorker.setPos(caneStart.x,caneStart.y,caneStart.z);
         f.l.addFreshEntity(caneWorker);
         check(ResidenceData.get(f.l).link(f.l,ResidenceData.get(f.l).owner(f.v.getUUID()).pos,caneWorker).equals("ok"),"second farmer has no home");
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"HarvestAudit"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"HarvestAudit"));
         player.setPos(caneStart.x,caneStart.y,caneStart.z);
         second.setItem(31,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,second,caneWorker.getUUID(),Profession.FARMER).equals("ok"),"second farmer was not hired");
@@ -7108,12 +7117,12 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=850,batch="apiary_route")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/apiary_route")
     public static void apiary_discards_and_walks_to_bed(GameTestHelper h){
         verifyLongHomeReturn(h,20,32,Profession.BEEKEEPER);
     }
 
-    @GameTest(template="empty",timeoutTicks=480,batch="apiary_storm")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=480,environment="residenciasaldeoes:batch/apiary_storm")
     public static void apiary_returns_during_thunder_and_works_again_when_clear(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -7139,7 +7148,7 @@ public final class IndustryGameTests {
         .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=800,batch="apiary_elevated_commute")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=800,environment="residenciasaldeoes:batch/apiary_elevated_commute")
     public static void beekeeper_descends_from_residence_and_harvests_a_ready_hive(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER,38,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -7179,10 +7188,10 @@ public final class IndustryGameTests {
         return root;
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="lumberjack_axe_slot")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/lumberjack_axe_slot")
     public static void lumberjack_menu_accepts_all_seven_axe_tiers(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
-        var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"LumberjackMenu"));
+        var player=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"LumberjackMenu"));
         player.setPos(Vec3.atBottomCenterOf(f.p.south()));
         var menu=new WorkMenu(1,player.getInventory(),f.s,false,null);
         for(var item:List.of(Items.WOODEN_AXE,Items.STONE_AXE,Items.IRON_AXE,Items.GOLDEN_AXE,
@@ -7204,13 +7213,13 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_vanilla_growth")
     public static void lumberjack_finishes_an_oak_grown_after_hiring_beside_its_post(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-24576,0,24576));
         area.whenReady(h,()->assertLumberjackFellsVanillaTree(h,area,false));
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_growth")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_vanilla_growth")
     public static void lumberjack_finishes_bonemealed_birch_at_area_edge(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-24576,0,-24576));
         area.whenReady(h,()->assertLumberjackFellsVanillaTree(h,area,true));
@@ -7218,7 +7227,7 @@ public final class IndustryGameTests {
 
     // The 21-log fixture includes 180 setup ticks and physical pickup between
     // cuts. Budget each log for a 100-tick Netherite cut and up to 45 ticks of handling.
-    @GameTest(template="empty",timeoutTicks=3250,batch="lumberjack_vanilla_branched")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3250,environment="residenciasaldeoes:batch/lumberjack_vanilla_branched")
     public static void lumberjack_waits_for_shift_and_axe_then_cuts_preexisting_branched_oak(GameTestHelper h){
         var level = h.getLevel();
         var logs = new ArrayList<BlockPos>();
@@ -7260,7 +7269,7 @@ public final class IndustryGameTests {
         }).thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_vanilla_short_oak")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_vanilla_short_oak")
     public static void lumberjack_reaches_down_from_its_own_post_when_oak_grows_beside_it(GameTestHelper h){
         var f = fixture(h, Profession.LUMBERJACK);
         var root = f.p.east();
@@ -7307,7 +7316,7 @@ public final class IndustryGameTests {
         var wood=boneMeal?Items.BIRCH_LOG:Items.OAK_LOG;
         var sapling=(SaplingBlock)(boneMeal?Blocks.BIRCH_SAPLING:Blocks.OAK_SAPLING);
         if (boneMeal) {
-            var previousBuilder=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"PreviousBuilder"));
+            var previousBuilder=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"PreviousBuilder"));
             f.l.setBlockAndUpdate(root,Blocks.OAK_LOG.defaultBlockState());
             var snapshot=net.minecraftforge.common.util.BlockSnapshot.create(f.l.dimension(),f.l,root);
             MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent(
@@ -7323,7 +7332,7 @@ public final class IndustryGameTests {
             for (int attempt = 0; attempt < 100 && f.l.getBlockState(root).is(sapling); attempt++) {
                 var state = f.l.getBlockState(root);
                 if (boneMeal) {
-                    var actor=FakePlayerFactory.get(f.l,new GameProfile(f.v.getUUID(),"LumberjackGrower"));
+                    var actor=WorkerActor.get(f.l,new GameProfile(f.v.getUUID(),"LumberjackGrower"));
                     actor.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,new ItemStack(Items.BONE_MEAL,64));
                     var hit=new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(root),Direction.UP,root,false);
                     net.minecraftforge.common.ForgeHooks.onPlaceItemIntoWorld(
@@ -7360,7 +7369,7 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=60,batch="lumberjack_bounds")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/lumberjack_bounds")
     public static void lumberjack_area_is_exact_manual_and_survives_save(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         check(f.l.getBlockState(f.p).is(WorkModule.PROFESSIONAL.get(Profession.LUMBERJACK).get()),"station conversion");
@@ -7394,14 +7403,14 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=750,batch="lumberjack_upper_corner")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=750,environment="residenciasaldeoes:batch/lumberjack_upper_corner")
     public static void lumberjack_cuts_eligible_tree_through_upper_corner(GameTestHelper h){
         // Exactly two of the four logs are inside the working volume.
         var area=new IsolatedGameTestArea(h,new BlockPos(8192,0,8192));
         area.whenReady(h,()->assertLumberjackCutsAtCorner(h,14,area));
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="lumberjack_upper_corner_reject")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/lumberjack_upper_corner_reject")
     public static void lumberjack_rejects_tree_with_only_its_root_at_upper_corner(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(-8192,0,8192));
         area.whenReady(h,()->assertLumberjackRejectsUpperCorner(h,area));
@@ -7429,7 +7438,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=750,batch="lumberjack_lower_corner")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=750,environment="residenciasaldeoes:batch/lumberjack_lower_corner")
     public static void lumberjack_cuts_tree_starting_at_lower_corner(GameTestHelper h){
         assertLumberjackCutsAtCorner(h,-5,null);
     }
@@ -7463,7 +7472,7 @@ public final class IndustryGameTests {
             f.l.removeBlock(position,false);
     }
 
-    @GameTest(template="empty",timeoutTicks=1350,batch="lumberjack_opposite_corners")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1350,environment="residenciasaldeoes:batch/lumberjack_opposite_corners")
     public static void lumberjack_crosses_selected_fifty_five_block_square_to_cut_and_replant(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,106,post->{});
         level(f,5,100);
@@ -7537,24 +7546,24 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1480,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1480,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_wood_700_ticks_at_level_five(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,700,5);}
-    @GameTest(template="empty",timeoutTicks=1280,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1280,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_stone_600_ticks(GameTestHelper h){lumberTime(h,Items.STONE_AXE,600,1);}
-    @GameTest(template="empty",timeoutTicks=1080,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1080,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_iron_500_ticks(GameTestHelper h){lumberTime(h,Items.IRON_AXE,500,1);}
-    @GameTest(template="empty",timeoutTicks=880,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=880,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_gold_400_ticks(GameTestHelper h){lumberTime(h,Items.GOLDEN_AXE,400,1);}
-    @GameTest(template="empty",timeoutTicks=680,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=680,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_emerald_300_ticks(GameTestHelper h){lumberTime(h,IndustrialTools.AXE.get(),300,1);}
-    @GameTest(template="empty",timeoutTicks=480,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=480,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_diamond_200_ticks(GameTestHelper h){lumberTime(h,Items.DIAMOND_AXE,200,1);}
-    @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_netherite_100_ticks_at_level_one(GameTestHelper h){lumberTime(h,Items.NETHERITE_AXE,100,1);}
-    @GameTest(template="empty",timeoutTicks=1480,batch="lumberjack_timing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1480,environment="residenciasaldeoes:batch/lumberjack_timing")
     public static void lumberjack_wood_700_ticks_at_level_one(GameTestHelper h){lumberTime(h,Items.WOODEN_AXE,700,1);}
 
-    @GameTest(template="empty",timeoutTicks=640,batch="lumberjack_swap_night")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=640,environment="residenciasaldeoes:batch/lumberjack_swap_night")
     public static void lumberjack_axe_swap_and_night_preserve_the_saved_fraction(GameTestHelper h){
         var f=timberFixture(h,Items.WOODEN_AXE,1);
         var root=f.p.east(2);
@@ -7589,7 +7598,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1060,batch="lumberjack_tall")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1060,environment="residenciasaldeoes:batch/lumberjack_tall")
     public static void lumberjack_netherite_and_tall_tree_leave_outside_and_decorative_logs(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var p:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))) f.l.setBlockAndUpdate(p,Blocks.DIRT.defaultBlockState());
@@ -7613,7 +7622,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=2000,batch="lumberjack_giant_threshold")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2000,environment="residenciasaldeoes:batch/lumberjack_giant_threshold")
     public static void lumberjack_fells_all_logs_of_a_tree_exactly_half_inside(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var soil:BlockPos.betweenClosed(f.p.offset(-6,-1,-6),f.p.offset(6,-1,6)))
@@ -7629,7 +7638,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=260,batch="lumberjack_giant_threshold")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/lumberjack_giant_threshold")
     public static void lumberjack_rejects_a_tree_with_less_than_half_inside(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var soil:BlockPos.betweenClosed(f.p.offset(-6,17,-6),f.p.offset(6,17,6)))
@@ -7646,7 +7655,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=2000,batch="lumberjack_giant_threshold")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2000,environment="residenciasaldeoes:batch/lumberjack_giant_threshold")
     public static void lumberjack_collects_its_own_logs_outside_the_horizontal_boundary(GameTestHelper h) {
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         var root=f.p.east(8);
@@ -7672,7 +7681,7 @@ public final class IndustryGameTests {
         }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=280,batch="lumberjack_minimum_replant")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=280,environment="residenciasaldeoes:batch/lumberjack_minimum_replant")
     public static void lumberjack_never_plants_arbitrary_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         var root=f.p.east(4).south(3);
@@ -7689,7 +7698,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=430,batch="lumberjack_extra_forest_drops")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=430,environment="residenciasaldeoes:batch/lumberjack_extra_forest_drops")
     public static void lumberjack_physically_collects_only_forest_drops_up_to_three_blocks_beyond_the_edge(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-3,-1,-7),f.p.offset(13,-1,10)))
@@ -7764,7 +7773,7 @@ public final class IndustryGameTests {
             }).thenExecute(()->{f.v.setNoAi(true);second.setNoAi(true);}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=290,batch="lumberjack_vertical_forest_drops")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=290,environment="residenciasaldeoes:batch/lumberjack_vertical_forest_drops")
     public static void lumberjack_collects_at_both_vertical_margins_and_rejects_the_fourth_layer(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         int[] margins={18,-8};
@@ -7792,7 +7801,7 @@ public final class IndustryGameTests {
         sequence.thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1050,batch="lumberjack_replant_from_extra_margin")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1050,environment="residenciasaldeoes:batch/lumberjack_replant_from_extra_margin")
     public static void lumberjack_replants_from_a_sapling_recovered_outside_the_workplace(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-7,-1,-7),f.p.offset(12,-1,7)))
@@ -7838,7 +7847,7 @@ public final class IndustryGameTests {
         f.s.setItem(0,new ItemStack(log));
     }
 
-    @GameTest(template="empty",timeoutTicks=1300,batch="lumberjack_replant")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1300,environment="residenciasaldeoes:batch/lumberjack_replant")
     public static void lumberjack_replants_only_the_original_species_after_completion(GameTestHelper h){
         var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,32768));
         area.whenReady(h, () -> {
@@ -7881,7 +7890,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=3600,batch="lumberjack_three_complete_cycles")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3600,environment="residenciasaldeoes:batch/lumberjack_three_complete_cycles")
     public static void lumberjack_picks_up_replants_and_then_starts_the_next_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,64,post->{});
         // Other batches leave an emerald chest within courier range. Keep this worker
@@ -7947,14 +7956,14 @@ public final class IndustryGameTests {
           }).thenExecute(()->f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=3300,batch="lumberjack_protection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3300,environment="residenciasaldeoes:batch/lumberjack_protection")
     public static void lumberjack_rejects_placed_pillars_and_resumes_after_axe_break(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2)))
             f.l.setBlockAndUpdate(cell,Blocks.DIRT.defaultBlockState());
         var good=lumberTree(f,f.p.east(2),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,5);
         var placed=lumberTree(f,f.p.west(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,5);
-        var actor=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"LumberjackBuilder"));
+        var actor=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"LumberjackBuilder"));
         var snapshot=net.minecraftforge.common.util.BlockSnapshot.create(f.l.dimension(),f.l,placed.above(2));
         MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent(
                 snapshot,f.l.getBlockState(placed.below()),actor));
@@ -7980,7 +7989,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=800,batch="lumberjack_recovery")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=800,environment="residenciasaldeoes:batch/lumberjack_recovery")
     public static void lumberjack_recovers_only_an_explicitly_confirmed_legacy_tree(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-2,-1,-2),f.p.offset(2,-1,2))){
@@ -7988,7 +7997,7 @@ public final class IndustryGameTests {
         }
         var legacy=lumberTree(f,f.p.east(2),Blocks.BIRCH_LOG,Blocks.BIRCH_LEAVES,4);
         var construction=lumberTree(f,f.p.west(2),Blocks.OAK_LOG,Blocks.OAK_LEAVES,4);
-        var actor=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"LegacyLumberjackTree"));
+        var actor=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"LegacyLumberjackTree"));
         for(var pos:List.of(legacy,legacy.above(),legacy.above(2),legacy.above(3),construction)){
             var snapshot=net.minecraftforge.common.util.BlockSnapshot.create(f.l.dimension(),f.l,pos);
             MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent(
@@ -8027,7 +8036,7 @@ public final class IndustryGameTests {
 
     // Preserve the 2,400-tick fixture's allowance per log after changing
     // Netherite cuts from 40 to 100 ticks. The generated tree exceeded 35 logs.
-    @GameTest(template="empty",timeoutTicks=6000,batch="lumberjack_dark_oak")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=6000,environment="residenciasaldeoes:batch/lumberjack_dark_oak")
     public static void lumberjack_dark_oak_waits_for_four_saplings(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         level(f,5,100);
@@ -8061,7 +8070,7 @@ public final class IndustryGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="lumberjack_reduce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/lumberjack_reduce")
     public static void lumberjack_resize_cancels_cutting_outside_the_new_area(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK);
         for(var cell:BlockPos.betweenClosed(f.p.offset(-5,-1,-5),f.p.offset(9,-1,4)))
@@ -8079,7 +8088,7 @@ public final class IndustryGameTests {
                 f.v.setNoAi(true);
             }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=380,batch="lumberjack_physical")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=380,environment="residenciasaldeoes:batch/lumberjack_physical")
     public static void lumberjack_walks_to_forest_drops(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,12,post->{});
         level(f,2,25);
@@ -8102,7 +8111,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=850,batch="lumberjack_resume")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/lumberjack_resume")
     public static void lumberjack_resumes_remaining_trunk_after_night_and_storm(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,12,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8129,7 +8138,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=2450,batch="spruce_resume_two_by_two")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2450,environment="residenciasaldeoes:batch/spruce_resume_two_by_two")
     public static void lumberjack_finishes_two_by_two_spruce_after_an_external_cut_and_broken_axe(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,28,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8168,7 +8177,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=7600,batch="spruce_vanilla_mega_resume")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=7600,environment="residenciasaldeoes:batch/spruce_vanilla_mega_resume")
     public static void lumberjack_resumes_the_same_generated_mega_spruce_after_a_storm(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,44,post->{});
         var root=f.p.east(3).above();
@@ -8207,7 +8216,7 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_plant_buffer")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_plant_buffer")
     public static void lumberjack_replants_and_deposits_before_cutting_the_next_natural_tree(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(15360,0,-9216));
         area.whenReady(h,()->{
@@ -8246,7 +8255,7 @@ public final class IndustryGameTests {
     }
 
     // The outbound detour precedes four 100-tick cuts, pickup, and replanting.
-    @GameTest(template="empty",timeoutTicks=1100,batch="lumberjack_plant_buffer")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_plant_buffer")
     public static void lumberjack_walks_out_of_a_home_overlapping_its_work_area(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(15104,0,-8704));
         area.whenReady(h,()->{
@@ -8282,7 +8291,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="butcher_idle_discard")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/butcher_idle_discard")
     public static void idle_butcher_returns_after_a_full_barrel_has_room_and_keeps_food(GameTestHelper h){
         var f=fixture(h,Profession.BUTCHER,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8314,7 +8323,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=380,batch="lumberjack_bound_barrel")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=380,environment="residenciasaldeoes:batch/lumberjack_bound_barrel")
     public static void lumberjack_walks_only_to_its_manually_bound_barrel(GameTestHelper h){
         var f=fixture(h,Profession.LUMBERJACK,32,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8331,7 +8340,7 @@ public final class IndustryGameTests {
         f.v.setNoAi(false);
         var deliveryPosition = new Vec3[1];
         var observer = new Object() {
-            @net.minecraftforge.eventbus.api.SubscribeEvent
+            @net.minecraftforge.eventbus.api.listener.SubscribeEvent
             public void observe(WorkActionEvent event) {
                 if (event.station == f.s && event.worker == f.v && event.position.equals(endpoint)
                         && event.action.equals("deposit")) deliveryPosition[0] = event.worker.position();
@@ -8361,17 +8370,17 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="shared_pickup_farmer")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/shared_pickup_farmer")
     public static void farmer_collects_wheat(GameTestHelper h){
         professionalGroundPickup(h,Profession.FARMER,Items.WHEAT);
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="shared_pickup_apiary")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/shared_pickup_apiary")
     public static void beekeeper_collects_honeycomb(GameTestHelper h){
         professionalGroundPickup(h,Profession.BEEKEEPER,Items.HONEYCOMB);
     }
 
-    @GameTest(template="empty",timeoutTicks=220,batch="shared_pickup_fisherman")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/shared_pickup_fisherman")
     public static void fisherman_collects_cod(GameTestHelper h){
         professionalGroundPickup(h,Profession.FISHERMAN,Items.COD);
     }
@@ -8394,7 +8403,7 @@ public final class IndustryGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=480,batch="collector_butcher_overlap")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=480,environment="residenciasaldeoes:batch/collector_butcher_overlap")
     public static void nested_butcher_and_collector_use_own_areas_and_respect_the_lower_pen_floor(GameTestHelper h) {
         var isolated=new IsolatedGameTestArea(h,new BlockPos(-4096,0,-8192));
         isolated.whenReady(h,()->exerciseButcherCollectorOverlap(h,isolated));
@@ -8415,7 +8424,7 @@ public final class IndustryGameTests {
         check(level.addFreshEntity(collector),"Collector spawn");
         var home=ResidenceData.get(level).owner(f.v.getUUID());
         check("ok".equals(ResidenceData.get(level).link(level,home.pos,collector)),"Collector home");
-        var employer=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
+        var employer=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"ButcherOverlap"));
         employer.setPos(collector.position());
         collectorPost.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check("ok".equals(Employment.hire(employer,collectorPost,collector.getUUID(),Profession.COLLECTOR)),"Collector hire");
@@ -8476,7 +8485,7 @@ public final class IndustryGameTests {
         return barrel;
     }
 
-    @GameTest(template="empty",timeoutTicks=540,batch="collector_apiary_overlap")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=540,environment="residenciasaldeoes:batch/collector_apiary_overlap")
     public static void collector_yields_hives_to_an_active_apiary(GameTestHelper h) {
         var f = fixture(h, Profession.BEEKEEPER, 36, post -> {});
         var pos = f.p.east(5);
@@ -8491,7 +8500,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(collector);
         var home = ResidenceData.get(f.l).owner(f.v.getUUID());
         check(ResidenceData.get(f.l).link(f.l, home.pos, collector).equals("ok"), "collector residence");
-        var employer = FakePlayerFactory.get(f.l, new GameProfile(UUID.randomUUID(), "CollectorTest"));
+        var employer = WorkerActor.get(f.l, new GameProfile(UUID.randomUUID(), "CollectorTest"));
         employer.setPos(collector.position());
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer, station, collector.getUUID(), Profession.COLLECTOR).equals("ok"), "collector hiring");
@@ -8529,7 +8538,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=540,batch="collector_overlap")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=540,environment="residenciasaldeoes:batch/collector_overlap")
     public static void collector_respects_crop_priority_only_inside_the_active_farm(GameTestHelper h) {
         var f = fixture(h, Profession.FARMER, 36, post -> {});
         var pos = f.p.east(5);
@@ -8544,7 +8553,7 @@ public final class IndustryGameTests {
         f.l.addFreshEntity(collector);
         var home = ResidenceData.get(f.l).owner(f.v.getUUID());
         check(ResidenceData.get(f.l).link(f.l, home.pos, collector).equals("ok"), "collector residence");
-        var employer = FakePlayerFactory.get(f.l, new GameProfile(UUID.randomUUID(), "CollectorTest"));
+        var employer = WorkerActor.get(f.l, new GameProfile(UUID.randomUUID(), "CollectorTest"));
         employer.setPos(collector.position());
         station.setItem(EmploymentData.PAYMENT, new ItemStack(Items.EMERALD, EmploymentConfig.cost(Profession.Sector.INDUSTRIAL)));
         check(Employment.hire(employer, station, collector.getUUID(), Profession.COLLECTOR).equals("ok"), "collector hiring");
@@ -8598,7 +8607,7 @@ public final class IndustryGameTests {
         return item;
     }
 
-    @GameTest(template="empty",timeoutTicks=790,batch="lumberjack_completed_canopy")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=790,environment="residenciasaldeoes:batch/lumberjack_completed_canopy")
     public static void lumberjack_finishes_canopy_before_pickup_and_starts_a_hundred_tick_cooldown(GameTestHelper h) {
         var f = fixture(h, Profession.LUMBERJACK, 18, post -> {});
         buildWalkableFloor(f, ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8629,7 +8638,7 @@ public final class IndustryGameTests {
                 .thenExecute(() -> f.v.setNoAi(true)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=520,batch="collector_return_to_work")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=520,environment="residenciasaldeoes:batch/collector_return_to_work")
     public static void collector_walks_from_shelter_back_to_work_during_ordinary_rain(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,36,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -8655,7 +8664,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=520,batch="resident_rainy_commute_door")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=520,environment="residenciasaldeoes:batch/resident_rainy_commute_door")
     public static void worker_crosses_closed_residential_door_and_resumes_work_after_storm(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,36,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -8694,7 +8703,7 @@ public final class IndustryGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=250,batch="collector_reconcile_employment")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=250,environment="residenciasaldeoes:batch/collector_reconcile_employment")
     public static void collector_recovers_missing_professional_record_from_bound_block(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,36,post->{});
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
@@ -8723,7 +8732,7 @@ public final class IndustryGameTests {
           }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=520,batch="collector_return_at_dawn")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=520,environment="residenciasaldeoes:batch/collector_return_at_dawn")
     public static void collector_walks_from_residence_to_work_at_dawn(GameTestHelper h){
         var f=fixture(h,Profession.COLLECTOR,36,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -8744,7 +8753,7 @@ public final class IndustryGameTests {
     }
 
 
-    @GameTest(template="empty",batch="exact_professional_skins",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/exact_professional_skins",maxTicks=100)
     public static void professional_outfits_use_exact_names_and_respect_saved_manual_selection(GameTestHelper h) throws Exception {
         var f=fixture(h,Profession.LUMBERJACK);
         var data=ResidenceData.get(f.l);
@@ -8786,7 +8795,7 @@ public final class IndustryGameTests {
         }
     }
 
-    @GameTest(template="empty",batch="lumberjack_level_appearance",timeoutTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/lumberjack_level_appearance",maxTicks=80)
     public static void lumberjack_appearance_has_five_levels_and_preserves_manual_original(GameTestHelper h) throws Exception {
         var f=fixture(h,Profession.LUMBERJACK);
         var data=ResidenceData.get(f.l);

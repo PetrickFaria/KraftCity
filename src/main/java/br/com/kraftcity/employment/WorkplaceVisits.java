@@ -9,7 +9,7 @@ import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -24,19 +24,19 @@ public final class WorkplaceVisits {
 
     public static boolean leaving(Villager villager){
         var exit=EXITS.get(villager);
-        return exit!=null&&villager.level instanceof ServerLevel level&&IndustrialWork.day(level)&&!Employment.fleeing(villager)
+        return exit!=null&&villager.level() instanceof ServerLevel level&&IndustrialWork.day(level)&&!Employment.fleeing(villager)
             &&level.getGameTime()<exit.deadline&&!villager.getNavigation().isDone()
             &&exit.destination.equals(villager.getNavigation().getTargetPos());
     }
 
     public static void allowSupplyVisit(Villager villager){
-        AUTHORIZED_UNTIL.put(villager,villager.level.getGameTime()+30);
+        AUTHORIZED_UNTIL.put(villager,villager.level().getGameTime()+30);
     }
 
     static void tick(ServerLevel level,Villager villager){
         if(!IndustrialWork.day(level)||level.isThundering()||Employment.fleeing(villager)||villager.isSleeping()
             ||villager.isNoAi()||villager.isTrading()||villager.isPassenger()
-            ||villager.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
+            ||villager.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
             ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(villager)
             ||villager.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
             ||villager.getPersistentData().contains("residenciasaldeoes_night_door_task")

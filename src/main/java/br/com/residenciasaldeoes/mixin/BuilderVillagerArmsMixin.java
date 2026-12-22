@@ -2,9 +2,9 @@ package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.builder.client.BuilderClient;
 import br.com.kraftcity.employment.client.WorkerPose;
-import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.*;

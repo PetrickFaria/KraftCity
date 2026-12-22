@@ -11,7 +11,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -54,7 +54,7 @@ public final class ResidentWaterEscape {
         if (!wet && escape == null) return false;
         long now = level.getGameTime();
         if (!resident.isAlive() || resident.isNoAi() || resident.isPassenger()
-                || !wet && (resident.isOnGround() || now - escape.lastWet > 12)) {
+                || !wet && (resident.onGround() || now - escape.lastWet > 12)) {
             ESCAPES.remove(resident);
             return false;
         }

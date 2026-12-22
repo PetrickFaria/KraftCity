@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -14,26 +15,25 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 @Mod.EventBusSubscriber(modid="residenciasaldeoes")
 public final class StormGameTests {
     private record Resident(Villager villager, ResidenceData.Home home, Profession profession) {}
@@ -42,7 +42,7 @@ public final class StormGameTests {
 
     private static void check(boolean condition,String message){if(!condition)throw new GameTestAssertException(message);}
 
-    @GameTest(template="empty",timeoutTicks=540,batch="storm_professional_matrix")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=540,environment="residenciasaldeoes:batch/storm_professional_matrix")
     public static void every_civilian_profession_walks_home_in_thunder(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(28672,0,-28672));
         var origin=helper.absolutePos(new BlockPos(8,8,8)).offset(area.offset);
@@ -70,7 +70,7 @@ public final class StormGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=660,batch="storm_load_profile")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=660,environment="residenciasaldeoes:batch/storm_load_profile")
     public static void fifty_residents_walk_home_without_a_teleport(GameTestHelper helper){
         var area=new IsolatedGameTestArea(helper,new BlockPos(30720,0,-27648));
         var origin=helper.absolutePos(new BlockPos(8,8,8)).offset(area.offset);
@@ -131,7 +131,7 @@ public final class StormGameTests {
                 var post=start.below().west();
                 level.setBlockAndUpdate(post,WorkModule.generic(job.sector).defaultBlockState());
                 var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-                var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"StormGameTest"));
+                var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StormGameTest"));
                 player.setPos(Vec3.atBottomCenterOf(start));
                 station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,64));
                 var result=Employment.hire(player,station,worker.getUUID(),job);
@@ -180,11 +180,16 @@ public final class StormGameTests {
         }
     }
 
-    @SubscribeEvent(priority=EventPriority.LOWEST)
-    public static void measure(TickEvent.ServerTickEvent event){
+    @SubscribeEvent(priority=Priority.LOWEST)
+    public static void startMeasurement(TickEvent.ServerTickEvent.Pre event) {
+        var active=sample;
+        if(active!=null)active.start=System.nanoTime();
+    }
+
+    @SubscribeEvent(priority=Priority.LOWEST)
+    public static void measure(TickEvent.ServerTickEvent.Post event){
         var active=sample;
         if(active==null)return;
-        if(event.phase==TickEvent.Phase.START){active.start=System.nanoTime();return;}
         if(active.start==0)return;
         active.samples.get(active.phase).add(System.nanoTime()-active.start);
         int returning=0;

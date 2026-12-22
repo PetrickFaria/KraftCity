@@ -5,7 +5,7 @@ import br.com.kraftcity.employment.ResidentWorkplaceRoutes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,7 +18,7 @@ public abstract class WorkerLandStrollMixin {
         at = @At("HEAD"), cancellable = true)
     private static void kraftcity$preferExteriorStroll(PathfinderMob mob, int horizontal, int vertical,
             CallbackInfoReturnable<Vec3> callback) {
-        if (!(mob instanceof Villager worker) || !(worker.level instanceof ServerLevel level)) return;
+        if (!(mob instanceof Villager worker) || !(worker.level() instanceof ServerLevel level)) return;
         var exclusions = ResidentWorkplaceRoutes.exclusions(level, worker);
         if (!exclusions.isEmpty()) {
             callback.setReturnValue(LandRandomPos.getPos(mob, horizontal, vertical, pos ->

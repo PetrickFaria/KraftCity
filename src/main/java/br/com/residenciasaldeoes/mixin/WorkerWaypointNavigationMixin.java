@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.Path;
@@ -55,7 +55,7 @@ abstract class WorkerWaypointNavigationMixin {
 
     @Unique
     private boolean kraftcity$needsCenteredWaypoint() {
-        if(!(mob instanceof Villager worker)||!(mob.level instanceof ServerLevel level)||path==null||path.isDone())return false;
+        if(!(mob instanceof Villager worker)||!(mob.level() instanceof ServerLevel level)||path==null||path.isDone())return false;
         int next=path.getNextNodeIndex();
         if(next==path.getNodeCount()-1&&VillagerResidenceEvents.returningFromWork(worker))return true;
         if(next==path.getNodeCount()-1&&ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;

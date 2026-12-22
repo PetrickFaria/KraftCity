@@ -6,7 +6,7 @@ import br.com.kraftcity.industry.WolfTerritory;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.AABB;
@@ -27,7 +27,7 @@ abstract class ResidentPathNavigationMixin {
     @Inject(method = "tick", at = @At("HEAD"))
     private void kraftcity$replanAtNewConstruction(CallbackInfo callback) {
         if (path == null || path.isDone() || !(mob instanceof Villager resident)
-                || !(mob.level instanceof ServerLevel level)) return;
+                || !(mob.level() instanceof ServerLevel level)) return;
         var from = resident.position();
         var to = path.getNextEntityPos(resident);
         var areas = BuilderSafety.routingAreas(level,resident,new AABB(from,to).inflate(2));
@@ -45,9 +45,9 @@ abstract class ResidentPathNavigationMixin {
             callback.setReturnValue(false);
             return;
         }
-        if (proposed != null && mob instanceof Villager resident && resident.level instanceof ServerLevel level
+        if (proposed != null && mob instanceof Villager resident && resident.level() instanceof ServerLevel level
                 && !ResidentWorkplaceRoutes.canFollow(level, resident, proposed, false)) callback.setReturnValue(false);
-        if(proposed!=null&&mob instanceof net.minecraft.world.entity.animal.Wolf wolf&&wolf.level instanceof ServerLevel level
+        if(proposed!=null&&mob instanceof net.minecraft.world.entity.animal.wolf.Wolf wolf&&wolf.level() instanceof ServerLevel level
                 &&!br.com.kraftcity.industry.WolfTrainerWork.permitsPath(level,wolf,proposed))callback.setReturnValue(false);
     }
 
@@ -57,7 +57,7 @@ abstract class ResidentPathNavigationMixin {
             callback.setReturnValue(false);
             return;
         }
-        if (path != null && mob instanceof Villager resident && resident.level instanceof ServerLevel level
+        if (path != null && mob instanceof Villager resident && resident.level() instanceof ServerLevel level
                 && !ResidentWorkplaceRoutes.canFollow(level, resident, path, true)) callback.setReturnValue(false);
     }
 }

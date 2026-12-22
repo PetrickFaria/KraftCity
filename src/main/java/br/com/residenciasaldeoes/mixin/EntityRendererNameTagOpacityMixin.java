@@ -3,7 +3,7 @@ package br.com.residenciasaldeoes.mixin;
 import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.residenciasaldeoes.client.ResidentOpacity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;

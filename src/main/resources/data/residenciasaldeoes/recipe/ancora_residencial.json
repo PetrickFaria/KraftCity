@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PCP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#minecraft:planks",
+    "C": "#minecraft:beds"
+  },
+  "result": {
+    "id": "residenciasaldeoes:ancora_residencial",
+    "count": 1
+  }
+}

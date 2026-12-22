@@ -2,7 +2,7 @@ package br.com.kraftcity.commerce;
 
 import br.com.kraftcity.employment.Profession;
 import java.util.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.entity.player.Player;
@@ -11,7 +11,7 @@ import net.minecraft.world.item.crafting.*;
 
 /** Resolve real game/datapack recipes; this module registers no food recipe. */
 public final class CommercialRecipes {
-    public record Plan(ResourceLocation id,Item input,int count,ItemStack output,int heat){
+    public record Plan(Identifier id,Item input,int count,ItemStack output,int heat){
         public Plan{output=output.copy();}
         @Override public ItemStack output(){return output.copy();}
     }
@@ -73,7 +73,7 @@ public final class CommercialRecipes {
     public static Plan byId(ServerLevel l,Profession profession,String id){return plans(l,profession).stream().filter(p->p.id().toString().equals(id)).findFirst().orElse(null);}
     public static boolean product(Profession profession,ItemStack s){return switch(profession){case BAKER->s.is(Items.BREAD);case CONFECTIONER->s.is(Items.CAKE);case GRILL_COOK->s.getItem().isEdible()&&s.getItem().getFoodProperties().isMeat()&&!rawMeat(s);default->false;};}
     private static final net.minecraft.tags.TagKey<Item> RAW_MEATS=net.minecraft.tags.TagKey.create(
-            net.minecraft.core.Registry.ITEM_REGISTRY,new ResourceLocation("forge","raw_meats"));
+            net.minecraft.core.Registry.ITEM_REGISTRY,Identifier.fromNamespaceAndPath("forge","raw_meats"));
     public static boolean rawMeat(ItemStack stack) { return RAW.contains(stack.getItem())||stack.is(RAW_MEATS); }
     private CommercialRecipes(){}
 }

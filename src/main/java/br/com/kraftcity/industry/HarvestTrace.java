@@ -6,12 +6,12 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 
@@ -28,7 +28,7 @@ public final class HarvestTrace {
     private HarvestTrace() {}
 
     public static boolean watches(ServerLevel level) {
-        return ENABLED&&level.getServer().isSameThread()&&DIMENSION.equals(level.dimension().location().toString());
+        return ENABLED&&level.getServer().isSameThread()&&DIMENSION.equals(level.dimension().identifier().toString());
     }
 
     private static void next(int current) {
@@ -70,8 +70,8 @@ public final class HarvestTrace {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.ServerTickEvent event) {
-        if(ENABLED&&event.phase==TickEvent.Phase.START)next(event.getServer().getTickCount());
+    public static void tick(TickEvent.ServerTickEvent.Pre event) {
+        if(ENABLED)next(event.server().getTickCount());
     }
 
     @SubscribeEvent

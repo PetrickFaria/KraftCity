@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.commerce.*;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.employment.client.WorkScreen;
@@ -16,13 +17,12 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.animal.Cow;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.util.FakePlayerFactory;
 
 /** Real commercial hire packets, navigation, whole-duration timers and process restart. */
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
@@ -89,7 +89,7 @@ public final class CommerceVisualCheck {
         var sourcePos=p.east(8);l.setBlock(sourcePos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var src=((WorkBlockEntity)l.getBlockEntity(sourcePos)).station();
         var supplier=EntityType.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
         check(ResidenceData.get(l).link(l,home,supplier).equals("ok"),"Supplier home");supplier.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);
-        var employer=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
+        var employer=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
         var sourceJob=i==2?Profession.BUTCHER:Profession.FARMER;check(Employment.hire(employer,src,supplier.getUUID(),sourceJob).equals("ok"),"Supplier hire");
         var chestPos=p.east(6);l.setBlock(chestPos,Blocks.BARREL.defaultBlockState(),3);((BarrelBlockEntity)l.getBlockEntity(chestPos)).clearContent();DiscardChests.invalidate(l);
         if(i==0){
@@ -216,7 +216,7 @@ public final class CommerceVisualCheck {
     }
 
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(),message->{});}
-    @net.minecraftforge.eventbus.api.SubscribeEvent(priority=net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public static void actualSupply(WorkActionEvent event) {
         if(!event.station.commerce.contains("visual_stage"))return;
         int i=event.station.commerce.getInt("visual_stage");

@@ -1,5 +1,6 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.TreeSet;
 import net.minecraft.commands.CommandSourceStack;
@@ -7,13 +8,12 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.Event;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes")
@@ -25,7 +25,7 @@ public final class WorkerPickup {
 
     public static boolean allows(Villager worker,ItemStack stack){
         var id=Registry.ITEM.getKey(stack.getItem());
-        return !stack.isEmpty()&&id!=null&&worker.getPersistentData().getCompound(KEY).getBoolean(id.toString());
+        return !stack.isEmpty()&&id!=null&&worker.getPersistentData().getCompoundOrEmpty(KEY).getBoolean(id.toString());
     }
 
     @SubscribeEvent
@@ -33,10 +33,10 @@ public final class WorkerPickup {
         event.getDispatcher().register(Commands.literal("kraftcity").then(Commands.literal("coleta")
             .executes(context->help(context.getSource()))
             .then(Commands.literal("ajuda").executes(context->help(context.getSource())))
-            .then(Commands.literal("adicionar").requires(source->source.hasPermission(2)).executes(context->run(context.getSource(),"adicionar")))
-            .then(Commands.literal("remover").requires(source->source.hasPermission(2)).executes(context->run(context.getSource(),"remover")))
-            .then(Commands.literal("listar").requires(source->source.hasPermission(2)).executes(context->run(context.getSource(),"listar")))
-            .then(Commands.literal("limpar").requires(source->source.hasPermission(2))
+            .then(Commands.literal("adicionar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"adicionar")))
+            .then(Commands.literal("remover").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"remover")))
+            .then(Commands.literal("listar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"listar")))
+            .then(Commands.literal("limpar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("confirmar").executes(context->run(context.getSource(),"limpar"))))));
     }
 
@@ -49,7 +49,7 @@ public final class WorkerPickup {
 
     private static int run(CommandSourceStack source,String action) throws CommandSyntaxException {
         var player=source.getPlayerOrException();
-        var level=player.getLevel();
+        var level=player.level();
         var eye=player.getEyePosition();
         var ray=eye.add(player.getLookAngle().scale(REACH));
         var block=level.clip(new ClipContext(eye,ray,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player));
@@ -64,13 +64,13 @@ public final class WorkerPickup {
                 ||!player.mayBuild()||player.isSpectator()||!level.mayInteract(player,post.pos)
                 ||!level.mayInteract(player,worker.blockPosition()))
             return fail(source,"O trabalhador precisa de um posto ativo e autorizado.");
-        var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,post.pos,
+        boolean canInteract = BlockInteraction.canUseBlock(player,InteractionHand.MAIN_HAND,post.pos,
             new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(post.pos),net.minecraft.core.Direction.UP,post.pos,false));
-        if(permission.isCanceled()||permission.getUseBlock()==Event.Result.DENY)
+        if(!canInteract)
             return fail(source,"A proteção do posto bloqueou a operação.");
 
         var data=worker.getPersistentData();
-        var items=data.getCompound(KEY);
+        var items=data.getCompoundOrEmpty(KEY);
         if(action.equals("listar")){
             source.sendSuccess(Component.literal(items.isEmpty()?"Nenhum item personalizado.":String.join(", ",new TreeSet<>(items.getAllKeys()))),false);
             return 1;

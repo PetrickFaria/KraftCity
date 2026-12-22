@@ -9,20 +9,19 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
-import net.minecraft.world.level.material.Material;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -37,9 +36,9 @@ public final class StumpBlock extends Block {
     private static final VoxelShape TABLE_SHAPE=Shapes.or(STUMP,Block.box(0,8,0,16,16,16));
     private final Block slab;
 
-    private StumpBlock(Block slab,boolean flammable) {
-        super(BlockBehaviour.Properties.of(flammable?Material.WOOD:Material.NETHER_WOOD)
-                .strength(2).sound(SoundType.WOOD));
+    private StumpBlock(net.minecraft.resources.ResourceKey<Block> id, Block slab, boolean flammable) {
+        super(BlockBehaviour.Properties.of().setId(id).mapColor(flammable ? MapColor.WOOD : slab.defaultMapColor())
+                .strength(2).sound(BlockSoundSets.WOOD));
         this.slab=slab;
         registerDefaultState(stateDefinition.any().setValue(TABLE,false).setValue(TOP,Top.MATCHING));
     }
@@ -58,9 +57,9 @@ public final class StumpBlock extends Block {
 
     private static void register(String wood,Block slab,boolean flammable) {
         var name=wood+"_stump";
-        var block=ResidenciasDosAldeoes.BLOCKS.register(name,()->new StumpBlock(slab,flammable));
+        var block=ResidenciasDosAldeoes.BLOCKS.register(name,()->new StumpBlock(ResidenciasDosAldeoes.BLOCKS.key(name), slab, flammable));
         ResidenciasDosAldeoes.ITEMS.register(name,()->new BlockItem(block.get(),
-                new Item.Properties().tab(CreativeModeTab.TAB_DECORATIONS)));
+                new Item.Properties().setId(ResidenciasDosAldeoes.ITEMS.key(name)).useBlockDescriptionPrefix()));
     }
 
     @Override
@@ -78,32 +77,33 @@ public final class StumpBlock extends Block {
     }
 
     @Override
-    public InteractionResult use(BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit) {
+    public InteractionResult useItemOn(net.minecraft.world.item.ItemStack used, BlockState state, Level level, BlockPos pos,
+                                       Player player, InteractionHand hand, BlockHitResult hit) {
         var stack=player.getItemInHand(hand);
         if(hit.getDirection()!=Direction.UP||!player.mayBuild()
                 ||!level.mayInteract(player,pos)||!player.mayUseItemAt(pos,Direction.UP,stack))return InteractionResult.PASS;
         if(isTable(state)){
             if(hand!=InteractionHand.MAIN_HAND||!player.isShiftKeyDown()||!stack.isEmpty()||!level.isEmptyBlock(pos.above()))
                 return InteractionResult.PASS;
-            if(!level.isClientSide){
+            if(!level.isClientSide()){
                 var top=state.getValue(TOP);
                 if(!update(level,pos,player,state.setValue(TABLE,false).setValue(TOP,Top.MATCHING)))return InteractionResult.FAIL;
                 if(!player.getAbilities().instabuild)net.minecraftforge.items.ItemHandlerHelper.giveItemToPlayer(
                         player,new ItemStack(top==Top.MATCHING?slab:top.block));
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
         }
         var top=Top.of(stack);
         if(top==null)return InteractionResult.PASS;
         var next=state.setValue(TABLE,true).setValue(TOP,top.block==slab?Top.MATCHING:top);
         if(!level.isUnobstructed(next,pos,CollisionContext.of(player)))return InteractionResult.FAIL;
-        if(!level.isClientSide){
+        if(!level.isClientSide()){
             if(!update(level,pos,player,next))return InteractionResult.FAIL;
             if(!player.getAbilities().instabuild)stack.shrink(1);
             var sound=top.block.defaultBlockState().getSoundType(level,pos,player);
             level.playSound(null,pos,sound.getPlaceSound(),SoundSource.BLOCKS,(sound.getVolume()+1)/2,sound.getPitch()*.8F);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
     }
 
     private static boolean update(Level level,BlockPos pos,Player player,BlockState next){

@@ -20,7 +20,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Vector3f;
 import java.io.File;
@@ -28,10 +28,10 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.block.model.ItemTransforms;
+import net.minecraft.client.resources.model.cuboid.ItemTransforms;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -73,7 +73,7 @@ public final class ToolVisualCheck extends Screen {
             compare(mc,"shears",IndustrialTools.NAMES[entry.getKey()]+"_shears",true);
         for(var entry:IndustrialTools.RODS.entrySet()){
             String material=IndustrialTools.NAMES[entry.getKey()];
-            var cast=new ResourceLocation("cast");
+            var cast=Identifier.parse("cast");
             var rod=entry.getValue().get();
             check(net.minecraft.client.renderer.item.ItemProperties.getProperty(rod,cast)!=null,"Missing cast predicate: "+material);
             compare(mc,"fishing_rod",material+"_fishing_rod",false);
@@ -169,22 +169,22 @@ public final class ToolVisualCheck extends Screen {
     private void verifySteveToolLayer(){
         var worker=workers[1];
         var minecraft=Minecraft.getInstance();
-        var vanilla=new net.minecraft.client.model.VillagerModel<Villager>(
+        var vanilla=new net.minecraft.client.model.npc.VillagerModel<Villager>(
             minecraft.getEntityModels().bakeLayer(net.minecraft.client.model.geom.ModelLayers.VILLAGER));
         var steve=ResidentAppearanceModels.steveModel();
         class Parent implements net.minecraft.client.renderer.entity.RenderLayerParent<Villager,
                 net.minecraft.client.model.EntityModel<Villager>> {
             net.minecraft.client.model.EntityModel<Villager> model=vanilla;
             @Override public net.minecraft.client.model.EntityModel<Villager> getModel(){return model;}
-            @Override public ResourceLocation getTextureLocation(Villager entity){
-                return new ResourceLocation("textures/entity/villager/villager.png");
+            @Override public Identifier getTextureLocation(Villager entity){
+                return Identifier.parse("textures/entity/villager/villager.png");
             }
         }
         var parent=new Parent();
         var layer=new br.com.residenciasaldeoes.client.SteveWorkerToolLayer(parent);
         var traditional=new BuilderArmsLayer(new net.minecraft.client.renderer.entity.RenderLayerParent<>() {
-            @Override public net.minecraft.client.model.VillagerModel<Villager> getModel(){return vanilla;}
-            @Override public ResourceLocation getTextureLocation(Villager entity){return parent.getTextureLocation(entity);}
+            @Override public net.minecraft.client.model.npc.VillagerModel<Villager> getModel(){return vanilla;}
+            @Override public Identifier getTextureLocation(Villager entity){return parent.getTextureLocation(entity);}
         });
         var beekeeper=br.com.kraftcity.employment.Profession.BEEKEEPER;
         WorkerPose.receive(worker.getId(),worker.getUUID(),beekeeper,true,ItemStack.EMPTY);
@@ -247,7 +247,7 @@ public final class ToolVisualCheck extends Screen {
         };
         var bus=net.minecraftforge.common.MinecraftForge.EVENT_BUS;
         ResidentAppearanceModels.set(steve.getUUID(),ResidentModelType.STEVE);
-        bus.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGHEST,false,
+        bus.addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGHEST,false,
             net.minecraftforge.client.event.RenderLivingEvent.Pre.class,listener);
         try{
             renderer.render(steve,0,0,new PoseStack(),type->geometry,LightTexture.FULL_BRIGHT);
@@ -282,7 +282,7 @@ public final class ToolVisualCheck extends Screen {
             player.getInventory().setItem(slot,stack);
             player.fishing=new net.minecraft.world.entity.projectile.FishingHook(player,mc.level,0,0);
             var sprite=mc.getItemRenderer().getModel(stack,mc.level,player,0).getParticleIcon();
-            check(sprite.getName().equals(new ResourceLocation(KraftCity.MOD_ID,"item/"+material+"_fishing_rod_cast")),
+            check(sprite.getName().equals(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+material+"_fishing_rod_cast")),
                 "Cast did not select the loaded rod model: "+material);
         }finally{
             player.fishing=priorHook;
@@ -292,10 +292,10 @@ public final class ToolVisualCheck extends Screen {
 
     private static void compare(Minecraft mc,String source,String variant,boolean preserveBrown){
         var atlas=mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        TextureAtlasSprite a=atlas.apply(new ResourceLocation("minecraft","item/"+source));
-        TextureAtlasSprite b=atlas.apply(new ResourceLocation(KraftCity.MOD_ID,"item/"+variant));
+        TextureAtlasSprite a=atlas.apply(Identifier.fromNamespaceAndPath("minecraft","item/"+source));
+        TextureAtlasSprite b=atlas.apply(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"item/"+variant));
         TextureAtlasSprite mask=source.startsWith("iron_")
-            ?atlas.apply(new ResourceLocation("minecraft","item/diamond_"+source.substring("iron_".length()))):a;
+            ?atlas.apply(Identifier.fromNamespaceAndPath("minecraft","item/diamond_"+source.substring("iron_".length()))):a;
         check(a.getWidth()==b.getWidth()&&a.getHeight()==b.getHeight(),"Sprite dimensions "+variant);
         boolean changed=false;
         for(int y=0;y<a.getHeight();y++)for(int x=0;x<a.getWidth();x++){
@@ -371,7 +371,7 @@ public final class ToolVisualCheck extends Screen {
                 var model=mc.getItemRenderer().getModel(bow,mc.level,holder,0);
                 var sprite=model.getParticleIcon();
                 String frame=i==0?"":"_pulling_"+(i-1);
-                check(sprite.getName().equals(new ResourceLocation(id.getNamespace(),"item/"+id.getPath()+frame)),
+                check(sprite.getName().equals(Identifier.fromNamespaceAndPath(id.getNamespace(),"item/"+id.getPath()+frame)),
                     "Wrong sprite for "+id+" at pull tick "+holder.ticks+": "+sprite.getName());
                 check(sprite.getWidth()==16&&sprite.getHeight()==16,"Wrong bow texture dimensions");
             }

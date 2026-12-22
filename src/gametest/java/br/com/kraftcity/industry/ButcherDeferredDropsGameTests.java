@@ -3,7 +3,7 @@ package br.com.kraftcity.industry;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -13,13 +13,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ButcherDeferredDropsGameTests {
-    @GameTest(template="empty",batch="butcher_legacy_saved_drops")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/butcher_legacy_saved_drops")
     public static void butcher_recovers_a_saved_deferred_stack_once_without_the_old_quota(GameTestHelper h) {
         var level=h.getLevel();
         var post=h.absolutePos(new BlockPos(5,2,5));

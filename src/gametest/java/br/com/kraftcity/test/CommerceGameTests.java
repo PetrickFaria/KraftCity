@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.commerce.*;
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
@@ -17,7 +18,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.ChunkPos;
@@ -25,11 +26,10 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.*;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class CommerceGameTests {
     private record F(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player,BlockPos home,BlockPos p){}
     private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(message);}
@@ -46,7 +46,7 @@ public final class CommerceGameTests {
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         var v=IsolatedGameTestArea.spawnVillager(h,new BlockPos(8,2+elevation,9),offset);v.setAge(0);v.setNoAi(true);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"home fixture");v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p.below(),Blocks.STONE.defaultBlockState(),3);l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(p)).station();
-        var player=FakePlayerFactory.get(l,new GameProfile(UUID.randomUUID(),"CommerceTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);s.setItem(31,new ItemStack(Items.EMERALD,30));
+        var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"CommerceTest"));player.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);s.setItem(31,new ItemStack(Items.EMERALD,30));
         String result=Employment.hire(player,s,v.getUUID(),prof);
         if(prof==Profession.GRILL_COOK) {
             var feet=p.relative(l.getBlockState(p).getValue(WorkBlock.FACING));
@@ -68,7 +68,7 @@ public final class CommerceGameTests {
     }
     private static EmploymentData.Station source(F f,Profession prof,BlockPos p){f.l.setBlock(p,WorkModule.PROFESSIONAL.get(prof).get().defaultBlockState(),3);return ((WorkBlockEntity)f.l.getBlockEntity(p)).station();}
 
-    @GameTest(template="empty",batch="confectioner_platform_supply",timeoutTicks=470)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/confectioner_platform_supply",maxTicks=470)
     public static void confectioner_waits_for_a_bridge_between_supplier_platforms(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(148480,0,153600));
         var origin=h.absolutePos(new BlockPos(8,34,8)).offset(area.offset);
@@ -101,7 +101,7 @@ public final class CommerceGameTests {
             }).thenSucceed();
         });
     }
-    @GameTest(template="empty")
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/default")
     public static void professional_supply_matches_the_201_square_including_all_four_corners(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(1,1,1));
         for(int distance : new int[]{20,50,80,99,100})
@@ -122,7 +122,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="professional_supply_height")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/professional_supply_height")
     public static void actual_supplier_selection_respects_both_vertical_edges_and_binding(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var request=source(f,Profession.BAKER,f.p.above(24));
@@ -145,7 +145,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="professional_supply_invalidation")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/professional_supply_invalidation")
     public static void replaced_chest_requires_a_new_binding_for_every_requester(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var chest=f.p.offset(4,25,4);
@@ -176,7 +176,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void approved_commercial_hiring_all_three_cost_ten_and_have_real_blocks(GameTestHelper h){
         check(EmploymentConfig.COMMERCIAL_ENABLED.get()&&EmploymentConfig.cost(Profession.Sector.COMMERCIAL)==10,"approved defaults absent");
         for(var p:List.of(Profession.BAKER,Profession.CONFECTIONER,Profession.GRILL_COOK)){
@@ -185,20 +185,20 @@ public final class CommerceGameTests {
             check(ResidenceData.get(f.l).owner(f.v.getUUID()).pos.equals(f.home),"housing lost");
         }h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void old_disabled_config_is_migrated_once_and_later_admin_pause_is_retained(GameTestHelper h){
         var old=new CommerceConfigMigration.Settings(false,-1,0);var migrated=CommerceConfigMigration.migrate(old);
         check(migrated.enabled()&&migrated.cost()==10&&migrated.rules()==1,"old defaults not migrated");
         var paused=new CommerceConfigMigration.Settings(false,10,1);check(CommerceConfigMigration.migrate(paused)==paused,"repeated migration overwrote admin");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void baker_requires_full_duration_and_three_wheat_per_recipe(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,4));work(f,1180);
         check(count(f,Items.BREAD)==0&&count(f,Items.WHEAT)==4,"instant output or early debit");work(f,20);
         check(count(f,Items.BREAD)==1&&count(f,Items.WHEAT)==1&&WorkforceData.get(f.l).progress(f.v.getUUID(),Profession.BAKER.id()).xp()==1,"bread transaction");
         work(f,1200);check(count(f,Items.BREAD)==1&&count(f,Items.WHEAT)==1,"insufficient stock produced bread");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void confectioner_requires_the_four_professional_ingredients_before_one_cake(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
         f.s.setItem(0,new ItemStack(Items.SUGAR_CANE,2));
@@ -216,7 +216,7 @@ public final class CommerceGameTests {
                 "wrong per-ingredient limit at Lv"+level);
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void grill_preserves_species_quantities_without_consuming_fuel(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);level(f,5,100);
         f.s.setItem(30,new ItemStack(Items.COAL));f.s.setItem(0,new ItemStack(Items.BEEF,8));
@@ -230,7 +230,7 @@ public final class CommerceGameTests {
             f.s.setItem(0,new ItemStack(pair[0]));f.s.setItem(30,new ItemStack(Items.COAL));work(f,1200);check(f.s.removeItem(EmploymentData.BAKER_OUTPUT,1).is(pair[1]),"wrong meat species "+pair[0]);
         }h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="grill_preloaded_quota")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/grill_preloaded_quota")
     public static void grill_limits_preloaded_meat_and_applies_a_level_increase_immediately(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
         f.s.setItem(0,new ItemStack(Items.BEEF,21));
@@ -249,7 +249,7 @@ public final class CommerceGameTests {
         check(count(f,Items.BEEF)==1&&count(f,Items.COOKED_BEEF)==0,"Lv2 allowed more than twenty cooked units");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void grill_without_fuel_keeps_inputs_until_the_full_timer(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
         f.s.setItem(0,new ItemStack(Items.BEEF));
@@ -259,7 +259,7 @@ public final class CommerceGameTests {
         check(count(f,Items.BEEF)==0&&count(f,Items.COOKED_BEEF)==1,"missing completed meat");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void confectioner_stages_one_available_ingredient_without_starting(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
         f.s.setItem(0,new ItemStack(Items.EGG,2));
@@ -269,17 +269,17 @@ public final class CommerceGameTests {
             &&f.s.getItem(0).getCount()==1&&f.s.commerce.getInt("elapsed")==0,"partial ingredient staging");
         h.succeed();
     }
-    @GameTest(template="empty", timeoutTicks=80, batch="baker_production_levels")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=80, environment="residenciasaldeoes:batch/baker_production_levels")
     public static void baker_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.BAKER, Items.BREAD);
     }
 
-    @GameTest(template="empty", timeoutTicks=80, batch="grill_production_levels")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=80, environment="residenciasaldeoes:batch/grill_production_levels")
     public static void grill_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.GRILL_COOK, Items.COOKED_BEEF);
     }
 
-    @GameTest(template="empty", timeoutTicks=80, batch="confectioner_production_levels")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=80, environment="residenciasaldeoes:batch/confectioner_production_levels")
     public static void confectioner_daily_production_and_automatic_cumulative_levels(GameTestHelper h) {
         verifyCommercialProduction(h, Profession.CONFECTIONER, Items.CAKE);
     }
@@ -314,7 +314,7 @@ public final class CommerceGameTests {
     }
 
     private static void nextCommercialDay(F f) {
-        long today = Math.floorDiv(f.l.getDayTime(), 24000) * 24000;
+        long today = Math.floorDiv(f.l.getOverworldClockTime(), 24000) * 24000;
         f.l.setDayTime(today + 22999);
         BakerShift.observe(f.l);
         f.l.setDayTime(today + 23000);
@@ -381,7 +381,7 @@ public final class CommerceGameTests {
                 && data.progress(id, profession.id()).xp() == 125, "Commercial records were shared by two workers");
         h.succeed();
     }
-    @GameTest(template="empty", timeoutTicks=80, batch="commercial_plate_batches")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=80, environment="residenciasaldeoes:batch/commercial_plate_batches")
     public static void plate_sized_batches_preserve_timers_ingredients_and_individual_daily_caps(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,24576));
         area.whenReady(h, () -> {
@@ -434,7 +434,7 @@ public final class CommerceGameTests {
         }
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void occupied_output_preserves_inputs_fuel_and_xp_until_space_exists(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
         f.s.setItem(28,new ItemStack(Items.BEEF));
@@ -450,7 +450,7 @@ public final class CommerceGameTests {
         check(count(f,Items.COOKED_BEEF)==1,"double completion");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void night_thunder_and_missing_material_pause_without_free_elapsed_or_loss(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,400);
         f.l.setDayTime(13000);work(f,1200);check(f.s.commerce.getInt("elapsed")==400&&count(f,Items.WHEAT)==3,"night work");
@@ -460,7 +460,7 @@ public final class CommerceGameTests {
         f.l.setWeatherParameters(10000,0,false,false);f.l.setRainLevel(0F);f.l.setThunderLevel(0F);
         f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);work(f,200);check(f.s.commerce.getInt("elapsed")==500,"missing input reset progress");f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,700);check(count(f,Items.BREAD)==1,"pause resume output");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void housing_loss_blocks_work_and_same_profession_rehire_retains_level_and_partial_recipe(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);level(f,4,75);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,300);ResidenceData.get(f.l).unlink(f.l,f.v.getUUID());work(f,600);
         check(f.s.worker==null&&count(f,Items.BREAD)==0&&f.s.commerce.getInt("elapsed")==300,"homeless production/partial loss");
@@ -477,7 +477,7 @@ public final class CommerceGameTests {
                 &&f.s.getItem(31).getCount()==20&&count(f,Items.BREAD)==1,"legacy rehire charged or lost stock/XP");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void schema_one_roundtrip_keeps_partial_recipe_heat_and_all_existing_inventory_slots(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
         f.s.commerce.putLong("heat",1400);
@@ -493,7 +493,7 @@ public final class CommerceGameTests {
         var legacy=EmploymentData.get(f.l).save(new CompoundTag());for(Tag raw:legacy.getList("stations",Tag.TAG_COMPOUND))((CompoundTag)raw).remove("commerce");
         check(EmploymentData.load(legacy).station(f.s.id).getItem(EmploymentData.SPECIALTY_INPUT).getCount()==1,"legacy schema inventory");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void smoker_migrates_the_unfinished_legacy_meat_cycle(GameTestHelper h) {
         var f=fixture(h,Profession.GRILL_COOK);
         f.s.commerce.putString("recipe","minecraft:cooked_beef");
@@ -509,11 +509,11 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void cancelled_operation_changes_no_inventory_or_xp(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,600);CommercialWork.cancel(f.s);check(f.s.commerce.getInt("elapsed")==0&&count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0,"cancel debit");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void discard_range_is_five_from_area_edge_with_stable_nearest_tie_break(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var near=f.p.west();barrel(f,near);barrel(f,f.p.east());barrel(f,f.p.east(12).above());barrel(f,f.p.east(13).above());
         var area=IndustrialWork.area(f.l,f.s);
@@ -522,7 +522,7 @@ public final class CommerceGameTests {
         check(DiscardChests.inRange(area,f.p.east(12).above())&&!DiscardChests.inRange(area,f.p.east(13).above()),"five-block border range");
         var list=DiscardChests.around(f.l,f.s,area);check(list.get(0).pos().equals(near)&&list.stream().anyMatch(a->a.pos().equals(f.p.east(12).above()))&&list.stream().noneMatch(a->a.pos().equals(f.p.east(13).above())),"nearest deterministic/range");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=120,batch="baker_withdrawal")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=120,environment="residenciasaldeoes:batch/baker_withdrawal")
     public static void no_remote_extraction_before_worker_reaches_industrial_chest(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var farmer=source(f,Profession.FARMER,f.p.east(6));var pos=f.p.east(5);var chest=barrel(f,pos);bind(farmer,chest);chest.setItem(0,new ItemStack(Items.WHEAT,10));
         work(f,20);check(count(f,Items.WHEAT)==0&&chest.getItem(0).getCount()==10,"teleported industrial input");
@@ -535,22 +535,22 @@ public final class CommerceGameTests {
             work(f,1200);check(count(f,Items.BREAD)==1,"upstream chain");
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void two_workers_share_scarce_chest_without_double_withdrawal(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var sourcePos=f.p.east(6);var farmer=source(f,Profession.FARMER,sourcePos);var pos=f.p.east(5);var chest=barrel(f,pos);bind(farmer,chest);chest.setItem(0,new ItemStack(Items.WHEAT,3));
         var second=EntityType.VILLAGER.create(f.l);second.setAge(0);second.setNoAi(true);second.setPos(f.p.getX()+.5,f.p.getY(),f.p.getZ()+.5);f.l.addFreshEntity(second);check(ResidenceData.get(f.l).link(f.l,f.home,second).equals("ok"),"second resident");
         var p2=f.p.south(2);f.l.setBlock(p2,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var station=((WorkBlockEntity)f.l.getBlockEntity(p2)).station();station.setItem(31,new ItemStack(Items.EMERALD,10));
-        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"SecondEmployer"));employer.setPos(p2.getX()+.5,p2.getY(),p2.getZ()+1.5);check(Employment.hire(employer,station,second.getUUID(),Profession.BAKER).equals("ok"),"second hire");
+        var employer=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SecondEmployer"));employer.setPos(p2.getX()+.5,p2.getY(),p2.getZ()+1.5);check(Employment.hire(employer,station,second.getUUID(),Profession.BAKER).equals("ok"),"second hire");
         f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));second.setPos(f.v.position());CommercialWork.step(f.l,f.s,20);CommercialWork.step(f.l,station,20);
         check(CommercialWork.count(f.s,Items.WHEAT)+CommercialWork.count(station,Items.WHEAT)==3&&chest.getItem(0).isEmpty(),"double withdrawal");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void evening_deposits_finished_products_only_and_full_chest_never_loses_items(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var pos=f.p.west();var chest=barrel(f,pos);bind(f.s,chest);f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.setItem(1,new ItemStack(Items.WHEAT,2));f.l.setDayTime(12000);
         work(f,20);check(count(f,Items.BREAD)==2&&count(f,Items.WHEAT)==2&&chest.getItem(0).getCount()==1,"evening product/input handling");
         for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.commerce.remove("deposited_day");work(f,20);check(count(f,Items.BREAD)==3,"full discard lost items");f.l.setDayTime(1000);h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void breaking_commercial_post_drops_raw_inputs_and_one_generic_block(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);
         f.s.setItem(0,new ItemStack(Items.WHEAT,3));
@@ -563,14 +563,14 @@ public final class CommerceGameTests {
         check(items.stream().filter(e->ItemStack.matches(e.getItem(),new ItemStack(WorkModule.COMMERCIAL.get()))).count()==1,"commercial block missing or duplicated");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void protection_veto_prevents_withdrawal_and_recipe_debit(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));var listener=new CommercialProtectionListener(f.s.id);
         MinecraftForge.EVENT_BUS.register(listener);try{work(f,1200);check(count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0&&f.s.commerce.getInt("elapsed")==0,"protection debit");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
     public static final class CommercialProtectionListener {
         private final UUID station;public CommercialProtectionListener(UUID id){station=id;}
-        @net.minecraftforge.eventbus.api.SubscribeEvent public void onCommercialAction(WorkActionEvent e){if(e.station.id.equals(station))e.setCanceled(true);}
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent public void onCommercialAction(WorkActionEvent e){if(e.station.id.equals(station))e.setCanceled(true);}
     }
     private static F industrialSource(GameTestHelper h,F merchant,Profession profession){
         var l=merchant.l;var pos=merchant.p.east(6);l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
@@ -585,7 +585,7 @@ public final class CommerceGameTests {
         merchant.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(merchant.s.profession==Profession.GRILL_COOK?merchant.p.relative(merchant.l.getBlockState(merchant.p).getValue(WorkBlock.FACING)):merchant.p.above()));work(merchant,1200);
     }
 
-    @GameTest(template="empty",timeoutTicks=300,batch="grill_mixed_daily_quota")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/grill_mixed_daily_quota")
     public static void level_one_grill_walks_to_withdraw_mixed_meats_against_one_quota(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,-4096));
         area.whenReady(h,()->{
@@ -621,7 +621,7 @@ public final class CommerceGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="grill_quota_progression")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/grill_quota_progression")
     public static void grill_caps_each_level_and_leaves_units_in_the_supplier_stack(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,-8192));
         area.whenReady(h,()->exerciseGrillQuotaProgression(h,area));
@@ -672,7 +672,7 @@ public final class CommerceGameTests {
             .thenExecute(area::release).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="grill_legacy_quota")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/grill_legacy_quota")
     public static void grill_migrates_same_day_counters_into_one_total(GameTestHelper h){
         var f=fixture(h,Profession.GRILL_COOK);
         var root=new CompoundTag();
@@ -686,7 +686,7 @@ public final class CommerceGameTests {
             "Legacy daily removals were lost or left as per-species counters");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void complete_farmer_to_baker_chain_uses_real_mature_crop_and_discard(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var farm=industrialSource(h,f,Profession.FARMER);var chestPos=farm.p.west();var chest=barrel(f,chestPos);chest.clearContent();bind(farm.s,chest);
         farm.s.setItem(27,new ItemStack(Items.NETHERITE_HOE));farm.s.setItem(0,new ItemStack(Items.WHEAT_SEEDS,25));var crop=farm.p.east().above();farm.l.setBlock(crop.below(),Blocks.FARMLAND.defaultBlockState(),3);
@@ -695,7 +695,7 @@ public final class CommerceGameTests {
         takeAndProduce(f,chestPos);check(count(f,Items.BREAD)==1,"real farmer-baker chain output");int left=0;for(int slot=0;slot<27;slot++)if(chest.getItem(slot).is(Items.WHEAT))left+=chest.getItem(slot).getCount();check(left+count(f,Items.WHEAT)+3==produced,"wheat conservation");h.succeed();
     }
     // Allow the normal 40-tick source backoff after the drops become collectible.
-    @GameTest(template="empty",timeoutTicks=110,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=110,environment="residenciasaldeoes:batch/commerce")
     public static void complete_farmer_to_confectioner_chain_harvests_mature_cane_leaving_root(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);var farm=industrialSource(h,f,Profession.FARMER);var chestPos=farm.p.west();var chest=barrel(f,chestPos);chest.clearContent();bind(farm.s,chest);
         f.s.setItem(0,new ItemStack(Items.WHEAT));f.s.setItem(1,new ItemStack(Items.MILK_BUCKET));f.s.setItem(2,new ItemStack(Items.EGG));
@@ -719,7 +719,7 @@ public final class CommerceGameTests {
                     &&count(farm,Items.SUGAR_CANE)+chest.countItem(Items.SUGAR_CANE)==26,"real farmer-confectioner chain/reserve");
         }).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=950,batch="butcher_grill")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/butcher_grill")
     public static void complete_butcher_to_grill_chain_uses_real_adult_loot_and_evening_discard(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(28672,0,16384));
         area.whenReady(h,()->exerciseButcherToGrillChain(h,area));
@@ -756,8 +756,8 @@ public final class CommerceGameTests {
         butcher.v.setPos(Vec3.atBottomCenterOf(butcher.p.south().above()));
         butcher.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            var calf=grill.l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class,
-                    IndustrialWork.area(grill.l,butcher.s),net.minecraft.world.entity.animal.Cow::isBaby).stream().findFirst().orElse(null);
+            var calf=grill.l.getEntitiesOfClass(net.minecraft.world.entity.animal.cow.Cow.class,
+                    IndustrialWork.area(grill.l,butcher.s),net.minecraft.world.entity.animal.cow.Cow::isBaby).stream().findFirst().orElse(null);
             check(calf!=null,"vanilla calf not born");
             calf.setAge(-1);
         }).thenWaitUntil(()->{
@@ -784,7 +784,7 @@ public final class CommerceGameTests {
                         "real butcher-grill chain: "+grill.s.commerce);
             }).thenExecute(area::release).thenSucceed();
     }
-    @GameTest(template="empty",timeoutTicks=1700,batch="kc155_bucket_cycle")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1700,environment="residenciasaldeoes:batch/kc155_bucket_cycle")
     public static void one_bucket_supplies_two_cakes_and_returns_before_output_delivery(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-4096,0,4096));
         area.whenReady(h,()->twoCakeBucketCycle(h,area));
@@ -825,7 +825,7 @@ public final class CommerceGameTests {
             sequence.thenWaitUntil(()->{
                 IndustrialWork.tick(breeder.l,breeder.s);
                 check(count(breeder,Items.MILK_BUCKET)+stock.countItem(Items.MILK_BUCKET)==1,
-                    "waiting for real milk "+completed+", worker "+breeder.v.position()+", cows "+breeder.l.getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class,IndustrialWork.area(breeder.l,breeder.s)).size()+", time "+breeder.l.getDayTime());
+                    "waiting for real milk "+completed+", worker "+breeder.v.position()+", cows "+breeder.l.getEntitiesOfClass(net.minecraft.world.entity.animal.cow.Cow.class,IndustrialWork.area(breeder.l,breeder.s)).size()+", time "+breeder.l.getOverworldClockTime());
             })
                 .thenWaitUntil(()->check(stock.countItem(Items.MILK_BUCKET)==1,"waiting for milk deposit "+completed))
                 .thenExecute(()->{
@@ -865,7 +865,7 @@ public final class CommerceGameTests {
         sequence.thenExecute(()->{breeder.v.setNoAi(true);area.release();}).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=130,batch="kc155_bucket_origins")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=130,environment="residenciasaldeoes:batch/kc155_bucket_origins")
     public static void full_supplier_keeps_its_receipts_until_a_grouped_return(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
         var first=source(f,Profession.BUTCHER,f.p.east(4));
@@ -886,7 +886,7 @@ public final class CommerceGameTests {
             receipt.putUUID("station",supplier.id);
             receipt.putUUID("container",supplier.industry.getUUID("discard_binding_id"));
             receipt.putLong("pos",supplier.industry.getLong("discard_binding_pos"));
-            receipt.putString("dimension",f.l.dimension().location().toString());
+            receipt.putString("dimension",f.l.dimension().identifier().toString());
             pending.add(receipt);
         }
         var otherReceipt=pending.remove(2);
@@ -894,7 +894,7 @@ public final class CommerceGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(product.getBlockPos().west()));
         f.v.setNoAi(false);
         h.startSequence().thenWaitUntil(()->{
-            check(f.v.isOnGround(),"confectioner not on the test floor");
+            check(f.v.onGround(),"confectioner not on the test floor");
             work(f,1);
             check(product.countItem(Items.CAKE)==1&&pending.size()==2,"full supplier blocked cake delivery");
         }).thenExecute(()->{
@@ -915,7 +915,7 @@ public final class CommerceGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=45,batch="kc155_quota_snapshot")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc155_quota_snapshot")
     public static void displayed_pastry_quotas_follow_persisted_counters_and_shift(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);
         var before=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
@@ -939,7 +939,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=180,batch="commercial_empty_bucket_reclaim")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=180,environment="residenciasaldeoes:batch/commercial_empty_bucket_reclaim")
     public static void breeder_reclaims_empty_bucket_and_leaves_other_discard_items(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var breeder=industrialSource(h,f,Profession.BREEDER);
@@ -960,7 +960,7 @@ public final class CommerceGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=460,batch="commercial_legacy_bucket_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=460,environment="residenciasaldeoes:batch/commercial_legacy_bucket_return")
     public static void loaded_confectioner_walks_to_return_two_existing_buckets_for_milking(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,4096));
         area.whenReady(h,()->legacyBucketReturn(h,area));
@@ -1014,7 +1014,7 @@ public final class CommerceGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void smoker_requires_the_exact_safe_front_and_processes_leftmost_raw_meat(GameTestHelper h) {
         var f=fixture(h,Profession.GRILL_COOK);
         var post=f.l.getBlockState(f.p);
@@ -1037,13 +1037,13 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void commercial_two_menus_and_reconnection_point_to_exact_same_persistent_inventory(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,600);
         var a=new WorkMenu(1,f.player.getInventory(),f.s,false,null);var b=new WorkMenu(2,f.player.getInventory(),f.s,false,f.v.getUUID());
         check(a.inventory==b.inventory&&a.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==47,"commercial shared menu");var reconnected=new WorkMenu(3,f.player.getInventory(),f.s,false,null);check(reconnected.inventory==a.inventory&&f.s.commerce.getInt("elapsed")==600,"reconnect lost partial/inventory");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="baker_quota")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/baker_quota")
     public static void baker_retries_empty_bound_chest_then_deposits_nine_plus_six(GameTestHelper h) {
         var f = fixture(h, Profession.BAKER);
         var farmer = source(f, Profession.FARMER, f.p.east(6));
@@ -1095,7 +1095,7 @@ public final class CommerceGameTests {
     }
 
     // Loading the isolated chunks precedes the normal 40-tick supplier retry.
-    @GameTest(template="empty",timeoutTicks=105,batch="baker_remainders")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=105,environment="residenciasaldeoes:batch/baker_remainders")
     public static void baker_combines_small_supplies_from_two_bound_farmers(GameTestHelper h) {
         // Universal supply can legitimately use nearby chests left by other batches.
         var area=new IsolatedGameTestArea(h,new BlockPos(36864,0,24576));
@@ -1127,7 +1127,7 @@ public final class CommerceGameTests {
         }).thenExecute(area::release).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="baker_levels")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/baker_levels")
     public static void baker_uses_current_level_and_preserves_quota_on_same_day_reload(GameTestHelper h) {
         var f = fixture(h, Profession.BAKER);
         var farmer = source(f, Profession.FARMER, f.p.east(6));
@@ -1162,7 +1162,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void loaded_double_chest_is_one_deterministic_container(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var left=f.p.west();var right=left.south();
         var state=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.EAST);
@@ -1173,16 +1173,16 @@ public final class CommerceGameTests {
 
     public static final class RemoveHousingOnAction {
         private final F fixture;public RemoveHousingOnAction(F f){fixture=f;}
-        @net.minecraftforge.eventbus.api.SubscribeEvent public void onCommercialHousingRace(WorkActionEvent e){if(e.station.id.equals(fixture.s.id)&&e.action.equals("commercial_produce"))ResidenceData.get(fixture.l).unlink(fixture.l,fixture.v.getUUID());}
+        @net.minecraftforge.eventbus.api.listener.SubscribeEvent public void onCommercialHousingRace(WorkActionEvent e){if(e.station.id.equals(fixture.s.id)&&e.action.equals("commercial_produce"))ResidenceData.get(fixture.l).unlink(fixture.l,fixture.v.getUUID());}
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void housing_removed_by_event_during_transaction_cannot_produce_or_credit_null_worker(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));var listener=new RemoveHousingOnAction(f);MinecraftForge.EVENT_BUS.register(listener);
         try{work(f,1200);check(f.s.worker==null&&count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0,"housing event race produced items");WorkforceData.get(f.l).save(new CompoundTag());}
         finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="commerce")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void farmer_cane_waits_for_natural_three_high_and_does_not_build_or_break_oversized_columns(GameTestHelper h){
         var f=fixture(h,Profession.CONFECTIONER);var farm=industrialSource(h,f,Profession.FARMER);farm.s.setItem(27,new ItemStack(Items.IRON_HOE));farm.s.setItem(0,new ItemStack(Items.SUGAR_CANE,25));var root=farm.p.east().above();farm.v.setPos(root.getX()+.5,root.getY(),root.getZ()+.5);
         farm.l.setBlock(root.below(2),Blocks.STONE.defaultBlockState(),3);farm.l.setBlock(root.below(),Blocks.SAND.defaultBlockState(),3);farm.l.setBlock(root.below().south(),Blocks.WATER.defaultBlockState(),3);
@@ -1195,22 +1195,22 @@ public final class CommerceGameTests {
             &&farm.l.getBlockState(root).is(Blocks.SUGAR_CANE)&&farm.l.getBlockState(root.above()).isAir(),"mature cane harvest");h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="baker_distance_selection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/baker_distance_selection")
     public static void baker_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
         checkSupplyDistances(h,Profession.BAKER);
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="pastry_distance_selection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/pastry_distance_selection")
     public static void confectioner_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
         checkSupplyDistances(h,Profession.CONFECTIONER);
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="grill_distance_selection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/grill_distance_selection")
     public static void grill_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
         checkSupplyDistances(h,Profession.GRILL_COOK);
     }
 
-    @GameTest(template="empty",timeoutTicks=360,batch="shepherd_distance_selection")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/shepherd_distance_selection")
     public static void industry_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
         area.whenReady(h,()->{
@@ -1294,7 +1294,7 @@ public final class CommerceGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1300,batch="baker_real_two_trips")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1300,environment="residenciasaldeoes:batch/baker_real_two_trips")
     public static void baker_walks_two_real_supply_and_delivery_trips_at_level_one(GameTestHelper h) {
         // Fixtures at other elevations can now supply this baker if they share its horizontal range.
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,3072));
@@ -1313,7 +1313,7 @@ public final class CommerceGameTests {
         resident.setNoAi(true);
         f.l.addFreshEntity(resident);
         check(ResidenceData.get(f.l).link(f.l,f.home,resident).equals("ok"),"link farmer");
-        var employer=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"BakerSupplyEmployer"));
+        var employer=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"BakerSupplyEmployer"));
         employer.setPos(resident.position());
         farmer.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(employer,farmer,resident.getUUID(),Profession.FARMER).equals("ok"),"hire farmer");
@@ -1360,7 +1360,7 @@ public final class CommerceGameTests {
             .thenSucceed();
     }
 
-    @GameTest(template="empty", timeoutTicks=60, batch="baker_wheat_stock")
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=60, environment="residenciasaldeoes:batch/baker_wheat_stock")
     public static void baker_collects_only_the_daily_deficit_including_reserved_wheat(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var pos=f.p.east(2);
@@ -1398,7 +1398,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=2000,batch="baker_square_corner")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2000,environment="residenciasaldeoes:batch/baker_square_corner")
     public static void baker_walks_to_a_valid_chest_at_the_far_square_corner(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER,100);
         var corner=f.p.offset(100,0,100);
@@ -1428,7 +1428,7 @@ public final class CommerceGameTests {
                 }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1900,batch="baker_distance_100")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1900,environment="residenciasaldeoes:batch/baker_distance_100")
     public static void baker_walks_to_the_linked_barrel_at_100_blocks(GameTestHelper h) {
         var f = fixture(h, Profession.BAKER, 140);
         var block = f.p.east(100);
@@ -1470,7 +1470,7 @@ public final class CommerceGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1600,batch="baker_closed_gates")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1600,environment="residenciasaldeoes:batch/baker_closed_gates")
     public static void baker_crosses_two_closed_gates_visits_three_sources_and_delivers_individual_loaves(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(65536,0,16384));
         area.include(h.absolutePos(new BlockPos(35,2,8)).offset(area.offset));
@@ -1532,7 +1532,7 @@ public final class CommerceGameTests {
             }).thenSucceed();
     }
 
-    @GameTest(template="empty",batch="baker_legacy_inventory")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/baker_legacy_inventory")
     public static void baker_menu_recovers_legacy_inputs_without_losing_overflow(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         for(int slot=0;slot<BakerWork.STORAGE;slot++)f.s.setItem(slot,new ItemStack(Items.STONE,64));
@@ -1551,7 +1551,7 @@ public final class CommerceGameTests {
                 "The baker's inventory must fit the minimum logical GUI dimensions");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=80,batch="baker_menu_production")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/baker_menu_production")
     public static void baker_limits_manual_input_and_recovers_full_legacy_storage(GameTestHelper h) {
         // Let the newly loaded structure chunks enter the entity tracking state
         // before creating the worker that the hiring path must look up.
@@ -1588,7 +1588,7 @@ public final class CommerceGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=80,batch="baker_command_shift")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/baker_command_shift")
     public static void baker_shift_resets_only_on_observed_night_to_day(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         var farmer=source(f,Profession.FARMER,f.p.east(6));
@@ -1620,7 +1620,7 @@ public final class CommerceGameTests {
                 "second shift did not collect exactly the deficit");
         server.getCommands().performPrefixedCommand(command,"time set day");
         check(BakerWork.collected(f.l,f.v)==3,"repeated daytime command reset quota");
-        var daylight=f.l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+        var daylight=f.l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DAYLIGHT);
         boolean original=daylight.get();
         try {
             daylight.set(false,server);
@@ -1633,7 +1633,7 @@ public final class CommerceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=1240,batch="baker_full_minute")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1240,environment="residenciasaldeoes:batch/baker_full_minute")
     public static void baker_level_five_uses_full_simulation_minute_at_the_post(GameTestHelper h) {
         var f=fixture(h,Profession.BAKER);
         level(f,5,100);
@@ -1647,7 +1647,7 @@ public final class CommerceGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=2200,batch="bakery_fenced_stair_roundtrip")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2200,environment="residenciasaldeoes:batch/bakery_fenced_stair_roundtrip")
     public static void bakery_walks_fenced_stairs_down_for_wheat_up_to_bake_and_down_with_bread(GameTestHelper h) {
         var area=new IsolatedGameTestArea(h,new BlockPos(4096,0,2048));
         area.whenReady(h,()->exerciseBakeryStairs(h,area));

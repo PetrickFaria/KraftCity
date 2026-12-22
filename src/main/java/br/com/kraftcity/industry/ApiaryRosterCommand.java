@@ -11,12 +11,12 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.animal.Bee;
+import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes")
@@ -24,7 +24,7 @@ public final class ApiaryRosterCommand {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("apiario").requires(source->source.hasPermission(2)).then(
+            Commands.literal("apiario").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("reparar").then(
                     Commands.argument("posto",BlockPosArgument.blockPos()).then(
                         Commands.argument("vinculos",StringArgumentType.greedyString())
@@ -41,7 +41,7 @@ public final class ApiaryRosterCommand {
             return 0;
         }
         var station=block.station();
-        var roster=station.industry.getCompound(ApiaryWork.BEES);
+        var roster=station.industry.getCompoundOrEmpty(ApiaryWork.BEES);
         var requested=new LinkedHashSet<String>();
         try{
             for(var id:ids.trim().split("\\s+"))requested.add(UUID.fromString(id).toString());
@@ -61,14 +61,14 @@ public final class ApiaryRosterCommand {
         for(int x=first.x;x<=last.x;x++){
             for(int z=first.z;z<=last.z;z++){
                 var chunk=level.getChunkSource().getChunkNow(x,z);
-                if(chunk==null||!level.areEntitiesLoaded(ChunkPos.asLong(x,z))){
+                if(chunk==null||!level.areEntitiesLoaded(ChunkPos.pack(x,z))){
                     source.sendFailure(Component.literal("Aguarde o carregamento dos arredores do posto antes de reparar."));
                     return 0;
                 }
                 for(var blockEntity:chunk.getBlockEntities().values()){
                     if(!(blockEntity instanceof BeehiveBlockEntity hive))continue;
                     for(var occupant:hive.writeBees()){
-                        var bee=((CompoundTag)occupant).getCompound(BeehiveBlockEntity.ENTITY_DATA);
+                        var bee=((CompoundTag)occupant).getCompoundOrEmpty(BeehiveBlockEntity.ENTITY_DATA);
                         if(matches(bee.getCompound("ForgeData"),station.id,requested)){
                             source.sendFailure(Component.literal("Um vínculo informado está numa colmeia em "+hive.getBlockPos().toShortString()+"."));
                             return 0;
@@ -86,7 +86,7 @@ public final class ApiaryRosterCommand {
             }
         }
 
-        var retired=station.industry.getCompound(ApiaryWork.ARCHIVED_BEES);
+        var retired=station.industry.getCompoundOrEmpty(ApiaryWork.ARCHIVED_BEES);
         for(var id:requested){
             roster.remove(id);
             retired.putBoolean(id,true);
@@ -98,8 +98,8 @@ public final class ApiaryRosterCommand {
     }
 
     private static boolean matches(CompoundTag data,UUID station,Set<String> ids){
-        return data.hasUUID(ApiaryWork.OWNER)&&station.equals(data.getUUID(ApiaryWork.OWNER))
-            &&data.hasUUID(ApiaryWork.ID)&&ids.contains(data.getUUID(ApiaryWork.ID).toString());
+        return data.read(ApiaryWork.OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&station.equals(data.read(ApiaryWork.OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+            &&data.read(ApiaryWork.ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()&&ids.contains(data.read(ApiaryWork.ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString());
     }
 
     private ApiaryRosterCommand(){}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "group": "residenciasaldeoes:stumps",
+  "ingredients": [
+    "minecraft:birch_log",
+    "minecraft:birch_log"
+  ],
+  "result": {
+    "id": "residenciasaldeoes:birch_stump",
+    "count": 4
+  }
+}

@@ -1,5 +1,6 @@
 package br.com.kraftcity.test;
 
+import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -14,7 +15,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -26,17 +27,16 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.ZombieVillager;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.util.FakePlayerFactory;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class WorkerConversionGameTests {
     private record Fixture(ServerLevel level, BlockPos home, EmploymentData.Station station, Villager worker, ServerPlayer player) {}
     private static void check(boolean valid,String message){if(!valid)throw new net.minecraft.gametest.framework.GameTestAssertException(message);}
@@ -49,7 +49,7 @@ public final class WorkerConversionGameTests {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(post,WorkModule.generic(profession.sector).defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var player=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ConversionTest"));
+        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"ConversionTest"));
         player.setPos(Vec3.atBottomCenterOf(post.south()));
         station.setItem(31,new ItemStack(Items.EMERALD,64));
         var worker=resident(level,home);
@@ -95,7 +95,7 @@ public final class WorkerConversionGameTests {
         zombie.tick();
     }
 
-    @GameTest(template="empty",batch="worker_conversion")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_conversion")
     public static void vanilla_conversion_preserves_every_civilian_profession(GameTestHelper h){
         for(var profession:Profession.values()){
             if(profession==Profession.SOLDIER)continue; // The specialized soldier conversion has its own GameTests.
@@ -154,7 +154,7 @@ public final class WorkerConversionGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="worker_conversion")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_conversion")
     public static void cure_does_not_displace_farmer_replacement(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,0);
         var id=f.worker.getUUID();
@@ -173,7 +173,7 @@ public final class WorkerConversionGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="worker_conversion")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_conversion")
     public static void dead_farmer_replacement_starts_small_and_progress_only_unlocks(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,0);
         var workforce=WorkforceData.get(f.level);
@@ -192,7 +192,7 @@ public final class WorkerConversionGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="worker_conversion")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_conversion")
     public static void destroyed_post_leaves_cured_farmer_history_available_for_hiring(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,0);
         var id=f.worker.getUUID();
@@ -216,7 +216,7 @@ public final class WorkerConversionGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",batch="worker_conversion")
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/worker_conversion")
     public static void permanent_zombie_loss_does_not_transfer_identity_or_inventory(GameTestHelper h){
         var f=fixture(h,Profession.FARMER,0);
         var id=f.worker.getUUID();

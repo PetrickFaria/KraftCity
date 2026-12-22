@@ -22,7 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -30,7 +30,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /** Exercises the real Forge menu, client clicks and authoritative server queue. */
@@ -50,8 +50,8 @@ public final class AquaristVisualCheck {
     private static volatile boolean collected, returned;
 
     @SubscribeEvent
-    public static void captureSwimming(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || workerEntityId == -1 || swimmingVerified) return;
+    public static void captureSwimming(TickEvent.RenderTickEvent.Post event) {
+        if (workerEntityId == -1 || swimmingVerified) return;
         var client = Minecraft.getInstance();
         if (client.level == null || !(client.level.getEntity(workerEntityId) instanceof Villager aquarist)
                 || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isChunkCompiled(POST)) return;

@@ -27,7 +27,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
@@ -103,16 +103,16 @@ public final class AquaristWork {
 
     static CompoundTag state(EmploymentData.Station station) {
         if (!station.industry.contains("aquarium")) station.industry.put("aquarium", new CompoundTag());
-        return station.industry.getCompound("aquarium");
+        return station.industry.getCompoundOrEmpty("aquarium");
     }
 
     public static String status(EmploymentData.Station station) {
-        return station.industry.getCompound("aquarium").getString("status");
+        return station.industry.getCompoundOrEmpty("aquarium").getString("status");
     }
 
     static void status(EmploymentData.Station station, String message) {
         var data = state(station);
-        if (message.equals(data.getString("status"))) return;
+        if (message.equals(data.getStringOr("status", ""))) return;
         data.putString("status", message);
         station.setChanged();
     }
@@ -159,7 +159,7 @@ public final class AquaristWork {
             return false;
         }
         var data = state(station);
-        boolean surface = data.getBoolean("surface");
+        boolean surface = data.getBooleanOr("surface", false);
         Vec3 destination = surface ? nearbySurface(swim.tank, worker) : swim.tank.bottom();
         if (destination != null && worker.position().distanceToSqr(destination) <= .018
                 && AquariumWater.inWater(level, destination) && AquariumWater.clear(level, worker, destination)
@@ -308,7 +308,7 @@ public final class AquaristWork {
     }
 
     public static boolean travel(Villager worker) {
-        if (!(worker.level instanceof ServerLevel level)) return false;
+        if (!(worker.level() instanceof ServerLevel level)) return false;
         var swim = SWIMMERS.get(worker);
         if (swim == null || swim.desired == null) return false;
         if (!IndustrialWork.ownsNavigation(worker)) {
@@ -334,9 +334,9 @@ public final class AquaristWork {
 
     static void advanceCare(ServerLevel level, EmploymentData.Station station, Villager worker) {
         var data = state(station);
-        int elapsed = data.getInt("phase_elapsed") + 1;
+        int elapsed = data.getIntOr("phase_elapsed", 0) + 1;
         if (elapsed >= PHASE_TICKS) {
-            data.putBoolean("surface", !data.getBoolean("surface"));
+            data.putBoolean("surface", !data.getBooleanOr("surface", false));
             elapsed = 0;
         }
         data.putInt("phase_elapsed", elapsed);
@@ -353,7 +353,7 @@ public final class AquaristWork {
     }
 
     public static int pending(EmploymentData.Station post, AquaticSpecies species) {
-        return Math.max(0, Math.min(MAX_QUEUE, state(post).getCompound("breeding").getInt(species.key)));
+        return Math.max(0, Math.min(MAX_QUEUE, state(post).getCompoundOrEmpty("breeding").getInt(species.key)));
     }
 
     public static boolean canQueue(ServerLevel level, EmploymentData.Station post, AquaticSpecies species) {
@@ -369,7 +369,7 @@ public final class AquaristWork {
 
     private static void setPending(EmploymentData.Station post, AquaticSpecies species, int count) {
         var data = state(post);
-        var queue = data.getCompound("breeding");
+        var queue = data.getCompoundOrEmpty("breeding");
         queue.putInt(species.key, count);
         data.put("breeding", queue);
         post.setChanged();
@@ -394,10 +394,10 @@ public final class AquaristWork {
 
     private static String breed(ServerLevel level, EmploymentData.Station post, Villager worker) {
         var data = state(post);
-        var next = data.getCompound("next_birth");
+        var next = data.getCompoundOrEmpty("next_birth");
         var list = AquaticSpecies.values();
-        int cursor = Math.floorMod(data.getInt("breeding_cursor"), list.length);
-        String status = data.getBoolean("surface") ? "Cuidando na superfície." : "Cuidando no fundo do aquário.";
+        int cursor = Math.floorMod(data.getIntOr("breeding_cursor", 0), list.length);
+        String status = data.getBooleanOr("surface", false) ? "Cuidando na superfície." : "Cuidando no fundo do aquário.";
         for (int offset = 0; offset < list.length; offset++) {
             var species = list[(cursor + offset) % list.length];
             int count = pending(post, species);

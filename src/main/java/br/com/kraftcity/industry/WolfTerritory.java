@@ -31,7 +31,7 @@ public final class WolfTerritory {
 
     static void mark(ServerLevel level,Mob target,EmploymentData.Station post){
         var data=target.getPersistentData();
-        var marks=data.getCompound(MARKS);
+        var marks=data.getCompoundOrEmpty(MARKS);
         var id=post.id.toString();
         var policy=MARKED.computeIfAbsent(target,key->new Policy());
         if(!marks.contains(id,Tag.TAG_LONG)&&marks.size()>=MAX_MARKS){
@@ -70,7 +70,7 @@ public final class WolfTerritory {
         if(policy.revision==revision&&policy.updatedAt!=Long.MIN_VALUE&&now>=policy.updatedAt
                 &&now-policy.updatedAt<20)return policy.centers;
         var data=target.getPersistentData();
-        var marks=data.getCompound(MARKS);
+        var marks=data.getCompoundOrEmpty(MARKS);
         var active=new ArrayList<Vec3>();
         var posts=EmploymentData.get(level);
         boolean eligible=WolfTrainerWork.catalogTarget(target)&&!WolfTrainerWork.protectedTarget(level,target);
@@ -100,12 +100,12 @@ public final class WolfTerritory {
     }
 
     public static boolean blocksStep(Mob target,int x,int y,int z){
-        if(!MARKED.containsKey(target)||!(target.level instanceof ServerLevel level))return false;
+        if(!MARKED.containsKey(target)||!(target.level() instanceof ServerLevel level))return false;
         return crosses(centers(level,target),target.position(),new Vec3(x+.5,y,z+.5));
     }
 
     public static boolean permitsPath(Mob target,Path path){
-        if(path==null||!MARKED.containsKey(target)||!(target.level instanceof ServerLevel level))return true;
+        if(path==null||!MARKED.containsKey(target)||!(target.level() instanceof ServerLevel level))return true;
         var areas=centers(level,target);
         var previous=target.position();
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
@@ -117,7 +117,7 @@ public final class WolfTerritory {
     }
 
     public static Vec3 limitMovement(Mob target,Vec3 movement){
-        if(!MARKED.containsKey(target)||!(target.level instanceof ServerLevel level))return movement;
+        if(!MARKED.containsKey(target)||!(target.level() instanceof ServerLevel level))return movement;
         var areas=centers(level,target);
         var at=target.position();
         if(!crosses(areas,at,at.add(movement)))return movement;

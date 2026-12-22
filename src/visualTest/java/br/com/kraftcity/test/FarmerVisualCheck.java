@@ -21,7 +21,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.*;
@@ -93,7 +93,7 @@ public final class FarmerVisualCheck {
         l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         check(((ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11),"home size configuration");
         for(int i=0;i<ROW.size();i++){
-            var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
+            var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
             l.setBlock(ROW.get(i).below(),soil,3);
         }
         var v=EntityType.VILLAGER.create(l);
@@ -174,7 +174,7 @@ public final class FarmerVisualCheck {
                 +" fruit="+l.getBlockState(FRUIT).getBlock()+" storedCane="+s.countItem(Items.SUGAR_CANE)
                 +" loose="+sawLooseCane+" navigation="+v.getNavigation().getTargetPos()
                 +" homeReturn="+v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
-                +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")+" day="+l.getDayTime();
+                +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")+" day="+l.getOverworldClockTime();
             if(!l.getBlockState(CANE.above()).isAir()||!l.getBlockState(FRUIT).isAir()||s.countItem(Items.SUGAR_CANE)!=2)return;
             if(l.getBlockState(ROW.get(0)).getValue(CropBlock.AGE)==7)return;
             for(var at:ROW)check(l.getBlockState(at).is(Blocks.WHEAT)&&l.getBlockState(at.below()).is(Blocks.FARMLAND),"crop or soil damaged beside the harvest");
@@ -212,7 +212,7 @@ public final class FarmerVisualCheck {
             progressDetail="worker="+v.blockPosition()+" fruit space="+l.getBlockState(JUMP)
                 +" soil="+l.getBlockState(JUMP.below())+" jump="+sawJump;
             if(v.getY()>JUMP.getY()+.3&&Math.abs(v.getX()-(JUMP.getX()+.5))<.6&&Math.abs(v.getZ()-(JUMP.getZ()+.5))<.6)sawJump=true;
-            if(!sawJump||!v.isOnGround()||!l.getBlockState(JUMP).isAir()||!l.getBlockState(JUMP.below()).is(Blocks.DIRT))return;
+            if(!sawJump||!v.onGround()||!l.getBlockState(JUMP).isAir()||!l.getBlockState(JUMP.below()).is(Blocks.DIRT))return;
             check(l.getBlockState(STEM).is(Blocks.PUMPKIN_STEM)||l.getBlockState(STEM).is(Blocks.ATTACHED_PUMPKIN_STEM),"fruit-space work damaged stem");
             l.setBlock(CHEST,Blocks.BARREL.defaultBlockState(),3);
             l.setBlock(CHEST.east(),Blocks.STONE.defaultBlockState(),3);
@@ -226,7 +226,7 @@ public final class FarmerVisualCheck {
                 check(ResidenceData.get(l).link(l,HOME,companion).equals("ok"),"companion residence");
                 l.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState(),3);
                 var job=((WorkBlockEntity)l.getBlockEntity(post)).station();
-                var employer=net.minecraftforge.common.util.FakePlayerFactory.get(l,
+                var employer=br.com.kraftcity.compat.WorkerActor.get(l,
                     new com.mojang.authlib.GameProfile(UUID.randomUUID(),"FarmSleepTest"));
                 employer.setPos(companion.getX(),companion.getY(),companion.getZ());
                 job.setItem(31,new ItemStack(Items.EMERALD,10));
@@ -323,7 +323,7 @@ public final class FarmerVisualCheck {
                 +" groundDrop="+l.getEntity(closingDrop)
                 +" phaseUntil="+s.industry.getLong("farmer_discard_until")+" chestTarget="+s.industry.contains("farmer_discard_pos")
                 +" pickupUntil="+s.industry.getLong("farmer_pickup_until")+" navigation="+v.getNavigation().getTargetPos()
-                +" now="+l.getGameTime()+" day="+l.getDayTime()+" rain="+l.isRaining()
+                +" now="+l.getGameTime()+" day="+l.getOverworldClockTime()+" rain="+l.isRaining()
                 +" forced="+v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced")
                 +" door="+v.getPersistentData().contains("residenciasaldeoes_night_door_task")
                 +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
@@ -338,8 +338,8 @@ public final class FarmerVisualCheck {
                             +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().getAllKeys();
                 }).toList();
             check(l.getGameTime()-nightStarted<480,"night sequence did not finish: "+progressDetail);
-            if(VillagerResidenceEvents.sunsetHours(l.getDayTime())){
-                long cycle=Math.floorDiv(l.getDayTime(),24_000)+1;
+            if(VillagerResidenceEvents.sunsetHours(l.getOverworldClockTime())){
+                long cycle=Math.floorDiv(l.getOverworldClockTime(),24_000)+1;
                 if(!closingFinished(l,v,cycle)||companions.stream().anyMatch(id->
                     !(l.getEntity(id) instanceof Villager resident)||!closingFinished(l,resident,cycle)))return;
                 l.getServer().getCommands().performPrefixedCommand(l.getServer().createCommandSourceStack(),"time set night");
@@ -420,7 +420,7 @@ public final class FarmerVisualCheck {
         return station!=null&&station.industry.getLong("farmer_discard_day")==cycle&&!FarmerLogistics.ending(resident);
     }
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void depositProbe(WorkActionEvent event){
         if((stage!=3&&stage!=9)||!event.action.equals("deposit")||!event.position.equals(CHEST)||!event.worker.getUUID().equals(worker))return;
         seenPhysicalDeposit=event.worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(CHEST))<=3.5;
@@ -453,7 +453,7 @@ public final class FarmerVisualCheck {
         }
     }
 
-    @net.minecraftforge.eventbus.api.SubscribeEvent
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void testForgeInventory(net.minecraftforge.event.AttachCapabilitiesEvent<net.minecraft.world.level.block.entity.BlockEntity> event){
         if(stage!=5||!(event.getObject() instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity beacon)
             ||!beacon.getBlockPos().equals(FORGE_CHEST)&&!beacon.getBlockPos().equals(FORGE_ALIAS))return;
@@ -461,7 +461,7 @@ public final class FarmerVisualCheck {
             @Override public boolean isItemValid(int slot,ItemStack stack){return stack.is(Items.CARROT);}
         };
         var capability=net.minecraftforge.common.util.LazyOptional.of(()->forgeStorage);
-        event.addCapability(new net.minecraft.resources.ResourceLocation("residenciasaldeoes","visual_forge_chest"),
+        event.addCapability(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","visual_forge_chest"),
             new net.minecraftforge.common.capabilities.ICapabilityProvider(){
                 @Override public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(
                     net.minecraftforge.common.capabilities.Capability<T> type,Direction face){
@@ -521,7 +521,7 @@ public final class FarmerVisualCheck {
                 for(var villager:villagers){
                     if(!villager.isSleeping()){
                         check(now-restoredFarmersReady<500,"farmer did not sleep at "+villager.position()
-                            +" · dayTime="+level.getDayTime()+" · navigation="+villager.getNavigation().getTargetPos());
+                            +" · dayTime="+level.getOverworldClockTime()+" · navigation="+villager.getNavigation().getTargetPos());
                         return;
                     }
                     var bed=villager.getSleepingPos().orElseThrow();

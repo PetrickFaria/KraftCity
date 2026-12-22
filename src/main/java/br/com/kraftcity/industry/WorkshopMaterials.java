@@ -8,7 +8,7 @@ import java.util.function.Predicate;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.FishingRodItem;
@@ -47,7 +47,7 @@ public final class WorkshopMaterials {
         for(int pass=0;pass<2&&!rest.isEmpty();pass++){
             for(int slot=0;slot<EmploymentData.COMMON&&!rest.isEmpty();slot++){
                 var existing=stock.getItem(slot);
-                if(pass==0&&!ItemStack.isSameItemSameTags(existing,rest)||pass==1&&!existing.isEmpty())continue;
+                if(pass==0&&!ItemStack.isSameItemSameComponents(existing,rest)||pass==1&&!existing.isEmpty())continue;
                 int moved=Math.min(rest.getCount(),Math.min(stock.getMaxStackSize(),rest.getMaxStackSize())-existing.getCount());
                 if(moved<=0)continue;
                 if(existing.isEmpty())stock.setItem(slot,rest.split(moved));

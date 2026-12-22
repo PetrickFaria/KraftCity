@@ -1,11 +1,12 @@
 package br.com.kraftcity.employment;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
-import net.minecraft.world.entity.npc.*;
+import net.minecraft.world.entity.npc.villager.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.Containers;
 import net.minecraft.world.SimpleContainer;
@@ -155,21 +156,21 @@ public final class Employment {
         }
         Containers.dropContents(level,station.pos,station.equipment);
         station.equipment.clearContent();
-        int buckets=station.commerce.getList("empty_bucket_returns",net.minecraft.nbt.Tag.TAG_COMPOUND).size();
+        int buckets=station.commerce.getListOrEmpty("empty_bucket_returns").size();
         while(buckets>0){
             int count=Math.min(buckets,Items.BUCKET.getMaxStackSize());
             net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(Items.BUCKET,count));
             buckets-=count;
         }
         for(String key:java.util.List.of("butcher_planks","butcher_sticks","butcher_fences","butcher_gate")){
-            var stock=ItemStack.of(station.industry.getCompound(key));
+            var stock=ItemStack.of(station.industry.getCompoundOrEmpty(key));
             if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
         }
         for(var part:br.com.kraftcity.industry.ButcherWork.reservedFencePieces(station))
             net.minecraft.world.level.block.Block.popResource(level,station.pos,part);
         var foodInTransit=br.com.kraftcity.industry.ButcherWork.reservedFoodInTransit(station);
         if(!foodInTransit.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,foodInTransit);
-        for(var item:station.industry.getList("husbandry_retired_stock",net.minecraft.nbt.Tag.TAG_COMPOUND)){
+        for(var item:station.industry.getListOrEmpty("husbandry_retired_stock")){
             var stock=ItemStack.of((net.minecraft.nbt.CompoundTag)item);
             if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
         }
@@ -204,7 +205,7 @@ public final class Employment {
         var level=origin.getServer().getLevel(s.dimension);if(level==null||!workChunkLoaded(level,s.pos))return;
         if(level.getBlockEntity(s.pos) instanceof WorkBlockEntity oldPost&&s.id.equals(oldPost.identity())
                 &&oldPost.getBlockState().is(WorkModule.PROFESSIONAL.get(Profession.BREEDER).get())
-                &&s.profession==Profession.WOLF_TRAINER&&s.industry.getBoolean("legacy_wolf_post")){
+                &&s.profession==Profession.WOLF_TRAINER&&s.industry.getBooleanOr("legacy_wolf_post", false)){
             var facing=oldPost.getBlockState().getValue(WorkBlock.FACING);
             CONVERTING.set(true);
             try{
@@ -251,7 +252,7 @@ public final class Employment {
         if (matches.size()!=1) return null;
         var station = matches.get(0);
         block.bind(station.id);
-        LOGGER.info("Recovered workstation identity {} at {} in {}",station.id,station.pos,station.dimension.location());
+        LOGGER.info("Recovered workstation identity {} at {} in {}",station.id,station.pos,station.dimension.identifier());
         return station;
     }
 
@@ -301,9 +302,9 @@ public final class Employment {
             if(s.profession==Profession.BAKER)br.com.kraftcity.commerce.BakerWork.releaseCargo(s);
             if(s.profession==Profession.FARMER){
                 br.com.kraftcity.industry.IndustrialRules.size(level,s);
-                s.industry.putUUID("farmer_area_owner",worker);
+                s.industry.store("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC,worker);
             }
-            s.releaseWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLong("epoch")+1);s.setChanged();}
+            s.releaseWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);if(s.sector==Profession.Sector.COMMERCIAL)s.commerce.putLong("epoch",s.commerce.getLongOr("epoch", 0L)+1);s.setChanged();}
         var old=workforce.worker(worker).orElse(null);
         if(old!=null&&old.workstation().isPresent()){
             old.profession().ifPresent(p->workforce.setLevel(worker,p,old.level()));
@@ -346,7 +347,7 @@ public final class Employment {
         if(!(player instanceof ServerPlayer server)||station==null||!station.hasWorker(worker)
                 ||epoch(station)!=epoch||station.profession==null||!player.isAlive()||player.isSpectator()||!player.mayBuild())
             return false;
-        var level=server.getLevel();
+        var level=server.level();
         return station.at(level,station.pos)&&level.getEntity(worker) instanceof Villager villager&&villager.isAlive()
                 &&level.mayInteract(player,station.pos)&&valid(level,worker)
                 &&EmploymentData.get(level).assigned(worker)==station;
@@ -359,7 +360,7 @@ public final class Employment {
             ?valid(level,worker):legacy;
     }
     public static long epoch(EmploymentData.Station station){
-        return station.industry.getLong("employment_epoch");
+        return station.industry.getLongOr("employment_epoch", 0L);
     }
 
     public static int cost(ServerLevel level,Profession profession,UUID worker){
@@ -376,7 +377,7 @@ public final class Employment {
     }
 
     public static boolean dismissWorker(ServerPlayer player,EmploymentData.Station station,long expectedEpoch,UUID viaWorker,UUID worker){
-        var level=player.getLevel();
+        var level=player.level();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Dismissal off server thread");
         if(station==null||!station.hasWorker(worker)||epoch(station)!=expectedEpoch||!station.at(level,station.pos)
             ||!level.hasChunkAt(station.pos)||!player.mayBuild()||player.isSpectator()||!level.mayInteract(player,station.pos)
@@ -387,8 +388,8 @@ public final class Employment {
             &&(level.getEntity(worker)==null||level.getEntity(worker).distanceToSqr(player)>=64))return false;
         var hit=new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(station.pos),
             net.minecraft.core.Direction.UP,station.pos,false);
-        var permission=net.minecraftforge.common.ForgeHooks.onRightClickBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,station.pos,hit);
-        if(permission.isCanceled()||permission.getUseBlock()==net.minecraftforge.eventbus.api.Event.Result.DENY
+        boolean canInteract = BlockInteraction.canUseBlock(player,net.minecraft.world.InteractionHand.MAIN_HAND,station.pos,hit);
+        if(!canInteract
             ||!station.hasWorker(worker)||epoch(station)!=expectedEpoch
             ||level.getBlockEntity(station.pos)!=be)return false;
         if(station.profession==Profession.SOLDIER){
@@ -419,10 +420,10 @@ public final class Employment {
     }
 
     static String hire(ServerPlayer player,EmploymentData.Station s,UUID worker,Profession profession,boolean prepaid){
-        ServerLevel level=player.getLevel();
+        ServerLevel level=player.level();
         if(!level.getServer().isSameThread())throw new IllegalStateException("Hiring off server thread");
         if(s==null)return "invalid";
-        if(s.military.getBoolean("zombie"))return "ineligible";
+        if(s.military.getBooleanOr("zombie", false))return "ineligible";
         if(!s.at(level,s.pos)||!s.canHire()||(s.profession!=null&&s.profession!=profession)||profession==null||profession.sector!=s.sector)return "invalid";
         if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity be)||!s.id.equals(be.identity())
                 ||player.distanceToSqr(s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5)>64)return "invalid";
@@ -440,27 +441,27 @@ public final class Employment {
         }
         if(!(level.getBlockEntity(s.pos) instanceof WorkBlockEntity converted))throw new IllegalStateException("Missing professional block entity");
         if(profession==Profession.FARMER){
-            if(!s.industry.hasUUID("farmer_area_owner")||!worker.equals(s.industry.getUUID("farmer_area_owner"))){
+            if(!s.industry.read("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!worker.equals(s.industry.read("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
                 s.industry.putInt("size",5);
                 s.industry.remove("zigzag_size");
                 s.industry.remove("zigzag_harvest");
                 s.industry.remove("zigzag_plant");
                 s.industry.remove("cursor");
             }
-            s.industry.putUUID("farmer_area_owner",worker);
+            s.industry.store("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC,worker);
         }
-        if(profession==Profession.LUMBERJACK&&(!s.industry.hasUUID("lumberjack_area_owner")
-                ||!worker.equals(s.industry.getUUID("lumberjack_area_owner")))){
+        if(profession==Profession.LUMBERJACK&&(!s.industry.read("lumberjack_area_owner", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                ||!worker.equals(s.industry.read("lumberjack_area_owner", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))){
             br.com.kraftcity.industry.IndustrialRules.setLumberjackWidth(s,br.com.kraftcity.industry.IndustrialRules.lumberjackWidth(0));
-            s.industry.putUUID("lumberjack_area_owner",worker);
+            s.industry.store("lumberjack_area_owner", net.minecraft.core.UUIDUtil.CODEC,worker);
             s.industry.remove("lumberjack_tree");
             s.industry.remove("lumberjack_next_tree");
             s.industry.remove("lumberjack_finishing");
         }
-        if(profession==Profession.BEEKEEPER&&(!s.industry.hasUUID("apiary_worker")
-                ||!worker.equals(s.industry.getUUID("apiary_worker")))){
+        if(profession==Profession.BEEKEEPER&&(!s.industry.read("apiary_worker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                ||!worker.equals(s.industry.read("apiary_worker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))){
             br.com.kraftcity.industry.IndustrialRules.setApiaryWidth(s,br.com.kraftcity.industry.IndustrialRules.minimumSize(profession));
-            s.industry.putUUID("apiary_worker",worker);
+            s.industry.store("apiary_worker", net.minecraft.core.UUIDUtil.CODEC,worker);
         }
         converted.bind(s.id);s.profession=profession;s.hireWorker(worker);s.industry.putLong("employment_epoch",epoch(s)+1);s.setChanged();
         var workforce=WorkforceData.get(level);var progress=workforce.progress(worker,profession.id());

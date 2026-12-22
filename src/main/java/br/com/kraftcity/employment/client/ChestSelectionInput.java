@@ -10,8 +10,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.Priority;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
@@ -23,7 +23,7 @@ public final class ChestSelectionInput {
         active = token;
     }
 
-    @SubscribeEvent(priority=EventPriority.HIGHEST, receiveCanceled=true)
+    @SubscribeEvent(priority=Priority.HIGHEST, receiveCanceled=true)
     public static void mouse(InputEvent.MouseButton.Pre event) {
         if (active == null || event.getAction() != GLFW.GLFW_PRESS) return;
         var minecraft = Minecraft.getInstance();
@@ -36,7 +36,7 @@ public final class ChestSelectionInput {
         event.setCanceled(true);
     }
 
-    @SubscribeEvent(priority=EventPriority.HIGHEST, receiveCanceled=true)
+    @SubscribeEvent(priority=Priority.HIGHEST, receiveCanceled=true)
     public static void click(InputEvent.InteractionKeyMappingTriggered event) {
         if (active == null || event.getHand() != InteractionHand.MAIN_HAND) return;
         select(!event.isCanceled());
@@ -52,7 +52,7 @@ public final class ChestSelectionInput {
         var target = Minecraft.getInstance().hitResult;
         var hit = allowed && target instanceof BlockHitResult block && target.getType() == HitResult.Type.BLOCK
                 ? block : null;
-        ModNetwork.CHANNEL.sendToServer(new ChestSelection.Click(token, hit));
+        ModNetwork.CHANNEL.send(new ChestSelection.Click(token, hit), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {

@@ -7,12 +7,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.animal.Wolf;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.pathfinder.BlockPathTypes;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
@@ -44,33 +44,33 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         callback.setReturnValue(available);
     }
 
-    @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/BlockPathTypes;",
+    @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/PathType;",
             at=@At("RETURN"),cancellable=true)
-    private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<BlockPathTypes> callback){
+    private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<PathType> callback){
         if(WolfTerritory.blocksStep(mob,x,y,z)){
-            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            callback.setReturnValue(PathType.BLOCKED);
             return;
         }
         if(!(mob instanceof Villager)&&!(mob instanceof Wolf))return;
-        if(!(mob.level instanceof ServerLevel world))return;
+        if(!(mob.level() instanceof ServerLevel world))return;
         var pos=new BlockPos(x,y,z);
         if(mob instanceof Wolf wolf
-                &&callback.getReturnValue()==BlockPathTypes.FENCE
+                &&callback.getReturnValue()==PathType.FENCE
                 &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock
                 &&br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(world,wolf,pos)){
-            callback.setReturnValue(BlockPathTypes.WALKABLE_DOOR);
+            callback.setReturnValue(PathType.WALKABLE_DOOR);
         }
         if(!(mob instanceof Villager worker))return;
         if(br.com.residenciasaldeoes.ResidentialMeals.blocksMealStep(world,worker,pos)){
-            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            callback.setReturnValue(PathType.BLOCKED);
             return;
         }
-        if(callback.getReturnValue()==BlockPathTypes.FENCE
+        if(callback.getReturnValue()==PathType.FENCE
                 &&level.getBlockState(pos).getBlock() instanceof FenceGateBlock&&WorkerGates.manages(world,worker)){
-            callback.setReturnValue(BlockPathTypes.WALKABLE_DOOR);
+            callback.setReturnValue(PathType.WALKABLE_DOOR);
             return;
         }
-        if(callback.getReturnValue()!=BlockPathTypes.WALKABLE)return;
+        if(callback.getReturnValue()!=PathType.WALKABLE)return;
         var support=level.getBlockState(pos.below());
         var state=level.getBlockState(pos);
         // Some modded containers advertise a walkable cell despite their collision
@@ -78,7 +78,7 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         if((state.hasBlockEntity()&&!state.getCollisionShape(level,pos).isEmpty()
                 ||support.hasBlockEntity()&&!support.isFaceSturdy(level,pos.below(),net.minecraft.core.Direction.UP))
                 &&WorkerGates.manages(world,worker)){
-            callback.setReturnValue(BlockPathTypes.BLOCKED);
+            callback.setReturnValue(PathType.BLOCKED);
             return;
         }
         // A closed gate uses a separate walkable path type above. Keep both cells
@@ -87,6 +87,6 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
                 ||!support.is(BlockTags.FENCES)&&!(support.getBlock() instanceof FenceBlock))return;
         // The nominal block above a rail intersects its 1.5-block collision shape.
         // Reject it during search so a real stair route remains eligible.
-        if(WorkerGates.manages(world,worker))callback.setReturnValue(BlockPathTypes.BLOCKED);
+        if(WorkerGates.manages(world,worker))callback.setReturnValue(PathType.BLOCKED);
     }
 }

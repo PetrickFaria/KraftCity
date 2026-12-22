@@ -132,8 +132,15 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
     @Override public void clearContent(){int removed=outputItems.stream().filter(stack->!stack.isEmpty()&&stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())).mapToInt(ItemStack::getCount).sum();for(int slot=0;slot<OUTPUT_SLOTS;slot++)outputItems.set(slot,ItemStack.EMPTY);consumeResidentFragmentStock(removed);setChanged();flushPendingFragments();}
     @Override public boolean stillValid(Player player){return !isRemoved()&&player.distanceToSqr(worldPosition.getX()+.5D,worldPosition.getY()+.5D,worldPosition.getZ()+.5D)<64.0D;}
     @Override protected void saveAdditional(CompoundTag tag){super.saveAdditional(tag);tag.putInt("size",getSize());tag.putInt("height",getHeight());tag.putLong("pending_fragments",pendingFragments);tag.putLong("last_production_game_time",lastProductionGameTime);tag.putLong("last_production_event_id",lastProductionEventId);ContainerHelper.saveAllItems(tag,outputItems);}
-    @Override public void load(CompoundTag tag){super.load(tag);size=ResidenceData.savedSize(tag);height=ResidenceData.savedHeight(tag);pendingFragments=tag.getLong("pending_fragments");lastProductionGameTime=tag.contains("last_production_game_time")?tag.getLong("last_production_game_time"):Long.MIN_VALUE;lastProductionEventId=tag.contains("last_production_event_id")?tag.getLong("last_production_event_id"):Long.MIN_VALUE;outputItems.clear();ContainerHelper.loadAllItems(tag,outputItems);}
+    @Override public void load(CompoundTag tag){super.load(tag);size=ResidenceData.savedSize(tag);height=ResidenceData.savedHeight(tag);pendingFragments=tag.getLongOr("pending_fragments", 0L);lastProductionGameTime=tag.contains("last_production_game_time")?tag.getLongOr("last_production_game_time", 0L):Long.MIN_VALUE;lastProductionEventId=tag.contains("last_production_event_id")?tag.getLongOr("last_production_event_id", 0L):Long.MIN_VALUE;outputItems.clear();ContainerHelper.loadAllItems(tag,outputItems);}
     @Override public CompoundTag getUpdateTag(){CompoundTag t=super.getUpdateTag();saveAdditional(t);return t;}
     @Override public void handleUpdateTag(CompoundTag tag){load(tag);}
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        if (level instanceof ServerLevel server) {
+            ResidenceData.get(server).unlinkAll(server, server.dimension(), pos);
+        }
+        super.preRemoveSideEffects(pos, state);
+    }
 }

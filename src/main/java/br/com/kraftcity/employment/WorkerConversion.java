@@ -9,9 +9,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.monster.ZombieVillager;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.monster.zombie.ZombieVillager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.Level;
 
 /** Keeps the authoritative records under the original resident UUID during vanilla infection. */
@@ -21,7 +21,7 @@ public final class WorkerConversion {
     private static final Map<Villager,Death> PENDING_DEATHS=new LinkedHashMap<>();
 
     public static boolean mayInfect(Villager worker,DamageSource source){
-        return worker.level instanceof ServerLevel level&&Employment.active(worker)
+        return worker.level() instanceof ServerLevel level&&Employment.active(worker)
             &&!br.com.kraftcity.military.Military.isSoldier(worker)
             &&(source.getEntity() instanceof Zombie||worker.getKillCredit() instanceof Zombie);
     }

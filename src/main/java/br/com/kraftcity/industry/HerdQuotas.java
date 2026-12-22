@@ -39,7 +39,7 @@ public final class HerdQuotas {
     }
 
     public static int packed(EmploymentData.Station station) {
-        return station.industry.getInt(KEY);
+        return station.industry.getIntOr(KEY, 0);
     }
 
     public static int configured(EmploymentData.Station station, Species species) {
@@ -83,7 +83,7 @@ public final class HerdQuotas {
     }
 
     static void adoptLegacy(EmploymentData.Station station, Species species, int capacity) {
-        if (station.industry.getBoolean("herd_configured") || !species(station.profession).contains(species)
+        if (station.industry.getBooleanOr("herd_configured", false) || !species(station.profession).contains(species)
                 || total(station) >= capacity) return;
         set(station, species, configured(station, species) + 1);
     }

@@ -8,25 +8,25 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
 public final class WorkerTextures {
-    public static final ResourceLocation ICONS=new ResourceLocation("textures/gui/icons.png");
-    private static final ResourceLocation XP=new ResourceLocation(KraftCity.MOD_ID,"worker_xp");
+    public static final Identifier ICONS=Identifier.parse("textures/gui/icons.png");
+    private static final Identifier XP=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"worker_xp");
     public static final int XP_WIDTH=182, XP_Y=22;
-    public static final ResourceLocation DEFAULT_ROBE=new ResourceLocation("textures/entity/villager/type/plains.png");
+    public static final Identifier DEFAULT_ROBE=Identifier.parse("textures/entity/villager/type/plains.png");
     private static final Map<ArmSource,ArmTexture> ARMS=new LinkedHashMap<>(32,.75F,true);
     private static boolean xpLoaded;
     private static int serial;
 
-    private record ArmSource(ResourceLocation skin,ResourceLocation robe) {}
-    private record ArmTexture(AbstractTexture source,ResourceLocation generated) {}
+    private record ArmSource(Identifier skin,Identifier robe) {}
+    private record ArmTexture(AbstractTexture source,Identifier generated) {}
 
     @SubscribeEvent
     public static void reload(RegisterClientReloadListenersEvent event){
@@ -39,7 +39,7 @@ public final class WorkerTextures {
         });
     }
 
-    public static ResourceLocation experience(){
+    public static Identifier experience(){
         if(xpLoaded)return XP;
         var mc=Minecraft.getInstance();
         try(var input=mc.getResourceManager().open(ICONS)){
@@ -74,7 +74,7 @@ public final class WorkerTextures {
                 |((brightness*((accent>>>8)&255)/255)<<8)|(brightness*((accent>>>16)&255)/255);
     }
 
-    public static ResourceLocation arms(ResourceLocation skin,ResourceLocation robe){
+    public static Identifier arms(Identifier skin,Identifier robe){
         var mc=Minecraft.getInstance();
         var textures=mc.getTextureManager();
         var source=textures.getTexture(skin);
@@ -99,7 +99,7 @@ public final class WorkerTextures {
                 iterator.remove();
                 textures.release(oldest.generated);
             }
-            var resource=new ResourceLocation(KraftCity.MOD_ID,"worker_arms/"+serial++);
+            var resource=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"worker_arms/"+serial++);
             var generated=new DynamicTexture(sleeve);
             generated.setFilter(false,false);
             textures.register(resource,generated);

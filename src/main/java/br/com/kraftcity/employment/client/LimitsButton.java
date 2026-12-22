@@ -17,7 +17,7 @@ public final class LimitsButton extends KraftButton {
 
     public LimitsButton(int x, int y, int width, int height, BlockPos pos, System system) {
         super(x, y, width, height, label(LimitRenderer.mode(pos)),
-                button -> ModNetwork.CHANNEL.sendToServer(new LimitViews.Cycle(pos)));
+                button -> ModNetwork.CHANNEL.send(new LimitViews.Cycle(pos), net.minecraftforge.network.PacketDistributor.SERVER.noArg()));
         this.pos = pos;
         this.system = system;
     }

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -70,7 +70,7 @@ final class MilitaryArea {
         // Let the collision solver record contact with a floor at the lower military boundary.
         // Clamping downward movement exactly to zero leaves ground navigation airborne.
         var floorProbe=soldier.getBoundingBox().move(bounded.x,bounded.y-.02,bounded.z);
-        if(soldier.level.getBlockCollisions(soldier,floorProbe).iterator().hasNext())
+        if(soldier.level().getBlockCollisions(soldier,floorProbe).iterator().hasNext())
             return new Vec3(bounded.x,Math.max(movement.y,bounded.y-.02),bounded.z);
         return bounded;
     }
@@ -90,7 +90,7 @@ final class MilitaryArea {
         var floor=landing.below();
         var landingPoint=Vec3.atBottomCenterOf(landing);
         var step=landingPoint.add(0,1,0);
-        var level=soldier.level;
+        var level=soldier.level();
         if(!contains(step)||!contains(landingPoint)||!level.hasChunkAt(landing)
             ||!level.getBlockState(floor).isFaceSturdy(level,floor,Direction.UP)
             ||!level.noCollision(soldier,soldier.getBoundingBox().move(step.subtract(position)))
@@ -126,8 +126,8 @@ final class MilitaryArea {
         }
         if(level.getGameTime()<RESIDENCE_RETRY.getOrDefault(soldier,0L))return true;
         if(station.military.contains("guard_residence_exit")&&station.military.contains("guard_residence_gate")){
-            var exit=BlockPos.of(station.military.getLong("guard_residence_exit"));
-            var gate=BlockPos.of(station.military.getLong("guard_residence_gate"));
+            var exit=BlockPos.of(station.military.getLongOr("guard_residence_exit", 0L));
+            var gate=BlockPos.of(station.military.getLongOr("guard_residence_gate", 0L));
             if(soldier.distanceToSqr(Vec3.atBottomCenterOf(exit))<=.5){
                 finishResidenceExit(station);
                 return false;
@@ -236,7 +236,7 @@ final class MilitaryArea {
     boolean returnFromMeal(Villager soldier,BlockPos post,double speed){
         var navigation=soldier.getNavigation();
         if(!navigation.isDone()&&post.equals(navigation.getTargetPos())&&loaded(soldier,navigation.getPath()))return true;
-        if(!soldier.level.hasChunkAt(post))return false;
+        if(!soldier.level().hasChunkAt(post))return false;
         ensureGroundContact(soldier);
         var path=route(soldier,post);
         if(path==null||!path.canReach()||!loaded(soldier,path))return false;
@@ -247,7 +247,7 @@ final class MilitaryArea {
     boolean returnToGuard(Villager soldier,BlockPos post,double speed){
         var navigation=soldier.getNavigation();
         if(!navigation.isDone()&&post.equals(navigation.getTargetPos()))return true;
-        long now=soldier.level.getGameTime();
+        long now=soldier.level().getGameTime();
         if(now<GUARD_RETRY.getOrDefault(soldier,Long.MIN_VALUE))return false;
         if(move(soldier,Vec3.atBottomCenterOf(post),speed)){
             GUARD_RETRY.remove(soldier);
@@ -266,7 +266,7 @@ final class MilitaryArea {
 
     boolean canReach(Villager soldier,Vec3 destination){
         var position=new BlockPos(destination);
-        if(!contains(destination)||!soldier.level.hasChunkAt(position))return false;
+        if(!contains(destination)||!soldier.level().hasChunkAt(position))return false;
         ensureGroundContact(soldier);
         var path=route(soldier,position);
         return path!=null&&path.canReach()&&permits(path)&&loaded(soldier,path);
@@ -290,7 +290,7 @@ final class MilitaryArea {
     boolean move(Villager soldier,Vec3 destination,double speed,java.util.function.Predicate<Vec3> allowed){
         if(!contains(destination)||!allowed.test(destination))return false;
         var pos=new BlockPos(destination);
-        if(!soldier.level.hasChunkAt(pos))return false;
+        if(!soldier.level().hasChunkAt(pos))return false;
         var navigation=soldier.getNavigation();
         var current=navigation.getPath();
         if(!navigation.isDone()&&current!=null&&pos.equals(current.getTarget())&&loaded(soldier,current)
@@ -308,17 +308,17 @@ final class MilitaryArea {
         int distance=(int)Math.ceil(soldier.position().distanceTo(Vec3.atBottomCenterOf(destination)));
         if(distance<=12)return navigation.createPath(destination,0);
         var failed=FAILED_ROUTES.computeIfAbsent(soldier,worker->new HashMap<>());
-        long now=soldier.level.getGameTime();
+        long now=soldier.level().getGameTime();
         failed.values().removeIf(time->time<=now);
         if(failed.containsKey(destination))return null;
         var requested=destination;
         // The standard walking navigator normalizes the destination's height before searching.
-        var level=soldier.level;
+        var level=soldier.level();
         if(level.getBlockState(destination).isAir()){
-            while(destination.getY()>level.getMinBuildHeight()&&level.getBlockState(destination.below()).isAir())
+            while(destination.getY()>level.getMinY()&&level.getBlockState(destination.below()).isAir())
                 destination=destination.below();
         }else{
-            while(destination.getY()<level.getMaxBuildHeight()-1&&level.getBlockState(destination).getMaterial().isSolid())
+            while(destination.getY()<(level.getMaxY() + 1)-1&&level.getBlockState(destination).getMaterial().isSolid())
                 destination=destination.above();
         }
         // Vanilla's default range can discard a valid distant destination before examining its path.
@@ -334,7 +334,7 @@ final class MilitaryArea {
 
     private static boolean loaded(Villager soldier,Path path){
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++)
-            if(!soldier.level.hasChunkAt(path.getNode(i).asBlockPos()))return false;
+            if(!soldier.level().hasChunkAt(path.getNode(i).asBlockPos()))return false;
         return true;
     }
 

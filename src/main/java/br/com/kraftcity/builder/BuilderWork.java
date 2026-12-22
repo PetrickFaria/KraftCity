@@ -10,7 +10,7 @@ import java.util.*;
 import net.minecraft.core.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.*;
@@ -31,12 +31,12 @@ public final class BuilderWork {
     private static final boolean TRACE=Boolean.getBoolean("kraftcity.builderTrace");
     private static final org.slf4j.Logger LOG=com.mojang.logging.LogUtils.getLogger();
     public static boolean builder(EmploymentData.Station s){return s!=null&&s.profession==Profession.BUILDER;}
-    public static boolean ownsNavigation(Villager v){return !BuilderSafety.evacuating(v)&&!br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBoolean("residenciasaldeoes_home_return_forced");}
+    public static boolean ownsNavigation(Villager v){return !BuilderSafety.evacuating(v)&&!br.com.kraftcity.employment.ResidentWaterEscape.active(v)&&!br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(v)&&v.level() instanceof ServerLevel l&&builder(EmploymentData.get(l).assigned(v.getUUID()))&&IndustrialWork.day(l)&&!l.isThundering()&&!Employment.fleeing(v)&&!v.isSleeping()&&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task")&&!v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false);}
 
     public static boolean beforeHome(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(!builder(station))return false;
         var tags=worker.getPersistentData();
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())||level.isThundering()){
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime())||level.isThundering()){
             if(tags.contains("KCBuilderClosingUntil")){
                 tags.remove("KCBuilderClosingUntil");
                 FarmerLogistics.stopRoute(worker);
@@ -44,10 +44,10 @@ public final class BuilderWork {
             return false;
         }
         if(worker.isSleeping()||worker.isNoAi()||Employment.fleeing(worker)||!Employment.valid(level,worker.getUUID()))return false;
-        long day=Math.floorDiv(level.getDayTime(),24000);
+        long day=Math.floorDiv(level.getOverworldClockTime(),24000);
         long now=level.getGameTime();
         var data=BuilderData.get(level);
-        if(!tags.contains("KCBuilderClosingDay")||tags.getLong("KCBuilderClosingDay")!=day){
+        if(!tags.contains("KCBuilderClosingDay")||tags.getLongOr("KCBuilderClosingDay", 0L)!=day){
             tags.putLong("KCBuilderClosingDay",day);
             tags.putLong("KCBuilderClosingUntil",now+220);
             BuilderSupply.stopFetching(worker);
@@ -58,7 +58,7 @@ public final class BuilderWork {
             data.setDirty();
         }
         if(!tags.contains("KCBuilderClosingUntil"))return false;
-        if(now<tags.getLong("KCBuilderClosingUntil")&&BuilderSupply.clearStock(level,data,station,worker,true))return true;
+        if(now<tags.getLongOr("KCBuilderClosingUntil", 0L)&&BuilderSupply.clearStock(level,data,station,worker,true))return true;
         tags.remove("KCBuilderClosingUntil");
         FarmerLogistics.stopRoute(worker);
         return false;
@@ -66,7 +66,7 @@ public final class BuilderWork {
     public static int level(long xp){return xp>=1000?5:xp>=725?4:xp>=500?3:xp>=250?2:1;}
     public static int levelGoal(int level){return switch(level){case 1->250;case 2->500;case 3->725;case 4->1000;default->0;};}
     public static int duration(long xp){return ticksPerBlock(level(xp));}
-    public static int ticksPerBlock(int level){return (6-net.minecraft.util.Mth.clamp(level,1,5))*10;}
+    public static int ticksPerBlock(int level){return (6-Math.clamp(level,1,5))*10;}
     public static void release(ServerLevel l,UUID worker){var d=BuilderData.get(l);for(var j:d.jobs.values()){j.workers.remove(worker);j.stands.remove(worker);j.standRetry.remove(worker);j.standBlockedSince.remove(worker);suspend(j,worker);}CLOCKS.remove(worker);MISSING.remove(worker);d.setDirty();}
     public static BlockPos target(Blueprint b,BuilderData.Job j,int index){return j.origin.offset(Blueprint.transform(b.cells.get(index).pos(),b.size,j.rotation,j.mirror));}
     public static BlockState expected(Blueprint b,BuilderData.Job j,int index){return Blueprint.transform(b.cells.get(index).state(),j.rotation,j.mirror);}
@@ -197,7 +197,7 @@ public final class BuilderWork {
                 var now=level.getGameTime();
                 var task=current(job,worker);
                 int role=entry.getValue();
-                if(role>=0&&(worker.getPersistentData().getBoolean("KCIndustrialReturnToPost")
+                if(role>=0&&(worker.getPersistentData().getBooleanOr("KCIndustrialReturnToPost", false)
                         ||br.com.kraftcity.industry.ProfessionalReturn.pending(station,worker))){
                     BuilderSupply.stopFetching(worker);
                     if(!BuilderAccess.takeStand(level,data,job,blueprint,role,worker)){
@@ -282,7 +282,7 @@ public final class BuilderWork {
             var state=at==null?null:expected(blueprint,job,index);
             var item=job.blocked!=null&&job.materialBlocked?job.blocked.item():state==null?Items.AIR:Blueprint.material(state);
             LOG.info("Builder stall job={} dimension={} cursor={} target={} expected={} actual={} item={} stock={} charge={} sincePlacement={} status={}",
-                job.id,job.dimension.location(),job.cursor,at,state,at!=null&&level.hasChunkAt(at)?level.getBlockState(at):null,
+                job.id,job.dimension.identifier(),job.cursor,at,state,at!=null&&level.hasChunkAt(at)?level.getBlockState(at):null,
                 item,data.stock.countItem(item),data.charge,job.lastPlacementAt<0?"unknown":level.getGameTime()-job.lastPlacementAt,job.status);
             for(var id:job.workers.keySet())if(level.getEntity(id) instanceof Villager worker){
                 var progress=WorkforceData.get(level).progress(id,Profession.BUILDER.id());
@@ -629,7 +629,7 @@ public final class BuilderWork {
         var paper=data.papers.get(job.paper);
         var workstations=EmploymentData.get(level).stations().stream()
             .filter(post->post.active&&builder(post)&&post.worker!=null&&post.dimension.equals(level.dimension())
-                &&post.pos.distSqr(job.origin)<=22500&&post.industry.getLong("builder_retry")<=level.getGameTime())
+                &&post.pos.distSqr(job.origin)<=22500&&post.industry.getLongOr("builder_retry", 0L)<=level.getGameTime())
             .sorted(Comparator.<EmploymentData.Station>comparingInt(post->paper!=null&&post.id.equals(paper.sourceStation)?0:1)
                 .thenComparingDouble(post->post.pos.distSqr(job.origin)).thenComparing(post->post.id));
         workstations.flatMap(post->post.workers().stream())
@@ -1032,22 +1032,22 @@ public final class BuilderWork {
         var parts=group(level,blueprint,job,task.index);
         var targets=positions(level,blueprint,job,task.index);
         var realOwner=level.getServer().getPlayerList().getPlayer(job.owner);
-        var owner=realOwner!=null?realOwner:net.minecraftforge.common.util.FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(job.owner,"KCBuilder"));
+        var owner=realOwner!=null?realOwner:br.com.kraftcity.compat.WorkerActor.get(level,new com.mojang.authlib.GameProfile(job.owner,"KCBuilder"));
         if(!owner.mayBuild()||!ForgeEventFactory.getMobGriefingEvent(level,worker))return 0;
-        var actor=net.minecraftforge.common.util.FakePlayerFactory.get(level,owner.getGameProfile());
+        var actor=br.com.kraftcity.compat.WorkerActor.get(level,owner.getGameProfile());
         actor.setPos(worker.position());
         for(var pos:targets){
             if(!level.mayInteract(owner,pos)||!IndustrialWork.allowed(level,station,worker,pos,null,"builder_place"))return 0;
             var previous=level.getBlockState(pos);
             if(approvedReplacement(job,pos,previous)&&!BuilderPlanning.mayInspect(level,owner,pos,BuilderPlanning.Access.TERRAIN))return 0;
-            if(!previous.isAir()&&MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level,pos,previous,actor)))return 0;
+            if(!previous.isAir()&&!br.com.kraftcity.compat.BlockInteraction.canBreak(level, pos, previous, actor))return 0;
         }
         if(!canReplaceAfterCallbacks(level,job,blueprint,station,worker,task,targets))return 0;
         var costs=materials(level,job,blueprint,task.index);
         var limitedStock=debitedStock(data,costs);
         if(data.charge<costs.blocks()||limitedStock==null)return 0;
         var drops=new ArrayList<List<ItemStack>>();
-        boolean collect=level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS);
+        boolean collect=level.getGameRules().getBoolean(net.minecraft.world.level.gamerules.GameRules.RULE_DOBLOCKDROPS);
         for(var pos:targets){
             var previous=level.getBlockState(pos);
             drops.add(collect&&!previous.isAir()&&approvedReplacement(job,pos,previous)&&!previous.requiresCorrectToolForDrops()
@@ -1135,7 +1135,7 @@ public final class BuilderWork {
         int stackLimit=Math.min(stock.getMaxStackSize(),incoming.getMaxStackSize());
         for(int slot=0;slot<BuilderData.STORAGE&&remaining>0;slot++){
             var existing=stock.getItem(slot);
-            if(existing.isEmpty()||!ItemStack.isSameItemSameTags(existing,incoming))continue;
+            if(existing.isEmpty()||!ItemStack.isSameItemSameComponents(existing,incoming))continue;
             int count=Math.min(remaining,stackLimit-existing.getCount());
             if(count<=0)continue;
             if(commit){

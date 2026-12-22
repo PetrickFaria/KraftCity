@@ -12,11 +12,11 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
+@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
     private boolean settings;
     private CreatureBlacklistScreen blacklist;
@@ -34,7 +34,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
         else if(mc.screen instanceof CreatureBlacklistScreen panel&&!state.entries().isEmpty())panel.receive(state.entries());
     }
     @Override protected void init(){super.init();buttons();send(3,"");}
-    private void send(int command,String value){MilitaryNetwork.CHANNEL.sendToServer(new MilitaryNetwork.Command(menu.containerId,menu.stationId,command,value));}
+    private void send(int command,String value){MilitaryNetwork.CHANNEL.send(new MilitaryNetwork.Command(menu.containerId,menu.stationId,command,value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}
     private Button button(int x,int y,int w,String label,Runnable r){return addRenderableWidget(new KraftButton(leftPos+x,topPos+y,w,18,Component.literal(label),b->r.run()));}
     private void openBlacklist(){
         blacklist=new CreatureBlacklistScreen(this,"Voltar ao soldado",()->send(3,""),id->send(2,id));
@@ -51,17 +51,17 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
             boolean employed=state!=null&&state.employed();
             if(employed){
                 button(47,42,152,state.level()>=5?"Nível máximo":"Aumentar Nível",
-                    ()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(new br.com.kraftcity.employment.WorkNetwork.Upgrade(menu.containerId,menu.stationId))).active=state.level()<5;
-                button(47,68,152,"Aparência",()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(
-                    new br.com.kraftcity.employment.WorkNetwork.Appearance(menu.containerId,menu.stationId)));
+                    ()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.send(new br.com.kraftcity.employment.WorkNetwork.Upgrade(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg())).active=state.level()<5;
+                button(47,68,152,"Aparência",()->br.com.kraftcity.employment.WorkNetwork.CHANNEL.send(
+                    new br.com.kraftcity.employment.WorkNetwork.Appearance(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg()));
             }
             addRenderableWidget(new br.com.kraftcity.employment.client.LimitsButton(leftPos+47,topPos+94,152,18,
                 menu.pos,br.com.kraftcity.logistics.LimitViews.System.MILITARY));
             if(employed){
                 addRenderableWidget(br.com.kraftcity.employment.client.DiscardBindingButton.create(leftPos+47,topPos+120,152,this,state.discard()!=null,()->send(5,""),()->send(6,"")));
                 addRenderableWidget(new KraftButton(leftPos+47,topPos+146,152,18,
-                    Component.translatable("gui.kraftcity.dismiss"),b->br.com.kraftcity.employment.WorkNetwork.CHANNEL.sendToServer(
-                        new br.com.kraftcity.employment.WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()))));
+                    Component.translatable("gui.kraftcity.dismiss"),b->br.com.kraftcity.employment.WorkNetwork.CHANNEL.send(
+                        new br.com.kraftcity.employment.WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
             }else if(state!=null)button(47,120,152,"Treinar residente",()->send(4,""));
             button(47,172,152,"Blacklist",this::openBlacklist);
             return;

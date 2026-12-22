@@ -14,7 +14,6 @@ import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.material.*;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.network.NetworkHooks;
 
 public class WorkBlock extends BaseEntityBlock {
     public static final net.minecraft.world.level.block.state.properties.DirectionProperty FACING=HorizontalDirectionalBlock.FACING;
@@ -22,7 +21,7 @@ public class WorkBlock extends BaseEntityBlock {
     @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     public final Profession.Sector sector;
     public final Profession profession;
-    public WorkBlock(Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of(Material.WOOD).strength(2.5F).sound(SoundType.WOOD));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
+    public WorkBlock(Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of(Material.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new WorkBlockEntity(pos,state);}
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     @Override public PushReaction getPistonPushReaction(BlockState state){return PushReaction.BLOCK;}
@@ -53,7 +52,7 @@ public class WorkBlock extends BaseEntityBlock {
             if(settings&&menu.bakerLayout)menu.setBakerPage(1);
             return menu;
         },Component.literal(s.profession==null?s.sector==Profession.Sector.INDUSTRIAL?"Bloco Industrial":s.sector==Profession.Sector.MILITARY?"Bloco Militar":s.sector==Profession.Sector.BUILDER?"Bloco do Construtor":"Bloco Comercial":s.profession.label));
-        NetworkHooks.openScreen(player,provider,buffer->{buffer.writeBlockPos(s.pos);buffer.writeUUID(s.id);buffer.writeBoolean(hiring);buffer.writeEnum(s.sector);buffer.writeInt(s.profession==null?-1:s.profession.ordinal());buffer.writeBoolean(viaWorker!=null);if(viaWorker!=null)buffer.writeUUID(viaWorker);buffer.writeBoolean(settings);});
+        player.openMenu(provider,buffer->{buffer.writeBlockPos(s.pos);buffer.writeUUID(s.id);buffer.writeBoolean(hiring);buffer.writeEnum(s.sector);buffer.writeInt(s.profession==null?-1:s.profession.ordinal());buffer.writeBoolean(viaWorker!=null);if(viaWorker!=null)buffer.writeUUID(viaWorker);buffer.writeBoolean(settings);});
     }
     @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity placer,ItemStack stack){
         super.setPlacedBy(level,pos,state,placer,stack);
@@ -69,7 +68,7 @@ public class WorkBlock extends BaseEntityBlock {
                     if(area>=7&&area<=13&&area%2==1){
                         station.industry.putInt("size",area);
                         if(stack.getTag().hasUUID("KraftCityFarmerAreaOwner"))
-                            station.industry.putUUID("farmer_area_owner",stack.getTag().getUUID("KraftCityFarmerAreaOwner"));
+                            station.industry.store("farmer_area_owner", net.minecraft.core.UUIDUtil.CODEC,stack.getTag().getUUID("KraftCityFarmerAreaOwner"));
                         station.setChanged();
                     }
                 }

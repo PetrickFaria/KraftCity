@@ -13,13 +13,13 @@ import net.minecraft.client.*;
 import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.*;
@@ -58,14 +58,14 @@ public final class BuilderVisualCheck {
     private static boolean recipeSceneStarted,capturedRecipeBook;
     private static volatile boolean recipeFixtureClosed;
     private static List<ItemStack> previousRecipeSlots;
-    @net.minecraftforge.eventbus.api.SubscribeEvent
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent.System event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
                 instanceof net.minecraft.network.chat.contents.TranslatableContents contents
                 &&contents.getKey().equals("message.kraftcity.builder_missing"))
                 &&event.getMessage().getString().toLowerCase(Locale.ROOT).contains("baú"))chestNotices++;
     }
-    @net.minecraftforge.eventbus.api.SubscribeEvent
+    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void onRecipeBookRender(net.minecraftforge.client.event.ScreenEvent.Render.Post event){
         if(setupReady&&!capturedRecipeBook&&event.getScreen() instanceof CraftingScreen screen
                 &&screen.getRecipeBookComponent().isVisible())recipeBookFrames++;
@@ -79,7 +79,7 @@ public final class BuilderVisualCheck {
     private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){mc.getSingleplayerServer().execute(()->action.accept(player(mc)));}
     private static void use(Minecraft mc,BlockPos pos){mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));}
     private static void next(){phase++;age=0;}
-    private static void setup(ServerPlayer p){var l=p.getLevel();l.setDayTime(1000);l.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());l.setWeatherParameters(10000,0,false,false);p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);p.teleportTo(l,238.5,-57,112.5,0,15);p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));
+    private static void setup(ServerPlayer p){var l=p.getLevel();l.setDayTime(1000);l.getGameRules().getRule(net.minecraft.world.level.gamerules.GameRules.RULE_DOMOBSPAWNING).set(false,l.getServer());l.setWeatherParameters(10000,0,false,false);p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);p.teleportTo(l,238.5,-57,112.5,0,15);p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));
         for(int x=205;x<=320;x++)for(int z=80;z<=145;z++){l.setBlock(new BlockPos(x,-58,z),Blocks.STONE.defaultBlockState(),3);for(int y=-57;y<=-52;y++)l.setBlock(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         for(int i=0;i<6;i++){var post=BASE.east(i*10);var home=post.offset(-2,0,-4);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);l.setBlock(home.south(),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
             var bed=post.offset(-2,0,-2);var bs=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);l.setBlock(bed,bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT),3);l.setBlock(bed.east(),bs.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD),3);
@@ -105,7 +105,7 @@ public final class BuilderVisualCheck {
     private static boolean checkRecipeBook(Minecraft mc){
         if(!(mc.screen instanceof CraftingScreen screen))return false;
         for(String name:MAIN_RECIPES){
-            var id=new ResourceLocation("residenciasaldeoes",name);
+            var id=Identifier.fromNamespaceAndPath("residenciasaldeoes",name);
             if(!mc.player.getRecipeBook().contains(id))return false;
         }
         if(!screen.getRecipeBookComponent().isVisible()){
@@ -761,8 +761,8 @@ public final class BuilderVisualCheck {
     }
 
     private static void engineerScroll(int sequence,Direction face,int steps){
-        BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
-            sequence+","+face.ordinal()+","+steps));
+        BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
+            sequence+","+face.ordinal()+","+steps), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     private static void engineerName(Minecraft mc,String value){
@@ -938,7 +938,7 @@ public final class BuilderVisualCheck {
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");
-        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.getLevel(),BASE.getX()+.5,-57,BASE.getZ()+2.5,180,15);WorkBlock.open(p,station(p.getLevel(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
         var listed=history.snapshot.getList("jobs",Tag.TAG_COMPOUND).stream().map(CompoundTag.class::cast).toList();
         check(listed.stream().noneMatch(row->row.getUUID("id").equals(job)
                 ||row.getUUID("id").equals(completedHistory)),"Completed jobs leaked to the active interface");

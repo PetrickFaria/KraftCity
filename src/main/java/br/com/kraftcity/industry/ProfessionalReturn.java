@@ -14,7 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -30,7 +30,7 @@ public final class ProfessionalReturn {
     public static void request(ServerLevel level, EmploymentData.Station station, Villager worker, String action) {
         if (!station.hasWorker(worker.getUUID())) return;
         var trip = new CompoundTag();
-        trip.putUUID("station", station.id);
+        trip.store("station", net.minecraft.core.UUIDUtil.CODEC, station.id);
         trip.putString("action", action);
         trip.putLong("since", level.getGameTime());
         worker.getPersistentData().put(TRIP, trip);
@@ -51,8 +51,8 @@ public final class ProfessionalReturn {
     public static boolean tickResidentialLadder(ServerLevel level,Villager worker){
         if(br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(worker))return false;
         var state=worker.getPersistentData();
-        boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompound(TRIP).getString("action"));
-        boolean returnToPost=state.getBoolean("KCIndustrialReturnToPost");
+        boolean delivery=RESIDENTIAL_DELIVERY.equals(state.getCompoundOrEmpty(TRIP).getString("action"));
+        boolean returnToPost=state.getBooleanOr("KCIndustrialReturnToPost", false);
         boolean usingLadder=ResidentialLadderRoute.active(worker);
         if(!delivery&&!returnToPost&&!usingLadder)return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
@@ -75,7 +75,7 @@ public final class ProfessionalReturn {
 
     public static boolean pending(EmploymentData.Station station, Villager worker) {
         var data = worker.getPersistentData();
-        var trip = data.getCompound(TRIP);
+        var trip = data.getCompoundOrEmpty(TRIP);
         if (trip.isEmpty()) return false;
         if (trip.hasUUID("station") && trip.getUUID("station").equals(station.id)) return true;
         data.remove(TRIP);
@@ -87,7 +87,7 @@ public final class ProfessionalReturn {
         if (!pending(station, worker)) return false;
         if(station.profession==Profession.BEEKEEPER&&!worker.isNoAi()
                 &&ApiaryWork.commuteFromHome(level,station,worker))return true;
-        var trip = worker.getPersistentData().getCompound(TRIP);
+        var trip = worker.getPersistentData().getCompoundOrEmpty(TRIP);
         String action = trip.getString("action");
         // A distant active mine resumes at the face after a delivery or lighting supply.
         if (station.profession == Profession.MINER && station.industry.contains("mining_task")
@@ -124,7 +124,7 @@ public final class ProfessionalReturn {
                 || worker.isInWaterOrBubble() || worker.isInLava() || Employment.fleeing(worker)) return false;
         if (!safeIdleSpot(level,worker,feet)) return false;
         var center = Vec3.atBottomCenterOf(feet);
-        if (worker.blockPosition().equals(feet) && worker.isOnGround() && worker.position().distanceToSqr(center) < .25) {
+        if (worker.blockPosition().equals(feet) && worker.onGround() && worker.position().distanceToSqr(center) < .25) {
             if(!exact||!worker.getNavigation().isDone()||worker.getMoveControl().hasWanted()
                     ||worker.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET))
                 FarmerLogistics.stopRoute(worker);
@@ -183,7 +183,7 @@ public final class ProfessionalReturn {
     }
 
     public static void completeSupply(Villager worker, EmploymentData.Station station, String action) {
-        if (pending(station, worker) && worker.getPersistentData().getCompound(TRIP).getString("action").startsWith(action+"_"))
+        if (pending(station, worker) && worker.getPersistentData().getCompoundOrEmpty(TRIP).getString("action").startsWith(action+"_"))
             complete(worker);
     }
 
@@ -203,9 +203,9 @@ public final class ProfessionalReturn {
             addCandidates(candidates, post, 2, 2);
             if (!nearPost) {
                 var feet = worker.blockPosition();
-                var entry = new BlockPos(Mth.clamp(feet.getX(), Mth.floor(area.minX), Mth.ceil(area.maxX) - 1),
-                        Mth.clamp(feet.getY(), Mth.floor(area.minY), Mth.ceil(area.maxY) - 1),
-                        Mth.clamp(feet.getZ(), Mth.floor(area.minZ), Mth.ceil(area.maxZ) - 1));
+                var entry = new BlockPos(Math.clamp(feet.getX(), Mth.floor(area.minX), Mth.ceil(area.maxX) - 1),
+                        Math.clamp(feet.getY(), Mth.floor(area.minY), Mth.ceil(area.maxY) - 1),
+                        Math.clamp(feet.getZ(), Mth.floor(area.minZ), Mth.ceil(area.maxZ) - 1));
                 addCandidates(candidates, entry, 2, 2);
             }
             var position = worker.position();

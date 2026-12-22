@@ -3,7 +3,7 @@ package br.com.residenciasaldeoes.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraftforge.fml.ModList;
 import org.slf4j.Logger;
@@ -20,10 +20,10 @@ import java.util.List;
  */
 final class FreshAnimationsFaceTextureAdapter {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final ResourceLocation VILLAGER_MODEL =
-            new ResourceLocation("minecraft", "optifine/cem/villager.jem");
-    private static final ResourceLocation VILLAGER_TEXTURE =
-            new ResourceLocation("minecraft", "textures/entity/villager/villager.png");
+    private static final Identifier VILLAGER_MODEL =
+            Identifier.fromNamespaceAndPath("minecraft", "optifine/cem/villager.jem");
+    private static final Identifier VILLAGER_TEXTURE =
+            Identifier.fromNamespaceAndPath("minecraft", "textures/entity/villager/villager.png");
 
     // FA 1.8 uses a 256x256 CEM UV basis on a normalized 64x64 texture.
     // Its eye whites/pupils, eyelids and brow occupy U 56..80 / V 80..92,

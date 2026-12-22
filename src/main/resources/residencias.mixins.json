@@ -3,7 +3,6 @@
   "minVersion": "0.8",
   "package": "br.com.residenciasaldeoes.mixin",
   "compatibilityLevel": "JAVA_17",
-  "refmap": "residencias.refmap.json",
   "client": [
     "VillagerRendererMixin",
     "AquaristSwimPoseMixin",
@@ -29,6 +28,7 @@
     "defaultRequire": 1
   },
   "mixins": [
+    "PlacementStateAccessor",
     "VillagerTransportMixin",
     "CatSpawnerMixin",
     "ResidentialDoorWeatherMixin",

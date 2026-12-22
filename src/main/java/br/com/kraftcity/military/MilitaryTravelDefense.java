@@ -13,7 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -64,8 +64,8 @@ final class MilitaryTravelDefense {
         }
         if (incident != null && valid(level, station, soldier, incident) && (!skeletonShot||incident.skeletonRetreat)) return;
         if (Military.atStationaryGuard(station, soldier) || !travelling(level, station, soldier)) return;
-        if(skeletonShot&&station.military.hasUUID("target")&&Military.onDuty(level,station)
-                &&Military.insideArea(station,soldier.position())&&!station.military.getBoolean("guard_order")
+        if(skeletonShot&&station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&Military.onDuty(level,station)
+                &&Military.insideArea(station,soldier.position())&&!station.military.getBooleanOr("guard_order", false)
                 &&!ResidentialLadderRoute.active(soldier)&&!ResidentialMeals.ownsNavigation(soldier))return;
         INCIDENTS.put(soldier, new Incident(soldier, attacker, now,skeletonShot));
     }
@@ -73,13 +73,13 @@ final class MilitaryTravelDefense {
     private static boolean travelling(ServerLevel level, EmploymentData.Station station, Villager soldier) {
         return !soldier.getNavigation().isDone() || ResidentialLadderRoute.active(soldier)
                 || ResidentialMeals.ownsNavigation(soldier) || !Military.onDuty(level, station)
-                || !Military.insideArea(station, soldier.position()) || station.military.getBoolean("guard_order");
+                || !Military.insideArea(station, soldier.position()) || station.military.getBooleanOr("guard_order", false);
     }
 
     private static boolean valid(ServerLevel level, EmploymentData.Station station, Villager soldier, Incident incident) {
         long now = level.getGameTime();
         if(incident.skeletonRetreat)return soldier.isAlive()&&!soldier.isSleeping()&&!soldier.isPassenger()
-                &&incident.attacker.level==level&&incident.attacker.isAlive()&&now-incident.lastHit<=240;
+                &&incident.attacker.level()==level&&incident.attacker.isAlive()&&now-incident.lastHit<=240;
         return soldier.isAlive() && !soldier.isSleeping() && !soldier.isPassenger()
                 && Military.defenseAttacker(level, station, soldier, incident.attacker)
                 && incident.localArea.contains(soldier.position()) && incident.localArea.contains(incident.attacker.position())
@@ -171,7 +171,7 @@ final class MilitaryTravelDefense {
 
     static boolean rejects(Villager soldier,LivingEntity attacker) {
         var rejected = REJECTED.get(soldier);
-        return rejected != null && rejected.attacker == attacker && soldier.level.getGameTime() < rejected.until;
+        return rejected != null && rejected.attacker == attacker && soldier.level().getGameTime() < rejected.until;
     }
 
     static Vec3 limit(Villager soldier, Vec3 movement) {
@@ -187,15 +187,15 @@ final class MilitaryTravelDefense {
 
     static void markShot(Villager soldier, Projectile projectile) {
         var incident = INCIDENTS.get(soldier);
-        if (incident != null && incident.started) projectile.getPersistentData().putUUID(SHOT_TARGET, incident.attacker.getUUID());
+        if (incident != null && incident.started) projectile.getPersistentData().store(SHOT_TARGET, net.minecraft.core.UUIDUtil.CODEC, incident.attacker.getUUID());
     }
 
     static boolean isDefensiveShot(Projectile projectile) {
-        return projectile.getPersistentData().hasUUID(SHOT_TARGET);
+        return projectile.getPersistentData().read(SHOT_TARGET, net.minecraft.core.UUIDUtil.CODEC).isPresent();
     }
 
     static boolean shotAllows(Projectile projectile, LivingEntity target) {
-        return isDefensiveShot(projectile) && projectile.getPersistentData().getUUID(SHOT_TARGET).equals(target.getUUID());
+        return isDefensiveShot(projectile) && projectile.getPersistentData().read(SHOT_TARGET, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(target.getUUID());
     }
 
     static void hit(ServerLevel level,Villager soldier,LivingEntity target) {

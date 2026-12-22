@@ -10,11 +10,10 @@ import br.com.residenciasaldeoes.data.ResidentModelType;
 import br.com.residenciasaldeoes.data.WardrobePackage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.BeforeBatch;
+import net.minecraftforge.gametest.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
@@ -22,8 +21,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.minecraftforge.gametest.GameTestNamespace;
+import net.minecraftforge.gametest.GameTestDontPrefix;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import java.lang.reflect.Method;
@@ -34,13 +33,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-@GameTestHolder("residenciasaldeoes")
-@PrefixGameTestTemplate(false)
+@GameTestNamespace("residenciasaldeoes")
+@GameTestDontPrefix
 public final class ResidenceGameTests {
     private static final String JOB="residenciasaldeoes_emerald_transfer";
     private static void check(boolean condition,String message){if(!condition)throw new net.minecraft.gametest.framework.GameTestAssertException(message);}
 
-    @GameTest(template="empty",timeoutTicks=40,batch="kc178_registration")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kc178_registration")
     public static void continuous_registration_survives_five_clicks_duplicate_and_capacity(GameTestHelper h){
         var level=h.getLevel();
         var relative=new BlockPos(5,2,5);
@@ -48,7 +47,7 @@ public final class ResidenceGameTests {
         h.setBlock(relative,ResidenciasDosAldeoes.ANCHOR.get());
         var anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(relative);
         check(anchor.setDimensions(11, 7),"Five-resident capacity");
-        var player=net.minecraftforge.common.util.FakePlayerFactory.get(level,
+        var player=br.com.kraftcity.compat.WorkerActor.get(level,
             new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"RegistrationTest"));
         player.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(absolute.south()));
         var state=player.getPersistentData();
@@ -80,7 +79,7 @@ public final class ResidenceGameTests {
             &&!state.getBoolean("residenciasaldeoes_register"),"Non-villager click did not cancel");
         VillagerResidenceEvents.startRegistration(player,absolute);
         level.removeBlock(absolute,false);
-        var tick=new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END,player);
+        var tick=new net.minecraftforge.event.TickEvent.PlayerTickEvent.Post(player);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(tick);
         check(!state.getBoolean("residenciasaldeoes_register"),"Breaking the residence did not invalidate registration");
         h.succeed();
@@ -96,7 +95,7 @@ public final class ResidenceGameTests {
             if(x==0||x==15||z==0||z==15)for(int y=2;y<=4;y++)h.setBlock(new BlockPos(x,y,z),Blocks.STONE);
         }
     }
-    private static void clearFixtureWorld(net.minecraft.server.level.ServerLevel level){
+    static void clearFixtureWorld(net.minecraft.server.level.ServerLevel level){
         // Weather is shared by the whole GameTest server world, not by each
         // template. Isolate rain fixtures so later bed tests run under clear skies.
         level.setWeatherParameters(0,0,false,false);
@@ -118,25 +117,25 @@ public final class ResidenceGameTests {
             br.com.residenciasaldeoes.data.EmeraldChestIndex.unregister(level,pos);
         }
     }
-    @BeforeBatch(batch="physical") public static void before_physical(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="full") public static void before_full(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="dawn") public static void before_dawn(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="floor") public static void before_floor(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="missing") public static void before_missing(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="available") public static void before_available(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="index") public static void before_index(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="lid") public static void before_lid(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="doors") public static void before_doors(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="rain-sleep") public static void before_rain_sleep(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="rain-night-door") public static void before_rain_night_door(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="negative-y-sleep") public static void before_negative_y_sleep(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="outputs") public static void before_outputs(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
-    @BeforeBatch(batch="sleep") public static void before_sleep(net.minecraft.server.level.ServerLevel level){clearFixtureWorld(level);}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     private static double navigationSpeed(Villager v){
         try{var field=net.minecraft.world.entity.ai.navigation.PathNavigation.class.getDeclaredField("speedModifier");field.setAccessible(true);return field.getDouble(v.getNavigation());}
         catch(Exception e){throw new RuntimeException(e);}
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="index")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/index")
     public static void indexed_chest_range_and_invalidation(GameTestHelper h){
         var level=h.getLevel();BlockPos center=h.absolutePos(new BlockPos(6,2,6));
         var index=br.com.residenciasaldeoes.data.EmeraldChestIndex.class;
@@ -165,7 +164,7 @@ public final class ResidenceGameTests {
         for(BlockPos pos:fixtures){if(level.getBlockEntity(pos) instanceof EmeraldChestBlockEntity chest)chest.clearContent();level.removeBlock(pos,false);}
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="index")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/index")
     public static void captured_resident_identity_rebinds_without_duplicates(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);BlockPos home=h.absolutePos(new BlockPos(6,2,6));check(data.setSize(data.home(level,home),5),"Could not configure capture ordering fixture");
         Villager original=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,4));
@@ -186,7 +185,7 @@ public final class ResidenceGameTests {
         check(!reloaded.reconcileCapturedResident(level,ordinary),"Ordinary villager was treated as a resident");
         System.out.println("CAPTURE_IDENTITY_REBIND_PASSED persisted_token=true duplicate_live_entity_rejected=true");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="index")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/index")
     public static void resident_order_is_per_home_and_persistent(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);
         BlockPos firstHome=h.absolutePos(new BlockPos(4,2,4)),secondHome=h.absolutePos(new BlockPos(10,2,10));
@@ -220,19 +219,19 @@ public final class ResidenceGameTests {
         check(new java.util.ArrayList<>(restored.residents(level.dimension(),firstHome)).equals(withAppended),"Unlink changed the relative order of remaining residents");
         System.out.println("RESIDENT_ORDER_PERSISTENCE_PASSED uuid_based=true independent_homes=true append_and_unlink=true");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="lid")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/lid")
     public static void courier_lid_leases_and_player_overlap(GameTestHelper h){
         BlockPos pos=new BlockPos(2,2,2);h.setBlock(pos,ResidenciasDosAldeoes.EMERALD_CHEST.get());
         var chest=(EmeraldChestBlockEntity)h.getBlockEntity(pos);var first=java.util.UUID.randomUUID();var second=java.util.UUID.randomUUID();
         chest.beginCourierDeposit(first);chest.beginCourierDeposit(second);
-        var player=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
+        var player=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
         chest.startOpen(player);check(chest.getCombinedOpeners()==3,"Player and two couriers did not share opening");
         chest.stopOpen(player);check(chest.getCombinedOpeners()==2,"Player close cancelled courier opening");
         chest.finishCourierDeposit(first);
         h.runAtTickTime(30,()->{check(chest.getCourierOpeners()==1,"Closing one courier cancelled the other");chest.finishCourierDeposit(second);});
         h.runAtTickTime(70,()->{check(chest.getCombinedOpeners()==0,"Courier left lid permanently open");check(chest.getContainerSize()==27&&chest.isEmpty(),"Opening altered inventory");h.succeed();});
     }
-    @GameTest(template="empty",timeoutTicks=2400,batch="floor")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2400,environment="residenciasaldeoes:batch/floor")
     public static void floor_anchor_real_dawn_and_nearby_chest(GameTestHelper h){
         floor(h);BlockPos hp=new BlockPos(6,1,6),cp=new BlockPos(12,2,6);
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
@@ -264,7 +263,7 @@ public final class ResidenceGameTests {
             check(v.getX()>h.absolutePos(hp).getX()+2,"Courier did not physically approach the chest");
         });
     }
-    @GameTest(template="empty",timeoutTicks=450,batch="manual_residence_deposit")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=450,environment="residenciasaldeoes:batch/manual_residence_deposit")
     public static void residences_restore_legacy_cargo_and_only_deliver_to_the_manual_chest(GameTestHelper h){
         floor(h);
         var level=h.getLevel();
@@ -310,7 +309,7 @@ public final class ResidenceGameTests {
         }).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=900,batch="missing")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/missing")
     public static void missing_chest_and_temporary_obstruction(GameTestHelper h){
         // The fixture has 19 fragments, requiring at least two physical trips.
         h.getLevel().setDayTime(6_000L);
@@ -345,7 +344,7 @@ public final class ResidenceGameTests {
             check(chest.getItem(0).getCount()==19&&anchor.isEmpty(),"Retry lost/duplicated fragments: chest="+chest.getItem(0).getCount()+" anchor="+anchor.getItem(0).getCount());
         });
     }
-    @GameTest(template="empty",timeoutTicks=700,batch="available")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/available")
     public static void first_available_registered_courier(GameTestHelper h){
         floor(h);BlockPos hp=new BlockPos(6,2,6),cp=new BlockPos(10,2,6);
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
@@ -367,7 +366,7 @@ public final class ResidenceGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=700,batch="professional_courier")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/professional_courier")
     public static void first_employed_resident_carries_fragments_and_keeps_both_contracts(GameTestHelper h) {
         var level=h.getLevel();
         clearFixtureWorld(level);
@@ -400,7 +399,7 @@ public final class ResidenceGameTests {
             check(data.link(level,h.absolutePos(homePos),worker).equals("ok"),"Resident registration");
             h.setBlock(post,br.com.kraftcity.employment.WorkModule.INDUSTRIAL.get());
             var station=((br.com.kraftcity.employment.WorkBlockEntity)h.getBlockEntity(post)).station();
-            var player=net.minecraftforge.common.util.FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(
+            var player=br.com.kraftcity.compat.WorkerActor.get(level,new com.mojang.authlib.GameProfile(
                 java.util.UUID.randomUUID(),"CourierTest"));
             player.setPos(worker.position());
             station.setItem(31,new ItemStack(Items.EMERALD,30));
@@ -432,7 +431,7 @@ public final class ResidenceGameTests {
                     "The next collection pass changed the stock: chest="+chest.countItem(fragment)+" anchor="+anchor.getItem(0)+" pending="+home.pendingCollections)).thenSucceed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void resident_opacity_is_individual_and_persistent(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);
         Villager translucent=h.spawn(EntityType.VILLAGER,new BlockPos(3,2,3));
@@ -456,7 +455,7 @@ public final class ResidenceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void wardrobe_package_accepts_1024_skin_atlas(GameTestHelper h){
         try{
             var image=new java.awt.image.BufferedImage(1024,1024,java.awt.image.BufferedImage.TYPE_INT_ARGB);
@@ -470,7 +469,7 @@ public final class ResidenceGameTests {
         }catch(Exception invalid){throw new net.minecraft.gametest.framework.GameTestAssertException("1024x1024 skin atlas was rejected: "+invalid.getMessage());}
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void ten_output_slots_and_legacy_nbt(GameTestHelper h){
         BlockPos pos=new BlockPos(2,2,2);
         h.setBlock(pos,ResidenciasDosAldeoes.ANCHOR.get());
@@ -501,7 +500,7 @@ public final class ResidenceGameTests {
         h.getLevel().removeBlockEntity(h.absolutePos(pos));h.getLevel().setBlockEntity(reloaded);
         for(int i=0;i<10;i++)check(reloaded.getItem(i).getCount()==64,"Reload lost slot "+i);
         check(reloaded.getPendingFragments()==60,"Reload lost overflow");
-        var player=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
+        var player=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
         player.getInventory().clearContent();
         var menu=new br.com.residenciasaldeoes.menu.AnchorMenu(1,player.getInventory(),h.absolutePos(pos));
         check(menu.slots.size()==10,"Menu does not expose ten slots");
@@ -528,7 +527,7 @@ public final class ResidenceGameTests {
         check(cargo+64+menu.getCarried().getCount()==700,"Collection lost or duplicated fragments");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void chest_filter_and_capacity(GameTestHelper h){
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.EMERALD_CHEST.get());
         EmeraldChestBlockEntity chest=(EmeraldChestBlockEntity)h.getBlockEntity(new BlockPos(2,2,2));
@@ -540,7 +539,7 @@ public final class ResidenceGameTests {
         ItemStack remainder=new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),12);
         check(chest.insertFragments(remainder)==0&&remainder.getCount()==12,"Full chest lost fragments");
         chest.removeItem(0,64); // An empty destination exposes invalid-item deletion regressions.
-        var player=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
+        var player=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
         player.getInventory().setItem(9,new ItemStack(Items.DIRT,17));
         var menu=new br.com.residenciasaldeoes.menu.EmeraldChestMenu(1,player.getInventory(),chest);
         check(menu.quickMoveStack(player,27).isEmpty(),"Invalid shift-click accepted");
@@ -551,7 +550,7 @@ public final class ResidenceGameTests {
         chest.load(saved);check(chest.getItem(26).getCount()==64,"NBT persistence failed");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void door_states(GameTestHelper h){
         floor(h);
         int x=2;
@@ -563,7 +562,7 @@ public final class ResidenceGameTests {
                 var reference=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,facing).setValue(DoorBlock.HINGE,hinge).setValue(DoorBlock.OPEN,open);
                 check(state.getCollisionShape(h.getLevel(),h.absolutePos(p)).bounds().equals(reference.getCollisionShape(h.getLevel(),h.absolutePos(p)).bounds()),"Door collision changed");
                 BlockPos absolute=h.absolutePos(p);
-                var player=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
+                var player=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
                 state.getBlock().use(state,h.getLevel(),absolute,player,net.minecraft.world.InteractionHand.MAIN_HAND,
                         new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(absolute),Direction.UP,absolute,false));
                 check(h.getLevel().getBlockState(absolute).getValue(DoorBlock.OPEN)==!open,"Manual door toggle failed");
@@ -580,7 +579,7 @@ public final class ResidenceGameTests {
         var upper=block.defaultBlockState().setValue(DoorBlock.HALF,DoubleBlockHalf.UPPER).setValue(DoorBlock.OPEN,open);
         h.setBlock(pos,lower);h.setBlock(pos.above(),upper);
     }
-    @GameTest(template="empty",timeoutTicks=240,batch="kc154_resident_passage")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=240,environment="residenciasaldeoes:batch/kc154_resident_passage")
     public static void unemployed_resident_crosses_and_recloses_door_and_gate(GameTestHelper h){
         var level=h.getLevel();
         level.setDayTime(1000);
@@ -625,7 +624,7 @@ public final class ResidenceGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=1000,batch="courier-door")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/courier-door")
     public static void courier_opens_only_a_residential_door_on_its_active_path(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(13_001L);level.setWeatherParameters(0,12_000,true,false);level.setRainLevel(1.0F);
         BlockPos homeLocal=new BlockPos(6,2,8);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
@@ -668,7 +667,7 @@ public final class ResidenceGameTests {
             check(!level.getBlockState(h.absolutePos(unrelatedLocal)).getValue(DoorBlock.OPEN),"Door outside the route changed during passage");
         });
     }
-    @GameTest(template="empty",timeoutTicks=900,batch="physical")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/physical")
     public static void first_resident_physically_closes_loaded_wooden_doors_in_bounded_area(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,9);
         h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
@@ -700,7 +699,7 @@ public final class ResidenceGameTests {
             h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/doors")
     public static void open_door_task_uses_awake_resident_before_waking_sleeping_leader(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(7, 5),"Could not configure home for three residents");
@@ -719,7 +718,7 @@ public final class ResidenceGameTests {
         check(!nearestDoor.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Door proximity incorrectly overrode the required resident priority");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/doors")
     public static void unlink_sleeping_resident_restores_standing_pose_and_cancels_route(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager villager=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
@@ -736,7 +735,7 @@ public final class ResidenceGameTests {
         check(data.owner(villager.getUUID())==null&&data.bedClaim(villager.getUUID())==null,"Unlink retained residential registration or bed claim");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=1000,batch="doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/doors")
     public static void night_door_task_wakes_leader_then_returns_to_same_bed(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18432,0,17408));
         area.whenReady(h,()->{
@@ -788,12 +787,12 @@ public final class ResidenceGameTests {
                 check(leader.isSleeping()&&leader.getSleepingPos().filter(bed::equals).isPresent(),
                         "Resident did not return to its original bed after closing the door: "+leader.position()
                         +" bed="+bed+" anchor="+home+" claim="+data.bedClaim(leader.getUUID())
-                        +" target="+leader.getNavigation().getTargetPos()+" ground="+leader.isOnGround()
-                        +" state="+leader.getPersistentData()+" day="+level.getDayTime());
+                        +" target="+leader.getNavigation().getTargetPos()+" ground="+leader.onGround()
+                        +" state="+leader.getPersistentData()+" day="+level.getOverworldClockTime());
             }).thenExecute(area::release).thenSucceed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=900,batch="doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/doors")
     public static void night_door_task_resumes_inside_wandering_without_bed(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18944,0,17408));
         area.whenReady(h,()->{
@@ -839,7 +838,7 @@ public final class ResidenceGameTests {
             }).thenSucceed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=950,batch="doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=950,environment="residenciasaldeoes:batch/doors")
     public static void bedless_night_stroll_does_not_reopen_completed_door(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(home)).setDimensions(5, 5),"Could not configure bedless residence");
@@ -876,7 +875,7 @@ public final class ResidenceGameTests {
             h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="rain-night-door")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-night-door")
     public static void night_door_closure_runs_during_storms(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(4,2,6));ResidenceData data=ResidenceData.get(level);
@@ -886,7 +885,7 @@ public final class ResidenceGameTests {
         check(resident.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Storm-time nighttime door was not assigned to an awake resident");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=150,batch="rain-sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=150,environment="residenciasaldeoes:batch/rain-sleep")
     public static void night_rain_without_open_doors_keeps_bed_residents_asleep(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
@@ -919,7 +918,7 @@ public final class ResidenceGameTests {
             h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=1000,batch="rain-sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1000,environment="residenciasaldeoes:batch/rain-sleep")
     public static void night_rain_wakes_only_one_resident_to_close_a_door_and_return_to_bed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(homePos)).setDimensions(5, 5),"Could not expand rainy sleep residence");
@@ -960,7 +959,7 @@ public final class ResidenceGameTests {
                     &&level.getBlockState(secondBed).getValue(BedBlock.OCCUPIED),"Other resident stopped sleeping during the task");
         });
     }
-    @GameTest(template="empty",timeoutTicks=700,batch="rain-doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/rain-doors")
     public static void daytime_rain_physically_closes_only_exposed_residential_doors(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos wetHome=new BlockPos(4,2,6),shelteredHome=new BlockPos(12,2,6);
@@ -1005,7 +1004,7 @@ public final class ResidenceGameTests {
                     "Sheltered residence door was modified");
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="rain-transition-a")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-transition-a")
     public static void daytime_door_task_stops_after_local_rain_ends(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1029,7 +1028,7 @@ public final class ResidenceGameTests {
             check(level.getBlockState(door).getValue(DoorBlock.OPEN),"The door was closed after the rain task was cancelled");
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="rain-doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-doors")
     public static void residential_rain_is_detected_at_exposed_perimeter_under_roofed_anchor(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homeLocal=new BlockPos(6,2,6);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1041,7 +1040,7 @@ public final class ResidenceGameTests {
                 level,ResidenceData.get(level).home(level,home)),"Residential weather detection ignored rain around a roofed anchor");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=900,batch="rain-doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/rain-doors")
     public static void residential_door_reopened_during_rain_is_closed_again(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1072,7 +1071,7 @@ public final class ResidenceGameTests {
             h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=700,batch="rain-transition-b")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/rain-transition-b")
     public static void daytime_residential_doors_reopen_after_rain_ends(GameTestHelper h){
         floor(h);var level=h.getLevel();level.setDayTime(1_000L);level.setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1103,7 +1102,7 @@ public final class ResidenceGameTests {
         h.succeedWhen(()->check(level.getBlockState(h.absolutePos(localDoor)).getValue(DoorBlock.OPEN),
                 "A door controlled during daytime rain did not reopen in dry daytime"));
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="spawns")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/spawns")
     public static void linked_residents_do_not_count_for_natural_golem_or_cat_population(GameTestHelper h){
         floor(h);BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));
@@ -1117,7 +1116,7 @@ public final class ResidenceGameTests {
         check(ResidentSpawnRules.hasEnoughNonResidentHomesForVillageCats(5),"Five common occupied beds no longer meet the vanilla cat threshold");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=2600,batch="residential_physical_transfer")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=2600,environment="residenciasaldeoes:batch/residential_physical_transfer")
     public static void physical_transport_after_payment(GameTestHelper h){
         h.getLevel().setDayTime(1000);
         h.getLevel().setWeatherParameters(10000,0,false,false);
@@ -1169,7 +1168,7 @@ public final class ResidenceGameTests {
             System.out.println("PHYSICAL_TRANSPORT_OBSERVED_PASSED walked="+java.util.Arrays.toString(walked)+" trips="+trips[0]+" fragments="+produced);
         });
     }
-    @GameTest(template="empty",timeoutTicks=300,batch="full")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/full")
     public static void full_chest_multiple_trips_and_recovery(GameTestHelper h){
         BlockPos hp=new BlockPos(6,2,6),cp=new BlockPos(10,2,6);
         h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(cp,ResidenciasDosAldeoes.EMERALD_CHEST.get());
@@ -1200,7 +1199,7 @@ public final class ResidenceGameTests {
         check(delivered==50&&stored==50&&trips==4,"Sequential trips lost or duplicated fragments");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="outputs")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/outputs")
     public static void courier_trip_limit_across_all_output_slots(GameTestHelper h){
         BlockPos pos=new BlockPos(2,2,2);h.setBlock(pos,ResidenciasDosAldeoes.ANCHOR.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(pos);
@@ -1218,7 +1217,7 @@ public final class ResidenceGameTests {
         }
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_sleep_stops_stale_motion(GameTestHelper h){
         Villager v=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,5));v.setAge(0);
         BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1233,7 +1232,7 @@ public final class ResidenceGameTests {
         check(v.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).isEmpty(),"Stale walk target remained during sleep");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_bed_claims_are_exclusive(GameTestHelper h){
         var level=h.getLevel();var data=ResidenceData.get(level);
         BlockPos home=h.absolutePos(new BlockPos(6,2,6));
@@ -1247,7 +1246,7 @@ public final class ResidenceGameTests {
         check(owner.equals(data.bedOwner(level.dimension(),bed)),"Separate claim disturbed the original bed");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void stale_unregistered_home_poi_is_not_released_or_claimed(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos homeLocal=new BlockPos(6,2,6);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
         var resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
@@ -1265,7 +1264,7 @@ public final class ResidenceGameTests {
         check(data.bedClaim(resident.getUUID())==null,"Resident was assigned a nonexistent bed");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=800,batch="negative-y-sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=800,environment="residenciasaldeoes:batch/negative-y-sleep")
     public static void stale_home_poi_during_negative_y_world_load_recovers_to_valid_bed(GameTestHelper h){
         var level=h.getLevel();BlockPos origin=h.absolutePos(BlockPos.ZERO);
         BlockPos home=new BlockPos(origin.getX()+6,-62,origin.getZ()+6);
@@ -1297,7 +1296,7 @@ public final class ResidenceGameTests {
                     "Valid bed reservation was not saved after stale POI recovery");
         });
     }
-    @GameTest(template="empty",timeoutTicks=600,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=600,environment="residenciasaldeoes:batch/sleep")
     public static void three_residents_reach_and_use_three_distinct_residential_beds(GameTestHelper h){
         floor(h);var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);
         h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1325,7 +1324,7 @@ public final class ResidenceGameTests {
         check(firstHome!=null&&data.owner(second.getUUID())!=null,"Resident registration vanished before sleep checks");
         level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),"time set night");
         h.succeedWhen(()->{
-            check(first.isSleeping()&&second.isSleeping()&&third.isSleeping(),"Three residents did not reach and use residential beds; time="+level.getDayTime()+" first="+first.blockPosition()+" claim="+data.bedClaim(first.getUUID())+" second="+second.blockPosition()+" claim="+data.bedClaim(second.getUUID())+" third="+third.blockPosition()+" claim="+data.bedClaim(third.getUUID()));
+            check(first.isSleeping()&&second.isSleeping()&&third.isSleeping(),"Three residents did not reach and use residential beds; time="+level.getOverworldClockTime()+" first="+first.blockPosition()+" claim="+data.bedClaim(first.getUUID())+" second="+second.blockPosition()+" claim="+data.bedClaim(second.getUUID())+" third="+third.blockPosition()+" claim="+data.bedClaim(third.getUUID()));
             check(data.bedClaim(first.getUUID())!=null&&data.bedClaim(second.getUUID())!=null&&data.bedClaim(third.getUUID())!=null,"Sleeping residents have no persisted bed claims");
             BlockPos firstClaim=data.bedClaim(first.getUUID()).bed(),secondClaim=data.bedClaim(second.getUUID()).bed(),thirdClaim=data.bedClaim(third.getUUID()).bed();
             check(!firstClaim.equals(secondClaim)&&!firstClaim.equals(thirdClaim)&&!secondClaim.equals(thirdClaim),"Residents did not claim three distinct beds");
@@ -1333,7 +1332,7 @@ public final class ResidenceGameTests {
                     "Resident sleep positions were not recorded");
         });
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void steve_model_preference_round_trips_in_residence_saved_data(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));var data=ResidenceData.get(level);
@@ -1344,7 +1343,7 @@ public final class ResidenceGameTests {
         check(restored.residentModel(resident.getUUID())==ResidentModelType.STEVE,"Steve model selection did not survive SavedData serialization");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_death_notice_uses_alias_and_unregisters_once(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
@@ -1376,7 +1375,7 @@ public final class ResidenceGameTests {
         check(!ordinary.getPersistentData().contains("residenciasaldeoes_death_notice_sent"),"Ordinary villager received resident notification state");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=100,batch="sleep")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/sleep")
     public static void resident_witch_conversion_notifies_and_unregisters(GameTestHelper h){
         var level=h.getLevel();BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(EntityType.VILLAGER,new BlockPos(5,2,6));resident.setAge(0);
@@ -1390,7 +1389,7 @@ public final class ResidenceGameTests {
         check(!resident.getPersistentData().getBoolean("residenciasaldeoes_death_notice_sent"),"Witch conversion was marked as a death");
         h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=40,batch="dawn")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/dawn")
     public static void baby_production_is_one_and_adult_production_is_capped_at_five(GameTestHelper h){
         var baby=java.util.UUID.randomUUID();var adult=java.util.UUID.randomUUID();
         java.util.function.Predicate<java.util.UUID> onlyBaby=java.util.Set.of(baby)::contains;
@@ -1419,7 +1418,7 @@ public final class ResidenceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="dawn")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/dawn")
     public static void resident_fragment_balances_cap_at_twenty_and_persist(GameTestHelper h){
         BlockPos localHome=new BlockPos(5,2,5);h.setBlock(localHome,ResidenciasDosAldeoes.ANCHOR.get());
         check(((ResidentialAnchorBlockEntity)h.getBlockEntity(localHome)).setDimensions(5, 5),"Could not expand storage test residence for two residents");
@@ -1445,7 +1444,7 @@ public final class ResidenceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=40,batch="dawn")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/dawn")
     public static void resident_baby_status_persists_and_switches_to_adult_rules_on_growth(GameTestHelper h){
         var level=h.getLevel();BlockPos localHome=new BlockPos(5,2,5);BlockPos home=h.absolutePos(localHome);
         h.setBlock(localHome,ResidenciasDosAldeoes.ANCHOR.get());
@@ -1463,7 +1462,7 @@ public final class ResidenceGameTests {
         h.succeed();
     }
 
-    @GameTest(template="empty",timeoutTicks=400,batch="dawn")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=400,environment="residenciasaldeoes:batch/dawn")
     public static void command_dawn_payment(GameTestHelper h){
         floor(h);BlockPos hp=new BlockPos(6,2,6);h.setBlock(hp,ResidenciasDosAldeoes.ANCHOR.get());
         ResidentialAnchorBlockEntity anchor=(ResidentialAnchorBlockEntity)h.getBlockEntity(hp);
@@ -1473,7 +1472,7 @@ public final class ResidenceGameTests {
         h.runAtTickTime(5,()->h.getLevel().setDayTime(0));
         h.succeedWhen(()->check(!anchor.isEmpty(),"Waiting for command dawn payment"));
     }
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100, environment="residenciasaldeoes:batch/default")
     public static void adult_drops_and_baby_exclusion(GameTestHelper h){
         Villager adult=h.spawn(EntityType.VILLAGER,new BlockPos(2,2,2));adult.setAge(0);
         Villager baby=h.spawn(EntityType.VILLAGER,new BlockPos(14,2,14));baby.setAge(-24000);
@@ -1499,7 +1498,7 @@ public final class ResidenceGameTests {
         check(actualDrops.get(0).getItem().getCount()<=2,"Actual death exceeded two fragments");
         h.setBlock(new BlockPos(12,2,8),ResidenciasDosAldeoes.ANCHOR.get());
         ((ResidentialAnchorBlockEntity)h.getBlockEntity(new BlockPos(12,2,8))).setDimensions(11, 11);
-        var fake=net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
+        var fake=br.com.kraftcity.compat.WorkerActor.getMinecraft(h.getLevel());
         var creature=h.spawn(EntityType.SKELETON,new BlockPos(13,2,5));
         for(boolean resident:new boolean[]{false,true})for(int cause=0;cause<3;cause++){
             if(!resident&&cause==0)continue; // Common environmental death was checked above.

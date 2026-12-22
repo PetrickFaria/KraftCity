@@ -1,5 +1,6 @@
 package br.com.kraftcity.commerce;
 
+import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -30,15 +31,13 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.wrapper.InvWrapper;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -86,14 +85,14 @@ public final class SpecialtyWork {
     }
 
     private static void process(ServerLevel level, EmploymentData.Station station, Villager worker, int delta) {
-        if (!station.commerce.getBoolean("specialty_slots")) migrate(level,station);
+        if (!station.commerce.getBooleanOr("specialty_slots", false)) migrate(level,station);
         boolean pastry=station.profession==Profession.CONFECTIONER;
         if(pastry&&returnBuckets(level,station,worker))return;
         if (!station.getItem(OUTPUT).isEmpty()) {
             deliver(level,station,worker,true);
             return;
         }
-        if (station.commerce.getBoolean("specialty_return")) {
+        if (station.commerce.getBooleanOr("specialty_return", false)) {
             if (!BakerWork.atPost(level, station, worker)) return;
             station.commerce.remove("specialty_return");
             station.setChanged();
@@ -102,14 +101,14 @@ public final class SpecialtyWork {
         var production = quota(level, worker, station.profession);
         String product = pastry ? "cakes" : "cooked";
         int remaining = CommercialWork.dailyProductionLimit(station.profession, CommercialWork.level(level, station))
-                - production.getInt(product);
+                - production.getIntOr(product, 0);
         if (remaining <= 0) {
             BakerWork.atPost(level,station,worker);
             CommercialWork.state(station, pastry ? "Limite diário de bolos atingido." : "Limite diário de carnes assadas atingido.");
             return;
         }
         if(pastry)stageAvailableCakeInputs(level,station);
-        if (pastry &&station.commerce.getList(RETURNS,Tag.TAG_COMPOUND).size()>=MAX_PENDING_RETURNS) {
+        if (pastry &&station.commerce.getListOrEmpty(RETURNS).size()>=MAX_PENDING_RETURNS) {
             CommercialWork.state(station,"Aguardando espaço para devolver baldes ao fornecedor.");
             return;
         }
@@ -123,7 +122,7 @@ public final class SpecialtyWork {
             if (!allowed(level, station, worker, station.pos, "commercial_produce")
                     || !BakerWork.atPost(level, station, worker)
                     || !ItemStack.matches(result,result(level,station))) return;
-            int previousElapsed=station.commerce.getInt("elapsed");
+            int previousElapsed=station.commerce.getIntOr("elapsed", 0);
             int elapsed = Math.min(BakerWork.RECIPE_TICKS,previousElapsed + delta);
             boolean advancing=elapsed>previousElapsed;
             if(advancing){
@@ -151,14 +150,14 @@ public final class SpecialtyWork {
             for (int i=0;i<countInputs(station.profession);i++) station.removeItem(INPUT+i,produced);
             result.setCount(produced);
             station.setItem(OUTPUT, result);
-            production.putInt(product, production.getInt(product) + produced);
+            production.putInt(product, production.getIntOr(product, 0) + produced);
             station.commerce.putInt("elapsed", 0);
             station.setChanged();
             CommercialWork.recordProductionExperience(level, station, worker, produced);
             return;
         }
 
-        if (station.commerce.getInt("elapsed")>0) {
+        if (station.commerce.getIntOr("elapsed", 0)>0) {
             station.commerce.putInt("elapsed",0);
             station.setChanged();
         }
@@ -173,7 +172,7 @@ public final class SpecialtyWork {
 
     private static void migrate(ServerLevel level,EmploymentData.Station station) {
         int elapsed=0;
-        var previous=net.minecraft.resources.ResourceLocation.tryParse(station.commerce.getString("recipe"));
+        var previous=net.minecraft.resources.Identifier.tryParse(station.commerce.getStringOr("recipe", ""));
         if(station.profession==Profession.GRILL_COOK&&previous!=null&&station.getItem(INPUT).isEmpty()
                 &&level.getRecipeManager().byKey(previous).orElse(null) instanceof net.minecraft.world.item.crafting.AbstractCookingRecipe old
                 &&old.getIngredients().size()==1) {
@@ -182,7 +181,7 @@ public final class SpecialtyWork {
                 slot=IndustrialWork.find(station,old.getIngredients().get(0)::test,0,EmploymentData.COMMON);
             if(slot>=0&&meatPlan(level,station.getItem(slot))!=null) {
                 station.setItem(INPUT,station.removeItem(slot,1));
-                elapsed=Math.max(0,Math.min(BakerWork.RECIPE_TICKS,station.commerce.getInt("elapsed")));
+                elapsed=Math.max(0,Math.min(BakerWork.RECIPE_TICKS,station.commerce.getIntOr("elapsed", 0)));
             }
         }
         // Former sugar recipes cannot be resumed as cake recipes, but all inventory is retained.
@@ -241,7 +240,7 @@ public final class SpecialtyWork {
         }
         for (int i=0;i<slots.size();i++)
             if (slots.get(i)!=INPUT+i) station.setItem(INPUT+i,station.removeItem(slots.get(i),1));
-        if (station.profession == Profession.GRILL_COOK && station.commerce.getInt("elapsed") == 0) {
+        if (station.profession == Profession.GRILL_COOK && station.commerce.getIntOr("elapsed", 0) == 0) {
             stageGrillBatch(station, Math.min(remaining, Food.ROAST.itemsPerPlate()));
         }
         return true;
@@ -252,12 +251,12 @@ public final class SpecialtyWork {
         int available = input.getCount();
         for (int slot = 0; slot < EmploymentData.SLOTS && available < quantity; slot++) {
             var stock = station.getItem(slot);
-            if (ItemStack.isSameItemSameTags(input, stock)) available += stock.getCount();
+            if (ItemStack.isSameItemSameComponents(input, stock)) available += stock.getCount();
         }
         // A partially stocked recipe can still run the original single-piece cycle.
         if (available < quantity) return;
         for (int slot = 0; slot < EmploymentData.SLOTS && input.getCount() < quantity; slot++) {
-            if (ItemStack.isSameItemSameTags(input, station.getItem(slot))) {
+            if (ItemStack.isSameItemSameComponents(input, station.getItem(slot))) {
                 input.grow(station.removeItem(slot, quantity - input.getCount()).getCount());
             }
         }
@@ -265,7 +264,7 @@ public final class SpecialtyWork {
 
     private static CompoundTag quota(ServerLevel level,Villager worker,Profession profession) {
         var root=worker.getPersistentData();
-        var data=root.getCompound("KraftCityCommercialQuota");
+        var data=root.getCompoundOrEmpty("KraftCityCommercialQuota");
         var quota=data.getCompound(profession.path);
         long shift=BakerShift.observe(level);
         if (!quota.contains("shift")||quota.getLong("shift")!=shift) {
@@ -277,18 +276,18 @@ public final class SpecialtyWork {
         return quota;
     }
 
-    public record IngredientQuota(net.minecraft.resources.ResourceLocation item,int used,int limit){}
+    public record IngredientQuota(net.minecraft.resources.Identifier item,int used,int limit){}
 
     public static List<IngredientQuota> visibleQuotas(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(station.profession!=Profession.CONFECTIONER||worker==null)return List.of();
         var totals=quota(level,worker,station.profession);
         int limit=dailyLimit(CommercialWork.level(level,station));
         return CAKE_INPUTS.stream().map(ForgeRegistries.ITEMS::getKey)
-            .map(id->new IngredientQuota(id,Math.max(0,totals.getInt(id.toString())),limit)).toList();
+            .map(id->new IngredientQuota(id,Math.max(0,totals.getIntOr(id.toString(), 0)),limit)).toList();
     }
 
     public static int grillMeatToday(ServerLevel level,Villager worker) {
-        return worker==null?0:grillMeatQuota(level,worker).getInt("meat");
+        return worker==null?0:grillMeatQuota(level,worker).getIntOr("meat", 0);
     }
 
     private static CompoundTag grillMeatQuota(ServerLevel level,Villager worker) {
@@ -296,9 +295,9 @@ public final class SpecialtyWork {
         if(!totals.contains("meat",Tag.TAG_INT)){
             // Existing worlds store one legacy counter per item ID for the current shift.
             long used=0;
-            for(var key:List.copyOf(totals.getAllKeys())){
+            for(var key:List.copyOf(totals.keySet())){
                 if(!key.contains(":"))continue;
-                used+=Math.max(0,totals.getInt(key));
+                used+=Math.max(0,totals.getIntOr(key, 0));
                 totals.remove(key);
             }
             totals.putInt("meat",(int)Math.min(Integer.MAX_VALUE,used));
@@ -318,7 +317,7 @@ public final class SpecialtyWork {
         }
         String id=ForgeRegistries.ITEMS.getKey(item).toString();
         int limit=dailyLimit(CommercialWork.level(level,station));
-        return quota(level,worker,station.profession).getInt(id)<limit
+        return quota(level,worker,station.profession).getIntOr(id, 0)<limit
                 &&CommercialWork.count(station,item)<limit&&IndustrialWork.insert(station,new ItemStack(item),false);
     }
 
@@ -397,7 +396,7 @@ public final class SpecialtyWork {
         DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         var totals=quota(level,worker,station.profession);
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
-        totals.putInt(key,totals.getInt(key)+1);
+        totals.putInt(key,totals.getIntOr(key, 0)+1);
         if(actual.is(Items.MILK_BUCKET)){
             station.commerce.put(LAST_MILK_SOURCE,tagged.getTag().getCompound(RECEIPT).copy());
             station.setChanged();
@@ -411,8 +410,8 @@ public final class SpecialtyWork {
         var quota=grillMeatQuota(level,worker);
         int limit=grillMeatLimit(CommercialWork.level(level,station));
         boolean tookMeat=false;
-        for(int slot=0;slot<inventory.getSlots()&&quota.getInt("meat")<limit;slot++){
-            int remaining=limit-quota.getInt("meat");
+        for(int slot=0;slot<inventory.getSlots()&&quota.getIntOr("meat", 0)<limit;slot++){
+            int remaining=limit-quota.getIntOr("meat", 0);
             var wanted=inventory.extractItem(slot,remaining,true).copy();
             if(wanted.isEmpty()||meatPlan(level,wanted)==null)continue;
             wanted.setCount(Math.min(remaining,wanted.getCount()));
@@ -424,7 +423,7 @@ public final class SpecialtyWork {
                 restoreExtracted(worker,inventory,slot,actual);
                 break;
             }
-            quota.putInt("meat",quota.getInt("meat")+actual.getCount());
+            quota.putInt("meat",quota.getIntOr("meat", 0)+actual.getCount());
             tookMeat=true;
         }
         if(tookMeat)DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
@@ -434,10 +433,10 @@ public final class SpecialtyWork {
     private static CompoundTag receipt(ServerLevel level, Source source) {
         var tag=new CompoundTag();
         tag.putString("supplier",source.station.profession.id().toString());
-        tag.putUUID("station",source.station.id);
-        tag.putString("dimension",level.dimension().location().toString());
+        tag.store("station", net.minecraft.core.UUIDUtil.CODEC,source.station.id);
+        tag.putString("dimension",level.dimension().identifier().toString());
         tag.putLong("pos",source.pos.asLong());
-        tag.putUUID("container",DiscardBinding.bindingIdentity(source.station));
+        tag.store("container", net.minecraft.core.UUIDUtil.CODEC,DiscardBinding.bindingIdentity(source.station));
         return tag;
     }
 
@@ -445,7 +444,7 @@ public final class SpecialtyWork {
         var milk=station.getItem(INPUT+2);
         var tag=milk.getTag();
         if(tag==null||!tag.contains(RECEIPT,Tag.TAG_COMPOUND))return IndustrialWork.insert(station,new ItemStack(Items.BUCKET),true);
-        var pending=station.commerce.getList(RETURNS,Tag.TAG_COMPOUND);
+        var pending=station.commerce.getListOrEmpty(RETURNS);
         if(pending.size()>=MAX_PENDING_RETURNS)return false;
         pending.add(tag.getCompound(RECEIPT).copy());
         station.commerce.put(RETURNS,pending);
@@ -455,7 +454,7 @@ public final class SpecialtyWork {
 
     private static boolean returnBuckets(ServerLevel level,EmploymentData.Station station,Villager worker) {
         if(level.getGameTime()<nextBucketReturn.getOrDefault(worker,0L))return false;
-        var pending=station.commerce.getList(RETURNS,Tag.TAG_COMPOUND);
+        var pending=station.commerce.getListOrEmpty(RETURNS);
         int firstBucket=IndustrialWork.find(station,stack->stack.is(Items.BUCKET),0,station.getContainerSize());
         if(pending.isEmpty()&&firstBucket<0)return false;
         var tried=new HashSet<CompoundTag>();
@@ -481,15 +480,15 @@ public final class SpecialtyWork {
     }
 
     private static Source bucketSource(ServerLevel level,EmploymentData.Station station,CompoundTag receipt) {
-        if(!level.dimension().location().toString().equals(receipt.getString("dimension"))
-                ||!receipt.hasUUID("station")||!receipt.hasUUID("container"))return null;
-        var post=EmploymentData.get(level).station(receipt.getUUID("station"));
-        var pos=BlockPos.of(receipt.getLong("pos"));
+        if(!level.dimension().identifier().toString().equals(receipt.getStringOr("dimension", ""))
+                ||!receipt.read("station", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!receipt.read("container", net.minecraft.core.UUIDUtil.CODEC).isPresent())return null;
+        var post=EmploymentData.get(level).station(receipt.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        var pos=BlockPos.of(receipt.getLongOr("pos", 0L));
         // A recorded return can still reach its original container from before the supply cap changed.
         if(post==null||post.profession==null
                 ||station.pos.distSqr(pos)>(double)LEGACY_BUCKET_RETURN_DISTANCE*LEGACY_BUCKET_RETURN_DISTANCE
-                ||!receipt.getUUID("container").equals(DiscardBinding.bindingIdentity(post)))return null;
-        if(receipt.contains("supplier")&&!receipt.getString("supplier").equals(post.profession.id().toString()))return null;
+                ||!receipt.read("container", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(DiscardBinding.bindingIdentity(post)))return null;
+        if(receipt.contains("supplier")&&!receipt.getStringOr("supplier", "").equals(post.profession.id().toString()))return null;
         var source=new Source(post,pos);
         return validSource(level,source)?source:null;
     }
@@ -511,7 +510,7 @@ public final class SpecialtyWork {
             }else{
                 if(legacySources==null){
                     legacySources=sources(level,station,profession->profession==Profession.BREEDER);
-                    var known=bucketSource(level,station,station.commerce.getCompound(LAST_MILK_SOURCE));
+                    var known=bucketSource(level,station,station.commerce.getCompoundOrEmpty(LAST_MILK_SOURCE));
                     if(known!=null){legacySources.remove(known);legacySources.add(0,known);}
                 }
                 for(var source:legacySources){
@@ -687,9 +686,9 @@ public final class SpecialtyWork {
         if(!DiscardLids.accessible(level,worker,pos))return false;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!level.mayInteract(actor,pos)||!DiscardChests.canOpen(level,pos,actor))return false;
-        var event=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,
+        boolean canInteract = BlockInteraction.canUseBlock(actor,InteractionHand.MAIN_HAND,pos,
                 new BlockHitResult(Vec3.atCenterOf(pos),DiscardChests.interactionSide(pos,worker),pos,false));
-        return !event.isCanceled()&&event.getUseBlock()!=Event.Result.DENY
+        return canInteract
                 &&DiscardLids.accessible(level,worker,pos)
                 &&DiscardChests.canOpen(level,pos,actor)
                 && (station.sector==Profession.Sector.INDUSTRIAL

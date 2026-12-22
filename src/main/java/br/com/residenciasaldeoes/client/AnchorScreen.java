@@ -17,10 +17,10 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.math.Vector3f;
@@ -86,17 +86,17 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private record SkinChoice(String id,String label,SkinFiles.SkinFile file) {}
 
     public AnchorScreen(AnchorMenu m,Inventory i,Component t){super(m,i,t);imageWidth=AnchorMenu.WIDTH;imageHeight=232;}
-    private static String cacheKey(ResourceLocation dimension,BlockPos pos){return dimension+"|"+pos.asLong();}
+    private static String cacheKey(Identifier dimension,BlockPos pos){return dimension+"|"+pos.asLong();}
 
-    public static void receiveResidents(ResourceLocation dimension,BlockPos pos,List<ModNetwork.ResidentEntry> entries,boolean preview){
+    public static void receiveResidents(Identifier dimension,BlockPos pos,List<ModNetwork.ResidentEntry> entries,boolean preview){
         List<ModNetwork.ResidentEntry> copy=List.copyOf(entries);for(var entry:copy){ResidentOpacity.set(entry.id(),entry.opacity());ResidentAppearanceModels.set(entry.id(),entry.modelType());}CACHE.put(cacheKey(dimension,pos),new Snapshot(copy,preview));
         Minecraft mc=Minecraft.getInstance();
-        if(mc.level!=null&&mc.level.dimension().location().equals(dimension)&&mc.screen instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
+        if(mc.level!=null&&mc.level.dimension().identifier().equals(dimension)&&mc.screen instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
     }
     /** Keeps the button label aligned with the same authoritative state the renderer receives. */
     public static void receivePreviewStates(List<ModNetwork.PreviewEntry> entries){
         Minecraft mc=Minecraft.getInstance();if(mc.level==null||!(mc.screen instanceof AnchorScreen s))return;
-        for(var e:entries){if(mc.level.dimension().location().equals(e.dimension())&&s.menu.getPos().equals(e.pos())){
+        for(var e:entries){if(mc.level.dimension().identifier().equals(e.dimension())&&s.menu.getPos().equals(e.pos())){
             s.applyPreviewState(e.permanent());String key=cacheKey(e.dimension(),e.pos());Snapshot old=CACHE.get(key);if(old!=null)CACHE.put(key,new Snapshot(old.entries(),e.permanent()));return;
         }}
     }
@@ -146,7 +146,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             ModNetwork.requestResidents(menu.getPos());
             return;
         }
-        if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().location(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
+        if(minecraft.level!=null){Snapshot s=CACHE.get(cacheKey(minecraft.level.dimension().identifier(),menu.getPos()));if(s!=null)applySnapshot(s.entries(),s.preview());}
         int x = leftPos + 9;
         for (int width = ResidenceData.MIN_SIZE; width <= ResidenceData.MAX_SIZE; width += 2) {
             int selectedWidth = width;
@@ -312,7 +312,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         ModNetwork.ResidentEntry entry=residents.stream().filter(r->r.id().equals(selected)).findFirst().orElse(null);
         if(entry==null||entry.modelType()!=pendingModel)ModNetwork.setResidentModel(menu.getPos(),selected,pendingModel);
         List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),e.name(),e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),pendingModel,e.hunger(),e.profession()):e).toList();
-        if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
+        if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().identifier(),menu.getPos(),next,previewOn);
         closeModelDialog();
     }
     private void closeModelDialog(){
@@ -352,7 +352,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(newName.isEmpty())return;
         ModNetwork.renameResident(menu.getPos(),selected,newName);
         List<ModNetwork.ResidentEntry> next=residents.stream().map(e->e.id().equals(selected)?new ModNetwork.ResidentEntry(e.id(),newName,e.bed(),e.work(),e.chest(),e.food(),e.skinKey(),e.skinMode(),e.opacity(),e.modelType(),e.hunger(),e.profession()):e).toList();
-        if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().location(),menu.getPos(),next,previewOn);
+        if(minecraft.level!=null)receiveResidents(minecraft.level.dimension().identifier(),menu.getPos(),next,previewOn);
         closeRename(true);
     }
     private void closeRename(boolean saved){

@@ -23,7 +23,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
@@ -49,14 +49,14 @@ public final class PaperProjectionClient {
 
     static boolean active(Minecraft mc) {
         return token != null && equipped != null && equipped.equals(heldPaper(mc))
-            && BuilderClient.preview.getBoolean("hasPaper")
+            && BuilderClient.preview.getBooleanOr("hasPaper", false)
             && mc.level != null && level == mc.level;
     }
 
     static boolean editable(Minecraft mc) { return active(mc) && fixed; }
 
     static boolean matchesHeld(Minecraft mc, CompoundTag tag) {
-        return tag.hasUUID("paper") && tag.getUUID("paper").equals(heldPaper(mc));
+        return tag.read("paper", net.minecraft.core.UUIDUtil.CODEC).isPresent() && tag.read("paper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(heldPaper(mc));
     }
 
     static void deployed() { mode = Mode.VERTICAL; }
@@ -87,14 +87,14 @@ public final class PaperProjectionClient {
             return;
         }
         level = mc.level;
-        equipped = tag.getUUID("paper");
-        boolean newPaper = !tag.getUUID("draft").equals(token);
-        boolean justPlaced = !fixed && tag.getBoolean("fixed");
-        token = tag.getUUID("draft");
-        fixed = tag.getBoolean("fixed");
+        equipped = tag.read("paper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+        boolean newPaper = !tag.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(token);
+        boolean justPlaced = !fixed && tag.getBooleanOr("fixed", false);
+        token = tag.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
+        fixed = tag.getBooleanOr("fixed", false);
         if (newPaper || justPlaced) mode=Mode.VERTICAL;
-        reference=Direction.from2DDataValue(tag.getInt("reference"));
-        front=Direction.from2DDataValue(tag.getInt("front"));
+        reference=Direction.from2DDataValue(tag.getIntOr("reference", 0));
+        front=Direction.from2DDataValue(tag.getIntOr("front", 0));
         predicted = null;
         predictionTicks = 0;
         lastProbe = null;
@@ -104,7 +104,7 @@ public final class PaperProjectionClient {
     static void tick(Minecraft mc) {
         var paper = heldPaper(mc);
         if (level != mc.level || !Objects.equals(paper,equipped)) {
-            if (BuilderClient.preview.getBoolean("hasPaper")) BuilderClient.clearPreview();
+            if (BuilderClient.preview.getBooleanOr("hasPaper", false)) BuilderClient.clearPreview();
             clear();
             level = mc.level;
             equipped = paper;
@@ -170,14 +170,14 @@ public final class PaperProjectionClient {
     }
 
     static void send(int op, String value) {
-        BuilderNetwork.CHANNEL.sendToServer(new BuilderNetwork.Command(-1,token==null?NO_DRAFT:token,op,value));
+        BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1,token==null?NO_DRAFT:token,op,value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
     }
 
     @SubscribeEvent public static void wheel(InputEvent.MouseScrollingEvent event) {
         var mc = Minecraft.getInstance();
         double delta = event.getScrollDelta();
         if (!active(mc) || mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0
-                || BuilderClient.preview.getBoolean("confirmed")) return;
+                || BuilderClient.preview.getBooleanOr("confirmed", false)) return;
         if (Screen.hasAltDown()) {
             event.setCanceled(true);
             if (fixed) mode = mode.wheel(delta);
@@ -207,7 +207,7 @@ public final class PaperProjectionClient {
     @SubscribeEvent public static void use(InputEvent.InteractionKeyMappingTriggered event) {
         var mc = Minecraft.getInstance();
         if (!active(mc) || !event.isUseItem() || event.getHand()!=InteractionHand.MAIN_HAND || mc.screen != null
-                || Screen.hasShiftDown()||BuilderClient.preview.getBoolean("confirmed")) return;
+                || Screen.hasShiftDown()||BuilderClient.preview.getBooleanOr("confirmed", false)) return;
         if(mc.hitResult instanceof BlockHitResult block
                 &&br.com.kraftcity.builder.BlueprintItem.isBuilderPost(mc.level,block.getBlockPos()))return;
         if(following()&&!Screen.hasControlDown())return;
@@ -222,7 +222,7 @@ public final class PaperProjectionClient {
         var mc = Minecraft.getInstance();
         if (!active(mc) || mc.screen != null || mc.options.hideGui || mc.options.renderDebug
                 || !event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id())) return;
-        if(BuilderClient.preview.getBoolean("confirmed")){
+        if(BuilderClient.preview.getBooleanOr("confirmed", false)){
             draw(event,"Posição confirmada · "+BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" para editar",10,KraftGui.TEXT);
             return;
         }
@@ -246,9 +246,9 @@ public final class PaperProjectionClient {
             : "Shift + clique direito abre XYZ";
         if (display != null) {
             var report = BuilderClient.planning;
-            if (report.contains("origin") && display.origin().asLong()==report.getLong("origin")) {
-                var counts = report.getIntArray("counts");
-                String error = report.getString("error");
+            if (report.contains("origin") && display.origin().asLong()==report.getLongOr("origin", 0L)) {
+                var counts = report.getIntArray("counts").orElseGet(() -> new int[0]);
+                String error = report.getStringOr("error", "");
                 if (!error.isEmpty()) controls=error;
                 else if (counts.length>1) {
                     String detailed=counts[0]+" livres · "+counts[1]+" corretos · "+controls;
@@ -261,7 +261,7 @@ public final class PaperProjectionClient {
 
     private static String heldPreviewLabel() {
         if (following()) return "Prévia";
-        return BuilderClient.preview.getBoolean("confirmed") ? "Planejamento salvo" : "Fixado";
+        return BuilderClient.preview.getBooleanOr("confirmed", false) ? "Planejamento salvo" : "Fixado";
     }
 
     private static void draw(RenderGuiOverlayEvent.Post event, String label, int y, int color) {

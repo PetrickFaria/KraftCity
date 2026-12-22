@@ -6,9 +6,9 @@ end=source.index('@SubscribeEvent public void onDeath',start)
 handler=source[start:end]
 assert 'event.getEntity() instanceof Villager villager' in handler
 assert 'villager.isBaby()' in handler
-assert 'villager.level instanceof ServerLevel' in handler
+assert 'villager.level() instanceof ServerLevel' in handler
 assert 'residenciasaldeoes_fragment_drop_processed' in handler
-assert 'persistent.getBoolean(marker)' in handler and 'persistent.putBoolean(marker,true)' in handler
+assert 'persistent.getBooleanOr(marker, false)' in handler and 'persistent.putBoolean(marker,true)' in handler
 assert 'villager.getRandom().nextInt(10)==0?2:1' in handler
 assert 'new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get(),count)' in handler
 assert 'getLootingLevel' not in handler and 'Looting' not in handler

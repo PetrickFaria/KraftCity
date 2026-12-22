@@ -6,7 +6,7 @@ import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 public final class ResidentialModule {
     private ResidentialModule() {}
 
-    public static void initialize() {
-        new ResidenciasDosAldeoes();
+    public static void initialize(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext context) {
+        new ResidenciasDosAldeoes(context);
     }
 }

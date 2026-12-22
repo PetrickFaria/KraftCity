@@ -14,7 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -62,8 +62,8 @@ public final class ResidentialLadderRoute {
     public static boolean active(Villager worker){return ROUTES.containsKey(worker);}
 
     public static void confirmFooting(Villager resident){
-        if(!resident.isOnGround()&&Math.abs(resident.getDeltaMovement().y)<.08
-                &&!resident.level.noCollision(resident,resident.getBoundingBox().move(0,-.02,0)))resident.setOnGround(true);
+        if(!resident.onGround()&&Math.abs(resident.getDeltaMovement().y)<.08
+                &&!resident.level().noCollision(resident,resident.getBoundingBox().move(0,-.02,0)))resident.setOnGround(true);
     }
 
     public static boolean walkingOut(Villager worker, BlockPos destination){
@@ -99,7 +99,7 @@ public final class ResidentialLadderRoute {
         confirmFooting(worker);
         var home=ResidenceData.get(level).owner(worker.getUUID());
         if(home==null||!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)
-                ||home.contains(destination)||!level.hasChunkAt(destination)||!worker.isOnGround())return false;
+                ||home.contains(destination)||!level.hasChunkAt(destination)||!worker.onGround())return false;
         long now=level.getGameTime();
         var commute=COMMUTES.get(worker);
         if(commute!=null&&destination.equals(commute.destination)&&now<commute.retryAt)
@@ -231,7 +231,7 @@ public final class ResidentialLadderRoute {
         boolean onLadder=ladder(level,current);
         if(!ascending&&vertical>0&&!onLadder)return false;
         confirmFooting(worker);
-        if(!onLadder&&!worker.isOnGround())return false;
+        if(!onLadder&&!worker.onGround())return false;
 
         var candidates=new ArrayList<Access>();
         for(var cell:BlockPos.betweenClosed(post.offset(-6,-2,-6),post.offset(6,1,6))){
@@ -303,7 +303,7 @@ public final class ResidentialLadderRoute {
         NEXT_SEARCH.put(worker,now+SEARCH_INTERVAL);
         if(!ladder(level,worker.blockPosition())){
             confirmFooting(worker);
-            if(!worker.isOnGround())return false;
+            if(!worker.onGround())return false;
         }
         var approach=direct?findApproach(level,worker,destination,permitted,false):null;
         if(approach==null&&viaGround)approach=findApproach(level,worker,destination,null,true);

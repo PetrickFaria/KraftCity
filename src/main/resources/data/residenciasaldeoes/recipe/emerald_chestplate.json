@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "M M",
+    "MMM",
+    "MMM"
+  ],
+  "key": {
+    "M": "minecraft:emerald"
+  },
+  "result": {
+    "id": "residenciasaldeoes:emerald_chestplate"
+  }
+}

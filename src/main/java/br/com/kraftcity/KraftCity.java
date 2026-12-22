@@ -1,38 +1,44 @@
 package br.com.kraftcity;
 
+import br.com.kraftcity.builder.BuilderModule;
+import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.residential.ResidentialModule;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
-import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.RegistryObject;
 
 /** Public entry point. The legacy namespace is deliberately retained. */
 @Mod(KraftCity.MOD_ID)
 public final class KraftCity {
     public static final String MOD_ID = "residenciasaldeoes";
     public static final String NAME = "KraftCity";
-    public static final CreativeModeTab CREATIVE_TAB = new CreativeModeTab("kraftcity") {
-        @Override public ItemStack makeIcon() {
-            return new ItemStack(ResidenciasDosAldeoes.ANCHOR_ITEM.get());
-        }
-        @Override public void fillItemList(NonNullList<ItemStack> items) {
-            items.add(new ItemStack(ResidenciasDosAldeoes.ANCHOR_ITEM.get()));
-            items.add(new ItemStack(ResidenciasDosAldeoes.REINFORCED_DOOR_ITEM.get()));
-            items.add(new ItemStack(ResidenciasDosAldeoes.EMERALD_CHEST_ITEM.get()));
-            items.add(new ItemStack(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()));
-            items.add(new ItemStack(br.com.kraftcity.employment.WorkModule.INDUSTRIAL.get()));
-            items.add(new ItemStack(br.com.kraftcity.employment.WorkModule.COMMERCIAL.get()));
-            items.add(new ItemStack(br.com.kraftcity.employment.WorkModule.MILITARY.get()));
-            items.add(new ItemStack(br.com.kraftcity.employment.WorkModule.BUILDER.get()));
-            items.add(new ItemStack(br.com.kraftcity.builder.BuilderModule.BLANK.get()));
-            items.add(new ItemStack(br.com.kraftcity.builder.BuilderModule.PAPER.get()));
-            items.add(new ItemStack(br.com.kraftcity.builder.BuilderModule.ENGINEER.get()));
-        }
-    };
 
-    public KraftCity() {
-        ResidentialModule.initialize();
-        br.com.kraftcity.employment.WorkModule.initialize(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+    private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
+    public static final RegistryObject<CreativeModeTab> CREATIVE_TAB = TABS.register("kraftcity", () -> CreativeModeTab.builder()
+            .title(Component.translatable("itemGroup.kraftcity"))
+            .icon(() -> ResidenciasDosAldeoes.ANCHOR_ITEM.get().getDefaultInstance())
+            .displayItems((parameters, output) -> {
+                output.accept(ResidenciasDosAldeoes.ANCHOR_ITEM.get());
+                output.accept(ResidenciasDosAldeoes.REINFORCED_DOOR_ITEM.get());
+                output.accept(ResidenciasDosAldeoes.EMERALD_CHEST_ITEM.get());
+                output.accept(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get());
+                output.accept(WorkModule.INDUSTRIAL.get());
+                output.accept(WorkModule.COMMERCIAL.get());
+                output.accept(WorkModule.MILITARY.get());
+                output.accept(WorkModule.BUILDER.get());
+                output.accept(BuilderModule.BLANK.get());
+                output.accept(BuilderModule.PAPER.get());
+                output.accept(BuilderModule.ENGINEER.get());
+            }).build());
+
+    public KraftCity(FMLJavaModLoadingContext context) {
+        ResidentialModule.initialize(context);
+        WorkModule.initialize(context);
+        TABS.register(context.getModBusGroup());
     }
 }

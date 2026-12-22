@@ -6,19 +6,19 @@ import br.com.kraftcity.employment.WorkBlockEntity;
 import br.com.kraftcity.military.MilitaryDropOrigin;
 import java.util.List;
 import net.minecraft.core.Registry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 
 final class ProfessionalLoot {
     static boolean matches(Profession profession, ItemStack stack) {
-        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation("kraftcity", "pickup/" + profession.path)))
+        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, Identifier.fromNamespaceAndPath("kraftcity", "pickup/" + profession.path)))
                 || switch (profession) {
             case FARMER -> IndustrialWork.food(stack) || FarmerWork.plant(stack) != null
                     || stack.is(Items.MELON) || stack.is(Items.MELON_SLICE) || stack.is(Items.PUMPKIN)
@@ -53,7 +53,7 @@ final class ProfessionalLoot {
     }
 
     private static boolean tagged(ItemStack stack, String name) {
-        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, new ResourceLocation(name)));
+        return stack.is(TagKey.create(Registry.ITEM_REGISTRY, Identifier.parse(name)));
     }
 
     static boolean active(ServerLevel level, EmploymentData.Station station) {
@@ -71,7 +71,7 @@ final class ProfessionalLoot {
         if (!IndustrialRules.husbandry(station.profession)) return area;
         // A pen can stand on ground below the station's preview. Protect that same floor for pickup.
         int postY = station.pos.getY();
-        int floor = station.industry.contains("butcher_fence_y") ? station.industry.getInt("butcher_fence_y") : postY;
+        int floor = station.industry.contains("butcher_fence_y") ? station.industry.getIntOr("butcher_fence_y", 0) : postY;
         if (Math.abs(floor - postY) > 2) floor = postY;
         return area.expandTowards(0, Math.min(postY, floor) - area.minY, 0);
     }

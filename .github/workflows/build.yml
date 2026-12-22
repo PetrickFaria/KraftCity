@@ -1,4 +1,4 @@
-name: Build and Forge GameTest
+name: Build and Forge GameTest (26.4.1)
 on:
   push:
     branches: ['**']
@@ -22,21 +22,6 @@ on:
 permissions:
   actions: read
   contents: read
-env:
-  FORGE_DEPENDENCIES_INIT: |
-    gradle.beforeProject { project ->
-        project.buildscript.repositories.maven {
-            url = project.uri('https://maven.minecraftforge.net')
-            content { includeModule('org.spongepowered', 'mixingradle') }
-        }
-        project.repositories.exclusiveContent {
-            forRepository { project.repositories.maven { url = project.uri('https://maven.minecraftforge.net') } }
-            filter {
-                includeModule('cpw.mods', 'modlauncher')
-                includeModule('org.spongepowered', 'mixin')
-            }
-        }
-    }
 jobs:
   gametests:
     if: inputs.parallel_tests && inputs.parts != '[]'
@@ -51,13 +36,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: gradle
-      - name: Resolve Forge dependencies through Forge Maven
-        run: |
-          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-          mkdir -p "$init_dir"
-          printf '%s\n' "$FORGE_DEPENDENCIES_INIT" > "$init_dir/kraftcity-forge.gradle"
       - name: Run Forge GameTests for this group
         env:
           PART: ${{ matrix.part }}
@@ -77,7 +57,6 @@ jobs:
     timeout-minutes: 160
     outputs:
       version: ${{ steps.version.outputs.value }}
-      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,13 +64,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
           cache: gradle
-      - name: Resolve Forge dependencies through Forge Maven
-        run: |
-          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-          mkdir -p "$init_dir"
-          printf '%s\n' "$FORGE_DEPENDENCIES_INIT" > "$init_dir/kraftcity-forge.gradle"
       - name: Enforce sequential release versioning
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -115,7 +89,14 @@ jobs:
             exit 0
           fi
 
-          previous="$(git show 'HEAD^:gradle.properties' | sed -n 's/^mod_version=//p')"
+          previous_properties="$(git show 'HEAD^:gradle.properties')"
+          previous_game="$(sed -n 's/^minecraft_version=//p' <<< "$previous_properties")"
+          game="$(sed -n 's/^minecraft_version=//p' gradle.properties)"
+          if [[ "$game" != "$previous_game" ]]; then
+            [[ "$previous_game" == '1.19.2' && "$game" == '26.4.1' && "$current" == '1.0.0' ]]
+            exit 0
+          fi
+          previous="$(sed -n 's/^mod_version=//p' <<< "$previous_properties")"
           subject="$(git log -1 --format=%s)"
           if [[ "$subject" =~ ^chore\(release\):[[:space:]]prepare[[:space:]]([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             prepared="${BASH_REMATCH[1]}"
@@ -127,7 +108,7 @@ jobs:
                 ((minor += 1))
                 patch=0
               fi
-              printf -v expected '%d.%d.%02d' "$major" "$minor" "$patch"
+              printf -v expected '%d.%d.%d' "$major" "$minor" "$patch"
             else
               echo "Invalid previous mod_version: $previous" >&2
               exit 1
@@ -145,9 +126,6 @@ jobs:
         run: |
           version="$(sed -n 's/^mod_version=//p' gradle.properties)"
           echo "value=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$(git log -1 --format=%s)" == "chore(release): prepare $version" ]]; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Verify output and preserved behavior
         run: |
           python3 tools/verify_daily_production.py
@@ -199,8 +177,8 @@ jobs:
           git fetch --no-tags origin "$source"
           git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**' ':(exclude)tools/run_visual_ci.py'
           staging=$(mktemp -d)
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "kraftcity-$VERSION" --dir "$staging"
-          jar="kraftcity-$VERSION.jar"
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "kraftcity-26.4.1-$VERSION" --dir "$staging"
+          jar="kraftcity-26.4.1-$VERSION.jar"
           unzip -tq "$staging/build/libs/$jar"
           unzip -p "$staging/build/libs/$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $VERSION"
           install -D "$staging/build/libs/$jar" "build/libs/$jar"
@@ -374,7 +352,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kraftcity-${{ steps.version.outputs.value }}
+          name: kraftcity-26.4.1-${{ steps.version.outputs.value }}
           path: |
             build/libs/*.jar
             game-test-source.txt
@@ -389,35 +367,3 @@ jobs:
             client-restore-console.log
             artifact-output/
           if-no-files-found: warn
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/kraftcity-builder' && needs.verify.outputs.release == 'true'
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: kraftcity-${{ needs.verify.outputs.version }}
-          path: delivery
-      - name: Publish validated JAR and report
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.verify.outputs.version }}
-        run: |
-          set -euo pipefail
-          remote="https://github.com/$GITHUB_REPOSITORY.git"
-          branch_head="$(git ls-remote "$remote" "$GITHUB_REF" | cut -f1)"
-          if [[ "$branch_head" != "$GITHUB_SHA" ]]; then
-            echo "The branch advanced during validation. The newer run owns publication."
-            exit 0
-          fi
-          if [[ -n "$(git ls-remote "$remote" "refs/tags/v$VERSION")" ]]; then
-            echo "Tag v$VERSION already exists."
-            exit 0
-          fi
-          cd delivery/artifact-output
-          sha256sum --check SHA256SUMS.txt
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "KraftCity $VERSION" --notes-file "relatorio-$VERSION.md" \
-            "kraftcity-$VERSION.jar" SHA256SUMS.txt "relatorio-$VERSION.md"

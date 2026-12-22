@@ -6,7 +6,7 @@ import java.util.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraftforge.registries.*;
-import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.bus.BusGroup;
 
 /** Explicit custom variants: vanilla iron shears and wooden rod retain their identities. */
 public final class IndustrialTools {
@@ -27,7 +27,7 @@ public final class IndustrialTools {
         public int getLevel(){return 2;}public int getEnchantmentValue(){return 18;}
         public Ingredient getRepairIngredient(){return Ingredient.of(Items.EMERALD);}
     };
-    static {net.minecraftforge.common.TierSortingRegistry.registerTier(EMERALD,new net.minecraft.resources.ResourceLocation(KraftCity.MOD_ID,"emerald"),List.of(Tiers.IRON),List.of(Tiers.DIAMOND));}
+    static {net.minecraftforge.common.TierSortingRegistry.registerTier(EMERALD,net.minecraft.resources.Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"emerald"),List.of(Tiers.IRON),List.of(Tiers.DIAMOND));}
     public static final RegistryObject<Item> HOE=ITEMS.register("emerald_hoe",()->new HoeItem(EMERALD,-2,-1,new Item.Properties().tab(TAB)));
     public static final RegistryObject<Item> AXE=ITEMS.register("emerald_axe",()->new AxeItem(EMERALD,6,-3.1F,new Item.Properties().tab(TAB)));
     public static final RegistryObject<Item> PICKAXE=ITEMS.register("emerald_pickaxe",
@@ -68,6 +68,6 @@ public final class IndustrialTools {
         if(item instanceof TieredItem t){Tier a=t.getTier();if(a==Tiers.NETHERITE)return 5;if(a==Tiers.DIAMOND)return 4;if(a==EMERALD)return 3;if(a==Tiers.GOLD)return 2;if(a==Tiers.IRON)return 1;if(a==Tiers.STONE)return STONE;}
         return 0;
     }
-    public static void register(IEventBus bus){ITEMS.register(bus);}
+    public static void register(BusGroup bus){ITEMS.register(bus);}
     private IndustrialTools(){}
 }
