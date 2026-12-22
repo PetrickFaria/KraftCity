@@ -4499,12 +4499,13 @@ public final class IndustryGameTests {
             var oldId=f.v.getUUID();
             var house=ResidenceData.get(f.l).owner(oldId).pos;
             for(var pos:BlockPos.betweenClosed(f.p.offset(-8,0,-9),f.p.offset(8,0,13)))
-                if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+                if(!pos.equals(f.p)&&!pos.equals(house))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
             for(var edge:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
                 if(Math.abs(edge.getX()-f.p.getX())==3||Math.abs(edge.getZ()-f.p.getZ())==3)
                     f.l.setBlockAndUpdate(edge,Blocks.OAK_FENCE.defaultBlockState());
-            f.l.setBlockAndUpdate(f.p.south(3).above(),Blocks.OAK_FENCE_GATE.defaultBlockState()
+            var gate=f.p.south(3).above();
+            f.l.setBlockAndUpdate(gate,Blocks.OAK_FENCE_GATE.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,Direction.SOUTH));
             var pack=new ArrayList<Wolf>();
             for(int x:new int[]{-2,2}){
@@ -4520,6 +4521,7 @@ public final class IndustryGameTests {
             var ids=pack.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet());
             var wild=penAnimal(f,EntityType.WOLF,f.p.east());
             wild.setNoAi(true);
+            check(pack.stream().allMatch(wolf->WolfTrainerWork.managed(f.l,wolf)),"The original wolves were never assigned");
             f.v.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
             check(f.s.worker==null,"Death did not release the professional post");
             var blue=Set.of(f.p.offset(-2,1,-2),f.p.offset(2,1,-2));
@@ -4531,6 +4533,8 @@ public final class IndustryGameTests {
                     && pack.stream().noneMatch(wolf->((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting())
                     &&pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(blue),
                     "Orphans did not return and sit awake in daylight: "+pack.stream().map(Wolf::position).toList()))
+                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN),
+                    "The pen gate remained open after the orphans crossed"))
                 .thenExecute(()->f.l.setDayTime(13500))
                 .thenWaitUntil(()->check(pack.stream().allMatch(IndustryGameTests::sittingAtRest),"Orphans did not close their eyes at night"))
                 .thenExecute(()->{

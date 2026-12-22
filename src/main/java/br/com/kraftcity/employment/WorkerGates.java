@@ -17,6 +17,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
@@ -151,13 +153,20 @@ public final class WorkerGates {
     }
 
     public static boolean openForRestingWolf(ServerLevel level,EmploymentData.Station station,
-                                             net.minecraft.world.entity.animal.Wolf wolf,BlockPos pos){
+                                             Wolf wolf,BlockPos pos){
         if(!br.com.kraftcity.industry.WolfTrainerWork.canCrossRestGate(level,wolf,pos)
-                ||!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4
-                ||!(level.getEntity(station.worker) instanceof Villager trainer))return false;
+                ||!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4)return false;
         var state=level.getBlockState(pos);
-        return state.getBlock() instanceof FenceGateBlock&&(state.getValue(FenceGateBlock.OPEN)
-                ||open(level,trainer,station,pos,state,false,wolf));
+        if(!(state.getBlock() instanceof FenceGateBlock))return false;
+        if(state.getValue(FenceGateBlock.OPEN))return true;
+        if(station.worker!=null&&level.getEntity(station.worker) instanceof Villager trainer)
+            return open(level,trainer,station,pos,state,false,wolf);
+        if(!br.com.kraftcity.industry.WolfTrainerWork.orphanAt(level,station,wolf))return false;
+        var traveler=FakePlayerFactory.get(level,new GameProfile(wolf.getUUID(),"KCWorker"));
+        traveler.setPos(wolf.position());
+        traveler.setItemInHand(InteractionHand.MAIN_HAND,net.minecraft.world.item.ItemStack.EMPTY);
+        return br.com.kraftcity.logistics.DiscardChests.canOpen(level,pos,traveler)
+                &&openPassage(level,traveler,wolf,wolf.getUUID(),pos,state,false);
     }
 
     public static boolean openGuardPassage(ServerLevel level,Villager soldier,BlockPos pos){
@@ -201,21 +210,26 @@ public final class WorkerGates {
     }
 
     private static boolean open(ServerLevel level,Villager worker,EmploymentData.Station station,
-                                BlockPos pos,BlockState state,boolean door,net.minecraft.world.entity.Mob traveler){
-        long now=level.getGameTime();
-        if(traveler==worker)NEXT_OPEN.put(worker,now+10);
+                                BlockPos pos,BlockState state,boolean door,Mob traveler){
+        if(traveler==worker)NEXT_OPEN.put(worker,level.getGameTime()+10);
         var actor=actor(level,station,worker);
-        var hit=new BlockHitResult(Vec3.atCenterOf(pos),traveler.getDirection().getOpposite(),pos,false);
         if((station!=null&&!IndustrialWork.allowed(level,station,worker,pos,null,door?"open_door":"open_gate")))return false;
         if(traveler!=worker)actor.setPos(traveler.position());
+        return openPassage(level,actor,traveler,worker.getUUID(),pos,state,door);
+    }
+
+    private static boolean openPassage(ServerLevel level,net.minecraft.server.level.ServerPlayer actor,Mob traveler,
+                                       UUID opener,BlockPos pos,BlockState state,boolean door){
+        var hit=new BlockHitResult(Vec3.atCenterOf(pos),traveler.getDirection().getOpposite(),pos,false);
         if(!level.getWorldBorder().isWithinBounds(pos)||!level.mayInteract(actor,pos))return false;
         var interaction=ForgeHooks.onRightClickBlock(actor,InteractionHand.MAIN_HAND,pos,hit);
         if(interaction.isCanceled()||interaction.getUseBlock()==Event.Result.DENY||level.getBlockState(pos)!=state)return false;
         state.use(level,actor,InteractionHand.MAIN_HAND,hit);
         var opened=level.getBlockState(pos);
         if(!opened.is(state.getBlock())||!opened.getValue(BlockStateProperties.OPEN))return false;
-        if(door)OPENED_DOORS.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenDoor(opened.getBlock(),worker.getUUID(),now+15));
-        else FenceLeases.get(level).remember(pos,opened,worker.getUUID(),now+CROSSING_GRACE);
+        long now=level.getGameTime();
+        if(door)OPENED_DOORS.computeIfAbsent(level,key->new HashMap<>()).put(pos,new OpenDoor(opened.getBlock(),opener,now+15));
+        else FenceLeases.get(level).remember(pos,opened,opener,now+CROSSING_GRACE);
         return true;
     }
 

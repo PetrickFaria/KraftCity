@@ -106,9 +106,8 @@ public final class WolfTrainerWork {
         return station(level,wolf)!=null;
     }
 
-    static boolean orphanAt(ServerLevel level, EmploymentData.Station post, Wolf wolf) {
-        return wolf.isAlive() && wolf.getOwnerUUID() == null && wolf.isTame()
-                && wolf.getPersistentData().hasUUID(CARETAKER) && orphanPost(level,wolf) == post;
+    public static boolean orphanAt(ServerLevel level, EmploymentData.Station post, Wolf wolf) {
+        return wolf.isAlive() && hasProfessionalBond(wolf) && orphanPost(level,wolf) == post;
     }
 
     public static void releaseTrainer(ServerLevel origin, EmploymentData.Station post) {

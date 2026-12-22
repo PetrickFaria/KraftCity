@@ -2,6 +2,7 @@ package br.com.residenciasaldeoes.client;
 
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.EmeraldChestBlockEntity;
+import br.com.residenciasaldeoes.data.SkinDirectory;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.event.TextureStitchEvent;
@@ -17,7 +18,12 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 @Mod.EventBusSubscriber(modid=ResidenciasDosAldeoes.MODID,bus=Mod.EventBusSubscriber.Bus.MOD,value=Dist.CLIENT)
 public final class ClientSetup {
     private ClientSetup(){}
-    @SubscribeEvent public static void setup(FMLClientSetupEvent event){event.enqueueWork(()->MenuScreens.register(ResidenciasDosAldeoes.ANCHOR_MENU.get(),AnchorScreen::new));}
+    @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
+        event.enqueueWork(() -> {
+            SkinDirectory.prepare();
+            MenuScreens.register(ResidenciasDosAldeoes.ANCHOR_MENU.get(), AnchorScreen::new);
+        });
+    }
     @SubscribeEvent public static void registerModelLayers(EntityRenderersEvent.RegisterLayerDefinitions event){event.registerLayerDefinition(ResidentAppearanceModels.STEVE_LAYER,SteveVillagerModel::createLayer);}
     @SubscribeEvent public static void addVillagerSkinLayer(EntityRenderersEvent.AddLayers event){VillagerRenderer renderer=event.getRenderer(EntityType.VILLAGER);if(renderer!=null){
         VillagerSkinLayer.installBeforeVanillaLayers(renderer);
