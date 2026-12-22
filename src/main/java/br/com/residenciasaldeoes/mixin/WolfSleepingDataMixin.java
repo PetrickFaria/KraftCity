@@ -18,8 +18,8 @@ abstract class WolfSleepingDataMixin implements WolfSleeping {
             SynchedEntityData.defineId(Wolf.class, EntityDataSerializers.BOOLEAN);
 
     @Inject(method="defineSynchedData", at=@At("TAIL"))
-    private void kraftcity$defineResting(CallbackInfo ci) {
-        ((Wolf)(Object)this).getEntityData().define(kraftcity$resting, false);
+    private void kraftcity$defineResting(SynchedEntityData.Builder data, CallbackInfo ci) {
+        data.define(kraftcity$resting, false);
     }
 
     @Override public boolean kraftcity$isResting() {

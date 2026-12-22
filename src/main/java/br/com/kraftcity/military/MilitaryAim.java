@@ -46,7 +46,7 @@ final class MilitaryAim {
         for(double ticks=duration;ticks>0;ticks--){
             var step=velocity.scale(Math.min(ticks,1));
             var next=from.add(step);
-            if(!level.hasChunkAt(new net.minecraft.core.BlockPos(next))
+            if(!level.hasChunkAt(net.minecraft.core.BlockPos.containing(next))
                 ||level.clip(new ClipContext(from,next,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,shooter)).getType()!=HitResult.Type.MISS)return false;
             from=next;
             velocity=velocity.scale(DRAG).add(0,-GRAVITY,0);

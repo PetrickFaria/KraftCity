@@ -62,7 +62,7 @@ final class ButcherFoodSupply {
             combined.grow(carried.getCount());
             if (!store(station, combined, false)) return false;
             if (commit) {
-                station.industry.put(CARGO, combined.save(new CompoundTag()));
+                station.industry.put(CARGO, br.com.kraftcity.persistence.ItemStackNbt.write(combined));
                 station.setChanged();
             }
             return true;
@@ -85,7 +85,7 @@ final class ButcherFoodSupply {
     }
 
     private static ItemStack cargo(EmploymentData.Station station) {
-        return ItemStack.of(station.industry.getCompoundOrEmpty(CARGO));
+        return br.com.kraftcity.persistence.ItemStackNbt.read(station.industry.getCompoundOrEmpty(CARGO));
     }
 
     private static boolean store(EmploymentData.Station station, ItemStack stack, boolean commit) {

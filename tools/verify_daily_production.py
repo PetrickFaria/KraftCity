@@ -64,7 +64,7 @@ assert 'ContainerHelper.loadAllItems(input, outputItems)' in be
 assert 'for(int slot=0;slot<OUTPUT_SLOTS&&pendingFragments>0;slot++)' in be
 assert 'mayPlace(ItemStack stack){return false;}' in menu
 assert 'countResources(ServerLevel level, ResidenceData.Home home)' in menu and 'for (var pos : home.cells())' in menu
-assert 'imageWidth=AnchorMenu.WIDTH;imageHeight=232' in screen
+assert 'super(m,i,t,AnchorMenu.WIDTH,232)' in screen
 
 assert 'MAX_RESIDENT_FRAGMENT_STORAGE = 20' in data
 assert 'previewResidentFragmentCredit' in events and 'data.creditResidentFragments' in events

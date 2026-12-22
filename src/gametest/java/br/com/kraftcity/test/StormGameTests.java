@@ -40,7 +40,7 @@ public final class StormGameTests {
     private static final String RETURN_ACTIVE="residenciasaldeoes_home_return_active";
     private static Sample sample;
 
-    private static void check(boolean condition,String message){if(!condition)throw new GameTestAssertException(message);}
+    private static void check(boolean condition,String message){if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);}
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=540,environment="residenciasaldeoes:batch/storm_professional_matrix")
     public static void every_civilian_profession_walks_home_in_thunder(GameTestHelper helper){
@@ -52,7 +52,7 @@ public final class StormGameTests {
             var professions=Arrays.stream(Profession.values()).filter(job->job!=Profession.SOLDIER).toList();
             var workers=new ArrayList<Resident>();
             weather(level,false,false);
-            level.setDayTime(1000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
             for(int index=0;index<professions.size();index++){
                 var home=origin.offset(index%4*18,0,index/4*18);
                 workers.add(placeResidents(level,home,1,professions.get(index)).get(0));
@@ -78,7 +78,7 @@ public final class StormGameTests {
         area.whenReady(helper,()->{
             var level=helper.getLevel();
             weather(level,false,false);
-            level.setDayTime(1000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
             var workers=new ArrayList<Resident>();
             for(int index=0;index<8;index++)
                 workers.addAll(placeResidents(level,origin.offset(index%4*18,0,index/4*18),Math.min(7,50-workers.size()),null));
@@ -118,7 +118,7 @@ public final class StormGameTests {
         var residents=new ArrayList<Resident>();
         for(int slot=0;slot<count;slot++){
             var start=home.offset(11,1,slot-3);
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             check(worker!=null,"Could not create isolated resident");
             worker.setPos(Vec3.atBottomCenterOf(start));
             worker.setPersistenceRequired();
@@ -146,7 +146,7 @@ public final class StormGameTests {
     private static boolean home(Resident worker){return worker.home().contains(worker.villager().blockPosition());}
 
     private static void weather(ServerLevel level,boolean rain,boolean thunder){
-        level.setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
+        level.getServer().setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
         level.setRainLevel(rain?1:0);
         level.setThunderLevel(thunder?1:0);
     }

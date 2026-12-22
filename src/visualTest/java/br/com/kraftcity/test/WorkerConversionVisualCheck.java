@@ -39,13 +39,13 @@ public final class WorkerConversionVisualCheck {
         level.setBlockAndUpdate(SHELTER.above(2),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(SHELTER));
         worker.setNoAi(true);
         level.addFreshEntity(worker);
         var id=worker.getUUID();
         check("ok".equals(ResidenceData.get(level).link(level,HOME,worker)),"Farmer test residence");
-        var actor=WorkerActor.getMinecraft(level);
+        var actor=br.com.kraftcity.test.ForgeFixtures.actor(level);
         actor.setPos(Vec3.atBottomCenterOf(POST.south()));
         station.setItem(31,new ItemStack(Items.EMERALD,16));
         check("ok".equals(Employment.hire(actor,station,id,Profession.FARMER)),"Farmer test hire");

@@ -136,7 +136,7 @@ public final class SpecialtyWork {
             CommercialWork.state(station, "Produzindo no posto.");
             br.com.kraftcity.industry.IndustrialIdle.interrupt(worker);
             if (advancing && elapsed % 40 < delta) {
-                worker.swing(InteractionHand.MAIN_HAND, true);
+                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
                 if(station.profession==Profession.GRILL_COOK){
                     var front=station.pos.relative(level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING));
                     var point=Vec3.atCenterOf(station.pos).lerp(Vec3.atCenterOf(front),.55);
@@ -175,11 +175,11 @@ public final class SpecialtyWork {
         int elapsed=0;
         var previous=net.minecraft.resources.Identifier.tryParse(station.commerce.getStringOr("recipe", ""));
         if(station.profession==Profession.GRILL_COOK&&previous!=null&&station.getItem(INPUT).isEmpty()
-                &&level.getRecipeManager().byKey(previous).orElse(null) instanceof net.minecraft.world.item.crafting.AbstractCookingRecipe old
-                &&old.getIngredients().size()==1) {
+                &&level.getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,previous))
+                    .map(net.minecraft.world.item.crafting.RecipeHolder::value).orElse(null) instanceof net.minecraft.world.item.crafting.AbstractCookingRecipe old) {
             int slot=EmploymentData.INPUT_A;
-            if(!old.getIngredients().get(0).test(station.getItem(slot)))
-                slot=IndustrialWork.find(station,old.getIngredients().get(0)::test,0,EmploymentData.COMMON);
+            if(!old.input().test(station.getItem(slot)))
+                slot=IndustrialWork.find(station,old.input()::test,0,EmploymentData.COMMON);
             if(slot>=0&&meatPlan(level,station.getItem(slot))!=null) {
                 station.setItem(INPUT,station.removeItem(slot,1));
                 elapsed=Math.max(0,Math.min(BakerWork.RECIPE_TICKS,station.commerce.getIntOr("elapsed", 0)));
@@ -268,7 +268,7 @@ public final class SpecialtyWork {
         var data=root.getCompoundOrEmpty("KraftCityCommercialQuota");
         var quota=data.getCompoundOrEmpty(profession.path);
         long shift=BakerShift.observe(level);
-        if (!quota.contains("shift")||quota.getLong("shift")!=shift) {
+        if (!quota.contains("shift")||quota.getLongOr("shift", 0L)!=shift) {
             quota=new CompoundTag();
             quota.putLong("shift",shift);
         }
@@ -399,7 +399,7 @@ public final class SpecialtyWork {
         var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getIntOr(key, 0)+1);
         if(actual.is(Items.MILK_BUCKET)){
-            station.commerce.put(LAST_MILK_SOURCE,ItemMetadata.copy(tagged).getCompound(RECEIPT).copy());
+            station.commerce.put(LAST_MILK_SOURCE,ItemMetadata.copy(tagged).getCompoundOrEmpty(RECEIPT).copy());
             station.setChanged();
         }
         return true;
@@ -466,7 +466,7 @@ public final class SpecialtyWork {
             if(source==null)continue;
             int matching=0;
             for(var receipt:pending)if(receipt.equals(item))matching++;
-            var group=new ItemStack(Items.BUCKET,Math.min(matching,Items.BUCKET.getMaxStackSize()));
+            var group=new ItemStack(Items.BUCKET,Math.min(matching,Items.BUCKET.getDefaultInstance().getMaxStackSize()));
             int deposited=sendBuckets(level,station,worker,source,group);
             if(deposited<0)continue;
             for(int index=pending.size()-1;index>=0&&deposited>0;index--){
@@ -678,7 +678,7 @@ public final class SpecialtyWork {
     private static void restoreExtracted(Villager worker,IItemHandler inventory,int slot,ItemStack extracted) {
         if(!extracted.isEmpty()) {
             var remainder=inventory.insertItem(slot,extracted,false);
-            if(!remainder.isEmpty())worker.spawnAtLocation(remainder);
+            if(!remainder.isEmpty())worker.spawnAtLocation((net.minecraft.server.level.ServerLevel)worker.level(),remainder);
         }
     }
 

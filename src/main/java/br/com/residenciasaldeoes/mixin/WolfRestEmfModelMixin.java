@@ -1,9 +1,8 @@
 package br.com.residenciasaldeoes.mixin;
 
-import br.com.kraftcity.industry.WolfSleeping;
 import br.com.kraftcity.industry.client.WolfEmfModel;
 import net.minecraft.client.model.animal.wolf.WolfModel;
-import net.minecraft.world.entity.animal.wolf.Wolf;
+import net.minecraft.client.renderer.entity.state.WolfRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -14,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class WolfRestEmfModelMixin {
     @Unique private int kraftcity$emfVariantBeforeRest=-1;
 
-    @Inject(method="prepareMobModel(Lnet/minecraft/world/entity/animal/wolf/Wolf;FFF)V",at=@At("HEAD"))
-    private void kraftcity$selectSittingModel(Wolf wolf,float swing,float amount,float partialTick,CallbackInfo callback){
-        boolean resting=wolf instanceof WolfSleeping state&&state.kraftcity$isResting();
+    @Inject(method="setupAnim(Lnet/minecraft/client/renderer/entity/state/WolfRenderState;)V",at=@At("HEAD"))
+    private void kraftcity$selectSittingModel(WolfRenderState state,CallbackInfo callback){
+        boolean resting=state instanceof WolfEmfModel.RestState rest&&rest.resting;
         if(!resting&&kraftcity$emfVariantBeforeRest<0)return;
         int previous=WolfEmfModel.select(this,resting,kraftcity$emfVariantBeforeRest);
         kraftcity$emfVariantBeforeRest=resting?previous:-1;

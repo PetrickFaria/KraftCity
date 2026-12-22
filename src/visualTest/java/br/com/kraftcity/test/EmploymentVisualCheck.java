@@ -33,15 +33,15 @@ public final class EmploymentVisualCheck {
     private static int paymentDelay;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static EmploymentData.Station station(ServerLevel level,BlockPos pos){return ((WorkBlockEntity)level.getBlockEntity(pos)).station();}
-    private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.level(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5,180F,20F);WorkBlock.open(player,station(player.level(),pos));}
-    private static WorkScreen screen(Minecraft mc){check(mc.screen instanceof WorkScreen,"Employment screen did not open");return (WorkScreen)mc.screen;}
+    private static void open(ServerPlayer player,BlockPos pos){player.teleportTo(player.level(),pos.getX()+.5,pos.getY(),pos.getZ()+1.5, java.util.Set.of(),180F,20F, true);WorkBlock.open(player,station(player.level(),pos));}
+    private static WorkScreen screen(Minecraft mc){check(mc.gui.screen() instanceof WorkScreen,"Employment screen did not open");return (WorkScreen)mc.gui.screen();}
     private static Button button(WorkScreen screen,String text){return screen.children().stream().filter(c->c instanceof Button).map(c->(Button)c).filter(b->b.getMessage().getString().contains(text)).findFirst().orElse(null);}
-    private static void click(WorkScreen screen,String text){Button b=button(screen,text);check(b!=null&&b.active,"Missing/inactive button: "+text);b.onPress();}
+    private static void click(WorkScreen screen,String text){Button b=button(screen,text);check(b!=null&&b.active,"Missing/inactive button: "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static void selectWorker(Minecraft mc){
         WorkScreen screen=screen(mc);GuiRefinementCheck.hiring(screen);String suffix=worker.toString().substring(0,6);
         for(int page=0;page<20&&button(screen,suffix)==null;page++){
             Button next=screen.children().stream().filter(c->c instanceof Button).map(c->(Button)c).filter(b->b.getMessage().getString().equals(">")).findFirst().orElse(null);
-            check(next!=null&&next.active,"Eligible resident is missing from the UI");next.onPress();
+            check(next!=null&&next.active,"Eligible resident is missing from the UI");next.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }
         click(screen,suffix);
     }
@@ -124,7 +124,7 @@ public final class EmploymentVisualCheck {
         System.out.println("PROFESSIONAL_XP_SHADING_AND_OPAQUE_SLEEVES_PASSED");
     }
 
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(),message->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
     public static void tick(Minecraft mc,int ticks){
         ticks-=paymentDelay;
         boolean ready=switch(ticks){
@@ -136,7 +136,7 @@ public final class EmploymentVisualCheck {
             case 866->PaymentVisualCheck.synchronizedFunds(mc,10,1);
             case 868->mc.player.containerMenu instanceof LevelPaymentMenu payment&&payment.current()==2;
             case 870->mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&m.snapshot.level()==3&&m.snapshot.xp()==57;
-            case 873->mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
+            case 873->mc.gui.screen() instanceof br.com.residenciasaldeoes.client.AnchorScreen gallery
                 &&gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                   .anyMatch(widget->widget.getMessage().getString().equals("Completa"));
             case 874->PaymentVisualCheck.employed(mc);
@@ -148,7 +148,7 @@ public final class EmploymentVisualCheck {
             var level=server.overworld();
             // The approved residential routine releases reservations during daytime.
             // Use a night fixture to test preservation of an existing bed claim.
-            level.setDayTime(13_001L);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13_001L);
             level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,new AABB(54,-64,3,74,-42,17)).forEach(Entity::discard);
             for(int x=55;x<=72;x++)for(int z=4;z<=15;z++){
                 level.setBlock(new BlockPos(x,-58,z),Blocks.STONE.defaultBlockState(),3);
@@ -157,9 +157,9 @@ public final class EmploymentVisualCheck {
             ResidenceData.get(level).unlinkAll(level,level.dimension(),HOME);
             level.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 11);
-            var head=Blocks.WHITE_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH).setValue(BedBlock.PART,BedPart.HEAD);
+            var head=Blocks.BED.pick(net.minecraft.world.item.DyeColor.WHITE).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH).setValue(BedBlock.PART,BedPart.HEAD);
             level.setBlock(BED.south(),head.setValue(BedBlock.PART,BedPart.FOOT),3);level.setBlock(BED,head,3);
-            Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);
+            Villager resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);resident.setNoAi(true);resident.setInvulnerable(true);resident.setAge(0);
             resident.moveTo(61.5,-57,8.5,0F,0F);level.addFreshEntity(resident);worker=resident.getUUID();
             var homes=ResidenceData.get(level);check(homes.link(level,HOME,resident).equals("ok"),"Visual resident link failed");homes.renameResident(worker,"Morador Contratável");homes.reserveBed(worker,level.dimension(),HOME,BED);
             resident.startSleeping(BED);
@@ -170,9 +170,9 @@ public final class EmploymentVisualCheck {
             open(player,POST);
         });
         if(ticks==800){selectWorker(mc);click(screen(mc),"Fazendeiro");}
-        if(ticks==801)GuiRefinementCheck.professionArrow(screen(mc),">").onPress();
+        if(ticks==801)GuiRefinementCheck.professionArrow(screen(mc),">").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         if(ticks==803)capture(mc,"visual-industrial-hiring-page-2.png");
-        if(ticks==804)GuiRefinementCheck.professionArrow(screen(mc),"<").onPress();
+        if(ticks==804)GuiRefinementCheck.professionArrow(screen(mc),"<").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         if(ticks==806)capture(mc,"visual-industrial-hiring.png");
         if(ticks==810)click(screen(mc),"Contratar");
         if(ticks==815)PaymentVisualCheck.fund(mc,1);
@@ -216,12 +216,12 @@ public final class EmploymentVisualCheck {
         if(ticks==871)click(screen(mc),"›");
         if(ticks==872)click(screen(mc),"Aparência");
         if(ticks==873){
-            var gallery=(br.com.residenciasaldeoes.client.AnchorScreen)mc.screen;
+            var gallery=(br.com.residenciasaldeoes.client.AnchorScreen)mc.gui.screen();
             var menu=(br.com.residenciasaldeoes.menu.AnchorMenu)mc.player.containerMenu;
             check(worker.equals(menu.workResident())&&menu.slots.isEmpty(),"Professional gallery opened for another resident or exposed output slots");
             capture(mc,"visual-professional-appearance.png");
             gallery.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                .filter(widget->widget.getMessage().getString().equals("Cancelar")).findFirst().orElseThrow().onPress();
+                .filter(widget->widget.getMessage().getString().equals("Cancelar")).findFirst().orElseThrow().onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             System.out.println("PROFESSIONAL_GALLERY_TARGET_PASSED");
         }
         if(ticks==875)server.execute(()->{
@@ -230,7 +230,7 @@ public final class EmploymentVisualCheck {
             ResidenceData.get(level).renameResident(worker,"Alexandria de Campo Verde e Vale do Sol");
             ResidenceData.get(level).applyResidentName(resident);
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),4,99);
-            var event=new PlayerInteractEvent.EntityInteract(player,InteractionHand.MAIN_HAND,resident);MinecraftForge.EVENT_BUS.post(event);
+            var event=new PlayerInteractEvent.EntityInteractSpecific(player,InteractionHand.MAIN_HAND,resident, net.minecraft.world.phys.Vec3.ZERO);PlayerInteractEvent.EntityInteractSpecific.BUS.post(event);
             check(event.isCanceled()&&player.containerMenu instanceof WorkMenu menu&&menu.inventory==station(player.level(),POST),"Worker did not open the block's exact inventory");shared=true;
             System.out.println("EMPLOYMENT_INVENTORY_SHARED_PASSED");
         });
@@ -242,7 +242,7 @@ public final class EmploymentVisualCheck {
         }
         if(ticks==894)server.execute(()->{
             var level=server.overworld();var player=server.getPlayerList().getPlayer(playerId);
-            player.teleportTo(level,POST.getX()+23.5,POST.getY()+1,POST.getZ()+2.5,180F,15F);
+            player.teleportTo(level,POST.getX()+23.5,POST.getY()+1,POST.getZ()+2.5, java.util.Set.of(),180F,15F, true);
             check(player.containerMenu instanceof WorkMenu m&&m.stillValid(player),"Worker menu invalidated by player distance");
         });
         if(ticks==905){check(shared&&mc.player.containerMenu instanceof WorkMenu menu&&menu.inventory.countItem(Items.APPLE)==13,"Worker inventory did not sync");checkFarmerHeader(screen(mc),"… (Fazendeiro) - Lv. 5",182);
@@ -253,7 +253,7 @@ public final class EmploymentVisualCheck {
             System.out.println("WORKER_MENU_DISTANCE_AND_SYNC_PASSED");}
         if(ticks==912)server.execute(()->{
             var level=server.overworld();var player=server.getPlayerList().getPlayer(playerId);
-            player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()+1.5,180F,15F);
+            player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()+1.5, java.util.Set.of(),180F,15F, true);
             check(br.com.kraftcity.industry.IndustrialRules.size(level,station(level,POST))==11,"Area change missing on server");
             WorkforceData.get(level).setProgress(worker,Profession.FARMER.id(),3,57);
         });
@@ -263,12 +263,12 @@ public final class EmploymentVisualCheck {
             click(screen,"›");
             var dismiss=button(screen,"Demitir");
             check(dismiss!=null&&dismiss.active&&button(screen,"Vincular Baú")!=null,"Dismissal or discard binding control missing");
-            check(dismiss.x+dismiss.getWidth()/2==screen.width/2,"Dismiss button is not centered");
+            check(dismiss.getX()+dismiss.getWidth()/2==screen.width/2,"Dismiss button is not centered");
             capture(mc,"visual-worker-dismiss.png");
-            dismiss.onPress();
-            var confirm=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+            dismiss.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            var confirm=mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b->b.getMessage().getString().equals("Demitir")).findFirst().orElseThrow();
-            confirm.onPress();
+            confirm.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             WorkNetwork.CHANNEL.send(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,menu.snapshot.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
         }
         if(ticks==925){
@@ -350,26 +350,26 @@ public final class EmploymentVisualCheck {
         if(ticks==1070){check(hired&&shared&&portable&&pending&&rehired,"Employment graphical sequence incomplete");capture(mc,"visual-rehired-progress.png");}
         if(ticks==1080)server.execute(()->{
             var player=server.getPlayerList().getPlayer(playerId);var level=player.level();
-            var former=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);former.setNoAi(true);former.setAge(0);
+            var former=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);former.setNoAi(true);former.setAge(0);
             former.moveTo(65.5,-57,8.5,0,0);level.addFreshEntity(former);
             var formerId=former.getUUID();
             check(ResidenceData.get(level).link(level,HOME,former).equals("ok"),"Second resident link failed");
             var vacant=station(level,COMMERCIAL);
-            player.teleportTo(level,COMMERCIAL.getX()+.5,COMMERCIAL.getY(),COMMERCIAL.getZ()+1.5,180F,20F);
+            player.teleportTo(level,COMMERCIAL.getX()+.5,COMMERCIAL.getY(),COMMERCIAL.getZ()+1.5, java.util.Set.of(),180F,20F, true);
             check(Employment.hire(player,vacant,formerId,Profession.BAKER).equals("ok"),"Second resident hire failed");
             WorkforceData.get(level).setProgress(formerId,Profession.BAKER.id(),2,31);
             check(Employment.dismiss(player,vacant,Employment.epoch(vacant)),"Could not save an independently dismissed worker");
             vacant.setItem(31,new ItemStack(Items.EMERALD,20));
-            vacant.commerce.putUUID("visual_dismissed_worker",formerId);
+            vacant.commerce.store("visual_dismissed_worker", net.minecraft.core.UUIDUtil.CODEC,formerId);
             vacant.setChanged();
-            player.teleportTo(level,60.5,-57,10.5,180F,20F);
+            player.teleportTo(level,60.5,-57,10.5, java.util.Set.of(),180F,20F, true);
             ResidenciasDosAldeoes.ANCHOR.get().use(level.getBlockState(HOME),level,HOME,player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(HOME),Direction.UP,HOME,false));
         });
         if(ticks==1110){
-            check(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen,"Residential screen did not open");
+            check(mc.gui.screen() instanceof br.com.residenciasaldeoes.client.AnchorScreen,"Residential screen did not open");
             try {
                 var field=br.com.residenciasaldeoes.client.AnchorScreen.class.getDeclaredField("residents");field.setAccessible(true);
-                @SuppressWarnings("unchecked") var entries=(java.util.List<br.com.residenciasaldeoes.network.ModNetwork.ResidentEntry>)field.get(mc.screen);
+                @SuppressWarnings("unchecked") var entries=(java.util.List<br.com.residenciasaldeoes.network.ModNetwork.ResidentEntry>)field.get(mc.gui.screen());
                 check(entries.stream().anyMatch(e->e.id().equals(worker)&&e.work()),"Client residential work indicator is not green");
             }catch(ReflectiveOperationException e){throw new IllegalStateException(e);}
             capture(mc,"visual-residential-employed.png");System.out.println("EMPLOYMENT_RESIDENTIAL_INDICATOR_PASSED");

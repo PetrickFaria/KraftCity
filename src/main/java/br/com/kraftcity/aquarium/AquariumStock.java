@@ -34,7 +34,7 @@ public final class AquariumStock {
             if (AquariumBuckets.represents(stack, animalId)) continue;
             int species = bond.getIntOr("species", 0);
             var types = AquaticSpecies.values();
-            var receipt=species<0?ItemStack.of(bond.getCompoundOrEmpty("receipt"))
+            var receipt=species<0?br.com.kraftcity.persistence.ItemStackNbt.read(bond.getCompoundOrEmpty("receipt"))
                 :species<types.length?new ItemStack(types[species].bucket()):ItemStack.EMPTY;
             if(receipt.isEmpty()) continue;
             if (!stack.isEmpty() && !AquariumBuckets.isBound(stack) && !returnLegacyItem(level, post, slot)) continue;
@@ -99,8 +99,8 @@ public final class AquariumStock {
                     continue;
                 }
                 final int slot = index;
-                if (!br.com.kraftcity.industry.IndustrialWork.allowed(level, post, worker, new BlockPos(point), null, "aquarium_release")
-                        || !AquaristWork.current(level, post, worker) || !AquariumWater.wet(level, new BlockPos(point))
+                if (!br.com.kraftcity.industry.IndustrialWork.allowed(level, post, worker, BlockPos.containing(point), null, "aquarium_release")
+                        || !AquaristWork.current(level, post, worker) || !AquariumWater.wet(level, BlockPos.containing(point))
                         || !ItemStack.matches(post.getItem(slot), snapshot)) continue;
                 animal.setPos(point);
                 if (AquariumBuckets.release(level, animal, snapshot, () -> {

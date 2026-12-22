@@ -44,7 +44,7 @@ public final class FarmerStormGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/farmer_storm_lifecycle",maxTicks=1800)
     public static void three_farmers_walk_under_cover_sleep_and_resume_after_thunder(GameTestHelper h){
         var level=h.getLevel();
-        level.setDayTime(1000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
         weather(level,true,false);
         Farm[] farms={farm(h,0),farm(h,12),farm(h,24)};
         Vec3[] starting=new Vec3[farms.length];
@@ -63,14 +63,14 @@ public final class FarmerStormGameTests {
             })
             .thenExecuteFor(70,()->assertSheltered(level,farms))
             .thenWaitUntil(()->check(walked(farms,starting),"A farmer stopped moving after reaching cover"))
-            .thenExecute(()->level.setDayTime(13001))
+            .thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13001))
             .thenWaitUntil(()->{
                 for(var farm:farms)check(farm.farmer.getSleepingPos().filter(farm.bed::equals).isPresent(),
                     "Farmer did not walk to its assigned bed during a storm");
                 check(ripe(level,farms),"Crop changed during the storm at night");
             })
             .thenExecute(()->{
-                level.setDayTime(1000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
                 for(int i=0;i<farms.length;i++)starting[i]=farms[i].farmer.position();
             })
             .thenExecuteFor(30,()->assertSheltered(level,farms))
@@ -105,16 +105,16 @@ public final class FarmerStormGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         var bed=home.west(3).above();
-        var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
+        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
         level.setBlock(bed.east(),bedState,2);
         level.setBlock(bed,bedState.setValue(BedBlock.PART,BedPart.HEAD),2);
-        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         farmer.moveTo(Vec3.atBottomCenterOf(home.east().above()));
         level.addFreshEntity(farmer);
         check("ok".equals(ResidenceData.get(level).link(level,home,farmer)),"Link storm residence");
         level.setBlockAndUpdate(post,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var actor=WorkerActor.getMinecraft(level);
+        var actor=br.com.kraftcity.test.ForgeFixtures.actor(level);
         actor.setPos(Vec3.atBottomCenterOf(post.east().above()));
         station.setItem(31,new ItemStack(Items.EMERALD,16));
         check("ok".equals(Employment.hire(actor,station,farmer.getUUID(),Profession.FARMER)),"Hire storm farmer");
@@ -128,7 +128,7 @@ public final class FarmerStormGameTests {
     }
 
     private static void weather(ServerLevel level,boolean rain,boolean thunder){
-        level.setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
+        level.getServer().setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
         level.setRainLevel(rain?1:0);
         level.setThunderLevel(thunder?1:0);
     }
@@ -152,6 +152,6 @@ public final class FarmerStormGameTests {
     }
 
     private static void check(boolean valid,String message){
-        if(!valid)throw new GameTestAssertException(message);
+        if(!valid)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 }

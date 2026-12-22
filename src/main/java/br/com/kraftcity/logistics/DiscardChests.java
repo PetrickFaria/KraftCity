@@ -221,7 +221,7 @@ public final class DiscardChests {
 
     public static Direction interactionSide(BlockPos pos,Villager worker){
         var delta=worker.position().add(0,.75,0).subtract(Vec3.atCenterOf(pos));
-        return Direction.getNearest(delta.x,delta.y,delta.z);
+        return Direction.getApproximateNearest(delta.x,delta.y,delta.z);
     }
 
     public static boolean accepts(IItemHandler handler,Container stock,int[] offers){

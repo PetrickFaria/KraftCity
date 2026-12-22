@@ -121,7 +121,7 @@ public final class WorkMenu extends AbstractContainerMenu {
                             if(husbandry)return br.com.kraftcity.industry.IndustrialWork.husbandryInput(WorkMenu.this.profession,inputs[inputIndex],stack);
                             if(!farmer)return br.com.kraftcity.industry.ApiaryWork.validInput(inputIndex,stack);
                             return switch(inputIndex){
-                                case 0->stack.getItem() instanceof HoeItem;
+                                case 0->stack.is(net.minecraft.tags.ItemTags.HOES);
                                 case 1->stack.is(Items.BONE_MEAL);
                                 default->stack.is(Items.WATER_BUCKET);
                             };
@@ -342,7 +342,8 @@ public final class WorkMenu extends AbstractContainerMenu {
         if(result.equals("ok")){var s=station();p.closeContainer();WorkBlock.open(p,s);}else sync(p);
     }
     private static boolean roomFor(Inventory inventory,ItemStack stack,int count){
-        for(var existing:inventory.items){
+        for(int index=0;index<36;index++){
+            var existing=inventory.getItem(index);
             if(existing.isEmpty())count-=stack.getMaxStackSize();
             else if(ItemStack.isSameItemSameComponents(existing,stack))
                 count-=Math.max(0,stack.getMaxStackSize()-existing.getCount());
@@ -373,13 +374,13 @@ public final class WorkMenu extends AbstractContainerMenu {
             long now=p.level().getGameTime();if(lastSync==Long.MIN_VALUE||now-lastSync>=10){lastSync=now;if(farmer)br.com.kraftcity.industry.IndustrialWork.restoreFarmerInput(s);sync(p);}}
         super.broadcastChanges();
     }
-    @Override public void clicked(int slot,int button,ClickType type,Player p){if(!stillValid(p))return;
+    @Override public void clicked(int slot,int button,ContainerInput type,Player p){if(!stillValid(p))return;
         if((bakerLayout||aquaristLayout) && slot >= 0 && slot < slots.size() && !slots.get(slot).isActive()) return;
         if (aquaristLayout && !settingsPage && p instanceof ServerPlayer server) {
             if (slot >= 0 && slot < AquaristWork.MAX_ANIMALS && aquariumLinked(slot)) {
-                if (type == ClickType.QUICK_MOVE) quickMoveStack(p, slot);
-                else if (type == ClickType.PICKUP && (button == 0 || button == 1)) exchangeAnimal(server, slot, -1);
-                else if (type == ClickType.SWAP && (button >= 0 && button < 9 || button == 40))
+                if (type == ContainerInput.QUICK_MOVE) quickMoveStack(p, slot);
+                else if (type == ContainerInput.PICKUP && (button == 0 || button == 1)) exchangeAnimal(server, slot, -1);
+                else if (type == ContainerInput.SWAP && (button >= 0 && button < 9 || button == 40))
                     exchangeAnimal(server, slot, button);
                 return;
             }

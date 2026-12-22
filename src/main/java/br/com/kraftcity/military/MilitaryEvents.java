@@ -27,13 +27,14 @@ public final class MilitaryEvents {
         if(s!=null&&s.active&&z.getUUID().equals(s.worker)&&s.dimension.equals(l.dimension())){Military.stats(l,z);Military.bind(s,z);}else for(var slot:Military.GEAR)z.setItemSlot(slot,net.minecraft.world.item.ItemStack.EMPTY);
     }
     @SubscribeEvent(priority=Priority.LOWEST)
-    public void bowProjectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
+    public boolean bowProjectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
         if(!event.loadedFromDisk()&&event.getLevel() instanceof ServerLevel level
             &&event.getEntity() instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow arrow
             &&arrow.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier)){
-            if(!MilitaryBow.admit(level,soldier,arrow))event.setCanceled(true);
-            else if(arrow.shotFromCrossbow())arrow.getPersistentData().putLong("KraftCityCrossbowTick",level.getGameTime());
+            if(!MilitaryBow.admit(level,soldier,arrow))return true;
+            if(arrow.getWeaponItem()!=null&&arrow.getWeaponItem().getItem() instanceof net.minecraft.world.item.CrossbowItem)arrow.getPersistentData().putLong("KraftCityCrossbowTick",level.getGameTime());
         }
+        return false;
     }
 
     @SubscribeEvent public void removed(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
@@ -65,11 +66,12 @@ public final class MilitaryEvents {
             else if(l.getEntity(s.worker) instanceof SoldierZombie z){Military.bind(s,z);Military.stats(l,z);s.setChanged();}
         }
     }
-    @SubscribeEvent(priority=Priority.HIGHEST) public void dying(LivingDeathEvent e){
-        if(!(e.getEntity().level() instanceof ServerLevel l))return;
+    @SubscribeEvent(priority=Priority.HIGHEST) public boolean dying(LivingDeathEvent e){
+        if(!(e.getEntity().level() instanceof ServerLevel l))return false;
         if(e.getEntity() instanceof Villager v&&Military.isSoldier(v)&&e.getSource().getEntity() instanceof Zombie){
-            if(Military.zombify(l,v)!=null)e.setCanceled(true);
+            if(Military.zombify(l,v)!=null)return true;
         }
+        return false;
     }
     @SubscribeEvent(priority=Priority.LOWEST) public void died(LivingDeathEvent e){
         if(!(e.getEntity().level() instanceof ServerLevel l))return;
@@ -82,26 +84,28 @@ public final class MilitaryEvents {
     @SubscribeEvent(priority=Priority.LOWEST) public void drops(LivingDropsEvent event){
         MilitaryDropOrigin.record(event);
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public void damage(LivingDamageEvent e){
-        if(e.getAmount()<=0||!(e.getEntity().level() instanceof ServerLevel l))return;var source=e.getSource().getEntity();
+    @SubscribeEvent(priority=Priority.LOWEST) public boolean damage(LivingDamageEvent e){
+        if(e.getAmount()<=0||!(e.getEntity().level() instanceof ServerLevel l))return false;var source=e.getSource().getEntity();
         if(e.getEntity() instanceof Villager soldier&&source instanceof Mob attacker)
             MilitaryTravelDefense.attacked(l,Military.station(soldier),soldier,attacker);
         if(source instanceof Villager v&&Military.isSoldier(v)){
             var s=Military.station(v);
             boolean defence=e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot
                     &&MilitaryTravelDefense.shotAllows(shot,e.getEntity())&&Military.defenseAttacker(l,s,v,e.getEntity());
-            if(!defence&&!Military.authorized(l,s,v,e.getEntity())){e.setCanceled(true);return;}
+            if(!defence&&!Military.authorized(l,s,v,e.getEntity())){return true;}
             MilitaryTravelDefense.hit(l,v,e.getEntity());
             Military.contribute(l,e.getEntity(),v.getUUID());
         }
-        if(source instanceof SoldierZombie z&&Military.isSoldier(z)){var gear=Military.station(z);var sword=gear.equipment.getItem(0);if(sword.getItem() instanceof net.minecraft.world.item.SwordItem)sword.hurtAndBreak(1,z,x->x.broadcastBreakEvent(EquipmentSlot.MAINHAND));gear.setChanged();}
+        if(source instanceof SoldierZombie z&&Military.isSoldier(z)){var gear=Military.station(z);var sword=gear.equipment.getItem(0);if(sword.is(net.minecraft.tags.ItemTags.SWORDS))sword.hurtAndBreak(1,z, EquipmentSlot.MAINHAND);gear.setChanged();}
         if(source instanceof Player p)for(var s:EmploymentData.get(l).stations())if(s.active&&Military.military(s)&&s.worker!=null&&s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&p.getUUID().equals(s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){s.military.store("orderedTarget", net.minecraft.core.UUIDUtil.CODEC,e.getEntity().getUUID());s.military.putLong("orderAt",l.getGameTime());var orders=s.military.getCompoundOrEmpty("orders");for(String key:java.util.Set.copyOf(orders.keySet()))if(l.getGameTime()-orders.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get())orders.remove(key);orders.putLong(e.getEntity().getUUID().toString(),l.getGameTime());s.military.put("orders",orders);s.setChanged();}
+        return false;
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public void skeletonShot(LivingAttackEvent event){
+    @SubscribeEvent(priority=Priority.LOWEST) public boolean skeletonShot(LivingAttackEvent event){
         if(event.getEntity() instanceof Villager soldier&&soldier.level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton skeleton
                 &&event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow)
             MilitaryTravelDefense.attacked(level,Military.station(soldier),soldier,skeleton,true);
+        return false;
     }
     @SubscribeEvent public void projectile(ProjectileImpactEvent event){
         var projectile=event.getProjectile();
@@ -111,7 +115,7 @@ public final class MilitaryEvents {
         if(!tracked&&!(owner instanceof Villager candidate&&Military.isSoldier(candidate)))return;
         if(!(owner instanceof Villager soldier)||!Military.isSoldier(soldier)||!permitsImpact(level,soldier,projectile,event)){
             projectile.discard();
-            event.setCanceled(true);
+            event.setImpactResult(ProjectileImpactEvent.ImpactResult.STOP_AT_CURRENT_NO_DAMAGE);
         }
     }
 

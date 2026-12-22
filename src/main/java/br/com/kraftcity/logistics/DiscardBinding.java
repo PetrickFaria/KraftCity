@@ -1,5 +1,6 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -82,13 +83,13 @@ public final class DiscardBinding {
             return;
         }
         if (!ArcaneDiscard.isEnder(tile)) ArcaneDiscard.clear(station, source);
-        var data = tile.getPersistentData();
-        if (!data.hasUUID(TILE_ID)) {
-            data.putUUID(TILE_ID, UUID.randomUUID());
+        var data = KraftBlockMetadata.get(tile);
+        if (!data.read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()) {
+            data.store(TILE_ID, net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID());
             tile.setChanged();
         }
         station.industry.putLong(source ? SOURCE_TARGET : TARGET, pos.asLong());
-        station.industry.store(source ? SOURCE_ID : ID, net.minecraft.core.UUIDUtil.CODEC, data.getUUID(TILE_ID));
+        station.industry.store(source ? SOURCE_ID : ID, net.minecraft.core.UUIDUtil.CODEC, data.read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         station.setChanged();
         ChestSelection.message(player, source ? "Baú de Coleta vinculado." : station.profession==Profession.COLLECTOR
             ? "Baú de Depósito vinculado." : "Baú de Descarte vinculado.");
@@ -116,7 +117,7 @@ public final class DiscardBinding {
 
     private static boolean realPlayer(ServerPlayer player) {
         return player.mayBuild() && !player.isSpectator() && !(player instanceof WorkerActor)
-            && player.server.getPlayerList().getPlayer(player.getUUID())==player;
+            && player.level().getServer().getPlayerList().getPlayer(player.getUUID())==player;
     }
 
     public static boolean inRange(ServerLevel level,EmploymentData.Station station,BlockPos pos){
@@ -170,8 +171,8 @@ public final class DiscardBinding {
         }
         if (level.hasChunkAt(pos)) {
             var tile = level.getBlockEntity(pos);
-            if (tile==null || !tile.getPersistentData().hasUUID(TILE_ID)
-                || !station.industry.read(identifier, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(tile.getPersistentData().getUUID(TILE_ID))
+            if (tile==null || !KraftBlockMetadata.get(tile).read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                || !station.industry.read(identifier, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(KraftBlockMetadata.get(tile).read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 || ArcaneDiscard.isEnder(tile) && !ArcaneDiscard.channelMatches(tile, station,source)) {
                 if(clearInvalid)clear(station,source);
                 return false;
@@ -189,7 +190,7 @@ public final class DiscardBinding {
     }
 
     static boolean permitsEnder(ServerLevel level, EmploymentData.Station station, EnderChestBlockEntity chest) {
-        if (!chest.getPersistentData().hasUUID(TILE_ID)) return true; // Previously authorized legacy endpoints.
+        if (!KraftBlockMetadata.get(chest).read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return true; // Previously authorized legacy endpoints.
         return targets(level, station, chest.getBlockPos());
     }
 

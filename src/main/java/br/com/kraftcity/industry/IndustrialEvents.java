@@ -64,8 +64,7 @@ public final class IndustrialEvents {
     public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
         LumberjackTrees.placed(event);
         if(event.getLevel() instanceof ServerLevel level
-            &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof br.com.kraftcity.compat.WorkerActor)
-            &&!event.isCanceled()){
+            &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof br.com.kraftcity.compat.WorkerActor)){
             LumberjackPlantings.placed(level,event.getPos(),event.getPlacedBlock());
             ButcherFence.forgetPlacement(level,event.getPos());
         }
@@ -73,7 +72,7 @@ public final class IndustrialEvents {
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void broke(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
         if(event.getLevel() instanceof ServerLevel level
-            &&!(event.getPlayer() instanceof br.com.kraftcity.compat.WorkerActor)&&!event.isCanceled())
+            &&!(event.getPlayer() instanceof br.com.kraftcity.compat.WorkerActor))
             {
                 LumberjackPlantings.playerBroke(level,event.getPos());
                 ButcherFence.forgetPlacement(level,event.getPos());
@@ -89,18 +88,19 @@ public final class IndustrialEvents {
                     ButcherFence.forgetPlacement(level,pos);
             }
     }
-    @SubscribeEvent public void trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
+    @SubscribeEvent public boolean trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
         if(e.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel l){
             var station=EmploymentData.get(l).assigned(v.getUUID());
             if(station!=null&&!FarmerLogistics.allowsTrample(v,e.getPos())){
-                e.setCanceled(true);
                 com.mojang.logging.LogUtils.getLogger().debug("Blocked workplace trampling by {} at {}",v.getUUID(),e.getPos());
+                return true;
             }
         }
+        return false;
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void butcherBirth(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
-        ButcherWork.birth(event);
+    public boolean butcherBirth(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
+        return ButcherWork.birth(event);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public void endIdleWalk(LivingEvent.LivingTickEvent event){
@@ -119,16 +119,17 @@ public final class IndustrialEvents {
             WolfTrainerWork.tick(level,wolf);
     }
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
+    public boolean protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
         if(event.getEntity() instanceof net.minecraft.world.entity.Mob animal&&animal.level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof Wolf wolf&&WolfTrainerWork.managed(level,wolf)
                 &&WolfTrainerWork.protectedTarget(level,animal)){
-            event.setCanceled(true);
             if(wolf.getTarget()==animal){
                 wolf.setTarget(null);
                 wolf.getNavigation().stop();
             }
+            return true;
         }
+        return false;
     }
 
     @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
@@ -161,7 +162,7 @@ public final class IndustrialEvents {
             data.remove(ButcherWork.GOLD_SLAUGHTER);
             var goods = drops.stream().filter(drop -> drop.getPersistentData().read(FarmerLogistics.HARVEST_STATION, net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 && ProfessionalLoot.matches(Profession.BUTCHER, drop.getItem())).toList();
-            if (goods.isEmpty() || !ProfessionalToolOutput.rollGoldBonus(level.random)) return;
+            if (goods.isEmpty() || !ProfessionalToolOutput.rollGoldBonus(level.getRandom())) return;
             for (var original : goods) {
                 var extra = new net.minecraft.world.entity.item.ItemEntity(level, original.getX(), original.getY(),
                     original.getZ(), original.getItem().copy());

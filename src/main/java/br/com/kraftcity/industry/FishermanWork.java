@@ -83,9 +83,9 @@ public final class FishermanWork {
             var state=level.getBlockState(pos);
             var fluid=state.getFluidState();
             var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock());
-            var fluidId=net.minecraft.core.Registry.FLUID.getKey(fluid.getType());
+            var fluidId=net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid.getType());
             String waterLevel=state.hasProperty(LiquidBlock.LEVEL)?" nível "+state.getValue(LiquidBlock.LEVEL):"";
-            String falling=fluid.hasProperty(FlowingFluid.FALLING)&&fluid.getValue(FlowingFluid.FALLING)?", em queda":"";
+            String falling=fluid.isFalling()?", em queda":"";
             return pos.toShortString()+" — "+reason+" ("+block+", "+fluidId+waterLevel+falling+")";
         }
     }
@@ -119,7 +119,7 @@ public final class FishermanWork {
             return new WaterFailure(pos.immutable(),"bloco com colisão dentro do volume");
         var fluid=state.getFluidState();
         if(fluid.is(FluidTags.WATER)&&(fluid.isSource()||depth>0&&fluid.getAmount()==8
-                &&fluid.hasProperty(FlowingFluid.FALLING)&&fluid.getValue(FlowingFluid.FALLING)))return null;
+                &&fluid.isFalling()))return null;
         return new WaterFailure(pos.immutable(),depth==0?"a superfície precisa conter água-fonte"
                 :"a coluna precisa conter água-fonte ou água em queda a partir dela");
     }
@@ -210,7 +210,7 @@ public final class FishermanWork {
                 var feet=workingFeet(station.pos,direction,worker.getBbWidth());
                 if(!clearFeet(level,worker,feet))continue;
                 var tip=rodTip(feet,direction);
-                var water=new BlockPos(tip.x,surface.getY(),tip.z);
+                var water=BlockPos.containing(tip.x,surface.getY(),tip.z);
                 var target=candidate(level,water,tip.x,tip.z,direction);
                 var blocked=castFailure(level,worker,tip,water,target.bobber);
                 if(blocked==null)return new WaterSearch(target,null,null);
@@ -352,7 +352,7 @@ public final class FishermanWork {
             station.setChanged();
         }
         if(casting){
-            worker.swing(InteractionHand.MAIN_HAND);
+            worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_THROW,SoundSource.NEUTRAL,.5F,1F);
         }
         boolean biting=biting(elapsed,duration);
@@ -367,11 +367,11 @@ public final class FishermanWork {
             return true;
         }
 
-        ItemStack catchStack=ItemStack.of(station.industry.getCompoundOrEmpty(PENDING));
+        ItemStack catchStack=br.com.kraftcity.persistence.ItemStackNbt.read(station.industry.getCompoundOrEmpty(PENDING));
         if(catchStack.isEmpty()){
-            var context=new LootContext.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(hook))
+            var context=new net.minecraft.world.level.storage.loot.LootParams.Builder(level).withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(hook))
                     .withParameter(LootContextParams.TOOL,new ItemStack(Items.FISHING_ROD)).withParameter(LootContextParams.THIS_ENTITY,worker);
-            var drops=level.getServer().getLootTables().get(Identifier.parse("gameplay/fishing/fish"))
+            var drops=level.getServer().reloadableRegistries().getLootTable(net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING_FISH)
                     .getRandomItems(context.create(LootContextParamSets.FISHING));
             if(drops.isEmpty()){
                 station.industry.remove(ELAPSED);
@@ -382,7 +382,7 @@ public final class FishermanWork {
         }
         if(catchStack.getCount()!=1||!station.industry.contains(PENDING)){
             catchStack.setCount(1);
-            station.industry.put(PENDING,catchStack.save(new net.minecraft.nbt.CompoundTag()));
+            station.industry.put(PENDING,br.com.kraftcity.persistence.ItemStackNbt.write(catchStack));
             station.setChanged();
         }
         if(!IndustrialWork.insert(station,catchStack,true)){
@@ -391,7 +391,7 @@ public final class FishermanWork {
             return true;
         }
         pause(worker);
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_RETRIEVE,SoundSource.NEUTRAL,.6F,1F);
         var catcher=station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()?station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow():worker.getUUID();
         if(catcher.equals(worker.getUUID()))IndustrialRules.wear(level,station,rod);

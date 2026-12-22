@@ -5,12 +5,12 @@ import net.minecraft.world.entity.Mob;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Mob.class)
 public abstract class SoldierBodyControlMixin {
     @Inject(method="tickHeadTurn",at=@At("HEAD"),cancellable=true)
-    private void kraftcity$preserveCombatFacing(float direction,float stride,CallbackInfoReturnable<Float> cir){
-        if(MilitaryCombatMovement.preserveFacing((Mob)(Object)this,false,0))cir.setReturnValue(stride);
+    private void kraftcity$preserveCombatFacing(float direction,CallbackInfo callback){
+        if(MilitaryCombatMovement.preserveFacing((Mob)(Object)this,false,0))callback.cancel();
     }
 }

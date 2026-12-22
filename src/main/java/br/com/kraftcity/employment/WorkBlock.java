@@ -27,7 +27,7 @@ public class WorkBlock extends BaseEntityBlock {
     @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     public final Profession.Sector sector;
     public final Profession profession;
-    public WorkBlock(ResourceKey<Block> id, Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.BLOCK));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
+    public WorkBlock(ResourceKey<Block> id, Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.IMMOVEABLE));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new WorkBlockEntity(pos,state);}
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     @Override public InteractionResult useItemOn(ItemStack used, BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){

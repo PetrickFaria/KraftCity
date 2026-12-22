@@ -76,8 +76,8 @@ public final class MinerContinuityGameTests {
                 if(cutTimes[0]<0)cutTimes[0]=time;
                 cutTimes[1]=time;
             };
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(record);
-            h.runAfterDelay(190,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record));
+            var recordListener = WorkActionEvent.BUS.addListener(record);
+            h.runAfterDelay(190,()->WorkActionEvent.BUS.removeListener(recordListener));
             MinerWork.start(mine.station,target,Direction.EAST,3);
             h.startSequence().thenWaitUntil(()->check(mine.station.industry.getCompoundOrEmpty("mining_task").contains("cut"),"Cut not started"))
                 .thenExecute(()->check(data.progress(worker,Profession.MINER.id()).xp()==99,"Partial break earned credit"))
@@ -89,7 +89,7 @@ public final class MinerContinuityGameTests {
                         "The hundredth mined block did not advance once to Lv2 with exactly 100 XP");
                     check(pickaxe.getDamageValue()>0&&mine.station.countItem(Items.COBBLESTONE)==1,
                         "Durability or stone output incorrect");
-                    net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(record);
+                    WorkActionEvent.BUS.removeListener(recordListener);
                     mine.worker.setNoAi(true);
                     area.release();
                 }).thenSucceed();
@@ -112,7 +112,7 @@ public final class MinerContinuityGameTests {
             mine.level.setBlockAndUpdate(barrelPos,Blocks.BARREL.defaultBlockState());
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
             var identity=UUID.randomUUID();
-            barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+            br.com.kraftcity.persistence.KraftBlockMetadata.get(barrel).store("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC, identity);
             supplier.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
             supplier.industry.putLong("discard_binding_pos",barrelPos.asLong());
             barrel.setItem(0,new ItemStack(Items.OAK_LOG,3));
@@ -131,8 +131,8 @@ public final class MinerContinuityGameTests {
                 if(event.worker==mine.worker&&event.position.equals(barrelPos)&&event.action.equals("miner_craft_pickaxe_wood"))
                     supplierAccess.set(event.worker.position());
             };
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(observe);
-            h.runAfterDelay(1700,()->net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(observe));
+            var observeListener = WorkActionEvent.BUS.addListener(observe);
+            h.runAfterDelay(1700,()->WorkActionEvent.BUS.removeListener(observeListener));
             MinerWork.start(mine.station,front,Direction.EAST,3);
             h.startSequence().thenWaitUntil(()->check(mine.level.isEmptyBlock(front)&&worn.isEmpty(),"First cut did not break the worn pickaxe"))
                 .thenWaitUntil(()->{
@@ -146,7 +146,7 @@ public final class MinerContinuityGameTests {
                     check(mine.station.countItem(Items.COBBLESTONE)==2&&mine.level.getBlockState(front.east(2)).is(Blocks.BEDROCK),
                         "Broken tool recovery changed mining output or hazards");
                 }).thenExecute(()->{
-                    net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(observe);
+                    WorkActionEvent.BUS.removeListener(observeListener);
                     mine.worker.setNoAi(true);area.release();
                 }).thenSucceed();
         });
@@ -271,15 +271,15 @@ public final class MinerContinuityGameTests {
                 check(faceIsAir(mine,3,24),"mining did not advance to rock beyond the two dark sections: "+mine.station.industry);
                 var clone=EmploymentData.load(EmploymentData.get(mine.level).save(new CompoundTag())).station(mine.station.id);
                 check(clone.industry.getListOrEmpty(MinerLighting.PENDING).size()==4,"dark positions lost or duplicated in saved data");
-                check(clone.industry.getCompoundOrEmpty("mining_task").getInt("depth")>=20,"saved progress behind dark sections");
+                check(clone.industry.getCompoundOrEmpty("mining_task").getIntOr("depth", 0)>=20,"saved progress behind dark sections");
             }).thenExecute(()->{
-                pausedDepth[0]=mine.station.industry.getCompoundOrEmpty("mining_task").getInt("depth");
-                mine.level.setDayTime(14000);
+                pausedDepth[0]=mine.station.industry.getCompoundOrEmpty("mining_task").getIntOr("depth", 0);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(mine.level, 14000);
             }).thenIdle(20).thenExecute(()->{
-                check(mine.station.industry.getCompoundOrEmpty("mining_task").getInt("depth")==pausedDepth[0]
+                check(mine.station.industry.getCompoundOrEmpty("mining_task").getIntOr("depth", 0)==pausedDepth[0]
                         &&mine.station.industry.getListOrEmpty(MinerLighting.PENDING).size()==4,
                         "night moved the active cut or lost its pending lights");
-                mine.level.setDayTime(1200);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(mine.level, 1200);
                 mine.station.setItem(EmploymentData.EQUIPMENT,new ItemStack(Items.TORCH));
             })
               .thenWaitUntil(()->{
@@ -324,7 +324,7 @@ public final class MinerContinuityGameTests {
             mine.level.setBlockAndUpdate(barrelPos,Blocks.BARREL.defaultBlockState());
             var barrel=(net.minecraft.world.level.block.entity.BarrelBlockEntity)mine.level.getBlockEntity(barrelPos);
             var identity=UUID.randomUUID();
-            barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",identity);
+            br.com.kraftcity.persistence.KraftBlockMetadata.get(barrel).store("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC, identity);
             mine.station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,identity);
             mine.station.industry.putLong("discard_binding_pos",barrelPos.asLong());
             MinerGameTests.select(mine.station,mine.boss,mine.origin,Direction.EAST,3);
@@ -361,7 +361,7 @@ public final class MinerContinuityGameTests {
               .thenWaitUntil(()->{
                   check(ResidentialMeals.ownsNavigation(mine.worker),"worker did not leave mining to eat");
                   var task=mine.station.industry.getCompoundOrEmpty("mining_task");
-                  check(task.getLong("origin")==mine.origin.asLong()&&task.getString("direction").equals("east"),"meal reset the mining task");
+                  check(task.getLongOr("origin", 0L)==mine.origin.asLong()&&task.getStringOr("direction", "").equals("east"),"meal reset the mining task");
               }).thenWaitUntil(()->check(residents.residentHunger(mine.worker.getUUID())==16,"worker did not finish eating"))
               .thenWaitUntil(()->{
                   for(int distance=4;distance<=6;distance++)check(faceIsAir(mine,3,distance),"original cut did not resume after the meal");
@@ -481,8 +481,8 @@ public final class MinerContinuityGameTests {
 
     private static Mine setup(GameTestHelper helper,IsolatedGameTestArea area,BlockPos post,int end){
         var level=helper.getLevel();
-        level.setDayTime(1200);
-        level.setWeatherParameters(10000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
+        level.getServer().setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var origin=post.east(4).above(2);

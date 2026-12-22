@@ -1,10 +1,9 @@
 package br.com.kraftcity.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiComponent;
 
-public final class KraftGui extends GuiComponent {
+public final class KraftGui {
     private static final int PANEL = 0xFF59442E;
     private static final int INSET = 0xFF3A2F24;
     private static final int SLOT = 0xFFB18A5E;
@@ -23,38 +22,38 @@ public final class KraftGui extends GuiComponent {
 
     private KraftGui() {}
 
-    public static void panel(PoseStack pose, int x, int y, int width, int height) {
-        fill(pose, x, y, x + width, y + height, FRAME);
-        fill(pose, x + 2, y + 2, x + width - 2, y + height - 2, tint(PANEL, 25));
-        fill(pose, x + 3, y + 3, x + width - 3, y + height - 3, PANEL);
-        fill(pose, x + 3, y + height - 4, x + width - 3, y + height - 2, tint(PANEL, -22));
+    public static void panel(GuiGraphicsExtractor pose, int x, int y, int width, int height) {
+        pose.fill(x, y, x + width, y + height, FRAME);
+        pose.fill(x + 2, y + 2, x + width - 2, y + height - 2, tint(PANEL, 25));
+        pose.fill(x + 3, y + 3, x + width - 3, y + height - 3, PANEL);
+        pose.fill(x + 3, y + height - 4, x + width - 3, y + height - 2, tint(PANEL, -22));
     }
 
-    public static void header(PoseStack pose, int x, int y, int width, int height) {
-        fill(pose, x + 4, y + 4, x + width - 4, y + height, INSET);
-        fill(pose, x + 4, y + height - 1, x + width - 4, y + height, tint(ACCENT, -63));
+    public static void header(GuiGraphicsExtractor pose, int x, int y, int width, int height) {
+        pose.fill(x + 4, y + 4, x + width - 4, y + height, INSET);
+        pose.fill(x + 4, y + height - 1, x + width - 4, y + height, tint(ACCENT, -63));
     }
 
-    public static void well(PoseStack pose, int x, int y, int width, int height) {
-        fill(pose, x, y, x + width, y + height, INSET);
-        fill(pose, x + 1, y + height - 1, x + width - 1, y + height, tint(PANEL, 26));
+    public static void well(GuiGraphicsExtractor pose, int x, int y, int width, int height) {
+        pose.fill(x, y, x + width, y + height, INSET);
+        pose.fill(x + 1, y + height - 1, x + width - 1, y + height, tint(PANEL, 26));
     }
 
     /** x and y are the item origin used by Minecraft's own Slot. */
-    public static void slot(PoseStack pose, int x, int y) {
-        fill(pose, x - 1, y - 1, x + 17, y + 17, INSET);
-        fill(pose, x, y, x + 16, y + 16, SLOT);
-        fill(pose, x, y, x + 16, y + 1, tint(SLOT, -28));
-        fill(pose, x, y + 15, x + 16, y + 16, tint(SLOT, 24));
+    public static void slot(GuiGraphicsExtractor pose, int x, int y) {
+        pose.fill(x - 1, y - 1, x + 17, y + 17, INSET);
+        pose.fill(x, y, x + 16, y + 16, SLOT);
+        pose.fill(x, y, x + 16, y + 1, tint(SLOT, -28));
+        pose.fill(x, y + 15, x + 16, y + 16, tint(SLOT, 24));
     }
 
-    public static void progress(PoseStack pose, int x, int y, int width, int height,
+    public static void progress(GuiGraphicsExtractor pose, int x, int y, int width, int height,
                                 int current, int total) {
-        fill(pose, x, y, x + width, y + height, FRAME);
+        pose.fill(x, y, x + width, y + height, FRAME);
         int filled = (int) ((long) (width - 2) * Math.min(total, Math.max(0, current)) / Math.max(1, total));
         if (filled > 0) {
-            fill(pose, x + 1, y + 1, x + 1 + filled, y + height - 1, ACCENT);
-            fill(pose, x + 1, y + 1, x + 1 + filled, y + 2, tint(ACCENT, 29));
+            pose.fill(x + 1, y + 1, x + 1 + filled, y + height - 1, ACCENT);
+            pose.fill(x + 1, y + 1, x + 1 + filled, y + 2, tint(ACCENT, 29));
         }
     }
 

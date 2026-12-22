@@ -4,25 +4,13 @@ import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.builder.EngineerSelection;
 import br.com.kraftcity.builder.EngineerSelection.Bounds;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Matrix4f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.UUID;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiComponent;
-import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -31,17 +19,12 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
 public final class EngineerPaperClient {
     private static final UUID NO_STATION = new UUID(0, 0);
-    private static final BufferBuilder FACES = new BufferBuilder(1024);
-    private static final MultiBufferSource.BufferSource LINES = MultiBufferSource.immediate(new BufferBuilder(2048));
     private record Scroll(int sequence, Direction face, int steps) {}
     private static final Deque<Scroll> pending = new ArrayDeque<>();
     private static ClientLevel level;
@@ -61,7 +44,7 @@ public final class EngineerPaperClient {
 
     static void tick(Minecraft mc) {
         if (level != mc.level) {
-            if (mc.screen instanceof EngineerSaveScreen) mc.setScreen(null);
+            if (mc.gui.screen() instanceof EngineerSaveScreen) mc.gui.setScreen(null);
             clear();
             level = mc.level;
         }
@@ -107,13 +90,13 @@ public final class EngineerPaperClient {
                 predict(mc);
             }
             case "engineer_name" -> {
-                if (mc.screen == null && holdsPaper(mc)
+                if (mc.gui.screen() == null && holdsPaper(mc)
                         && mc.level.dimension().identifier().toString().equals(message.getStringOr("dimension", "")))
-                    mc.setScreen(new EngineerSaveScreen(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
+                    mc.gui.setScreen(new EngineerSaveScreen(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
                         BlockPos.of(message.getLongOr("size", 0L)), message.getLongOr("volume", 0L)));
             }
             case "engineer_result" -> {
-                if (mc.screen instanceof EngineerSaveScreen screen)
+                if (mc.gui.screen() instanceof EngineerSaveScreen screen)
                     screen.result(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), message.getBooleanOr("saved", false), message.getStringOr("error", ""));
             }
             default -> {}
@@ -142,14 +125,15 @@ public final class EngineerPaperClient {
             ? block.getBlockPos() : null;
     }
 
-    @SubscribeEvent public static void useOverEntity(InputEvent.InteractionKeyMappingTriggered event) {
+    @SubscribeEvent public static boolean useOverEntity(InputEvent.InteractionKeyMappingTriggered.UseItem event) {
         var mc = Minecraft.getInstance();
-        if (!event.isUseItem() || event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND
-                || !holdsPaper(mc) || mc.screen != null || mc.hitResult == null
-                || mc.hitResult.getType() != HitResult.Type.ENTITY) return;
-        event.setCanceled(true);
+        if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND
+                || !holdsPaper(mc) || mc.gui.screen() != null || mc.hitResult == null
+                || mc.hitResult.getType() != HitResult.Type.ENTITY) return false;
+
         event.setSwingHand(false);
         send(BuilderNetwork.ENGINEER_USE, "");
+        return true;
     }
 
     private static BlockPos cursor(Minecraft mc,float partialTick) {
@@ -170,26 +154,26 @@ public final class EngineerPaperClient {
         return bounds == null ? null : bounds.aimedFace(mc.player.getEyePosition(partialTick), mc.player.getViewVector(partialTick));
     }
 
-    @SubscribeEvent public static void scroll(InputEvent.MouseScrollingEvent event) {
+    @SubscribeEvent public static boolean scroll(InputEvent.MouseScrollingEvent event) {
         var mc = Minecraft.getInstance();
-        double delta = event.getScrollDelta();
-        if (mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || !holdsPaper(mc) || !synced
-                || !Screen.hasControlDown() || delta == 0) return;
+        double delta = event.getDeltaY();
+        if (mc.gui.screen() != null || !mc.mouseHandler.isMouseGrabbed() || !holdsPaper(mc) || !synced
+                || !Minecraft.getInstance().hasControlDown() || delta == 0) return false;
         var face = aimedFace(mc, 1);
-        if (bounds != null ? face == null : aimedBlock(mc) != null) return;
-        event.setCanceled(true);
-        if (pending.size() >= 32) return;
+        if (bounds != null ? face == null : aimedBlock(mc) != null) return false;
+
+        if (pending.size() >= 32) return true;
         int steps = (delta > 0 ? 1 : -1) * Math.max(1, Math.min(8, (int) Math.abs(delta)));
         var scroll = new Scroll(++nextSequence, face, steps);
         pending.add(scroll);
         predict(mc);
         send(BuilderNetwork.ENGINEER_SCROLL, scroll.sequence() + "," + (face == null ? -1 : face.ordinal()) + "," + steps);
+        return true;
     }
 
-    @SubscribeEvent public static void overlay(RenderGuiOverlayEvent.Post event) {
+    static void overlay(GuiGraphicsExtractor graphics) {
         var mc = Minecraft.getInstance();
-        if (!event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id()) || mc.screen != null
-                || mc.options.hideGui || !holdsPaper(mc) || !synced) return;
+        if (mc.gui.screen() != null || !holdsPaper(mc) || !synced) return;
         boolean air = aimedBlock(mc) == null;
         var visible=displayedBounds(mc,1);
         String corner=(first == null ? "Primeiro canto" : "Segundo canto")+(air ? " · " + distance + " blocos" : "");
@@ -197,82 +181,59 @@ public final class EngineerPaperClient {
         String hint = bounds != null ? "Ctrl + rolagem ajusta a face · clique direito para nomear"
             : air ? "Ctrl + rolagem ajusta a distância · clique direito para marcar" : "Clique direito para marcar o canto";
         if (!error.isEmpty() && Util.getMillis() < errorUntil) hint = error;
-        drawHint(event, line, 12, 0xFFFFDC98);
-        drawHint(event, hint, 24, 0xFFF6E2B8);
+        drawHint(graphics, line, 12, 0xFFFFDC98);
+        drawHint(graphics, hint, 24, 0xFFF6E2B8);
     }
 
     static String dimensions(BlockPos size) {
         return size.getX() + " × " + size.getY() + " × " + size.getZ() + " blocos";
     }
 
-    private static void drawHint(RenderGuiOverlayEvent.Post event, String line, int y, int color) {
+    private static void drawHint(GuiGraphicsExtractor graphics, String line, int y, int color) {
         var mc = Minecraft.getInstance();
-        int width = event.getWindow().getGuiScaledWidth();
+        int width = graphics.guiWidth();
         line = br.com.kraftcity.client.gui.KraftGui.fit(mc.font, line, width - 16);
         int pixels = mc.font.width(line);
         int x = (width - pixels) / 2;
-        var pose = event.getPoseStack();
-        GuiComponent.fill(pose, x - 4, y - 2, x + pixels + 4, y + 9, 0xAF292118);
-        mc.font.drawShadow(pose, line, x, y, color);
+        graphics.fill(x - 4, y - 2, x + pixels + 4, y + 9, 0xAF292118);
+        graphics.text(mc.font, line, x, y, color);
     }
 
-    static void render(Minecraft mc, RenderLevelStageEvent event) {
-        if (!holdsPaper(mc) || !synced || level != mc.level) return;
-        var camera = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        if (bounds==null && mc.screen!=null) return;
-        float partial=event.getPartialTick();
+    static void extract(Minecraft mc,net.minecraft.client.renderer.state.level.LevelRenderState state) {
+        if(!holdsPaper(mc)||!synced||level!=mc.level||bounds==null&&mc.gui.screen()!=null)return;
+        float partial=state.worldPartialTicks;
         var visible=displayedBounds(mc,partial);
-        if (visible!=null) {
+        if(visible!=null){
             var box=visible.box().inflate(.005);
-            if (event.getFrustum().isVisible(box)) {
-                var local=box.move(camera.reverse());
-                var active=mc.screen==null?aimedFace(mc,partial):null;
-                drawFaces(pose.last().pose(),local,active);
-                LevelRenderer.renderLineBox(pose,LINES.getBuffer(RenderType.lines()),local,.98F,.72F,.29F,.95F);
+            if(state.cameraRenderState.cullFrustum.isVisible(box)){
+                br.com.kraftcity.client.WorldPreviews.box(box,.98F,.72F,.29F,.95F,.10F,1F);
+                var active=mc.gui.screen()==null?aimedFace(mc,partial):null;
+                if(active!=null)highlightFace(box,active);
             }
         }
-        if (bounds==null) {
+        if(bounds==null){
             var point=cursor(mc,partial);
-            var lines=LINES.getBuffer(RenderType.lines());
-            if (first!=null)
-                LevelRenderer.renderLineBox(pose,lines,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(first)).inflate(.015).move(camera.reverse()),.94F,.72F,.29F,.95F);
-            if (!point.equals(first))
-                LevelRenderer.renderLineBox(pose,lines,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(point)).inflate(.009).move(camera.reverse()),.47F,.94F,.85F,.85F);
-        }
-        LINES.endBatch();
-    }
-
-    private static void drawFaces(Matrix4f transform, AABB box, Direction active) {
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.disableCull();
-        try {
-            FACES.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            float x = (float) box.minX, y = (float) box.minY, z = (float) box.minZ;
-            float X = (float) box.maxX, Y = (float) box.maxY, Z = (float) box.maxZ;
-            face(transform, active == Direction.WEST,  x,y,z, x,Y,z, x,Y,Z, x,y,Z);
-            face(transform, active == Direction.EAST,  X,y,Z, X,Y,Z, X,Y,z, X,y,z);
-            face(transform, active == Direction.DOWN,  x,y,Z, X,y,Z, X,y,z, x,y,z);
-            face(transform, active == Direction.UP,    x,Y,z, X,Y,z, X,Y,Z, x,Y,Z);
-            face(transform, active == Direction.NORTH, X,y,z, X,Y,z, x,Y,z, x,y,z);
-            face(transform, active == Direction.SOUTH, x,y,Z, x,Y,Z, X,Y,Z, X,y,Z);
-            BufferUploader.drawWithShader(FACES.end());
-        } finally {
-            RenderSystem.enableCull();
-            RenderSystem.depthMask(true);
-            RenderSystem.disableBlend();
+            if(first!=null)br.com.kraftcity.client.WorldPreviews.box(unit(first).inflate(.015),.94F,.72F,.29F,.95F,0F,1F);
+            if(!point.equals(first))br.com.kraftcity.client.WorldPreviews.box(unit(point).inflate(.009),.47F,.94F,.85F,.85F,0F,1F);
         }
     }
 
-    private static void face(Matrix4f transform, boolean active, float... coordinates) {
-        VertexConsumer vertices = FACES;
-        for (int i = 0; i < coordinates.length; i += 3)
-            vertices.vertex(transform, coordinates[i], coordinates[i + 1], coordinates[i + 2])
-                .color(active ? 255 : 226, active ? 199 : 157, active ? 80 : 60, active ? 81 : 26).endVertex();
+    private static void highlightFace(AABB box,Direction side){
+        var plane=switch(side){
+            case WEST -> box.setMaxX(box.minX);
+            case EAST -> box.setMinX(box.maxX);
+            case DOWN -> box.setMaxY(box.minY);
+            case UP -> box.setMinY(box.maxY);
+            case NORTH -> box.setMaxZ(box.minZ);
+            case SOUTH -> box.setMinZ(box.maxZ);
+        };
+        net.minecraft.gizmos.Gizmos.rect(new net.minecraft.world.phys.Vec3(plane.minX,plane.minY,plane.minZ),
+                new net.minecraft.world.phys.Vec3(plane.maxX,plane.maxY,plane.maxZ),side,
+                net.minecraft.gizmos.GizmoStyle.fill(0x37FFC750));
+    }
+
+    private static AABB unit(BlockPos at){
+        return AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(at));
     }
 
     private EngineerPaperClient() {}

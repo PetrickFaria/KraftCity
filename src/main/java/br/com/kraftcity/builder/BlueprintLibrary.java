@@ -26,7 +26,7 @@ public final class BlueprintLibrary {
             var compressed=ByteStreams.limit(file,limit+1L);
             var gzip=new GZIPInputStream(compressed);
             var in=new DataInputStream(ByteStreams.limit(gzip,rawLimit+1L))){
-            data=NbtIo.read(in,new NbtAccounter(rawLimit));
+            data=NbtIo.read(in,NbtAccounter.create(rawLimit));
             if(in.read()!=-1||file.read()!=-1||Files.size(path)>limit)throw new IOException("Dados adicionais ou limite do NBT excedido");
         }
         String name=path.getFileName().toString().replaceFirst("\\.nbt$","");

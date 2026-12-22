@@ -203,7 +203,7 @@ public final class BuilderPlanning {
         if(plan==null||!br.com.kraftcity.persistence.NbtTypes.contains(plan, "replacements", Tag.TAG_LONG_ARRAY))return Map.of();
         var palette=plan.getListOrEmpty("replacementPalette");
         var states=new ArrayList<BlockState>(palette.size());
-        for(var raw:palette)states.add(NbtUtils.readBlockState((CompoundTag)raw));
+        for(var raw:palette)states.add(NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK,(CompoundTag)raw));
         var entries=plan.getLongArray("replacements").orElseGet(() -> new long[0]);
         if(entries.length%2!=0)return Map.of();
         var result=new LinkedHashMap<BlockPos,BlockState>();
@@ -306,14 +306,14 @@ public final class BuilderPlanning {
             return hasChunk(x >> 4,z >> 4) ? level.getHeight(type,x,z) : level.getMinY();
         }
         @Override public int getSkyDarken() { return level.getSkyDarken(); }
-        @Override public BiomeManager getBiomeManager() { return level.getBiomeManager(); }
-        @Override public Holder<Biome> getUncachedNoiseBiome(int x,int y,int z) { return level.getUncachedNoiseBiome(x,y,z); }
+        @Override public Holder<Biome> getUncachedBiome(int x,int y,int z) { return level.getUncachedBiome(x,y,z); }
         @Override public boolean isClientSide() { return false; }
         @Override public int getSeaLevel() { return level.getSeaLevel(); }
         @Override public DimensionType dimensionType() { return level.dimensionType(); }
-        @Override public float getShade(Direction direction,boolean shade) { return level.getShade(direction,shade); }
         @Override public LevelLightEngine getLightEngine() { return level.getLightEngine(); }
-        @Override public int getBlockTint(BlockPos at,ColorResolver resolver) { return level.getBlockTint(at,resolver); }
+        @Override public net.minecraft.world.attribute.EnvironmentAttributeReader environmentAttributes() { return level.environmentAttributes(); }
+        @Override public net.minecraft.core.RegistryAccess registryAccess() { return level.registryAccess(); }
+        @Override public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { return level.enabledFeatures(); }
         @Override public WorldBorder getWorldBorder() { return level.getWorldBorder(); }
         @Override public List<VoxelShape> getEntityCollisions(Entity entity,AABB box) { return List.of(); }
     }

@@ -23,9 +23,9 @@ final class ProfessionalLoot {
             case FARMER -> IndustrialWork.food(stack) || FarmerWork.plant(stack) != null
                     || stack.is(Items.MELON) || stack.is(Items.MELON_SLICE) || stack.is(Items.PUMPKIN)
                     || tagged(stack, "forge:crops") || tagged(stack, "forge:seeds")
-                    || stack.is(Items.BONE_MEAL) || stack.getItem() instanceof net.minecraft.world.item.HoeItem;
+                    || stack.is(Items.BONE_MEAL) || stack.is(net.minecraft.tags.ItemTags.HOES);
             case LUMBERJACK -> forestResource(stack) || stack.is(ItemTags.PLANKS) || LumberjackWork.cutTicks(stack) > 0;
-            case BEEKEEPER -> ApiaryHiveStock.isHive(stack) || stack.is(ItemTags.FLOWERS) || stack.is(Items.HONEYCOMB) || stack.is(Items.HONEY_BOTTLE)
+            case BEEKEEPER -> ApiaryHiveStock.isHive(stack) || stack.is(ItemTags.BEE_FOOD) || stack.is(Items.HONEYCOMB) || stack.is(Items.HONEY_BOTTLE)
                     || stack.is(Items.SHEARS) || stack.is(Items.GLASS_BOTTLE);
             case FISHERMAN -> stack.is(ItemTags.FISHES) || stack.is(Items.INK_SAC) || stack.is(Items.FISHING_ROD);
             case SHEPHERD -> stack.is(ItemTags.WOOL) || stack.is(Items.WHEAT) || stack.is(Items.SHEARS);
@@ -36,7 +36,7 @@ final class ProfessionalLoot {
             case BREEDER -> stack.is(Items.EGG) || stack.is(Items.BUCKET) || stack.is(Items.MILK_BUCKET)
                     || IndustrialWork.breederFood(stack);
             case WOLF_TRAINER -> stack.is(Items.BONE)
-                    || stack.getFoodProperties(null) != null && stack.getFoodProperties(null).isMeat();
+                    || stack.is(ItemTags.MEAT);
             default -> false;
         };
     }

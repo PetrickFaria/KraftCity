@@ -1,5 +1,6 @@
 package br.com.residenciasaldeoes.block;
 
+import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.logistics.ChestSelection;
@@ -28,15 +29,15 @@ public final class ResidenceChestBinding {
     public record Target(BlockPos pos,UUID id) {}
 
     public static Target target(ServerLevel level,ResidentialAnchorBlockEntity anchor) {
-        var data=anchor.getPersistentData();
-        if(!data.hasUUID(ID))return null;
-        var pos=BlockPos.of(data.getLong(POSITION));
-        var id=data.getUUID(ID);
+        var data=KraftBlockMetadata.get(anchor);
+        if(!data.read(ID, net.minecraft.core.UUIDUtil.CODEC).isPresent())return null;
+        var pos=BlockPos.of(data.getLongOr(POSITION, 0L));
+        var id=data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         if(!br.com.kraftcity.logistics.ProfessionalSupply.withinRange(anchor.getBlockPos(),pos))return null;
         if(level.hasChunkAt(pos)){
             var tile=level.getBlockEntity(pos);
-            if(tile==null||!tile.getPersistentData().hasUUID(TILE_ID)
-                    ||!id.equals(tile.getPersistentData().getUUID(TILE_ID)))return null;
+            if(tile==null||!KraftBlockMetadata.get(tile).read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()
+                    ||!id.equals(KraftBlockMetadata.get(tile).read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))return null;
         }
         return new Target(pos,id);
     }
@@ -48,8 +49,8 @@ public final class ResidenceChestBinding {
 
     public static void unlink(ServerPlayer player,ResidentialAnchorBlockEntity anchor) {
         if(!canEdit(player,anchor))return;
-        anchor.getPersistentData().remove(POSITION);
-        anchor.getPersistentData().remove(ID);
+        KraftBlockMetadata.get(anchor).remove(POSITION);
+        KraftBlockMetadata.get(anchor).remove(ID);
         anchor.setChanged();
         ChestSelection.cancel(player);
         ChestSelection.message(player, "Baú da residência desvinculado.");
@@ -87,13 +88,13 @@ public final class ResidenceChestBinding {
     }
 
     public static void bind(ResidentialAnchorBlockEntity anchor,BlockEntity tile) {
-        var data=tile.getPersistentData();
-        if(!data.hasUUID(TILE_ID)){
-            data.putUUID(TILE_ID,UUID.randomUUID());
+        var data=KraftBlockMetadata.get(tile);
+        if(!data.read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+            data.store(TILE_ID, net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
             tile.setChanged();
         }
-        anchor.getPersistentData().putLong(POSITION,tile.getBlockPos().asLong());
-        anchor.getPersistentData().putUUID(ID,data.getUUID(TILE_ID));
+        KraftBlockMetadata.get(anchor).putLong(POSITION,tile.getBlockPos().asLong());
+        KraftBlockMetadata.get(anchor).store(ID, net.minecraft.core.UUIDUtil.CODEC,data.read(TILE_ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         anchor.setChanged();
     }
 

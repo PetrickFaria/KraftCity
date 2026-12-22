@@ -79,13 +79,13 @@ public final class WolfTrainerWork {
     }
 
     public static boolean hasProfessionalBond(Wolf wolf) {
-        return wolf.isTame() && wolf.getOwnerUUID() == null && wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent();
+        return wolf.isTame() && wolf.getOwnerReference() == null && wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent();
     }
 
     static boolean linkedTo(EmploymentData.Station station, Wolf wolf) {
         var saved = wolf.getPersistentData();
         return station.profession == Profession.WOLF_TRAINER && station.worker != null
-                && wolf.getOwnerUUID() == null && wolf.isTame()
+                && wolf.getOwnerReference() == null && wolf.isTame()
                 && saved.read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent() && station.worker.equals(saved.read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 && (!saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).isPresent() || station.id.equals(saved.read(POST, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()));
     }
@@ -136,21 +136,21 @@ public final class WolfTrainerWork {
     }
 
     static void restoreTaming(Wolf wolf){
-        if(wolf.isTame()||wolf.getOwnerUUID()!=null||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
+        if(wolf.isTame()||wolf.getOwnerReference()!=null||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
         // Vanilla restores taming from a player owner. Professional wolves store the caretaker instead.
         var maximumHealth=wolf.getAttribute(Attributes.MAX_HEALTH);
         var attackDamage=wolf.getAttribute(Attributes.ATTACK_DAMAGE);
         double savedMaximum=maximumHealth.getBaseValue();
         double savedDamage=attackDamage.getBaseValue();
         float savedHealth=wolf.getHealth();
-        wolf.setTame(true);
+        wolf.setTame(true, true);
         maximumHealth.setBaseValue(savedMaximum);
         attackDamage.setBaseValue(savedDamage);
         wolf.setHealth(savedHealth);
     }
 
     static boolean availableForWork(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
-        return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent()
+        return wolf.getOwnerReference() == null && (!wolf.isTame() && !wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 || liveAssignment(level, wolf) == station || orphanAt(level, station, wolf));
     }
 
@@ -198,7 +198,7 @@ public final class WolfTrainerWork {
             int color=station.industry.getIntOr(COLLAR, 0);
             var saved=wolf.getPersistentData();
             if(!saved.contains(APPLIED_COLLAR)||saved.getIntOr(APPLIED_COLLAR, 0)!=color){
-                wolf.setCollarColor(DyeColor.byId(color));
+                ((br.com.residenciasaldeoes.mixin.WolfCollarAccessor)wolf).kraftcity$setCollar(DyeColor.byId(color));
                 saved.putInt(APPLIED_COLLAR,color);
             }
         }
@@ -372,7 +372,7 @@ public final class WolfTrainerWork {
 
     /** Null keeps the wolf's normal bite for defense and for wolves outside KraftCity management. */
     public static Boolean territorialBite(Wolf wolf,Entity target){
-        if(!(wolf.level() instanceof ServerLevel level)||wolf.getOwnerUUID()!=null||!wolf.isTame()
+        if(!(wolf.level() instanceof ServerLevel level)||wolf.getOwnerReference()!=null||!wolf.isTame()
             ||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return null;
         var station=station(level,wolf);
         if(station==null)return false;
@@ -431,7 +431,7 @@ public final class WolfTrainerWork {
                         :DefaultRandomPos.getPos(wolf,16,5);
                     if(target==null||!returning&&!within(center,target)
                         ||returning&&center.distanceToSqr(target)>=center.distanceToSqr(wolf.position()))continue;
-                    var path=wolf.getNavigation().createPath(new BlockPos(target),0);
+                    var path=wolf.getNavigation().createPath(BlockPos.containing(target),0);
                     if(path!=null&&path.canReach()&&(returning||permits(center,path))
                         &&wolf.getNavigation().moveTo(path,1))return;
                 }
@@ -464,7 +464,7 @@ public final class WolfTrainerWork {
             if (now < control.nextApproach) return;
             control.nextApproach = now + 10;
             var towardWolf = wolf.position().subtract(target.position()).multiply(1,0,1).normalize();
-            var stop = new BlockPos(target.position().add(towardWolf.scale(1.75)));
+            var stop = BlockPos.containing(target.position().add(towardWolf.scale(1.75)));
             var path = wolf.getNavigation().createPath(stop,0);
             if(path==null||!path.canReach()||path.getNodeCount()==0
                     ||path.getEntityPosAtNode(wolf,path.getNodeCount()-1).distanceToSqr(target.position())>INTIMIDATION_DISTANCE_SQ)
@@ -479,7 +479,7 @@ public final class WolfTrainerWork {
         wolf.getNavigation().stop();
         wolf.getLookControl().setLookAt(target,30,30);
         if (now >= control.nextBark) {
-            wolf.playSound(SoundEvents.WOLF_AMBIENT,1,1);
+            wolf.playAmbientSound();
             control.nextBark = now + 35;
             WolfTerritory.mark(level,target,station);
             startFlight(target,wolf,station);
@@ -586,7 +586,7 @@ public final class WolfTrainerWork {
                     var end=target.position().add(heading.scale(length));
                     if(center.distanceToSqr(end)<=distance)continue;
                     for(int height:new int[]{0,1,-1,2,-2}){
-                        var pos=new BlockPos(end).above(height);
+                        var pos=BlockPos.containing(end).above(height);
                         if(!target.level().hasChunkAt(pos)||!target.level().getWorldBorder().isWithinBounds(pos)
                                 ||!target.level().getFluidState(pos).isEmpty()
                                 ||!target.level().getBlockState(pos).getCollisionShape(target.level(),pos).isEmpty()
@@ -652,7 +652,7 @@ public final class WolfTrainerWork {
     }
 
     public static boolean toggleEnemy(EmploymentData.Station station,Identifier type){
-        var entry=Registry.ENTITY_TYPE.getOptional(type).orElse(null);
+        var entry=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(type).orElse(null);
         return entry!=null&&entry!=net.minecraft.world.entity.EntityTypes.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
     }
 
@@ -677,7 +677,7 @@ public final class WolfTrainerWork {
         var list=station.industry.getCompoundOrEmpty(BLACKLIST);
         for(var key:List.copyOf(list.keySet())){
             var id=Identifier.tryParse(key);
-            var type=id==null?null:Registry.ENTITY_TYPE.getOptional(id).orElse(null);
+            var type=id==null?null:net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
             // Retain unavailable mod registrations in case the mod is added back.
             if(type==null&&id!=null&&!id.getNamespace().equals("minecraft"))continue;
             boolean allowed=false;
@@ -692,7 +692,7 @@ public final class WolfTrainerWork {
     }
 
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){
-        var key=Registry.ENTITY_TYPE.getKey(type);
+        var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
         return key!=null&&station.industry.getCompoundOrEmpty(BLACKLIST).getBooleanOr(key.toString(), false);
     }
 

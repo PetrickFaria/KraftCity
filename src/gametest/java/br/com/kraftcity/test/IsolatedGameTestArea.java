@@ -20,7 +20,7 @@ public final class IsolatedGameTestArea {
     public IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
         this.level = helper.getLevel();
         this.offset = offset;
-        var center = new ChunkPos(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
+        var center = ChunkPos.containing(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
         for (int x = center.x - 1; x <= center.x + 1; x++) {
             for (int z = center.z - 1; z <= center.z + 1; z++) {
                 force(new ChunkPos(x, z));
@@ -29,34 +29,34 @@ public final class IsolatedGameTestArea {
     }
 
     public void include(BlockPos position) {
-        force(new ChunkPos(position));
+        force(ChunkPos.containing(position));
     }
 
     private void force(ChunkPos chunk) {
-        if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
+        if (level.setChunkForced(chunk.x(), chunk.z(), true)) forced.add(chunk);
     }
 
     public void whenReady(GameTestHelper helper, Runnable test) {
         helper.startSequence().thenWaitUntil(() -> {
             for (var chunk : forced) {
-                if (!level.isPositionEntityTicking(chunk.getWorldPosition()) || !level.areEntitiesLoaded(chunk.toLong()))
-                    throw new GameTestAssertException("Waiting for isolated chunks to load their entities");
+                if (!level.isPositionEntityTicking(chunk.getWorldPosition()) || !level.areEntitiesLoaded(chunk.pack()))
+                    throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Waiting for isolated chunks to load their entities"), 0);
             }
         }).thenExecute(test);
     }
 
     public void release() {
-        for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
+        for (var chunk : forced) level.setChunkForced(chunk.x(), chunk.z(), false);
     }
 
     public static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
         if (offset.equals(BlockPos.ZERO)) return helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, local);
         var level = helper.getLevel();
-        var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
-        if (worker == null) throw new GameTestAssertException("Could not create the isolated worker");
+        var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        if (worker == null) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Could not create the isolated worker"), 0);
         worker.setPersistenceRequired();
         worker.setPos(Vec3.atBottomCenterOf(helper.absolutePos(local).offset(offset)));
-        if (!level.addFreshEntity(worker)) throw new GameTestAssertException("Could not register the isolated worker");
+        if (!level.addFreshEntity(worker)) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Could not register the isolated worker"), 0);
         return worker;
     }
 }

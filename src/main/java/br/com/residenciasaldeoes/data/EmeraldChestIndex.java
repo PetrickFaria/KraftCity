@@ -35,7 +35,7 @@ public final class EmeraldChestIndex {
         int minX=(center.getX()-searchRadius)>>4,maxX=(center.getX()+searchRadius)>>4;
         int minZ=(center.getZ()-searchRadius)>>4,maxZ=(center.getZ()+searchRadius)>>4;
         for(var entry:new ArrayList<>(chunks.entrySet())){
-            ChunkPos chunk=new ChunkPos(entry.getKey());if(chunk.x<minX||chunk.x>maxX||chunk.z<minZ||chunk.z>maxZ)continue;
+            ChunkPos chunk=ChunkPos.unpack(entry.getKey());if(chunk.x()<minX||chunk.x()>maxX||chunk.z()<minZ||chunk.z()>maxZ)continue;
             for(BlockPos pos:new ArrayList<>(entry.getValue())){
                 if(!level.hasChunkAt(pos)){unregister(level,pos);continue;}
                 if(!(level.getBlockEntity(pos) instanceof EmeraldChestBlockEntity)){unregister(level,pos);continue;}
@@ -50,6 +50,6 @@ public final class EmeraldChestIndex {
             for(var be:chunk.getBlockEntities().values())if(be instanceof EmeraldChestBlockEntity)register(level,be.getBlockPos());
     }
     @SubscribeEvent public static void unloaded(ChunkEvent.Unload event){
-        if(event.getLevel() instanceof ServerLevel level){var chunks=LEVELS.get(level);if(chunks!=null)chunks.remove(event.getChunk().getPos().toLong());}
+        if(event.getLevel() instanceof ServerLevel level){var chunks=LEVELS.get(level);if(chunks!=null)chunks.remove(event.getChunk().getPos().pack());}
     }
 }

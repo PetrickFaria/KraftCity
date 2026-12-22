@@ -31,16 +31,15 @@ import net.minecraftforge.gametest.GameTestDontPrefix;
 
 @GameTestNamespace("residenciasaldeoes")
 @GameTestDontPrefix
-@net.minecraftforge.gametest.GameTestDontPrefix
 public final class ResidentWorkplaceGameTests {
     private static void check(boolean condition, String explanation) {
-        if (!condition) throw new GameTestAssertException(explanation);
+        if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(explanation), 0);
     }
 
     private static BlockPos center(GameTestHelper helper) {
         var level = helper.getLevel();
-        level.setDayTime(1000);
-        level.setWeatherParameters(10000, 0, false, false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.getServer().setWeatherParameters(10000, 0, false, false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         return helper.absolutePos(new BlockPos(8, 24, 8));
@@ -51,7 +50,7 @@ public final class ResidentWorkplaceGameTests {
     }
 
     private static Villager villager(ServerLevel level, BlockPos feet) {
-        var resident = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var resident = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(resident != null, "Villager fixture unavailable");
         resident.setAge(0);
         resident.setPos(Vec3.atBottomCenterOf(feet));

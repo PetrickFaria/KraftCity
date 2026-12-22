@@ -13,7 +13,7 @@ import net.minecraftforge.gametest.GameTestDontPrefix;
 @GameTestDontPrefix
 public final class EngineerGameTests {
     private static void check(boolean condition, String message) {
-        if (!condition) throw new GameTestAssertException(message);
+        if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_engineer")
@@ -33,7 +33,7 @@ public final class EngineerGameTests {
         var bounds = EngineerSelection.between(BlockPos.ZERO, new BlockPos(2, 2, 2));
         var center = bounds.box().getCenter();
         for (var face : Direction.values()) {
-            var normal = Vec3.atLowerCornerOf(face.getNormal());
+            var normal = Vec3.atLowerCornerOf(face.getUnitVec3i());
             check(bounds.aimedFace(center.add(normal.scale(5)), normal.reverse()) == face, "Wrong exterior face " + face);
             check(bounds.aimedFace(center, normal) == face, "Wrong interior exit " + face);
             var larger = bounds.moveFace(face, 1);

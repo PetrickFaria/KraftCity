@@ -163,7 +163,7 @@ final class WolfRest extends Goal {
                 var point = DefaultRandomPos.getPosTowards(wolf, 14, 4, center, Math.PI / 3);
                 if (point == null || point.distanceToSqr(center) >= distance
                         || bounds.contains(wolf.position()) && !bounds.contains(point)) continue;
-                path = navigation.createPath(new BlockPos(point), 0);
+                path = navigation.createPath(BlockPos.containing(point), 0);
                 if (path != null && path.canReach()
                         && navigation.moveTo(path, 1.0)) return;
             }

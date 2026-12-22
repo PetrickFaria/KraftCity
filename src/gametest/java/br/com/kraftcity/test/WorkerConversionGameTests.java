@@ -39,7 +39,7 @@ import net.minecraftforge.gametest.GameTestDontPrefix;
 @GameTestDontPrefix
 public final class WorkerConversionGameTests {
     private record Fixture(ServerLevel level, BlockPos home, EmploymentData.Station station, Villager worker, ServerPlayer player) {}
-    private static void check(boolean valid,String message){if(!valid)throw new net.minecraft.gametest.framework.GameTestAssertException(message);}
+    private static void check(boolean valid,String message){if(!valid)throw new net.minecraft.gametest.framework.GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);}
 
     private static Fixture fixture(GameTestHelper h,Profession profession,int offset){
         var level=h.getLevel();
@@ -58,7 +58,7 @@ public final class WorkerConversionGameTests {
     }
 
     private static Villager resident(ServerLevel level,BlockPos home){
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(home.east()));
         worker.setNoAi(true);
         level.addFreshEntity(worker);
@@ -67,7 +67,7 @@ public final class WorkerConversionGameTests {
     }
 
     private static ZombieVillager infect(Fixture f){
-        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.level);
+        var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         zombie.setPos(f.worker.position());
         zombie.setNoAi(true);
         f.level.addFreshEntity(zombie);
@@ -106,7 +106,7 @@ public final class WorkerConversionGameTests {
                 f.level.setDayTime(1000);f.level.setRainLevel(0);f.level.setThunderLevel(0);
                 var start=Vec3.atBottomCenterOf(f.station.pos.above());
                 f.worker.setPos(start);
-                var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.level);
+                var bee=net.minecraft.world.entity.EntityTypes.BEE.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 bee.setNoAi(true);bee.setPos(start.add(.8,.25,0));
                 var attempt=new CompoundTag();
                 attempt.store("station", net.minecraft.core.UUIDUtil.CODEC,f.station.id);attempt.putInt("remaining",1);
@@ -128,13 +128,13 @@ public final class WorkerConversionGameTests {
             check(id.equals(f.station.worker)&&f.level.getEntity(id)==null,"Infection preserves assignment for "+profession);
             var saved=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag()));
             check(saved.awaitingCure(id),"Infection maps to original identity in SavedData");
-            var duplicate=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level);
+            var duplicate=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             duplicate.setUUID(id);
             duplicate.setPos(f.worker.position());
             check(!f.level.addFreshEntity(duplicate),"Duplicate resident identity was accepted");
             var zombieSave=zombie.saveWithoutId(new CompoundTag());
             zombie.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-            var loaded=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level);
+            var loaded=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             loaded.load(zombieSave);
             check(f.level.addFreshEntity(loaded),"Zombie chunk reload");
             cure(f,loaded);
@@ -222,7 +222,7 @@ public final class WorkerConversionGameTests {
         var id=f.worker.getUUID();
         var zombie=infect(f);
         f.station.setItem(0,new ItemStack(Items.BREAD,9));
-        var unrelated=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level);
+        var unrelated=net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         unrelated.setPos(zombie.position());
         unrelated.setNoAi(true);
         f.level.addFreshEntity(unrelated);

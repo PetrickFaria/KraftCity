@@ -387,9 +387,9 @@ public final class AquaristWork {
     }
 
     private static boolean permitted(ServerLevel level, EmploymentData.Station post, Villager worker, Vec3 point, String action) {
-        return IndustrialWork.allowed(level, post, worker, new BlockPos(point), null, action)
+        return IndustrialWork.allowed(level, post, worker, BlockPos.containing(point), null, action)
                 && current(level, post, worker) && IndustrialWork.ownsNavigation(worker)
-                && AquariumWater.wet(level, new BlockPos(point));
+                && AquariumWater.wet(level, BlockPos.containing(point));
     }
 
     private static String breed(ServerLevel level, EmploymentData.Station post, Villager worker) {

@@ -29,7 +29,7 @@ public final class PaletteVisualCheck {
 
     static boolean captureReady(Minecraft mc, String name, int limits) {
         if (name.equals(completed)) return true;
-        pending = new Scene(mc.screen, name, limits);
+        pending = new Scene(mc.gui.screen(), name, limits);
         return false;
     }
 
@@ -39,9 +39,9 @@ public final class PaletteVisualCheck {
         var scene = pending;
         pending = null;
         var mc = Minecraft.getInstance();
-        if (mc.screen != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
+        if (mc.gui.screen() != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
         var scale = mc.getWindow().getGuiScale();
-        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+        try (var image = Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget())) {
             int ordinary = 0;
             boolean limitsFound = false;
             for (var listener : scene.screen().children()) {

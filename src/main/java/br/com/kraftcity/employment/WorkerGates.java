@@ -287,7 +287,7 @@ public final class WorkerGates {
         long now=level.getGameTime();
         if(data.gates.entrySet().removeIf(entry->{
             var pos=entry.getKey();
-            if(!level.isPositionEntityTicking(pos)||!level.areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(pos).toLong()))return false;
+            if(!level.isPositionEntityTicking(pos)||!level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.pack(pos)))return false;
             var lease=entry.getValue();
             var state=level.getBlockState(pos);
             if(!(state.getBlock() instanceof FenceGateBlock)||!state.is(ForgeRegistries.BLOCKS.getValue(lease.block()))
@@ -331,7 +331,7 @@ public final class WorkerGates {
     }
 
     private static boolean crossing(ServerLevel level,BlockPos pos,BlockState gate){
-        var axis=Vec3.atLowerCornerOf(gate.getValue(FenceGateBlock.FACING).getNormal());
+        var axis=Vec3.atLowerCornerOf(gate.getValue(FenceGateBlock.FACING).getUnitVec3i());
         var center=Vec3.atBottomCenterOf(pos);
         for(var worker:level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(1,0,1),
                 mob->!mob.isNoAi()&&!mob.isSleeping()&&(mob instanceof Villager

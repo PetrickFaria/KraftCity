@@ -28,8 +28,8 @@ public final class ResidentPassageGameTests {
 
     private static void crossing(GameTestHelper helper,boolean narrow){
         var level=helper.getLevel();
-        level.setDayTime(2000);
-        level.setWeatherParameters(10000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 2000);
+        level.getServer().setWeatherParameters(10000,0,false,false);
         for(int x=1;x<=13;x++){
             for(int z=3;z<=7;z++)helper.setBlock(new BlockPos(x,1,z),Blocks.STONE);
             if(narrow)for(int y=2;y<=4;y++){
@@ -74,7 +74,7 @@ public final class ResidentPassageGameTests {
     }
 
     private static void check(boolean condition,String message){
-        if(!condition)throw new GameTestAssertException(message);
+        if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     private static void walk(Villager villager,BlockPos target){

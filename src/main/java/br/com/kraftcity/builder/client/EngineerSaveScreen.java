@@ -3,14 +3,13 @@ package br.com.kraftcity.builder.client;
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.UUID;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 public final class EngineerSaveScreen extends Screen {
     private final UUID token;
@@ -71,7 +70,7 @@ public final class EngineerSaveScreen extends Screen {
         if (!token.equals(request)) return;
         if (saved) {
             closed = true;
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
             return;
         }
         saving = false;
@@ -80,17 +79,18 @@ public final class EngineerSaveScreen extends Screen {
         save.active = !name.getValue().isBlank();
     }
 
-    @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if (event.isConfirmation()) {
             submit();
             return true;
         }
-        if (minecraft.options.keyInventory.matches(key, scanCode)
-                && (!name.isFocused() || key == GLFW.GLFW_KEY_ESCAPE)) {
+        if (minecraft.options.keyInventory.matches(event)
+                && (!name.isFocused() || event.isEscape())) {
             onClose();
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override public void onClose() {
@@ -111,18 +111,19 @@ public final class EngineerSaveScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void render(PoseStack pose, int mouseX, int mouseY, float partial) {
+    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
+        int mouseX = pose.mouseX(), mouseY = pose.mouseY();
         KraftGui.panel(pose, left, top, panel, 110);
         KraftGui.header(pose, left, top, panel, 17);
-        drawCenteredString(pose, font, title.getString(), width / 2, top + 5, KraftGui.TEXT);
+        pose.centeredText(font, title.getString(), width / 2, top + 5, KraftGui.TEXT);
         String sizeText = EngineerPaperClient.dimensions(size) + " · " + volume + " posições";
-        font.draw(pose, KraftGui.fit(font, sizeText, panel - 16), left + 8, top + 22, KraftGui.SECONDARY);
-        font.draw(pose, "Nome do esquema", left + 8, top + 37, KraftGui.TEXT);
+        pose.text(font, KraftGui.fit(font, sizeText, panel - 16), left + 8, top + 22, KraftGui.SECONDARY);
+        pose.text(font, "Nome do esquema", left + 8, top + 37, KraftGui.TEXT);
         String status = saving ? "Capturando blocos..." : error;
         if (!status.isEmpty())
-            font.draw(pose, KraftGui.fit(font, status, panel - 16), left + 8, top + 72, saving ? KraftGui.TEXT : 0xFFFFAD80);
-        super.render(pose, mouseX, mouseY, partial);
+            pose.text(font, KraftGui.fit(font, status, panel - 16), left + 8, top + 72, saving ? KraftGui.TEXT : 0xFFFFAD80);
+        super.extractRenderState(pose);
         if (!error.isEmpty() && mouseY >= top + 70 && mouseY <= top + 84 && mouseX >= left && mouseX <= left + panel)
-            renderTooltip(pose, font.split(Component.literal(error), panel - 16), mouseX, mouseY);
+            pose.setTooltipForNextFrame(font, font.split(Component.literal(error), panel - 16), mouseX, mouseY);
     }
 }

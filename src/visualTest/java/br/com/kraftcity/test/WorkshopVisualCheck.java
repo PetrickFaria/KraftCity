@@ -49,24 +49,24 @@ public final class WorkshopVisualCheck {
             case 1 -> {
                 if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)break;
                 require(menu.profession==Profession.MINER&&menu.slots.size()==59,"Miner menu layout");
-                var sizes=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                var sizes=mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                         .filter(button->button.getMessage().getString().contains("×")).toList();
                 require(sizes.stream().map(button->button.getMessage().getString().replace("› ","")).toList()
                         .equals(List.of("3×3×3","5×5×5","7×7×7","9×9×9","11×11×11")),"Five mine sizes");
                 require(sizes.get(0).active&&sizes.stream().skip(1).noneMatch(button->button.active),"Lv1 section locks");
                 if(IndustryVisualCheck.captureReady("visual-industry-miner.png")){
-                    mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
-                            .filter(button->button.getMessage().getString().equals("Iniciar Mineração")).findFirst().orElseThrow().onPress();
+                    mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                            .filter(button->button.getMessage().getString().equals("Iniciar Mineração")).findFirst().orElseThrow().onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     next();
                 }
             }
             case 2 -> {
-                if(mc.screen!=null)break;
+                if(mc.gui.screen()!=null)break;
                 server(mc,player->{
                     var level=player.level();
                     var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(-.5,0,0),Direction.WEST,FACE,false);
                     require(ForgeHooks.onRightClickBlock(player,InteractionHand.MAIN_HAND,FACE,hit).isCanceled()
-                            &&station(level,MINER).industry.getCompound("mining_task").getString("direction").equals("east"),
+                            &&station(level,MINER).industry.getCompoundOrEmpty("mining_task").getString("direction").equals("east"),
                             "World click does not create the correct direction");
                 });
                 next();
@@ -76,7 +76,7 @@ public final class WorkshopVisualCheck {
                     var level=player.level();
                     var mine=station(level,MINER);
                     if(!level.isEmptyBlock(FACE)||!level.isEmptyBlock(FACE.east())||mine.countItem(Items.COBBLESTONE)!=18
-                            ||mine.industry.getList("mining_light_pending",net.minecraft.nbt.Tag.TAG_COMPOUND).size()!=2)return;
+                            ||mine.industry.getListOrEmpty("mining_light_pending").size()!=2)return;
                     mine.industry.putBoolean("visual_miner_face",true);
                     mine.setChanged();
                     if(!cut)System.out.println("MINER_CONTINUOUS_CUT_WITHOUT_TORCHES_PASSED");
@@ -124,7 +124,7 @@ public final class WorkshopVisualCheck {
                 if(age%4==0)server(mc,player->{
                     var level=player.level();
                     var station=station(level,FISHER);
-                    int elapsed=station.industry.getInt("fish_elapsed");
+                    int elapsed=station.industry.getIntOr("fish_elapsed", 0);
                     int duration=FishermanWork.duration(1);
                     biting|=FishermanWork.biting(elapsed,duration);
                     var progress=WorkforceData.get(level).progress(fisher,Profession.FISHERMAN.id());
@@ -139,10 +139,10 @@ public final class WorkshopVisualCheck {
                 }
             }
             case 7 -> {
-                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||mc.screen==null)break;
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||mc.gui.screen()==null)break;
                 require(menu.snapshot.xp()==1&&menu.snapshot.level()==1,"The real catch did not sync to the fishermen's panel");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-capture-progress.png")){
-                    button(mc,"›").onPress();
+                    button(mc,"›").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     require(button(mc,"Aumentar Nível").active,"Manual payment is unavailable before the fishing goal");
                     server(mc,player->{
                         var level=player.level();
@@ -188,7 +188,7 @@ public final class WorkshopVisualCheck {
     private static void next(){phase++;age=0;}
 
     private static Button button(Minecraft mc,String label){
-        return mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+        return mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(button->button.getMessage().getString().equals(label)).findFirst().orElseThrow();
     }
 
@@ -198,9 +198,9 @@ public final class WorkshopVisualCheck {
 
     private static void setupMiner(ServerPlayer player){
         var level=player.level();
-        level.setDayTime(1200);
-        level.setWeatherParameters(10000,0,false,false);
-        player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5,225,18);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
+        level.getServer().setWeatherParameters(10000,0,false,false);
+        player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5, java.util.Set.of(),225,18, true);
         for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(16,0,4)))
             level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
@@ -224,7 +224,7 @@ public final class WorkshopVisualCheck {
         // Keep the camera on solid ground within reach of the menu across render and server ticks.
         var cameraFloor=FISHER.offset(3,1,-4);
         level.setBlockAndUpdate(cameraFloor,Blocks.STONE.defaultBlockState());
-        player.teleportTo(level,cameraFloor.getX()+.5,cameraFloor.getY()+1,cameraFloor.getZ()+.5,42,25);
+        player.teleportTo(level,cameraFloor.getX()+.5,cameraFloor.getY()+1,cameraFloor.getZ()+.5, java.util.Set.of(),42,25, true);
         var worker=hire(player,Profession.FISHERMAN,FISHER,FISHER.above());
         fisher=worker.getUUID();
         var station=station(level,FISHER);
@@ -236,7 +236,7 @@ public final class WorkshopVisualCheck {
     private static Villager hire(ServerPlayer player,Profession job,BlockPos station,BlockPos feet){
         var level=player.level();
         level.setBlockAndUpdate(station,WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(feet));
         worker.setAge(0);
         worker.setInvulnerable(true);
@@ -259,7 +259,7 @@ public final class WorkshopVisualCheck {
         System.out.println("MINER_BLOCK_COUNT_WORLD_RESTART_PASSED");
         var pending=mine.industry.getListOrEmpty("mining_light_pending");
         var actual=new java.util.HashSet<BlockPos>();
-        for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompound(index).getLong("position")));
+        for(int index=0;index<pending.size();index++)actual.add(BlockPos.of(pending.getCompoundOrEmpty(index).getLong("position")));
         require(pending.size()==2&&actual.equals(java.util.Set.of(FACE.east(9).north(),FACE.east(9).south())),
                 "The unlit pair did not survive the client restart");
         System.out.println("MINER_PENDING_LIGHTS_WORLD_RESTART_PASSED");

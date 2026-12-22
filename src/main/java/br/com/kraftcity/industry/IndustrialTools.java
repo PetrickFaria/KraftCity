@@ -4,52 +4,80 @@ import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.equipment.MaterialEquipment;
 import java.util.*;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraftforge.registries.*;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
 
 /** Explicit custom variants: vanilla iron shears and wooden rod retain their identities. */
 public final class IndustrialTools {
     private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,KraftCity.MOD_ID);
-    public static final CreativeModeTab TAB=new CreativeModeTab("kraftcity_tools"){
-        @Override public ItemStack makeIcon(){return new ItemStack(Items.EMERALD);}
-        @Override public void fillItemList(net.minecraft.core.NonNullList<ItemStack> items){
-            matrix().forEach(row->row.forEach(item->items.add(new ItemStack(item))));
-            items.add(new ItemStack(PICKAXE.get()));
-            MaterialEquipment.bows().forEach(item -> items.add(new ItemStack(item)));
-            MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
-            MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
-            MaterialEquipment.EMERALD_ARMOR.forEach(item -> items.add(new ItemStack(item.get())));
-        }
-    };
-    public static final Tier EMERALD=new Tier(){
-        public int getUses(){return 1024;}public float getSpeed(){return 7;}public float getAttackDamageBonus(){return 2.5F;}
-        public int getLevel(){return 2;}public int getEnchantmentValue(){return 18;}
-        public Ingredient getRepairIngredient(){return Ingredient.of(Items.EMERALD);}
-    };
-    static {net.minecraftforge.common.TierSortingRegistry.registerTier(EMERALD,net.minecraft.resources.Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"emerald"),List.of(Tiers.IRON),List.of(Tiers.DIAMOND));}
-    public static final RegistryObject<Item> HOE=ITEMS.register("emerald_hoe",()->new HoeItem(EMERALD,-2,-1,new Item.Properties().tab(TAB)));
-    public static final RegistryObject<Item> AXE=ITEMS.register("emerald_axe",()->new AxeItem(EMERALD,6,-3.1F,new Item.Properties().tab(TAB)));
+    private static final DeferredRegister<CreativeModeTab> TABS=DeferredRegister.create(Registries.CREATIVE_MODE_TAB,KraftCity.MOD_ID);
+    public static final RegistryObject<CreativeModeTab> TAB=TABS.register("kraftcity_tools", () -> CreativeModeTab.builder()
+        .title(Component.translatable("itemGroup.kraftcity_tools"))
+        .icon(() -> new ItemStack(Items.EMERALD))
+        .displayItems((parameters, output) -> creativeItems().forEach(output::accept))
+        .build());
+
+    public static final ToolMaterial EMERALD=new ToolMaterial(BlockTags.INCORRECT_FOR_IRON_TOOL,
+        1024, 7F, 2.5F, 18, br.com.kraftcity.equipment.BasicArmorMaterial.EMERALD_REPAIR);
+    public static final RegistryObject<Item> HOE=ITEMS.register("emerald_hoe",
+        () -> new Item(properties("emerald_hoe").hoe(EMERALD, -2, -1F)));
+    public static final RegistryObject<Item> AXE=ITEMS.register("emerald_axe",
+        () -> new Item(properties("emerald_axe").axe(EMERALD, 6, -3.1F)));
     public static final RegistryObject<Item> PICKAXE=ITEMS.register("emerald_pickaxe",
-        ()->new PickaxeItem(EMERALD,1,-2.8F,new Item.Properties().tab(TAB)));
-    public static final RegistryObject<Item> SWORD=ITEMS.register("emerald_sword",()->new SwordItem(EMERALD,3,-2.4F,new Item.Properties().tab(TAB)));
+        () -> new Item(properties("emerald_pickaxe").pickaxe(EMERALD, 1, -2.8F)));
+    public static final RegistryObject<Item> SWORD=ITEMS.register("emerald_sword",
+        () -> new Item(properties("emerald_sword").sword(EMERALD, 3, -2.4F)));
+
     public static final Map<Integer,RegistryObject<Item>> SHEARS=new LinkedHashMap<>(),RODS=new LinkedHashMap<>();
     public static final int STONE=6; // Keep the legacy numeric tiers stable.
     private static final List<Integer> MATERIAL_ORDER=List.of(0,STONE,1,2,3,4,5);
     public static final String[] NAMES={"wood","iron","gold","emerald","diamond","netherite","stone"};
-    public static final int[] USES={59,238,Tiers.STONE.getUses(),1024,1561,2031,Tiers.STONE.getUses()};
-    static {for(int i:MATERIAL_ORDER){
-        final int tier=i;
-        if(i!=1)SHEARS.put(i,ITEMS.register(NAMES[i]+"_shears",()->new TierShears(tier)));
-        if(i!=0)RODS.put(i,ITEMS.register(NAMES[i]+"_fishing_rod",()->new TierRod(tier)));
-    }}
-    private static Item.Properties properties(int tier,int durability){var p=new Item.Properties().tab(TAB).durability(durability);return tier==5?p.fireResistant():p;}
-    private static boolean repair(int tier,ItemStack material){return switch(tier){case 0->material.is(net.minecraft.tags.ItemTags.PLANKS);case 1->material.is(Items.IRON_INGOT);case 2->material.is(Items.GOLD_INGOT);case 3->material.is(Items.EMERALD);case 4->material.is(Items.DIAMOND);case STONE->material.is(net.minecraft.tags.ItemTags.STONE_TOOL_MATERIALS);default->material.is(Items.NETHERITE_INGOT);};}
-    public static class TierShears extends ShearsItem {public final int tier;TierShears(int t){super(properties(t,USES[t]));tier=t;}
-        @Override public boolean isValidRepairItem(ItemStack tool,ItemStack material){return repair(tier,material)||super.isValidRepairItem(tool,material);}}
+    public static final int[] USES={59,238,ToolMaterial.STONE.durability(),1024,1561,2031,ToolMaterial.STONE.durability()};
+    static {
+        for(int tier:MATERIAL_ORDER){
+            String shears=NAMES[tier]+"_shears", rod=NAMES[tier]+"_fishing_rod";
+            if(tier!=1)SHEARS.put(tier,ITEMS.register(shears,()->new TierShears(shears,tier)));
+            if(tier!=0)RODS.put(tier,ITEMS.register(rod,()->new TierRod(rod,tier)));
+        }
+    }
+    private static Item.Properties properties(String id){return new Item.Properties().setId(ITEMS.key(id));}
+    private static Item.Properties properties(String id,int tier,int durability){
+        var result=properties(id).durability(durability);
+        switch(tier){
+            case 0 -> result.repairable(ItemTags.PLANKS);
+            case 1 -> result.repairable(Items.IRON_INGOT);
+            case 2 -> result.repairable(Items.GOLD_INGOT);
+            case 3 -> result.repairable(br.com.kraftcity.equipment.BasicArmorMaterial.EMERALD_REPAIR);
+            case 4 -> result.repairable(Items.DIAMOND);
+            case STONE -> result.repairable(ItemTags.STONE_TOOL_MATERIALS);
+            default -> result.repairable(Items.NETHERITE_INGOT);
+        }
+        return tier==5?result.fireResistant():result;
+    }
+    public static final class TierShears extends ShearsItem {
+        public final int tier;
+        TierShears(String id,int tier){super(properties(id,tier,USES[tier]));this.tier=tier;}
+    }
+    public static final class TierRod extends FishingRodItem {
+        public final int tier;
+        TierRod(String id,int tier){super(properties(id,tier,tier==1?250:USES[tier]));this.tier=tier;}
+    }
 
-    public static class TierRod extends FishingRodItem {public final int tier;TierRod(int t){super(properties(t,t==1?250:USES[t]));tier=t;}
-        @Override public boolean isValidRepairItem(ItemStack tool,ItemStack material){return repair(tier,material)||super.isValidRepairItem(tool,material);}}
+    public static List<Item> creativeItems(){
+        var items=new ArrayList<Item>();
+        matrix().forEach(items::addAll);
+        items.add(PICKAXE.get());
+        items.addAll(MaterialEquipment.bows());
+        MaterialEquipment.WOOD_ARMOR.forEach(item -> items.add(item.get()));
+        MaterialEquipment.STONE_ARMOR.forEach(item -> items.add(item.get()));
+        MaterialEquipment.EMERALD_ARMOR.forEach(item -> items.add(item.get()));
+        return items;
+    }
 
     /** Categories with fixed material tiers, in creative tab and documentation order. */
     public static List<List<Item>> matrix(){
@@ -65,9 +93,27 @@ public final class IndustrialTools {
     public static int tier(ItemStack stack){
         Item item=stack.getItem();if(item instanceof TierShears t)return t.tier;if(item instanceof TierRod t)return t.tier;
         if(item instanceof ShearsItem)return 1;if(item instanceof FishingRodItem)return 0;
-        if(item instanceof TieredItem t){Tier a=t.getTier();if(a==Tiers.NETHERITE)return 5;if(a==Tiers.DIAMOND)return 4;if(a==EMERALD)return 3;if(a==Tiers.GOLD)return 2;if(a==Tiers.IRON)return 1;if(a==Tiers.STONE)return STONE;}
-        return 0;
+        if(item==HOE.get()||item==AXE.get()||item==PICKAXE.get()||item==SWORD.get())return 3;
+        if(!tieredTool(stack)) return 0;
+        var key=ForgeRegistries.ITEMS.getKey(item);
+        if(key==null||!key.getNamespace().equals("minecraft"))return 0;
+        var path=key.getPath();
+        int separator=path.indexOf('_');
+        if(separator<0)return 0;
+        return switch(path.substring(0,separator)){
+            case "stone" -> STONE;
+            case "iron" -> 1;
+            case "golden" -> 2;
+            case "diamond" -> 4;
+            case "netherite" -> 5;
+            default -> 0;
+        };
     }
-    public static void register(BusGroup bus){ITEMS.register(bus);}
+    public static boolean tieredTool(ItemStack stack){
+        return stack.is(ItemTags.SWORDS)||stack.is(ItemTags.AXES)||stack.is(ItemTags.HOES)
+            ||stack.is(ItemTags.PICKAXES)||stack.is(ItemTags.SHOVELS)
+            ||stack.has(DataComponents.TOOL)&&!stack.is(Items.SHEARS);
+    }
+    public static void register(BusGroup bus){ITEMS.register(bus);TABS.register(bus);}
     private IndustrialTools(){}
 }

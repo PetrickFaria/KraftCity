@@ -2,12 +2,13 @@ package br.com.kraftcity.industry;
 
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -24,13 +25,13 @@ public final class ApiaryRosterCommand {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("apiario").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
+            Commands.literal("apiario").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("reparar").then(
                     Commands.argument("posto",BlockPosArgument.blockPos()).then(
-                        Commands.argument("vinculos",StringArgumentType.greedyString())
+                        Commands.argument("vinculos",StringArgument.greedyString())
                             .executes(context->repair(context.getSource(),
                                 BlockPosArgument.getLoadedBlockPos(context,"posto"),
-                                StringArgumentType.getString(context,"vinculos"))))))));
+                                StringArgument.getString(context,"vinculos"))))))));
     }
 
     private static int repair(CommandSourceStack source,BlockPos pos,String ids){
@@ -56,10 +57,10 @@ public final class ApiaryRosterCommand {
 
         // The former flight bounds extended seven blocks past the selected area.
         var area=IndustrialWork.area(level,station).inflate(8);
-        var first=new ChunkPos(new BlockPos(area.minX,0,area.minZ));
-        var last=new ChunkPos(new BlockPos(area.maxX,0,area.maxZ));
-        for(int x=first.x;x<=last.x;x++){
-            for(int z=first.z;z<=last.z;z++){
+        var first=ChunkPos.containing(BlockPos.containing(area.minX,0,area.minZ));
+        var last=ChunkPos.containing(BlockPos.containing(area.maxX,0,area.maxZ));
+        for(int x=first.x();x<=last.x();x++){
+            for(int z=first.z();z<=last.z();z++){
                 var chunk=level.getChunkSource().getChunkNow(x,z);
                 if(chunk==null||!level.areEntitiesLoaded(ChunkPos.pack(x,z))){
                     source.sendFailure(Component.literal("Aguarde o carregamento dos arredores do posto antes de reparar."));
@@ -67,9 +68,9 @@ public final class ApiaryRosterCommand {
                 }
                 for(var blockEntity:chunk.getBlockEntities().values()){
                     if(!(blockEntity instanceof BeehiveBlockEntity hive))continue;
-                    for(var occupant:hive.writeBees()){
-                        var bee=((CompoundTag)occupant).getCompoundOrEmpty(BeehiveBlockEntity.ENTITY_DATA);
-                        if(matches(bee.getCompound("ForgeData"),station.id,requested)){
+                    for(var occupant:ApiaryWork.occupants(hive)){
+                        var bee=occupant.entityData().getUnsafe();
+                        if(matches(bee.getCompoundOrEmpty("ForgeData"),station.id,requested)){
                             source.sendFailure(Component.literal("Um vínculo informado está numa colmeia em "+hive.getBlockPos().toShortString()+"."));
                             return 0;
                         }
@@ -93,7 +94,7 @@ public final class ApiaryRosterCommand {
         }
         station.industry.put(ApiaryWork.ARCHIVED_BEES,retired);
         station.setChanged();
-        source.sendSuccess(Component.literal(requested.size()+" vínculo(s) ausente(s) arquivado(s) no posto. A capacidade foi liberada."),true);
+        source.sendSuccess(() -> Component.literal(requested.size()+" vínculo(s) ausente(s) arquivado(s) no posto. A capacidade foi liberada."),true);
         return requested.size();
     }
 

@@ -70,8 +70,12 @@ public enum AquaticSpecies {
         }
         var child = type.create(level, net.minecraft.world.entity.EntitySpawnReason.BREEDING);
         if (child instanceof TropicalFish fish) {
-            var parent = (TropicalFish)(level.random.nextBoolean() ? first : second);
-            fish.setVariant(parent.getVariant());
+            var parent = (TropicalFish)(level.getRandom().nextBoolean() ? first : second);
+            var inherited = new ItemStack(Items.TROPICAL_FISH_BUCKET);
+                inherited.set(net.minecraft.core.component.DataComponents.TROPICAL_FISH_PATTERN,parent.getPattern());
+                inherited.set(net.minecraft.core.component.DataComponents.TROPICAL_FISH_BASE_COLOR,parent.getBaseColor());
+                inherited.set(net.minecraft.core.component.DataComponents.TROPICAL_FISH_PATTERN_COLOR,parent.getPatternColor());
+                fish.applyComponentsFromItemStack(inherited);
         }
         return child;
     }

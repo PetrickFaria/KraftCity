@@ -19,14 +19,14 @@ public final class ResidentRegistrationInput {
 
     public static void active(boolean enabled){active=enabled;}
 
-    @SubscribeEvent public static void use(InputEvent.InteractionKeyMappingTriggered event){
-        if(!active||!event.isUseItem())return;
-        if(Minecraft.getInstance().hitResult instanceof EntityHitResult hit&&hit.getEntity() instanceof Villager)return;
+    @SubscribeEvent public static boolean use(InputEvent.InteractionKeyMappingTriggered.UseItem event){
+        if(!active||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return false;
+        if(Minecraft.getInstance().hitResult instanceof EntityHitResult hit&&hit.getEntity() instanceof Villager)return false;
         // A use in empty space with an empty hand has no vanilla packet.
-        event.setCanceled(true);
         event.setSwingHand(false);
         active=false;
         ModNetwork.CHANNEL.send(new ModNetwork.CancelRegistration(), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        return true;
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){active=false;}

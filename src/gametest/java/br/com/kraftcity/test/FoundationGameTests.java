@@ -26,7 +26,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 @GameTestDontPrefix
 public final class FoundationGameTests {
     private static void check(boolean condition, String message) {
-        if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(message);
+        if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/residential_dimensions")
@@ -43,7 +43,7 @@ public final class FoundationGameTests {
         check(!anchor.setHeight(26) && !anchor.setHeight(2), "Accepted invalid height");
         var residents = new ArrayList<net.minecraft.world.entity.npc.villager.Villager>();
         for (int index = 0; index <= 7; index++) {
-            var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+            var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             villager.setNoAi(true);
             villager.setPos(origin.getX() + .5, origin.getY() + 1, origin.getZ() + .5);
             level.addFreshEntity(villager);
@@ -60,7 +60,7 @@ public final class FoundationGameTests {
         check(bounds.getXsize() == 15 && bounds.getYsize() == 25 && bounds.getZsize() == 15
                 && home.contains(origin.offset(-7, 25, 7)), "Incorrect 15×15×25 geometry");
         var bed = origin.offset(7, 24, 7);
-        var bedState = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState()
+        var bedState = net.minecraft.world.level.block.Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
                 .setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.EAST);
         level.setBlockAndUpdate(bed.west(), bedState);
         level.setBlockAndUpdate(bed, bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
@@ -75,7 +75,7 @@ public final class FoundationGameTests {
         check(restored.owner(first).size == 15 && restored.owner(first).height() == 25
                 && restored.residentHunger(first) == 6 && restored.bedClaim(first).bed().equals(bed), "Reopen lost data");
         var legacy = saved.getListOrEmpty("homes").stream()
-                .map(CompoundTag.class::cast).filter(tag -> tag.getLong("pos") == origin.asLong()).findFirst().orElseThrow();
+                .map(CompoundTag.class::cast).filter(tag -> tag.getLongOr("pos", 0L) == origin.asLong()).findFirst().orElseThrow();
         legacy.putInt("size", 11);
         legacy.remove("height");
         restored = ResidenceData.load(saved);
@@ -189,7 +189,7 @@ public final class FoundationGameTests {
         data.put(new WorkerRecord(UUID.randomUUID(), Optional.empty(), 0, Optional.empty(), Optional.empty(), List.of()));
         CompoundTag duplicate = data.save(new CompoundTag());
         var list = duplicate.getListOrEmpty("workers");
-        list.add(list.getCompound(0).copy());
+        list.add(list.getCompoundOrEmpty(0).copy());
         boolean duplicateRejected = false;
         try { WorkforceData.load(duplicate); } catch (IllegalArgumentException expected) { duplicateRejected = true; }
         check(duplicateRejected, "Duplicate UUID silently overwritten");

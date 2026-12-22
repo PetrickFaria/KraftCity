@@ -9,12 +9,10 @@ read = lambda p: (root / p).read_text(encoding="utf-8")
 
 screen = read("src/main/java/br/com/residenciasaldeoes/client/AnchorScreen.java")
 opacity = read("src/main/java/br/com/residenciasaldeoes/client/ResidentOpacity.java")
-buffer_mixin = read("src/main/java/br/com/residenciasaldeoes/mixin/BufferBuilderOpacityMixin.java")
-name_mixin = read("src/main/java/br/com/residenciasaldeoes/mixin/EntityRendererNameTagOpacityMixin.java")
 render_opacity_mixin = read("src/main/java/br/com/residenciasaldeoes/mixin/LivingEntityRendererOpacityMixin.java")
-buffer_source_opacity = read("src/main/java/br/com/residenciasaldeoes/mixin/ResidentBufferSourceOpacityMixin.java")
-preview_buffers = read("src/main/java/br/com/residenciasaldeoes/client/OpacityPreviewBuffers.java")
-model_part_opacity = read("src/main/java/br/com/residenciasaldeoes/mixin/ModelPartOpacityMixin.java")
+resident_state = read("src/main/java/br/com/residenciasaldeoes/client/render/ResidentVillagerRenderState.java")
+villager_renderer = read("src/main/java/br/com/residenciasaldeoes/mixin/VillagerRendererMixin.java")
+skin_layer = read("src/main/java/br/com/residenciasaldeoes/client/VillagerSkinLayer.java")
 mixins = json.loads(read("src/main/resources/residencias.mixins.json"))
 textures = read("src/main/java/br/com/residenciasaldeoes/client/VillagerSkinTextures.java")
 events = read("src/main/java/br/com/residenciasaldeoes/VillagerResidenceEvents.java")
@@ -25,37 +23,24 @@ model_mixin = read("src/main/java/br/com/residenciasaldeoes/mixin/ResidentSteveM
 model = read("src/main/java/br/com/residenciasaldeoes/client/SteveVillagerModel.java")
 data = read("src/main/java/br/com/residenciasaldeoes/data/ResidenceData.java")
 
-assert "new OpacityPreviewBuffers(bufferSource,pendingOpacity)" in screen
-assert "dispatcher.render(skinPreviewVillager,0,0,0,0,1.0F,poses,previewBuffers,15728880)" in screen
-assert "bufferSource.endBatch()" in screen
-assert "isPreviewRendering()" in buffer_mixin
-assert "if(ResidentOpacity.isPreviewRendering())return alpha;" in buffer_mixin
+assert "renderer.createRenderState(skinPreviewVillager,1F)" in screen
+assert "graphics.entity(state,scale*factor,translation,rotation,pitch" in screen
+assert "state.nameTag=null" in screen and "state.shadowPieces.clear()" in screen
 assert 'method = "getRenderType"' in render_opacity_mixin
-assert "ResidentAppearanceModels.usesSteve(villager)" in render_opacity_mixin
-assert "ResidentOpacity.renderingPercent() < 100" in render_opacity_mixin
-assert "@org.spongepowered.asm.mixin.Shadow" not in render_opacity_mixin
-assert "EntityRenderer<LivingEntity>" in render_opacity_mixin and ".getTextureLocation(entity)" in render_opacity_mixin
-assert "MultiBufferSource.BufferSource" in buffer_source_opacity
-assert "OpacityPreviewBuffers.withOpacity" in buffer_source_opacity
-assert "ResidentOpacity.renderingNameTag()" in buffer_source_opacity
-assert "ResidentBufferSourceOpacityMixin" not in mixins["client"]
-assert "BufferBuilderOpacityMixin" not in mixins["client"]
-assert "ModelPartOpacityMixin" in mixins["client"]
-# EMF model parts can bypass ModelPart.compile and emit vanilla cubes directly.
-assert "@Mixin(ModelPart.Cube.class)" in model_part_opacity
-shader = read("src/main/resources/assets/residenciasaldeoes/shaders/core/resident_skin_alpha.fsh")
-assert "texture(Sampler0, texCoord0)" in shader and "color.a <= 0.0" in shader
-assert shader.count("color *= vertexColor * ColorModulator") == 1
-
-assert 'method = "compile(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V"' in model_part_opacity
-assert "ResidentOpacity.renderingPercent() / 100.0F" in model_part_opacity
-assert "ResidentOpacity.isPreviewRendering()" in model_part_opacity
-assert "target.color(red,green,blue,adjusted)" in preview_buffers
-assert "sendOpacity(player,villager.getUUID(),data.residentOpacity(villager.getUUID()))" in read("src/main/java/br/com/residenciasaldeoes/VillagerResidenceEvents.java")
-assert "beginPreviewRender(skinPreviewVillager)" in screen
-assert "if (renderingNameTag()) return 100;" in opacity
-assert "renderNameTag" in name_mixin and "beginNameTag" in name_mixin and "endNameTag" in name_mixin
-assert "EntityRendererNameTagOpacityMixin" in mixins["client"]
+assert 'method = "getModelTint"' in render_opacity_mixin
+assert "resident.opacity < 100" in render_opacity_mixin
+assert "VillagerSkinTextures.hasFractionalAlpha(resident.skin)" in render_opacity_mixin
+assert "RenderTypes.entityTranslucent(renderer.getTextureLocation(state))" in render_opacity_mixin
+assert "ARGB.color(Math.round(opacity * 2.55F), 255, 255, 255)" in resident_state
+assert "callback.setReturnValue(resident.tint())" in render_opacity_mixin
+assert "LivingEntityRendererOpacityMixin" in mixins["client"]
+assert "getModelTint" in render_opacity_mixin and "renderNameTag" not in render_opacity_mixin
+assert "extractResident(villager, partialTick)" in villager_renderer
+assert "resident.completeSkin" in villager_renderer and "callback.setReturnValue(resident.skin)" in villager_renderer
+assert "RenderTypes.entityTranslucent(resident.skin)" in skin_layer
+assert "RenderTypes.entityTranslucent(texture)" in skin_layer and "resident.tint()" in skin_layer
+assert "VillagerSkinTextures.outerParts(id)" in skin_layer and "VillagerSkinTextures.accessories(id)" in skin_layer
+assert "sendOpacity(player,villager.getUUID(),data.residentOpacity(villager.getUUID()))" in events
 assert "Set.of(64, 128, 256, 512, 1024)" in textures
 
 # Validate PNG dimensions and alpha-capable format using only Python's stdlib;
@@ -143,8 +128,8 @@ assert "openTransferDoors(level,villager)" in events and "withinDoorBounds(pos,h
 assert "transferRouteUsesDoor(level,data,doorPos)" in events
 assert "courier_opens_only_a_residential_door_on_its_active_path" in read("src/gametest/java/br/com/residenciasaldeoes/test/ResidenceGameTests.java")
 assert "STEVE" in model_type and "residentModel" in data and "model_type" in data
-assert "ResidentAppearanceModels.usesSteve(villager)" in model_mixin
-assert "class SteveVillagerModel extends PlayerModel<Villager>" in model
+assert "resident.steve" in model_mixin and "ResidentAppearanceModels.usesSteve(villager)" in resident_state
+assert "class SteveVillagerModel extends EntityModel<VillagerRenderState>" in model and "new PlayerModel(root, false)" in model
 assert "PlayerModel.createMesh(new CubeDeformation(0.0F), false)" in model
 assert "import net.minecraft.client.model.VillagerModel;" not in model
 assert "extends VillagerModel<" not in model and "hat_rim" not in model
@@ -160,4 +145,4 @@ assert "night_rain_wakes_only_one_resident_to_close_a_door_and_return_to_bed" in
 assert "bedless_night_stroll_does_not_reopen_completed_door" in gametests
 workflow = read(".github/workflows/build.yml")
 assert "python3 tools/run_visual_ci.py" in workflow
-print("Continuous preview shader alpha, name-tag separation, 64–1024 templates, UV accessory transparency, 100-tick residential door scans, physical resident close routes, rain sleep priority, and bed recovery verified.")
+print("Continuous preview render-state alpha, name-tag separation, 64–1024 templates, UV accessory transparency, 100-tick residential door scans, physical resident close routes, rain sleep priority, and bed recovery verified.")

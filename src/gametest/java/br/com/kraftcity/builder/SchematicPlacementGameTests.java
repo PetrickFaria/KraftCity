@@ -27,7 +27,7 @@ import net.minecraftforge.gametest.GameTestDontPrefix;
 @GameTestDontPrefix
 public final class SchematicPlacementGameTests {
     private static void check(boolean condition, String message) {
-        if (!condition) throw new GameTestAssertException(message);
+        if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
@@ -38,8 +38,8 @@ public final class SchematicPlacementGameTests {
             new Blueprint.Cell(new BlockPos(3,2,1),Blocks.DIRT.defaultBlockState()),
             new Blueprint.Cell(new BlockPos(4,2,1),Blocks.COBBLESTONE.defaultBlockState())),"").save();
         var palette=imported.getListOrEmpty("palette");
-        palette.getCompound(1).putString("Name","unknown_fixture:limestone");
-        palette.getCompound(2).putString("Name","unknown_fixture:roofing");
+        palette.getCompoundOrEmpty(1).putString("Name","unknown_fixture:limestone");
+        palette.getCompoundOrEmpty(2).putString("Name","unknown_fixture:roofing");
         var original=imported.copy();
         var blueprint=Blueprint.readImport(imported,"Integração",null);
         var unknown=Set.of(new BlockPos(2,1,1),new BlockPos(3,2,1),new BlockPos(4,2,1));
@@ -61,22 +61,22 @@ public final class SchematicPlacementGameTests {
         check(printed.is(BuilderModule.PAPER.get())&&data.ink==96&&data.stock.getItem(26).getCount()==5,
             "Printing cost or material reservation changed");
         var restored=BuilderData.load(data.save(new CompoundTag()));
-        var paper=restored.papers.get(printed.getTag().getUUID("KraftCityPaper"));
+        var paper=restored.papers.get(br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(printed).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         var adapted=restored.blueprint(paper);
         check(paper.issued&&paper.replacementPositions.equals(unknown)&&adapted.problems.isEmpty()
             &&adapted.materials.equals(Map.of(Items.STONE,1,Items.SPRUCE_PLANKS,3)),"Saved project lost its replacement receipt");
         check(blueprint.cells.stream().map(Blueprint.Cell::pos).toList().equals(adapted.cells.stream().map(Blueprint.Cell::pos).toList())
             &&restored.library.get(blueprint.id).unknownPositions().equals(unknown)&&imported.equals(original),
             "Replacement shifted active indices or modified the original");
-        palette.getCompound(0).putString("Name","minecraft:command_block");
+        palette.getCompoundOrEmpty(0).putString("Name","minecraft:command_block");
         var forbidden=Blueprint.readImport(imported,"Protegido",null);
         data.library.put(forbidden.id,forbidden);
         check(!forbidden.hardProblems.isEmpty()&&!data.print(forbidden.id,owner,replacement),
             "Consent bypassed a forbidden block");
-        imported.getListOrEmpty("blocks").getCompound(0).putInt("state",99);
+        imported.getListOrEmpty("blocks").getCompoundOrEmpty(0).putInt("state",99);
         try {
             Blueprint.readImport(imported,"Malformado",null);
-            throw new GameTestAssertException("Malformed indices were accepted");
+            throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Malformed indices were accepted"), 0);
         }catch(IllegalArgumentException expected){
             check(expected.getMessage().contains("paleta"),"Malformed scheme rejected for the wrong reason");
         }
@@ -89,8 +89,8 @@ public final class SchematicPlacementGameTests {
         data.stock.setItem(26,new ItemStack(Items.STONE,20));
         var row=BuilderNetwork.materialRows(data,Map.of(Items.STONE,100),Map.of(Items.STONE,90),
             Map.of(Items.STONE,60),Map.of(Items.STONE,9)).getCompoundOrEmpty(0);
-        check(row.getInt("stock")==20&&row.getInt("linked")==60&&row.getInt("reserved")==9
-            &&row.getInt("satisfied")==10&&row.getInt("missing")==19,"The ledger double counted stock or a reservation");
+        check(row.getIntOr("stock", 0)==20&&row.getIntOr("linked", 0)==60&&row.getIntOr("reserved", 0)==9
+            &&row.getIntOr("satisfied", 0)==10&&row.getIntOr("missing", 0)==19,"The ledger double counted stock or a reservation");
         var paper=new BuilderData.Paper(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
         var job=new BuilderData.Job(UUID.randomUUID(),paper,false);
         for(var status:Map.of("Aguardando esmeraldas.","Precisa de Esmeraldas",
@@ -207,7 +207,7 @@ public final class SchematicPlacementGameTests {
         var restored=BuilderData.load(saved).papers.get(draft.id);
         check(restored.origin.equals(draft.origin)&&restored.positioned&&restored.rotation==3&&restored.mirror==2
             &&restored.reference==Direction.EAST&&restored.front==Direction.WEST&&!restored.confirmed&&restored.job==null&&restored.schema.equals(draft.schema),"Draft persistence approved or lost the paper");
-        var old=saved.getListOrEmpty("papers").getCompound(0);
+        var old=saved.getListOrEmpty("papers").getCompoundOrEmpty(0);
         old.remove("positioned");
         old.remove("reference");
         old.remove("front");

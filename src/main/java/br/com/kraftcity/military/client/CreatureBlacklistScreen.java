@@ -3,7 +3,7 @@ package br.com.kraftcity.military.client;
 import br.com.kraftcity.military.MilitaryNetwork;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -107,22 +107,21 @@ public final class CreatureBlacklistScreen extends Screen {
         rows.add(button(108,198,130,back,this::onClose));
     }
 
-    @Override public void tick(){if(search!=null)search.tick();}
 
-    @Override public boolean mouseScrolled(double x,double y,double delta){
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double delta){
         page+=delta<0?1:-1;
         showRows();
         return true;
     }
 
-    @Override public void render(PoseStack pose,int mouseX,int mouseY,float partial){
-        renderBackground(pose);
+    @Override public void extractRenderState(GuiGraphicsExtractor pose){
+
         KraftGui.panel(pose,left,top,WIDTH,HEIGHT);
         KraftGui.header(pose,left,top,WIDTH,21);
         KraftGui.well(pose,left+6,top+66,WIDTH-12,126);
-        drawCenteredString(pose,font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
-        super.render(pose,mouseX,mouseY,partial);
+        pose.centeredText(font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
+        super.extractRenderState(pose);
     }
 
-    @Override public void onClose(){minecraft.setScreen(previous);}
+    @Override public void onClose(){minecraft.gui.setScreen(previous);}
 }

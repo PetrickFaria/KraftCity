@@ -23,7 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -101,7 +101,7 @@ public final class AquaristVisualCheck {
                 WorkforceData.get(server.overworld())
                         .setProgress(worker.getUUID(),Profession.AQUARIST.id(),1,630);
                 var player=server.getPlayerList().getPlayer(viewer);
-                player.teleportTo(server.overworld(),POST.getX()+4.5,-56,POST.getZ()+3.5,128,12);
+                player.teleportTo(server.overworld(),POST.getX()+4.5,-56,POST.getZ()+3.5, java.util.Set.of(),128,12, true);
                 WorkBlock.open(player,station);
             });
         } else return;
@@ -110,7 +110,7 @@ public final class AquaristVisualCheck {
     }
 
     private static void screenshot(Minecraft client,String name) {
-        Screenshot.grab(new File("../build"),name,client.getMainRenderTarget(),message->{});
+        Screenshot.grab(new File("../build"),name,client.gameRenderer.mainRenderTarget(), 1, message->{});
     }
 
     public static boolean tick(Minecraft client) {
@@ -162,13 +162,13 @@ public final class AquaristVisualCheck {
             click(screen,axolotl,0);
             stage=5;
         } else if (stage==5 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
-            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
             stage=6;
         } else if (stage==6 && menu.getSlot(0).getItem().isEmpty() && menu.getCarried().is(Items.AXOLOTL_BUCKET)
                 && axolotl==null) {
             server.execute(()->collected=server.overworld().getEntity(firstAnimal)==null);
             if (!collected) return false;
-            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ContainerInput.PICKUP,client.player);
             stage=7;
         } else if (stage==7 && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.getCarried().isEmpty()
                 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
@@ -217,11 +217,11 @@ public final class AquaristVisualCheck {
             check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 0%")
                     &&client.font.width(screen.progressLabel())<=156
                     &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
-            client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ContainerInput.QUICK_MOVE,client.player);
             stage=10;
         }else if(stage==10&&menu.deposited()==9){
             check(!confirm.active,"Nine emeralds enabled payment");
-            client.gameMode.handleInventoryMouseClick(menu.containerId,2,0,ClickType.QUICK_MOVE,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,2,0,ContainerInput.QUICK_MOVE,client.player);
             stage=11;
         }else if(stage==11&&menu.deposited()==10&&confirm.active){
             click(screen,confirm,0);
@@ -237,26 +237,26 @@ public final class AquaristVisualCheck {
 
     private static void setup(MinecraftServer server,UUID viewer) {
         var level=server.overworld();
-        level.setDayTime(1000);
-        level.setWeatherParameters(12000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.getServer().setWeatherParameters(12000,0,false,false);
         for (var cell:BlockPos.betweenClosed(POST.offset(-2,0,-2),POST.offset(5,7,2))) {
             boolean wall=cell.getX()==POST.getX()-2||cell.getX()==POST.getX()+5||Math.abs(cell.getZ()-POST.getZ())==2;
             level.setBlockAndUpdate(cell,wall?Blocks.GLASS.defaultBlockState():cell.getY()==POST.getY()?Blocks.STONE.defaultBlockState():Blocks.WATER.defaultBlockState());
         }
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(POST.east().above()).add(0,.03,0));
         level.addFreshEntity(worker);
         check(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Aquarist visual fixture housing");
         var player=server.getPlayerList().getPlayer(viewer);
         level.setBlockAndUpdate(POST.offset(4,2,3),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST.offset(11,3,4),Blocks.STONE.defaultBlockState());
-        player.teleportTo(level,POST.getX()+6.5,POST.getY()+4,POST.getZ()+2.5,111,12);
+        player.teleportTo(level,POST.getX()+6.5,POST.getY()+4,POST.getZ()+2.5, java.util.Set.of(),111,12, true);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
         station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(player,station,worker.getUUID(),Profession.AQUARIST).equals("ok"),"Aquarist visual fixture hire");
-        player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5,114,8);
+        player.teleportTo(level,POST.getX()+11.5,POST.getY()+4,POST.getZ()+4.5, java.util.Set.of(),114,8, true);
         station.setItem(0,new ItemStack(Items.AXOLOTL_BUCKET));
         AquaristWork.maintain(level,station,worker);
         firstAnimal=AquariumAnimals.link(station,0).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
@@ -289,22 +289,22 @@ public final class AquaristVisualCheck {
     }
 
     private static void click(Screen screen,Button button,int mouse) {
-        double x=button.x+button.getWidth()/2.0,y=button.y+button.getHeight()/2.0;
+        double x=button.getX()+button.getWidth()/2.0,y=button.getY()+button.getHeight()/2.0;
         check(screen.mouseClicked(x,y,mouse),"Real client click was not handled");
         screen.mouseReleased(x,y,mouse);
     }
 
     private static boolean capture(Minecraft client,Button button,boolean queued,String name) {
-        try(var frame=Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+        try(var frame=Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget())) {
             double scaleX=frame.getWidth()/(double)client.getWindow().getGuiScaledWidth();
             double scaleY=frame.getHeight()/(double)client.getWindow().getGuiScaledHeight();
-            int sample=frame.getPixelRGBA((int)((button.x+5.5)*scaleX),(int)((button.y+8.5)*scaleY));
+            int sample=frame.getPixelRGBA((int)((button.getX()+5.5)*scaleX),(int)((button.getY()+8.5)*scaleY));
             int red=sample&255,green=(sample>>8)&255,blue=(sample>>16)&255;
             boolean valid=queued ? green>red+12&&green>blue+12
                     : Math.abs(red-green)<10&&Math.abs(blue-green)<10&&green>35;
             if(!valid)return false;
         }
-        Screenshot.grab(new File("../build"),name,client.getMainRenderTarget(),message->{});
+        Screenshot.grab(new File("../build"),name,client.gameRenderer.mainRenderTarget(), 1, message->{});
         return true;
     }
 

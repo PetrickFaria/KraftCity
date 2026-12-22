@@ -227,13 +227,13 @@ public final class IndustrialWork {
         v.getNavigation().moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,professionalSpeed((ServerLevel)v.level(),v));return false;
     }
     private static void showTool(Villager v,EmploymentData.Station s){
-        if(!v.getPersistentData().contains("KCOriginalHand"))v.getPersistentData().put("KCOriginalHand",v.getMainHandItem().save(new CompoundTag()));
+        if(!v.getPersistentData().contains("KCOriginalHand"))v.getPersistentData().put("KCOriginalHand",br.com.kraftcity.persistence.ItemStackNbt.write(v.getMainHandItem()));
         if(!v.getPersistentData().contains("KCFarmerOriginalPickup")){
             v.getPersistentData().putBoolean("KCFarmerOriginalPickup",v.canPickUpLoot());
             v.setCanPickUpLoot(false);
         }
         if(s.profession==Profession.BEEKEEPER||s.profession==Profession.LUMBERJACK)return;
-        ItemStack view=s.getItem(27).copy();if(s.profession==Profession.FARMER&&view.getItem() instanceof HoeItem)ItemMetadata.update(view, tag -> tag.putBoolean("KCFarmerDisplay", true));if(!ItemStack.matches(v.getMainHandItem(),view)){
+        ItemStack view=s.getItem(27).copy();if(s.profession==Profession.FARMER&&view.is(net.minecraft.tags.ItemTags.HOES))ItemMetadata.update(view, tag -> tag.putBoolean("KCFarmerDisplay", true));if(!ItemStack.matches(v.getMainHandItem(),view)){
             // A visual mirror, never a second inventory; empty drop chance, restored on release.
             v.setItemSlot(EquipmentSlot.MAINHAND,view);v.setDropChance(EquipmentSlot.MAINHAND,0);
         }
@@ -249,7 +249,7 @@ public final class IndustrialWork {
             v.setCanPickUpLoot(v.getPersistentData().getBooleanOr("KCFarmerOriginalPickup", false));
             v.getPersistentData().remove("KCFarmerOriginalPickup");
         }
-        if(v.getPersistentData().contains("KCOriginalHand")){v.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(v.getPersistentData().getCompoundOrEmpty("KCOriginalHand")));v.setDropChance(EquipmentSlot.MAINHAND,.085F);v.getPersistentData().remove("KCOriginalHand");}
+        if(v.getPersistentData().contains("KCOriginalHand")){v.setItemSlot(EquipmentSlot.MAINHAND,br.com.kraftcity.persistence.ItemStackNbt.read(v.getPersistentData().getCompoundOrEmpty("KCOriginalHand")));v.setDropChance(EquipmentSlot.MAINHAND,.085F);v.getPersistentData().remove("KCOriginalHand");}
     }
     private static void move(EmploymentData.Station s,int slot,Predicate<ItemStack> match){
         if(!s.getItem(slot).isEmpty())return;
@@ -295,7 +295,7 @@ public final class IndustrialWork {
     public static boolean husbandryInput(Profession profession,int slot,ItemStack stack){
         return switch(profession){
             case BUTCHER->switch(slot){
-                case EmploymentData.TOOL->stack.getItem() instanceof AxeItem;
+                case EmploymentData.TOOL->stack.is(net.minecraft.tags.ItemTags.AXES);
                 case EmploymentData.INPUT_A->seeds(stack);
                 case EmploymentData.INPUT_B->stack.is(Items.WHEAT);
                 case EmploymentData.EQUIPMENT->stack.is(Items.CARROT);
@@ -330,8 +330,8 @@ public final class IndustrialWork {
             ||stack.is(Items.MELON_SEEDS)||stack.is(Items.PUMPKIN_SEEDS);
     }
     static boolean wolfFood(ItemStack stack) {
-        var properties=stack.getFoodProperties(null);
-        return properties!=null&&properties.isMeat();
+        var properties=stack.get(net.minecraft.core.component.DataComponents.FOOD);
+        return properties!=null&&stack.is(net.minecraft.tags.ItemTags.MEAT);
     }
     /** Simulate the complete output before committing it to professional storage. */
     public static boolean outputs(EmploymentData.Station s,List<ItemStack> outputs,boolean commit){
@@ -424,7 +424,7 @@ public final class IndustrialWork {
     }
 
     private static boolean wolfCare(ServerLevel level,EmploymentData.Station station,Villager worker,Wolf wolf){
-        if(!wolf.isTame()||wolf.getOwnerUUID()!=null||!wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
+        if(!wolf.isTame()||wolf.getOwnerReference()!=null||!wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 ||!station.worker.equals(wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 ||wolf.getHealth()>=wolf.getMaxHealth())return false;
         var state=wolf.getPersistentData();
@@ -439,12 +439,12 @@ public final class IndustrialWork {
         if(!reach(worker,wolf.blockPosition()))return true;
         if(!worker.hasLineOfSight(wolf)||!allowed(level,station,worker,wolf.blockPosition(),wolf,"care")||!wolf.isAlive())return false;
         var item=station.getItem(slot);
-        var food=item.getFoodProperties(wolf);
+        var food=item.get(net.minecraft.core.component.DataComponents.FOOD);
         boolean bone=item.is(Items.BONE);
-        if(!bone&&(food==null||!food.isMeat())||bone&&wolf.getHealth()>=wolf.getMaxHealth()*.5F)return false;
+        if(!bone&&(food==null||!item.is(net.minecraft.tags.ItemTags.MEAT))||bone&&wolf.getHealth()>=wolf.getMaxHealth()*.5F)return false;
         float before=wolf.getHealth();
         state.putLong("KCCareAt",now);
-        wolf.heal(bone?4:food.getNutrition());
+        wolf.heal(bone?4:food.nutrition());
         if(wolf.getHealth()<=before)return false;
         station.removeItem(slot,1);
         IndustrialRules.progress(level,station);
@@ -480,11 +480,11 @@ public final class IndustrialWork {
                 if(l.getGameTime()<wolf.getPersistentData().getLongOr("KCNextTame", 0L))continue;
                 if(!reach(v,wolf.blockPosition()))return true;
                 if(!v.hasLineOfSight(wolf)||!allowed(l,s,v,wolf.blockPosition(),wolf,"tame")
-                        ||!wolf.isAlive()||wolf.isTame()||wolf.getOwnerUUID()!=null||wolf.isAngry())continue;
+                        ||!wolf.isAlive()||wolf.isTame()||wolf.getOwnerReference()!=null||wolf.isAngry())continue;
                 if(!s.getItem(bone).is(Items.BONE)||ButcherWork.linkedWolfCount(l,s)>=capacity)continue;
                 s.removeItem(bone,1);
                 wolf.getPersistentData().putLong("KCNextTame",l.getGameTime()+20);
-                if(l.random.nextInt(3)==0){wolf.getPersistentData().store("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC,s.worker);wolf.setTame(true);wolf.setPersistenceRequired();ButcherWork.recordLinkedWolf(l,s,wolf);IndustrialRules.progress(l,s);}
+                if(l.getRandom().nextInt(3)==0){wolf.getPersistentData().store("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC,s.worker);wolf.setTame(true, true);wolf.setPersistenceRequired();ButcherWork.recordLinkedWolf(l,s,wolf);IndustrialRules.progress(l,s);}
                 return true;
             }
             for(var animal:animals)
@@ -495,12 +495,12 @@ public final class IndustrialWork {
             for(var animal:animals)if(animal instanceof Sheep sheep&&sheep.readyForShearing()){
                 if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
                 Item wool=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();
-                var result=new ItemStack(wool,1+l.random.nextInt(3));
+                var result=new ItemStack(wool,1+l.getRandom().nextInt(3));
                 var reserved = result.copy();
                 reserved.setCount(result.getCount() * ProfessionalToolOutput.capacityMultiplier(tool));
                 if(!insert(s,reserved,false)){FarmerLogistics.blockedOutput(s,-1,0,List.of(reserved));alert(l,s,"space","Sem espaço para lã.");return false;}
                 sheep.setSheared(true);
-                result.setCount(result.getCount() * ProfessionalToolOutput.goldMultiplier(tool, l.random));
+                result.setCount(result.getCount() * ProfessionalToolOutput.goldMultiplier(tool, l.getRandom()));
                 insert(s,result,true);IndustrialRules.wear(l,s,tool);IndustrialRules.progress(l,s);return true;
             }
         }
@@ -550,10 +550,10 @@ public final class IndustrialWork {
                 var species=HerdQuotas.identify(a);
                 if(species==null||ButcherWork.configuredOccupancy(s,species)>=HerdQuotas.configured(s,species))continue;
             }
-            if(a instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerUUID()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
+            if(a instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerReference()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
             for(Animal b:animals){
                 if(b==a||b.getType()!=a.getType()||b.isBaby()||b.getAge()!=0||b.isInLove()||a.distanceToSqr(b)>64)continue;
-                if(b instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerUUID()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
+                if(b instanceof Wolf w&&(w.isOrderedToSit()||w.getOwnerReference()!=null||!w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()||!s.worker.equals(w.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())))continue;
                 int available=0;for(int slot=0;slot<31;slot++)if(slot!=27&&a.isFood(s.getItem(slot))&&b.isFood(s.getItem(slot)))available+=s.getItem(slot).getCount();
                 if(available<2){
                     var supplier=profession==Profession.WOLF_TRAINER?Profession.BUTCHER:Profession.FARMER;
@@ -566,15 +566,15 @@ public final class IndustrialWork {
                 if(!allowed(l,s,v,a.blockPosition(),a,"breed")||!allowed(l,s,v,b.blockPosition(),b,"breed"))return true;
                 AgeableMob baby=a.getBreedOffspring(l,b);if(baby==null)return true;
                 var event=new net.minecraftforge.event.entity.living.BabyEntitySpawnEvent(a,b,baby);
-                if(BabyEntitySpawnEvent.BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
-                baby.setBaby(true);baby.moveTo(a.getX(),a.getY(),a.getZ(),0,0);
+                if(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent.BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
+                baby.setBaby(true);baby.snapTo(a.getX(),a.getY(),a.getZ(),0,0);
                 baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().store("KCIndustryStation", net.minecraft.core.UUIDUtil.CODEC,s.id);
                 if(profession==Profession.WOLF_TRAINER){
                     if(!(baby instanceof Wolf pup)||ButcherWork.linkedWolfCount(l,s)>=IndustrialRules.husbandryCapacity(l,s)
                             ||!(a instanceof Wolf first)||!(b instanceof Wolf second)||first.isOrderedToSit()||second.isOrderedToSit()
                             ||!WolfTrainerWork.managed(l,first)||!WolfTrainerWork.managed(l,second))return true;
                     pup.getPersistentData().store("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC,s.worker);
-                    pup.setTame(true);
+                    pup.setTame(true, true);
                     pup.setPersistenceRequired();
                 }
                 if(!l.addFreshEntity(baby))return true;

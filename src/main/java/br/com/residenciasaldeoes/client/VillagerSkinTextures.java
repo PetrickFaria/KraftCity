@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.*;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import br.com.kraftcity.client.GeneratedTextures;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 
@@ -39,7 +39,6 @@ public final class VillagerSkinTextures {
     }
 
     public static void receive(UUID resident, String key, byte[] png, SkinApplicationMode mode) {
-        Minecraft minecraft = Minecraft.getInstance();
         if (key == null || key.isEmpty() || png == null || png.length == 0) {
             clear(resident);
             return;
@@ -50,7 +49,6 @@ public final class VillagerSkinTextures {
         }
 
         NativeImage image = null;
-        DynamicTexture dynamic = null;
         try {
             image = readSupportedPng(png);
             boolean completeSkin = mode == null || mode == SkinApplicationMode.COMPLETE;
@@ -63,12 +61,9 @@ public final class VillagerSkinTextures {
             // when applicable, only fills Fresh Animations' otherwise-empty facial UVs.
             Identifier location = textureLocation(resident);
             boolean fractional = containsFractionalAlpha(image);
-            dynamic = new DynamicTexture(image);
-            image = null; // DynamicTexture owns the rendered RGBA image from here.
-            dynamic.setFilter(false, false); // nearest-neighbor and no mipmaps
-            minecraft.getTextureManager().register(location, dynamic);
+            GeneratedTextures.register(location,image);
+            image = null;
             if (fractional) FRACTIONAL_ALPHA.add(location); else FRACTIONAL_ALPHA.remove(location);
-            dynamic = null; // TextureManager owns and replaces a texture at the same ID.
             TEXTURES.put(resident, location);
             PNGS.put(resident, png.clone());
             MODES.put(resident, mode == null ? SkinApplicationMode.COMPLETE : mode);
@@ -80,7 +75,6 @@ public final class VillagerSkinTextures {
             LOGGER.warn("Não foi possível registrar a skin do aldeão {}. A skin anterior foi mantida.", resident, error);
         } finally {
             if (image != null) image.close();
-            if (dynamic != null) dynamic.close();
         }
     }
 
@@ -125,7 +119,7 @@ public final class VillagerSkinTextures {
     private static boolean containsFractionalAlpha(NativeImage image) {
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) {
-                int alpha = image.getPixelRGBA(x, y) >>> 24;
+                int alpha = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, x, y) >>> 24;
                 if (alpha > 0 && alpha < 255) return true;
             }
         }
@@ -151,7 +145,6 @@ public final class VillagerSkinTextures {
     private static RegisteredTexture registerPng(UUID id, String path, byte[] data, boolean completeSkin) throws Exception {
         NativeImage image = readSupportedPng(data);
         int scale = image.getWidth() / 64;
-        DynamicTexture dynamic = null;
         try {
             NativeImage renderImage = FreshAnimationsFaceTextureAdapter.adaptIfAvailable(image, completeSkin);
             if (renderImage != image) {
@@ -159,17 +152,13 @@ public final class VillagerSkinTextures {
                 image = renderImage;
             }
             boolean fractional = containsFractionalAlpha(image);
-            dynamic = new DynamicTexture(image);
-            image = null; // DynamicTexture owns the image.
-            dynamic.setFilter(false, false);
             Identifier location = textureLocation(id, path);
-            Minecraft.getInstance().getTextureManager().register(location, dynamic);
+            GeneratedTextures.register(location,image);
+            image = null;
             if (fractional) FRACTIONAL_ALPHA.add(location); else FRACTIONAL_ALPHA.remove(location);
-            dynamic = null; // TextureManager owns the texture.
             return new RegisteredTexture(location, scale);
         } finally {
             if (image != null) image.close();
-            if (dynamic != null) dynamic.close();
         }
     }
 
@@ -210,7 +199,7 @@ public final class VillagerSkinTextures {
         if (textures != null) {
             for (Identifier location : textures.values()) {
                 FRACTIONAL_ALPHA.remove(location);
-                Minecraft.getInstance().getTextureManager().release(location);
+                GeneratedTextures.release(location);
             }
         }
         EXTRA_TEXTURE_SCALES.remove(id);
@@ -234,11 +223,10 @@ public final class VillagerSkinTextures {
     public static List<PreparedPart> accessories(UUID id) { return ACCESSORIES.getOrDefault(id, List.of()); }
 
     public static void clear(UUID resident) {
-        Minecraft minecraft = Minecraft.getInstance();
         Identifier texture = TEXTURES.remove(resident);
         if (texture != null) {
             FRACTIONAL_ALPHA.remove(texture);
-            minecraft.getTextureManager().release(texture);
+            GeneratedTextures.release(texture);
         }
         releaseExtras(resident);
         PNGS.remove(resident);
@@ -249,8 +237,7 @@ public final class VillagerSkinTextures {
     }
 
     public static void clearAll() {
-        Minecraft minecraft = Minecraft.getInstance();
-        for (Identifier texture : TEXTURES.values()) minecraft.getTextureManager().release(texture);
+        for (Identifier texture : TEXTURES.values()) GeneratedTextures.release(texture);
         TEXTURES.clear();
         for (UUID id : new ArrayList<>(EXTRA_TEXTURES.keySet())) releaseExtras(id);
         WARDROBES.clear();

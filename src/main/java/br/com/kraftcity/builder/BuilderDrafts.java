@@ -237,7 +237,7 @@ final class BuilderDrafts {
         int rotation = Integer.parseInt(parts[3]), mirror = Integer.parseInt(parts[4]);
         if (rotation < 0 || rotation > 3 || mirror < 0 || mirror > 2
                 || Math.abs((long)x) >= 30_000_000 || Math.abs((long)z) >= 30_000_000
-                || y < player.level().getMinY() || y >= player.level().getMaxBuildHeight()) {
+                || y < player.level().getMinY() || y >= (player.level().getMaxY()+1)) {
             BuilderNetwork.notice(player,"Coordenadas ou transformação fora dos limites.");
             return;
         }

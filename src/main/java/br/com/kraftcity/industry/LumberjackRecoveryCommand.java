@@ -4,6 +4,7 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -18,7 +19,7 @@ public final class LumberjackRecoveryCommand {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("lenhador").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
+            Commands.literal("lenhador").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("recuperar_arvore").then(
                     Commands.argument("posto", BlockPosArgument.blockPos()).then(
                         Commands.argument("raiz", BlockPosArgument.blockPos()).then(
@@ -43,7 +44,7 @@ public final class LumberjackRecoveryCommand {
                 + "como madeira colocada e com todas as raízes na área do posto."));
             return 0;
         }
-        source.sendSuccess(Component.literal("Liberadas " + removed + " marcações da árvore em "
+        source.sendSuccess(() -> Component.literal("Liberadas " + removed + " marcações da árvore em "
             + root.toShortString() + " para colheita pelo Lenhador."), true);
         return removed;
     }

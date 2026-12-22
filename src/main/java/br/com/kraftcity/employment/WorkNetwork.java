@@ -51,11 +51,12 @@ public final class WorkNetwork {
     }
     public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,int herdQuotas){
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);b.writeBoolean(collectorSourceLinked);
-            b.writeCollection(quotas,(buffer,quota)->{
-                buffer.writeIdentifier(quota.item());
-                buffer.writeVarInt(quota.used());
-                buffer.writeVarInt(quota.limit());
-            });
+            b.writeVarInt(quotas.size());
+            for (var quota : quotas) {
+                b.writeIdentifier(quota.item());
+                b.writeVarInt(quota.used());
+                b.writeVarInt(quota.limit());
+            }
             b.writeVarInt(grillMeatToday);
             b.writeVarInt(herdQuotas);
         }
@@ -74,11 +75,12 @@ public final class WorkNetwork {
                            boolean floating,net.minecraft.world.item.ItemStack stowed){
         void encode(FriendlyByteBuf b){
             b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);
-            b.writeBoolean(producing);b.writeBoolean(floating);b.writeItem(stowed);
+            b.writeBoolean(producing);b.writeBoolean(floating);
+            net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.encode((net.minecraft.network.RegistryFriendlyByteBuf)b,stowed);
         }
         static Activity decode(FriendlyByteBuf b){
             return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),
-                    b.readBoolean(),b.readBoolean(),b.readItem());
+                    b.readBoolean(),b.readBoolean(),net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.decode((net.minecraft.network.RegistryFriendlyByteBuf)b));
         }
         void handle(CustomPayloadEvent.Context c){
             br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkerPose.receive(

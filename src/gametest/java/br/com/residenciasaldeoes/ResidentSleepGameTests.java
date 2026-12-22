@@ -25,7 +25,7 @@ import net.minecraftforge.gametest.GameTestDontPrefix;
 @GameTestDontPrefix
 public final class ResidentSleepGameTests {
     private static void check(boolean condition,String message){
-        if(!condition)throw new GameTestAssertException(message);
+        if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/resident_healing_contracts")
@@ -35,7 +35,7 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         var bed=home.east(2).above();
-        var state=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(bed.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(bed.west().below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(bed.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
@@ -66,7 +66,7 @@ public final class ResidentSleepGameTests {
             villager.setHealth(initial);
             villager.startSleeping(bed);
             if(job==Profession.SOLDIER){
-                level.setDayTime(13000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);
                 br.com.kraftcity.military.Military.tick(level,EmploymentData.get(level).assigned(villager.getUUID()),villager);
                 check(villager.getHealth()==initial,"Military rest added a second heal");
             }
@@ -120,7 +120,7 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7, 7);
         var head=home.east(2).above();
-        var state=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(head.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(head.west().below(),Blocks.COBBLESTONE.defaultBlockState());
         level.setBlockAndUpdate(head.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
@@ -130,7 +130,7 @@ public final class ResidentSleepGameTests {
         check(sleeper.hurt(net.minecraft.world.damagesource.DamageSource.GENERIC,8),"Test injury was rejected");
         check(sleeper.getHealth()==12,"Damage changed unexpectedly");
         check(ResidenceData.get(level).link(level,home,sleeper).equals("ok"),"Resident link failed");
-        level.setDayTime(13000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);
         sleeper.startSleeping(head);
         helper.startSequence().thenExecuteFor(590,()->{
             check(sleeper.isSleeping()&&sleeper.getHealth()==12,"Healing occurred before 30 seconds");

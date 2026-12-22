@@ -144,7 +144,7 @@ public final class ResidentPassage {
 
     private static BlockPos findSiding(ServerLevel level,Villager worker,Vec3 heading){
         if(!worker.onGround()||worker.onClimbable()||Employment.fleeing(worker)||BuilderSafety.evacuating(worker))return null;
-        var forward=Direction.getNearest(heading.x,0,heading.z);
+        var forward=Direction.getApproximateNearest(heading.x,0,heading.z);
         var right=worker.blockPosition().relative(forward.getClockWise());
         if(clear(level,worker,right,Vec3.atBottomCenterOf(right)))return right;
         var left=worker.blockPosition().relative(forward.getCounterClockWise());
@@ -154,7 +154,7 @@ public final class ResidentPassage {
     private static boolean clear(ServerLevel level,Villager worker,BlockPos feet,Vec3 destination){
         if(!level.hasChunkAt(feet)||!level.getWorldBorder().isWithinBounds(feet)
                 ||!level.getBlockState(feet.below()).isFaceSturdy(level,feet.below(),Direction.UP)
-                ||WalkNodeEvaluator.getBlockPathTypeStatic(level,feet.mutable())!=PathType.WALKABLE
+                ||WalkNodeEvaluator.getPathTypeStatic(worker,feet)!=PathType.WALKABLE
                 ||!ResidentWorkplaceRoutes.canStep(ResidentWorkplaceRoutes.exclusions(level,worker),worker.position(),destination))return false;
         var from=worker.position();
         if(BuilderSafety.hasProtectedSites(level)

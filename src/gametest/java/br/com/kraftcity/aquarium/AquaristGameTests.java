@@ -32,7 +32,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -56,7 +56,7 @@ public final class AquaristGameTests {
     private record Fixture(ServerLevel level, EmploymentData.Station post, Villager worker, ServerPlayer player) {}
 
     private static void check(boolean value, String description) {
-        if (!value) throw new GameTestAssertException(description);
+        if (!value) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(description), 0);
     }
 
     private static Fixture fixture(GameTestHelper h) {
@@ -74,8 +74,8 @@ public final class AquaristGameTests {
 
     private static Fixture fixture(GameTestHelper h, BlockPos post, BlockPos home, Villager worker) {
         var level=h.getLevel();
-        level.setDayTime(1000);
-        level.setWeatherParameters(12000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.getServer().setWeatherParameters(12000,0,false,false);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
         player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
@@ -137,7 +137,7 @@ public final class AquaristGameTests {
                 && !menu.getSlot(AquaristWork.KELP).mayPlace(new ItemStack(Items.SEAGRASS))
                 && !menu.getSlot(0).mayPlace(new ItemStack(Items.MILK_BUCKET)),"Slot filters");
         var fish=new ItemStack(Items.TROPICAL_FISH_BUCKET);
-        fish.getOrCreateTag().putInt("BucketVariantTag",65536);
+        net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.BUCKET_ENTITY_DATA, fish, data -> data.putInt("BucketVariantTag", 65536));
         f.post.setItem(0,fish);
         check(AquariumWater.scan(f.level,f.worker,f.post.pos)==null,"Dry post accepted");
         AquaristWork.maintain(f.level,f.post,f.worker);
@@ -155,12 +155,12 @@ public final class AquaristGameTests {
         check(f.post.getItem(16).isEmpty() && menu.slots.size()==52,"Stocking generated additional buckets");
         var originalId=axolotl.getUUID();
         long xp=experience(f);
-        menu.clicked(1,0,ClickType.PICKUP,f.player);
+        menu.clicked(1,0,ContainerInput.PICKUP,f.player);
         check(menu.getCarried().is(Items.AXOLOTL_BUCKET) && !AquariumBuckets.isBound(menu.getCarried())
                 && f.post.getItem(1).isEmpty() && f.level.getEntity(originalId)==null && experience(f)==xp,
                 "Normal collection lost the filled bucket, animal identity or progress");
         var duplicate=menu.getCarried().copy();
-        menu.clicked(2,0,ClickType.PICKUP,f.player);
+        menu.clicked(2,0,ContainerInput.PICKUP,f.player);
         check(menu.getCarried().isEmpty() && AquariumStock.linked(f.post,2)
                 && originalId.equals(AquariumAnimals.link(f.post,2).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 && !AquariumBuckets.canEmpty(f.level,duplicate),"Reinsertion duplicated or changed the animal");
@@ -193,7 +193,7 @@ public final class AquaristGameTests {
         puffer.playerTouch(f.player);
         check(!f.player.hasEffect(poison)&&f.player.getHealth()==f.player.getMaxHealth(),
                 "Vanilla contact harmed a player");
-        var wild=net.minecraft.world.entity.EntityTypes.PUFFERFISH.create(f.level);
+        var wild=net.minecraft.world.entity.EntityTypes.PUFFERFISH.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(f.worker.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(wild),1)
             &&f.worker.addEffect(new net.minecraft.world.effect.MobEffectInstance(poison,60),wild),
             "Wild pufferfish were accidentally made harmless");
@@ -217,11 +217,12 @@ public final class AquaristGameTests {
         for(int slot=0;slot<items.size();slot++){
             var input=new ItemStack(items.get(slot));
             input.setHoverName(net.minecraft.network.chat.Component.literal("Peixe "+slot));
-            input.getOrCreateTag().putInt("CustomBucketMarker",100+slot);
-            if(input.is(Items.TADPOLE_BUCKET))input.getOrCreateTag().putInt("Age",1234);
+            int marker = 100 + slot;
+            br.com.kraftcity.persistence.ItemMetadata.update(input, data -> data.putInt("CustomBucketMarker", marker));
+            if(input.is(Items.TADPOLE_BUCKET))net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.BUCKET_ENTITY_DATA, input, data -> data.putInt("Age", 1234));
             menu.setCarried(input);
             check(menu.getSlot(slot).mayPlace(input),"Rejected "+items.get(slot));
-            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            menu.clicked(slot,0,ContainerInput.PICKUP,f.player);
             var bond=AquariumAnimals.link(f.post,slot);
             var animal=AquariumAnimals.linked(f.level,f.post,bond);
             check(animal!=null&&animal.getType()==types.get(slot)&&animal.isPersistenceRequired()
@@ -230,19 +231,19 @@ public final class AquaristGameTests {
             var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
             check(AquariumAnimals.link(restored,slot).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getUUID())
                     && AquariumBuckets.isBound(restored.getItem(slot)),"The save lost the extended bucket bond");
-            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            menu.clicked(slot,0,ContainerInput.PICKUP,f.player);
             var held=menu.getCarried();
-            check(held.is(items.get(slot))&&held.getTag().getInt("CustomBucketMarker")==100+slot
+            check(held.is(items.get(slot))&&br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(held).getIntOr("CustomBucketMarker", 0)==100+slot
                     &&held.getHoverName().getString().equals("Peixe "+slot)&&f.level.getEntity(animal.getUUID())==null,
                     "Return lost data or left a duplicate for "+items.get(slot));
-            if(held.is(Items.TADPOLE_BUCKET))check(held.getTag().getInt("Age")==1234,"Tadpole age was lost");
+            if(held.is(Items.TADPOLE_BUCKET))check(held.getOrDefault(net.minecraft.core.component.DataComponents.BUCKET_ENTITY_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag().getIntOr("Age", 0)==1234,"Tadpole age was lost");
             var copy=held.copy();
-            menu.clicked(slot,0,ClickType.PICKUP,f.player);
+            menu.clicked(slot,0,ContainerInput.PICKUP,f.player);
             check(AquariumAnimals.link(f.post,slot).read("animal", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(animal.getUUID())
                     &&!AquariumBuckets.canEmpty(f.level,copy),"Reinsertion duplicated the aquatic animal");
             if(items.get(slot)==Items.TADPOLE_BUCKET){
                 AquariumAnimals.linked(f.level,f.post,AquariumAnimals.link(f.post,slot)).remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
-                menu.clicked(slot,0,ClickType.PICKUP,f.player);
+                menu.clicked(slot,0,ContainerInput.PICKUP,f.player);
                 check(menu.getCarried().isEmpty()&&AquariumStock.linked(f.post,slot)&&AquariumBuckets.isBound(f.post.getItem(slot)),
                         "An unloaded tadpole lost its receipt or returned a duplicate bucket");
             }
@@ -277,29 +278,29 @@ public final class AquaristGameTests {
                 "The occupied slot's receipt can be deployed");
         var playerInventory=f.player.getInventory();
         for(int index=0;index<playerInventory.items.size();index++)playerInventory.setItem(index,new ItemStack(Items.STONE,64));
-        menu.clicked(0,0,ClickType.QUICK_MOVE,f.player);
+        menu.clicked(0,0,ContainerInput.QUICK_MOVE,f.player);
         check(f.level.getEntity(id)==axolotl&&AquariumStock.linked(f.post,0),"Full inventory captured the animal anyway");
         menu.setCarried(new ItemStack(Items.DIRT));
-        menu.clicked(0,0,ClickType.PICKUP,f.player);
+        menu.clicked(0,0,ContainerInput.PICKUP,f.player);
         check(menu.getCarried().is(Items.DIRT)&&f.level.getEntity(id)==axolotl,"Invalid swap displaced the animal");
         menu.setCarried(ItemStack.EMPTY);
         playerInventory.setItem(0,ItemStack.EMPTY);
-        menu.clicked(0,0,ClickType.QUICK_MOVE,f.player);
+        menu.clicked(0,0,ContainerInput.QUICK_MOVE,f.player);
         var collected=playerInventory.getItem(0);
-        check(collected.is(Items.AXOLOTL_BUCKET) && collected.getTag().getFloat("Health")==6
+        check(collected.is(Items.AXOLOTL_BUCKET) && br.com.kraftcity.persistence.ItemMetadata.copy(collected).getFloat("Health")==6
                 && f.post.getItem(0).isEmpty() && f.level.getEntity(id)==null,"Shift transfer lost the animal's health or left a copy");
         menu.setCarried(collected);
         playerInventory.setItem(0,ItemStack.EMPTY);
         // Drag visits two slots, but there is one item to place and one animal to spawn.
-        menu.clicked(-999,0,ClickType.QUICK_CRAFT,f.player);
-        menu.clicked(0,1,ClickType.QUICK_CRAFT,f.player);
-        menu.clicked(1,1,ClickType.QUICK_CRAFT,f.player);
-        menu.clicked(-999,2,ClickType.QUICK_CRAFT,f.player);
+        menu.clicked(-999,0,ContainerInput.QUICK_CRAFT,f.player);
+        menu.clicked(0,1,ContainerInput.QUICK_CRAFT,f.player);
+        menu.clicked(1,1,ContainerInput.QUICK_CRAFT,f.player);
+        menu.clicked(-999,2,ContainerInput.QUICK_CRAFT,f.player);
         check(menu.getCarried().isEmpty() && AquariumStock.linked(f.post,0)!=AquariumStock.linked(f.post,1)
                 && f.level.getEntity(id)!=null,"Dragging did not preserve a unique bond");
         int filled=AquariumStock.linked(f.post,0)?0:1;
         menu.setCarried(new ItemStack(Items.TROPICAL_FISH_BUCKET));
-        menu.clicked(filled,0,ClickType.PICKUP,f.player);
+        menu.clicked(filled,0,ContainerInput.PICKUP,f.player);
         check(menu.getCarried().is(Items.AXOLOTL_BUCKET) && f.level.getEntity(id)==null
                 && AquariumAnimals.link(f.post,filled).getIntOr("species", 0)==AquaticSpecies.TROPICAL_FISH.ordinal(),
                 "Direct swap failed to collect the previous animal and bind the replacement");
@@ -318,7 +319,7 @@ public final class AquaristGameTests {
             var position=new Vec3(f.post.pos.getX()+1.72,f.post.pos.getY()+3.81,f.post.pos.getZ()+.5);
             check(AquariumWater.inWater(f.level,position),"Boundary fixture starts outside the water");
             var motion=new Vec3(.24,0,0);
-            var wild=net.minecraft.world.entity.EntityTypes.TROPICAL_FISH.create(f.level);
+            var wild=net.minecraft.world.entity.EntityTypes.TROPICAL_FISH.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             wild.setPos(position);
             wild.setOnGround(true);
             wild.move(MoverType.SELF,motion);
@@ -370,7 +371,7 @@ public final class AquaristGameTests {
         var restored=EmploymentData.load(EmploymentData.get(f.level).save(new CompoundTag())).station(f.post.id);
         for(var species:speciesList){
             check(AquaristWork.pending(restored,species)==3
-                    && AquaristWork.state(restored).getCompoundOrEmpty("next_birth").getLong(species.key)>f.level.getGameTime(),
+                    && AquaristWork.state(restored).getCompoundOrEmpty("next_birth").getLongOr(species.key, 0L)>f.level.getGameTime(),
                     "Queue or cooldown lost in world data");
         }
         h.succeed();
@@ -439,7 +440,7 @@ public final class AquaristGameTests {
                 &&f.post.getItem(1).isEmpty(),"Second death left a live bucket or repeated the penalty");
         third.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
         var menu=new WorkMenu(3,f.player.getInventory(),f.post,false,null);
-        menu.clicked(2,0,ClickType.PICKUP,f.player);
+        menu.clicked(2,0,ContainerInput.PICKUP,f.player);
         check(experience(f)==floor+20&&AquariumAnimals.display(f.level,f.post,2)==5
                 &&menu.getCarried().isEmpty()&&AquariumBuckets.isBound(f.post.getItem(2)),
                 "Chunk unloading was treated as a capture or death");
@@ -471,7 +472,7 @@ public final class AquaristGameTests {
             original.setCustomName(net.minecraft.network.chat.Component.literal(species.label));
             check(f.level.addFreshEntity(original),"Squid fixture refused spawn");
             f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
-            check(MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(f.player,InteractionHand.MAIN_HAND,original)),
+            check(PlayerInteractEvent.EntityInteractSpecific.BUS.post(new PlayerInteractEvent.EntityInteractSpecific(f.player,InteractionHand.MAIN_HAND,original, net.minecraft.world.phys.Vec3.ZERO)),
                     "Water bucket capture was not recognized");
             var bucket=f.player.getMainHandItem();
             check(bucket.is(species.bucket()) && original.isRemoved(),"Capture duplicated or changed species");
@@ -482,15 +483,15 @@ public final class AquaristGameTests {
             var released=f.level.getEntity(original.getUUID());
             check(released!=null&&released.blockPosition().equals(dry),"Standalone release did not preserve identity");
             f.player.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.WATER_BUCKET));
-            check(MinecraftForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteract(f.player,InteractionHand.MAIN_HAND,released)),
+            check(PlayerInteractEvent.EntityInteractSpecific.BUS.post(new PlayerInteractEvent.EntityInteractSpecific(f.player,InteractionHand.MAIN_HAND,released, net.minecraft.world.phys.Vec3.ZERO)),
                     "Could not capture the released squid again");
             bucket=f.player.getMainHandItem();
             int input=slot++;
             f.post.setItem(input,bucket.copy());
             var veto=new SpawnVeto(original.getUUID());
-            MinecraftForge.EVENT_BUS.register(veto);
+            var spawnListener = EntityJoinLevelEvent.BUS.addListener(veto::joining);
             try { AquaristWork.maintain(f.level,f.post,f.worker); }
-            finally { MinecraftForge.EVENT_BUS.unregister(veto); }
+            finally { EntityJoinLevelEvent.BUS.removeListener(spawnListener); }
             check(f.post.getItem(input).is(species.bucket())&&f.level.getEntity(original.getUUID())==null,
                     "Rejected spawn lost the bucket or left a squid");
             AquaristWork.maintain(f.level,f.post,f.worker);
@@ -505,8 +506,8 @@ public final class AquaristGameTests {
     }
 
     public record SpawnVeto(UUID identity) {
-        @SubscribeEvent public void joining(EntityJoinLevelEvent event) {
-            if (event.getEntity().getUUID().equals(identity)) event.setCanceled(true);
+        public boolean joining(EntityJoinLevelEvent event) {
+            return event.getEntity().getUUID().equals(identity);
         }
     }
 
@@ -598,7 +599,7 @@ public final class AquaristGameTests {
             check(climbed[0] && f.worker.isEyeInFluid(FluidTags.WATER)
                     && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>15 && f.worker.getHealth()>=initialHealth,
                     "Aquarist did not finish the ladder and water commute: "+f.worker.position()+" "+AquaristWork.status(f.post));
-        }).thenExecute(()->level.setDayTime(12100)).thenWaitUntil(()->{
+        }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 12100)).thenWaitUntil(()->{
             check(f.worker.getY()>=home.getY()+1 && Math.abs(f.worker.getX()-home.getX()-.5)<=3.5
                     && Math.abs(f.worker.getZ()-home.getZ()-.5)<=3.5 && f.worker.getHealth()>=initialHealth,
                     "Aquarist did not walk from the raised bank back to the upper residence: "+f.worker.position());
@@ -773,7 +774,7 @@ public final class AquaristGameTests {
                             &&!AquaristWork.floating(f.worker),
                     "Aquarist did not swim down: "+f.worker.position()+" "+AquaristWork.status(f.post));
         }).thenExecute(()->{
-            f.level.setDayTime(13000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.level, 13000);
             check(!AquaristWork.tick(f.level,f.post,f.worker),"Work continues during the night");
             f.worker.setNoAi(true);
         }).thenSucceed();
@@ -800,7 +801,7 @@ public final class AquaristGameTests {
         f.level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(f.level,plate,IronPlateBlock.Food.ROAST,7);
         var bed=home.offset(-2,1,1);
-        var bedState=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
         f.level.setBlockAndUpdate(bed,bedState.setValue(BedBlock.PART,BedPart.FOOT));
         f.level.setBlockAndUpdate(bed.north(),bedState.setValue(BedBlock.PART,BedPart.HEAD));
         var residences=ResidenceData.get(f.level);
@@ -824,12 +825,12 @@ public final class AquaristGameTests {
                     && !ResidentialMeals.ownsNavigation(f.worker),"Aquarist did not resume care after lunch: "+f.worker.position());
         }).thenExecute(()->{
             elapsed[0]=AquaristWork.state(f.post).getIntOr("phase_elapsed", 0);
-            f.level.setDayTime(13200);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.level, 13200);
         }).thenWaitUntil(()->{
             check(f.worker.isSleeping() && f.worker.getSleepingPos().orElseThrow().equals(bed.north())
                     && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)==elapsed[0],
                     "Aquarist did not sleep in its own bed: "+f.worker.position());
-        }).thenExecute(()->f.level.setDayTime(1000)).thenWaitUntil(()->{
+        }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(f.level, 1000)).thenWaitUntil(()->{
             check(!f.worker.isSleeping() && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>elapsed[0]+10
                     && f.worker.isEyeInFluid(FluidTags.WATER),"Aquarist did not resume care in the morning: "+f.worker.position());
             f.worker.setNoAi(true);

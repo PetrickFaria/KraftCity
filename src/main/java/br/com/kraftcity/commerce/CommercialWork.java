@@ -183,15 +183,23 @@ public final class CommercialWork {
         int n=s.getItem(28).is(input)?s.getItem(28).getCount():0;for(int i=0;i<27;i++)if(s.getItem(i).is(input))n+=s.getItem(i).getCount();return n+bakery;}
     static void state(EmploymentData.Station s,String value){if(!s.commerce.getStringOr("status", "").equals(value)){s.commerce.putString("status",value);s.setChanged();}}
     private static void pause(EmploymentData.Station s){state(s,"Pausa noturna/retorno residencial; progresso preservado.");}
-    static boolean fuelAvailable(EmploymentData.Station s,CommercialRecipes.Plan plan){
+    static boolean fuelAvailable(ServerLevel level,EmploymentData.Station s,CommercialRecipes.Plan plan){
         if(EmploymentConfig.COOKING_FUEL.get()!=EmploymentConfig.CookingFuel.VANILLA_FUEL)return false;
         long heat=s.commerce.getLongOr("heat", 0L);
-        for(int i=0;i<31&&heat<plan.heat();i++)if(i!=27&&i!=28&&i!=29)heat+=(long)ForgeHooks.getBurnTime(s.getItem(i),RecipeType.SMELTING)*s.getItem(i).getCount();
+        for(int i=0;i<31&&heat<plan.heat();i++)if(i!=27&&i!=28&&i!=29)heat+=(long)burnTime(level,s.getItem(i))*s.getItem(i).getCount();
         return heat>=plan.heat();
     }
-    static int fuelSlot(Container s){
-        if(ForgeHooks.getBurnTime(s.getItem(30),RecipeType.SMELTING)>0)return 30;
-        for(int i=0;i<27;i++)if(ForgeHooks.getBurnTime(s.getItem(i),RecipeType.SMELTING)>0)return i;return -1;
+    static int fuelSlot(ServerLevel level, Container s){
+        if(burnTime(level,s.getItem(30))>0)return 30;
+        for(int i=0;i<27;i++)if(burnTime(level,s.getItem(i))>0)return i;return -1;
+    }
+    private static int burnTime(ServerLevel level,ItemStack fuel) {
+        var params = new net.minecraft.world.level.storage.loot.LootParams.Builder(level).create();
+        int vanilla = net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.getFromItem(
+                fuel, net.minecraft.core.component.DataComponents.COOKING_FUEL,
+                net.minecraft.world.item.component.CookingFuel::burnTime,
+                new net.minecraft.world.level.storage.loot.LootContext.Builder(params).create(java.util.Optional.empty()),0);
+        return net.minecraftforge.event.ForgeEventFactory.getItemBurnTime(fuel,vanilla,RecipeType.SMELTING);
     }
     public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.remove("baker_completed");s.commerce.putInt("elapsed",0);s.setChanged();}
     public static void clearSamples(){SAMPLES.clear();PRODUCTION.clear();}

@@ -44,7 +44,7 @@ public final class ResidentHunger {
         }
         if (hunger <= CRITICAL && resident.tickCount % DAMAGE_INTERVAL == 0 && resident.getHealth() > 1
                 && !ResidentialMeals.eating(resident)) {
-            resident.hurt(DamageSource.STARVE, Math.min(1, resident.getHealth() - 1));
+            resident.hurtServer(level,level.damageSources().starve(), Math.min(1, resident.getHealth() - 1));
         }
     }
 

@@ -18,7 +18,7 @@ public final class ForestryCoverageGameTests {
             long[] trunks=new long[100];
             for(int i=0;i<trunks.length;i++)
                 trunks[i]=BlockPos.asLong(i%10,i<ratio?7:15,i/10);
-            if (LumberjackTrees.halfInside(area,trunks)!=(ratio>=50)) throw new net.minecraft.gametest.framework.GameTestAssertException("Incorrect coverage for "+ratio+"%");
+            if (LumberjackTrees.halfInside(area,trunks)!=(ratio>=50)) throw new net.minecraft.gametest.framework.GameTestAssertException(net.minecraft.network.chat.Component.literal("Incorrect coverage for "+ratio+"%"), 0);
         }
         helper.succeed();
     }

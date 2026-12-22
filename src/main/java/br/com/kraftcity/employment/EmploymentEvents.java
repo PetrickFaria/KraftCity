@@ -34,15 +34,15 @@ public final class EmploymentEvents {
         if(event.getEntity() instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager zombie)
             WorkerConversion.loseInfectedWorker(level,zombie.getUUID());
     }
-    @SubscribeEvent public void workerBreeding(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
-        if(event.getParentA() instanceof Villager first&&Employment.active(first)
-            ||event.getParentB() instanceof Villager second&&Employment.active(second))event.setCanceled(true);
+    @SubscribeEvent public boolean workerBreeding(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
+        return event.getParentA() instanceof Villager first&&Employment.active(first)
+            ||event.getParentB() instanceof Villager second&&Employment.active(second);
     }
     @SubscribeEvent public void died(LivingDeathEvent event){if(event.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel l&&!WorkerConversion.mayInfect(v,event.getSource())&&!br.com.kraftcity.military.Military.isSoldier(v))Employment.release(l,v.getUUID(),"morte do trabalhador");}
     @SubscribeEvent(priority=Priority.HIGHEST)
-    public void denyDuplicateInfectedIdentity(EntityJoinLevelEvent event){
-        if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager
-            &&WorkerConversion.blockedIdentity(level,villager))event.setCanceled(true);
+    public boolean denyDuplicateInfectedIdentity(EntityJoinLevelEvent event){
+        return event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager
+            &&WorkerConversion.blockedIdentity(level,villager);
     }
     @SubscribeEvent public void joined(EntityJoinLevelEvent event){
         if (!(event.getLevel() instanceof ServerLevel level)) return;
@@ -58,9 +58,9 @@ public final class EmploymentEvents {
     }
 
     @SubscribeEvent(priority=Priority.LOWEST)
-    public void protectResidentsFromCreepers(LivingChangeTargetEvent event) {
-        if (event.getEntity() instanceof Creeper creeper && creeper.level() instanceof ServerLevel level
-                && ResidentThreats.protectedFromCreeper(level, event.getNewTarget())) event.setCanceled(true);
+    public boolean protectResidentsFromCreepers(LivingChangeTargetEvent event) {
+        return event.getEntity() instanceof Creeper creeper && creeper.level() instanceof ServerLevel level
+                && ResidentThreats.protectedFromCreeper(level, event.getNewTarget());
     }
     @SubscribeEvent(priority=Priority.HIGHEST)
     public void survival(net.minecraftforge.event.entity.living.LivingEvent.LivingTickEvent event){
@@ -127,19 +127,21 @@ public final class EmploymentEvents {
             default->worker.getMainHandItem();
         };
         var item=stack.getItem();
-        if(stack.isEmpty()||!(item instanceof TieredItem||item instanceof ShearsItem||item instanceof FishingRodItem
+        if(stack.isEmpty()||!(br.com.kraftcity.industry.IndustrialTools.tieredTool(stack)||item instanceof ShearsItem||item instanceof FishingRodItem
             ||item instanceof ProjectileWeaponItem||item instanceof TridentItem))return ItemStack.EMPTY;
         var view=stack.copy();
         view.setCount(1);
         return view;
     }
 
-    @SubscribeEvent(priority=Priority.HIGH) public void interact(PlayerInteractEvent.EntityInteract event){
-        if(!(event.getEntity() instanceof ServerPlayer player)||!(event.getTarget() instanceof Villager v)||event.getHand()!=InteractionHand.MAIN_HAND)return;
-        var data=player.getPersistentData();if(data.getBooleanOr("residenciasaldeoes_register", false)||data.getBooleanOr("residenciasaldeoes_unlink", false))return;
+    @SubscribeEvent(priority=Priority.HIGH) public boolean interact(PlayerInteractEvent.EntityInteractSpecific event){
+        if(!(event.getEntity() instanceof ServerPlayer player)||!(event.getTarget() instanceof Villager v)||event.getHand()!=InteractionHand.MAIN_HAND)return false;
+        var data=player.getPersistentData();if(data.getBooleanOr("residenciasaldeoes_register", false)||data.getBooleanOr("residenciasaldeoes_unlink", false))return false;
         if(Employment.valid(player.level(),v.getUUID())){
             var s=EmploymentData.get(player.level()).assigned(v.getUUID());
-            WorkBlock.open(player,s,v.getUUID());event.setCanceled(true);event.setCancellationResult(InteractionResult.SUCCESS);
+            WorkBlock.open(player,s,v.getUUID());event.setCancellationResult(InteractionResult.SUCCESS);
+            return true;
         }
+        return false;
     }
 }

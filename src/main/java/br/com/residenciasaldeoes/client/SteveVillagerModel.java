@@ -1,26 +1,54 @@
 package br.com.residenciasaldeoes.client;
 
+import br.com.kraftcity.builder.client.BuilderArmsLayer;
+import br.com.kraftcity.employment.client.WorkerPose;
+import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.VillagerRenderState;
 
-/**
- * Classic-arm player model used only for a resident's appearance.
- * The entity remains a Villager; PlayerModel supplies the correct human proportions,
- * outer skin layers, and standard 64x64 player-skin UV layout.
- */
-public final class SteveVillagerModel extends PlayerModel<Villager> {
+/** Classic player geometry animated from the resident's native villager render state. */
+public final class SteveVillagerModel extends EntityModel<VillagerRenderState> {
+    private final PlayerModel playerModel;
+    private final AvatarRenderState pose = new AvatarRenderState();
+
     public SteveVillagerModel(ModelPart root) {
-        super(root, false);
+        super(root);
+        playerModel = new PlayerModel(root, false);
+        pose.showHat = pose.showJacket = true;
+        pose.showLeftSleeve = pose.showRightSleeve = true;
+        pose.showLeftPants = pose.showRightPants = true;
+    }
+
+    public PlayerModel playerModel() { return playerModel; }
+
+    @Override
+    public void setupAnim(VillagerRenderState state) {
+        pose.ageInTicks = state.ageInTicks;
+        pose.isBaby = state.isBaby;
+        pose.xRot = state.xRot;
+        pose.yRot = state.yRot;
+        pose.walkAnimationPos = state.walkAnimationPos;
+        pose.walkAnimationSpeed = state.walkAnimationSpeed;
+        pose.ageScale = state.ageScale;
+        playerModel.setupAnim(pose);
+        if (!(state instanceof ResidentVillagerRenderState resident) || resident.villager == null
+                || !(resident.building || resident.workArms)) return;
+        var right = playerModel.rightArm;
+        var left = playerModel.leftArm;
+        BuilderArmsLayer.poseArms(resident.villager, right, left, state.walkAnimationPos,
+                state.walkAnimationSpeed, state.ageInTicks, resident.building);
+        playerModel.body.xRot += .27F * WorkerPose.action(resident.villager, state.ageInTicks);
+        playerModel.jacket.loadPose(playerModel.body.storePose());
+        playerModel.rightSleeve.loadPose(right.storePose());
+        playerModel.leftSleeve.loadPose(left.storePose());
     }
 
     public static LayerDefinition createLayer() {
-        return LayerDefinition.create(
-                PlayerModel.createMesh(new CubeDeformation(0.0F), false),
-                64,
-                64
-        );
+        return LayerDefinition.create(PlayerModel.createMesh(new CubeDeformation(0.0F), false), 64, 64);
     }
 }

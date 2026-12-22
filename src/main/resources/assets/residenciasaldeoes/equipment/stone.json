@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "residenciasaldeoes:stone"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "residenciasaldeoes:stone"
+      }
+    ]
+  }
+}

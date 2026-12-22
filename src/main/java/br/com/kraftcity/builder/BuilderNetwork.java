@@ -52,8 +52,8 @@ public final class BuilderNetwork {
         case 2->BlueprintLibrary.refresh(p.level());
         case 3->{var stack=d.stock.getItem(BuilderData.PLAN);if(stack.is(BuilderModule.PAPER.get())&&ItemMetadata.hasData(stack)&&ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).isPresent()){var id=ItemMetadata.copy(stack).read("KraftCityPaper", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();var paper=d.papers.get(id);if(paper!=null&&paper.owner.equals(p.getUUID())){BuilderDrafts.activate(p,m,paper);}}}
         case 4->{var id=UUID.fromString(value);var job=d.jobs.get(id);if(job!=null&&!job.verified)m.selectedJob=id;}
-        case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
-        case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())&&(value.isEmpty()||j.id.toString().equals(value))){var level=p.getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
+        case 5->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())){if(j.cancelled)notice(p,d.resume(j));else{var level=p.level().getServer().getLevel(j.dimension);if(level!=null&&!j.verified)BuilderWork.pause(level,d,j);}}}
+        case 6->{var j=d.jobs.get(m.selectedJob);if(j!=null&&j.owner.equals(p.getUUID())&&(value.isEmpty()||j.id.toString().equals(value))){var level=p.level().getServer().getLevel(j.dimension);if(level!=null)BuilderWork.cancel(level,d,j);}}
         case 8->{var s=m.station();if(s.canHire()&&p.distanceToSqr(Vec3.atCenterOf(s.pos))<64){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
         case 9->{
             m.planMaterials=value.equals("plan");
@@ -294,7 +294,7 @@ public final class BuilderNetwork {
             }
             if(job!=null){
                 if(!job.id.equals(menu.requirementsJob)||level.getGameTime()>=menu.refreshRequirements){
-                    menu.requirements=BuilderWork.requirements(player.getServer().getLevel(job.dimension),job,blueprint);
+                    menu.requirements=BuilderWork.requirements(player.level().getServer().getLevel(job.dimension),job,blueprint);
                     menu.requirementsJob=job.id;
                     menu.refreshRequirements=level.getGameTime()+100;
                 }

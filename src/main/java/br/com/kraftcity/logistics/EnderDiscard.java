@@ -1,5 +1,6 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.compat.WorkerActor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
@@ -12,9 +13,10 @@ public final class EnderDiscard {
     private EnderDiscard() {}
 
     static boolean authorize(EnderChestBlockEntity chest, ServerPlayer player) {
-        var data=chest.getPersistentData();
-        if (data.hasUUID(OWNER)) return data.getUUID(OWNER).equals(player.getUUID());
-        data.putUUID(OWNER,player.getUUID());
+        var data=KraftBlockMetadata.get(chest);
+        var owner=data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC);
+        if (owner.isPresent()) return owner.get().equals(player.getUUID());
+        data.store(OWNER, net.minecraft.core.UUIDUtil.CODEC,player.getUUID());
         chest.setChanged();
         return true;
     }
@@ -24,15 +26,16 @@ public final class EnderDiscard {
     }
 
     static boolean sameOwner(EnderChestBlockEntity a,EnderChestBlockEntity b){
-        return a.getPersistentData().hasUUID(OWNER)&&b.getPersistentData().hasUUID(OWNER)
-            &&a.getPersistentData().getUUID(OWNER).equals(b.getPersistentData().getUUID(OWNER));
+        var first=KraftBlockMetadata.get(a).read(OWNER, net.minecraft.core.UUIDUtil.CODEC);
+        var second=KraftBlockMetadata.get(b).read(OWNER, net.minecraft.core.UUIDUtil.CODEC);
+        return first.isPresent()&&first.equals(second);
     }
 
     static IItemHandler inventory(EnderChestBlockEntity chest,boolean extract) {
         if (!(chest.getLevel() instanceof net.minecraft.server.level.ServerLevel level) || chest.isRemoved()) return null;
-        var data=chest.getPersistentData();
-        if (!data.hasUUID(OWNER)) return null;
-        var player=level.getServer().getPlayerList().getPlayer(data.getUUID(OWNER));
+        var data=KraftBlockMetadata.get(chest);
+        if (!data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()) return null;
+        var player=level.getServer().getPlayerList().getPlayer(data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         if (player==null || player instanceof WorkerActor || !level.mayInteract(player,chest.getBlockPos())) return null;
         return new InvWrapper(player.getEnderChestInventory()) {
             @Override public net.minecraft.world.item.ItemStack extractItem(int slot,int amount,boolean simulate) {

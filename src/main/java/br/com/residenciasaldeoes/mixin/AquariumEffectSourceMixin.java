@@ -16,7 +16,7 @@ abstract class AquariumEffectSourceMixin {
     @Inject(method="addEffect(Lnet/minecraft/world/effect/MobEffectInstance;Lnet/minecraft/world/entity/Entity;)Z",
             at=@At("HEAD"),cancellable=true)
     private void kraftcity$protectFromLinkedAquaticEffects(MobEffectInstance effect,Entity source,CallbackInfoReturnable<Boolean> callback){
-        if(source instanceof Mob animal&&effect.getEffect().getCategory()==MobEffectCategory.HARMFUL
+        if(source instanceof Mob animal&&effect.getEffect().value().getCategory()==MobEffectCategory.HARMFUL
                 &&AquariumAnimals.protects(animal,(LivingEntity)(Object)this))callback.setReturnValue(false);
     }
 }

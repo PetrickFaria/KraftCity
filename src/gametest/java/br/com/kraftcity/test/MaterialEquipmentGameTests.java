@@ -53,7 +53,7 @@ public final class MaterialEquipmentGameTests {
                 "Unexpected player bow damage: " + arrow.getBaseDamage() + " for " + stack);
             previous = arrow.getBaseDamage();
             arrow.discard();
-            var restored = ItemStack.of(stack.save(new CompoundTag()));
+            var restored = br.com.kraftcity.persistence.ItemStackNbt.read(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
             check(restored.is(bow) && restored.getDamageValue() == 1
                 && EnchantmentHelper.getItemEnchantmentLevel(Enchantments.POWER_ARROWS, restored) == 1,
                 "Bow NBT changed: " + stack);
@@ -80,8 +80,8 @@ public final class MaterialEquipmentGameTests {
         for (int i = 0; i < gold.size(); i++) {
             var worn = new ItemStack(gold.get(i));
             worn.setDamageValue(28);
-            worn.getOrCreateTag().putString("legacy", "preserved");
-            var restored = ItemStack.of(worn.save(new CompoundTag()));
+            br.com.kraftcity.persistence.ItemMetadata.update(worn, data -> data.putString("legacy", "preserved"));
+            var restored = br.com.kraftcity.persistence.ItemStackNbt.read(br.com.kraftcity.persistence.ItemStackNbt.write(worn));
             var reference = new ItemStack(stone.get(i));
             reference.setDamageValue(28);
             int durability = reference.getMaxDamage();
@@ -89,10 +89,10 @@ public final class MaterialEquipmentGameTests {
                 "Durability does not match stone: " + worn);
             check(restored.getBarWidth() == reference.getBarWidth() && restored.getBarColor() == reference.getBarColor(),
                 "Durability bar still uses the old maximum");
-            check(restored.getDamageValue() == 28 && restored.getTag().getString("legacy").equals("preserved"),
+            check(restored.getDamageValue() == 28 && br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(restored).getStringOr("legacy", "").equals("preserved"),
                 "An existing item lost its stored wear or NBT");
-            check(!restored.hurt(durability - 29, test.getLevel().random, null)
-                && restored.hurt(1, test.getLevel().random, null), "New break threshold was not applied");
+            check(!restored.hurt(durability - 29, test.getLevel().getRandom(), null)
+                && restored.hurt(1, test.getLevel().getRandom(), null), "New break threshold was not applied");
         }
         check(Items.SHEARS.getMaxDamage()==238 && Items.DIAMOND_AXE.getMaxDamage()==1561
             && Items.IRON_CHESTPLATE.getMaxDamage()==240, "Unrelated item durability changed");
@@ -139,13 +139,13 @@ public final class MaterialEquipmentGameTests {
                     &&Enchantments.ALL_DAMAGE_PROTECTION.canEnchant(stack),"Armor attributes, repair or enchanting");
             stack.setDamageValue(19);
             stack.enchant(Enchantments.ALL_DAMAGE_PROTECTION,2);
-            check(ItemStack.matches(stack,ItemStack.of(stack.save(new CompoundTag()))),"Armor stack changed after saving");
+            check(ItemStack.matches(stack,br.com.kraftcity.persistence.ItemStackNbt.read(br.com.kraftcity.persistence.ItemStackNbt.write(stack))),"Armor stack changed after saving");
         }
         check(results.size()==4,"Incomplete emerald set");
         h.succeed();
     }
 
     private static void check(boolean condition, String message) {
-        if (!condition) throw new GameTestAssertException(message);
+        if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 }

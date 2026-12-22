@@ -1,23 +1,32 @@
 package br.com.residenciasaldeoes.mixin;
 
-import br.com.kraftcity.employment.Employment;
+import br.com.kraftcity.employment.WorkerPoiAcquisition;
+import java.util.Optional;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Holder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.PathfinderMob;
-import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.ai.behavior.AcquirePoi;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
-import org.spongepowered.asm.mixin.*;
-import org.spongepowered.asm.mixin.injection.*;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Block only vanilla work POI acquisition. Residential bed/HOME acquisition remains vanilla. */
 @Mixin(AcquirePoi.class)
 public abstract class WorkerAcquirePoiMixin {
-    @Shadow @Final private MemoryModuleType<GlobalPos> memoryToAcquire;
-    @Inject(method="checkExtraStartConditions(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/PathfinderMob;)Z",at=@At("HEAD"),cancellable=true)
-    private void kraftcity$workPoi(ServerLevel level,PathfinderMob mob,CallbackInfoReturnable<Boolean> ci){
-        if((memoryToAcquire==MemoryModuleType.JOB_SITE||memoryToAcquire==MemoryModuleType.POTENTIAL_JOB_SITE)
-                &&mob instanceof Villager v&&Employment.active(v))ci.setReturnValue(false);
+    @Inject(method = "create(Ljava/util/function/Predicate;Lnet/minecraft/world/entity/ai/memory/MemoryModuleType;Lnet/minecraft/world/entity/ai/memory/MemoryModuleType;ZLjava/util/Optional;Ljava/util/function/BiPredicate;)Lnet/minecraft/world/entity/ai/behavior/BehaviorControl;",
+            at = @At("RETURN"), cancellable = true)
+    private static void kraftcity$filterWorkPoi(Predicate<Holder<PoiType>> type, MemoryModuleType<GlobalPos> validate,
+            MemoryModuleType<GlobalPos> acquire, boolean onlyAdults, Optional<Byte> event,
+            BiPredicate<ServerLevel, BlockPos> allowed, CallbackInfoReturnable<BehaviorControl<PathfinderMob>> callback) {
+        if (acquire == MemoryModuleType.JOB_SITE || acquire == MemoryModuleType.POTENTIAL_JOB_SITE) {
+            callback.setReturnValue(new WorkerPoiAcquisition(callback.getReturnValue()));
+        }
     }
 }

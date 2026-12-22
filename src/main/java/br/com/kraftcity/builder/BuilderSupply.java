@@ -106,8 +106,10 @@ final class BuilderSupply {
     private static boolean visible(ServerLevel level,ServerPlayer player,BlockPos pos,BlockEntity tile){
         if(tile==null||!level.mayInteract(player,pos))return false;
         if(tile instanceof RandomizableContainerBlockEntity){
-            var metadata=tile.saveWithoutMetadata();
-            if(metadata.contains("LootTable")||!LockCode.fromTag(metadata).unlocksWith(ItemStack.EMPTY))return false;
+            var metadata=tile.saveWithoutMetadata(level.registryAccess());
+            var input=net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+                    level.registryAccess(),metadata);
+            if(metadata.contains("LootTable")||metadata.contains("loot_table")||!LockCode.fromTag(input).unlocksWith(ItemStack.EMPTY))return false;
         }
         return BuilderPlanning.mayInspect(level,player,pos,BuilderPlanning.Access.STOCK);
     }
@@ -193,7 +195,7 @@ final class BuilderSupply {
                 if(!valid(level,station,pickup)||!level.mayInteract(actor,pos))continue;
                 var tile=level.getBlockEntity(pos);
                 if(tile==null)continue;
-                if(tile instanceof RandomizableContainerBlockEntity&&tile.saveWithoutMetadata().contains("LootTable"))continue;
+                if(tile instanceof RandomizableContainerBlockEntity&&tile.saveWithoutMetadata(level.registryAccess()).contains("LootTable"))continue;
                 var state=tile.getBlockState();
                 var key=pos;
                 if(state.getBlock() instanceof ChestBlock&&state.getValue(ChestBlock.TYPE)!=ChestType.SINGLE){
@@ -277,7 +279,7 @@ final class BuilderSupply {
                 if(!ItemStack.matches(expected,extracted)||!accepts(data,expected,pickup.fuel)){
                     if(!extracted.isEmpty()){
                         var rest=handler.insertItem(slot,extracted,false);
-                        if(!rest.isEmpty())worker.spawnAtLocation(rest);
+                        if(!rest.isEmpty())worker.spawnAtLocation((net.minecraft.server.level.ServerLevel)worker.level(),rest);
                     }
                     continue;
                 }

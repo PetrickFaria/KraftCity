@@ -32,7 +32,7 @@ import net.minecraftforge.gametest.*;
 @GameTestDontPrefix
 public final class CommerceGameTests {
     private record F(ServerLevel l,EmploymentData.Station s,Villager v,ServerPlayer player,BlockPos home,BlockPos p){}
-    private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(message);}
+    private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);}
     private static F fixture(GameTestHelper h,Profession prof){
         return fixture(h,prof,0);
     }
@@ -40,7 +40,7 @@ public final class CommerceGameTests {
         return fixture(h,prof,elevation,BlockPos.ZERO);
     }
     private static F fixture(GameTestHelper h,Profession prof,int elevation,BlockPos offset){
-        var l=h.getLevel();l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);
+        var l=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.getServer().setWeatherParameters(10000,0,false,false);
         var home=h.absolutePos(new BlockPos(2,2+elevation,2)).offset(offset);
         var p=h.absolutePos(new BlockPos(8,2+elevation,8)).offset(offset);
         l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
@@ -61,7 +61,7 @@ public final class CommerceGameTests {
     private static BarrelBlockEntity barrel(F f,BlockPos p){f.l.setBlock(p,Blocks.BARREL.defaultBlockState(),3);DiscardChests.invalidate(f.l);return (BarrelBlockEntity)f.l.getBlockEntity(p);}
     private static void bind(EmploymentData.Station station, BarrelBlockEntity chest) {
         var identity = UUID.randomUUID();
-        chest.getPersistentData().putUUID("KraftCityDiscardIdentity", identity);
+        br.com.kraftcity.persistence.KraftBlockMetadata.get(chest).store("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC, identity);
         station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC, identity);
         station.industry.putLong("discard_binding_pos", chest.getBlockPos().asLong());
         station.setChanged();
@@ -315,11 +315,11 @@ public final class CommerceGameTests {
 
     private static void nextCommercialDay(F f) {
         long today = Math.floorDiv(f.l.getOverworldClockTime(), 24000) * 24000;
-        f.l.setDayTime(today + 22999);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, today + 22999);
         BakerShift.observe(f.l);
-        f.l.setDayTime(today + 23000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, today + 23000);
         BakerShift.observe(f.l);
-        f.l.setDayTime(today + 25000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, today + 25000);
     }
 
     private static void verifyCommercialProduction(GameTestHelper h, Profession profession, Item output) {
@@ -453,11 +453,11 @@ public final class CommerceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void night_thunder_and_missing_material_pause_without_free_elapsed_or_loss(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,400);
-        f.l.setDayTime(13000);work(f,1200);check(f.s.commerce.getIntOr("elapsed", 0)==400&&count(f,Items.WHEAT)==3,"night work");
-        f.l.setDayTime(1000);f.l.setWeatherParameters(0,1000,true,false);f.l.setRainLevel(1F);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13000);work(f,1200);check(f.s.commerce.getIntOr("elapsed", 0)==400&&count(f,Items.WHEAT)==3,"night work");
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);f.l.getServer().setWeatherParameters(0,1000,true,false);f.l.setRainLevel(1F);
         work(f,100);check(f.s.commerce.getIntOr("elapsed", 0)==500,"ordinary rain paused commercial work");
         f.l.setThunderLevel(1F);work(f,200);check(f.s.commerce.getIntOr("elapsed", 0)==500,"storm work");
-        f.l.setWeatherParameters(10000,0,false,false);f.l.setRainLevel(0F);f.l.setThunderLevel(0F);
+        f.l.getServer().setWeatherParameters(10000,0,false,false);f.l.setRainLevel(0F);f.l.setThunderLevel(0F);
         f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);work(f,200);check(f.s.commerce.getIntOr("elapsed", 0)==500,"missing input reset progress");f.s.setItem(0,new ItemStack(Items.WHEAT,3));work(f,700);check(count(f,Items.BREAD)==1,"pause resume output");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
@@ -538,7 +538,7 @@ public final class CommerceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void two_workers_share_scarce_chest_without_double_withdrawal(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);var sourcePos=f.p.east(6);var farmer=source(f,Profession.FARMER,sourcePos);var pos=f.p.east(5);var chest=barrel(f,pos);bind(farmer,chest);chest.setItem(0,new ItemStack(Items.WHEAT,3));
-        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);second.setAge(0);second.setNoAi(true);second.setPos(f.p.getX()+.5,f.p.getY(),f.p.getZ()+.5);f.l.addFreshEntity(second);check(ResidenceData.get(f.l).link(f.l,f.home,second).equals("ok"),"second resident");
+        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);second.setAge(0);second.setNoAi(true);second.setPos(f.p.getX()+.5,f.p.getY(),f.p.getZ()+.5);f.l.addFreshEntity(second);check(ResidenceData.get(f.l).link(f.l,f.home,second).equals("ok"),"second resident");
         var p2=f.p.south(2);f.l.setBlock(p2,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var station=((WorkBlockEntity)f.l.getBlockEntity(p2)).station();station.setItem(31,new ItemStack(Items.EMERALD,10));
         var employer=WorkerActor.get(f.l,new GameProfile(UUID.randomUUID(),"SecondEmployer"));employer.setPos(p2.getX()+.5,p2.getY(),p2.getZ()+1.5);check(Employment.hire(employer,station,second.getUUID(),Profession.BAKER).equals("ok"),"second hire");
         f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));second.setPos(f.v.position());CommercialWork.step(f.l,f.s,20);CommercialWork.step(f.l,station,20);
@@ -546,9 +546,9 @@ public final class CommerceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void evening_deposits_finished_products_only_and_full_chest_never_loses_items(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);var pos=f.p.west();var chest=barrel(f,pos);bind(f.s,chest);f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.setItem(1,new ItemStack(Items.WHEAT,2));f.l.setDayTime(12000);
+        var f=fixture(h,Profession.BAKER);var pos=f.p.west();var chest=barrel(f,pos);bind(f.s,chest);f.v.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(pos.south()));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.setItem(1,new ItemStack(Items.WHEAT,2));br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 12000);
         work(f,20);check(count(f,Items.BREAD)==2&&count(f,Items.WHEAT)==2&&chest.getItem(0).getCount()==1,"evening product/input handling");
-        for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.commerce.remove("deposited_day");work(f,20);check(count(f,Items.BREAD)==3,"full discard lost items");f.l.setDayTime(1000);h.succeed();
+        for(int i=0;i<27;i++)chest.setItem(i,new ItemStack(Items.STONE,64));f.s.setItem(0,new ItemStack(Items.BREAD,3));f.s.commerce.remove("deposited_day");work(f,20);check(count(f,Items.BREAD)==3,"full discard lost items");br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void breaking_commercial_post_drops_raw_inputs_and_one_generic_block(GameTestHelper h){
@@ -566,15 +566,15 @@ public final class CommerceGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void protection_veto_prevents_withdrawal_and_recipe_debit(GameTestHelper h){
         var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));var listener=new CommercialProtectionListener(f.s.id);
-        MinecraftForge.EVENT_BUS.register(listener);try{work(f,1200);check(count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0&&f.s.commerce.getIntOr("elapsed", 0)==0,"protection debit");}finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
+        var workListener = WorkActionEvent.BUS.addListener(listener::onCommercialAction);try{work(f,1200);check(count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0&&f.s.commerce.getIntOr("elapsed", 0)==0,"protection debit");}finally{WorkActionEvent.BUS.removeListener(workListener);}h.succeed();
     }
     public static final class CommercialProtectionListener {
         private final UUID station;public CommercialProtectionListener(UUID id){station=id;}
-        @net.minecraftforge.eventbus.api.listener.SubscribeEvent public void onCommercialAction(WorkActionEvent e){if(e.station.id.equals(station))e.setCanceled(true);}
+        public boolean onCommercialAction(WorkActionEvent e){return e.station.id.equals(station);}
     }
     private static F industrialSource(GameTestHelper h,F merchant,Profession profession){
         var l=merchant.l;var pos=merchant.p.east(6);l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setPos(merchant.home.getX()+1.5,merchant.home.getY(),merchant.home.getZ()+.5);l.addFreshEntity(v);
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setPos(merchant.home.getX()+1.5,merchant.home.getY(),merchant.home.getZ()+.5);l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,merchant.home,v).equals("ok"),"industrial chain housing");v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         var s=((WorkBlockEntity)l.getBlockEntity(pos)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));merchant.player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         check(Employment.hire(merchant.player,s,v.getUUID(),profession).equals("ok"),"industrial source hiring");merchant.player.setPos(merchant.p.getX()+.5,merchant.p.getY(),merchant.p.getZ()+1.5);
@@ -663,10 +663,10 @@ public final class CommerceGameTests {
             });
         }
         sequence.thenExecute(()->{
-            var copy=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
+            var copy=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             copy.load(f.v.saveWithoutId(new CompoundTag()));
             check(SpecialtyWork.grillMeatToday(f.l,copy)==35,"The saved count changed on load");
-            f.l.setDayTime(22999);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
             BakerShift.observe(f.l);
         }).thenWaitUntil(()->check(SpecialtyWork.grillMeatToday(f.l,f.v)==0,"Natural dawn did not renew the common quota"))
             .thenExecute(area::release).thenSucceed();
@@ -748,7 +748,7 @@ public final class CommerceGameTests {
         butcher.l.setBlockAndUpdate(butcher.p.west(3).above(),Blocks.OAK_FENCE_GATE.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING,net.minecraft.core.Direction.WEST));
         for(int n=0;n<2;n++){
-            var cow=net.minecraft.world.entity.EntityTypes.COW.create(grill.l);
+            var cow=net.minecraft.world.entity.EntityTypes.COW.create(grill.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             cow.setAge(0);
             cow.setPos(Vec3.atBottomCenterOf(butcher.p.south(2).east(n).above()));
             grill.l.addFreshEntity(cow);
@@ -806,7 +806,7 @@ public final class CommerceGameTests {
         for(var item:List.of(Items.WHEAT,Items.SUGAR_CANE,Items.EGG))
             IndustrialWork.insert(merchant.s,new ItemStack(item,2),true);
         breeder.s.setItem(0,new ItemStack(Items.BUCKET));
-        var cow=net.minecraft.world.entity.EntityTypes.COW.create(merchant.l);
+        var cow=net.minecraft.world.entity.EntityTypes.COW.create(merchant.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         cow.setPos(Vec3.atBottomCenterOf(breeder.p.east().south().above()));
         cow.setNoAi(true);
         cow.getPersistentData().putUUID("KCIndustryStation",breeder.s.id);
@@ -920,20 +920,20 @@ public final class CommerceGameTests {
         var f=fixture(h,Profession.CONFECTIONER);
         var before=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
         check(before.size()==4&&before.stream().allMatch(entry->entry.used()==0&&entry.limit()==3),"initial quota");
-        var totals=f.v.getPersistentData().getCompoundOrEmpty("KraftCityCommercialQuota").getCompound("confectioner");
+        var totals=f.v.getPersistentData().getCompoundOrEmpty("KraftCityCommercialQuota").getCompoundOrEmpty("confectioner");
         totals.putInt("minecraft:wheat",1);
         totals.putInt("minecraft:milk_bucket",1);
         level(f,3,50);
-        f.l.setDayTime(4000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 4000);
         var same=br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
         check(same.stream().allMatch(entry->entry.limit()==5)
             &&same.stream().filter(entry->entry.used()==1).count()==2,"day command or level reset actual totals");
-        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
+        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         restored.load(f.v.saveWithoutId(new CompoundTag()));
         check(SpecialtyWork.visibleQuotas(f.l,f.s,restored).equals(same),"saved pastry counters changed on load");
-        f.l.setDayTime(13000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 13000);
         br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v);
-        f.l.setDayTime(1000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);
         check(br.com.kraftcity.commerce.SpecialtyWork.visibleQuotas(f.l,f.s,f.v).stream().allMatch(entry->entry.used()==0),
             "dawn did not reset the snapshot");
         h.succeed();
@@ -998,7 +998,7 @@ public final class CommerceGameTests {
                 check(count(merchant,Items.BUCKET)==0&&count(merchant,Items.CAKE)==0&&merchant.s.commerce.getIntOr("elapsed", 0)==50,
                     "Returned buckets were duplicated or production took priority");
                 merchant.v.setNoAi(true);
-                var cow=net.minecraft.world.entity.EntityTypes.COW.create(l);
+                var cow=net.minecraft.world.entity.EntityTypes.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 cow.setPos(Vec3.atBottomCenterOf(breeder.p.south().above()));
                 cow.setNoAi(true);
                 cow.setPersistenceRequired();
@@ -1150,14 +1150,14 @@ public final class CommerceGameTests {
             f.s.setItem(EmploymentData.BAKER_INPUT,ItemStack.EMPTY);
             CommercialWork.cancel(f.s);
         }
-        var copy = net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
+        var copy = net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         copy.load(f.v.saveWithoutId(new CompoundTag()));
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"same day deserialization lost quota");
-        f.l.setDayTime(22999);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
         check(br.com.kraftcity.commerce.BakerWork.collected(f.l,copy)==147,"reset before professional day");
-        f.l.setDayTime(23000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 23000);
         check(BakerWork.collected(f.l,copy)==0,"did not reset at professional day");
-        f.l.setDayTime(1000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);
         check(BakerWork.collected(f.l,f.v)==0,"same transition was missed for another loaded worker");
         h.succeed();
     }
@@ -1173,13 +1173,13 @@ public final class CommerceGameTests {
 
     public static final class RemoveHousingOnAction {
         private final F fixture;public RemoveHousingOnAction(F f){fixture=f;}
-        @net.minecraftforge.eventbus.api.listener.SubscribeEvent public void onCommercialHousingRace(WorkActionEvent e){if(e.station.id.equals(fixture.s.id)&&e.action.equals("commercial_produce"))ResidenceData.get(fixture.l).unlink(fixture.l,fixture.v.getUUID());}
+        public void onCommercialHousingRace(WorkActionEvent e){if(e.station.id.equals(fixture.s.id)&&e.action.equals("commercial_produce"))ResidenceData.get(fixture.l).unlink(fixture.l,fixture.v.getUUID());}
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
     public static void housing_removed_by_event_during_transaction_cannot_produce_or_credit_null_worker(GameTestHelper h){
-        var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));var listener=new RemoveHousingOnAction(f);MinecraftForge.EVENT_BUS.register(listener);
+        var f=fixture(h,Profession.BAKER);f.s.setItem(0,new ItemStack(Items.WHEAT,3));var listener=new RemoveHousingOnAction(f);var workListener = WorkActionEvent.BUS.addListener(listener::onCommercialHousingRace);
         try{work(f,1200);check(f.s.worker==null&&count(f,Items.WHEAT)==3&&count(f,Items.BREAD)==0,"housing event race produced items");WorkforceData.get(f.l).save(new CompoundTag());}
-        finally{MinecraftForge.EVENT_BUS.unregister(listener);}h.succeed();
+        finally{WorkActionEvent.BUS.removeListener(workListener);}h.succeed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/commerce")
@@ -1234,7 +1234,7 @@ public final class CommerceGameTests {
             var pos=f.p.east(distances[index]);
             var supplierPos=pos.south(3);
             for(var cell:List.of(pos,pos.south(),supplierPos)){
-                var chunk=new ChunkPos(cell);
+                var chunk=ChunkPos.containing(cell);
                 if(f.l.setChunkForced(chunk.x,chunk.z,true))tickets.add(chunk);
                 f.l.getChunk(chunk.x,chunk.z);
             }
@@ -1290,7 +1290,7 @@ public final class CommerceGameTests {
         }
         sequence.thenExecute(()->{
             if(job==Profession.BAKER)check(BakerWork.collected(f.l,f.v)==5,"Incorrect cumulative wheat tally");
-            for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+            for(var chunk:tickets)f.l.setChunkForced(chunk.x(),chunk.z(),false);
         }).thenSucceed();
     }
 
@@ -1303,12 +1303,12 @@ public final class CommerceGameTests {
 
     private static void exerciseBakerRoundTrips(GameTestHelper h,IsolatedGameTestArea area) {
         var f=fixture(h,Profession.BAKER,40,area.offset);
-        var sourceChunk=new ChunkPos(f.p.east(20));
+        var sourceChunk=ChunkPos.containing(f.p.east(20));
         boolean extraChunk=f.l.setChunkForced(sourceChunk.x,sourceChunk.z,true);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,-1,-4),f.p.offset(30,-1,4)))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var farmer=source(f,Profession.FARMER,f.p.east(20));
-        var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
+        var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         resident.setPos(Vec3.atBottomCenterOf(farmer.pos.south()));
         resident.setNoAi(true);
         f.l.addFreshEntity(resident);
@@ -1386,12 +1386,12 @@ public final class CommerceGameTests {
         f.v.setPos(Vec3.atBottomCenterOf(pos.south()));
         work(f,1);
         check(chest.countItem(Items.WHEAT)==1&&BakerWork.collected(f.l,f.v)==63,"the remaining daily collection allowance was five wheat");
-        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l);
+        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         restored.load(f.v.saveWithoutId(new CompoundTag()));
         check(BakerWork.collected(f.l,restored)==63,"same-day reload reset the withdrawal counter");
-        f.l.setDayTime(22999);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 22999);
         BakerWork.collected(f.l,f.v);
-        f.l.setDayTime(23000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 23000);
         chest.setItem(0,new ItemStack(Items.WHEAT,64));
         work(f,1);
         check(chest.countItem(Items.WHEAT)==11&&count(f,Items.WHEAT)==63,"the new shift ignored its ten carried wheat");
@@ -1406,7 +1406,7 @@ public final class CommerceGameTests {
         for (int step=0;step<=102;step++) {
             var center=f.p.offset(step,-1,step);
             for (var cell:BlockPos.betweenClosed(center.offset(-2,0,-2),center.offset(2,0,2))) {
-                var chunk=new ChunkPos(cell);
+                var chunk=ChunkPos.containing(cell);
                 if(tickets.add(chunk)) f.l.setChunkForced(chunk.x,chunk.z,true);
                 f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             }
@@ -1424,7 +1424,7 @@ public final class CommerceGameTests {
                         &&f.v.distanceToSqr(Vec3.atCenterOf(corner))<=9,"waiting for physical corner collection "+f.v.position()))
                 .thenExecute(()->{
                     f.v.setNoAi(true);
-                    for(var chunk:tickets)f.l.setChunkForced(chunk.x,chunk.z,false);
+                    for(var chunk:tickets)f.l.setChunkForced(chunk.x(),chunk.z(),false);
                 }).thenSucceed();
     }
 
@@ -1439,7 +1439,7 @@ public final class CommerceGameTests {
         }
         var tickets = new HashSet<ChunkPos>();
         for (int x = 0; x <= 112; x += 16) {
-            var chunk = new ChunkPos(f.p.east(x));
+            var chunk = ChunkPos.containing(f.p.east(x));
             if (f.l.setChunkForced(chunk.x, chunk.z, true)) tickets.add(chunk);
         }
         var rejected = barrel(f, beyond);
@@ -1466,7 +1466,7 @@ public final class CommerceGameTests {
             }).thenWaitUntil(() -> check(f.v.blockPosition().equals(f.p.above()), "waiting for return to bakery"))
             .thenExecute(() -> {
                 f.v.setNoAi(true);
-                for (var chunk : tickets) f.l.setChunkForced(chunk.x, chunk.z, false);
+                for (var chunk : tickets) f.l.setChunkForced(chunk.x(), chunk.z(), false);
             }).thenSucceed();
     }
 

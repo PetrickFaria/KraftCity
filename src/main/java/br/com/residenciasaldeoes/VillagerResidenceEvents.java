@@ -146,9 +146,8 @@ public class VillagerResidenceEvents {
      * The predicted clock sample also prevents the corresponding END tick from counting twice.
      */
     @SubscribeEvent public void onTimeCommand(CommandEvent event){
-        var context=event.getParseResults().getContext();
-        ServerLevel level=context.getSource().getLevel();
-        String input=event.getParseResults().getReader().getString().trim();
+        ServerLevel level=event.getContext().getLevel();
+        String input=event.getParseResults().commandString().trim();
         if(input.startsWith("/"))input=input.substring(1);
         String[] parts=input.split("\\s+");
         if(parts.length<3||!parts[0].equals("time"))return;
@@ -683,7 +682,6 @@ public class VillagerResidenceEvents {
             BlockState state=level.getBlockState(doorPos);
             if(!(state.getBlock() instanceof net.minecraft.world.level.block.DoorBlock door)
                     ||!state.is(net.minecraft.tags.BlockTags.WOODEN_DOORS)
-                    ||state.getMaterial()!=net.minecraft.world.level.material.Material.WOOD
                     ||state.getValue(net.minecraft.world.level.block.DoorBlock.HALF)!=net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER
                     ||state.getValue(net.minecraft.world.level.block.DoorBlock.OPEN)==opening){
                 index++;task.putInt("index",index);task.putInt("attempts",0);task.remove("route_door");continue;
@@ -839,7 +837,7 @@ public class VillagerResidenceEvents {
                 job.store("destination_id", net.minecraft.core.UUIDUtil.CODEC,destination.id());
                 job.putLong("period",pending==null?Long.MIN_VALUE:pending.period());
                 job.putLong("started",currentGameTime);
-                job.put("previous_hand",villager.getItemBySlot(EquipmentSlot.MAINHAND).save(new CompoundTag()));
+                job.put("previous_hand",br.com.kraftcity.persistence.ItemStackNbt.write(villager.getItemBySlot(EquipmentSlot.MAINHAND)));
                 job.putLong("home_approach",homeApproach.asLong());
                 job.putLong("chest_approach",chestApproach.asLong());
                 job.putInt("stage",0);
@@ -1000,7 +998,7 @@ public class VillagerResidenceEvents {
                     completeEmeraldCollection(level,villager,owner,job,now);
                     return true;
                 }
-                ListTag items=new ListTag();for(ItemStack stack:cargo)items.add(stack.save(new CompoundTag()));job.put("cargo",items);
+                ListTag items=new ListTag();for(ItemStack stack:cargo)items.add(br.com.kraftcity.persistence.ItemStackNbt.write(stack));job.put("cargo",items);
                 ResidenceData data=ResidenceData.get(level);
                 writeTransferSources(job,data.reserveResidentFragments(level.dimension(),anchorPos,countFragments(cargo)));
                 job.putInt("stage",1);villager.getPersistentData().put(EMERALD_TRANSFER,job);
@@ -1052,7 +1050,7 @@ public class VillagerResidenceEvents {
                     job.putInt("stage",0);
                 }else{
                     ListTag items=new ListTag();
-                    for(ItemStack stack:remainder)items.add(stack.save(new CompoundTag()));
+                    for(ItemStack stack:remainder)items.add(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
                     job.put("cargo",items);
                     job.putInt("stage",2);
                 }
@@ -1164,7 +1162,7 @@ public class VillagerResidenceEvents {
     }
     private static List<ItemStack> readTransferCargo(CompoundTag job){
         List<ItemStack> items=new ArrayList<>();ListTag list=job.getListOrEmpty("cargo");
-        for(int i=0;i<list.size();i++){ItemStack stack=ItemStack.of(list.getCompoundOrEmpty(i));if(!stack.isEmpty())items.add(stack);}
+        for(int i=0;i<list.size();i++){ItemStack stack=br.com.kraftcity.persistence.ItemStackNbt.read(list.getCompoundOrEmpty(i));if(!stack.isEmpty())items.add(stack);}
         return items;
     }
     /** Stop stale brain/navigation movement after vanilla has processed a sleeping resident. */
@@ -1180,9 +1178,9 @@ public class VillagerResidenceEvents {
         if(returnCargo){List<ItemStack> cargo=readTransferCargo(job);BlockPos anchorPos=BlockPos.of(job.getLongOr("anchor", 0L));
             ResidenceData data=ResidenceData.get(level);List<ResidenceData.ResidentFragmentSource> sources=readTransferSources(job);
             if(level.hasChunkAt(anchorPos)&&level.getBlockEntity(anchorPos) instanceof ResidentialAnchorBlockEntity anchor){anchor.restoreFragments(cargo);data.releaseResidentFragments(sources);}
-            else{for(ItemStack stack:cargo)if(!stack.isEmpty())villager.spawnAtLocation(stack);data.deliverResidentFragments(sources,countFragments(cargo));}
+            else{for(ItemStack stack:cargo)if(!stack.isEmpty())villager.spawnAtLocation((net.minecraft.server.level.ServerLevel)villager.level(),stack);data.deliverResidentFragments(sources,countFragments(cargo));}
         }
-        if(br.com.kraftcity.persistence.NbtTypes.contains(job, "previous_hand", Tag.TAG_COMPOUND))villager.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.of(job.getCompoundOrEmpty("previous_hand")));
+        if(br.com.kraftcity.persistence.NbtTypes.contains(job, "previous_hand", Tag.TAG_COMPOUND))villager.setItemSlot(EquipmentSlot.MAINHAND,br.com.kraftcity.persistence.ItemStackNbt.read(job.getCompoundOrEmpty("previous_hand")));
         villager.getNavigation().stop();villager.getPersistentData().remove(EMERALD_TRANSFER);
         // Doors temporarily opened for the route become a physical closing task
         // after the courier has finished using them, while rain or night still
@@ -1241,7 +1239,7 @@ public class VillagerResidenceEvents {
     public static void syncPreviews(net.minecraft.server.level.ServerPlayer player) {
         if(!(player.level() instanceof ServerLevel level))return;
         ResidenceData data=ResidenceData.get(level);List<br.com.residenciasaldeoes.network.ModNetwork.PreviewEntry> entries=new ArrayList<>();
-        int radius=player.server.getPlayerList().getViewDistance()*16;double radiusSq=(double)radius*radius;
+        int radius=player.level().getServer().getPlayerList().getViewDistance()*16;double radiusSq=(double)radius*radius;
         for(ResidenceData.Home h:data.homes()) {
             if(!h.dimension.equals(level.dimension()) || !level.hasChunkAt(h.pos) || player.distanceToSqr(h.pos.getX()+.5,h.pos.getY()+.5,h.pos.getZ()+.5)>radiusSq) continue;
             boolean permanent=br.com.residenciasaldeoes.network.ModNetwork.previewEnabled(player,h.dimension.identifier(),h.pos);
@@ -1271,7 +1269,7 @@ public class VillagerResidenceEvents {
             var toward=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosTowards(worker,12,4,
                 net.minecraft.world.phys.Vec3.atCenterOf(home.pos),Math.PI/4);
             if(toward==null)return false;
-            target=new BlockPos(toward);
+            target=BlockPos.containing(toward);
         }
         var path=residentialPath(worker,target,home.pos,true);
         return br.com.kraftcity.employment.ResidentThreats.safePath(worker,threat,path)
@@ -2461,51 +2459,52 @@ public class VillagerResidenceEvents {
         if(event.getEntity() instanceof ServerPlayer player)REGISTRATION_ANCHORS.remove(player);
     }
 
-    @SubscribeEvent public void cancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event){
+    @SubscribeEvent public boolean cancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event){
         if(event.getEntity() instanceof ServerPlayer player&&player.getPersistentData().getBooleanOr(REG, false)){
-            event.setCanceled(true);
             event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             cancelRegistration(player);
+            return true;
         }
+        return false;
     }
 
-    @SubscribeEvent public void onRegister(PlayerInteractEvent.EntityInteract event){
-        if(!(event.getEntity() instanceof ServerPlayer player))return;
+    @SubscribeEvent public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event){
+        if(!(event.getEntity() instanceof ServerPlayer player))return false;
         var tag=player.getPersistentData();
         boolean registering=tag.getBooleanOr(REG, false);
         if(!(event.getTarget() instanceof Villager villager)){
             if(registering){
-                event.setCanceled(true);
-                event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+                        event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
                 cancelRegistration(player);
+                return true;
             }
-            return;
+            return false;
         }
-        if(!registering&&!tag.getBooleanOr(UNLINK, false))return;
+        if(!registering&&!tag.getBooleanOr(UNLINK, false))return false;
         // A linking/unlinking click is a mod action. Always consume it so a failed
         // link (already linked/full/wrong anchor) cannot continue into vanilla
         // villager breeding or another entity interaction.
-        event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
         var level=player.level();
-        if(registering&&!validRegistration(player)){cancelRegistration(player);return;}
-        if(!tag.getStringOr(DIM, "").equals(level.dimension().identifier().toString())){event.getEntity().sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.wrong_dimension"),true);return;}
-        BlockPos pos=BlockPos.of(tag.getLongOr(POS, 0L));if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity)){tag.putBoolean(REG,false);return;}
+        if(registering&&!validRegistration(player)){cancelRegistration(player);return true;}
+        if(!tag.getStringOr(DIM, "").equals(level.dimension().identifier().toString())){player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.wrong_dimension"),true);return true;}
+        BlockPos pos=BlockPos.of(tag.getLongOr(POS, 0L));if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity)){tag.putBoolean(REG,false);return true;}
         if(tag.getBooleanOr(UNLINK, false)){
             ResidenceData data=ResidenceData.get(level);ResidenceData.Home home=data.owner(villager.getUUID());
             if(home!=null && home.dimension.equals(level.dimension()) && home.pos.equals(pos)){
                 data.unlink(level,villager.getUUID());tag.putBoolean(UNLINK,false);
-                event.getEntity().sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.unlinked_one"),true);
-            }else event.getEntity().sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.not_resident"),true);
-            return;
+                player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.unlinked_one"),true);
+            }else player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("message.residenciasaldeoes.not_resident"),true);
+            return true;
         }
         if(!villager.isAlive()||!level.mayInteract(player,villager.blockPosition())){
             player.sendSystemMessage(Component.translatable("message.residenciasaldeoes.register_denied"),true);
-            return;
+            return true;
         }
         String result=ResidenceData.get(level).link(level,pos,villager);
         String key=switch(result){case "ok"->"message.residenciasaldeoes.linked";case "full"->"message.residenciasaldeoes.full";default->"message.residenciasaldeoes.already";};
-        event.getEntity().sendSystemMessage(net.minecraft.network.chat.Component.translatable(key),true);
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable(key),true);
+        return true;
     }
     private static void broadcastResidentNotice(ServerLevel level,Villager villager,ResidenceData data,String marker,Component message){
         if(data.owner(villager.getUUID())==null||villager.getPersistentData().getBooleanOr(marker, false))return;

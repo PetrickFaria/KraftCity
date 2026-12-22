@@ -92,8 +92,8 @@ public final class MinerGameTests {
 
     private static void horizontal(GameTestHelper h,Direction direction,List<EmploymentData.Station> background){
         var level=h.getLevel();
-        level.setDayTime(1000);
-        level.setWeatherParameters(10000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
+        level.getServer().setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,4,4));
@@ -138,8 +138,8 @@ public final class MinerGameTests {
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(0,0,6144));
         area.whenReady(h,()->{
             var level=h.getLevel();
-            level.setDayTime(1100);
-            level.setWeatherParameters(10000,0,false,false);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1100);
+            level.getServer().setWeatherParameters(10000,0,false,false);
             level.setRainLevel(0);
             level.setThunderLevel(0);
             var post=h.absolutePos(new BlockPos(4,6,4)).offset(area.offset);
@@ -204,8 +204,8 @@ public final class MinerGameTests {
 
     private static void vertical(GameTestHelper h,Direction direction){
         var level=h.getLevel();
-        level.setDayTime(1100);
-        level.setWeatherParameters(10000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1100);
+        level.getServer().setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,8,4));
@@ -236,15 +236,15 @@ public final class MinerGameTests {
             var corner=origin.below(2).east().north();
             sequence.thenWaitUntil(()->{
                 var task=station.industry.getCompoundOrEmpty("mining_task");
-                check(task.contains("path_waiting")&&task.getLong("path_waiting")==corner.asLong(),"waiting for a durable landing order");
-                check(task.getInt("depth")==2&&level.isEmptyBlock(corner),"built an unfunded landing or mined beyond it");
+                check(task.contains("path_waiting")&&task.getLongOr("path_waiting", 0L)==corner.asLong(),"waiting for a durable landing order");
+                check(task.getIntOr("depth", 0)==2&&level.isEmptyBlock(corner),"built an unfunded landing or mined beyond it");
                 var clone=EmploymentData.load(EmploymentData.get(level).save(new CompoundTag())).station(station.id);
-                check(clone.industry.getCompoundOrEmpty("mining_task").getLong("path_waiting")==corner.asLong(),"landing order was not saved");
+                check(clone.industry.getCompoundOrEmpty("mining_task").getLongOr("path_waiting", 0L)==corner.asLong(),"landing order was not saved");
             }).thenExecute(()->station.setItem(EmploymentData.INPUT_A,new ItemStack(Items.OAK_LOG)));
         }
         sequence.thenWaitUntil(()->{
             var task=station.industry.getCompoundOrEmpty("mining_task");
-            check(task.getInt("depth")>=3||station.industry.getStringOr("mining_status", "").contains("indestrutível"),
+            check(task.getIntOr("depth", 0)>=3||station.industry.getStringOr("mining_status", "").contains("indestrutível"),
                     "shaft did not complete three slices: "+direction+" worker="+worker.position()+" status="+station.industry);
             int extracted=direction==Direction.DOWN?25:27;
             int unusedStairs=direction==Direction.UP?1:10;
@@ -297,13 +297,13 @@ public final class MinerGameTests {
         MinerWork.configure(boss,menu,station,size,false);
         MinerWork.configure(boss,menu,station,size,true);
         var hit=new BlockHitResult(point,face,origin,false);
-        check(ForgeHooks.onRightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit).isCanceled(),"world click not used");
+        check(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit)),"world click not used");
         var task=station.industry.getCompoundOrEmpty("mining_task");
-        check(task.getString("direction").equals(direction.getName())&&task.getInt("size")==size,
+        check(task.getStringOr("direction", "").equals(direction.getName())&&task.getIntOr("size", 0)==size,
                 "mining must point into the selected face regardless of camera: "+task);
     }
 
     static void check(boolean condition,String message){
-        if(!condition)throw new GameTestAssertException(message);
+        if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 }

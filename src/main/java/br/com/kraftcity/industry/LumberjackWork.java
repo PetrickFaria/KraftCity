@@ -23,7 +23,6 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -101,7 +100,7 @@ public final class LumberjackWork {
     }
 
     public static int cutTicks(ItemStack tool) {
-        if (!(tool.getItem() instanceof AxeItem)||!WorkerTools.usable(tool)) return 0;
+        if (!(tool.is(net.minecraft.tags.ItemTags.AXES))||!WorkerTools.usable(tool)) return 0;
         return switch (IndustrialTools.tier(tool)) {
             case IndustrialTools.STONE -> 600;
             case 1 -> 500;
@@ -210,7 +209,7 @@ public final class LumberjackWork {
             var logs=job.getListOrEmpty("logs");
             boolean changed=false;
             for(int index=logs.size()-1;index>=0;index--){
-                var pos=BlockPos.of(logs.getCompound(index).getLong("pos"));
+                var pos=BlockPos.of(logs.getCompoundOrEmpty(index).getLongOr("pos", 0L));
                 if(level.isEmptyBlock(pos)){logs.remove(index);changed=true;}
             }
             if(changed){
@@ -534,10 +533,10 @@ public final class LumberjackWork {
                                 AABB area, CompoundTag job, ItemStack axe) {
         var logs = job.getListOrEmpty("logs");
         var first = logs.getCompoundOrEmpty(0);
-        BlockPos target = BlockPos.of(first.getLong("pos")), base = BlockPos.of(job.getLongOr("base", 0L));
+        BlockPos target = BlockPos.of(first.getLongOr("pos", 0L)), base = BlockPos.of(job.getLongOr("base", 0L));
         if (!LumberjackTrees.loaded(level,target)
                 || LumberjackTrees.placed(level,target)
-                || !first.getCompound("state").equals(NbtUtils.writeBlockState(level.getBlockState(target)))) {
+                || !first.getCompoundOrEmpty("state").equals(NbtUtils.writeBlockState(level.getBlockState(target)))) {
             clear(station,worker,session);
             return false;
         }
@@ -581,9 +580,9 @@ public final class LumberjackWork {
             session.axe = axe.copy();
             if (TRACE) trace(worker, "cutting log " + target + " for " + duration + " ticks");
         }
-        if (session.crackStage < 0 || session.swingTicks % 16 == 0) worker.swing(InteractionHand.MAIN_HAND, true);
+        if (session.crackStage < 0 || session.swingTicks % 16 == 0) worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
         session.swingTicks++;
-        int work = first.getInt("cut_work");
+        int work = first.getIntOr("cut_work", 0);
         if (!changedAxe && work < WORK_PER_LOG) {
             work = Math.min(WORK_PER_LOG, work + WORK_PER_LOG / duration);
             first.putInt("cut_work", work);
@@ -610,7 +609,7 @@ public final class LumberjackWork {
             return false;
         }
         int multiplier = drops.stream().anyMatch(LumberjackWork::logDrop)
-            ? ProfessionalToolOutput.goldMultiplier(axe, level.random) : 1;
+            ? ProfessionalToolOutput.goldMultiplier(axe, level.getRandom()) : 1;
         if(level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.BLOCK_DROPS))
             for(var stack : ProfessionalToolOutput.multiplied(drops, LumberjackWork::logDrop, multiplier)){
             if(stack.isEmpty())continue;
@@ -621,7 +620,7 @@ public final class LumberjackWork {
             level.addFreshEntity(drop);
         }
         FarmerLogistics.rescan(worker);
-        axe.hurtAndBreak(1,worker,v -> v.broadcastBreakEvent(InteractionHand.MAIN_HAND));
+        axe.hurtAndBreak(1,worker, InteractionHand.MAIN_HAND);
         if (TRACE) LOGGER.info("Lumberjack worker={} broke log {} using a {}-tick axe",worker.getUUID(),target,duration);
         station.industry.putLong("lumberjack_cut_count",station.industry.getLongOr("lumberjack_cut_count", 0L)+1);
         IndustrialRules.progress(level,station);
@@ -884,7 +883,7 @@ public final class LumberjackWork {
                     if(placed==cells.size()&&cells.stream().allMatch(cell->level.getBlockState(cell).is(block.getBlock()))){
                         seed.shrink(placed);
                         plantings.replanted(plot,block);
-                        worker.swing(InteractionHand.MAIN_HAND,true);
+                        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
                         station.industry.putLong("lumberjack_plant_count",station.industry.getLongOr("lumberjack_plant_count", 0L)+placed);
                         IndustrialRules.progress(level,station);
                         session.planting = null;

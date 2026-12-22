@@ -56,8 +56,8 @@ public final class AquariumBuckets {
     private static final String ANIMAL = "KraftCityCapturedAquaticAnimal";
     private static final String BOUND = "KraftCityAquariumBound";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "residenciasaldeoes");
-    public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false));
-    public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true));
+    public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false, ITEMS.key("squid_bucket")));
+    public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true, ITEMS.key("glow_squid_bucket")));
 
     private static final ClassValue<Boolean> STANDARD_RELEASE = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -65,9 +65,9 @@ public final class AquariumBuckets {
                 for (var method:parent.getDeclaredMethods()) {
                     var parameters=method.getParameterTypes();
                     // The descriptors also identify overrides in an obfuscated client.
-                    if (Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,ItemStack.class,BlockPos.class})
-                            || Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,BlockPos.class,BlockHitResult.class})
-                            || Arrays.equals(parameters,new Class<?>[]{Player.class,Level.class,BlockPos.class,BlockHitResult.class,ItemStack.class})
+                    if (Arrays.equals(parameters,new Class<?>[]{net.minecraft.world.entity.LivingEntity.class,Level.class,ItemStack.class,BlockPos.class})
+                            || Arrays.equals(parameters,new Class<?>[]{net.minecraft.world.entity.LivingEntity.class,Level.class,BlockPos.class,BlockHitResult.class})
+                            || Arrays.equals(parameters,new Class<?>[]{net.minecraft.world.entity.LivingEntity.class,Level.class,BlockPos.class,BlockHitResult.class,ItemStack.class})
                             || Arrays.equals(parameters,new Class<?>[]{Level.class,Player.class,InteractionHand.class})) return false;
                 }
             }
@@ -79,7 +79,6 @@ public final class AquariumBuckets {
         ITEMS.register(bus);
     }
 
-    @SubscribeEvent
     public static boolean capture(PlayerInteractEvent.EntityInteractSpecific event) {
         var player = event.getEntity();
         var stack = player.getItemInHand(event.getHand());
@@ -109,7 +108,7 @@ public final class AquariumBuckets {
         if (AquaticSpecies.of(stack)!=null) return true;
         if (!(stack.getItem() instanceof MobBucketItem bucket)) return false;
         try {
-            return bucket.getFluid().is(FluidTags.WATER)&&STANDARD_RELEASE.get(bucket.getClass());
+            return bucket.getContent().defaultFluidState().is(FluidTags.WATER)&&STANDARD_RELEASE.get(bucket.getClass());
         } catch (RuntimeException | LinkageError incompatible) {
             return false;
         }
@@ -284,16 +283,16 @@ public final class AquariumBuckets {
     private static final class SquidBucket extends BucketItem {
         private final boolean glowing;
 
-        SquidBucket(boolean glowing) {
+        SquidBucket(boolean glowing, net.minecraft.resources.ResourceKey<Item> key) {
             // BucketItem's vanilla placement reads its concrete fluid field in Forge 43.
-            super(Fluids.WATER, new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET).tab(CreativeModeTab.TAB_MISC));
+            super(Fluids.WATER, new Item.Properties().stacksTo(1).craftRemainder(Items.BUCKET).setId(key));
             this.glowing = glowing;
         }
 
         @Override
-        public boolean emptyContents(Player player, Level world, BlockPos pos, BlockHitResult hit, ItemStack stack) {
+        public boolean emptyContents(net.minecraft.world.entity.LivingEntity player, Level world, BlockPos pos, BlockHitResult hit, ItemStack stack) {
             if (isBound(stack) || !world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos)
-                    || world.dimensionType().ultraWarm()) return false;
+                    || world.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES,pos)) return false;
             var state = world.getBlockState(pos);
             if (!state.getFluidState().is(FluidTags.WATER) && !state.canBeReplaced(Fluids.WATER)) {
                 if (hit == null) return false;
@@ -320,8 +319,8 @@ public final class AquariumBuckets {
             });
         }
 
-        @Override protected void playEmptySound(Player player, LevelAccessor level, BlockPos pos) {
-            level.playSound(player, pos, SoundEvents.BUCKET_EMPTY_FISH, SoundSource.BLOCKS, 1, 1);
+        @Override protected void playEmptySound(net.minecraft.world.entity.LivingEntity player, LevelAccessor level, BlockPos pos) {
+            level.playSound(player instanceof Player p ? p : null, pos, SoundEvents.BUCKET_EMPTY_FISH, SoundSource.BLOCKS, 1, 1);
         }
     }
 

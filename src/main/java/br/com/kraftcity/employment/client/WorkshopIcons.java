@@ -9,19 +9,25 @@ import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
+import java.util.Optional;
+import java.util.stream.Stream;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackSelectionConfig;
+import net.minecraft.server.packs.PackMetadataResources;
+import net.minecraft.server.packs.metadata.MetadataSectionType;
+import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.util.InclusiveRange;
 import javax.imageio.ImageIO;
-import net.minecraft.client.resources.ClientPackSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.VanillaPackResources;
-import net.minecraft.server.packs.metadata.MetadataSectionSerializer;
 import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
@@ -61,42 +67,55 @@ public final class WorkshopIcons implements PackResources {
             Identifier.fromNamespaceAndPath(ResidenciasDosAldeoes.MODID, DIRECTORY + name + "_top.png"), icon));
     }
 
+    private static final Component DESCRIPTION = Component.literal("KraftCity · Ícones profissionais");
+    private static final PackLocationInfo LOCATION = new PackLocationInfo(ID, DESCRIPTION, PackSource.BUILT_IN, Optional.empty());
     private final Map<Identifier, byte[]> baked = new HashMap<>();
-    private final VanillaPackResources vanilla = new VanillaPackResources(ClientPackSource.BUILT_IN, "minecraft");
 
     @SubscribeEvent
     public static void install(AddPackFindersEvent event) {
         if (event.getPackType() != PackType.CLIENT_RESOURCES) return;
-        event.addRepositorySource((packs, factory) -> {
-            var pack = Pack.create(ID, true, WorkshopIcons::new, factory, Pack.Position.TOP, PackSource.BUILT_IN);
+        event.addRepositorySource(packs -> {
+            var factory = new Pack.ResourcesSupplier() {
+                @Override public PackMetadataResources openMetadata(PackLocationInfo location) {
+                    return new WorkshopIcons();
+                }
+
+                @Override public Stream<PackResources> openResources(PackLocationInfo location, Pack.Metadata metadata) {
+                    return Stream.of(new WorkshopIcons());
+                }
+            };
+            var pack = Pack.readMetaAndCreate(LOCATION, factory, PackType.CLIENT_RESOURCES,
+                    new PackSelectionConfig(true, Pack.Position.TOP, false));
             if (pack != null) packs.accept(pack);
         });
     }
 
-    @Override public String getName() { return ID; }
-    @Override public void close() { baked.clear(); }
-    @Override public InputStream getRootResource(String name) throws IOException { throw new FileNotFoundException(name); }
+    @Override public PackLocationInfo location() { return LOCATION; }
+    @Override public synchronized void close() { baked.clear(); }
+    @Override public IoSupplier<InputStream> getRootResource(String... name) { return null; }
+
     @Override public Set<String> getNamespaces(PackType type) {
         return type == PackType.CLIENT_RESOURCES ? Set.of(ResidenciasDosAldeoes.MODID) : Set.of();
     }
-    @Override public boolean hasResource(PackType type, Identifier id) {
-        return type == PackType.CLIENT_RESOURCES && TEXTURES.containsKey(id);
-    }
-    @Override public Collection<Identifier> getResources(PackType type, String namespace, String path,
-                                                                Predicate<Identifier> filter) {
-        if (type != PackType.CLIENT_RESOURCES || !namespace.equals(ResidenciasDosAldeoes.MODID)) return Set.of();
-        return TEXTURES.keySet().stream().filter(id -> id.getPath().startsWith(path + "/")).filter(filter).toList();
+
+    @Override public void listResources(PackType type, String namespace, String path, ResourceOutput output) {
+        if (type != PackType.CLIENT_RESOURCES || !namespace.equals(ResidenciasDosAldeoes.MODID)) return;
+        TEXTURES.keySet().stream().filter(id -> id.getPath().startsWith(path + "/"))
+                .forEach(id -> output.accept(id, () -> openTexture(id)));
     }
 
     @Override @SuppressWarnings("unchecked")
-    public <T> T getMetadataSection(MetadataSectionSerializer<T> serializer) {
-        if (serializer != PackMetadataSection.SERIALIZER) return null;
-        return (T) new PackMetadataSection(Component.literal("KraftCity · Ícones profissionais"),
-                ClientPackSource.BUILT_IN.getPackFormat(PackType.CLIENT_RESOURCES));
+    public <T> T getMetadataSection(MetadataSectionType<T> type) {
+        if (type != PackMetadataSection.CLIENT_TYPE) return null;
+        var format = SharedConstants.getCurrentVersion().packVersion(PackType.CLIENT_RESOURCES);
+        return (T) new PackMetadataSection(DESCRIPTION, new InclusiveRange<>(format, format));
     }
 
-    @Override public synchronized InputStream getResource(PackType type, Identifier id) throws IOException {
-        if (!hasResource(type,id)) throw new FileNotFoundException(id.toString());
+    @Override public IoSupplier<InputStream> getResource(PackType type, Identifier id) {
+        return type == PackType.CLIENT_RESOURCES && TEXTURES.containsKey(id) ? () -> openTexture(id) : null;
+    }
+
+    private synchronized InputStream openTexture(Identifier id) throws IOException {
         byte[] png = baked.get(id);
         if (png == null) {
             png = bake(TEXTURES.get(id));
@@ -130,7 +149,7 @@ public final class WorkshopIcons implements PackResources {
                     draw(canvas, crop("entity/wolf/wolf_tame",4,14,3,3),23,31,6,0);
                 }
                 case "chicken" -> {
-                    var image = texture("entity/chicken");
+                    var image = texture("entity/chicken/chicken");
                     draw(canvas,image.getSubimage(3,3,4,6),20,12,6,0);
                     draw(canvas,image.getSubimage(16,2,4,2),20,30,6,0);
                     draw(canvas,image.getSubimage(16,6,2,2),26,42,6,0);
@@ -157,7 +176,9 @@ public final class WorkshopIcons implements PackResources {
 
     private BufferedImage texture(String path) throws IOException {
         var id = Identifier.fromNamespaceAndPath("minecraft","textures/" + path + ".png");
-        try (var stream = vanilla.getResource(PackType.CLIENT_RESOURCES,id)) {
+        var resource = Minecraft.getInstance().getVanillaPackResources().fullResources().getResource(PackType.CLIENT_RESOURCES, id);
+        if (resource == null) throw new FileNotFoundException(id.toString());
+        try (var stream = resource.get()) {
             var image = ImageIO.read(stream);
             if (image == null) throw new IOException(id.toString());
             return image;

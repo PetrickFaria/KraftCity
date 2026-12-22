@@ -12,7 +12,6 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.FishingRodItem;
-import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.StairBlock;
 
@@ -72,7 +71,7 @@ public final class WorkshopMaterials {
     }
 
     static boolean tool(Profession job,ItemStack stack) {
-        return job==Profession.MINER?stack.getItem() instanceof PickaxeItem:stack.getItem() instanceof FishingRodItem;
+        return job==Profession.MINER?stack.is(net.minecraft.tags.ItemTags.PICKAXES):stack.getItem() instanceof FishingRodItem;
     }
 
     static boolean prepareSpare(EmploymentData.Station station) {

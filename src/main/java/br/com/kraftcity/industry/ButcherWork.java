@@ -23,7 +23,6 @@ import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
@@ -62,7 +61,7 @@ public final class ButcherWork {
     private static boolean livestock(EmploymentData.Station station, Animal animal) {
         if(station.profession==Profession.SHEPHERD)return animal instanceof Sheep;
         if(station.profession==Profession.BREEDER)return animal instanceof Cow || animal instanceof Chicken;
-        if(station.profession==Profession.WOLF_TRAINER)return animal instanceof Wolf wolf&&wolf.getOwnerUUID()==null
+        if(station.profession==Profession.WOLF_TRAINER)return animal instanceof Wolf wolf&&wolf.getOwnerReference()==null
                 &&(!wolf.isTame()||wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                     &&station.worker.equals(wolf.getPersistentData().read("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()));
 
@@ -302,7 +301,7 @@ public final class ButcherWork {
     }
 
     public static ItemStack reservedFoodInTransit(EmploymentData.Station station) {
-        return ItemStack.of(station.industry.getCompoundOrEmpty(ButcherFoodSupply.CARGO));
+        return br.com.kraftcity.persistence.ItemStackNbt.read(station.industry.getCompoundOrEmpty(ButcherFoodSupply.CARGO));
     }
 
     public static boolean blocksGateEntry(ServerLevel level, BlockPos gate, Animal animal) {
@@ -363,8 +362,8 @@ public final class ButcherWork {
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
                 var record=list.getCompoundOrEmpty(i);
-                if(!record.hasUUID(identity)||record.getBoolean("dead"))continue;
-                var entity=level.getEntity(record.getUUID(identity));
+                if(!record.read(identity, net.minecraft.core.UUIDUtil.CODEC).isPresent()||record.getBooleanOr("dead", false))continue;
+                var entity=level.getEntity(record.read(identity, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
                 if(entity==null||entity.isAlive()&&!target.contains(entity.position()))return false;
             }
         }
@@ -389,8 +388,8 @@ public final class ButcherWork {
             String identity=key.equals(HERD)?"id":"child";
             for(int i=0;i<list.size();i++){
                 var record=list.getCompoundOrEmpty(i);
-                if(key.equals(HERD)&&record.getBoolean("excess"))continue;
-                if(!record.hasUUID(identity)||!(level.getEntity(record.getUUID(identity)) instanceof Animal animal)
+                if(key.equals(HERD)&&record.getBooleanOr("excess", false))continue;
+                if(!record.read(identity, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!(level.getEntity(record.read(identity, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof Animal animal)
                         ||!animal.isAlive()||target.contains(animal.position()))continue;
                 int travel=approach(worker,animal);
                 if(travel==0)return true;
@@ -417,7 +416,7 @@ public final class ButcherWork {
         data.store(SLAUGHTER_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id);
         if (ProfessionalToolOutput.capacityMultiplier(axe) == 2) data.putBoolean(GOLD_SLAUGHTER, true);
         try {
-            return animal.hurt(net.minecraft.world.damagesource.DamageSource.mobAttack(worker),
+            return animal.hurtServer(level,worker.damageSources().mobAttack(worker),
                 animal.getHealth() + animal.getAbsorptionAmount()) && !animal.isAlive();
         } finally {
             data.remove(GOLD_SLAUGHTER);
@@ -440,8 +439,8 @@ public final class ButcherWork {
         if(!navigation.isDone()&&navigation.getTargetPos()!=null
                 &&target.contains(net.minecraft.world.phys.Vec3.atCenterOf(navigation.getTargetPos())))return true;
         var candidates=new ArrayList<BlockPos>();
-        var min=new BlockPos(target.minX,target.minY,target.minZ);
-        var max=new BlockPos(target.maxX-1,target.maxY-1,target.maxZ-1);
+        var min=BlockPos.containing(target.minX,target.minY,target.minZ);
+        var max=BlockPos.containing(target.maxX-1,target.maxY-1,target.maxZ-1);
         for(var pos:BlockPos.betweenClosed(min,max)){
             if(level.hasChunkAt(pos)&&level.isEmptyBlock(pos)&&level.isEmptyBlock(pos.above())
                     &&level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),net.minecraft.core.Direction.UP)){
@@ -538,20 +537,20 @@ public final class ButcherWork {
             var observations = data.getCompoundOrEmpty(CANDIDATES);
             String key = station.id.toString();
             var observation = observations.getCompoundOrEmpty(key);
-            if (!observation.contains(SINCE) || observation.getLong("epoch") != Employment.epoch(station)) {
+            if (!observation.contains(SINCE) || observation.getLongOr("epoch", 0L) != Employment.epoch(station)) {
                 observation.putLong(SINCE, now);
                 observation.putLong("epoch", Employment.epoch(station));
             }
-            observation.putUUID("station",station.id);
+            observation.store("station", net.minecraft.core.UUIDUtil.CODEC,station.id);
             observations.put(key, observation);
             data.put(CANDIDATES, observations);
-            if (now - observation.getLong(SINCE) >= STAY) candidates.add(animal);
+            if (now - observation.getLongOr(SINCE, 0L) >= STAY) candidates.add(animal);
         }
         candidates.sort(Comparator.<Animal>comparingInt(a -> legacy(station, a) ? 0 : 1)
                 .thenComparingLong(a -> {
                     var data = a.getPersistentData();
                     return legacy(station, a) ? data.getLongOr("KCIndustryBorn", 0L)
-                            : data.getCompoundOrEmpty(CANDIDATES).getCompoundOrEmpty(station.id.toString()).getLong(SINCE);
+                            : data.getCompoundOrEmpty(CANDIDATES).getCompoundOrEmpty(station.id.toString()).getLongOr(SINCE, 0L);
                 }).thenComparingInt(Animal::getId));
         for (var animal : candidates) {
             if (herd.size() >= capacity) break;
@@ -595,7 +594,7 @@ public final class ButcherWork {
         if (isCycleChild(station, animal)) return true;
         var list = station.industry.getListOrEmpty(HERD);
         for (int i = 0; i < list.size(); i++) {
-            if (animal.getUUID().equals(list.getCompoundOrEmpty(i).getUUID("id"))) return !list.getCompoundOrEmpty(i).getBoolean("excess");
+            if (animal.getUUID().equals(list.getCompoundOrEmpty(i).read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) return !list.getCompoundOrEmpty(i).getBooleanOr("excess", false);
         }
         return false;
     }
@@ -785,14 +784,14 @@ public final class ButcherWork {
         var observation = observations.getCompoundOrEmpty(id);
         long now = level.getGameTime();
         long epoch = Employment.epoch(station);
-        if (!observation.contains(SINCE) || observation.getLong("epoch") != epoch) {
+        if (!observation.contains(SINCE) || observation.getLongOr("epoch", 0L) != epoch) {
             observation.putLong(SINCE, now);
             observation.putLong("epoch", epoch);
-            observation.putUUID("station", station.id);
+            observation.store("station", net.minecraft.core.UUIDUtil.CODEC, station.id);
             observations.put(id, observation);
             data.put(CANDIDATES, observations);
         }
-        return now - observation.getLong(SINCE) >= STAY;
+        return now - observation.getLongOr(SINCE, 0L) >= STAY;
     }
 
     static boolean milk(ServerLevel level, EmploymentData.Station station, Villager worker,
@@ -1060,22 +1059,22 @@ public final class ButcherWork {
         return false;
     }
 
-    static void birth(BabyEntitySpawnEvent event) {
-        if (event.isCanceled() || !(event.getParentA() instanceof Animal first)
+    static boolean birth(BabyEntitySpawnEvent event) {
+        if (!(event.getParentA() instanceof Animal first)
                 || !(event.getParentB() instanceof Animal second) || !(event.getChild() instanceof Animal child)
-                || !(first.level() instanceof ServerLevel level)) return;
+                || !(first.level() instanceof ServerLevel level)) return false;
         var firstCycle=feedingCycle(level,first);
         var secondCycle=feedingCycle(level,second);
-        if(firstCycle==null&&secondCycle==null)return;
+        if(firstCycle==null&&secondCycle==null)return false;
         if(firstCycle==null||secondCycle==null
                 ||!firstCycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(secondCycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 ||first==second||child.getType()!=first.getType()){
-            event.setCanceled(true);
-            return;
+            return true;
         }
         var station=EmploymentData.get(level).station(first.getPersistentData().read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         claim(station,child);
         child.getPersistentData().store(PAIR, net.minecraft.core.UUIDUtil.CODEC,firstCycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
+        return false;
     }
 
     private static CompoundTag feedingCycle(ServerLevel level,Animal animal){
@@ -1086,9 +1085,9 @@ public final class ButcherWork {
         var cycles=records(station,CYCLES);
         for(int i=0;i<cycles.size();i++){
             var cycle=cycles.getCompoundOrEmpty(i);
-            if (cycle.hasUUID("child") || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.getUUID("pair"))) continue;
+            if (cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent() || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) continue;
             for (String parent : List.of("first", "second")) {
-                if (cycle.getBoolean(parent + "_fed") && animal.getUUID().equals(cycle.getUUID(parent))) return cycle;
+                if (cycle.getBooleanOr(parent + "_fed", false) && animal.getUUID().equals(cycle.read(parent, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) return cycle;
             }
         }
         return null;
@@ -1103,11 +1102,11 @@ public final class ButcherWork {
         var cycles = records(station, CYCLES);
         for (int i = 0; i < cycles.size(); i++) {
             var cycle = cycles.getCompoundOrEmpty(i);
-            if (cycle.hasUUID("child") || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.getUUID("pair"))
-                    || !species(child).equals(cycle.getString("species"))
-                    || child.getUUID().equals(cycle.getUUID("first")) || child.getUUID().equals(cycle.getUUID("second"))) continue;
-            cycle.putUUID("child", child.getUUID());
-            cycle.putUUID("worker", station.worker);
+            if (cycle.read("child", net.minecraft.core.UUIDUtil.CODEC).isPresent() || !data.read(PAIR, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(cycle.read("pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
+                    || !species(child).equals(cycle.getStringOr("species", ""))
+                    || child.getUUID().equals(cycle.read("first", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) || child.getUUID().equals(cycle.read("second", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) continue;
+            cycle.store("child", net.minecraft.core.UUIDUtil.CODEC, child.getUUID());
+            cycle.store("worker", net.minecraft.core.UUIDUtil.CODEC, station.worker);
             cycle.putLong("born", level.getGameTime());
             cycle.putLong("seen", level.getGameTime());
             cycle.putLong("pos", child.blockPosition().asLong());
@@ -1122,7 +1121,7 @@ public final class ButcherWork {
         var observations = data.getCompoundOrEmpty(CANDIDATES);
         for (var id : List.copyOf(observations.keySet())) {
             var observation = observations.getCompoundOrEmpty(id);
-            var station = observation.hasUUID("station") ? EmploymentData.get(level).station(observation.getUUID("station")) : null;
+            var station = observation.read("station", net.minecraft.core.UUIDUtil.CODEC).isPresent() ? EmploymentData.get(level).station(observation.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) : null;
             if (station == null || !IndustrialRules.husbandry(station.profession) || station.worker == null
                     || !station.at(level, station.pos) || !IndustrialWork.area(level, station).contains(animal.position())) {
                 observations.remove(id);
@@ -1141,7 +1140,7 @@ public final class ButcherWork {
                     && (station.worker == null || !owns(station, animal))) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {
-            if (animal.getUUID().equals(slots.getCompoundOrEmpty(i).getUUID("id"))) slots.remove(i);
+            if (animal.getUUID().equals(slots.getCompoundOrEmpty(i).read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())) slots.remove(i);
         }
         cancelAnimalWork(level,station,animal);
         station.setChanged();
@@ -1190,7 +1189,7 @@ public final class ButcherWork {
         }
         if (!FarmerLogistics.roomForUnpredictableLoot(station)) return false;
         var result = WorkerTools.obtain(level, station, worker, WorkerTools.Tool.AXE,
-                stack -> stack.getItem() instanceof AxeItem, "butcher_craft_axe");
+                stack -> stack.is(net.minecraft.tags.ItemTags.AXES), "butcher_craft_axe");
         if (result != WorkerTools.Result.READY) return result == WorkerTools.Result.WORKING;
         var tool = station.getItem(EmploymentData.TOOL);
         int travel = approach(worker, child);

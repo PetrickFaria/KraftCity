@@ -5,7 +5,7 @@ import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
 import br.com.kraftcity.client.gui.KraftGui;
 import br.com.kraftcity.employment.client.WorkerTextures;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.*;
@@ -14,31 +14,29 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 
 @Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
     private boolean settings;
     private CreatureBlacklistScreen blacklist;
     private boolean panelOnly(){return settings;}
-    public SoldierScreen(SoldierMenu m,Inventory inv,Component title){super(m,inv,title);imageWidth=246;imageHeight=225;inventoryLabelX=42;inventoryLabelY=135;}
-    @SubscribeEvent public static void setup(FMLClientSetupEvent e){e.enqueueWork(()->net.minecraft.client.gui.screens.MenuScreens.register(MilitaryModule.MENU.get(),SoldierScreen::new));}
-    @SubscribeEvent public static void renderers(net.minecraftforge.client.event.EntityRenderersEvent.RegisterRenderers e){e.registerEntityRenderer(MilitaryModule.ZOMBIE.get(),net.minecraft.client.renderer.entity.ZombieVillagerRenderer::new);}
+    public SoldierScreen(SoldierMenu m,Inventory inv,Component title){super(m,inv,title, 246,
+                225);inventoryLabelX=42;inventoryLabelY=135;}
     public static void receive(MilitaryNetwork.State state){
         var mc=Minecraft.getInstance();
         if(mc.player==null||!(mc.player.containerMenu instanceof SoldierMenu menu)
                 ||menu.containerId!=state.menu()||!menu.stationId.equals(state.station()))return;
         menu.state=state;
         if(!state.entries().isEmpty())menu.catalog=state.entries();
-        if(mc.screen instanceof SoldierScreen screen)screen.buttons();
-        else if(mc.screen instanceof CreatureBlacklistScreen panel&&!state.entries().isEmpty())panel.receive(state.entries());
+        if(mc.gui.screen() instanceof SoldierScreen screen)screen.buttons();
+        else if(mc.gui.screen() instanceof CreatureBlacklistScreen panel&&!state.entries().isEmpty())panel.receive(state.entries());
     }
     @Override protected void init(){super.init();buttons();send(3,"");}
     private void send(int command,String value){MilitaryNetwork.CHANNEL.send(new MilitaryNetwork.Command(menu.containerId,menu.stationId,command,value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}
     private Button button(int x,int y,int w,String label,Runnable r){return addRenderableWidget(new KraftButton(leftPos+x,topPos+y,w,18,Component.literal(label),b->r.run()));}
     private void openBlacklist(){
         blacklist=new CreatureBlacklistScreen(this,"Voltar ao soldado",()->send(3,""),id->send(2,id));
-        minecraft.setScreen(blacklist);
+        minecraft.gui.setScreen(blacklist);
         blacklist.receive(menu.catalog);
     }
     private void buttons(){
@@ -80,7 +78,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
         button((imageWidth-107)/2+55,87,52,state!=null&&!state.night()?"> Diurno":"Diurno",()->send(1,"DAY"));
 
     }
-    @Override protected void renderBg(PoseStack pose,float partial,int x,int y){
+    @Override protected void renderBg(GuiGraphicsExtractor pose,float partial,int x,int y){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(pose,leftPos,topPos,imageWidth,29);
         if(panelOnly())return;
@@ -89,7 +87,7 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
         WorkerTextures.drawExperience(pose,leftPos+(imageWidth-WorkerTextures.XP_WIDTH)/2,topPos+WorkerTextures.XP_Y,progress);
         for(var slot:menu.slots)if(slot.isActive())KraftGui.slot(pose,leftPos+slot.x,topPos+slot.y);
     }
-    @Override protected void renderLabels(PoseStack pose,int x,int y){
+    @Override protected void renderLabels(GuiGraphicsExtractor pose,int x,int y){
         var state=menu.state;
         String title="Soldado";
         if(settings)title="Configurações";
@@ -97,33 +95,34 @@ public final class SoldierScreen extends KraftContainerScreen<SoldierMenu> {
             String suffix=" · Soldado · Lv. "+state.level();
             title=KraftGui.fit(font,state.workerName(),imageWidth-56-font.width(suffix))+suffix;
         }
-        drawCenteredString(pose,font,title,imageWidth/2,8,0xFFF6E8CC);
+        pose.centeredText(font,title,imageWidth/2,8,0xFFF6E8CC);
         if(settings){
-            if(state!=null&&state.discard()!=null)drawCenteredString(pose,font,"Baú: "+state.discard().toShortString(),imageWidth/2,200,KraftGui.SECONDARY);
+            if(state!=null&&state.discard()!=null)pose.centeredText(font,"Baú: "+state.discard().toShortString(),imageWidth/2,200,KraftGui.SECONDARY);
             return;
         }
-        if(menu.legacyStorage)font.draw(pose,"Recuperar itens da versão anterior",42,34,0xFFFFFF);
+        if(menu.legacyStorage)pose.text(font, "Recuperar itens da versão anterior",42,34,0xFFFFFFFF);
         else{
             String[] labels={"Arma","Esc.","Cap.","Peito","Pern.","Botas"};
-            for(int i=0;i<6;i++)drawCenteredString(pose,font,labels[i],32+36*i,38,0xFFFFFF);
-            font.draw(pose,"Armazenamento",42,106,0xFFFFFF);
+            for(int i=0;i<6;i++)pose.centeredText(font,labels[i],32+36*i,38,0xFFFFFFFF);
+            pose.text(font, "Armazenamento",42,106,0xFFFFFFFF);
         }
         if(state!=null){
             String hp="Vida: "+Math.round(state.hp())+"/"+Math.round(state.max());
-            font.draw(pose,hp,8,29,0xFFFFFF);
-            if(state.zombie())font.draw(pose,"Fraqueza + Maçã Dourada",89,29,0xFFFFDD88);
+            pose.text(font, hp,8,29,0xFFFFFFFF);
+            if(state.zombie())pose.text(font, "Fraqueza + Maçã Dourada",89,29,0xFFFFDD88);
         }
-        font.draw(pose,playerInventoryTitle,42,135,0xFFFFFF);
+        pose.text(font, playerInventoryTitle,42,135,0xFFFFFFFF);
     }
-    @Override protected void renderPanel(PoseStack pose,int x,int y,float partial){if(!panelOnly()){super.renderPanel(pose,x,y,partial);renderTooltip(pose,x,y);}else{renderBg(pose,partial,x,y);pose.pushPose();pose.translate(leftPos,topPos,0);renderLabels(pose,x,y);pose.popPose();for(var r:renderables)r.render(pose,x,y,partial);}}
-    @Override protected boolean panelClicked(double x,double y,int b){if(!panelOnly())return super.panelClicked(x,y,b);for(var child:children())if(child.mouseClicked(x,y,b)){setFocused(child);return true;}return false;}
-    @Override protected boolean panelReleased(double x,double y,int b){return panelOnly()?false:super.panelReleased(x,y,b);}
-    @Override protected boolean panelDragged(double x,double y,int b,double dx,double dy){return panelOnly()?false:super.panelDragged(x,y,b,dx,dy);}
-    @Override protected boolean panelScrolled(double x,double y,double delta){
-        return !settings&&super.panelScrolled(x,y,delta);
+    @Override protected void renderPanel(GuiGraphicsExtractor pose,int x,int y,float partial){if(!panelOnly()){super.renderPanel(pose,x,y,partial);}else{renderBg(pose,partial,x,y);pose.pose().pushMatrix();pose.pose().translate(leftPos,topPos);renderLabels(pose,x,y);pose.pose().popMatrix();for(var r:renderables)r.extractRenderState(pose);}}
+    @Override protected boolean panelClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled){if(!panelOnly())return super.panelClicked(event, doubled);for(var child:children())if(child.mouseClicked(event, doubled)){setFocused(child);return true;}return false;}
+    @Override protected boolean panelReleased(net.minecraft.client.input.MouseButtonEvent event){return panelOnly()?false:super.panelReleased(event);}
+    @Override protected boolean panelDragged(net.minecraft.client.input.MouseButtonEvent event, double dx, double dy){return panelOnly()?false:super.panelDragged(event, dx, dy);}
+    @Override protected boolean panelScrolled(double x,double y,double horizontal,double delta){
+        return !settings&&super.panelScrolled(x, y, horizontal, delta);
     }
-    @Override public boolean keyPressed(int key,int scan,int modifiers){
-        if(settings){if(key==256){settings=false;buttons();return true;}return false;}
-        return super.keyPressed(key,scan,modifiers);
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
+        if(settings){if(event.isEscape()){settings=false;buttons();return true;}return false;}
+        return super.keyPressed(event);
     }
 }

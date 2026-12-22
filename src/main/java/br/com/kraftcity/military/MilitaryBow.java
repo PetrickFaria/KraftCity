@@ -26,7 +26,7 @@ final class MilitaryBow {
 
     static boolean admit(ServerLevel level,Villager soldier,AbstractArrow arrow){
         var station=Military.station(soldier);
-        if(!Military.military(station)||arrow.shotFromCrossbow()
+        if(!Military.military(station)||arrow.getWeaponItem() != null && arrow.getWeaponItem().getItem() instanceof net.minecraft.world.item.CrossbowItem
             ||!arrow.getPersistentData().getBooleanOr("KCSoldierBow", false)&&!(soldier.getMainHandItem().getItem() instanceof BowItem))return true;
         long tick=level.getGameTime();
         if(tick<readyAt(station,soldier))return false;

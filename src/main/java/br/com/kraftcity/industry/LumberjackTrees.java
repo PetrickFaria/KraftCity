@@ -55,7 +55,7 @@ final class LumberjackTrees extends SavedData {
     }
 
     static void placed(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || event.isCanceled()) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
         if (event instanceof BlockEvent.EntityMultiPlaceEvent multiple) {
             var snapshots = multiple.getReplacedBlockSnapshots();
             // Forge wraps player use of bone meal in the same event as construction.

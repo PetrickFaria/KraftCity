@@ -1,77 +1,39 @@
 package br.com.kraftcity.equipment;
 
 import br.com.kraftcity.KraftCity;
+import java.util.Map;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.equipment.ArmorMaterial;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.equipment.ArmorType;
+import net.minecraft.world.item.equipment.EquipmentAssets;
 
-public enum BasicArmorMaterial implements ArmorMaterial {
-    WOOD("wood", 4, 8, 1, 2, 2, 1),
-    STONE("stone", 9, 6, 1, 3, 4, 2),
-    EMERALD("emerald", 23, 18, 2, 5, 7, 3);
+public final class BasicArmorMaterial {
+    public static final TagKey<Item> EMERALD_REPAIR = TagKey.create(Registries.ITEM,
+            Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, "repairs_emerald"));
 
-    private final String name;
-    private final int durabilityMultiplier;
-    private final int enchantability;
-    private final int[] defense;
+    public static final ArmorMaterial WOOD = create("wood", 4, 8, 1, 2, 2, 1, 0,
+            SoundEvents.ARMOR_EQUIP_LEATHER, ItemTags.PLANKS);
+    public static final ArmorMaterial STONE = create("stone", 9, 6, 1, 3, 4, 2, 0,
+            SoundEvents.ARMOR_EQUIP_IRON, ItemTags.STONE_TOOL_MATERIALS);
+    public static final ArmorMaterial EMERALD = create("emerald", 23, 18, 2, 5, 7, 3, 1,
+            SoundEvents.ARMOR_EQUIP_IRON, EMERALD_REPAIR);
 
-    BasicArmorMaterial(String name, int durabilityMultiplier, int enchantability,
-                       int feet, int legs, int chest, int head) {
-        this.name = name;
-        this.durabilityMultiplier = durabilityMultiplier;
-        this.enchantability = enchantability;
-        this.defense = new int[]{feet, legs, chest, head};
+    private static ArmorMaterial create(String name, int durability, int enchantability,
+            int feet, int legs, int chest, int head, float toughness, Holder<SoundEvent> sound, TagKey<Item> repair) {
+        return new ArmorMaterial(durability,
+                Map.of(ArmorType.BOOTS, feet, ArmorType.LEGGINGS, legs, ArmorType.CHESTPLATE, chest,
+                        ArmorType.HELMET, head),
+                enchantability, sound, toughness, 0, repair,
+                ResourceKey.create(EquipmentAssets.ROOT_ID, Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, name)));
     }
 
-    @Override
-    public int getDurabilityForSlot(EquipmentSlot slot) {
-        int base = switch (slot) {
-            case FEET -> 13;
-            case LEGS -> 15;
-            case CHEST -> 16;
-            case HEAD -> 11;
-            default -> 0;
-        };
-        return durabilityMultiplier * base;
-    }
-
-    @Override
-    public int getDefenseForSlot(EquipmentSlot slot) {
-        return slot.getType() == EquipmentSlot.Type.ARMOR ? defense[slot.getIndex()] : 0;
-    }
-
-    @Override
-    public int getEnchantmentValue() {
-        return enchantability;
-    }
-
-    @Override
-    public SoundEvent getEquipSound() {
-        return this == WOOD ? SoundEvents.ARMOR_EQUIP_LEATHER : SoundEvents.ARMOR_EQUIP_IRON;
-    }
-
-    @Override
-    public Ingredient getRepairIngredient() {
-        if (this == EMERALD) return Ingredient.of(Items.EMERALD);
-        return Ingredient.of(this == WOOD ? ItemTags.PLANKS : ItemTags.STONE_TOOL_MATERIALS);
-    }
-
-    @Override
-    public String getName() {
-        return KraftCity.MOD_ID + ":" + name;
-    }
-
-    @Override
-    public float getToughness() {
-        return this == EMERALD ? 1 : 0;
-    }
-
-    @Override
-    public float getKnockbackResistance() {
-        return 0;
-    }
+    private BasicArmorMaterial() {}
 }

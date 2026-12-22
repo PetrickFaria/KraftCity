@@ -1,12 +1,15 @@
 package br.com.kraftcity.client.gui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
-import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-public final class KraftConfirmScreen extends ConfirmScreen {
+public final class KraftConfirmScreen extends Screen {
     private final Component explanation;
+    private final BooleanConsumer callback;
+    private final Component yesButton;
+    private final Component noButton;
     private final Component alternate;
     private final Runnable alternateAction;
     private int left, top, panelWidth, panelHeight;
@@ -19,13 +22,16 @@ public final class KraftConfirmScreen extends ConfirmScreen {
 
     public KraftConfirmScreen(BooleanConsumer callback, Component heading, Component explanation,
                               Component yes, Component no, Component alternate, Runnable alternateAction) {
-        super(callback, heading, explanation, yes, no);
+        super(heading);
+        this.callback = callback;
+        this.yesButton = yes;
+        this.noButton = no;
         this.explanation = explanation;
         this.alternate = alternate;
         this.alternateAction = alternateAction;
     }
 
-    @Override protected void addButtons(int ignored) {
+    @Override protected void init() {
         panelWidth = Math.min(300, width - 12);
         int lines = explanation.getString().isEmpty() ? 0 : font.split(explanation, panelWidth - 24).size();
         buttonY = 35 + lines * 10;
@@ -34,26 +40,27 @@ public final class KraftConfirmScreen extends ConfirmScreen {
         top = (height - panelHeight) / 2;
         int buttonWidth = (panelWidth - 30) / 2;
         if (alternate != null) {
-            addExitButton(new KraftButton(left + 12, top + buttonY, panelWidth - 24, 18,
+            addRenderableWidget(new KraftButton(left + 12, top + buttonY, panelWidth - 24, 18,
                     alternate, b -> alternateAction.run()));
             buttonY += 22;
         }
-        addExitButton(new KraftButton(left + 12, top + buttonY, buttonWidth, 18, yesButton, b -> callback.accept(true)));
-        addExitButton(new KraftButton(left + panelWidth - 12 - buttonWidth, top + buttonY,
+        addRenderableWidget(new KraftButton(left + 12, top + buttonY, buttonWidth, 18, yesButton, b -> callback.accept(true)));
+        addRenderableWidget(new KraftButton(left + panelWidth - 12 - buttonWidth, top + buttonY,
                 buttonWidth, 18, noButton, b -> callback.accept(false)));
     }
 
-    @Override public void render(PoseStack pose, int x, int y, float partial) {
-        renderBackground(pose);
+    @Override public void onClose() { callback.accept(false); }
+
+    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
         KraftGui.panel(pose, left, top, panelWidth, panelHeight);
         KraftGui.header(pose, left, top, panelWidth, 25);
-        drawCenteredString(pose, font, KraftGui.fit(font, title.getString(), panelWidth - 22),
+        pose.centeredText(font, KraftGui.fit(font, title.getString(), panelWidth - 22),
                 width / 2, top + 11, KraftGui.TEXT);
         if (!explanation.getString().isEmpty()) {
             var lines = font.split(explanation, panelWidth - 24);
             for (int i = 0; i < lines.size(); i++)
-                drawCenteredString(pose, font, lines.get(i), width / 2, top + 31 + i * 10, KraftGui.SECONDARY);
+                pose.centeredText(font, lines.get(i), width / 2, top + 31 + i * 10, KraftGui.SECONDARY);
         }
-        for (var widget : renderables) widget.render(pose, x, y, partial);
+        super.extractRenderState(pose);
     }
 }

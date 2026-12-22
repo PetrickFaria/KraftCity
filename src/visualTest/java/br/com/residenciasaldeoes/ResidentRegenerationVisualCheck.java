@@ -38,7 +38,7 @@ public final class ResidentRegenerationVisualCheck {
             data.setResidentHunger(resident.getUUID(), 14);
             ResidentHunger.feed(data, resident, 2);
             comparison.addEffect(vanillaRegeneration());
-            server.getPlayerList().getPlayer(viewer).teleportTo(level, 5.5, -58, -4.2, 180, 8);
+            server.getPlayerList().getPlayer(viewer).teleportTo(level, 5.5, -58, -4.2, java.util.Set.of(), 180, 8, true);
             residentId = resident.getId();
             comparisonId = comparison.getId();
         });
@@ -68,7 +68,7 @@ public final class ResidentRegenerationVisualCheck {
     }
 
     private static Villager spawn(ServerLevel level, double x) {
-        var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         villager.moveTo(x, -58, -8, 0, 0);
         villager.setNoAi(true);
         level.addFreshEntity(villager);
@@ -84,7 +84,7 @@ public final class ResidentRegenerationVisualCheck {
     }
 
     private static boolean captureParticles(Minecraft client) {
-        try (var image = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
+        try (var image = Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget())) {
             int green = 0, lilac = 0;
             for (int y = image.getHeight() / 5; y < image.getHeight() * 4 / 5; y++) {
                 for (int x = image.getWidth() / 5; x < image.getWidth() * 4 / 5; x++) {
@@ -96,7 +96,7 @@ public final class ResidentRegenerationVisualCheck {
             }
             if (green < 4 || lilac < 4) return false;
         }
-        Screenshot.grab(new File("../build"), "visual-resident-regeneration.png", client.getMainRenderTarget(), message -> {});
+        Screenshot.grab(new File("../build"), "visual-resident-regeneration.png", client.gameRenderer.mainRenderTarget(), 1, message -> {});
         return true;
     }
 }

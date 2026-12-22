@@ -134,7 +134,7 @@ final class MilitaryTravelDefense {
         if(home!=null&&home.dimension.equals(level.dimension())&&home.contains(soldier.blockPosition())
                 &&(!visible&&!home.contains(threat.blockPosition())&&!level.canSeeSky(soldier.blockPosition().above())
                     ||soldier.distanceToSqr(threat)>24*24))return false;
-        boolean shield=soldier.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK);
+        boolean shield=soldier.getOffhandItem().has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
         var navigation=soldier.getNavigation();
         double speed=shield?MilitaryArea.WALK:Employment.PANIC_SPEED;
         navigation.setSpeedModifier(speed);
@@ -158,7 +158,7 @@ final class MilitaryTravelDefense {
                 "A rota até a residência está bloqueada. O Soldado procura cobertura próxima.");
         var escape=DefaultRandomPos.getPosAway(soldier,8,2,threat.position());
         if(escape!=null){
-            var path=navigation.createPath(new net.minecraft.core.BlockPos(escape),0);
+            var path=navigation.createPath(net.minecraft.core.BlockPos.containing(escape),0);
             if(ResidentThreats.safePath(soldier,threat,path)&&VillagerResidenceEvents.safeShelterPath(level,soldier,path))
                 navigation.moveTo(path,speed);
         }

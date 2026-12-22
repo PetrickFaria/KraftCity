@@ -61,7 +61,7 @@ public final class EngineerSelection {
     public static int distance(int value) { return Math.clamp(value, 1, MAX_AIR_DISTANCE); }
 
     public static BlockPos inAir(Vec3 eye, Vec3 look, int distance) {
-        return new BlockPos(eye.add(look.scale(distance)));
+        return BlockPos.containing(eye.add(look.scale(distance)));
     }
 
     public static String geometryError(Level level, Bounds bounds, Vec3 player) {

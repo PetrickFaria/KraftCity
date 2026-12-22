@@ -57,9 +57,8 @@ public final class ChestSelection {
         selection.bind().accept(player, pos);
     }
 
-    private static boolean permitted(PlayerInteractEvent.RightClickBlock event) {
-        return event.getUseBlock() != Result.DENY
-                && event.getUseItem() != Result.DENY;
+    private static boolean permitted(Result block, Result item) {
+        return block != Result.DENY && item != Result.DENY;
     }
 
     @SubscribeEvent(priority=Priority.LOWEST)
@@ -67,7 +66,7 @@ public final class ChestSelection {
         if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return false;
         var selection = take(player, null);
         if (selection == null) return false;
-        boolean allowed = permitted(event);
+        boolean allowed = permitted(event.getUseBlock(), event.getUseItem());
         event.setCancellationResult(InteractionResult.SUCCESS);
         finish(player, selection, allowed ? event.getPos() : null);
         return true;
@@ -87,7 +86,7 @@ public final class ChestSelection {
 
     private static BlockHitResult visibleHit(ServerPlayer player, BlockHitResult target) {
         if (target == null || !player.level().hasChunkAt(target.getBlockPos())
-                || !player.canInteractWith(target.getBlockPos(), .5)) return null;
+               ) return null;
         var origin = player.getEyePosition();
         var ray = target.getLocation().subtract(origin);
         double reach = player.blockInteractionRange() + .5;
@@ -133,10 +132,10 @@ public final class ChestSelection {
         void encode(FriendlyByteBuf buffer) {
             buffer.writeUUID(token);
             buffer.writeBoolean(target != null);
-            if (target != null) buffer.writeBlockHitResult(target);
+            if (target != null) BlockHitResult.STREAM_CODEC.encode(buffer, target);
         }
         static Click decode(FriendlyByteBuf buffer) {
-            return new Click(buffer.readUUID(), buffer.readBoolean() ? buffer.readBlockHitResult() : null);
+            return new Click(buffer.readUUID(), buffer.readBoolean() ? BlockHitResult.STREAM_CODEC.decode(buffer) : null);
         }
         void handle(CustomPayloadEvent.Context context) {
             var player = context.getSender();
@@ -148,7 +147,7 @@ public final class ChestSelection {
                     if (hit != null) {
                         var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND,
                                 hit.getBlockPos(), hit);
-                        allowed = !PlayerInteractEvent.RightClickBlock.BUS.post(event) && permitted(event);
+                        allowed = !PlayerInteractEvent.RightClickBlock.BUS.post(event) && permitted(event.getUseBlock(), event.getUseItem());
                     }
                     finish(player, selection, allowed ? hit.getBlockPos() : null);
                 }

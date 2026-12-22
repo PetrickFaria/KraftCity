@@ -48,7 +48,7 @@ public final class CommerceVisualCheck {
     private static int count(EmploymentData.Station s,Item item){return CommercialWork.count(s,item);}
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     private static boolean discardViewReady(Minecraft mc,boolean linked,String failure){
-        if(mc.screen instanceof WorkScreen screen&&screen.getMenu().snapshot!=null
+        if(mc.gui.screen() instanceof WorkScreen screen&&screen.getMenu().snapshot!=null
                 &&screen.getMenu().snapshot.discardLinked()==linked){
             discardSyncWait=0;
             return true;
@@ -58,7 +58,7 @@ public final class CommerceVisualCheck {
         return false;
     }
     private static boolean discardSelectionReady(Minecraft mc){
-        if(mc.screen==null){
+        if(mc.gui.screen()==null){
             discardSyncWait=0;
             return true;
         }
@@ -68,26 +68,26 @@ public final class CommerceVisualCheck {
     }
     private static void bind(EmploymentData.Station station, BarrelBlockEntity barrel){
         var id=UUID.randomUUID();
-        barrel.getPersistentData().putUUID("KraftCityDiscardIdentity",id);
+        br.com.kraftcity.persistence.KraftBlockMetadata.get(barrel).store("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC, id);
         station.industry.store("discard_binding_id", net.minecraft.core.UUIDUtil.CODEC,id);
         station.industry.putLong("discard_binding_pos",barrel.getBlockPos().asLong());
         barrel.setChanged();
         station.setChanged();
     }
     private static void setup(ServerPlayer player,int i){
-        var l=player.level();var p=post(i);l.setDayTime(1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0F);
+        var l=player.level();var p=post(i);br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.getServer().setWeatherParameters(10000,0,false,false);l.setRainLevel(0F);
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(p)).inflate(7)).forEach(Entity::discard);
         // Solid terrain throughout the residential influence area; no walkable cavity beneath the test platform.
         for(int x=-10;x<=18;x++)for(int z=-10;z<=10;z++)for(int y=-3;y<=-1;y++)l.setBlock(p.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
         for(int x=-5;x<=13;x++)for(int z=-5;z<=5;z++){l.setBlock(p.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(p.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(p.offset(-2,0,-2),ResidenciasDosAldeoes.EMERALD_CHEST.get().defaultBlockState().setValue(ChestBlock.FACING,Direction.SOUTH),3);
         var home=p.offset(-3,-1,0);l.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        Villager v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
+        Villager v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setInvulnerable(true);v.setPos(Vec3.atBottomCenterOf(p.south()));l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Commercial visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Comerciante "+JOBS[i].label);worker=v.getUUID();v.setPos(p.getX()+.5,p.getY(),p.getZ()+1.5);
         l.setBlock(p,WorkModule.COMMERCIAL.get().defaultBlockState(),3);var s=station(l,i);player.getInventory().setItem(9,new ItemStack(Items.EMERALD,10));
         // Upstream materials come from real mature crop / adult animal operations.
         var sourcePos=p.east(8);l.setBlock(sourcePos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var src=((WorkBlockEntity)l.getBlockEntity(sourcePos)).station();
-        var supplier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
+        var supplier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);supplier.setAge(0);supplier.setNoAi(true);supplier.setInvulnerable(true);supplier.setPos(Vec3.atBottomCenterOf(sourcePos.south()));l.addFreshEntity(supplier);
         check(ResidenceData.get(l).link(l,home,supplier).equals("ok"),"Supplier home");supplier.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);
         var employer=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"SupplyEmployer"));employer.setPos(sourcePos.getX()+.5,p.getY(),p.getZ()+1.5);src.setItem(31,new ItemStack(Items.EMERALD,10));
         var sourceJob=i==2?Profession.BUTCHER:Profession.FARMER;check(Employment.hire(employer,src,supplier.getUUID(),sourceJob).equals("ok"),"Supplier hire");
@@ -110,7 +110,7 @@ public final class CommerceVisualCheck {
             for(int n=0;n<3;n++)l.setBlock(root.above(n),Blocks.SUGAR_CANE.defaultBlockState(),3);
             IndustrialWork.tick(l,src);
             check(count(src,Items.SUGAR_CANE)==10&&l.getBlockState(root.above()).isAir(),"Cane harvest must leave drops in the world");
-            s.commerce.putUUID("visual_cane_post",src.id);
+            s.commerce.store("visual_cane_post", net.minecraft.core.UUIDUtil.CODEC,src.id);
             supplier.setNoAi(false);
         }else{
             // Stock the supplier for the graphical merchant scenario. The live herd
@@ -141,10 +141,10 @@ public final class CommerceVisualCheck {
         if(i==2){
             supplier.setPos(chestPos.getX()+.5,chestPos.getY(),chestPos.getZ()+1.5);
             supplier.setNoAi(false);
-            l.setDayTime(12000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 12000);
             br.com.kraftcity.industry.FarmerLogistics.beforeHome(l,supplier);
             supplier.setNoAi(true);
-            l.setDayTime(1000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);
             check(((BarrelBlockEntity)l.getBlockEntity(chestPos)).countItem(Items.BEEF)==1,"Sunset butcher delivery missing");
         }else if(i==0){
             supplier.setPos(Vec3.atBottomCenterOf(chestPos.south()));
@@ -163,11 +163,11 @@ public final class CommerceVisualCheck {
         s.commerce.putLong("visual_source",chestPos.asLong());s.commerce.putInt("visual_stage",i);WorkBlock.open(player,s);
     }
     private static Button button(WorkScreen screen,String text){return screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().contains(text)).findFirst().orElse(null);}
-    private static void click(WorkScreen screen,String text){var b=button(screen,text);check(b!=null&&b.active,"Commercial button missing: "+text);b.onPress();}
+    private static void click(WorkScreen screen,String text){var b=button(screen,text);check(b!=null&&b.active,"Commercial button missing: "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static void select(Minecraft mc){
-        var screen=(WorkScreen)mc.screen;String suffix=worker.toString().substring(0,6);
+        var screen=(WorkScreen)mc.gui.screen();String suffix=worker.toString().substring(0,6);
         for(int page=0;page<100&&button(screen,suffix)==null;page++){
-            var next=screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().equals(">")).findFirst().orElseThrow();check(next.active,"Commercial resident not eligible");next.onPress();
+            var next=screen.children().stream().filter(w->w instanceof Button).map(w->(Button)w).filter(b->b.getMessage().getString().equals(">")).findFirst().orElseThrow();check(next.active,"Commercial resident not eligible");next.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }click(screen,suffix);click(screen,JOBS[stage].label);
     }
     private static Button exactButton(net.minecraft.client.gui.screens.Screen screen,String label){
@@ -196,14 +196,14 @@ public final class CommerceVisualCheck {
                     check(button(screen,label)==null,"Administrative action in production: "+label);
                 check(screen.children().stream().noneMatch(br.com.kraftcity.employment.client.LimitsButton.class::isInstance),
                         "Limits control in production view");
-                next.onPress();
+                next.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 check(menu.settingsPage,"Bakery settings did not open");
                 int row=0;
                 for(var label:List.of("Aumentar Nível","Aparência","Mostrar Limites","Desvincular Baú","Demitir")){
                     var admin=label.equals("Mostrar Limites")?PaletteVisualCheck.limits(screen):exactButton(screen,label);
-                    check(admin.getWidth()==152&&admin.getHeight()==18&&admin.x*2+admin.getWidth()==left*2+screen.getXSize()
-                            &&admin.y==top+42+26*row++&&mc.font.width(admin.getMessage())+8<=admin.getWidth()
-                            &&admin.y+admin.getHeight()<top+screen.getYSize(),"Invalid bakery column geometry: "+label);
+                    check(admin.getWidth()==152&&admin.getHeight()==18&&admin.getX()*2+admin.getWidth()==left*2+screen.getXSize()
+                            &&admin.getY()==top+42+26*row++&&mc.font.width(admin.getMessage())+8<=admin.getWidth()
+                            &&admin.getY()+admin.getHeight()<top+screen.getYSize(),"Invalid bakery column geometry: "+label);
                 }
                 var back=button(screen,"‹");
                 check(back!=null&&back.x==next.x&&back.y==next.y&&back.getWidth()==next.getWidth(),"Bakery reverse navigation alignment");
@@ -215,7 +215,7 @@ public final class CommerceVisualCheck {
         System.out.println("BAKER_GUI_SCALE_MATRIX_PASSED");
     }
 
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(),message->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
     public static void actualSupply(WorkActionEvent event) {
         if(!event.station.commerce.contains("visual_stage"))return;
@@ -239,10 +239,10 @@ public final class CommerceVisualCheck {
     private static void poll(ServerPlayer player,int i){
         if(stage!=i||done)return;
         var l=player.level();var s=station(l,i);
-        if(i==1&&s.commerce.hasUUID("visual_cane_post")){
-            var source=EmploymentData.get(l).station(s.commerce.getUUID("visual_cane_post"));
+        if(i==1&&s.commerce.read("visual_cane_post", net.minecraft.core.UUIDUtil.CODEC).isPresent()){
+            var source=EmploymentData.get(l).station(s.commerce.read("visual_cane_post", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
             if(count(source,Items.SUGAR_CANE)>=12&&l.getEntity(source.worker) instanceof Villager supplier){
-                var sourceChest=BlockPos.of(s.commerce.getLong("visual_source"));
+                var sourceChest=BlockPos.of(s.commerce.getLongOr("visual_source", 0L));
                 if(br.com.kraftcity.industry.FarmerLogistics.approachDiscard(l,supplier,sourceChest)!=1)return;
                 IndustrialWork.deposit(l,source,supplier);
                 if(count(source,Items.SUGAR_CANE)>10)return;
@@ -251,16 +251,16 @@ public final class CommerceVisualCheck {
                 s.setChanged();
             }
         }
-        var v=(Villager)l.getEntity(s.worker);var chest=BlockPos.of(s.commerce.getLong("visual_source"));
+        var v=(Villager)l.getEntity(s.worker);var chest=BlockPos.of(s.commerce.getLongOr("visual_source", 0L));
         if(v!=null&&v.distanceToSqr(Vec3.atCenterOf(chest))<=9)visited[i]=true;
-        if(!done&&l.getGameTime()%200==0)System.out.println("COMMERCE_DEBUG "+JOBS[i]+" elapsed="+s.commerce.getInt("elapsed")+" pos="+(v==null?"unloaded":v.position())+" status="+s.commerce.getString("status"));
+        if(!done&&l.getGameTime()%200==0)System.out.println("COMMERCE_DEBUG "+JOBS[i]+" elapsed="+s.commerce.getIntOr("elapsed", 0)+" pos="+(v==null?"unloaded":v.position())+" status="+s.commerce.getStringOr("status", ""));
         Item product=i==0?Items.BREAD:i==1?Items.CAKE:Items.COOKED_BEEF;
         int produced=count(s,product);
         if(i==0&&!done){
             var target=(BarrelBlockEntity)l.getBlockEntity(post(0).west(2).south(2));
             int stored=0;
             for(int slot=0;slot<target.getContainerSize();slot++)if(target.getItem(slot).is(Items.BREAD))stored+=target.getItem(slot).getCount();
-            if(stored>=3&&v!=null&&v.blockPosition().equals(s.pos.above())&&!s.commerce.getBoolean("visual_second_delivery")){
+            if(stored>=3&&v!=null&&v.blockPosition().equals(s.pos.above())&&!s.commerce.getBooleanOr("visual_second_delivery", false)){
                 check(stored==3&&br.com.kraftcity.commerce.BakerWork.collected(l,v)==9,"First bakery batch");
                 ((BarrelBlockEntity)l.getBlockEntity(chest)).setItem(0,new ItemStack(Items.WHEAT,6));
                 s.commerce.putBoolean("visual_second_delivery",true);
@@ -275,7 +275,7 @@ public final class CommerceVisualCheck {
             var target=(BarrelBlockEntity)l.getBlockEntity(post(i).west(2).south(2));
             produced=target.countItem(product);
             if(i==1) {
-                var origin=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(s.commerce.getLong("visual_milk_source")));
+                var origin=(BarrelBlockEntity)l.getBlockEntity(BlockPos.of(s.commerce.getLongOr("visual_milk_source", 0L)));
                 if(origin.countItem(Items.BUCKET)!=1)return;
                 check(origin.countItem(Items.MILK_BUCKET)==0,"Milk bucket duplicated during return");
                 if(produced>0)System.out.println("CONFECTIONER_BUCKET_RETURN_PASSED");
@@ -292,7 +292,7 @@ public final class CommerceVisualCheck {
     }
     private static boolean sceneReady(Minecraft mc,int i){
         if(setupComplete){
-            return ticks>0||mc.screen instanceof WorkScreen screen
+            return ticks>0||mc.gui.screen() instanceof WorkScreen screen
                 &&screen.getMenu().pos.equals(post(i))&&screen.getMenu().snapshot!=null;
         }
         if(setupInFlight)return false;
@@ -307,7 +307,7 @@ public final class CommerceVisualCheck {
                 var level=player.level();
                 var pos=post(i);
                 if(movePlayer){
-                    player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180,20);
+                    player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5, java.util.Set.of(),180,20, true);
                     level.getChunkAt(pos.east(8).south());
                 }else if(level.isPositionEntityTicking(pos.south())
                         &&level.isPositionEntityTicking(pos.east(8).south())){
@@ -330,12 +330,12 @@ public final class CommerceVisualCheck {
             check(++setupWait<240,"Commercial setup did not synchronize: "+JOBS[stage]);
             return;
         }
-        if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.level(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5,180,20);});return;}ticks++;
+        if(stage==3&&!BuilderVisualCheck.done()){BuilderVisualCheck.tick(mc,0);return;}if(stage==3&&!builderReturned){builderReturned=true;mc.getSingleplayerServer().execute(()->{var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var post=post(0);p.teleportTo(p.level(),post.getX()+2.5,post.getY()+3,post.getZ()+3.5, java.util.Set.of(),180,20, true);});return;}ticks++;
         if(stage<3){
             int i=stage;
-            if(ticks==25){check(mc.screen instanceof WorkScreen,"Commercial hiring screen missing");select(mc);}
+            if(ticks==25){check(mc.gui.screen() instanceof WorkScreen,"Commercial hiring screen missing");select(mc);}
             if(ticks==30&&i==0){var m=(WorkMenu)mc.player.containerMenu;check(m.snapshot!=null&&m.snapshot.cost()==10,"Commercial price is not ten");capture(mc,"visual-commerce-hiring.png");}
-            if(ticks==35)click((WorkScreen)mc.screen,"Contratar");
+            if(ticks==35)click((WorkScreen)mc.gui.screen(),"Contratar");
             if(ticks==41&&!PaymentVisualCheck.ready(mc,9)
                     ||ticks==48&&!PaymentVisualCheck.synchronizedFunds(mc,10,1)
                     ||ticks==55&&!PaymentVisualCheck.employed(mc)){
@@ -351,7 +351,7 @@ public final class CommerceVisualCheck {
                 ((Villager)l.getEntity(s.worker)).setNoAi(false);began[i]=l.getGameTime();
             });
             if(ticks>60&&ticks%10==0)mc.getSingleplayerServer().execute(()->poll(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
-            if(i==0&&!bakerProgressCaptured&&mc.screen instanceof WorkScreen screen
+            if(i==0&&!bakerProgressCaptured&&mc.gui.screen() instanceof WorkScreen screen
                     &&screen.getMenu().snapshot!=null&&screen.getMenu().snapshot.elapsed()>=300
                     &&screen.getMenu().snapshot.elapsed()<900
                     &&screen.getMenu().inventory.getItem(EmploymentData.BAKER_INPUT).getCount()==3){
@@ -368,10 +368,10 @@ public final class CommerceVisualCheck {
             if(done){
                 readyTicks++;
                 if(readyTicks==15){
-                    check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");
-                    if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.screen);
+                    check(mc.gui.screen() instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu m&&m.snapshot!=null&&!m.hiring,"Commercial inventory screen not synchronized");
+                    if(i==0)verifyBakerGuiScales(mc,(WorkScreen)mc.gui.screen());
                     else {
-                        var screen=(WorkScreen)mc.screen;
+                        var screen=(WorkScreen)mc.gui.screen();
                         var menu=screen.getMenu();
                         check(menu.bakerLayout&&menu.snapshot.duration()==1200
                                 &&menu.slots.stream().filter(net.minecraft.world.inventory.Slot::isActive).count()==(i==1?50:47),
@@ -391,7 +391,7 @@ public final class CommerceVisualCheck {
                         click(screen,"‹");
                     }
                     capture(mc,"visual-commerce-"+JOBS[i].path+".png");
-                    if(i==0)click((WorkScreen)mc.screen,"›");
+                    if(i==0)click((WorkScreen)mc.gui.screen(),"›");
                 }
                 if(i==0&&readyTicks==16){
                     if(!PaletteVisualCheck.captureReady(mc,"commercial-off",0x174C2E)
@@ -399,7 +399,7 @@ public final class CommerceVisualCheck {
                         readyTicks--;
                         return;
                     }
-                    click((WorkScreen)mc.screen,"‹");
+                    click((WorkScreen)mc.gui.screen(),"‹");
                 }
                 if(i==0&&readyTicks==17)mc.getSingleplayerServer().execute(()->{
                     var l=mc.getSingleplayerServer().overworld();var s=station(l,0);var data=WorkforceData.get(l);
@@ -407,7 +407,7 @@ public final class CommerceVisualCheck {
                     data.setProgress(s.worker,Profession.BAKER.id(),5,100);
                 });
                 if(i==0&&readyTicks==35){
-                    check(mc.screen instanceof WorkScreen&&((WorkScreen)mc.screen).getMenu().snapshot.level()==5,
+                    check(mc.gui.screen() instanceof WorkScreen&&((WorkScreen)mc.gui.screen()).getMenu().snapshot.level()==5,
                             "Level 5 bakery menu did not synchronize");
                     capture(mc,"visual-commerce-baker-level5.png");
                     mc.getSingleplayerServer().execute(()->{
@@ -416,48 +416,48 @@ public final class CommerceVisualCheck {
                     });
                 }
                 if(i==0&&readyTicks==37){
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     bakerPreviewBefore=screen.getMenu().snapshot.preview();
                     click(screen,"›");
-                    PaletteVisualCheck.limits(screen).onPress();
+                    PaletteVisualCheck.limits(screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==53){
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     if(!screen.getMenu().snapshot.preview()||!PaletteVisualCheck.captureReady(mc,"commercial-on",0xEAC652)){
                         readyTicks--;
                         return;
                     }
                 }
                 if(i==0&&readyTicks==54){
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     check(screen.getMenu().snapshot.preview()!=bakerPreviewBefore,"Bakery limits did not change");
                     check(screen.getMenu().snapshot.discardLinked(),"Changing pages or bounds lost the bakery binding");
-                    PaletteVisualCheck.limits(screen).onPress();
+                    PaletteVisualCheck.limits(screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==55){
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     if(br.com.kraftcity.employment.client.LimitRenderer.mode(screen.getMenu().pos)
                             !=br.com.kraftcity.logistics.LimitViews.Mode.DETECTION
                             || !PaletteVisualCheck.captureReady(mc,"commercial-detection",0xC8CCD2)){
                         readyTicks--;
                         return;
                     }
-                    PaletteVisualCheck.limits(screen).onPress();
+                    PaletteVisualCheck.limits(screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==58){
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     if(br.com.kraftcity.employment.client.LimitRenderer.mode(screen.getMenu().pos)
                             !=br.com.kraftcity.logistics.LimitViews.Mode.OFF){
                         readyTicks--;
                         return;
                     }
-                    exactButton(screen,"Desvincular Baú").onPress();
-                    exactButton(mc.screen,"Desvincular").onPress();
+                    exactButton(screen,"Desvincular Baú").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+                    exactButton(mc.gui.screen(),"Desvincular").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==66){
                     if(!discardViewReady(mc,false,"Unlink did not synchronize in the open menu"))return;
-                    var screen=(WorkScreen)mc.screen;
-                    exactButton(screen,"Vincular Baú").onPress();
+                    var screen=(WorkScreen)mc.gui.screen();
+                    exactButton(screen,"Vincular Baú").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==79){
                     if(!discardSelectionReady(mc))return;
@@ -479,9 +479,9 @@ public final class CommerceVisualCheck {
                 }
                 if(i==0&&readyTicks==85){
                     if(!discardViewReady(mc,false,"Cancelled selection changed the bakery menu"))return;
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     if(!screen.getMenu().settingsPage)click(screen,"›");
-                    exactButton(screen,"Vincular Baú").onPress();
+                    exactButton(screen,"Vincular Baú").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
                 if(i==0&&readyTicks==92){
                     if(!discardSelectionReady(mc))return;
@@ -498,7 +498,7 @@ public final class CommerceVisualCheck {
                 }
                 if(i==0&&readyTicks==106){
                     if(!discardViewReady(mc,true,"Rebind did not synchronize in the open menu"))return;
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     if(!screen.getMenu().settingsPage)click(screen,"›");
                     exactButton(screen,"Desvincular Baú");
                     mc.getSingleplayerServer().execute(()->{
@@ -508,7 +508,7 @@ public final class CommerceVisualCheck {
                 }
                 if(i==0&&readyTicks==120){
                     if(!discardViewReady(mc,false,"Destroyed barrel left a stale snapshot"))return;
-                    var screen=(WorkScreen)mc.screen;
+                    var screen=(WorkScreen)mc.gui.screen();
                     exactButton(screen,"Vincular Baú");
                     System.out.println("BAKER_DYNAMIC_DISCARD_GUI_PASSED");
                 }
@@ -553,7 +553,7 @@ public final class CommerceVisualCheck {
                     check(BakerWork.collected(l,baker)==15,"Day-to-day command restored the quota");
                     System.out.println("BAKER_VISUAL_COMMAND_TRANSITION_PASSED");
                     s.commerce.putInt("visual_partial",s.commerce.getIntOr("elapsed", 0));s.commerce.putInt("visual_bread_before",count(s,Items.BREAD));s.commerce.putLong("visual_xp_before",WorkforceData.get(l).progress(s.worker,Profession.BAKER.id()).xp());s.setChanged();
-                    l.setDayTime(37001);var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());p.teleportTo(l,60.5,-57,10.5,180,20);nightReady=true;System.out.println("COMMERCE_PARTIAL_OPERATION_SAVED_FOR_RESTART");
+                    br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 37001);var p=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());p.teleportTo(l,60.5,-57,10.5, java.util.Set.of(),180,20, true);nightReady=true;System.out.println("COMMERCE_PARTIAL_OPERATION_SAVED_FOR_RESTART");
                 }
             });
             if(nightReady){readyTicks++;if(readyTicks==30)mc.getSingleplayerServer().execute(()->EmploymentVisualCheck.restoreNightFixture(mc.getSingleplayerServer().overworld()));if(readyTicks>=80)MilitaryVisualCheck.tick(mc,readyTicks-80);}
@@ -592,10 +592,10 @@ public final class CommerceVisualCheck {
             server.execute(()->{
                 var l=server.overworld();
                 var p=post(0);
-                server.getPlayerList().getPlayer(playerId).teleportTo(l,p.getX()+.5,p.getY(),p.getZ()+3.5,180,20);
-                l.setDayTime(25000);
+                server.getPlayerList().getPlayer(playerId).teleportTo(l,p.getX()+.5,p.getY(),p.getZ()+3.5, java.util.Set.of(),180,20, true);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 25000);
                 // The previous capture deliberately ended in a storm while the guard slept.
-                l.setWeatherParameters(12000,0,false,false);
+                l.getServer().setWeatherParameters(12000,0,false,false);
                 l.setRainLevel(0F);
                 l.setThunderLevel(0F);
             });

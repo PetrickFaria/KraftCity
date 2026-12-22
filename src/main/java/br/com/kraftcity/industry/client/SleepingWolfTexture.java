@@ -1,14 +1,14 @@
 package br.com.kraftcity.industry.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.platform.TextureUtil;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.Entity;
@@ -16,7 +16,7 @@ import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraftforge.fml.ModList;
 
 /** Keep the active wolf texture and replace only the eye pixels in the vanilla UV layout. */
-public final class SleepingWolfTexture extends AbstractTexture {
+public final class SleepingWolfTexture extends TextureProvider2d {
     private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
     private static final Map<Wolf,Selection> SELECTED = new WeakHashMap<>();
     private record Selection(Identifier original,Identifier resting,int readyAt) {}
@@ -39,7 +39,7 @@ public final class SleepingWolfTexture extends AbstractTexture {
     private static Identifier get(Identifier original) {
         return TEXTURES.computeIfAbsent(original, key -> {
             var location = Identifier.fromNamespaceAndPath("residenciasaldeoes", "sleeping_wolf/" + key.getNamespace() + "/" + key.getPath());
-            Minecraft.getInstance().getTextureManager().register(location, new SleepingWolfTexture(key));
+            Minecraft.getInstance().getTextureManager().registerProvider(location, new SleepingWolfTexture(key));
             return location;
         });
     }
@@ -67,25 +67,24 @@ public final class SleepingWolfTexture extends AbstractTexture {
         }
     }
 
-    @Override public void load(ResourceManager resources) throws IOException {
-        try (var input = resources.open(original); var image = NativeImage.read(input)) {
-            int scale = image.getWidth() / 64;
-            if (scale > 0 && image.getWidth() == 64 * scale && image.getHeight() == 32 * scale) {
-                closeEye(image, 4, scale);
-                closeEye(image, 8, scale);
-            }
-            TextureUtil.prepareImage(getId(), image.getWidth(), image.getHeight());
-            image.upload(0, 0, 0, false);
+    @Override public TextureContents prepareState(ResourceManager resources,Identifier identifier) throws IOException {
+        var contents=super.prepareState(resources,original);
+        var image=contents.image();
+        int scale=image.getWidth()/64;
+        if(scale>0&&image.getWidth()==64*scale&&image.getHeight()==32*scale){
+            closeEye(image,4,scale);
+            closeEye(image,8,scale);
         }
+        return contents;
     }
 
     private static void closeEye(NativeImage image, int left, int scale) {
         for (int x = left * scale; x < (left + 2) * scale; x++) {
             for (int row = 0; row < scale; row++) {
-                int fur = image.getPixelRGBA(x, 4 * scale + row);
-                image.setPixelRGBA(x, 5 * scale + row, fur);
+                int fur = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(image, x, 4 * scale + row);
+                image.setPixelABGR(x, 5 * scale + row, fur);
                 int lid = (fur & 0xFF000000) | ((fur & 0x00FCFCFC) >>> 2);
-                image.setPixelRGBA(x, 6 * scale + row, lid);
+                image.setPixelABGR(x, 6 * scale + row, lid);
             }
         }
     }

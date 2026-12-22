@@ -15,7 +15,7 @@ assert 'takeAvailableFragments(int maxFragments)' in anchor and 'remaining>0' in
 assert 'pending_emerald_collections' in (java/'data/ResidenceData.java').read_text()
 assert 'villager.getNavigation().moveTo' in events and 'insertFragments(stack)' in events
 assert 'super.render(' not in renderer and 'implements BlockEntityRenderer' in renderer
-assert 'EMERALD_CHEST_BODY' in renderer and 'renderSingleBlock(body,pose,buffers,light,OverlayTexture.NO_OVERLAY)' in renderer
+assert 'EMERALD_CHEST_BODY' in renderer and 'state.body.submit(pose,collector,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 model=json.loads((resources/'assets/residenciasaldeoes/models/item/emerald_chest.json').read_text())
 assert model['loader']=='forge:composite' and set(model['children'])=={'body','lid'}
 assert model['display']['gui']['scale']==[0.7,0.7,0.7]
@@ -31,8 +31,8 @@ assert not any(e['from'][0]<8<e['to'][0] and e['from'][2]<8<e['to'][2] and e['fr
 assert any(e['faces'].get('north',{}).get('texture')=='#frontwood' for e in body_model['elements'])
 assert body_model['elements'][0]['to'][1]==3.5
 assert max(e['to'][1] for e in body_model['elements'])<=13
-assert 'entity.getOpenNess(partialTick)' in renderer
-assert 'renderSingleBlock(lid,pose,buffers,light,OverlayTexture.NO_OVERLAY)' in renderer
+assert 'entity.getOpenNess(partial)' in renderer
+assert 'state.lid.submit(pose,collector,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 menu=(java/'menu/EmeraldChestMenu.java').read_text()
 assert 'boolean mayPlace(ItemStack stack)' in menu and 'i<27' in menu
 assert body_model['textures']['side']!=anchor_model['textures']['side']

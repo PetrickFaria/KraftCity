@@ -76,13 +76,13 @@ public final class ResidentDefenseGameTests {
     public static void spider_targets_residents_in_darkness_and_stays_neutral_in_daylight(GameTestHelper h) {
         start(h, 167936, false, scene -> {
             var spider = spawn(scene, net.minecraft.world.entity.EntityTypes.SPIDER, 7);
-            scene.level.setDayTime(1000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 1000);
             scene.level.updateSkyBrightness();
             h.startSequence().thenExecuteFor(45, () -> {
                 check(spider.getLightLevelDependentMagicValue() >= .5F, "Spider was not in daylight");
                 check(spider.getTarget() == null, "Spider provoked in daylight");
             }).thenExecute(() -> {
-                scene.level.setDayTime(13000);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 13000);
                 scene.level.updateSkyBrightness();
             }).thenWaitUntil(() -> check(spider.getTarget() == scene.villager, "Spider did not acquire the resident after dark"))
                 .thenExecute(() -> finish(scene, spider)).thenSucceed();
@@ -116,7 +116,7 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_creeper_shelter", maxTicks=420)
     public static void resident_evades_a_creeper_and_reaches_a_safe_home_in_daylight(GameTestHelper h) {
         start(h, 169984, true, scene -> {
-            scene.level.setDayTime(1000);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 1000);
             var creeper = spawn(scene, net.minecraft.world.entity.EntityTypes.CREEPER, 6);
             primeForEscape(creeper);
             var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
@@ -173,8 +173,8 @@ public final class ResidentDefenseGameTests {
         area.include(origin.east(24));
         area.whenReady(h, () -> {
             var level = h.getLevel();
-            level.setDayTime(13000);
-            level.setWeatherParameters(10000, 0, false, false);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);
+            level.getServer().setWeatherParameters(10000, 0, false, false);
             for (var cell : BlockPos.betweenClosed(origin.offset(-15, 0, -8), origin.offset(23, 0, 8)))
                 level.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
             var anchor = origin.west(8);
@@ -188,7 +188,7 @@ public final class ResidentDefenseGameTests {
     }
 
     private static <T extends Mob> T spawn(Scene scene, EntityType<T> type, int east) {
-        var mob = type.create(scene.level);
+        var mob = type.create(scene.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(mob != null, "Could not create " + type);
         mob.setPersistenceRequired();
         mob.setPos(Vec3.atBottomCenterOf(scene.origin.east(east).above()));
@@ -208,11 +208,11 @@ public final class ResidentDefenseGameTests {
     private static void finish(Scene scene, Mob... mobs) {
         for (var mob : mobs) mob.discard();
         scene.villager.discard();
-        scene.level.setDayTime(1000);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 1000);
         scene.area.release();
     }
 
     private static void check(boolean valid, String message) {
-        if (!valid) throw new GameTestAssertException(message);
+        if (!valid) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 }

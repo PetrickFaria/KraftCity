@@ -153,7 +153,7 @@ final class AquariumWater {
             if (!passage(level, worker, floating, trough, true)
                     || !passage(level, worker, floating, crest, true)) return null;
         }
-        var eyes = new BlockPos(floating.add(0, worker.getEyeHeight() - (resting ? FLOAT_AMPLITUDE : 0), 0));
+        var eyes = BlockPos.containing(floating.add(0, worker.getEyeHeight() - (resting ? FLOAT_AMPLITUDE : 0), 0));
         return loaded(level, eyes) && level.getFluidState(eyes).isEmpty()
                 && passage(level, worker, feet, floating, true) ? floating : null;
     }
@@ -184,7 +184,7 @@ final class AquariumWater {
     }
 
     static boolean inWater(ServerLevel level, Vec3 point) {
-        var pos = new BlockPos(point);
+        var pos = BlockPos.containing(point);
         return wet(level, pos) && point.y < pos.getY() + level.getFluidState(pos).getHeight(level, pos);
     }
 
@@ -206,7 +206,7 @@ final class AquariumWater {
     }
 
     static boolean clear(ServerLevel level, Entity entity, Vec3 feet) {
-        var cell = new BlockPos(feet);
+        var cell = BlockPos.containing(feet);
         return loaded(level, cell) && !level.getFluidState(cell).is(FluidTags.LAVA)
                 && !level.getBlockCollisions(entity, entity.getBoundingBox().move(feet.subtract(entity.position()))
                         .deflate(.012)).iterator().hasNext();

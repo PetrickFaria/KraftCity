@@ -4,9 +4,9 @@ from pathlib import Path
 import math
 
 screen=Path("src/main/java/br/com/residenciasaldeoes/client/AnchorScreen.java").read_text(encoding="utf-8")
-opacity=Path("src/main/java/br/com/residenciasaldeoes/client/ResidentOpacity.java").read_text(encoding="utf-8")
-buffer_mixin=Path("src/main/java/br/com/residenciasaldeoes/mixin/BufferBuilderOpacityMixin.java").read_text(encoding="utf-8")
-preview_buffers=Path("src/main/java/br/com/residenciasaldeoes/client/OpacityPreviewBuffers.java").read_text(encoding="utf-8")
+state=Path("src/main/java/br/com/residenciasaldeoes/client/render/ResidentVillagerRenderState.java").read_text(encoding="utf-8")
+renderer=Path("src/main/java/br/com/residenciasaldeoes/mixin/VillagerRendererMixin.java").read_text(encoding="utf-8")
+alpha=Path("src/main/java/br/com/residenciasaldeoes/mixin/LivingEntityRendererOpacityMixin.java").read_text(encoding="utf-8")
 
 assert "skinDialogLeft=leftPos+(imageWidth-220)/2;skinDialogTop=topPos+(imageHeight-190)/2;" in screen
 assert "skinOpacitySlider=new OpacitySlider(skinDialogLeft+25,skinDialogTop+134);" in screen
@@ -17,31 +17,28 @@ assert "PREVIEW_CENTER_X=(SKIN_PREVIEW_LEFT+SKIN_PREVIEW_RIGHT-PREVIEW_CENTER_WI
 assert "skinDialogLeft+PREVIEW_CENTER_X,skinDialogTop+112,PREVIEW_CENTER_WIDTH,14" in screen
 assert screen.count("addPreviewCenterButton();") == 2
 
-click=screen[screen.index("@Override public boolean mouseClicked(double x,double y,int button)"):screen.index("private boolean dispatchSkinDialogClick")]
-drag=screen[screen.index("@Override public boolean mouseDragged"):screen.index("@Override public boolean mouseScrolled")]
+click=screen[screen.index("@Override protected boolean panelClicked"):screen.index("private boolean dispatchSkinDialogClick")]
+drag=screen[screen.index("@Override protected boolean panelDragged"):screen.index("@Override protected boolean panelReleased")]
 assert click.index("draggingSkinPreview=true") < click.index("skinOpacitySlider.mouseClicked")
 assert "draggingOpacitySlider=true" in click
-assert "if(draggingSkinPreview&&button==0)" in drag
-assert drag.index("draggingSkinPreview&&button==0") < drag.index("draggingOpacitySlider")
+assert "if(draggingSkinPreview&&event.buttonInfo().isLeftMouse())" in drag
+assert drag.index("draggingSkinPreview&&event.buttonInfo().isLeftMouse()") < drag.index("draggingOpacitySlider")
 assert "skinPreviewYaw=(skinPreviewYaw+" in drag
 assert "skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F" in drag
-assert "skinOpacitySlider.mouseDragged(x,y,button,dx,dy)" in drag
+assert "skinOpacitySlider.mouseDragged(event,dx,dy)" in drag
 
 assert "ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity)" in screen
-assert "new OpacityPreviewBuffers(bufferSource,pendingOpacity)" in screen
-assert "adjusted=Math.max(0,Math.min(255,Math.round(alpha*(clamped/100.0F))))" in preview_buffers
-assert "isPreviewRendering()" in buffer_mixin
-assert "if(ResidentOpacity.isPreviewRendering())return alpha;" in buffer_mixin
-assert "bufferSource.endBatch()" in screen
-assert "ResidentOpacity.beginPreviewRender(skinPreviewVillager)" in screen
-assert "ResidentOpacity.endPreviewRender()" in screen
-assert "private static final ThreadLocal<Integer> PREVIEW_RENDERING" in opacity
-assert "if (preview != null) return preview;" in opacity
+assert "renderer.createRenderState(skinPreviewVillager,1F)" in screen
+assert "graphics.entity(state,scale*factor,translation,rotation,pitch" in screen
+assert "extractResident(villager, partialTick)" in renderer
+assert "opacity = ResidentOpacity.get(id)" in state
+assert "ARGB.color(Math.round(opacity * 2.55F), 255, 255, 255)" in state
+assert "callback.setReturnValue(resident.tint())" in alpha
 assert "skinDialogLeft+SKIN_PREVIEW_LEFT" in click
 
 # The preview viewport still uses one fixed scale and clips the rotated mesh.
-assert "int scale=baseScale; // Fixed for the full drag" in screen
-assert "RenderSystem.enableScissor(sx,minecraft.getWindow().getHeight()-ey,ex-sx,ey-sy);" in screen
+assert "float scale=Math.min(35F,Math.min((viewportWidth-8F)/modelWidth,(viewportHeight-12F)/modelHeight))" in screen
+assert "graphics.enableScissor(x1,y1,x2,y2);" in screen
 assert "fitPreviewScale" not in screen
 image_w,image_h,dialog_w,dialog_h=272,232,220,190
 assert (image_w-dialog_w)//2==26 and (image_h-dialog_h)//2==21

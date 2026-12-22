@@ -71,7 +71,7 @@ public final class ApiaryWork {
         return switch(slot){
             case 0->stack.canPerformAction(ToolActions.SHEARS_HARVEST);
             case 1->stack.is(Items.GLASS_BOTTLE)||stack.is(EMPTY_BOTTLES);
-            case 2->stack.is(ItemTags.FLOWERS);
+            case 2->stack.is(ItemTags.BEE_FOOD);
             default->false;
         };
     }
@@ -213,8 +213,8 @@ public final class ApiaryWork {
             var pos=BlockPos.of(((LongTag)tag).longValue());
             if(area.contains(Vec3.atCenterOf(pos))&&!level.hasChunkAt(pos))candidates.add(pos);
         }
-        for(var pos:BlockPos.betweenClosed(new BlockPos(area.minX,area.minY,area.minZ),
-                new BlockPos(area.maxX-1,area.maxY-1,area.maxZ-1))){
+        for(var pos:BlockPos.betweenClosed(BlockPos.containing(area.minX,area.minY,area.minZ),
+                BlockPos.containing(area.maxX-1,area.maxY-1,area.maxZ-1))){
             if(level.hasChunkAt(pos)&&level.getBlockEntity(pos) instanceof BeehiveBlockEntity
                     &&ApiaryHiveStock.belongsHere(level,station,pos))candidates.add(pos.immutable());
         }
@@ -276,7 +276,7 @@ public final class ApiaryWork {
             station.industry.putLong("apiary_protected_until",previousProtection);
             return false;
         }
-        product.setCount(product.getCount() * ProfessionalToolOutput.goldMultiplier(resource, level.random));
+        product.setCount(product.getCount() * ProfessionalToolOutput.goldMultiplier(resource, level.getRandom()));
         IndustrialWork.exchange(station,bottleSlot,1,List.of(product),true);
         if(bottling&&bottleSlot>=27)station.removeItem(bottleSlot,1);
         if(!bottling)IndustrialRules.wear(level,station,resource);
@@ -284,7 +284,7 @@ public final class ApiaryWork {
                 candidate->owned(candidate.getPersistentData(),station)))clearWorkerAnger(bee,worker);
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(pos));
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         level.playSound(null,pos,bottling?SoundEvents.BOTTLE_FILL:SoundEvents.BEEHIVE_SHEAR,SoundSource.BLOCKS,1,1);
         IndustrialRules.progress(level,station);
         return true;
@@ -321,9 +321,14 @@ public final class ApiaryWork {
         return false;
     }
 
+    static java.util.List<BeehiveBlockEntity.Occupant> occupants(BeehiveBlockEntity hive) {
+        return hive.collectComponents().getOrDefault(net.minecraft.core.component.DataComponents.BEES,
+                net.minecraft.world.item.component.Bees.EMPTY).bees();
+    }
+
     private static boolean safeToHarvest(ServerLevel level,EmploymentData.Station station,BeehiveBlockEntity hive){
-        for(var occupant:hive.writeBees()){
-            var data=((CompoundTag)occupant).getCompoundOrEmpty(BeehiveBlockEntity.ENTITY_DATA).getCompound("ForgeData");
+        for(var occupant:occupants(hive)){
+            var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
             if(!owned(data,station))return false;
         }
         var index=ApiaryHiveVisitors.get(level);
@@ -385,7 +390,7 @@ public final class ApiaryWork {
         int remaining=attempt.getIntOr("remaining", 0)-1;
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,bee.getEyePosition());
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         if(remaining<=0){
             ApiaryBeeFlight.finishLure(bee);
             bind(level,station,bee);
@@ -426,7 +431,7 @@ public final class ApiaryWork {
         flowers.shrink(2);
         FLOWER_SWINGS.put(worker,now+8);
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         station.industry.putLong("apiary_breed_until",now+600);
         station.industry.store("apiary_breed_pair", net.minecraft.core.UUIDUtil.CODEC,attempt);
         station.setChanged();
@@ -479,8 +484,8 @@ public final class ApiaryWork {
         for(var pos:hives){
             if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity hive))continue;
             int otherOccupants=0;
-            for(var occupant:hive.writeBees()){
-                var data=((CompoundTag)occupant).getCompoundOrEmpty(BeehiveBlockEntity.ENTITY_DATA).getCompound("ForgeData");
+            for(var occupant:occupants(hive)){
+                var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
                 if(!owned(data,station))otherOccupants++;
             }
             capacity+=Math.max(0,3-otherOccupants);
@@ -502,11 +507,11 @@ public final class ApiaryWork {
         String id=data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString();
         if(!IndustrialWork.area(level,station).contains(Vec3.atCenterOf(pos))
                 ||level.hasChunkAt(pos)&&!(level.getBlockEntity(pos) instanceof BeehiveBlockEntity)){
-            if(br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)&&roster.getLong(id)==pos.asLong()){
+            if(br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)&&roster.getLongOr(id, 0L)==pos.asLong()){
                 roster.putBoolean(id,true);
                 station.setChanged();
             }
-        }else if(!br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)||roster.getLong(id)!=pos.asLong()){
+        }else if(!br.com.kraftcity.persistence.NbtTypes.contains(roster, id, Tag.TAG_LONG)||roster.getLongOr(id, 0L)!=pos.asLong()){
             roster.putLong(id,pos.asLong());
             station.setChanged();
         }
@@ -514,9 +519,9 @@ public final class ApiaryWork {
 
     static boolean allHome(ServerLevel level,EmploymentData.Station station,BeehiveBlockEntity hive){
         var present=new java.util.HashSet<String>();
-        for(var occupant:hive.writeBees()){
-            var data=((CompoundTag)occupant).getCompoundOrEmpty(BeehiveBlockEntity.ENTITY_DATA).getCompound("ForgeData");
-            if(owned(data,station))present.add(data.getUUID(ID).toString());
+        for(var occupant:occupants(hive)){
+            var data=occupant.entityData().getUnsafe().getCompoundOrEmpty("ForgeData");
+            if(owned(data,station))present.add(data.read(ID, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString());
         }
         var roster=station.industry.getCompoundOrEmpty(BEES);
         long pos=hive.getBlockPos().asLong();
@@ -651,23 +656,23 @@ public final class ApiaryWork {
     }
 
     @SubscribeEvent(priority=Priority.LOWEST)
-    public static void onBirth(BabyEntitySpawnEvent event){
+    public static boolean onBirth(BabyEntitySpawnEvent event){
         if(!(event.getParentA() instanceof Bee first)||!(event.getParentB() instanceof Bee second)
-            ||!(event.getChild() instanceof Bee child)||!(first.level() instanceof ServerLevel level))return;
+            ||!(event.getChild() instanceof Bee child)||!(first.level() instanceof ServerLevel level))return false;
         var station=owner(level,first);
         var a=first.getPersistentData();
         var b=second.getPersistentData();
         if(station==null||!station.active||station.worker==null||!owned(a,station)||!owned(b,station)
-            ||!a.read(BREED, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!b.read(BREED, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!a.read(BREED, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(b.read(BREED, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))return;
+            ||!a.read(BREED, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!b.read(BREED, net.minecraft.core.UUIDUtil.CODEC).isPresent()||!a.read(BREED, net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(b.read(BREED, net.minecraft.core.UUIDUtil.CODEC).orElseThrow()))return false;
         var pair=a.read(BREED, net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         a.remove(BREED);
         b.remove(BREED);
         if(station.industry.read("apiary_breed_pair", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&!pair.equals(station.industry.read("apiary_breed_pair", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
             ||!birthHasRoom(level,station)){
-            event.setCanceled(true);
-            return;
+            return true;
         }
         child.getPersistentData().store("KCApiaryNewborn", net.minecraft.core.UUIDUtil.CODEC,station.id);
+        return false;
     }
 
     @SubscribeEvent(priority=Priority.LOWEST)
@@ -727,9 +732,9 @@ public final class ApiaryWork {
 
     private static void clearWorkerAnger(Bee bee,Villager worker){
         if(bee.getTarget()==worker)bee.setTarget(null);
-        if(worker.getUUID().equals(bee.getPersistentAngerTarget())){
+        if(bee.getPersistentAngerTarget()!=null && bee.getPersistentAngerTarget().getUUID().equals(worker.getUUID())){
             bee.setPersistentAngerTarget(null);
-            bee.setRemainingPersistentAngerTime(0);
+            bee.setPersistentAngerEndTime(0);
         }
         if(bee.getLastHurtByMob()==worker)bee.setLastHurtByMob(null);
     }
@@ -743,20 +748,20 @@ public final class ApiaryWork {
     }
 
     @SubscribeEvent
-    public static void preventRetargeting(LivingChangeTargetEvent event){
-        if(event.getEntity() instanceof Bee bee&&protectedWorker(bee,event.getNewTarget()))event.setCanceled(true);
+    public static boolean preventRetargeting(LivingChangeTargetEvent event){
+        return event.getEntity() instanceof Bee bee&&protectedWorker(bee,event.getNewTarget());
     }
 
     @SubscribeEvent
-    public static void preventSting(LivingAttackEvent event){
-        if(event.getSource().getEntity() instanceof Bee bee&&protectedWorker(bee,event.getEntity()))event.setCanceled(true);
+    public static boolean preventSting(LivingAttackEvent event){
+        return event.getSource().getEntity() instanceof Bee bee&&protectedWorker(bee,event.getEntity());
     }
 
     @SubscribeEvent
     public static void guide(LivingEvent.LivingTickEvent event){
         if(!(event.getEntity() instanceof Bee bee)||!(bee.level() instanceof ServerLevel level))return;
         var anger=bee.getPersistentAngerTarget();
-        var target=anger!=null&&level.getEntity(anger) instanceof Villager worker?worker:bee.getTarget();
+        var target=anger!=null&&anger.getEntity(level,net.minecraft.world.entity.LivingEntity.class) instanceof Villager worker?worker:bee.getTarget();
         if(protectedWorker(bee,target))clearWorkerAnger(bee,(Villager)target);
         if(bee.tickCount%20==0&&bee.getPersistentData().read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()){
             syncBond(level,bee);

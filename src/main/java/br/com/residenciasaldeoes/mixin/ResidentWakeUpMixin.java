@@ -13,10 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(WakeUp.class)
 abstract class ResidentWakeUpMixin {
-    @Inject(method="checkExtraStartConditions(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;)Z",
-        at=@At("RETURN"),cancellable=true)
-    private void kraftcity$respectMilitaryRest(ServerLevel level,LivingEntity entity,CallbackInfoReturnable<Boolean> result){
-        if(result.getReturnValue()&&entity instanceof Villager soldier&&Military.isSoldier(soldier)
+    @Inject(method="lambda$create$1",
+        at=@At("HEAD"),cancellable=true)
+    private static void kraftcity$respectMilitaryRest(ServerLevel level,LivingEntity entity,long gameTime,CallbackInfoReturnable<Boolean> result){
+        if(entity instanceof Villager soldier&&Military.isSoldier(soldier)
                 &&VillagerResidenceEvents.ownsWorkerRest(soldier)
                 &&VillagerResidenceEvents.usesResidentialSleepHealing(level,soldier))result.setReturnValue(false);
     }

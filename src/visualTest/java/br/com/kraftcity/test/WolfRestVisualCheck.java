@@ -88,8 +88,8 @@ final class WolfRestVisualCheck {
         var model=renderer.getModel();
         if(!renderer.getTextureLocation(wolf).getPath().startsWith("sleeping_wolf/"))
             throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
-        var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level);
-        regular.setTame(true);
+        var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        regular.setTame(true, true);
         try{
             regular.setInSittingPose(true);
             var resting=modelPose(model,wolf);
@@ -124,7 +124,7 @@ final class WolfRestVisualCheck {
 
     private static void setup(ServerPlayer player) {
         var level=player.level();
-        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5,0,32);
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5, java.util.Set.of(),0,32, true);
         for(var cell:BlockPos.betweenClosed(POST.offset(-8,0,-10),POST.offset(15,0,8))){
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             for(int y=1;y<=3;y++)level.removeBlock(cell.above(y),false);
@@ -138,7 +138,7 @@ final class WolfRestVisualCheck {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var trainer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var trainer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         trainer.setNoAi(true);
         trainer.setAge(0);
         trainer.setPos(Vec3.atBottomCenterOf(POST.south().above()));
@@ -146,21 +146,21 @@ final class WolfRestVisualCheck {
         if(!ResidenceData.get(level).link(level,home,trainer).equals("ok"))throw new IllegalStateException("Trainer residence");
         station.setItem(31,new ItemStack(Items.EMERALD,30));
         // Temporarily put the player in reach of the post for the real hiring action.
-        player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5,0,0);
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5, java.util.Set.of(),0,0, true);
         if(!Employment.hire(player,station,trainer.getUUID(),Profession.WOLF_TRAINER).equals("ok"))
             throw new IllegalStateException("Trainer hire");
         level.setBlockAndUpdate(POST,level.getBlockState(POST).setValue(WorkBlock.FACING,Direction.NORTH));
         WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),4,75);
         if(!IndustrialRules.selectSize(level,station,7))throw new IllegalStateException("Trainer 7×7 area");
         for(int index=0;index<4;index++){
-            var wolf=net.minecraft.world.entity.EntityTypes.WOLF.create(level);
+            var wolf=net.minecraft.world.entity.EntityTypes.WOLF.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));
-            wolf.setTame(true);
+            wolf.setTame(true, true);
             wolf.setPersistenceRequired();
             wolf.getPersistentData().putUUID("KraftCityCaretaker",trainer.getUUID());
             level.addFreshEntity(wolf);
         }
-        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5,0,32);
+        player.teleportTo(level,POST.getX()+.5,POST.getY()+9,POST.getZ()-9.5, java.util.Set.of(),0,32, true);
     }
 
     static void verifyRestore(ServerLevel level) {

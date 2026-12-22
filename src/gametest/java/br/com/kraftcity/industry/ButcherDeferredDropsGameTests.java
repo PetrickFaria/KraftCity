@@ -28,7 +28,7 @@ public final class ButcherDeferredDropsGameTests {
         station.profession=Profession.BUTCHER;
         station.worker=worker.getUUID();
         var meat=new ItemStack(Items.MUTTON,8);
-        meat.getOrCreateTag().putString("origin","original loot");
+        br.com.kraftcity.persistence.ItemMetadata.update(meat, data -> data.putString("origin", "original loot"));
         var waiting=new ListTag();
         waiting.add(meat.save(new CompoundTag()));
         var entry=new CompoundTag();
@@ -42,12 +42,12 @@ public final class ButcherDeferredDropsGameTests {
         var restored=ButcherDeferredDrops.load(old);
         level.getDataStorage().set("kraftcity_butcher_meat_quota",restored);
         if(!ButcherDeferredDrops.release(level,station,worker)||ButcherDeferredDrops.release(level,station,worker))
-            throw new GameTestAssertException("Old deferred stack did not return exactly once");
+            throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Old deferred stack did not return exactly once"), 0);
         var drops=level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(3),
             item->station.id.equals(FarmerLogistics.harvestStation(item)));
         if(drops.size()!=1||!ItemStack.matches(drops.get(0).getItem(),meat)
                 ||!restored.save(new CompoundTag()).getListOrEmpty("workers").isEmpty())
-            throw new GameTestAssertException("Deferred count, original data or saved recovery state changed");
+            throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Deferred count, original data or saved recovery state changed"), 0);
         h.succeed();
     }
 }

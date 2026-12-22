@@ -4,12 +4,12 @@ import br.com.kraftcity.employment.LevelPaymentMenu;
 import br.com.kraftcity.employment.WorkMenu;
 import br.com.kraftcity.employment.client.LevelPaymentScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 
 final class PaymentVisualCheck {
     static boolean ready(Minecraft mc,int inventorySlot){
-        return mc.screen instanceof LevelPaymentScreen&&mc.player.containerMenu instanceof LevelPaymentMenu
+        return mc.gui.screen() instanceof LevelPaymentScreen&&mc.player.containerMenu instanceof LevelPaymentMenu
                 &&mc.player.getInventory().getItem(inventorySlot).is(Items.EMERALD);
     }
 
@@ -28,7 +28,7 @@ final class PaymentVisualCheck {
         for(;index<menu.slots.size();index++){
             var slot=menu.getSlot(index);
             if(slot.getContainerSlot()==inventorySlot&&slot.getItem().is(Items.EMERALD)){
-                mc.gameMode.handleInventoryMouseClick(menu.containerId,index,0,ClickType.QUICK_MOVE,mc.player);
+                mc.gameMode.handleInventoryMouseClick(menu.containerId,index,0,ContainerInput.QUICK_MOVE,mc.player);
                 return;
             }
         }

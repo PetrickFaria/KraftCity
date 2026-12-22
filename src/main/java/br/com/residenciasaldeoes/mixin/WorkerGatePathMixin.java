@@ -9,7 +9,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.pathfinder.PathfindingContext;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.pathfinder.PathType;
@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(WalkNodeEvaluator.class)
 abstract class WorkerGatePathMixin extends NodeEvaluator {
-    @Redirect(method="findAcceptedNode",at=@At(value="INVOKE",
+    @Redirect(method="tryFindFirstGroundNodeBelow",at=@At(value="INVOKE",
             target="Lnet/minecraft/world/entity/Mob;getMaxFallDistance()I"))
     private int kraftcity$reversibleMiningDrop(Mob worker) {
         int limit=worker.getMaxFallDistance();
@@ -44,9 +44,10 @@ abstract class WorkerGatePathMixin extends NodeEvaluator {
         callback.setReturnValue(available);
     }
 
-    @Inject(method="getBlockPathType(Lnet/minecraft/world/level/BlockGetter;III)Lnet/minecraft/world/level/pathfinder/PathType;",
+    @Inject(method="getPathType(Lnet/minecraft/world/level/pathfinder/PathfindingContext;III)Lnet/minecraft/world/level/pathfinder/PathType;",
             at=@At("RETURN"),cancellable=true)
-    private void kraftcity$closedGate(BlockGetter level,int x,int y,int z,CallbackInfoReturnable<PathType> callback){
+    private void kraftcity$closedGate(PathfindingContext context,int x,int y,int z,CallbackInfoReturnable<PathType> callback){
+        var level=context.level();
         if(WolfTerritory.blocksStep(mob,x,y,z)){
             callback.setReturnValue(PathType.BLOCKED);
             return;

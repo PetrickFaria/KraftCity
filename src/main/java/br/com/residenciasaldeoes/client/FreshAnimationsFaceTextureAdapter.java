@@ -72,7 +72,7 @@ final class FreshAnimationsFaceTextureAdapter {
 
             for (int v = 0; v < FACE_HEIGHT; v++) {
                 for (int u = 0; u < FACE_WIDTH; u++) {
-                    int feature = template.getPixelRGBA(FACE_U + u, FACE_V + v);
+                    int feature = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(template, FACE_U + u, FACE_V + v);
                     int alpha = alpha(feature);
                     if (alpha == 0) continue;
 
@@ -82,8 +82,8 @@ final class FreshAnimationsFaceTextureAdapter {
                     for (int dy = 0; dy < scale; dy++) {
                         for (int dx = 0; dx < scale; dx++) {
                             int pixel = sourceU < 0 ? lidPixel
-                                    : skin.getPixelRGBA(sourceU * scale + dx, sourceV * scale + dy);
-                            adapted.setPixelRGBA(FACE_U * scale + u * scale + dx,
+                                    : br.com.kraftcity.client.GeneratedTextures.pixelAbgr(skin, sourceU * scale + dx, sourceV * scale + dy);
+                            adapted.setPixelABGR(FACE_U * scale + u * scale + dx,
                                     FACE_V * scale + v * scale + dy, pixel);
                         }
                     }
@@ -133,7 +133,7 @@ final class FreshAnimationsFaceTextureAdapter {
     private static boolean faceIslandIsEmpty(NativeImage skin, int scale) {
         for (int y = FACE_V * scale; y < (FACE_V + FACE_HEIGHT) * scale; y++) {
             for (int x = FACE_U * scale; x < (FACE_U + FACE_WIDTH) * scale; x++) {
-                if (alpha(skin.getPixelRGBA(x, y)) != 0) return false;
+                if (alpha(br.com.kraftcity.client.GeneratedTextures.pixelAbgr(skin, x, y)) != 0) return false;
             }
         }
         return true;
@@ -143,7 +143,7 @@ final class FreshAnimationsFaceTextureAdapter {
         List<Integer> palette = new ArrayList<>();
         for (int y = HEAD_V * scale; y < (HEAD_V + HEAD_SIZE) * scale; y++) {
             for (int x = HEAD_U * scale; x < (HEAD_U + HEAD_SIZE) * scale; x++) {
-                int pixel = skin.getPixelRGBA(x, y);
+                int pixel = br.com.kraftcity.client.GeneratedTextures.pixelAbgr(skin, x, y);
                 if (alpha(pixel) != 0) {
                     int color = pixel & 0x00FFFFFF;
                     if (!palette.contains(color)) palette.add(color);
@@ -182,7 +182,7 @@ final class FreshAnimationsFaceTextureAdapter {
     private static void copyPixels(NativeImage source, NativeImage target) {
         for (int y = 0; y < source.getHeight(); y++) {
             for (int x = 0; x < source.getWidth(); x++) {
-                target.setPixelRGBA(x, y, source.getPixelRGBA(x, y));
+                target.setPixelABGR(x, y, br.com.kraftcity.client.GeneratedTextures.pixelAbgr(source, x, y));
             }
         }
     }

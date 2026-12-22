@@ -48,7 +48,7 @@ public final class WolfTerritory {
     }
 
     static void joined(Mob target){
-        if(target.getPersistentData().contains(MARKS,Tag.TAG_COMPOUND))MARKED.put(target,new Policy());
+        if(br.com.kraftcity.persistence.NbtTypes.contains(target.getPersistentData(),MARKS,Tag.TAG_COMPOUND))MARKED.put(target,new Policy());
     }
 
     static void removed(Mob target){

@@ -1,5 +1,6 @@
 package br.com.kraftcity.logistics;
 
+import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -95,7 +96,7 @@ public final class DiscardLids {
             var pos=tile.getBlockPos();
             boolean barrel=tile.getBlockState().getBlock() instanceof BarrelBlock;
             if(barrel){
-                tile.getPersistentData().putBoolean(BARREL_OPEN,true);
+                KraftBlockMetadata.get(tile).putBoolean(BARREL_OPEN,true);
                 tile.setChanged();
             }
             opener.kraftcity$setWorkerOpen(level,pos,tile.getBlockState(),true);
@@ -103,7 +104,7 @@ public final class DiscardLids {
                 if(!level.hasChunkAt(pos)||level.getBlockEntity(pos)!=tile||tile.isRemoved())return;
                 opener.kraftcity$setWorkerOpen(level,pos,tile.getBlockState(),false);
                 if(barrel){
-                    tile.getPersistentData().remove(BARREL_OPEN);
+                    KraftBlockMetadata.get(tile).remove(BARREL_OPEN);
                     tile.setChanged();
                 }
             };
@@ -146,7 +147,7 @@ public final class DiscardLids {
     public static void loadChunk(ChunkEvent.Load event){
         if(!(event.getLevel() instanceof ServerLevel level)||!(event.getChunk() instanceof LevelChunk chunk))return;
         for(var tile:chunk.getBlockEntities().values()){
-            if(tile.getPersistentData().getBoolean(BARREL_OPEN))
+            if(KraftBlockMetadata.get(tile).getBooleanOr(BARREL_OPEN, false))
                 BARRELS_TO_RESET.computeIfAbsent(level,ignored->new HashSet<>()).add(tile.getBlockPos().immutable());
         }
     }
@@ -159,12 +160,12 @@ public final class DiscardLids {
             var chunk=level.getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
             if(chunk==null)continue;
             var tile=chunk.getBlockEntity(pos);
-            if(!(tile instanceof DiscardBarrelLidMixin barrel)||!tile.getPersistentData().getBoolean(BARREL_OPEN)
+            if(!(tile instanceof DiscardBarrelLidMixin barrel)||!KraftBlockMetadata.get(tile).getBooleanOr(BARREL_OPEN, false)
                     ||OPEN.getOrDefault(level,Map.of()).containsKey(tile))continue;
             var state=tile.getBlockState();
             if(state.getBlock() instanceof BarrelBlock&&state.getValue(BarrelBlock.OPEN)&&barrel.kraftcity$openers().getOpenerCount()==0)
                 level.setBlock(pos,state.setValue(BarrelBlock.OPEN,false),Block.UPDATE_CLIENTS);
-            tile.getPersistentData().remove(BARREL_OPEN);
+            KraftBlockMetadata.get(tile).remove(BARREL_OPEN);
             tile.setChanged();
         }
     }

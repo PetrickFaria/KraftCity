@@ -225,8 +225,8 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if(stack.isEmpty())return;
         if(player.isAlive())player.getInventory().add(stack);
         if(!stack.isEmpty()){
-            var item=player.drop(stack,false);
-            if(item!=null)item.setOwner(player.getUUID());
+            var item=player.drop(stack,false,net.minecraft.util.Prediction.SERVER_ONLY);
+            if(item!=null)item.setTarget(player.getUUID());
         }
     }
 

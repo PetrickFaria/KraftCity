@@ -6,8 +6,10 @@ import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import br.com.kraftcity.client.GeneratedTextures;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
@@ -17,61 +19,35 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
 public final class WorkerTextures {
-    public static final Identifier ICONS=Identifier.parse("textures/gui/icons.png");
-    private static final Identifier XP=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"worker_xp");
+    private static final Identifier XP_BACKGROUND=Identifier.withDefaultNamespace("hud/experience_bar_background");
+    private static final Identifier XP_PROGRESS=Identifier.withDefaultNamespace("hud/experience_bar_progress");
     public static final int XP_WIDTH=182, XP_Y=22;
     public static final Identifier DEFAULT_ROBE=Identifier.parse("textures/entity/villager/type/plains.png");
     private static final Map<ArmSource,ArmTexture> ARMS=new LinkedHashMap<>(32,.75F,true);
-    private static boolean xpLoaded;
     private static int serial;
 
     private record ArmSource(Identifier skin,Identifier robe) {}
-    private record ArmTexture(AbstractTexture source,Identifier generated) {}
+    private record ArmTexture(TextureHandle source,Identifier generated) {}
 
     @SubscribeEvent
     public static void reload(RegisterClientReloadListenersEvent event){
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
-            var textures=Minecraft.getInstance().getTextureManager();
-            if(xpLoaded)textures.release(XP);
-            xpLoaded=false;
-            ARMS.values().forEach(arms->textures.release(arms.generated));
+            ARMS.values().forEach(arms->GeneratedTextures.release(arms.generated));
             ARMS.clear();
         });
     }
 
-    public static Identifier experience(){
-        if(xpLoaded)return XP;
-        var mc=Minecraft.getInstance();
-        try(var input=mc.getResourceManager().open(ICONS)){
-            NativeImage image=NativeImage.read(input);
-            for(int y=69*image.getHeight()/256;y<74*image.getHeight()/256;y++)
-                for(int x=0;x<182*image.getWidth()/256;x++)
-                    image.setPixelRGBA(x,y,green(image.getPixelRGBA(x,y)));
-            mc.getTextureManager().register(XP,new DynamicTexture(image));
-            xpLoaded=true;
-            return XP;
-        }catch(IOException failure){
-            return ICONS;
+    public static void drawExperience(GuiGraphicsExtractor graphics,int x,int y,int progress){
+        graphics.blitSprite(GuiPipeline.TEXTURED,XP_BACKGROUND,x,y,XP_WIDTH,5);
+        int visible=Math.min(progress,XP_WIDTH);
+        if(visible>0){
+            graphics.enableScissor(x,y,x+visible,y+5);
+            try{
+                graphics.blitSprite(GuiPipeline.TEXTURED,XP_PROGRESS,x,y,XP_WIDTH,5,br.com.kraftcity.client.gui.KraftGui.ACCENT);
+            }finally{
+                graphics.disableScissor();
+            }
         }
-    }
-
-    public static void drawExperience(com.mojang.blaze3d.vertex.PoseStack pose,int x,int y,int progress){
-        com.mojang.blaze3d.systems.RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexShader);
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1,1,1,1);
-        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0,ICONS);
-        net.minecraft.client.gui.GuiComponent.blit(pose,x,y,0F,64F,XP_WIDTH,5,256,256);
-        if(progress>0){
-            com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0,experience());
-            net.minecraft.client.gui.GuiComponent.blit(pose,x,y,0F,69F,progress,5,256,256);
-        }
-    }
-
-    private static int green(int pixel){
-        int brightness=(pixel>>>8)&255;
-        if(brightness<=(pixel&255)||brightness<=((pixel>>>16)&255))return pixel;
-        int accent=br.com.kraftcity.client.gui.KraftGui.ACCENT;
-        return (pixel&0xFF000000)|((brightness*(accent&255)/255)<<16)
-                |((brightness*((accent>>>8)&255)/255)<<8)|(brightness*((accent>>>16)&255)/255);
     }
 
     public static Identifier arms(Identifier skin,Identifier robe){
@@ -83,8 +59,9 @@ public final class WorkerTextures {
         if(previous!=null&&previous.source==source)return previous.generated;
         try{
             NativeImage sleeve;
-            if(source instanceof DynamicTexture dynamic && dynamic.getPixels()!=null){
-                sleeve=customSleeves(dynamic.getPixels());
+            var pixels=GeneratedTextures.pixels(skin);
+            if(pixels!=null){
+                sleeve=customSleeves(pixels);
             }else {
                 var garment=mc.getResourceManager().getResource(robe).isPresent()?robe:DEFAULT_ROBE;
                 try(var input=mc.getResourceManager().open(skin);var original=NativeImage.read(input);
@@ -92,17 +69,20 @@ public final class WorkerTextures {
                     sleeve=sleeves(original,fabric);
                 }
             }
-            if(previous!=null)textures.release(previous.generated);
+            if(previous!=null)GeneratedTextures.release(previous.generated);
             if(ARMS.size()>=128&&previous==null){
                 var iterator=ARMS.values().iterator();
                 var oldest=iterator.next();
                 iterator.remove();
-                textures.release(oldest.generated);
+                GeneratedTextures.release(oldest.generated);
             }
             var resource=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,"worker_arms/"+serial++);
-            var generated=new DynamicTexture(sleeve);
-            generated.setFilter(false,false);
-            textures.register(resource,generated);
+            try {
+                GeneratedTextures.register(resource,sleeve);
+            } catch (RuntimeException failure) {
+                sleeve.close();
+                throw failure;
+            }
             ARMS.put(key,new ArmTexture(source,resource));
             return resource;
         }catch(IOException failure){
@@ -121,7 +101,7 @@ public final class WorkerTextures {
             if(y>=34*scale)sourceY=y-4*scale;
             else if(y>=26*scale)sourceY=26*scale+(y-26*scale)/2;
             for(int x=44*scale;x<60*scale;x++){
-                result.setPixelRGBA(x,y,source.getPixelRGBA(x,sourceY));
+                result.setPixelABGR(x,y,br.com.kraftcity.client.GeneratedTextures.pixelAbgr(source, x,sourceY));
             }
         }
         return result;
@@ -140,7 +120,7 @@ public final class WorkerTextures {
                 int biome=sample(fabric,24+column,29+yOffset%4,sample(fabric,29,31,0xFF36605E));
                 pixel=sample(source,8+column,46+yOffset,biome);
             }else pixel=sample(source,10+column,9+((row-7)%2),skin);
-            result.setPixelRGBA(x,y,pixel|0xFF000000);
+            result.setPixelABGR(x,y,pixel|0xFF000000);
         }
         return result;
     }
@@ -154,7 +134,7 @@ public final class WorkerTextures {
     }
 
     private static int sample(NativeImage source,int x,int y,int fallback){
-        int pixel=source.getPixelRGBA(x*source.getWidth()/64,y*source.getHeight()/64);
+        int pixel=br.com.kraftcity.client.GeneratedTextures.pixelAbgr(source, x*source.getWidth()/64,y*source.getHeight()/64);
         return (pixel>>>24)==255?pixel:fallback;
     }
 

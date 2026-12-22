@@ -141,7 +141,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
     public void sync(ServerPlayer p){var d=BuilderData.get(p.level());boolean lib=lastLibrary!=d.library.size();lastLibrary=d.library.size();BuilderNetwork.send(p,this,lib);}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)sync(p);}super.broadcastChanges();}
-    @Override public void clicked(int slot,int button,ClickType type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
+    @Override public void clicked(int slot,int button,ContainerInput type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
     @Override public boolean canDragTo(Slot slot){return slot.isActive()&&super.canDragTo(slot);}
     @Override public boolean canTakeItemForPickAll(ItemStack item,Slot slot){
         return slot.isActive()&&super.canTakeItemForPickAll(item,slot);

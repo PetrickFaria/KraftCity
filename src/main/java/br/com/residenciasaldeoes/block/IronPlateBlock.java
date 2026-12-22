@@ -179,7 +179,7 @@ public final class IronPlateBlock extends Block {
                     if (!player.getAbilities().instabuild) held.shrink(1);
                     level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
                 } else {
-                    player.sendSystemMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"), true);
+                    player.sendOverlayMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"));
                 }
                 return InteractionResult.CONSUME;
             }

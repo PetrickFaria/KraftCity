@@ -1,48 +1,65 @@
 package br.com.kraftcity.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Matrix4f;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
-/** Keeps vanilla slots and input in one coordinate system when a large panel must fit a small viewport. */
+/** Renders native slots, labels, and controls on the same scale and maps input back to their coordinates. */
 public abstract class KraftContainerScreen<T extends AbstractContainerMenu> extends AbstractContainerScreen<T> {
     private float fit = 1;
 
-    protected KraftContainerScreen(T menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
+    protected KraftContainerScreen(T menu, Inventory inventory, Component title, int width, int height) {
+        super(menu, inventory, title, width, height);
     }
 
-    @Override protected void init() {
+    @Override
+    protected void init() {
         super.init();
         fit = Math.min(1, Math.min(Math.max(1, width - 4) / (float) imageWidth,
                 Math.max(1, height - 4) / (float) imageHeight));
     }
 
-    @Override public final void render(PoseStack pose, int mouseX, int mouseY, float partial) {
-        renderBackground(pose);
-        if (fit == 1) {
-            renderPanel(pose, mouseX, mouseY, partial);
+    @Override
+    protected void clearWidgets() {
+        super.clearWidgets();
+        updateSlotWidgets();
+    }
+
+    @Override
+    public final void extractRenderState(GuiGraphicsExtractor graphics) {
+        if (fit == 1F) {
+            renderPanel(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
             return;
         }
-        // Items and slot decorations use Minecraft's model-view stack, separate from pose.
-        // Scaling the GUI projection keeps both rendering paths aligned.
-        var projection = RenderSystem.getProjectionMatrix();
-        var fitted = Matrix4f.createScaleMatrix(fit, fit, 1);
-        fitted.multiply(projection);
-        RenderSystem.setProjectionMatrix(fitted);
+        float centerX = width / 2F;
+        float centerY = height / 2F;
+        var transform = (GuiPanelTransform) graphics;
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(centerX, centerY).scale(fit).translate(-centerX, -centerY);
+        transform.kraftcity$fitPanel(fit, centerX, centerY);
         try {
-            renderPanel(pose, (int) Math.floor(panelX(mouseX)), (int) Math.floor(panelY(mouseY)), partial);
+            renderPanel(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
         } finally {
-            RenderSystem.setProjectionMatrix(projection);
+            transform.kraftcity$restorePanel();
+            graphics.pose().popMatrix();
         }
     }
 
-    protected void renderPanel(PoseStack pose, int mouseX, int mouseY, float partial) {
-        super.render(pose, mouseX, mouseY, partial);
+    protected void renderPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+        renderBg(graphics, partial, mouseX, mouseY);
+        super.extractRenderState(graphics);
+    }
+
+    protected abstract void renderBg(GuiGraphicsExtractor graphics, float partial, int mouseX, int mouseY);
+
+    protected abstract void renderLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY);
+
+    @Override
+    protected final void extractLabels(GuiGraphicsExtractor graphics) {
+        renderLabels(graphics, graphics.mouseX(), graphics.mouseY());
     }
 
     public final double screenX(double x) { return width / 2.0 + (x - width / 2.0) * fit; }
@@ -55,25 +72,33 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
     @Override public int getXSize() { return (int) Math.ceil(screenX(leftPos + imageWidth)) - getGuiLeft(); }
     @Override public int getYSize() { return (int) Math.ceil(screenY(topPos + imageHeight)) - getGuiTop(); }
 
-    @Override public final boolean mouseClicked(double x, double y, int button) {
-        return panelClicked(panelX(x), panelY(y), button);
-    }
-    protected boolean panelClicked(double x, double y, int button) { return super.mouseClicked(x, y, button); }
-
-    @Override public final boolean mouseReleased(double x, double y, int button) {
-        return panelReleased(panelX(x), panelY(y), button);
-    }
-    protected boolean panelReleased(double x, double y, int button) { return super.mouseReleased(x, y, button); }
-
-    @Override public final boolean mouseDragged(double x, double y, int button, double dx, double dy) {
-        return panelDragged(panelX(x), panelY(y), button, dx / fit, dy / fit);
-    }
-    protected boolean panelDragged(double x, double y, int button, double dx, double dy) {
-        return super.mouseDragged(x, y, button, dx, dy);
+    private MouseButtonEvent panelEvent(MouseButtonEvent event) {
+        return fit == 1F ? event : new MouseButtonEvent(panelX(event.x()), panelY(event.y()), event.buttonInfo());
     }
 
-    @Override public final boolean mouseScrolled(double x, double y, double delta) {
-        return panelScrolled(panelX(x), panelY(y), delta);
+    @Override public final boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        return panelClicked(panelEvent(event), doubled);
     }
-    protected boolean panelScrolled(double x, double y, double delta) { return super.mouseScrolled(x, y, delta); }
+    protected boolean panelClicked(MouseButtonEvent event, boolean doubled) {
+        return super.mouseClicked(event, doubled);
+    }
+
+    @Override public final boolean mouseReleased(MouseButtonEvent event) {
+        return panelReleased(panelEvent(event));
+    }
+    protected boolean panelReleased(MouseButtonEvent event) { return super.mouseReleased(event); }
+
+    @Override public final boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        return panelDragged(panelEvent(event), dx / fit, dy / fit);
+    }
+    protected boolean panelDragged(MouseButtonEvent event, double dx, double dy) {
+        return super.mouseDragged(event, dx, dy);
+    }
+
+    @Override public final boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        return panelScrolled(panelX(x), panelY(y), horizontal, vertical);
+    }
+    protected boolean panelScrolled(double x, double y, double horizontal, double vertical) {
+        return super.mouseScrolled(x, y, horizontal, vertical);
+    }
 }

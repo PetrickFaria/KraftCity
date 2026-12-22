@@ -21,7 +21,7 @@ A auditoria usou o MDK exato do Forge, o manifesto da Mojang, o binário vanilla
 | SavedData | API substituída | 11 implementações. `SavedDataType` associa um codec a uma chave com namespace. Os arquivos passam a usar subdiretórios por namespace. A migração precisa preservar a precedência de dados novos e evitar carregamento como tabela vazia ao encontrar dados antigos inválidos. |
 | NBT, inventários e dados de entidades | API substituída | Leituras de NBT usam `Optional` ou valores padrão explícitos. `ItemStack` usa componentes e codec com registros. Os papéis, baldes, itens de postos, recibos e equipamentos existentes precisam de migração própria. |
 | Receitas, advancements, tags, loot e fixtures | Precisa de adaptação | 51 receitas, 14 advancements, seis tags e 28 tabelas de saque. Os diretórios são singulares. Receitas, predicados de loot e definições de item foram ajustados ao esquema da 26.4.1. A fixture `empty.nbt` foi movida para `structure`. |
-| GameTests | API removida | O framework da 26.4.1 não oferece a anotação vanilla `@GameTest` usada pela suíte antiga. A inscrição agora associa funções explícitas do Forge a arquivos gerados de instância e ambiente. Os 778 testes existentes seguem na árvore de fontes, com três testes adicionais de proteção e persistência. Os corpos dos testes e a execução integral ainda dependem da compilação. |
+| GameTests | API removida | O framework da 26.4.1 não oferece a anotação vanilla `@GameTest` usada pela suíte antiga. A inscrição agora associa funções explícitas do Forge a arquivos gerados de instância e ambiente. Os 778 testes existentes seguem na árvore de fontes, com quatro testes adicionais de proteção e persistência. A compilação da suíte completa e a execução no servidor têm verificações próprias. |
 | Suíte gráfica | Precisa de adaptação | A captura, a abertura de telas e a reabertura do mundo dependem do cliente novo. Nenhuma cena foi aprovada no novo cliente. |
 | Baús Arcanos, Quark, EMF, ETF, Fresh Animations, Oculus, Iris e importação de Create | Não validado | Verificar versões para Forge 68 e run com integração ausente e presente. A importação de esquemas NBT precisa funcionar independentemente de Create. |
 
@@ -37,7 +37,7 @@ A auditoria usou o MDK exato do Forge, o manifesto da Mojang, o binário vanilla
 | Soldado | Pendente | Validar equipamento, arcos, guarnição, reação a Creepers, autodefesa, sono e retomada do posto. |
 | Construtor | Pendente | Validar estoque, abastecimento, esquemas, filas, hologramas, quatro trabalhadores e retomada após reabertura. |
 | Interfaces, skins e modelos | Pendente | Abrir as telas em cliente Forge, checar renderização, transparência e prévias. |
-| Migração de mundos e persistência | Parcial | Há validação isolada de NBT e de um SavedData legado. A migração integrada do mundo Teste aguarda um build funcional. |
+| Migração de mundos e persistência | Parcial | Há validação isolada de NBT e de um SavedData legado. A cópia integral do mundo Teste depende dos registros de geração do modpack original. |
 | Desempenho e simulação prolongada | Não validado | Repetir os cenários com a mesma configuração e registrar ciclos completos, MSPT médio, p95 e p99. |
 
 ## Mudanças no código
@@ -54,14 +54,24 @@ A auditoria usou o MDK exato do Forge, o manifesto da Mojang, o binário vanilla
 
 | Verificação | Status | Evidência |
 |---|---|---|
-| Ambiente e processamento de recursos | Concluído | O MDK compilou e iniciou com Temurin 25.0.5.1+2 e Forge 68.0.1. O Gradle do mod processou os recursos e gerou 781 definições de GameTest. Foram aprovados os 12 verificadores estáticos definidos na CI. A execução foi local. |
+| Ambiente e processamento de recursos | Concluído | O MDK compilou e iniciou com Temurin 25.0.5.1+2 e Forge 68.0.1. O Gradle do mod processou os recursos e passou a gerar 782 definições de GameTest. Foram aprovados os 12 verificadores estáticos definidos na CI. A execução foi local. |
 | Proteção de ações dos trabalhadores | Parcial | Em servidor Forge isolado, o agente reutilizou a identidade e respeitou o cancelamento de uma interação. Falta exercitar todas as ações dos trabalhadores com o mod completo. |
-| SavedData e itens antigos | Parcial | Em servidor Forge isolado, um registro 1.19.2 foi copiado para o caminho com namespace, com o original preservado. O teste de item migrou uma espada com dano, nome e UUID personalizado e confirmou o conteúdo após nova codificação. O cenário completo de persistência das profissões segue pendente. |
-| Mundo Teste | Não validado | A cópia offline preserva 95 arquivos e contém `level.dat` com DataVersion 3120. O RAR original tem SHA-256 `9278e3fc2e2f107ec13757b5fce2497aaa23ac6dce5d305efeec4199b8015458` antes e depois da extração. O mundo ainda aguarda abertura com o KraftCity 26.4.1. |
+| SavedData e itens antigos | Parcial | Quatro GameTests direcionados passaram no Forge com o KraftCity completo. Verificaram a migração de um registro 1.19.2 para o caminho com namespace, a espada com dano, nome e UUID personalizado, o vínculo de baú em `ForgeData` e o respeito ao cancelamento de interações pelo Forge. A migração integral das profissões segue pendente. |
+| Mundo Teste | Não validado | A cópia offline preserva 95 arquivos e contém `level.dat` com DataVersion 3120. O Forge 68.0.1 interrompeu a abertura da cópia integral em `Overworld settings missing`. O save referencia `skyisland:floating`, `skyisland:sky_island`, `javd:void` e `blueprint:modded`, sem os registros correspondentes no ambiente. Após substituir as declarações de geração em uma cópia descartável, o servidor alcançou `Done` e a migração dos postos encontrou `passiveshield:emerald_shield` indisponível. A inspeção dos postos também encontrou `crittersandcompanions:koi_fish`. |
 | Baús Arcanos 2.0.0 | Parcial | O JAR oficial iniciou no Forge 68.0.1. Um teste isolado confirmou separação de inventários por canal, inserção e abertura e fechamento do baú. Os vínculos e o abastecimento pelo KraftCity aguardam teste integrado. |
 | Create, Quark, EMF, ETF, Oculus e Iris | Não validado | O catálogo consultado no Modrinth não retornou versões marcadas simultaneamente para 26.4.1 e Forge. Foi localizado o pacote Fresh Animations. O funcionamento com as extensões de modelo e textura dessa versão permanece indefinido. |
-| Compilação do mod, cliente e publicação | Pendente | A tentativa integrada parou em `compileJava` com 1.640 diagnósticos de erro, incluindo efeitos em cascata. As incompatibilidades restantes incluem navegação, combate, profissões, ferramentas, renderização 3D e telas. Nenhum dos 781 GameTests do mod inteiro chegou a executar. A falha bloqueia o cliente, os GameTests integrados, as métricas de desempenho e o JAR. |
+| Compilação do mod, cliente e publicação | Parcial | A recompilação de produção gerou um JAR local. A execução integrada, os testes gráficos, a medição de desempenho e a publicação ainda estão em validação. |
 
 O port mantém a 1.2.24 e sua release para Minecraft 1.19.2 em uma linha independente. A versão 1.0.0 é reservada para a primeira entrega da 26.4.1, condicionada à validação integral. [Release estável 1.2.24](https://github.com/PetrickFaria/KraftCity/releases/tag/v1.2.24) · [Baús Arcanos 2.0.0](https://github.com/PetrickFaria/Baus-Arcanos/releases/tag/v2.0.0-mc26.4.1)
+
+## Continuação a partir de c043c25
+
+O Gradle local reproduziu 1.640 diagnósticos em `compileJava` no commit de partida. A adaptação dos componentes de itens, menus, rede, navegação e renderização levou a uma compilação de produção bem-sucedida e à geração de um JAR candidato. As rodadas no Forge corrigiram descritores e pontos de injeção incompatíveis, além de adequar o registro de listeners e a configuração de permissões dos comandos. Os mixins continuam obrigatórios.
+
+Os 782 GameTests continuam declarados. O Gradle monta a mesma modificação com os dados dos testes em um diretório isolado de execução e mantém o JAR de produção separado. A compilação das suítes completas ainda registrou 391 diagnósticos de GameTests e 321 da suíte gráfica na última rodada medida. Os 12 verificadores estáticos e os quatro GameTests direcionados foram executados localmente.
+
+Os hologramas usam a fila de renderização da 26.4.1 com opacidade de 50%, a preparação limitada por quadro e reaproveitamento de geometria por seção. A equivalência de desempenho com os VBOs anteriores precisa de medição em cliente.
+
+O arquivo `Teste.rar` permanece intacto. SHA-256 do arquivo original `9278e3fc2e2f107ec13757b5fce2497aaa23ac6dce5d305efeec4199b8015458`. Os ensaios usam cópias graváveis. Para isolar a persistência do KraftCity, uma segunda cópia recebeu substituições vanilla nas declarações de geração. A compatibilidade integral depende do modpack original e a distribuição continua condicionada à validação.
 
 Fontes oficiais do ambiente [Arquivos do Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_26.4.1.html), [MDK do Forge](https://maven.minecraftforge.net/net/minecraftforge/forge/26.4.1-68.0.1/forge-26.4.1-68.0.1-mdk.zip), [Manifesto do Minecraft](https://piston-meta.mojang.com/v1/packages/2e78ccd27d8b41f8450ba452a9d47689ee544578/26.4.1.json) e [exemplos do ForgeGradle](https://github.com/MinecraftForge/MDKExamples).

@@ -1,10 +1,15 @@
 package br.com.residenciasaldeoes.mixin;
 
 import br.com.residenciasaldeoes.FullnessRegeneration;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.world.effect.MobEffect;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.DynamicOps;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mutable;
+import org.spongepowered.asm.mixin.Shadow;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -41,16 +46,45 @@ public abstract class FullnessEffectInstanceMixin implements FullnessRegeneratio
         kraftcity$fullnessRegeneration = ((FullnessRegeneration) source).kraftcity$isFullnessRegeneration();
     }
 
-    @Inject(method = "writeDetailsTo", at = @At("RETURN"))
-    private void kraftcity$saveFullness(CompoundTag tag, CallbackInfo ci) {
-        if (kraftcity$fullnessRegeneration) tag.putBoolean(FULLNESS_REGENERATION, true);
+    @Shadow @Final @Mutable public static Codec<MobEffectInstance> CODEC;
+    @Shadow private MobEffectInstance hiddenEffect;
+
+    @Inject(method = "<clinit>", at = @At("TAIL"))
+    private static void kraftcity$addPersistence(CallbackInfo callback) {
+        var vanilla = CODEC;
+        CODEC = new Codec<>() {
+            @Override
+            public <T> DataResult<Pair<MobEffectInstance, T>> decode(DynamicOps<T> ops, T input) {
+                return vanilla.decode(ops, input).map(pair -> {
+                    kraftcity$readMarkers(pair.getFirst(), new Dynamic<>(ops, input));
+                    return pair;
+                });
+            }
+
+            @Override
+            public <T> DataResult<T> encode(MobEffectInstance effect, DynamicOps<T> ops, T prefix) {
+                return vanilla.encode(effect, ops, prefix)
+                        .map(encoded -> kraftcity$writeMarkers(effect, new Dynamic<>(ops, encoded)).getValue());
+            }
+        };
     }
 
-    @Inject(method = "loadSpecifiedEffect", at = @At("RETURN"))
-    private static void kraftcity$loadFullness(MobEffect effect, CompoundTag tag,
-                                               CallbackInfoReturnable<MobEffectInstance> cir) {
-        if (effect == MobEffects.REGENERATION && tag.getBooleanOr(FULLNESS_REGENERATION, false)) {
-            ((FullnessRegeneration) cir.getReturnValue()).kraftcity$setFullnessRegeneration(true);
+    @Unique private static void kraftcity$readMarkers(MobEffectInstance effect, Dynamic<?> data) {
+        var state = (FullnessEffectInstanceMixin)(Object)effect;
+        state.kraftcity$fullnessRegeneration = data.get(FULLNESS_REGENERATION).asBoolean(false);
+        if (state.hiddenEffect != null) {
+            data.get("hidden_effect").result().ifPresent(hidden -> kraftcity$readMarkers(state.hiddenEffect, hidden));
         }
+    }
+
+    @Unique private static <T> Dynamic<T> kraftcity$writeMarkers(MobEffectInstance effect, Dynamic<T> data) {
+        var state = (FullnessEffectInstanceMixin)(Object)effect;
+        if (state.kraftcity$fullnessRegeneration) {
+            data = data.set(FULLNESS_REGENERATION, data.createBoolean(true));
+        }
+        if (state.hiddenEffect != null) {
+            data = data.update("hidden_effect", hidden -> kraftcity$writeMarkers(state.hiddenEffect, hidden));
+        }
+        return data;
     }
 }

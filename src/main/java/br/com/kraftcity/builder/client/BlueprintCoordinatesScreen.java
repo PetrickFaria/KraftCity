@@ -5,14 +5,13 @@ import br.com.kraftcity.builder.BuilderPlanning.Placement;
 import br.com.kraftcity.builder.SchematicPlacement;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 final class BlueprintCoordinatesScreen extends Screen {
     private final String[] input = new String[3];
@@ -41,7 +40,6 @@ final class BlueprintCoordinatesScreen extends Screen {
             int x = left+8+axis*(field+8);
             var box = new EditBox(font,x,top+34,field,18,Component.literal("XYZ".substring(axis,axis+1)));
             box.setMaxLength(10);
-            box.setFilter(value -> value.isEmpty() || value.equals("-") || value.matches("-?[0-9]+"));
             box.setValue(input[axis]);
             box.setResponder(value -> { input[index]=value; error=""; });
             coordinates[axis] = addRenderableWidget(box);
@@ -88,27 +86,27 @@ final class BlueprintCoordinatesScreen extends Screen {
         waiting=false;
         if (message.isEmpty()) {
             PaperProjectionClient.deployed();
-            minecraft.setScreen(null);
+            minecraft.gui.setScreen(null);
         } else error=message;
     }
 
-    @Override public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (key==GLFW.GLFW_KEY_ENTER || key==GLFW.GLFW_KEY_KP_ENTER) {
+    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (event.isConfirmation()) {
             apply();
             return true;
         }
-        return super.keyPressed(key,scanCode,modifiers);
+        return super.keyPressed(event);
     }
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void render(PoseStack pose, int mouseX, int mouseY, float partial) {
+    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
         KraftGui.panel(pose,left,top,panel,115);
         KraftGui.header(pose,left,top,panel,17);
-        drawCenteredString(pose,font,title.getString(),width/2,top+5,KraftGui.TEXT);
-        for (int axis=0;axis<3;axis++) font.draw(pose,"XYZ".substring(axis,axis+1),coordinates[axis].x,top+23,KraftGui.SECONDARY);
+        pose.centeredText(font,title.getString(),width/2,top+5,KraftGui.TEXT);
+        for (int axis=0;axis<3;axis++) pose.text(font, "XYZ".substring(axis,axis+1),coordinates[axis].getX(),top+23,KraftGui.SECONDARY);
         var status=waiting?"Validando no servidor...":error;
-        if (!status.isEmpty()) font.draw(pose,KraftGui.fit(font,status,panel-16),left+8,top+79,waiting?KraftGui.TEXT:0xFFFFAD80);
-        super.render(pose,mouseX,mouseY,partial);
+        if (!status.isEmpty()) pose.text(font, KraftGui.fit(font,status,panel-16),left+8,top+79,waiting?KraftGui.TEXT:0xFFFFAD80);
+        super.extractRenderState(pose);
     }
 }

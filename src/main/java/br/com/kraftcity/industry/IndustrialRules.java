@@ -178,7 +178,7 @@ public final class IndustrialRules {
         int units=7-level(l,s); // Lv1..5 -> 6,5,4,3,2 quarter units.
         int amount=ItemMetadata.copyOrEmpty(tool).getIntOr("KraftCityWearQuarters", 0)+units;
         ItemMetadata.update(tool, tag -> tag.putInt("KraftCityWearQuarters", amount % 4));
-        tool.hurtAndBreak(amount/4,(net.minecraft.world.entity.LivingEntity)l.getEntity(s.worker),v->v.broadcastBreakEvent(net.minecraft.world.InteractionHand.MAIN_HAND));
+        tool.hurtAndBreak(amount/4,(net.minecraft.world.entity.LivingEntity)l.getEntity(s.worker), net.minecraft.world.InteractionHand.MAIN_HAND);
         s.setChanged();
     }
     /** '50% slower' means duration*1.5, '50% faster' means duration*0.5. */

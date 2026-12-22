@@ -18,9 +18,9 @@ public final class CommercialEvents {
         }
     }
     @SubscribeEvent public void beforeTimeCommand(CommandEvent event) {
-        var command = event.getParseResults().getContext();
-        if (command.getNodes().isEmpty() || !command.getNodes().get(0).getNode().getName().equals("time")) return;
-        for (var level : command.getSource().getServer().getAllLevels()) BakerShift.observe(level);
+        var command = event.getParseResults().commandString().stripLeading();
+        if (!(command.startsWith("time ") || command.startsWith("/time "))) return;
+        for (var level : event.getContext().getServer().getAllLevels()) BakerShift.observe(level);
     }
 
     @SubscribeEvent public void recipes(net.minecraftforge.event.OnDatapackSyncEvent e){CommercialRecipes.invalidate();}

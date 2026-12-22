@@ -9,7 +9,6 @@ import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
 import net.minecraft.world.item.ShearsItem;
-import net.minecraft.world.item.TieredItem;
 
 /** Organizes the unfiltered storage row or rows. All work stays on the server thread. */
 public final class ProfessionalInventoryOrder {
@@ -82,10 +81,10 @@ public final class ProfessionalInventoryOrder {
 
     private static int category(ItemStack stack){
         var item=stack.getItem();
-        if(item instanceof TieredItem||item instanceof FishingRodItem||item instanceof ShearsItem
+        if(br.com.kraftcity.industry.IndustrialTools.tieredTool(stack)||item instanceof FishingRodItem||item instanceof ShearsItem
                 ||item instanceof ProjectileWeaponItem)return 0;
         if(item instanceof BlockItem)return 1;
-        if(item.isEdible())return 2;
+        if(stack.has(net.minecraft.core.component.DataComponents.FOOD))return 2;
         return 3;
     }
 }

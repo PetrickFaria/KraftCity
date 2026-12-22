@@ -46,7 +46,7 @@ public final class AquariumAnimals {
         var link = new CompoundTag();
         link.store("animal", net.minecraft.core.UUIDUtil.CODEC, animal.getUUID());
         link.putInt("species", species==null?-1:species.ordinal());
-        if(species==null) link.put("receipt",receipt.save(new CompoundTag()));
+        if(species==null) link.put("receipt",br.com.kraftcity.persistence.ItemStackNbt.write(receipt));
         entries.put(Integer.toString(slot), link);
         AquaristWork.state(station).put("links", entries);
         animal.getPersistentData().store(POST, net.minecraft.core.UUIDUtil.CODEC, station.id);
@@ -227,9 +227,8 @@ public final class AquariumAnimals {
     }
 
     @SubscribeEvent
-    public static void attack(LivingAttackEvent event) {
-        if (event.getSource().getEntity() instanceof LivingEntity attacker && protects(attacker, event.getEntity()))
-            event.setCanceled(true);
+    public static boolean attack(LivingAttackEvent event) {
+        return event.getSource().getEntity() instanceof LivingEntity attacker && protects(attacker, event.getEntity());
     }
 
     @SubscribeEvent
@@ -269,7 +268,7 @@ public final class AquariumAnimals {
         var point = Vec3.atCenterOf(next);
         if (animal instanceof Squid squid) {
             var velocity = point.subtract(animal.position()).normalize().scale(.2);
-            squid.setMovementVector((float)velocity.x, (float)velocity.y, (float)velocity.z);
+            ((br.com.residenciasaldeoes.mixin.SquidMovementAccessor) squid).kraftcity$setMovementVector(velocity);
         } else {
             animal.getNavigation().moveTo(point.x, point.y, point.z, 1);
         }
@@ -304,7 +303,7 @@ public final class AquariumAnimals {
         var destination = start.add(movement);
         // Vanilla can add a step up after calculating the requested horizontal movement.
         if (AquariumWater.inWater(level, start) && !AquariumWater.inWater(level, destination)
-                || contains(station.pos, new BlockPos(start)) && !contains(station.pos, new BlockPos(destination))) {
+                || contains(station.pos, BlockPos.containing(start)) && !contains(station.pos, BlockPos.containing(destination))) {
             return Vec3.ZERO;
         }
         return movement;

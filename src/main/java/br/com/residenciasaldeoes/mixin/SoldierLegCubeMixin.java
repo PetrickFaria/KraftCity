@@ -13,8 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class SoldierLegCubeMixin {
     @Inject(method = "compile", at = @At("HEAD"), cancellable = true)
     private void kraftcity$captureVisibleCube(PoseStack.Pose pose, VertexConsumer vertices, int light,
-                                            int overlay, float red, float green, float blue, float alpha,
+                                            int overlay, int color,
                                             CallbackInfo callback) {
-        if (SoldierLegPoseCapture.record((ModelPart.Cube)(Object)this, pose)) callback.cancel();
+        if (SoldierLegPoseCapture.covered((ModelPart.Cube)(Object)this)) callback.cancel();
     }
 }

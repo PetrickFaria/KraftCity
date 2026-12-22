@@ -40,4 +40,7 @@ public final class WolfEmfModel {
             return null;
         }
     }
+    public static final class RestState extends net.minecraft.client.renderer.entity.state.WolfRenderState {
+        public boolean resting;
+    }
 }

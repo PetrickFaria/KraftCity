@@ -1,16 +1,17 @@
 package br.com.residenciasaldeoes.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import br.com.residenciasaldeoes.data.SkinApplicationMode;
+import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.npc.VillagerModel;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.state.VillagerRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.layers.VillagerProfessionLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.client.renderer.entity.VillagerRenderer;
 import com.mojang.logging.LogUtils;
 import org.slf4j.Logger;
@@ -19,11 +20,11 @@ import java.lang.reflect.Field;
 import java.util.List;
 
 /** Applies a resident PNG to the original villager model and selects the vanilla outfit policy. */
-public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel<Villager>> {
+public final class VillagerSkinLayer extends RenderLayer<VillagerRenderState, VillagerModel> {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final boolean completeOverlay;
 
-    public VillagerSkinLayer(RenderLayerParent<Villager, VillagerModel<Villager>> parent, boolean completeOverlay) {
+    public VillagerSkinLayer(RenderLayerParent<VillagerRenderState, VillagerModel> parent, boolean completeOverlay) {
         super(parent);
         this.completeOverlay = completeOverlay;
     }
@@ -55,7 +56,7 @@ public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel
                         for (int i = 0; i < replacement.size(); i++) {
                             Object current = replacement.get(i);
                             if (current instanceof VillagerProfessionLayer<?, ?>) {
-                                replacement.set(i, new ModeAwareProfessionLayer(renderer, (RenderLayer<Villager, VillagerModel<Villager>>) current));
+                                replacement.set(i, new ModeAwareProfessionLayer(renderer, (RenderLayer<VillagerRenderState, VillagerModel>) current));
                                 wrapped++;
                             }
                         }
@@ -78,76 +79,65 @@ public final class VillagerSkinLayer extends RenderLayer<Villager, VillagerModel
         LOGGER.warn("Could not place villager skin layers; complete skins still replace the base texture, but package accessories or partial ordering may be affected.");
     }
 
-    @Override public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight, Villager villager,
-                                 float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
-                                 float netHeadYaw, float headPitch) {
-        Identifier skin = VillagerSkinTextures.get(villager.getUUID());
-        if (skin == null) return;
-        boolean complete=VillagerSkinTextures.isComplete(villager.getUUID());
-        if(ResidentAppearanceModels.usesSteve(villager)){
-            if(!completeOverlay&&!complete)renderSteveSkin(poseStack,buffers,packedLight,skin);
-            return;
+    @Override
+    public void submit(PoseStack poses, SubmitNodeCollector collector, int light, VillagerRenderState state,
+                       float yaw, float pitch) {
+        if (!(state instanceof ResidentVillagerRenderState resident) || resident.skin == null || state.isInvisible) return;
+        if (completeOverlay != resident.completeSkin) return;
+        var model = (EntityModel<?>) getParentModel();
+        if (!completeOverlay) {
+            if (model instanceof SteveVillagerModel steve) {
+                collector.submitModel(steve, state, poses, RenderTypes.entityTranslucent(resident.skin),
+                        light, OverlayTexture.NO_OVERLAY, resident.tint());
+            } else {
+                collector.submitModel((VillagerModel) model, state, poses, RenderTypes.entityTranslucent(resident.skin),
+                        light, OverlayTexture.NO_OVERLAY, resident.tint());
+            }
         }
-        VillagerModel<Villager> model=getParentModel();
-        if (completeOverlay) {
-            if (!complete) return;
-            // Skin Completa already replaced the renderer's base texture through a
-            // narrow VillagerRenderer texture hook. Keep only extra geometry here.
-            renderCustomParts(poseStack,buffers,packedLight,villager,model);
-            return;
-        }
-        if (complete) return;
-        renderSkin(poseStack,buffers,packedLight,skin);
-        renderCustomParts(poseStack,buffers,packedLight,villager,model);
+        if (!(model instanceof VillagerModel villager)) return;
+        var id = resident.villager.getUUID();
+        renderPieces(poses, collector, light, resident, villager, VillagerSkinTextures.outerParts(id));
+        renderPieces(poses, collector, light, resident, villager, VillagerSkinTextures.accessories(id));
     }
 
-    private static void renderCustomParts(PoseStack poses,MultiBufferSource buffers,int light,Villager villager,
-                                          VillagerModel<Villager> model){
-        renderPieces(poses,buffers,light,villager,model,VillagerSkinTextures.outerParts(villager.getUUID()));
-        renderPieces(poses,buffers,light,villager,model,VillagerSkinTextures.accessories(villager.getUUID()));
-    }
-
-    private void renderSteveSkin(PoseStack poses,MultiBufferSource buffers,int light,Identifier skin){
-        Object parentModel=getParentModel();
-        if(parentModel instanceof EntityModel<?> model)model.renderToBuffer(poses,buffers.getBuffer(ResidentSkinRenderType.layer(skin)),light,
-                OverlayTexture.NO_OVERLAY,1.0F,1.0F,1.0F,1.0F);
-    }
-
-    private void renderSkin(PoseStack poses,MultiBufferSource buffers,int light,Identifier skin){
-        getParentModel().renderToBuffer(poses,buffers.getBuffer(ResidentSkinRenderType.layer(skin)),light,
-                OverlayTexture.NO_OVERLAY,1.0F,1.0F,1.0F,1.0F);
-    }
-
-    /** Extra clothing and accessories are cuboids attached in the local coordinates of vanilla model parts. */
-    private static void renderPieces(PoseStack poses,MultiBufferSource buffers,int light,Villager villager,
-                                     VillagerModel<Villager> model,List<VillagerSkinTextures.PreparedPart> parts){
-        for(var piece:parts){Identifier texture=VillagerSkinTextures.extraTexture(villager.getUUID(),piece.texture());if(texture==null)continue;
-            net.minecraft.client.model.geom.ModelPart root=model.root();
-            net.minecraft.client.model.geom.ModelPart anchor=switch(piece.anchor()){
-                case "HEAD"->model.getHead();case "BODY"->root.getChild("body");case "ARMS"->root.getChild("arms");
-                case "RIGHT_LEG"->root.getChild("right_leg");case "LEFT_LEG"->root.getChild("left_leg");default->null;};
-            if(anchor==null)continue;poses.pushPose();anchor.translateAndRotate(poses);
-            piece.model().render(poses,buffers.getBuffer(ResidentSkinRenderType.layer(texture)),light,OverlayTexture.NO_OVERLAY,1,1,1,1);poses.popPose();
+    private static void renderPieces(PoseStack poses, SubmitNodeCollector collector, int light,
+                                     ResidentVillagerRenderState resident, VillagerModel model,
+                                     List<VillagerSkinTextures.PreparedPart> parts) {
+        for (var piece : parts) {
+            Identifier texture = VillagerSkinTextures.extraTexture(resident.villager.getUUID(), piece.texture());
+            if (texture == null) continue;
+            var root = model.root();
+            var anchor = switch (piece.anchor()) {
+                case "HEAD" -> model.getHead();
+                case "BODY" -> root.getChild("body");
+                case "ARMS" -> root.getChild("arms");
+                case "RIGHT_LEG" -> root.getChild("right_leg");
+                case "LEFT_LEG" -> root.getChild("left_leg");
+                default -> null;
+            };
+            if (anchor == null) continue;
+            poses.pushPose();
+            anchor.translateAndRotate(poses);
+            collector.submitModelPart(piece.model(), poses, RenderTypes.entityTranslucent(texture),
+                    light, OverlayTexture.NO_OVERLAY, null, resident.tint());
+            poses.popPose();
         }
     }
 
-    /** The vanilla profession layer also supplies biome clothing for unemployed villagers. */
-    private static final class ModeAwareProfessionLayer extends RenderLayer<Villager, VillagerModel<Villager>> {
-        private final RenderLayer<Villager, VillagerModel<Villager>> delegate;
+    private static final class ModeAwareProfessionLayer extends RenderLayer<VillagerRenderState, VillagerModel> {
+        private final RenderLayer<VillagerRenderState, VillagerModel> delegate;
 
-        private ModeAwareProfessionLayer(RenderLayerParent<Villager, VillagerModel<Villager>> parent,
-                                         RenderLayer<Villager, VillagerModel<Villager>> delegate) {
+        private ModeAwareProfessionLayer(RenderLayerParent<VillagerRenderState, VillagerModel> parent,
+                                         RenderLayer<VillagerRenderState, VillagerModel> delegate) {
             super(parent);
             this.delegate = delegate;
         }
 
         @Override
-        public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight, Villager villager,
-                           float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
-                           float netHeadYaw, float headPitch) {
-            if (ResidentAppearanceModels.usesSteve(villager) || VillagerSkinTextures.isComplete(villager.getUUID())) return;
-            delegate.render(poseStack, buffers, packedLight, villager, limbSwing, limbSwingAmount,
-                    partialTick, ageInTicks, netHeadYaw, headPitch);
+        public void submit(PoseStack poses, SubmitNodeCollector collector, int light, VillagerRenderState state,
+                           float yaw, float pitch) {
+            if (state instanceof ResidentVillagerRenderState resident && (resident.steve || resident.completeSkin)) return;
+            delegate.submit(poses, collector, light, state, yaw, pitch);
         }
     }
 }

@@ -36,8 +36,8 @@ public final class GuiRefinementCheck {
     }
 
     private static void click(Screen screen, Button button) {
-        double x=button.x+button.getWidth()/2.0;
-        double y=button.y+button.getHeight()/2.0;
+        double x=button.getX()+button.getWidth()/2.0;
+        double y=button.getY()+button.getHeight()/2.0;
         if(screen instanceof KraftContainerScreen<?> fitted){
             x=fitted.screenX(x);
             y=fitted.screenY(y);
@@ -77,7 +77,7 @@ public final class GuiRefinementCheck {
     static Button professionArrow(WorkScreen screen,String direction){
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
             .filter(button->button.getMessage().getString().equals(direction))
-            .max(java.util.Comparator.comparingInt(button->button.x)).orElseThrow();
+            .max(java.util.Comparator.comparingInt(button->button.getX())).orElseThrow();
     }
 
     private static void checkIndustries(WorkScreen screen,java.util.List<String> expected){
@@ -96,13 +96,13 @@ public final class GuiRefinementCheck {
         for(var button:buttons)for(var slot:screen.getMenu().slots){
             if(!slot.isActive())continue;
             int x=left+slot.x,y=top+slot.y;
-            check(button.x>=x+16||button.x+button.getWidth()<=x||button.y>=y+16||button.y+button.getHeight()<=y,
+            check(button.getX()>=x+16||button.getX()+button.getWidth()<=x||button.getY()>=y+16||button.getY()+button.getHeight()<=y,
                 "Hiring button overlaps active inventory: "+button.getMessage().getString());
         }
         for(int i=0;i<buttons.size();i++)for(int j=i+1;j<buttons.size();j++){
             var a=buttons.get(i);
             var b=buttons.get(j);
-            boolean overlaps=a.x<b.x+b.getWidth()&&a.x+a.getWidth()>b.x&&a.y<b.y+b.getHeight()&&a.y+a.getHeight()>b.y;
+            boolean overlaps=a.getX()<b.getX()+b.getWidth()&&a.getX()+a.getWidth()>b.getX()&&a.getY()<b.getY()+b.getHeight()&&a.getY()+a.getHeight()>b.getY();
             check(!overlaps,"hiring buttons overlap "+a.getMessage().getString()+" and "+b.getMessage().getString());
         }
     }
@@ -175,24 +175,24 @@ public final class GuiRefinementCheck {
         var chest=chests.get(0);
         check(chest.getMessage().getString().equals(snapshot.getBooleanOr("discard", false)?"Desvincular Baú":"Vincular Baú"),
             "Builder settings show a stale chest binding");
-        check(chest.x==limit.x&&chest.getWidth()==limit.getWidth()&&chest.y>limit.y+limit.getHeight()
-            &&Math.abs(2*limit.x+limit.getWidth()-screen.width)<=1,"Shared Builder buttons are misaligned");
+        check(chest.x==limit.getX()&&chest.getWidth()==limit.getWidth()&&chest.y>limit.getY()+limit.getHeight()
+            &&Math.abs(2*limit.getX()+limit.getWidth()-screen.width)<=1,"Shared Builder buttons are misaligned");
         for(int i=0;i<workers;i++){
             var level=levels.get(i);
             var appearance=appearances.get(i);
             var dismiss=dismissals.get(i);
-            check(level.active&&appearance.active&&dismiss.active&&level.x==appearance.x&&appearance.x==dismiss.x
+            check(level.active&&appearance.active&&dismiss.active&&level.getX()==appearance.x&&appearance.x==dismiss.getX()
                 &&level.getWidth()==appearance.getWidth()&&appearance.getWidth()==dismiss.getWidth()
-                &&appearance.y-level.y==dismiss.y-appearance.y&&appearance.y>level.y+level.getHeight()
-                &&limit.y>dismiss.y+dismiss.getHeight(),"Builder worker controls are misaligned");
+                &&appearance.y-level.getY()==dismiss.getY()-appearance.y&&appearance.y>level.getY()+level.getHeight()
+                &&limit.getY()>dismiss.getY()+dismiss.getHeight(),"Builder worker controls are misaligned");
             if(i>0){
                 var previous=levels.get(i-1);
-                check(previous.x+previous.getWidth()<level.x&&level.y==previous.y&&level.getWidth()==previous.getWidth(),
+                check(previous.getX()+previous.getWidth()<level.getX()&&level.getY()==previous.getY()&&level.getWidth()==previous.getWidth(),
                     "Builder worker columns overlap or have unequal widths");
             }
         }
-        check(controls.stream().allMatch(b->screen.screenX(b.x)>=0&&screen.screenX(b.x+b.getWidth())<=screen.width
-            &&screen.screenY(b.y)>=0&&screen.screenY(b.y+b.getHeight())<=screen.height),
+        check(controls.stream().allMatch(b->screen.screenX(b.getX())>=0&&screen.screenX(b.getX()+b.getWidth())<=screen.width
+            &&screen.screenY(b.getY())>=0&&screen.screenY(b.getY()+b.getHeight())<=screen.height),
             "Builder settings controls exceed the viewport");
     }
 
@@ -208,7 +208,7 @@ public final class GuiRefinementCheck {
     @SubscribeEvent public static void afterFrame(TickEvent.RenderTickEvent.Post event) {
         if(capture==null)return;
         var mc=Minecraft.getInstance();
-        Screenshot.grab(new File("../build"),"visual-gui-refinement-"+capture+".png",mc.getMainRenderTarget(),message->{});
+        Screenshot.grab(new File("../build"),"visual-gui-refinement-"+capture+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
         capture=null;
     }
 
@@ -216,8 +216,8 @@ public final class GuiRefinementCheck {
     private static int scaleStep, previousScale, previousWidth, previousHeight;
 
     public static boolean builderWindow(Minecraft mc) {
-        check(mc.screen instanceof BuilderScreen,"Builder did not stay open while changing GUI scale");
-        var screen=(BuilderScreen)mc.screen;
+        check(mc.gui.screen() instanceof BuilderScreen,"Builder did not stay open while changing GUI scale");
+        var screen=(BuilderScreen)mc.gui.screen();
         var window=mc.getWindow();
         if(scaleStep==0){
             previousScale=mc.options.guiScale().get();
@@ -278,8 +278,8 @@ public final class GuiRefinementCheck {
     }
 
     public static void appearance(Minecraft mc,int tick) {
-        check(mc.screen instanceof AnchorScreen,"resident appearance screen did not open");
-        var screen=(AnchorScreen)mc.screen;
+        check(mc.gui.screen() instanceof AnchorScreen,"resident appearance screen did not open");
+        var screen=(AnchorScreen)mc.gui.screen();
         int dialogX=screen.getGuiLeft()+26, dialogY=screen.getGuiTop()+21;
         if(tick==500){
             var custom=SkinFiles.directory().resolve("Refinamento.png");

@@ -24,8 +24,8 @@ abstract class ApiaryBeeAppearanceMixin implements ApiaryBeeAppearance {
         SynchedEntityData.defineId(Bee.class,EntityDataSerializers.BOOLEAN);
 
     @Inject(method="defineSynchedData",at=@At("RETURN"))
-    private void kraftcity$defineBonded(CallbackInfo callback){
-        ((Bee)(Object)this).getEntityData().define(KRAFTCITY_BONDED,false);
+    private void kraftcity$defineBonded(SynchedEntityData.Builder data, CallbackInfo callback){
+        data.define(KRAFTCITY_BONDED,false);
     }
 
     @Inject(method="customServerAiStep",at=@At("HEAD"))

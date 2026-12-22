@@ -99,7 +99,7 @@ public final class BuilderWork {
         if(desired.is(Blocks.DIRT)&&actual.is(Blocks.GRASS_BLOCK))return true;
         if(!desired.is(Blocks.GRASS_BLOCK)||!actual.is(Blocks.DIRT))return false;
         var above=pos.above();
-        return level.getBlockState(above).getLightBlock(level,above)>=level.getMaxLightLevel();
+        return level.getBlockState(above).getLightDampening()>=15;
     }
     public static void tick(ServerLevel origin){
         var data=BuilderData.get(origin);
@@ -467,7 +467,7 @@ public final class BuilderWork {
             if(has(data.stock,item,amount))continue;
             job.blocked=new BuilderData.Missing(index,item,amount);
             job.materialBlocked=true;
-            job.status="Aguardando material: "+item.getDescription().getString();
+            job.status="Aguardando material: "+item.getDefaultInstance().getHoverName().getString();
             return true;
         }
         return false;
@@ -528,7 +528,7 @@ public final class BuilderWork {
             || block instanceof SignBlock || block instanceof AbstractBannerBlock
             || block instanceof BasePressurePlateBlock || block instanceof TripWireHookBlock
             || block instanceof AbstractSkullBlock
-            || block instanceof BaseRailBlock || block instanceof RedStoneWireBlock
+            || block instanceof BaseRailBlock || block instanceof RedstoneWireBlock
             || block instanceof VineBlock || block instanceof GlowLichenBlock
             || state.is(BuilderModule.FINISHING_BLOCKS);
     }
@@ -572,7 +572,7 @@ public final class BuilderWork {
             case FETCHING->job.status="Abastecendo o estoque da obra.";
             case BLOCKED->job.status="Acesso ao material bloqueado.";
             case MISSING->{
-                job.status="Aguardando material: "+missing.item().getDescription().getString();
+                job.status="Aguardando material: "+missing.item().getDefaultInstance().getHoverName().getString();
                 noteMissing(level,data,job,missing);
             }
             default->{}
@@ -587,7 +587,7 @@ public final class BuilderWork {
         }
         var owner=level.getServer().getPlayerList().getPlayer(job.owner);
         if(owner==null)return;
-        var message=net.minecraft.network.chat.Component.translatable("message.kraftcity.builder_missing",need.item().getDescription());
+        var message=net.minecraft.network.chat.Component.translatable("message.kraftcity.builder_missing",need.item().getDefaultInstance().getHoverName());
         owner.sendSystemMessage(net.minecraft.network.chat.Component.literal("[KraftCity] ").append(message));
         job.notified.put(need.item(),need.amount());
         data.setDirty();
@@ -688,7 +688,7 @@ public final class BuilderWork {
                 job.materialBlocked=true;
 
             }
-            defer(level,data,job,task,"Aguardando material: "+missing.getDescription().getString());
+            defer(level,data,job,task,"Aguardando material: "+missing.getDefaultInstance().getHoverName().getString());
             return;
         }
         if(data.charge<reservedCharge(level,data,job,index)+group(level,blueprint,job,index).size()){
@@ -1009,11 +1009,11 @@ public final class BuilderWork {
         if(state.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)&&state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.DOUBLE_BLOCK_HALF)==net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER)return l.getBlockState(p.below()).getBlock()==state.getBlock();
         if(state.getBlock() instanceof BedBlock&&state.getValue(BedBlock.PART)==net.minecraft.world.level.block.state.properties.BedPart.HEAD)return l.getBlockState(p.relative(state.getValue(BedBlock.FACING).getOpposite())).getBlock()==state.getBlock();
         if(!state.canSurvive(l,p))return false;
-        if(state.getCollisionShape(l,p).isEmpty()||state.getMaterial().isLiquid())return true;
+        if(state.getCollisionShape(l,p).isEmpty()||state.liquid())return true;
         for(var side:Direction.values()){
             var neighbor=p.relative(side);
             var support=l.getBlockState(neighbor);
-            if(support.isFaceSturdy(l,neighbor,side.getOpposite())||support.getMaterial().blocksMotion()
+            if(support.isFaceSturdy(l,neighbor,side.getOpposite())||support.isSolid()
                     &&!support.getCollisionShape(l,neighbor).isEmpty())return true;
         }
         if(!(state.getBlock() instanceof LeavesBlock)||!state.getValue(LeavesBlock.PERSISTENT))return false;
@@ -1201,7 +1201,7 @@ public final class BuilderWork {
         }
         if(continuing)job.supplyTrip=null;
         for(var item:request.keySet())BuilderSupply.defer(level,worker,item);
-        if(materialWaiting(data,job)!=null)job.status="Aguardando material: "+job.blocked.item().getDescription().getString();
+        if(materialWaiting(data,job)!=null)job.status="Aguardando material: "+job.blocked.item().getDefaultInstance().getHoverName().getString();
         return false;
     }
 

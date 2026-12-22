@@ -195,8 +195,8 @@ public final class ResidentDistrictGameTests {
                 resident.worker.setOnGround(true);
                 residents.add(resident);
             }
-            level.setDayTime(13200);
-            level.setWeatherParameters(0, 10000, true, true);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13200);
+            level.getServer().setWeatherParameters(0, 10000, true, true);
             level.setRainLevel(1);
             level.setThunderLevel(1);
             h.startSequence().thenWaitUntil(() -> {
@@ -206,7 +206,7 @@ public final class ResidentDistrictGameTests {
                                     + " via " + resident.worker.getNavigation().getTargetPos());
                 }
             }).thenExecute(() -> {
-                level.setWeatherParameters(10000, 0, false, false);
+                level.getServer().setWeatherParameters(10000, 0, false, false);
                 level.setRainLevel(0);
                 level.setThunderLevel(0);
                 residents.forEach(resident -> resident.worker.discard());
@@ -234,8 +234,8 @@ public final class ResidentDistrictGameTests {
 
     private static void runDistrict(GameTestHelper h, IsolatedGameTestArea district, ServerLevel level, BlockPos origin,
                                     Scenario scenario, int duration) {
-        level.setDayTime(10650);
-        level.setWeatherParameters(10000, 0, false, false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 10650);
+        level.getServer().setWeatherParameters(10000, 0, false, false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var residents = new ArrayList<Observation>();
@@ -287,7 +287,7 @@ public final class ResidentDistrictGameTests {
                     Files.writeString(dir.resolve("district-trace.tsv"), perTick);
                     Files.writeString(dir.resolve("district-residents.tsv"), summary);
                 } catch (IOException error) {
-                    throw new GameTestAssertException("Could not save the district observation: " + error.getMessage());
+                    throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Could not save the district observation: " + error.getMessage()), 0);
                 }
             }
             LogUtils.getLogger().info("Resident district observation\n{}", summary);
@@ -378,7 +378,7 @@ public final class ResidentDistrictGameTests {
         level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(7, 3);
         var bed = home.offset(-2, 1, -2);
-        var foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        var foot = Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
         level.setBlockAndUpdate(bed.south(), foot);
         level.setBlockAndUpdate(bed, foot.setValue(BedBlock.PART, BedPart.HEAD));
         level.setBlockAndUpdate(bed.east(4).south(), foot);
@@ -423,7 +423,7 @@ public final class ResidentDistrictGameTests {
     }
 
     private static void check(boolean condition, String message) {
-        if (!condition) throw new GameTestAssertException(message);
+        if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
     private ResidentDistrictGameTests() {}

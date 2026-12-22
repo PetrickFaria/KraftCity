@@ -556,7 +556,7 @@ public final class ResidentialLadderRoute {
             return true;
         }
         var step=difference.scale(Math.min(1,.13/difference.length()));
-        if(route.stage==Stage.CLIMB&&!ladder(level,new BlockPos(worker.position().add(step)))){
+        if(route.stage==Stage.CLIMB&&!ladder(level,BlockPos.containing(worker.position().add(step)))){
             ROUTES.remove(worker);
             return false;
         }

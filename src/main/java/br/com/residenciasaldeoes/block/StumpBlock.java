@@ -100,8 +100,9 @@ public final class StumpBlock extends Block {
         if(!level.isClientSide()){
             if(!update(level,pos,player,next))return InteractionResult.FAIL;
             if(!player.getAbilities().instabuild)stack.shrink(1);
-            var sound=top.block.defaultBlockState().getSoundType(level,pos,player);
-            level.playSound(null,pos,sound.getPlaceSound(),SoundSource.BLOCKS,(sound.getVolume()+1)/2,sound.getPitch()*.8F);
+            var sound=top.block.defaultBlockState().getSounds(level,pos,player);
+            sound.placeSound().ifPresent(event -> level.playSound(null,pos,event.value(),SoundSource.BLOCKS,
+                    (sound.volume()+1)/2,sound.pitch()*.8F));
         }
         return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
     }

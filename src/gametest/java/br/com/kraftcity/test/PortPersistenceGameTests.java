@@ -29,6 +29,31 @@ import net.minecraftforge.gametest.GameTestNamespace;
 public final class PortPersistenceGameTests {
     private PortPersistenceGameTests() {}
 
+    @GameTest(structure = "residenciasaldeoes:empty", maxTicks = 120, environment = "residenciasaldeoes:batch/port-persistence")
+    public static void migratesLegacyChestBinding(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var pos = helper.absolutePos(BlockPos.ZERO);
+        var chest = net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState();
+        var original = new CompoundTag();
+        original.putString("id", "minecraft:chest");
+        UUID binding = UUID.randomUUID();
+        var oldData = new CompoundTag();
+        oldData.store("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC, binding);
+        original.put("ForgeData", oldData);
+        var tile = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, chest, original, level.registryAccess());
+        var storage = br.com.kraftcity.persistence.KraftBlockMetadata.get(tile);
+        if (!storage.read("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC).filter(binding::equals).isPresent()) {
+            throw new IllegalStateException("Legacy chest identity was lost");
+        }
+        var saved = tile.saveWithFullMetadata(level.registryAccess());
+        var reloaded = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, chest, saved, level.registryAccess());
+        var restored = br.com.kraftcity.persistence.KraftBlockMetadata.get(reloaded);
+        if (!restored.read("KraftCityDiscardIdentity", net.minecraft.core.UUIDUtil.CODEC).filter(binding::equals).isPresent()) {
+            throw new IllegalStateException("Chest identity was lost after saving");
+        }
+        helper.succeed();
+    }
+
     private static final class AuditData extends SavedData {
         int amount;
     }

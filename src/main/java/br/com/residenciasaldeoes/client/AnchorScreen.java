@@ -8,23 +8,22 @@ import br.com.residenciasaldeoes.data.ResidentModelType;
 import br.com.residenciasaldeoes.menu.AnchorMenu;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.network.ModNetwork;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import br.com.kraftcity.client.gui.KraftContainerScreen;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.math.Vector3f;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +33,7 @@ import java.util.Objects;
 import java.io.IOException;
 import java.util.ArrayList;
 
-public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
+public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     private static final int RESIDENT_STATUS_X=116;
     private static final int ROW_TOP=77,ROW_HEIGHT=12,VISIBLE_ROWS=5,LIST_HEIGHT=VISIBLE_ROWS*ROW_HEIGHT;
     // Skin dialog preview viewport, local to the dialog rather than to the screen.
@@ -85,17 +84,17 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     private record Snapshot(List<ModNetwork.ResidentEntry> entries,boolean preview) {}
     private record SkinChoice(String id,String label,SkinFiles.SkinFile file) {}
 
-    public AnchorScreen(AnchorMenu m,Inventory i,Component t){super(m,i,t);imageWidth=AnchorMenu.WIDTH;imageHeight=232;}
+    public AnchorScreen(AnchorMenu m,Inventory i,Component t){super(m,i,t,AnchorMenu.WIDTH,232);}
     private static String cacheKey(Identifier dimension,BlockPos pos){return dimension+"|"+pos.asLong();}
 
     public static void receiveResidents(Identifier dimension,BlockPos pos,List<ModNetwork.ResidentEntry> entries,boolean preview){
         List<ModNetwork.ResidentEntry> copy=List.copyOf(entries);for(var entry:copy){ResidentOpacity.set(entry.id(),entry.opacity());ResidentAppearanceModels.set(entry.id(),entry.modelType());}CACHE.put(cacheKey(dimension,pos),new Snapshot(copy,preview));
         Minecraft mc=Minecraft.getInstance();
-        if(mc.level!=null&&mc.level.dimension().identifier().equals(dimension)&&mc.screen instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
+        if(mc.level!=null&&mc.level.dimension().identifier().equals(dimension)&&mc.gui.screen() instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
     }
     /** Keeps the button label aligned with the same authoritative state the renderer receives. */
     public static void receivePreviewStates(List<ModNetwork.PreviewEntry> entries){
-        Minecraft mc=Minecraft.getInstance();if(mc.level==null||!(mc.screen instanceof AnchorScreen s))return;
+        Minecraft mc=Minecraft.getInstance();if(mc.level==null||!(mc.gui.screen() instanceof AnchorScreen s))return;
         for(var e:entries){if(mc.level.dimension().identifier().equals(e.dimension())&&s.menu.getPos().equals(e.pos())){
             s.applyPreviewState(e.permanent());String key=cacheKey(e.dimension(),e.pos());Snapshot old=CACHE.get(key);if(old!=null)CACHE.put(key,new Snapshot(old.entries(),e.permanent()));return;
         }}
@@ -129,7 +128,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
 
     public static void receiveWidthRejection(int containerId, int width) {
-        if (Minecraft.getInstance().screen instanceof AnchorScreen screen
+        if (Minecraft.getInstance().gui.screen() instanceof AnchorScreen screen
                 && screen.menu.containerId == containerId && screen.requestedWidth == width) screen.rejectedWidth = width;
     }
 
@@ -224,7 +223,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         for(SkinFiles.SkinFile file:SkinFiles.list())skinChoices.add(new SkinChoice(file.id(),file.label(),file));
         if(!current.isEmpty()&&skinChoices.stream().noneMatch(o->o.id().equals(current)))skinChoices.add(new SkinChoice(current,Component.translatable("gui.residenciasaldeoes.current_skin",current).getString(),null));
         skinDialogLeft=leftPos+(imageWidth-220)/2;skinDialogTop=topPos+(imageHeight-190)/2;
-        skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityTypes.VILLAGER.create(minecraft.level);
+        skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityTypes.VILLAGER.create(minecraft.level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if(skinPreviewVillager!=null)ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);
         updateSkinPreview();
         setMainButtonsActive(false);
@@ -334,7 +333,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         if(skinConfirm!=null)removeWidget(skinConfirm);if(skinCancel!=null)removeWidget(skinCancel);if(skinPreviewCenter!=null)removeWidget(skinPreviewCenter);skinConfirm=null;skinCancel=null;skinPreviewCenter=null;skinOpacitySlider=null;
         skinOpen=false;draggingSkinPreview=false;draggingOpacitySlider=false;if(skinPreviewVillager!=null){VillagerSkinTextures.clear(skinPreviewVillager.getUUID());ResidentOpacity.clear(skinPreviewVillager.getUUID());ResidentAppearanceModels.clear(skinPreviewVillager.getUUID());}skinPreviewVillager=null;setMainButtonsActive(true);openCustomization();
     }
-    public static void skinReceived(UUID resident){Minecraft mc=Minecraft.getInstance();if(mc.screen instanceof AnchorScreen screen)screen.refreshPreviewSkin(resident);}
+    public static void skinReceived(UUID resident){Minecraft mc=Minecraft.getInstance();if(mc.gui.screen() instanceof AnchorScreen screen)screen.refreshPreviewSkin(resident);}
     private void refreshPreviewSkin(UUID resident){if(!skinOpen||skinPreviewVillager==null||!resident.equals(selected)||!Objects.equals(pendingSkin,residents.stream().filter(r->r.id().equals(resident)).map(ModNetwork.ResidentEntry::skinKey).findFirst().orElse("")))return;byte[] bytes=VillagerSkinTextures.getPng(resident);if(bytes!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,bytes,pendingSkinMode);}
 
     private void openRename(){
@@ -344,7 +343,7 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         renameConfirm=addStyledButton(dialogLeft+14,dialogTop+53,80,20,Component.literal("Confirmar"),b->confirmRename());
         renameCancel=addStyledButton(dialogLeft+102,dialogTop+53,80,20,Component.literal("Cancelar"),b->closeRename(false));
         registerButton.active=false;renameButton.active=false;unlinkResidentButton.active=false;unlinkAllButton.active=false;previewButton.active=false;chestButton.active=false;
-        setFocused(renameField);renameField.setFocus(true);
+        setFocused(renameField);renameField.setFocused(true);
     }
     private void confirmRename(){
         if(!renameOpen||selected==null||renameField==null)return;
@@ -363,11 +362,11 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         setMainButtonsActive(true);
     }
 
-    @Override protected void renderLabels(PoseStack p,int mouseX,int mouseY){
-        if(!skinOpen)drawCenteredString(p,font,title,imageWidth/2,titleLabelY,KraftGui.TEXT);
+    @Override protected void renderLabels(GuiGraphicsExtractor p,int mouseX,int mouseY){
+        if(!skinOpen)p.centeredText(font,title,imageWidth/2,titleLabelY,KraftGui.TEXT);
     }
 
-    @Override protected void renderBg(PoseStack p,float q,int x,int y){
+    @Override protected void renderBg(GuiGraphicsExtractor p,float q,int x,int y){
         KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(p,leftPos,topPos,imageWidth,18);
         KraftGui.well(p,leftPos+7,topPos+74,imageWidth-14,LIST_HEIGHT+5);
@@ -377,47 +376,46 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
             KraftGui.slot(p,sx+1,sy+1);
         }
     }
-    @Override public void render(PoseStack p,int x,int y,float q){
-        renderBackground(p);
+    @Override protected void renderPanel(GuiGraphicsExtractor p,int x,int y,float q){
         if(skinOpen){
             // A skin selection modal is a separate visual layer: don't render the
             // container slots, labels, widgets, or item tooltips underneath it.
-            fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF30251C);
+            p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF30251C);
             renderSkinDialog(p,x,y,q);
             return;
         }
         if(modelOpen){
-            fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF30251C);
+            p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0xFF30251C);
             renderModelDialog(p,x,y,q);
             return;
         }
-        super.render(p,x,y,q);
+        super.renderPanel(p,x,y,q);
         if(!skinOpen){
             int size = menu.getSize(minecraft.player);
-            font.draw(p,Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
-            font.draw(p,Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
+            p.text(font, Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
+            p.text(font, Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
             if (rejectedWidth != 0) {
                 var message = Component.translatable("message.residenciasaldeoes.size_blocked",
                         rejectedWidth, rejectedWidth, ResidenceData.capacityFor(rejectedWidth));
-                font.draw(p, message, leftPos + imageWidth - 8 - font.width(message), topPos + 54, 0xFFFFA58E);
+                p.text(font, message, leftPos + imageWidth - 8 - font.width(message), topPos + 54, 0xFFFFA58E);
             }
-            font.draw(p,Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
+            p.text(font, Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
             for (var resident : residents) {
                 if (!resident.id().equals(selected)) continue;
                 var hunger = Component.translatable("gui.residenciasaldeoes.hunger", resident.hunger());
-                font.draw(p,hunger,leftPos+imageWidth-9-font.width(hunger),topPos+64,
+                p.text(font, hunger,leftPos+imageWidth-9-font.width(hunger),topPos+64,
                         resident.hunger()<=1?0xFFE96A5C:0xFFF2E5C9);
                 break;
             }
-            enableResidentClip();
-            if(residents.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_residents"),leftPos+12,topPos+82,0xFFD3C8AF);
+            enableResidentClip(p);
+            if(residents.isEmpty())p.text(font, Component.translatable("gui.residenciasaldeoes.no_residents"),leftPos+12,topPos+82,0xFFD3C8AF);
             for(int i=scroll;i<Math.min(residents.size(),scroll+VISIBLE_ROWS);i++){
                 int yy=topPos+ROW_TOP+(i-scroll)*ROW_HEIGHT+2;var e=residents.get(i);
-                if(e.id().equals(selected)){fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF9A8058);fill(p,leftPos+8,yy-1,listClipRight()-1,yy+9,0xFF4A3B2C);}
-                if(draggingResident&&e.id().equals(residentPressCandidate))fill(p,leftPos+7,yy-2,listClipRight(),yy+10,0xFF68533A);
-                if(draggingResident&&i==residentDropIndex)fill(p,leftPos+7,yy-2,listClipRight(),yy-1,0xFF70C982);
+                if(e.id().equals(selected)){p.fill(leftPos+7,yy-2,listClipRight(),yy+10,0xFF9A8058);p.fill(leftPos+8,yy-1,listClipRight()-1,yy+9,0xFF4A3B2C);}
+                if(draggingResident&&e.id().equals(residentPressCandidate))p.fill(leftPos+7,yy-2,listClipRight(),yy+10,0xFF68533A);
+                if(draggingResident&&i==residentDropIndex)p.fill(leftPos+7,yy-2,listClipRight(),yy-1,0xFF70C982);
                 int sx=leftPos+RESIDENT_STATUS_X;
-                font.draw(p,KraftGui.fit(font,residentWithJob(e),sx-leftPos-14),leftPos+10,yy,
+                p.text(font, KraftGui.fit(font,residentWithJob(e),sx-leftPos-14),leftPos+10,yy,
                         e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
                 sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);
                 sx=drawStatus(p,"Trab.",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);
@@ -426,20 +424,19 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
                 drawHunger(p,hungerLeft(),yy-1,e.hunger());
             }
             if(draggingResident&&residentDropIndex==Math.min(residents.size()-1,scroll+VISIBLE_ROWS-1)&&residentDropIndex>=scroll){
-                int yy=topPos+ROW_TOP+LIST_HEIGHT-1;fill(p,leftPos+7,yy,listClipRight(),yy+1,0xFF70C982);
+                int yy=topPos+ROW_TOP+LIST_HEIGHT-1;p.fill(leftPos+7,yy,listClipRight(),yy+1,0xFF70C982);
             }
-            RenderSystem.disableScissor();
+            p.disableScissor();
             if(hasScrollbar())renderScrollbar(p);
         }
         if(renameOpen)renderRenameDialog(p,x,y,q);
         if(personalizationOpen)renderCustomizationDialog(p,x,y,q);
-        renderTooltip(p,x,y);
         if(!renameOpen&&!personalizationOpen&&!draggingResident&&insideResidentList(x,y)){
             int index=scroll+(y-residentListTop())/ROW_HEIGHT;
             if(index<residents.size()){
                 var resident=residents.get(index);
-                if(x<leftPos+RESIDENT_STATUS_X)renderTooltip(p,Component.literal(residentWithJob(resident)),x,y);
-                if(x>=hungerLeft())renderTooltip(p,Component.translatable("gui.residenciasaldeoes.hunger",resident.hunger()),x,y);
+                if(x<leftPos+RESIDENT_STATUS_X)p.setTooltipForNextFrame(font, Component.literal(residentWithJob(resident)),x,y);
+                if(x>=hungerLeft())p.setTooltipForNextFrame(font,Component.translatable("gui.residenciasaldeoes.hunger",resident.hunger()),x,y);
             }
         }
     }
@@ -452,28 +449,30 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
 
     private int hungerLeft(){return listClipRight()-44;}
 
-    private void drawHunger(PoseStack pose,int x,int y,int hunger){
-        RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionTexShader);
-        RenderSystem.setShaderTexture(0,GUI_ICONS_LOCATION);
-        RenderSystem.setShaderColor(1,1,1,1);
-        RenderSystem.enableBlend();
-        pose.pushPose();
-        pose.translate(x,y+1,0);
-        pose.scale(0.625F,0.625F,1F);
-        // The vanilla food bar fills from the right.
-        int lastIcon=br.com.residenciasaldeoes.ResidentHunger.MAX/2-1;
-        for(int index=lastIcon;index>=0;index--){
-            int icon=(lastIcon-index)*8;
-            blit(pose,icon,0,16,27,9,9);
-            int points=hunger-2*index;
-            if(points>0)blit(pose,icon,0,points>=2?52:61,27,9,9);
+    private static final Identifier FOOD_EMPTY = Identifier.withDefaultNamespace("hud/food_empty");
+    private static final Identifier FOOD_HALF = Identifier.withDefaultNamespace("hud/food_half");
+    private static final Identifier FOOD_FULL = Identifier.withDefaultNamespace("hud/food_full");
+
+    private void drawHunger(GuiGraphicsExtractor graphics,int x,int y,int hunger){
+        var pose=graphics.pose();
+        pose.pushMatrix();
+        pose.translate(x,y+1).scale(.625F);
+        try {
+            // The vanilla food bar fills from the right.
+            int lastIcon=br.com.residenciasaldeoes.ResidentHunger.MAX/2-1;
+            for(int index=lastIcon;index>=0;index--){
+                int icon=(lastIcon-index)*8;
+                graphics.blitSprite(GuiPipeline.TEXTURED,FOOD_EMPTY,icon,0,9,9);
+                int points=hunger-2*index;
+                if(points>0)graphics.blitSprite(GuiPipeline.TEXTURED,points>=2?FOOD_FULL:FOOD_HALF,icon,0,9,9);
+            }
+        } finally {
+            pose.popMatrix();
         }
-        pose.popPose();
-        RenderSystem.disableBlend();
     }
 
-    private int drawStatus(PoseStack p,String label,boolean ready,int x,int y){font.draw(p,Component.literal(label),x,y,0xFFE5DFD2);x+=font.width(label)+1;font.draw(p,Component.literal(ready?"✓":"×"),x,y,ready?0xFF59D982:0xFFE96A5C);return x+font.width(ready?"✓":"×")+2;}
-    private int drawSeparator(PoseStack p,int x,int y){font.draw(p,Component.literal("|"),x,y,0xFFAA9878);return x+font.width("|")+2;}
+    private int drawStatus(GuiGraphicsExtractor p,String label,boolean ready,int x,int y){p.text(font, Component.literal(label),x,y,0xFFE5DFD2);x+=font.width(label)+1;p.text(font, Component.literal(ready?"✓":"×"),x,y,ready?0xFF59D982:0xFFE96A5C);return x+font.width(ready?"✓":"×")+2;}
+    private int drawSeparator(GuiGraphicsExtractor p,int x,int y){p.text(font, Component.literal("|"),x,y,0xFFAA9878);return x+font.width("|")+2;}
     private boolean hasScrollbar(){return residents.size()>VISIBLE_ROWS;}
     private int scrollbarX(){return leftPos+imageWidth-11;}
     private int listClipRight(){return hasScrollbar()?scrollbarX()-2:leftPos+imageWidth-7;}
@@ -498,139 +497,139 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
     }
     private int scrollbarThumbHeight(){return Math.max(12,LIST_HEIGHT*VISIBLE_ROWS/residents.size());}
     private int scrollbarThumbTop(){int max= Math.max(1,residents.size()-VISIBLE_ROWS);return topPos+ROW_TOP+(LIST_HEIGHT-scrollbarThumbHeight())*scroll/max;}
-    private void enableResidentClip(){double scale=minecraft.getWindow().getGuiScale();int x=(int)Math.floor((leftPos+7)*scale),right=(int)Math.ceil(listClipRight()*scale);int top=(int)Math.floor((topPos+ROW_TOP)*scale),bottom=(int)Math.ceil((topPos+ROW_TOP+LIST_HEIGHT)*scale);RenderSystem.enableScissor(x,minecraft.getWindow().getHeight()-bottom,right-x,bottom-top);}
-    private void renderScrollbar(PoseStack p){int x=scrollbarX(),y=topPos+ROW_TOP;fill(p,x,y,x+5,y+LIST_HEIGHT,0xFF29231D);fill(p,x+1,y,x+4,y+LIST_HEIGHT,0xFF493B2B);int thumbTop=scrollbarThumbTop(),thumbBottom=thumbTop+scrollbarThumbHeight();fill(p,x,thumbTop,x+5,thumbBottom,0xFF896B46);fill(p,x+1,thumbTop+1,x+4,thumbBottom-1,0xFF62492F);}
+    private void enableResidentClip(GuiGraphicsExtractor graphics){
+        graphics.enableScissor(leftPos+7,topPos+ROW_TOP,listClipRight(),topPos+ROW_TOP+LIST_HEIGHT);
+    }
+    private void renderScrollbar(GuiGraphicsExtractor p){int x=scrollbarX(),y=topPos+ROW_TOP;p.fill(x,y,x+5,y+LIST_HEIGHT,0xFF29231D);p.fill(x+1,y,x+4,y+LIST_HEIGHT,0xFF493B2B);int thumbTop=scrollbarThumbTop(),thumbBottom=thumbTop+scrollbarThumbHeight();p.fill(x,thumbTop,x+5,thumbBottom,0xFF896B46);p.fill(x+1,thumbTop+1,x+4,thumbBottom-1,0xFF62492F);}
     private void setScrollFromPointer(double y){int trackTop=topPos+ROW_TOP,travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel<=0||max<=0){scroll=0;return;}double thumbOffset=Math.max(0,Math.min(travel,y-trackTop-scrollbarThumbHeight()/2.0));scroll=(int)Math.round(thumbOffset*max/travel);}
-    private void renderRenameDialog(PoseStack p,int x,int y,float q){
-        fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
+    private void renderRenameDialog(GuiGraphicsExtractor p,int x,int y,float q){
+        p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,dialogLeft,dialogTop,196,82);
         KraftGui.header(p,dialogLeft,dialogTop,196,23);
-        font.draw(p,Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
-        if(renameField!=null)renameField.render(p,x,y,q);if(renameConfirm!=null)renameConfirm.render(p,x,y,q);if(renameCancel!=null)renameCancel.render(p,x,y,q);
+        p.text(font, Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
+        if(renameField!=null)renameField.extractRenderState(p);if(renameConfirm!=null)renameConfirm.extractRenderState(p);if(renameCancel!=null)renameCancel.extractRenderState(p);
     }
-    private void renderCustomizationDialog(PoseStack p,int x,int y,float q){
-        fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
+    private void renderCustomizationDialog(GuiGraphicsExtractor p,int x,int y,float q){
+        p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,dialogLeft,dialogTop,180,112);
         KraftGui.header(p,dialogLeft,dialogTop,180,23);
-        Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");font.draw(p,heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
-        for(Button b:personalizationButtons)b.render(p,x,y,q);
+        Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");p.text(font, heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
+        for(Button b:personalizationButtons)b.extractRenderState(p);
     }
-    private void renderSkinDialog(PoseStack p,int x,int y,float q){
-        fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
+    private void renderSkinDialog(GuiGraphicsExtractor p,int x,int y,float q){
+        p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
         KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
-        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");font.draw(p,heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
+        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");p.text(font, heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
         KraftGui.well(p,skinDialogLeft+7,skinDialogTop+22,145,89);
-        for(Button b:skinButtons)b.render(p,x,y,q);
-        if(skinModeButton!=null)skinModeButton.render(p,x,y,q);
-        if(skinChoices.isEmpty())font.draw(p,Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
+        for(Button b:skinButtons)b.extractRenderState(p);
+        if(skinModeButton!=null)skinModeButton.extractRenderState(p);
+        if(skinChoices.isEmpty())p.text(font, Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
         if(skinChoices.size()>5)renderSkinScrollbar(p);
         if(skinPreviewVillager!=null)renderSkinPreview(p);
-        if(skinOpacitySlider!=null)skinOpacitySlider.render(p,x,y,q);
-        if(skinPreviewCenter!=null)skinPreviewCenter.render(p,x,y,q);
-        if(skinConfirm!=null)skinConfirm.render(p,x,y,q);if(skinCancel!=null)skinCancel.render(p,x,y,q);
+        if(skinOpacitySlider!=null)skinOpacitySlider.extractRenderState(p);
+        if(skinPreviewCenter!=null)skinPreviewCenter.extractRenderState(p);
+        if(skinConfirm!=null)skinConfirm.extractRenderState(p);if(skinCancel!=null)skinCancel.extractRenderState(p);
         renderSkinFolderHint(p);
     }
-    private void renderModelDialog(PoseStack p,int x,int y,float q){
-        fill(p,leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
+    private void renderModelDialog(GuiGraphicsExtractor p,int x,int y,float q){
+        p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
         KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
-        Component heading=Component.literal("Modelo do aldeão");font.draw(p,heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
-        for(Button b:modelButtons)b.render(p,x,y,q);
+        Component heading=Component.literal("Modelo do aldeão");p.text(font, heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
+        for(Button b:modelButtons)b.extractRenderState(p);
         String warning=pendingModel==ResidentModelType.STEVE
                 ?(pendingSkin.isEmpty()?"A skin original usa UV de aldeão.":"Para Steve, use skin com UV humanoide.")
                 :"Modelo original: geometria e animações atuais.";
         List<net.minecraft.util.FormattedCharSequence> lines=font.split(Component.literal(warning),140);
-        for(int i=0;i<Math.min(2,lines.size());i++)font.draw(p,lines.get(i),skinDialogLeft+8,skinDialogTop+88+i*9,0xFFD3C8AF);
+        for(int i=0;i<Math.min(2,lines.size());i++)p.text(font, lines.get(i),skinDialogLeft+8,skinDialogTop+88+i*9,0xFFD3C8AF);
         if(skinPreviewVillager!=null)renderSkinPreview(p);
-        if(skinPreviewCenter!=null)skinPreviewCenter.render(p,x,y,q);
-        if(modelConfirm!=null)modelConfirm.render(p,x,y,q);if(modelCancel!=null)modelCancel.render(p,x,y,q);
+        if(skinPreviewCenter!=null)skinPreviewCenter.extractRenderState(p);
+        if(modelConfirm!=null)modelConfirm.extractRenderState(p);if(modelCancel!=null)modelCancel.extractRenderState(p);
     }
-    private void renderSkinPreview(PoseStack poses){
+    private void renderSkinPreview(GuiGraphicsExtractor graphics){
         int x1=skinDialogLeft+SKIN_PREVIEW_LEFT,x2=skinDialogLeft+SKIN_PREVIEW_RIGHT;
         int y1=skinDialogTop+SKIN_PREVIEW_TOP,y2=skinDialogTop+SKIN_PREVIEW_BOTTOM;
-        KraftGui.well(poses,x1,y1,x2-x1,y2-y1);
-        double guiScale=minecraft.getWindow().getGuiScale();
-        int sx=(int)Math.floor(x1*guiScale),ex=(int)Math.ceil(x2*guiScale);
-        int sy=(int)Math.floor(y1*guiScale),ey=(int)Math.ceil(y2*guiScale);
+        KraftGui.well(graphics,x1,y1,x2-x1,y2-y1);
         int viewportWidth=x2-x1,viewportHeight=y2-y1;
-        float modelHeight=Math.max(1.0F,skinPreviewVillager.getBbHeight());
-        float modelWidth=Math.max(0.8F,skinPreviewVillager.getBbWidth()*1.35F);
-        int baseScale=Math.max(1,(int)Math.floor(Math.min(35.0F,Math.min((viewportWidth-8.0F)/modelWidth,(viewportHeight-12.0F)/modelHeight))));
-        int scale=baseScale; // Fixed for the full drag; the scissor clips extreme views without resizing the model.
-        int centerX=x1+viewportWidth/2;
-        int centerY=y1+viewportHeight/2;
-        RenderSystem.enableScissor(sx,minecraft.getWindow().getHeight()-ey,ex-sx,ey-sy);
-        try{renderRotatingPreview(poses,centerX,centerY,scale,modelHeight);}finally{RenderSystem.disableScissor();}
+        float modelHeight=Math.max(1F,skinPreviewVillager.getBbHeight());
+        float modelWidth=Math.max(.8F,skinPreviewVillager.getBbWidth()*1.35F);
+        float scale=Math.min(35F,Math.min((viewportWidth-8F)/modelWidth,(viewportHeight-12F)/modelHeight));
+        graphics.enableScissor(x1,y1,x2,y2);
+        try {
+            renderRotatingPreview(graphics,x1,y1,x2,y2,Math.max(1F,scale),modelHeight);
+        } finally {
+            graphics.disableScissor();
+        }
     }
-    private void renderSkinFolderHint(PoseStack p){
+    private void renderSkinFolderHint(GuiGraphicsExtractor graphics){
         int x=skinDialogLeft+SKIN_HINT_LEFT,y=skinDialogTop+SKIN_HINT_TOP;
         int clipRight=skinDialogLeft+SKIN_HINT_RIGHT,clipBottom=skinDialogTop+SKIN_HINT_BOTTOM;
-        double guiScale=minecraft.getWindow().getGuiScale();
-        int sx=(int)Math.floor(x*guiScale),ex=(int)Math.ceil(clipRight*guiScale);
-        int sy=(int)Math.floor(y*guiScale),ey=(int)Math.ceil(clipBottom*guiScale);
-        RenderSystem.enableScissor(sx,minecraft.getWindow().getHeight()-ey,ex-sx,ey-sy);
-        List<net.minecraft.util.FormattedCharSequence> lines=font.split(Component.translatable("gui.residenciasaldeoes.skin_folder_hint"),SKIN_HINT_RIGHT-SKIN_HINT_LEFT-2);
-        for(int i=0;i<Math.min(2,lines.size());i++)font.draw(p,lines.get(i),x,skinDialogTop+SKIN_HINT_TOP+i*8,0xFFD3C8AF);
-        RenderSystem.disableScissor();
+        graphics.enableScissor(x,y,clipRight,clipBottom);
+        try {
+            var lines=font.split(Component.translatable("gui.residenciasaldeoes.skin_folder_hint"),SKIN_HINT_RIGHT-SKIN_HINT_LEFT-2);
+            for(int i=0;i<Math.min(2,lines.size());i++)graphics.text(font,lines.get(i),x,y+i*8,0xFFD3C8AF,false);
+        } finally {
+            graphics.disableScissor();
+        }
     }
-    private void renderRotatingPreview(PoseStack poses,int x,int y,int scale,float modelHeight){
-        Lighting.setupForEntityInInventory();var dispatcher=minecraft.getEntityRenderDispatcher();poses.pushPose();poses.translate(x,y,1050.0D);poses.scale(1.0F,1.0F,-1.0F);poses.translate(0.0D,0.0D,1000.0D);poses.scale(scale,scale,scale);
-        var camera=Vector3f.ZP.rotationDegrees(180.0F);poses.mulPose(camera);dispatcher.overrideCameraOrientation(camera);dispatcher.setRenderShadow(false);
-        // The mesh center is about 0.43 entity-heights above the renderer origin.
-        // Translate that center to the pivot, then apply both rotations around it.
-        poses.mulPose(Vector3f.YP.rotationDegrees(skinPreviewYaw));
-        poses.mulPose(Vector3f.XP.rotationDegrees(skinPreviewPitch));
-        poses.translate(0.0D,-modelHeight*0.43D,0.0D);
-        // Vanilla inventory previews use a 180-degree entity yaw to face the viewer.
-        // The additional yaw and pitch above are screen-only transforms on this preview entity.
-        skinPreviewVillager.setYRot(180);skinPreviewVillager.yBodyRot=180;skinPreviewVillager.yBodyRotO=180;skinPreviewVillager.yHeadRot=180;skinPreviewVillager.yHeadRotO=180;
-            var bufferSource=minecraft.renderBuffers().bufferSource();
-        try{
-            // Use translucent passes and scale every model vertex. This covers the
-            // original villager texture as well as custom skins and accessory layers.
-            ResidentOpacity.beginPreviewRender(skinPreviewVillager);
-            OpacityPreviewBuffers previewBuffers=new OpacityPreviewBuffers(bufferSource,pendingOpacity);
-            try{dispatcher.render(skinPreviewVillager,0,0,0,0,1.0F,poses,previewBuffers,15728880);bufferSource.endBatch();}
-            finally{ResidentOpacity.endPreviewRender();}
-        }finally{dispatcher.overrideCameraOrientation(null);dispatcher.setRenderShadow(true);Lighting.setupFor3DItems();poses.popPose();}
+    private void renderRotatingPreview(GuiGraphicsExtractor graphics,int x1,int y1,int x2,int y2,float scale,float modelHeight){
+        var renderer=minecraft.getEntityRenderDispatcher().getRenderer(skinPreviewVillager);
+        var state=renderer.createRenderState(skinPreviewVillager,1F);
+        state.shadowPieces.clear();
+        state.outlineColor=0;
+        state.nameTag=null;
+        if(state instanceof net.minecraft.client.renderer.entity.state.LivingEntityRenderState living){
+            living.bodyRot=180F;
+            living.xRot=0F;
+            living.yRot=0F;
+        }
+        var pitch=new org.joml.Quaternionf().rotateX((float)Math.toRadians(skinPreviewPitch));
+        var rotation=new org.joml.Quaternionf().rotateZ((float)Math.PI)
+                .rotateY((float)Math.toRadians(skinPreviewYaw)).mul(pitch);
+        var translation=new org.joml.Vector3f(0F,modelHeight*.43F,0F);
+        float factor=(float)(screenX(x1+1)-screenX(x1));
+        graphics.entity(state,scale*factor,translation,rotation,pitch,(int)Math.floor(screenX(x1)),
+                (int)Math.floor(screenY(y1)),(int)Math.ceil(screenX(x2)),(int)Math.ceil(screenY(y2)));
     }
     private boolean hasSkinScrollbar(){return skinChoices.size()>5;}
     private int skinScrollbarX(){return skinDialogLeft+149;}
     private int skinThumbHeight(){return Math.max(12,85*5/skinChoices.size());}
     private int skinThumbTop(){int max=Math.max(1,skinChoices.size()-5);return skinDialogTop+25+(85-skinThumbHeight())*skinScroll/max;}
-    private void renderSkinScrollbar(PoseStack p){int x=skinScrollbarX(),y=skinDialogTop+25;fill(p,x,y,x+4,y+85,0xFF29231D);int thumb=skinThumbTop();fill(p,x,thumb,x+4,thumb+skinThumbHeight(),0xFF896B46);}
+    private void renderSkinScrollbar(GuiGraphicsExtractor p){int x=skinScrollbarX(),y=skinDialogTop+25;p.fill(x,y,x+4,y+85,0xFF29231D);int thumb=skinThumbTop();p.fill(x,thumb,x+4,thumb+skinThumbHeight(),0xFF896B46);}
     private void setSkinScrollFromPointer(double y){int travel=85-skinThumbHeight(),max=skinChoices.size()-5;if(travel<=0||max<=0){skinScroll=0;return;}double offset=Math.max(0,Math.min(travel,y-(skinDialogTop+25)-skinThumbHeight()/2.0));skinScroll=(int)Math.round(offset*max/travel);rebuildSkinButtons();}
 
-    @Override public boolean mouseClicked(double x,double y,int button){
-        if(renameOpen){if(x<dialogLeft||x>=dialogLeft+196||y<dialogTop||y>=dialogTop+82)return true;return super.mouseClicked(x,y,button);}
-        if(personalizationOpen){if(x<dialogLeft||x>=dialogLeft+180||y<dialogTop||y>=dialogTop+112)return true;return super.mouseClicked(x,y,button);}
+    @Override protected boolean panelClicked(MouseButtonEvent event, boolean doubled){
+        double x=event.x(),y=event.y();
+        if(renameOpen){if(x<dialogLeft||x>=dialogLeft+196||y<dialogTop||y>=dialogTop+82)return true;return super.panelClicked(event,doubled);}
+        if(personalizationOpen){if(x<dialogLeft||x>=dialogLeft+180||y<dialogTop||y>=dialogTop+112)return true;return super.panelClicked(event,doubled);}
         if(modelOpen){
             setFocused(null);
             if(x<skinDialogLeft||x>=skinDialogLeft+220||y<skinDialogTop||y>=skinDialogTop+190)return true;
-            if(button==0&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
-            return dispatchModelDialogClick(x,y,button);
+            if(event.buttonInfo().isLeftMouse()&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+            return dispatchModelDialogClick(event,doubled);
         }
         if(skinOpen){
             setFocused(null);
             if(x<skinDialogLeft||x>=skinDialogLeft+220||y<skinDialogTop||y>=skinDialogTop+190)return true;
-            if(button==0&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingOpacitySlider=false;draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
-            if(skinOpacitySlider!=null&&skinOpacitySlider.mouseClicked(x,y,button)){draggingOpacitySlider=true;return true;}
-            if(button==0&&hasSkinScrollbar()&&x>=skinScrollbarX()-2&&x<skinScrollbarX()+7&&y>=skinDialogTop+25&&y<skinDialogTop+110){setSkinScrollFromPointer(y);return true;}
-            return dispatchSkinDialogClick(x,y,button);
+            if(event.buttonInfo().isLeftMouse()&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingOpacitySlider=false;draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+            if(skinOpacitySlider!=null&&skinOpacitySlider.mouseClicked(event,doubled)){draggingOpacitySlider=true;return true;}
+            if(event.buttonInfo().isLeftMouse()&&hasSkinScrollbar()&&x>=skinScrollbarX()-2&&x<skinScrollbarX()+7&&y>=skinDialogTop+25&&y<skinDialogTop+110){setSkinScrollFromPointer(y);return true;}
+            return dispatchSkinDialogClick(event,doubled);
         }
-        if(button==0&&hasScrollbar()&&x>=scrollbarX()-2&&x<scrollbarX()+7&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
+        if(event.buttonInfo().isLeftMouse()&&hasScrollbar()&&x>=scrollbarX()-2&&x<scrollbarX()+7&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
             draggingScrollbar=true;scrollbarDragStartY=y;scrollbarDragStart=scroll;
             int thumbTop=scrollbarThumbTop();if(y<thumbTop||y>=thumbTop+scrollbarThumbHeight()){setScrollFromPointer(y);scrollbarDragStart=scroll;scrollbarDragStartY=y;}
             return true;
         }
-        if(button==0&&x>=leftPos+7&&x<listClipRight()&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
+        if(event.buttonInfo().isLeftMouse()&&x>=leftPos+7&&x<listClipRight()&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
             int i=scroll+(int)(y-(topPos+ROW_TOP))/ROW_HEIGHT;
             if(i<residents.size()){selected=residents.get(i).id();if(renameButton!=null)renameButton.active=true;if(unlinkResidentButton!=null)unlinkResidentButton.active=true;residentPressCandidate=selected;residentPressX=x;residentPressY=y;draggingResident=false;residentDropIndex=-1;setFocused(null);return true;}
         }
-        return super.mouseClicked(x,y,button);
+        return super.panelClicked(event,doubled);
     }
-    private boolean dispatchSkinDialogClick(double x,double y,int mouseButton){
+    private boolean dispatchSkinDialogClick(MouseButtonEvent event,boolean doubled){
+        double x=event.x(),y=event.y();
         // Route only to skin-dialog widgets. The main-screen unlink buttons are
         // underneath this modal and share its footer coordinates.
         List<Button> overlay=new ArrayList<>(skinButtons);
@@ -641,9 +640,9 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         for(int i=overlay.size()-1;i>=0;i--){
             Button widget=overlay.get(i);
             if(widget.isMouseOver(x,y)){
-                if(widget.mouseClicked(x,y,mouseButton)){
+                if(widget.mouseClicked(event,doubled)){
                     setFocused(widget);
-                    if(mouseButton==0)setDragging(true);
+                    if(event.buttonInfo().isLeftMouse())setDragging(true);
                 }
                 return true;
             }
@@ -651,65 +650,72 @@ public class AnchorScreen extends AbstractContainerScreen<AnchorMenu> {
         setFocused(null);
         return true;
     }
-    private boolean dispatchModelDialogClick(double x,double y,int mouseButton){
+    private boolean dispatchModelDialogClick(MouseButtonEvent event,boolean doubled){
+        double x=event.x(),y=event.y();
         List<Button> overlay=new ArrayList<>(modelButtons);
         if(skinPreviewCenter!=null)overlay.add(skinPreviewCenter);
         if(modelConfirm!=null)overlay.add(modelConfirm);if(modelCancel!=null)overlay.add(modelCancel);
-        for(int i=overlay.size()-1;i>=0;i--){Button widget=overlay.get(i);if(widget.isMouseOver(x,y)&&widget.mouseClicked(x,y,mouseButton)){setFocused(widget);if(mouseButton==0)setDragging(true);return true;}}
+        for(int i=overlay.size()-1;i>=0;i--){Button widget=overlay.get(i);if(widget.isMouseOver(x,y)&&widget.mouseClicked(event,doubled)){setFocused(widget);if(event.buttonInfo().isLeftMouse())setDragging(true);return true;}}
         return true;
     }
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
-        if(draggingSkinPreview&&button==0){skinPreviewYaw=(skinPreviewYaw+(float)(x-skinPreviewDragX)*3.0F)%360.0F;skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F,skinPreviewPitch-(float)(y-skinPreviewDragY)*2.0F));skinPreviewDragX=x;skinPreviewDragY=y;return true;}
-        if(skinOpen&&draggingOpacitySlider&&skinOpacitySlider!=null&&skinOpacitySlider.mouseDragged(x,y,button,dx,dy))return true;
-        if(draggingScrollbar&&button==0){int travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel>0&&max>0)scroll=Math.max(0,Math.min(max,scrollbarDragStart+(int)Math.round((y-scrollbarDragStartY)*max/travel)));return true;}
-        if(button==0&&residentPressCandidate!=null){
+    @Override protected boolean panelDragged(MouseButtonEvent event,double dx,double dy){
+        double x=event.x(),y=event.y();
+        if(draggingSkinPreview&&event.buttonInfo().isLeftMouse()){skinPreviewYaw=(skinPreviewYaw+(float)(x-skinPreviewDragX)*3.0F)%360.0F;skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F,skinPreviewPitch-(float)(y-skinPreviewDragY)*2.0F));skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+        if(skinOpen&&draggingOpacitySlider&&skinOpacitySlider!=null&&skinOpacitySlider.mouseDragged(event,dx,dy))return true;
+        if(draggingScrollbar&&event.buttonInfo().isLeftMouse()){int travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel>0&&max>0)scroll=Math.max(0,Math.min(max,scrollbarDragStart+(int)Math.round((y-scrollbarDragStartY)*max/travel)));return true;}
+        if(event.buttonInfo().isLeftMouse()&&residentPressCandidate!=null){
             if(!draggingResident&&Math.pow(x-residentPressX,2)+Math.pow(y-residentPressY,2)>=16){draggingResident=true;residentAutoScrollNextMs=0;setFocused(null);setDragging(false);}
             if(draggingResident){updateResidentDropTarget(x,y);return true;}
         }
-        return super.mouseDragged(x,y,button,dx,dy);
+        return super.panelDragged(event,dx,dy);
     }
-    @Override public boolean mouseReleased(double x,double y,int button){
-        if(button==0&&draggingSkinPreview){draggingSkinPreview=false;return true;}
-        if(button==0&&draggingOpacitySlider){if(skinOpacitySlider!=null)skinOpacitySlider.mouseReleased(x,y,button);draggingOpacitySlider=false;return true;}
-        if(button==0&&draggingScrollbar){draggingScrollbar=false;return true;}
-        if(button==0&&residentPressCandidate!=null){
+    @Override protected boolean panelReleased(MouseButtonEvent event){
+        double x=event.x(),y=event.y();
+        if(event.buttonInfo().isLeftMouse()&&draggingSkinPreview){draggingSkinPreview=false;return true;}
+        if(event.buttonInfo().isLeftMouse()&&draggingOpacitySlider){if(skinOpacitySlider!=null)skinOpacitySlider.mouseReleased(event);draggingOpacitySlider=false;return true;}
+        if(event.buttonInfo().isLeftMouse()&&draggingScrollbar){draggingScrollbar=false;return true;}
+        if(event.buttonInfo().isLeftMouse()&&residentPressCandidate!=null){
             if(draggingResident&&insideResidentList(x,y)){int destination=residentIndexAt(y);reorderResidentsLocally(residentPressCandidate,destination);ModNetwork.reorderResident(menu.getPos(),residentPressCandidate,destination);}
             residentPressCandidate=null;draggingResident=false;residentDropIndex=-1;return true;
         }
-        return super.mouseReleased(x,y,button);
+        return super.panelReleased(event);
     }
-    @Override public boolean mouseScrolled(double x,double y,double delta){
+    @Override protected boolean panelScrolled(double x,double y,double horizontal,double delta){
         if(skinOpen&&x>=skinDialogLeft+7&&x<skinDialogLeft+213&&y>=skinDialogTop+22&&y<skinDialogTop+111&&skinChoices.size()>5){skinScroll=Math.max(0,Math.min(skinChoices.size()-5,skinScroll-(int)Math.signum(delta)));rebuildSkinButtons();return true;}
         if(draggingResident&&insideResidentList(x,y)&&residents.size()>VISIBLE_ROWS){scroll=Math.max(0,Math.min(residents.size()-VISIBLE_ROWS,scroll-(int)Math.signum(delta)));updateResidentDropTarget(x,y);return true;}
         if(!renameOpen&&!personalizationOpen&&x>=leftPos+6&&x<leftPos+imageWidth-6&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT&&residents.size()>VISIBLE_ROWS){scroll=Math.max(0,Math.min(residents.size()-VISIBLE_ROWS,scroll-(int)Math.signum(delta)));return true;}
-        return super.mouseScrolled(x,y,delta);
+        return super.panelScrolled(x,y,horizontal,delta);
     }
     @Override public void onClose(){residentPressCandidate=null;draggingResident=false;residentDropIndex=-1;super.onClose();}
-    @Override public boolean keyPressed(int keyCode,int scanCode,int modifiers){
-        if(personalizationOpen&&keyCode==GLFW.GLFW_KEY_ESCAPE){closeCustomization();return true;}
-        if(skinOpen&&keyCode==GLFW.GLFW_KEY_ESCAPE){closeSkinDialog();return true;}
-        if(modelOpen&&keyCode==GLFW.GLFW_KEY_ESCAPE){closeModelDialog();return true;}
-        if((personalizationOpen||skinOpen||modelOpen)&&keyCode!=GLFW.GLFW_KEY_ESCAPE)return true;
+    @Override public boolean keyPressed(KeyEvent event){
+        if(personalizationOpen&&event.isEscape()){closeCustomization();return true;}
+        if(skinOpen&&event.isEscape()){closeSkinDialog();return true;}
+        if(modelOpen&&event.isEscape()){closeModelDialog();return true;}
+        if((personalizationOpen||skinOpen||modelOpen)&&!event.isEscape())return true;
         if(renameOpen&&renameField!=null&&renameField.isFocused()){
-            if(keyCode==GLFW.GLFW_KEY_ESCAPE){closeRename(false);return true;}
-            if(keyCode==GLFW.GLFW_KEY_ENTER||keyCode==GLFW.GLFW_KEY_KP_ENTER){confirmRename();return true;}
-            if(renameField.keyPressed(keyCode,scanCode,modifiers))return true;
-            if(isTextKey(keyCode))return true;
+            if(event.isEscape()){closeRename(false);return true;}
+            if(event.isConfirmation()){confirmRename();return true;}
+            if(renameField.keyPressed(event))return true;
+            if(isTextKey(event.key()))return true;
         }
-        return super.keyPressed(keyCode,scanCode,modifiers);
+        return super.keyPressed(event);
     }
-    @Override public boolean charTyped(char character,int modifiers){if(renameOpen&&renameField!=null&&renameField.isFocused()){renameField.charTyped(character,modifiers);return true;}return super.charTyped(character,modifiers);}
-    private boolean isTextKey(int k){return (k>=GLFW.GLFW_KEY_A&&k<=GLFW.GLFW_KEY_Z)||(k>=GLFW.GLFW_KEY_0&&k<=GLFW.GLFW_KEY_9)||k==GLFW.GLFW_KEY_SPACE||(k>=GLFW.GLFW_KEY_KP_0&&k<=GLFW.GLFW_KEY_KP_9)||k==GLFW.GLFW_KEY_KP_DECIMAL||k==GLFW.GLFW_KEY_KP_DIVIDE||k==GLFW.GLFW_KEY_KP_MULTIPLY||k==GLFW.GLFW_KEY_KP_SUBTRACT||k==GLFW.GLFW_KEY_KP_ADD||k==GLFW.GLFW_KEY_MINUS||k==GLFW.GLFW_KEY_EQUAL||k==GLFW.GLFW_KEY_LEFT_BRACKET||k==GLFW.GLFW_KEY_RIGHT_BRACKET||k==GLFW.GLFW_KEY_SEMICOLON||k==GLFW.GLFW_KEY_APOSTROPHE||k==GLFW.GLFW_KEY_GRAVE_ACCENT||k==GLFW.GLFW_KEY_BACKSLASH||k==GLFW.GLFW_KEY_COMMA||k==GLFW.GLFW_KEY_PERIOD||k==GLFW.GLFW_KEY_SLASH;}
+    @Override public boolean charTyped(CharacterEvent event){if(renameOpen&&renameField!=null&&renameField.isFocused()){renameField.charTyped(event);return true;}return super.charTyped(event);}
+    private boolean isTextKey(int key){
+        // Printable SDL key codes are Unicode. On-screen keypad keys are delivered by charTyped.
+        return key>=32&&key<=126;
+    }
 
     private final class OpacitySlider extends AbstractSliderButton {
         private OpacitySlider(int x,int y){super(x,y,170,20,Component.empty(),pendingOpacity/100.0D);updateMessage();}
         @Override protected void updateMessage(){setMessage(Component.literal("Opacidade: "+Math.max(0,Math.min(100,(int)Math.round(value*100)))+"%"));}
         @Override protected void applyValue(){pendingOpacity=Math.max(0,Math.min(100,(int)Math.round(value*100)));if(skinPreviewVillager!=null)ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);}
-        @Override public void renderButton(PoseStack p,int mouseX,int mouseY,float partialTicks){
-            int edge=isHoveredOrFocused()?0xFF70C982:0xFF537B50;fill(p,x,y,x+width,y+height,edge);fill(p,x+1,y+1,x+width-1,y+height-1,0xFF294029);
-            int center=(x+width/2),trackY=y+15;fill(p,x+7,trackY-1,x+width-7,trackY+2,0xFF182318);
-            int knobX=x+7+(int)Math.round((width-14)*value);fill(p,knobX-2,trackY-3,knobX+3,trackY+4,0xFFD9E7B6);
-            Minecraft.getInstance().font.draw(p,getMessage(),x+(width-Minecraft.getInstance().font.width(getMessage()))/2.0F,y+3,0xFFFFEBCB);
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor p){
+            int x=getX(),y=getY();
+            int edge=(isHovered()||isFocused())?0xFF70C982:0xFF537B50;p.fill(x,y,x+width,y+height,edge);p.fill(x+1,y+1,x+width-1,y+height-1,0xFF294029);
+            int center=(x+width/2),trackY=y+15;p.fill(x+7,trackY-1,x+width-7,trackY+2,0xFF182318);
+            int knobX=x+7+(int)Math.round((width-14)*value);p.fill(knobX-2,trackY-3,knobX+3,trackY+4,0xFFD9E7B6);
+            p.centeredText(Minecraft.getInstance().font,getMessage(),x+width/2,y+3,0xFFFFEBCB);
         }
     }
 

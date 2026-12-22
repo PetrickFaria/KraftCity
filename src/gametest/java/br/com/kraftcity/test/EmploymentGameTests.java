@@ -75,7 +75,7 @@ public final class EmploymentGameTests {
         var drops=f.level.getEntitiesOfClass(ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.pos)).inflate(2));
         var generic=drops.stream().filter(e->e.getItem().is(WorkModule.INDUSTRIAL.get().asItem())).toList();
         int carrots=drops.stream().filter(e->e.getItem().is(Items.CARROT)).mapToInt(e->e.getItem().getCount()).sum();
-        check(generic.size()==1&&!generic.get(0).getItem().hasTag()&&carrots==11&&f.station.isEmpty()
+        check(generic.size()==1&&!br.com.kraftcity.persistence.ItemMetadata.hasData(generic.get(0).getItem())&&carrots==11&&f.station.isEmpty()
             &&EmploymentData.get(f.level).station(f.station.id)==null,"Reconciliation duplicated/lost recovery inventory");
         h.succeed();
     }
@@ -99,7 +99,7 @@ public final class EmploymentGameTests {
             var profession=jobs.get(i);
             var pos=home.offset(6+i%4*2,0,i/4*2);
             level.setBlockAndUpdate(pos,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setPos(Vec3.atBottomCenterOf(pos.above()));
             worker.setAge(0);worker.setNoAi(true);
             level.addFreshEntity(worker);
@@ -124,7 +124,7 @@ public final class EmploymentGameTests {
         for(int day=0;day<4;day++){
             long phase=initialDay+(day+1)*24000L;
             sequence.thenExecuteAfter(15,()->{
-                level.setDayTime(phase);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(level, phase);
                 for(var station:stations){
                     Employment.reconcile(level,station);
                     var id=station.worker;
@@ -137,7 +137,7 @@ public final class EmploymentGameTests {
                 }
             });
         }
-        sequence.thenExecute(()->level.setDayTime(initialDay+60)).thenSucceed();
+        sequence.thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(level, initialDay+60)).thenSucceed();
     }
     private static String attempt(Fixture f,Profession profession){
         String result=Employment.hire(f.player,f.station,f.resident.getUUID(),profession);
@@ -145,7 +145,7 @@ public final class EmploymentGameTests {
         return result;
     }
 
-    private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(message);}
+    private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);}
     private record Fixture(ServerLevel level,ServerPlayer player,Villager resident,BlockPos home,BlockPos pos,EmploymentData.Station station){}
     private static Fixture fixture(GameTestHelper h,Profession.Sector sector){
         BlockPos home=h.absolutePos(new BlockPos(2,2,2)),pos=h.absolutePos(new BlockPos(8,2,2));
@@ -564,7 +564,7 @@ public final class EmploymentGameTests {
         check(attempt(f,Profession.FARMER).equals("ok"),"Storage fixture hire");
         var stock=f.station;
         var named=new ItemStack(Items.OAK_LOG,4);
-        named.getOrCreateTag().putString("KraftCityTest","kept");
+        br.com.kraftcity.persistence.ItemMetadata.update(named, data -> data.putString("KraftCityTest", "kept"));
         var worn=new ItemStack(Items.IRON_HOE);
         worn.setDamageValue(19);
         stock.setItem(1,new ItemStack(Items.OAK_LOG,50));
@@ -626,7 +626,7 @@ public final class EmploymentGameTests {
                 previous=placed.id;
             }
             check(stack.getCount()==50,"placing two generic blocks consumed the wrong count");
-            part.getOrCreateTag().putUUID("KraftCityStation",UUID.randomUUID());
+            br.com.kraftcity.persistence.ItemMetadata.update(part, data -> data.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, UUID.randomUUID()));
             part.setCount(1);
             check(part.getMaxStackSize()==1&&!part.isStackable(),"recovery token became stackable");
         }
@@ -642,7 +642,7 @@ public final class EmploymentGameTests {
         f.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,f.resident.getEyePosition());
         var item=new ItemStack(Items.SHEARS);
         item.setDamageValue(7);
-        item.getOrCreateTag().putString("fixture","preserved");
+        br.com.kraftcity.persistence.ItemMetadata.update(item, data -> data.putString("fixture", "preserved"));
         f.player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,item);
         var dispatcher=f.level.getServer().getCommands().getDispatcher();
         var source=f.player.createCommandSourceStack();
@@ -651,9 +651,9 @@ public final class EmploymentGameTests {
         check(!WorkerPickup.allows(f.resident,item),"An unauthorized source changed the list");
         check(dispatcher.execute("kraftcity coleta adicionar",source.withPermission(2))==1,"Operator could not add item");
         check(WorkerPickup.allows(f.resident,new ItemStack(Items.SHEARS))&&f.player.getMainHandItem()==item
-            &&item.getDamageValue()==7&&"preserved".equals(item.getTag().getString("fixture")),"Registry ID or held stack changed");
+            &&item.getDamageValue()==7&&"preserved".equals(br.com.kraftcity.persistence.ItemMetadata.copy(item).getString("fixture")),"Registry ID or held stack changed");
         var serialized=f.resident.saveWithoutId(new net.minecraft.nbt.CompoundTag());
-        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level);
+        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         restored.load(serialized);
         check(WorkerPickup.allows(restored,item),"Permission was lost when loading the entity");
         check(dispatcher.execute("kraftcity coleta listar",source.withPermission(2))==1,"Cannot list entries");

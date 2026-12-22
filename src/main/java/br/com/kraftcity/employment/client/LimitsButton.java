@@ -6,7 +6,7 @@ import br.com.kraftcity.logistics.LimitViews;
 import br.com.kraftcity.logistics.LimitViews.Mode;
 import br.com.kraftcity.logistics.LimitViews.System;
 import br.com.residenciasaldeoes.network.ModNetwork;
-import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -30,9 +30,9 @@ public final class LimitsButton extends KraftButton {
         });
     }
 
-    @Override public void renderButton(PoseStack pose, int mouseX, int mouseY, float partial) {
+    @Override protected void extractContents(GuiGraphicsExtractor pose) {
         setMessage(label(LimitRenderer.mode(pos)));
-        super.renderButton(pose, mouseX, mouseY, partial);
+        super.extractContents(pose);
     }
 
     @Override protected int faceColor(boolean selected) {

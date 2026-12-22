@@ -104,14 +104,14 @@ public abstract class ResidentialPathFinderMixin {
         }
     }
 
-    @Redirect(method = "findPath(Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/world/level/pathfinder/Node;Ljava/util/Map;FIF)Lnet/minecraft/world/level/pathfinder/Path;",
+    @Redirect(method = "findPath(Lnet/minecraft/world/level/pathfinder/Node;Ljava/util/Map;FIF)Lnet/minecraft/world/level/pathfinder/Path;",
         at = @At(value = "FIELD", target = "Lnet/minecraft/world/level/pathfinder/Node;costMalus:F"))
     private float kraftcity$residentialCost(Node node) {
         return node.costMalus + (kraftcity$residentialCostLevel != null
             && ResidentialRoutes.inside(kraftcity$residentialCostLevel, node.asBlockPos()) ? 9F : 0F);
     }
 
-    @Redirect(method = "findPath(Lnet/minecraft/util/profiling/ProfilerFiller;Lnet/minecraft/world/level/pathfinder/Node;Ljava/util/Map;FIF)Lnet/minecraft/world/level/pathfinder/Path;",
+    @Redirect(method = "findPath(Lnet/minecraft/world/level/pathfinder/Node;Ljava/util/Map;FIF)Lnet/minecraft/world/level/pathfinder/Path;",
         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/pathfinder/NodeEvaluator;getNeighbors([Lnet/minecraft/world/level/pathfinder/Node;Lnet/minecraft/world/level/pathfinder/Node;)I"))
     private int kraftcity$allowedNeighbors(NodeEvaluator evaluator, Node[] neighbors, Node current) {
         int count = evaluator.getNeighbors(neighbors, current);

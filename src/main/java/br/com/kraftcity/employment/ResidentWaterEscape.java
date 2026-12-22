@@ -205,7 +205,7 @@ public final class ResidentWaterEscape {
     }
 
     private static boolean clear(ServerLevel level, Villager resident, Vec3 feet) {
-        var cell = new BlockPos(feet);
+        var cell = BlockPos.containing(feet);
         return level.hasChunkAt(cell) && level.getWorldBorder().isWithinBounds(cell)
                 && !level.getFluidState(cell).is(FluidTags.LAVA)
                 && !level.getBlockCollisions(resident, resident.getBoundingBox().move(feet.subtract(resident.position()))

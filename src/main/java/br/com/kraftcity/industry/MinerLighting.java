@@ -68,8 +68,8 @@ final class MinerLighting {
         if(stock!=null)SUPPLY_UNTIL.remove(worker);
         for(int index=0;index<pending.size();){
             var entry=pending.getCompoundOrEmpty(index);
-            var pos=BlockPos.of(entry.getLong("position"));
-            var facing=Direction.byName(entry.getString("facing"));
+            var pos=BlockPos.of(entry.getLongOr("position", 0L));
+            var facing=Direction.byName(entry.getStringOr("facing", ""));
             if(facing==null||!facing.getAxis().isHorizontal()||!level.getWorldBorder().isWithinBounds(pos)){
                 remove(station,pending,index,pos,false);
                 continue;
@@ -93,7 +93,7 @@ final class MinerLighting {
             remove(station,pending,index,pos,placed);
             if(placed){
                 WorkshopMaterials.commit(station,stock);
-                worker.swing(InteractionHand.MAIN_HAND);
+                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
                 return true;
             }
         }

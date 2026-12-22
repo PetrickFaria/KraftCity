@@ -40,7 +40,7 @@ public final class Blueprint {
             if(missing!=null){unknown.merge(missing.getStringOr("Name", ""),1,Integer::sum);continue;}
             if(unsafe(c.state))errors.add("Bloco não autorizado: "+key(c.state));
             Item item=material(c.state);if(item==Items.AIR)errors.add("Sem procedimento seguro: "+key(c.state));else if(primary(i))counts.merge(item,materialAmount(c.state),Integer::sum);if(waterlogged(c.state))counts.merge(Items.WATER_BUCKET,1,Integer::sum);
-            if(c.state.getBlock() instanceof CropBlock&&c.state.getValue(((CropBlock)c.state.getBlock()).getAgeProperty())>0)errors.add("Cultivo maduro exige crescimento: "+key(c.state));
+            if(c.state.getBlock() instanceof CropBlock&&((CropBlock)c.state.getBlock()).getAge(c.state)>0)errors.add("Cultivo maduro exige crescimento: "+key(c.state));
             if(pairOffset(c.state)!=null){Integer peer=indices.get(c.pos.offset(pairOffset(c.state)));if(peer==null||cells.get(peer).state.getBlock()!=c.state.getBlock()||pairOffset(cells.get(peer).state)==null||!cells.get(peer).pos.offset(pairOffset(cells.get(peer).state)).equals(c.pos))errors.add("Par incompleto: "+key(c.state));}
         }
         contentMin=cells.isEmpty()?BlockPos.ZERO:new BlockPos(minX,minY,minZ);
@@ -221,7 +221,7 @@ public final class Blueprint {
             else if(state.isAir()||state.is(Blocks.STRUCTURE_VOID))continue;
             cells.add(new Cell(at,state));
         }
-        if(sort)cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.getMaterial().isSolidBlocking()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
+        if(sort)cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.isSolidRender()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
         if(cells.isEmpty())throw new IllegalArgumentException("Esquema sem blocos efetivos");
         if(id==null){
             String digest=fingerprint(size,cells,unresolved);
@@ -236,7 +236,7 @@ public final class Blueprint {
     }
 
     private static ListTag list(CompoundTag tag,String name,int type){
-        if(!(tag.get(name) instanceof ListTag value)||!value.isEmpty()&&value.getElementType()!=type)
+        if(!(tag.get(name) instanceof ListTag value)||value.stream().anyMatch(entry->entry.getId()!=type))
             throw new IllegalArgumentException("Lista inválida: "+name);
         return value;
     }

@@ -89,11 +89,11 @@ public final class LimitViews {
         public void encode(FriendlyByteBuf buf) { buf.writeBlockPos(pos); }
         public static Cycle decode(FriendlyByteBuf buf) { return new Cycle(buf.readBlockPos()); }
         public void handle(CustomPayloadEvent.Context context) {
-            var ctx = context.get();
+            var ctx = context;
             var player = ctx.getSender();
             if (player != null && player.containerMenu.stillValid(player)) {
                 var menu = player.containerMenu;
-                var level = player.getLevel();
+                var level = player.level();
                 if (menu instanceof AnchorMenu anchor && anchor.workResident() == null && pos.equals(anchor.getPos())
                         && level.getBlockEntity(pos) instanceof ResidentialAnchorBlockEntity) {
                     var dimension = level.dimension().identifier();

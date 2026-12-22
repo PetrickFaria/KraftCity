@@ -29,7 +29,7 @@ public final class Employment {
         var home=ResidenceData.get(level).owner(v.getUUID());
         return v.isAlive()&&!v.isBaby()&&v.level()==level&&home!=null&&home.dimension.equals(level.dimension())
                 &&(!level.hasChunkAt(home.pos)||level.getBlockEntity(home.pos) instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)
-                &&v.getVillagerData().getProfession()==VillagerProfession.NONE
+                &&v.getVillagerData().profession().is(VillagerProfession.NONE)
                 &&WorkforceData.get(level).worker(v.getUUID()).map(w->w.inventory().isEmpty()).orElse(true)
                 &&EmploymentData.get(level).assigned(v.getUUID())==null;
     }
@@ -103,7 +103,7 @@ public final class Employment {
         for(int attempt=0;attempt<3;attempt++){
             var away=net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v,12,5,threat.position());
             if(away==null||threat.distanceToSqr(away)<=v.distanceToSqr(threat))continue;
-            var path=nav.createPath(new BlockPos(away),0);
+            var path=nav.createPath(BlockPos.containing(away),0);
             if(ResidentThreats.safePath(v,threat,path)&&nav.moveTo(path,PANIC_SPEED))return;
         }
     }
@@ -159,12 +159,12 @@ public final class Employment {
         station.equipment.clearContent();
         int buckets=station.commerce.getListOrEmpty("empty_bucket_returns").size();
         while(buckets>0){
-            int count=Math.min(buckets,Items.BUCKET.getMaxStackSize());
+            int count=Math.min(buckets,Items.BUCKET.getDefaultInstance().getMaxStackSize());
             net.minecraft.world.level.block.Block.popResource(level,station.pos,new ItemStack(Items.BUCKET,count));
             buckets-=count;
         }
         for(String key:java.util.List.of("butcher_planks","butcher_sticks","butcher_fences","butcher_gate")){
-            var stock=ItemStack.of(station.industry.getCompoundOrEmpty(key));
+            var stock=br.com.kraftcity.persistence.ItemStackNbt.read(station.industry.getCompoundOrEmpty(key));
             if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
         }
         for(var part:br.com.kraftcity.industry.ButcherWork.reservedFencePieces(station))
@@ -172,7 +172,7 @@ public final class Employment {
         var foodInTransit=br.com.kraftcity.industry.ButcherWork.reservedFoodInTransit(station);
         if(!foodInTransit.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,foodInTransit);
         for(var item:station.industry.getListOrEmpty("husbandry_retired_stock")){
-            var stock=ItemStack.of((net.minecraft.nbt.CompoundTag)item);
+            var stock=br.com.kraftcity.persistence.ItemStackNbt.read((net.minecraft.nbt.CompoundTag)item);
             if(!stock.isEmpty())net.minecraft.world.level.block.Block.popResource(level,station.pos,stock);
         }
         var remainingFence=br.com.kraftcity.industry.ButcherWork.remainingFencePieces(level,station);
@@ -198,8 +198,9 @@ public final class Employment {
         s.active=false;s.setChanged();
         var block=s.profession!=null?WorkModule.PROFESSIONAL.get(s.profession).get():WorkModule.generic(s.sector);
         ItemStack token=new ItemStack(block);ItemMetadata.update(token, tag -> tag.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, s.id));
+        token.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
         ItemEntity item=new ItemEntity(level,s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5,token);
-        item.setInvulnerable(true);item.setUnlimitedLifetime();level.addFreshEntity(item);
+        item.setPermanentlyInvulnerable(true);item.setUnlimitedLifetime();level.addFreshEntity(item);
     }
     public static void reconcile(ServerLevel origin,EmploymentData.Station s){
         if(!s.active)return;

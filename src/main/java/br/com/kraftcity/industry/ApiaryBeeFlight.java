@@ -28,7 +28,7 @@ public final class ApiaryBeeFlight {
                     &&lure.worker.level()==bee.level()&&bee.distanceToSqr(lure.worker)<=144
                     &&IndustrialWork.ownsNavigation(lure.worker)&&!Employment.fleeing(lure.worker)
                     &&ApiaryWork.validInput(2,lure.worker.getMainHandItem())
-                    &&!bee.isAngry()&&!bee.isInLove()&&!bee.level().isRaining()&&!bee.level().isNight();
+                    &&!bee.isAngry()&&!bee.isInLove()&&!bee.level().isRaining()&&!bee.level().isDarkOutside();
             }
             @Override public boolean canContinueToUse(){return canUse();}
             @Override public boolean requiresUpdateEveryTick(){return true;}
@@ -106,7 +106,7 @@ public final class ApiaryBeeFlight {
         var center=territory.getCenter();
         var projected=nearest(bounds,bee.position()).lerp(center,.35);
         for(var point:new Vec3[]{projected,center}){
-            var pos=new BlockPos(point);
+            var pos=BlockPos.containing(point);
             if(!level.hasChunkAt(pos)||!level.getBlockState(pos).getCollisionShape(level,pos).isEmpty())continue;
             var path=nav.createPath(pos,0);
             if(path!=null&&path.canReach()&&nav.moveTo(path,1.05))return;

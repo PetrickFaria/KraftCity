@@ -36,7 +36,8 @@ public final class WorkModule {
         br.com.kraftcity.api.ResidentialWorkIndicator.register(Employment::indicator);
         br.com.kraftcity.industry.IndustrialTools.register(bus);
         br.com.kraftcity.aquarium.AquariumBuckets.register(bus);
-        BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), br.com.kraftcity.aquarium.AquariumBuckets.class);
+        net.minecraftforge.event.entity.player.PlayerInteractEvent.EntityInteractSpecific.BUS
+                .addListener(br.com.kraftcity.aquarium.AquariumBuckets::capture);
         BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), br.com.kraftcity.aquarium.AquariumAnimals.class);
         br.com.kraftcity.equipment.MaterialEquipment.register(bus);
         br.com.kraftcity.military.MilitaryModule.initialize(context);
@@ -46,7 +47,8 @@ public final class WorkModule {
                 .addListener(br.com.kraftcity.commerce.CommerceConfigMigration::loaded);
         context.registerConfig(ModConfig.Type.SERVER,EmploymentConfig.SPEC,"kraftcity-employment-server.toml");
         BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), new br.com.kraftcity.industry.IndustrialEvents());
-        BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), br.com.kraftcity.industry.MinerWork.class);
+        net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.BUS
+                .addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGH, br.com.kraftcity.industry.MinerWork::select);
         BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), new br.com.kraftcity.commerce.CommercialEvents());
         BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), new EmploymentEvents());
         WorkNetwork.register();br.com.kraftcity.industry.IndustryNetwork.register();

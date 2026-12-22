@@ -80,8 +80,7 @@ public final class ToolVisualCheck extends Screen {
             compare(mc,"fishing_rod_cast",material+"_fishing_rod_cast",false);
             verifyCastModel(mc,rod,material);
         }
-        var creative=net.minecraft.core.NonNullList.<ItemStack>create();
-        IndustrialTools.TAB.fillItemList(creative);
+        var creative=IndustrialTools.TAB.get().getDisplayItems();
         var expected=new ArrayList<>(IndustrialTools.matrix().stream().flatMap(List::stream).toList());
         expected.add(IndustrialTools.PICKAXE.get());
         expected.addAll(MaterialEquipment.bows());
@@ -93,7 +92,7 @@ public final class ToolVisualCheck extends Screen {
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
         var screen=new ToolVisualCheck();
         for(int i=0;i<screen.workers.length;i++){
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(mc.level);
+            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setNoAi(true);
             worker.moveTo(mc.player.getX(),mc.player.getY()-25,mc.player.getZ(),0,0);
             mc.level.putNonPlayerEntity(-900-i,worker);
@@ -103,7 +102,7 @@ public final class ToolVisualCheck extends Screen {
         screen.verifySteveToolLayer();
         screen.verifySharedRenderer();
         screen.verifyCommercialArms();
-        mc.setScreen(screen);
+        mc.gui.setScreen(screen);
     }
 
     private void verifyCommercialArms(){
@@ -551,16 +550,16 @@ public final class ToolVisualCheck extends Screen {
     }
 
     public static void captureRenderedPhase(Minecraft mc){
-        if(!(mc.screen instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
+        if(!(mc.gui.screen() instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
         String name=CAPTURES[screen.phase];
-        Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.getMainRenderTarget(),message->{});
+        Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
         if(screen.phase==12)System.out.println("SOLDIER_WOOD_STONE_ARMOR_BOTH_MODELS_CAPTURED");
         if(++screen.phase==CAPTURES.length){
             for(var worker:screen.workers){
                 ResidentAppearanceModels.set(worker.getUUID(),ResidentModelType.VILLAGER);
                 mc.level.removeEntity(worker.getId(),Entity.RemovalReason.DISCARDED);
             }
-            mc.setScreen(null);
+            mc.gui.setScreen(null);
         }
     }
 }

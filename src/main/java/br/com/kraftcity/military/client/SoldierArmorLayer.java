@@ -1,171 +1,189 @@
 package br.com.kraftcity.military.client;
 
 import br.com.kraftcity.builder.client.BuilderArmsLayer;
-import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
-import br.com.residenciasaldeoes.mixin.SoldierArmorLayerInvoker;
+import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Vector3f;
-import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.npc.VillagerModel;
-import net.minecraft.client.model.geom.EntityModelSet;
 import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.npc.VillagerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.ArmorModelSet;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.EquipmentLayerRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
+import net.minecraft.client.renderer.entity.state.VillagerRenderState;
+import net.minecraft.client.resources.model.EquipmentClientInfo;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraftforge.client.ForgeHooksClient;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
-public final class SoldierArmorLayer extends RenderLayer<Villager,VillagerModel<Villager>> {
-    private final HumanoidModel<Villager> poseModel;
-    private final HumanoidArmorLayer<Villager,HumanoidModel<Villager>,HumanoidModel<Villager>> armor;
-    private final HumanoidModel<Villager> innerArmor,outerArmor;
-    private boolean steve;
+public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, VillagerModel> {
+    private final HumanoidModel<HumanoidRenderState> sourcePose;
+    private final ArmorModelSet<SoldierArmorModel> armorModels;
+    private final EquipmentLayerRenderer equipmentRenderer;
     private enum Piece { STANDARD, WAIST, LEFT, RIGHT }
-    private Piece piece=Piece.STANDARD;
 
-    public SoldierArmorLayer(RenderLayerParent<Villager,VillagerModel<Villager>> parent,EntityModelSet models){
+    public SoldierArmorLayer(RenderLayerParent<VillagerRenderState, VillagerModel> parent,
+                             EntityRendererProvider.Context context) {
         super(parent);
-        poseModel=new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR));
-        var adapter=new RenderLayerParent<Villager,HumanoidModel<Villager>>(){
-            @Override public HumanoidModel<Villager> getModel(){return poseModel;}
-            @Override public Identifier getTextureLocation(Villager villager){
-                return parent.getTextureLocation(villager);
+        sourcePose = new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_ARMOR.get(EquipmentSlot.CHEST)));
+        armorModels = ArmorModelSet.bake(ModelLayers.PLAYER_ARMOR, context.getModelSet(), SoldierArmorModel::new);
+        equipmentRenderer = context.getEquipmentRenderer();
+    }
+
+    @Override
+    public void submit(PoseStack poses, SubmitNodeCollector collector, int light, VillagerRenderState state,
+                       float yaw, float pitch) {
+        if (!(state instanceof ResidentVillagerRenderState soldier) || state.isInvisible || !soldier.soldier) return;
+        if (soldier.steve) {
+            var player = ResidentAppearanceModels.steveModel().playerModel();
+            copy(sourcePose.head, player.head);
+            copy(sourcePose.body, player.body);
+            copy(sourcePose.leftLeg, player.leftLeg);
+            copy(sourcePose.rightLeg, player.rightLeg);
+            copy(sourcePose.leftArm, player.leftArm);
+            copy(sourcePose.rightArm, player.rightArm);
+            for (var slot : new EquipmentSlot[]{EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.HEAD}) {
+                renderPiece(poses, collector, light, soldier, slot, Piece.STANDARD, false);
             }
-        };
-        innerArmor=new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR));
-        outerArmor=new HumanoidModel<>(models.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR));
-        armor=new HumanoidArmorLayer<>(adapter,innerArmor,outerArmor){
-            @Override protected void setPartVisibility(HumanoidModel<Villager> model,EquipmentSlot slot){
-                super.setPartVisibility(model,slot);
-                if(slot==EquipmentSlot.HEAD&&!steve){
-                    offsetAlongPartY(model.head,-2.8F);
-                    model.head.yScale=.86F;
-                    model.head.zScale=.94F;
-                    model.hat.copyFrom(model.head);
-                }
-                if(!steve&&(slot==EquipmentSlot.LEGS||slot==EquipmentSlot.FEET)){
-                    float padding=slot==EquipmentSlot.LEGS?.5F:1F;
-                    fitLegHeight(model.leftLeg,padding);
-                    fitLegHeight(model.rightLeg,padding);
-                }
-                if(slot==EquipmentSlot.LEGS&&!steve){
-                    model.body.zScale=1.55F;
-                    model.leftLeg.zScale=1.55F;
-                    model.rightLeg.zScale=1.55F;
-                }
-                if(piece!=Piece.STANDARD){
-                    model.body.visible=piece==Piece.WAIST;
-                    model.leftLeg.visible=piece==Piece.LEFT;
-                    model.rightLeg.visible=piece==Piece.RIGHT;
-                }
-            }
-        };
-    }
-
-    private static void fitLegHeight(ModelPart leg,float padding){
-        // Preserve the full leg height plus a small overlap where the two armor layers meet.
-        leg.yScale*=12.5F/(12F+2F*padding);
-        offsetAlongPartY(leg,padding*leg.yScale-.25F);
-        leg.xScale*=1.06F;
-    }
-
-    private static void offsetAlongPartY(ModelPart part,float distance){
-        var offset=new Vector3f(0,distance,0);
-        offset.transform(Vector3f.XP.rotation(part.xRot));
-        offset.transform(Vector3f.YP.rotation(part.yRot));
-        offset.transform(Vector3f.ZP.rotation(part.zRot));
-        part.x+=offset.x();
-        part.y+=offset.y();
-        part.z+=offset.z();
-    }
-
-    @Override public void render(PoseStack pose,MultiBufferSource buffers,int light,Villager soldier,
-                                 float stride,float amount,float partial,float age,float yaw,float pitch){
-        if(soldier.isInvisible()||!WorkerPose.soldier(soldier))return;
-        steve=ResidentAppearanceModels.usesSteve(soldier);
-        if(steve)ResidentAppearanceModels.steveModel().copyPropertiesTo(poseModel);
-        else{
-            var villager=getParentModel();
-            var root=villager.root();
-            poseModel.young=villager.young;
-            poseModel.riding=villager.riding;
-            poseModel.head.copyFrom(root.getChild("head"));
-            poseModel.body.copyFrom(root.getChild("body"));
-            poseModel.body.zScale=1.3F;
-            poseModel.rightLeg.copyFrom(root.getChild("right_leg"));
-            poseModel.leftLeg.copyFrom(root.getChild("left_leg"));
-            poseModel.rightArm.loadPose(poseModel.rightArm.getInitialPose());
-            poseModel.leftArm.loadPose(poseModel.leftArm.getInitialPose());
-            BuilderArmsLayer.poseArms(soldier,poseModel.rightArm,poseModel.leftArm,stride,amount,age,false);
-        }
-        if(steve){
-            armor.render(pose,buffers,light,soldier,stride,amount,partial,age,yaw,pitch);
             return;
         }
 
-        var root=getParentModel().root();
-        var pieces=(SoldierArmorLayerInvoker)armor;
-        pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.CHEST,light,outerArmor);
-        if(!soldier.getItemBySlot(EquipmentSlot.LEGS).isEmpty()||!soldier.getItemBySlot(EquipmentSlot.FEET).isEmpty()){
-            renderLowerArmor(pose,buffers,soldier,light,root,pieces);
-        }
+        var root = getParentModel().root();
+        copy(sourcePose.head, root.getChild("head"));
+        copy(sourcePose.body, root.getChild("body"));
+        sourcePose.body.zScale = 1.3F;
+        copy(sourcePose.leftLeg, root.getChild("left_leg"));
+        copy(sourcePose.rightLeg, root.getChild("right_leg"));
+        sourcePose.rightArm.loadPose(sourcePose.rightArm.getInitialPose());
+        sourcePose.leftArm.loadPose(sourcePose.leftArm.getInitialPose());
+        BuilderArmsLayer.poseArms(soldier.villager, sourcePose.rightArm, sourcePose.leftArm,
+                state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, false);
 
-        var head=soldier.getItemBySlot(EquipmentSlot.HEAD).isEmpty()?null:FreshVillagerParts.head(root);
-        if(head==null){
-            pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.HEAD,light,outerArmor);
-            return;
-        }
-        pose.pushPose();
-        try{
-            head.transform(pose,true);
-            reset(poseModel.head);
-            pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.HEAD,light,outerArmor);
-        }finally{
-            pose.popPose();
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.CHEST, Piece.STANDARD, false);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, Piece.WAIST, false);
+        renderLeg(poses, collector, light, soldier, root, Piece.LEFT);
+        renderLeg(poses, collector, light, soldier, root, Piece.RIGHT);
+
+        var head = FreshVillagerParts.head(root);
+        poses.pushPose();
+        if (head != null) head.transform(poses, true);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.HEAD, Piece.STANDARD, head != null);
+        poses.popPose();
+    }
+
+    private void renderLeg(PoseStack poses, SubmitNodeCollector collector, int light,
+                           ResidentVillagerRenderState soldier, ModelPart root, Piece side) {
+        var leg = FreshVillagerParts.leg(root, side == Piece.LEFT ? "left_leg" : "right_leg");
+        poses.pushPose();
+        if (leg != null) leg.transform(poses, false);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.LEGS, side, leg != null);
+        renderPiece(poses, collector, light, soldier, EquipmentSlot.FEET, side, leg != null);
+        poses.popPose();
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void renderPiece(PoseStack poses, SubmitNodeCollector collector, int light, ResidentVillagerRenderState soldier,
+                             EquipmentSlot slot, Piece piece, boolean aligned) {
+        var stack = soldier.villager.getItemBySlot(slot);
+        var equipment = stack.get(DataComponents.EQUIPPABLE);
+        if (equipment == null || equipment.slot() != slot || equipment.assetId().isEmpty()) return;
+        var pose = new ArmorPose(soldier, sourcePose, slot, piece, aligned);
+        var vanillaModel = armorModels.get(slot);
+        var model = ForgeHooksClient.getArmorModel(pose, stack, slot, vanillaModel);
+        if (model != vanillaModel && (piece == Piece.LEFT || piece == Piece.RIGHT)) return;
+        var type = slot == EquipmentSlot.LEGS
+                ? EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS : EquipmentClientInfo.LayerType.HUMANOID;
+        equipmentRenderer.renderLayers(type, equipment.assetId().orElseThrow(), model, pose, stack,
+                poses, collector, light, soldier.outlineColor);
+    }
+
+    private static void copy(ModelPart target, ModelPart source) {
+        target.loadPose(source.storePose());
+    }
+
+    private static final class ArmorPose extends HumanoidRenderState {
+        final ResidentVillagerRenderState soldier;
+        final EquipmentSlot slot;
+        final Piece piece;
+        final boolean aligned;
+        final PartPose headPose, bodyPose, leftArmPose, rightArmPose, leftLegPose, rightLegPose;
+
+        ArmorPose(ResidentVillagerRenderState soldier, HumanoidModel<?> source, EquipmentSlot slot, Piece piece, boolean aligned) {
+            this.soldier = soldier;
+            this.slot = slot;
+            this.piece = piece;
+            this.aligned = aligned;
+            ageInTicks = soldier.ageInTicks;
+            walkAnimationPos = soldier.walkAnimationPos;
+            walkAnimationSpeed = soldier.walkAnimationSpeed;
+            xRot = soldier.xRot;
+            yRot = soldier.yRot;
+            ageScale = soldier.ageScale;
+            entityType = soldier.entityType;
+            headPose = source.head.storePose();
+            bodyPose = source.body.storePose();
+            leftArmPose = source.leftArm.storePose();
+            rightArmPose = source.rightArm.storePose();
+            leftLegPose = source.leftLeg.storePose();
+            rightLegPose = source.rightLeg.storePose();
         }
     }
 
-    private void renderLowerArmor(PoseStack pose,MultiBufferSource buffers,Villager soldier,int light,
-                                  ModelPart root,SoldierArmorLayerInvoker pieces){
-        try{
-            piece=Piece.WAIST;
-            pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.LEGS,light,innerArmor);
-            renderLower(pose,buffers,soldier,light,root,Piece.LEFT,poseModel.leftLeg);
-            renderLower(pose,buffers,soldier,light,root,Piece.RIGHT,poseModel.rightLeg);
-        }finally{
-            piece=Piece.STANDARD;
-        }
-    }
+    private static final class SoldierArmorModel extends HumanoidModel<HumanoidRenderState> {
+        private SoldierArmorModel(ModelPart root) { super(root); }
 
-    private void renderLower(PoseStack pose,MultiBufferSource buffers,Villager soldier,int light,
-                             ModelPart root,Piece side,ModelPart armorLeg){
-        pose.pushPose();
-        try{
-            piece=side;
-            if(SoldierLegPoseCapture.apply(soldier,side==Piece.LEFT,pose)){
-                reset(armorLeg);
-            }else{
-                var leg=FreshVillagerParts.leg(root,side==Piece.LEFT?"left_leg":"right_leg");
-                if(leg!=null){
-                    leg.transform(pose,false);
-                    reset(armorLeg);
-                }
+        @Override
+        public void setupAnim(HumanoidRenderState state) {
+            if (!(state instanceof ArmorPose pose)) {
+                super.setupAnim(state);
+                return;
             }
-            var pieces=(SoldierArmorLayerInvoker)armor;
-            pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.LEGS,light,innerArmor);
-            pieces.kraftcity$renderPiece(pose,buffers,soldier,EquipmentSlot.FEET,light,outerArmor);
-        }finally{
-            pose.popPose();
+            head.loadPose(pose.slot == EquipmentSlot.HEAD && pose.aligned ? PartPose.ZERO : pose.headPose);
+            body.loadPose(pose.bodyPose);
+            leftArm.loadPose(pose.leftArmPose);
+            rightArm.loadPose(pose.rightArmPose);
+            leftLeg.loadPose(pose.piece == Piece.LEFT && pose.aligned ? PartPose.ZERO : pose.leftLegPose);
+            rightLeg.loadPose(pose.piece == Piece.RIGHT && pose.aligned ? PartPose.ZERO : pose.rightLegPose);
+            if (!pose.soldier.steve) {
+                if (pose.slot == EquipmentSlot.HEAD) {
+                    offsetAlongPartY(head, -2.8F);
+                    head.yScale = .86F;
+                    head.zScale = .94F;
+                }
+                if (pose.slot == EquipmentSlot.LEGS || pose.slot == EquipmentSlot.FEET) {
+                    float padding = pose.slot == EquipmentSlot.LEGS ? .5F : 1F;
+                    fitLegHeight(leftLeg, padding);
+                    fitLegHeight(rightLeg, padding);
+                }
+                if (pose.slot == EquipmentSlot.LEGS) body.zScale = leftLeg.zScale = rightLeg.zScale = 1.55F;
+            }
+            copy(hat, head);
+            if (pose.slot == EquipmentSlot.LEGS || pose.slot == EquipmentSlot.FEET) {
+                body.visible = pose.slot == EquipmentSlot.LEGS && (pose.piece == Piece.WAIST || pose.piece == Piece.STANDARD);
+                leftLeg.visible = pose.piece == Piece.LEFT || pose.piece == Piece.STANDARD;
+                rightLeg.visible = pose.piece == Piece.RIGHT || pose.piece == Piece.STANDARD;
+            }
         }
     }
 
-    private static void reset(ModelPart part){
-        part.setPos(0,0,0);
-        part.setRotation(0,0,0);
-        part.xScale=part.yScale=part.zScale=1F;
+    private static void fitLegHeight(ModelPart leg, float padding) {
+        leg.yScale *= 12.5F / (12F + 2F * padding);
+        offsetAlongPartY(leg, padding * leg.yScale - .25F);
+        leg.xScale *= 1.06F;
+    }
+
+    private static void offsetAlongPartY(ModelPart part, float distance) {
+        var offset = new Vector3f(0, distance, 0).rotate(new Quaternionf().rotationZYX(part.zRot, part.yRot, part.xRot));
+        part.x += offset.x();
+        part.y += offset.y();
+        part.z += offset.z();
     }
 }

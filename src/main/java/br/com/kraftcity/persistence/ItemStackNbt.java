@@ -16,6 +16,14 @@ public final class ItemStackNbt {
 
     private ItemStackNbt() {}
 
+    public static CompoundTag write(ItemStack stack) {
+        return write(serverOps(), stack);
+    }
+
+    public static ItemStack read(CompoundTag saved) {
+        return read(serverOps(), saved);
+    }
+
     public static CompoundTag write(DynamicOps<Tag> ops, ItemStack stack) {
         return (CompoundTag) ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack).getOrThrow();
     }

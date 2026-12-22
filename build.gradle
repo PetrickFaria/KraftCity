@@ -15,10 +15,12 @@ sourceSets {
         if (testDirectory.present) {
             java.setSrcDirs([file(testDirectory.get())])
         }
+        java.srcDir("src/testSupport/java")
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
     visualTest {
+        java.srcDir("src/testSupport/java")
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
@@ -50,9 +52,6 @@ minecraft.runs {
     }
     register('client') {
         if (providers.gradleProperty('visual_check').present) {
-            mods {
-                register(mod_id) { sources sourceSets.main, sourceSets.visualTest }
-            }
             systemProperty 'residencias.visualCheck', 'true'
             systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present
             systemProperty 'kraftcity.builderVisualOnly', providers.gradleProperty('builder_visual_only').present
@@ -67,19 +66,27 @@ minecraft.runs {
         workingDir = layout.projectDirectory.dir('run-gametest')
         args '--tests', "${mod_id}:*", '--report', 'gametest-results.xml'
         systemProperty 'forge.enabledGameTestNamespaces', mod_id
-        mods {
-            register(mod_id) { sources sourceSets.main, sourceSets.gametest }
-        }
     }
 }
 
-tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-    dependsOn tasks.named('gametestClasses')
-}
-if (providers.gradleProperty('visual_check').present) {
-    tasks.matching { it.name == 'runClient' }.configureEach {
-        dependsOn tasks.named('visualTestClasses')
+// Forge 68 discovers exploded mods from META-INF/mods.toml on the classpath.
+// Keep the test classes and datapack entries together with the mod for test runs.
+def stageTestMod = { String taskName, SourceSet tests ->
+    def isolatedMod = layout.buildDirectory.dir("test-mods/${tests.name}")
+    def stage = tasks.register("stage${tests.name.capitalize()}Mod", Sync) {
+        from(sourceSets.main.output, tests.output)
+        into(isolatedMod)
     }
+    tasks.matching { it.name == taskName }.configureEach {
+        dependsOn(stage)
+        doFirst {
+            classpath = classpath.minus(sourceSets.main.output).plus(files(isolatedMod))
+        }
+    }
+}
+stageTestMod('runGameTestServer', sourceSets.gametest)
+if (providers.gradleProperty('visual_check').present) {
+    stageTestMod('runClient', sourceSets.visualTest)
 }
 
 tasks.withType(JavaCompile).configureEach {

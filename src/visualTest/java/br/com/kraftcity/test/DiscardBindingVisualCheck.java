@@ -77,14 +77,14 @@ final class DiscardBindingVisualCheck {
         var level=player.level();
         var pos=post(index);
         var profession=JOBS.get(index);
-        level.setDayTime(13001);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13001);
         for(var floor:BlockPos.betweenClosed(pos.offset(-4,-1,-4),pos.offset(4,-1,4)))
             level.setBlock(floor,Blocks.STONE.defaultBlockState(),3);
-        player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5,180,20);
+        player.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+2.5, java.util.Set.of(),180,20, true);
         var home=pos.west(3).below();
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level);
+        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setAge(0);
         worker.setNoAi(true);
         worker.setPos(Vec3.atBottomCenterOf(pos.south()));
@@ -116,26 +116,26 @@ final class DiscardBindingVisualCheck {
     }
 
     private static Button button(Minecraft mc,String label) {
-        if(mc.screen==null)return null;
-        for(var child:mc.screen.children())
+        if(mc.gui.screen()==null)return null;
+        for(var child:mc.gui.screen().children())
             if(child instanceof Button button&&button.getMessage().getString().equals(label))return button;
         return null;
     }
 
     private static Button discardButton(Minecraft mc,String label) {
-        if(mc.screen instanceof WorkScreen work) {
+        if(mc.gui.screen() instanceof WorkScreen work) {
             var menu=work.getMenu();
             if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.snapshot==null)return null;
-        } else if(mc.screen instanceof SoldierScreen screen) {
+        } else if(mc.gui.screen() instanceof SoldierScreen screen) {
             var menu=screen.getMenu();
             if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.state==null)return null;
         } else return null;
         var navigation=button(mc,"›");
-        boolean settingsNeeded=mc.screen instanceof SoldierScreen
+        boolean settingsNeeded=mc.gui.screen() instanceof SoldierScreen
                 ||mc.player.containerMenu instanceof WorkMenu menu
                     &&(menu.fieldLayout||menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN)
                     &&!menu.settingsPage;
-        if(settingsNeeded&&navigation!=null)navigation.onPress();
+        if(settingsNeeded&&navigation!=null)navigation.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         return button(mc,label);
     }
 
@@ -148,7 +148,7 @@ final class DiscardBindingVisualCheck {
     }
 
     private static boolean verifyAreaControls(Minecraft mc,Profession profession) {
-        if(!(mc.screen instanceof WorkScreen work))return false;
+        if(!(mc.gui.screen() instanceof WorkScreen work))return false;
         var menu=work.getMenu();
         if(menu!=mc.player.containerMenu||!menu.pos.equals(post(job))||menu.snapshot==null)return false;
         boolean lumberjack=profession==Profession.LUMBERJACK;
@@ -162,7 +162,7 @@ final class DiscardBindingVisualCheck {
                     var option=button(mc,size);
                     check(option!=null&&option.active,"Missing area option "+size+" for "+profession);
                 }
-                button(mc,"35×35×21").onPress();
+                button(mc,"35×35×21").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }else{
                 var fixed=button(mc,"7×7×5");
                 check(fixed!=null&&!fixed.active,"Trainer's fixed area must be displayed and read-only");
@@ -173,8 +173,8 @@ final class DiscardBindingVisualCheck {
         }else if(areaStep==1){
             if(menu.snapshot.size()!=width||!IndustryVisualCheck.captureReady("visual-area-"+profession.path+".png"))return false;
             check(!menu.snapshot.preview(),"Unexpected initial area preview for "+profession);
-            button(mc,"›").onPress();
-            PaletteVisualCheck.limits(mc.screen).onPress();
+            button(mc,"›").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }else{
             if(IndustryVisualCheck.bounds().stream().noneMatch(bound->bound.pos().equals(menu.pos)&&bound.size()==width
                     &&(lumberjack?bound.lumberjack():bound.butcher())))return false;
@@ -196,7 +196,7 @@ final class DiscardBindingVisualCheck {
                 check(worker!=null,"Chest interaction worker missing");
                 worker.setPos(Vec3.atBottomCenterOf(pos.north()));
                 player.closeContainer();
-                player.teleportTo(level,pos.getX()+.7,pos.getY()+.15,pos.getZ()+2.3,180F,28F);
+                player.teleportTo(level,pos.getX()+.7,pos.getY()+.15,pos.getZ()+2.3, java.util.Set.of(),180F,28F, true);
                 station.setItem(1,new ItemStack(Items.OAK_LOG));
                 var offers=new int[EmploymentData.COMMON];
                 offers[1]=1;
@@ -208,7 +208,7 @@ final class DiscardBindingVisualCheck {
             return false;
         }
         if(lidStep==1){
-            if(!serverReady||mc.screen!=null)return false;
+            if(!serverReady||mc.gui.screen()!=null)return false;
             if(!(mc.level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity a)
                     ||!(mc.level.getBlockEntity(pos.east()) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity b))return false;
             if(a.getOpenNess(1)>.05F&&b.getOpenNess(1)>.05F){
@@ -223,7 +223,7 @@ final class DiscardBindingVisualCheck {
             lidStep=2;
             return false;
         }
-        return serverReady&&mc.screen instanceof WorkScreen;
+        return serverReady&&mc.gui.screen() instanceof WorkScreen;
     }
 
     private static void recordChestSound(net.minecraftforge.client.event.sound.PlaySoundEvent event){
@@ -239,7 +239,7 @@ final class DiscardBindingVisualCheck {
     }
 
     private static Button creature(Minecraft mc,String id,boolean selected){
-        for(var element:mc.screen.children())
+        for(var element:mc.gui.screen().children())
             if(element instanceof Button row&&row.getMessage().getString().startsWith(selected?"[✓] ":"[ ] ")
                     &&row.getMessage().getString().contains(id))return row;
         return null;
@@ -252,43 +252,43 @@ final class DiscardBindingVisualCheck {
             if(trainer){
                 var wolves=button(mc,"Lobos");
                 if(wolves==null)return false;
-                wolves.onPress();
+                wolves.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }
             var open=button(mc,"Blacklist");
             if(open==null)return false;
-            open.onPress();
-            check(mc.screen instanceof CreatureBlacklistScreen,"Profession did not open the shared Blacklist");
+            open.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            check(mc.gui.screen() instanceof CreatureBlacklistScreen,"Profession did not open the shared Blacklist");
         }else if(blacklistStep==1){
             if(trainer){
                 var neutral=button(mc,"Neutros");
                 check(button(mc,"> Pacíficos")!=null&&neutral!=null
                         &&button(mc,"Hostis")==null&&button(mc,"> Hostis")==null,
                     "Trainer blacklist must open on Pacíficos and offer only Pacíficos and Neutros");
-                neutral.onPress();
+                neutral.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 var peaceful=button(mc,"Pacíficos");
                 check(button(mc,"> Neutros")!=null&&peaceful!=null,"Trainer blacklist did not switch to Neutros");
-                peaceful.onPress();
+                peaceful.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }
-            var search=mc.screen.children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
+            var search=mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                 .map(net.minecraft.client.gui.components.EditBox.class::cast).findFirst().orElseThrow();
             search.setValue(id);
         }else if(blacklistStep==2){
             var item=creature(mc,id,false);
             if(item==null)return false;
-            item.onPress();
+            item.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }else if(blacklistStep==3){
             var item=creature(mc,id,true);
             if(item==null)return false;
             if(!IndustryVisualCheck.captureReady("visual-blacklist-"+profession.path+".png"))return false;
-            item.onPress();
+            item.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }else if(blacklistStep==4){
             var item=creature(mc,id,false);
             if(item==null)return false;
-            item.onPress();
+            item.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }else{
             if(creature(mc,id,true)==null)return false;
-            mc.screen.onClose();
-            if(trainer)mc.screen.onClose();
+            mc.gui.screen().onClose();
+            if(trainer)mc.gui.screen().onClose();
             System.out.println("PROFESSIONAL_BLACKLIST_CLIENT_PASSED "+profession);
             return true;
         }
@@ -359,7 +359,7 @@ final class DiscardBindingVisualCheck {
     }
 
     private static BlockHitResult hit(BlockPos pos,Direction face) {
-        return new BlockHitResult(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getNormal()).scale(.5)),face,pos,false);
+        return new BlockHitResult(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)),face,pos,false);
     }
 
     private static void cancelThroughInput(Minecraft mc,int index) {
@@ -396,7 +396,7 @@ final class DiscardBindingVisualCheck {
                     setupPreloaded=true;
                     onServer(mc,p->{
                         var pos=post(index);
-                        p.teleportTo(p.level(),pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5,180,20);
+                        p.teleportTo(p.level(),pos.getX()+.5,pos.getY()+1,pos.getZ()+2.5, java.util.Set.of(),180,20, true);
                         p.level().getChunkAt(pos.south());
                     });
                     return false;
@@ -413,13 +413,13 @@ final class DiscardBindingVisualCheck {
                 if(checkArea(JOBS.get(index))&&!verifyAreaControls(mc,JOBS.get(index)))return false;
                 var bind=discardButton(mc,bindLabel);
                 if(bind==null)return false;
-                GuiRefinementCheck.secondary(mc.screen,bindLabel);
+                GuiRefinementCheck.secondary(mc.gui.screen(),bindLabel);
                 if(collector)check(button(mc,"Baú de Coleta")!=null,"Independent collector source button missing");
                 if(JOBS.get(index)==Profession.WOLF_TRAINER)check(button(mc,"Lobos")!=null,"Trainer policy button missing");
-                bind.onPress();
+                bind.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }
             case 2 -> {
-                if(mc.screen!=null)return false;
+                if(mc.gui.screen()!=null)return false;
                 if(!selectionActive())return false;
                 if(index==1&&cancelTarget<CANCEL_CASES) {
                     cancelThroughInput(mc,index);
@@ -448,19 +448,19 @@ final class DiscardBindingVisualCheck {
                 var unlink=discardButton(mc,unlinkLabel);
                 if(unlink==null)return false;
                 if(index==1&&cancelTarget==CANCEL_CASES){
-                    unlink.onPress();
+                    unlink.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     var replace=button(mc,"Trocar Baú");
                     check(replace!=null,"Replacement action missing");
-                    replace.onPress();
+                    replace.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     phase=8;
                     waited=0;
                     return false;
                 }
                 if(!soldierRebinding) {
-                    unlink.onPress();
+                    unlink.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     var confirm=button(mc,"Desvincular");
                     check(confirm!=null,"No confirmation "+JOBS.get(index));
-                    confirm.onPress();
+                    confirm.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 }
             }
             case 5 -> {
@@ -506,14 +506,14 @@ final class DiscardBindingVisualCheck {
                 return false;
             }
             case 8 -> {
-                if(mc.screen!=null||!selectionActive())return false;
+                if(mc.gui.screen()!=null||!selectionActive())return false;
                 click(mc,"startUseItem",BlockHitResult.miss(mc.player.getEyePosition().add(0,3,0),Direction.UP,post(index)));
                 phase=10;
                 waited=0;
                 return false;
             }
             case 9 -> {
-                if(!(mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen))return false;
+                if(!(mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen))return false;
                 onServer(mc,p->{
                     var level=p.level();
                     var station=station(level,index);
@@ -545,17 +545,17 @@ final class DiscardBindingVisualCheck {
                 if(!serverReady)return false;
                 var unlink=discardButton(mc,unlinkLabel);
                 if(unlink==null)return false;
-                unlink.onPress();
-                button(mc,"Trocar Baú").onPress();
+                unlink.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+                button(mc,"Trocar Baú").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 phase=12;
                 waited=0;
                 return false;
             }
             case 12 -> {
-                if(mc.screen!=null||!selectionActive())return false;
+                if(mc.gui.screen()!=null||!selectionActive())return false;
                 var target=alternateBox(index);
                 // The post stands between the old position and the new chest.
-                onServer(mc,p->p.teleportTo(p.level(),target.getX()+.5,target.getY()+1,target.getZ()-1.5,0,20));
+                onServer(mc,p->p.teleportTo(p.level(),target.getX()+.5,target.getY()+1,target.getZ()-1.5, java.util.Set.of(),0,20, true));
                 phase=13;
                 waited=0;
                 return false;

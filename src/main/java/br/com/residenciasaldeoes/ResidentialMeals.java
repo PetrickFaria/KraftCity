@@ -538,11 +538,11 @@ public final class ResidentialMeals {
             if (!ItemStack.matches(actual, expected)) {
                 if (!actual.isEmpty()) {
                     var remainder = source.insertItem(slot, actual, false);
-                    if (!remainder.isEmpty()) resident.spawnAtLocation(remainder);
+                    if (!remainder.isEmpty()) resident.spawnAtLocation((net.minecraft.server.level.ServerLevel)resident.level(),remainder);
                 }
                 continue;
             }
-            cargo.add(actual.save(new CompoundTag()));
+            cargo.add(br.com.kraftcity.persistence.ItemStackNbt.write(actual));
             missing -= actual.getCount();
         }
         job.put("cargo", cargo);
@@ -554,7 +554,7 @@ public final class ResidentialMeals {
 
     private static int count(ListTag cargo) {
         int total=0;
-        for(var entry:cargo)total+=ItemStack.of((CompoundTag)entry).getCount();
+        for(var entry:cargo)total+=br.com.kraftcity.persistence.ItemStackNbt.read((CompoundTag)entry).getCount();
         return total;
     }
 
@@ -703,14 +703,14 @@ public final class ResidentialMeals {
         }
         var cargo = job.getListOrEmpty("cargo");
         while (moved > 0) {
-            var stack = ItemStack.of(cargo.getCompoundOrEmpty(0));
+            var stack = br.com.kraftcity.persistence.ItemStackNbt.read(cargo.getCompoundOrEmpty(0));
             int used = Math.min(moved, stack.getCount());
             moved -= used;
             stack.shrink(used);
             if (stack.isEmpty()) cargo.remove(0);
-            else cargo.set(0, stack.save(new CompoundTag()));
+            else cargo.set(0, br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         }
-        resident.swing(InteractionHand.MAIN_HAND);
+        resident.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         level.gameEvent(resident, GameEvent.BLOCK_CHANGE, pos);
         if(cargoCount(job)>0&&nextDeliveryPlate(level,home,resident,job,food,pos))return true;
         saveCargo(resident, job);
@@ -824,7 +824,7 @@ public final class ResidentialMeals {
             var diner=MealReservations.diner(level,plate);
             if(diner==null||diner.position==null)continue;
             var feet=diner.position;
-            var direction=Direction.getNearest(feet.getX()-plate.getX(),0,feet.getZ()-plate.getZ());
+            var direction=Direction.getApproximateNearest(feet.getX()-plate.getX(),0,feet.getZ()-plate.getZ());
             candidates.add(feet.relative(direction));
             candidates.add(feet.relative(direction.getClockWise()));
             candidates.add(feet.relative(direction.getCounterClockWise()));
@@ -1013,7 +1013,7 @@ public final class ResidentialMeals {
         lookAtMeal(resident, pos);
         if (!task.contains("bite_at")) {
             FarmerLogistics.stopRoute(resident);
-            resident.swing(InteractionHand.MAIN_HAND);
+            resident.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
             task.putLong("bite_at", now + EAT_TICKS);
         } else if (now >= task.getLongOr("bite_at", 0L)) {
             var state = level.getBlockState(pos);
@@ -1029,7 +1029,7 @@ public final class ResidentialMeals {
                     tags.putLong(LAST_DUSK_MEAL,Math.floorDiv(dayTime,24_000));
                 level.gameEvent(resident, GameEvent.EAT, pos);
                 level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, .8F, 1F);
-                level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(food.particle)),
+                level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, food.particle),
                         resident.getX(), resident.getEyeY() - .25, resident.getZ(), 6, .13, .08, .13, .02);
             }
             task.remove("bite_at");
@@ -1293,7 +1293,7 @@ public final class ResidentialMeals {
 
     private static BlockPos sideStep(ServerLevel level,Villager resident,BlockPos target,double remaining,long now,int retries){
         var from=resident.blockPosition();
-        var forward=Direction.getNearest(target.getX()-from.getX(),0,target.getZ()-from.getZ());
+        var forward=Direction.getApproximateNearest(target.getX()-from.getX(),0,target.getZ()-from.getZ());
         if(forward.getAxis().isVertical())return null;
         var left=forward.getClockWise();
         for(var direction:List.of(left,left.getOpposite(),forward.getOpposite())){
@@ -1337,9 +1337,9 @@ public final class ResidentialMeals {
                 && plate.equals(target.currentBlockPosition())) brain.eraseMemory(memory);
         var look = resident.getLookControl();
         var point = Vec3.atCenterOf(plate);
-        if (look.isLookingAtTarget() && look.getWantedX() == point.x && look.getWantedY() == point.y
-                && look.getWantedZ() == point.z) {
-            ((br.com.residenciasaldeoes.mixin.MealLookControlAccessor) look).kraftcity$setLookAtCooldown(0);
+        if (look.isLookingAtTarget() && look.getWantedPosition().equals(point)
+                && look instanceof br.com.residenciasaldeoes.mixin.MealLookControlAccessor reset) {
+            reset.kraftcity$setLookAtCooldown(0);
         }
     }
 
@@ -1371,7 +1371,7 @@ public final class ResidentialMeals {
         var tags=resident.getPersistentData();
         var stock=tags.getCompoundOrEmpty(READY_CARGO);
         for(var meal:MENU)for(var entry:stock.getListOrEmpty(meal.name()))
-            resident.spawnAtLocation(ItemStack.of((CompoundTag)entry));
+            resident.spawnAtLocation((net.minecraft.server.level.ServerLevel)resident.level(),br.com.kraftcity.persistence.ItemStackNbt.read((CompoundTag)entry));
         tags.remove(READY_CARGO);
         tags.remove(PARTIAL_MEAL_UNTIL);
         stopEating(resident);

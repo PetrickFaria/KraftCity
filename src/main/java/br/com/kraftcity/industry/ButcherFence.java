@@ -62,21 +62,23 @@ final class ButcherFence {
     private ButcherFence() {}
 
     private static ItemStack stock(EmploymentData.Station station, String key) {
-        return ItemStack.of(station.industry.getCompoundOrEmpty(key));
+        return br.com.kraftcity.persistence.ItemStackNbt.read(station.industry.getCompoundOrEmpty(key));
     }
 
     private static void store(EmploymentData.Station station, String key, ItemStack stack) {
         if (stack.isEmpty()) station.industry.remove(key);
-        else station.industry.put(key, stack.save(new net.minecraft.nbt.CompoundTag()));
+        else station.industry.put(key, br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         station.setChanged();
     }
 
     static ItemStack craft(ServerLevel level, ItemStack... input) {
-        var grid = new CraftingContainer(CRAFTING, 3, 3);
-        for (int i = 0; i < input.length; i++) grid.setItem(i, input[i].copy());
-        return level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level)
-                .filter(recipe -> recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty))
-                .map(recipe -> recipe.assemble(grid)).orElse(ItemStack.EMPTY);
+        var cells=net.minecraft.core.NonNullList.withSize(9,ItemStack.EMPTY);
+        for(int i=0;i<input.length;i++)cells.set(i,input[i].copy());
+        var grid=net.minecraft.world.item.crafting.CraftingInput.ofPositioned(3,3,cells).input();
+        return level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING,grid,level)
+                .map(net.minecraft.world.item.crafting.RecipeHolder::value)
+                .filter(recipe->recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty))
+                .map(recipe->recipe.assemble(grid)).orElse(ItemStack.EMPTY);
     }
 
     private static ItemStack product(ServerLevel level, ItemStack planks, boolean gate) {
@@ -126,7 +128,7 @@ final class ButcherFence {
             changed=true;
         }
         for(int i=stock.size()-1;i>=0;i--){
-            var item=ItemStack.of(stock.getCompoundOrEmpty(i));
+            var item=br.com.kraftcity.persistence.ItemStackNbt.read(stock.getCompoundOrEmpty(i));
             if(item.isEmpty()||IndustrialWork.insert(station,item,true)){
                 stock.remove(i);
                 changed=true;
@@ -140,7 +142,7 @@ final class ButcherFence {
     }
 
     private static void saveRetired(ListTag stock,ItemStack item){
-        if(!item.isEmpty())stock.add(item.save(new CompoundTag()));
+        if(!item.isEmpty())stock.add(br.com.kraftcity.persistence.ItemStackNbt.write(item));
     }
 
     static boolean tick(ServerLevel level, EmploymentData.Station station, Villager worker) {
@@ -477,8 +479,8 @@ final class ButcherFence {
     private static List<BlockPos> manualGates(ServerLevel level,EmploymentData.Station station,AABB area){
         var gates=new ArrayList<BlockPos>();
         var search=area.inflate(2,0,2);
-        for(var pos:BlockPos.betweenClosed(new BlockPos(search.minX,search.minY,search.minZ),
-                new BlockPos(search.maxX,search.maxY-1,search.maxZ))){
+        for(var pos:BlockPos.betweenClosed(BlockPos.containing(search.minX,search.minY,search.minZ),
+                BlockPos.containing(search.maxX,search.maxY-1,search.maxZ))){
             if(!level.hasChunkAt(pos))continue;
             var state=level.getBlockState(pos);
             if(state.getBlock() instanceof FenceGateBlock&&manualGateInward(station,pos,state,area)!=null)
@@ -635,7 +637,7 @@ final class ButcherFence {
     private static boolean steerThroughGate(ServerLevel level,Animal animal,GateCrossing route){
         var start=animal.position();
         var gate=Vec3.atBottomCenterOf(route.gate());
-        var axis=Vec3.atLowerCornerOf(route.direction().getNormal());
+        var axis=Vec3.atLowerCornerOf(route.direction().getUnitVec3i());
         var difference=start.subtract(gate);
         double progress=difference.dot(axis);
         var exit=Vec3.atBottomCenterOf(route.exit());
@@ -698,7 +700,7 @@ final class ButcherFence {
             return false;
         var inward=manualGateInward(station,gate,state,IndustrialWork.area(level,station));
         if(inward==null)return false;
-        var axis=Vec3.atLowerCornerOf(inward.getNormal());
+        var axis=Vec3.atLowerCornerOf(inward.getUnitVec3i());
         var direction=worker.position().subtract(Vec3.atBottomCenterOf(gate)).dot(axis)<0?inward.getOpposite():inward;
         var landing=passageEnd(level,gate.relative(direction),direction);
         return landing!=null&&gateLanding(level,worker,landing)>=0;
@@ -735,7 +737,7 @@ final class ButcherFence {
         if (!level.setBlock(target, state, Block.UPDATE_ALL)) return false;
         if(replacingRail){
             var recovered=new ItemStack(previous.getBlock());
-            if(!recovered.isEmpty())reserved(station).add(recovered.save(new CompoundTag()));
+            if(!recovered.isEmpty())reserved(station).add(br.com.kraftcity.persistence.ItemStackNbt.write(recovered));
         }
         stack.shrink(1);
         store(station, productKey, stack);
@@ -785,7 +787,7 @@ final class ButcherFence {
         var finish=passageEnd(level,gate.relative(direction),direction);
         if(start==null||finish==null)return -1;
         var origin=Vec3.atBottomCenterOf(start);
-        var axis=Vec3.atLowerCornerOf(direction.getNormal());
+        var axis=Vec3.atLowerCornerOf(direction.getUnitVec3i());
         var offset=worker.position().subtract(origin);
         double progress=offset.dot(axis);
         int length=start.distManhattan(finish);
@@ -863,7 +865,7 @@ final class ButcherFence {
         int samples=(int)Math.ceil(start.distanceTo(end)*5);
         for(int i=1;i<=samples;i++){
             var point=start.lerp(end,i/(double)samples);
-            var feet=new BlockPos(point);
+            var feet=BlockPos.containing(point);
             var box=worker.getBoundingBox().move(point.subtract(worker.position())).deflate(.01);
             if(!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty()||!level.noCollision(worker,box))return false;
         }
@@ -874,7 +876,7 @@ final class ButcherFence {
         int samples=(int)Math.ceil(distance*5);
         for(int i=1;i<=samples;i++){
             var sample=start.lerp(end,i/(double)samples);
-            var feet=new BlockPos(sample);
+            var feet=BlockPos.containing(sample);
             var support=feet.below();
             var box=worker.getBoundingBox().move(sample.subtract(start)).deflate(.01);
             if(!level.hasChunkAt(feet)||!level.getFluidState(feet).isEmpty()
@@ -1064,7 +1066,7 @@ final class ButcherFence {
         var items=station.industry.getListOrEmpty(SUPPLY);
         var pieces=new ArrayList<ItemStack>();
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
+            var stack=br.com.kraftcity.persistence.ItemStackNbt.read(items.getCompoundOrEmpty(i));
             if(!stack.isEmpty())pieces.add(stack);
         }
         return pieces;
@@ -1073,7 +1075,7 @@ final class ButcherFence {
     private static ItemStack takeReserved(EmploymentData.Station station,boolean gate){
         var items=reserved(station);
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
+            var stack=br.com.kraftcity.persistence.ItemStackNbt.read(items.getCompoundOrEmpty(i));
             if(!(gate?gate(stack):rail(stack)))continue;
             items.remove(i);
             store(station,gate?GATE:FENCES,stack);
@@ -1086,7 +1088,7 @@ final class ButcherFence {
         int total=stock(station,gate?GATE:FENCES).getCount();
         var items=reserved(station);
         for(int i=0;i<items.size();i++){
-            var stack=ItemStack.of(items.getCompoundOrEmpty(i));
+            var stack=br.com.kraftcity.persistence.ItemStackNbt.read(items.getCompoundOrEmpty(i));
             if(gate?gate(stack):rail(stack))total+=stack.getCount();
         }
         return total;
@@ -1097,7 +1099,7 @@ final class ButcherFence {
             var stack=station.getItem(slot);
             if(!(gate?gate(stack):rail(stack)))continue;
             var taken=station.removeItem(slot,Math.min(stack.getCount(),missing));
-            reserved(station).add(taken.save(new CompoundTag()));
+            reserved(station).add(br.com.kraftcity.persistence.ItemStackNbt.write(taken));
             missing-=taken.getCount();
         }
         return Math.max(0,missing);
@@ -1130,7 +1132,7 @@ final class ButcherFence {
             if(part.isEmpty())return -1;
             int count=Math.min(credit,makeGate?gates:fences);
             part.setCount(count);
-            reserved(station).add(part.save(new CompoundTag()));
+            reserved(station).add(br.com.kraftcity.persistence.ItemStackNbt.write(part));
             credit-=count;
             station.industry.putInt("fence_piece_credit",credit);
             station.setChanged();

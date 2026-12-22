@@ -85,7 +85,7 @@ final class MilitaryArea {
 
         // A long path can skip the descent node and point back through the post.
         // Step toward an open landing before asking the navigator for that path.
-        var facing=Direction.getNearest(offset.x,0,offset.z);
+        var facing=Direction.getApproximateNearest(offset.x,0,offset.z);
         var landing=post.relative(facing);
         var floor=landing.below();
         var landingPoint=Vec3.atBottomCenterOf(landing);
@@ -105,7 +105,7 @@ final class MilitaryArea {
         var origin=soldier.position();
         var offset=origin.subtract(center);
         if(offset.horizontalDistanceSqr()>4)return false;
-        var side=Direction.getNearest(offset.x,0,offset.z);
+        var side=Direction.getApproximateNearest(offset.x,0,offset.z);
         var targetOffset=target.subtract(center);
         if(targetOffset.x*side.getStepX()+targetOffset.z*side.getStepZ()>=0)return false;
         var clearance=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(post)).inflate(soldier.getBbWidth()/2,0,soldier.getBbWidth()/2);
@@ -184,7 +184,7 @@ final class MilitaryArea {
     private boolean crossResidencePassage(ServerLevel level,Villager soldier,ResidenceExit exit){
         var gate=exit.gate();
         var outside=Vec3.atBottomCenterOf(exit.outside());
-        var outward=Direction.getNearest(outside.x-gate.getX()-.5,0,outside.z-gate.getZ()-.5);
+        var outward=Direction.getApproximateNearest(outside.x-gate.getX()-.5,0,outside.z-gate.getZ()-.5);
         var navigation=soldier.getNavigation();
         if(!navigation.isDone()&&exit.outside().equals(navigation.getTargetPos()))
             return moveInResidence(soldier,exit.outside());
@@ -265,7 +265,7 @@ final class MilitaryArea {
     }
 
     boolean canReach(Villager soldier,Vec3 destination){
-        var position=new BlockPos(destination);
+        var position=BlockPos.containing(destination);
         if(!contains(destination)||!soldier.level().hasChunkAt(position))return false;
         ensureGroundContact(soldier);
         var path=route(soldier,position);
@@ -273,7 +273,7 @@ final class MilitaryArea {
     }
 
     boolean patrol(ServerLevel level,Villager soldier,Vec3 destination){
-        var pos=new BlockPos(destination);
+        var pos=BlockPos.containing(destination);
         if(!contains(destination)||!level.hasChunkAt(pos)||ResidentialRoutes.inside(level,pos))return false;
         ensureGroundContact(soldier);
         var path=route(soldier,pos);
@@ -289,7 +289,7 @@ final class MilitaryArea {
 
     boolean move(Villager soldier,Vec3 destination,double speed,java.util.function.Predicate<Vec3> allowed){
         if(!contains(destination)||!allowed.test(destination))return false;
-        var pos=new BlockPos(destination);
+        var pos=BlockPos.containing(destination);
         if(!soldier.level().hasChunkAt(pos))return false;
         var navigation=soldier.getNavigation();
         var current=navigation.getPath();
@@ -318,7 +318,7 @@ final class MilitaryArea {
             while(destination.getY()>level.getMinY()&&level.getBlockState(destination.below()).isAir())
                 destination=destination.below();
         }else{
-            while(destination.getY()<(level.getMaxY() + 1)-1&&level.getBlockState(destination).getMaterial().isSolid())
+            while(destination.getY()<(level.getMaxY() + 1)-1&&level.getBlockState(destination).isSolid())
                 destination=destination.above();
         }
         // Vanilla's default range can discard a valid distant destination before examining its path.

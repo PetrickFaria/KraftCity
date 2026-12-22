@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "residenciasaldeoes:emerald"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "residenciasaldeoes:emerald"
+      }
+    ]
+  }
+}

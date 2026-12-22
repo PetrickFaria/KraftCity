@@ -835,8 +835,8 @@ public final class Military {
         }
         if(!v.hasLineOfSight(t)){area.move(v,t.position(),MilitaryArea.CHASE);shield(v,true);return;}
         v.getNavigation().stop();if(now<s.military.getLongOr("attackAt", 0L)){shield(v,true);return;}
-        v.stopUsingItem();v.swing(InteractionHand.MAIN_HAND);
-        if(v.doHurtTarget(t)){s.military.putLong("lastMeleeHitAt",now);if(weapon.getItem() instanceof SwordItem||weapon.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP))weapon.hurtAndBreak(1,v,e->e.broadcastBreakEvent(EquipmentSlot.MAINHAND));s.setChanged();}
+        v.stopUsingItem();v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        if(v.doHurtTarget(l,t)){s.military.putLong("lastMeleeHitAt",now);if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP))weapon.hurtAndBreak(1,v, EquipmentSlot.MAINHAND);s.setChanged();}
         s.military.putLong("attackAt",now+28);s.military.putLong("retreatUntil",now+10);
     }
     private static void faceThreat(Villager soldier,LivingEntity threat,boolean turnBody){
@@ -854,7 +854,7 @@ public final class Military {
         }
     }
 
-    static void shield(Villager v,boolean enabled){if(enabled&&v.getOffhandItem().canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)&&!v.isUsingItem())v.startUsingItem(InteractionHand.OFF_HAND);}
+    static void shield(Villager v,boolean enabled){if(enabled&&v.getOffhandItem().has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS)&&!v.isUsingItem())v.startUsingItem(InteractionHand.OFF_HAND);}
     private static int ammo(EmploymentData.Station s){for(int i=0;i<31;i++)if(s.getItem(i).getItem() instanceof ArrowItem)return i;return -1;}
     private static void stopAim(EmploymentData.Station station,Villager soldier){
         station.military.remove("drawAt");
@@ -885,10 +885,10 @@ public final class Military {
             s.military.remove("drawAt");v.stopUsingItem();return;
         }
         boolean crossbow=weapon.getItem() instanceof CrossbowItem;
-        if(crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L)-CrossbowItem.getChargeDuration(weapon)){
+        if(crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L)-CrossbowItem.getChargeDuration(weapon,v)){
             s.military.remove("drawAt");v.stopUsingItem();return;
         }
-        int load=crossbow?CrossbowItem.getChargeDuration(weapon):20;
+        int load=crossbow?CrossbowItem.getChargeDuration(weapon,v):20;
         if(stationary&&!(crossbow&&CrossbowItem.isCharged(weapon))){
             if(!s.military.contains("drawAt")){
                 s.military.putLong("drawAt",l.getGameTime());
@@ -916,36 +916,39 @@ public final class Military {
         if(crossbow&&CrossbowItem.isCharged(weapon)){
             if(l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L))return;
             v.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,lookPoint);
-            CrossbowItem.performShooting(l,v,InteractionHand.MAIN_HAND,weapon,speed,.35F);
-            CrossbowItem.setCharged(weapon,false);
+            ((CrossbowItem)weapon.getItem()).performShooting(l,v,InteractionHand.MAIN_HAND,weapon,speed,.35F,null);
             s.military.putLong("crossbowReadyAt",l.getGameTime()+60);
             s.military.remove("drawAt");v.stopUsingItem();s.setChanged();return;
         }
         if(!s.military.contains("drawAt")){s.military.putLong("drawAt",l.getGameTime());v.stopUsingItem();v.startUsingItem(InteractionHand.MAIN_HAND);return;}
-        int quick=EnchantmentHelper.getItemEnchantmentLevel(Enchantments.QUICK_CHARGE,weapon);
+        int quick=enchantment(l,Enchantments.QUICK_CHARGE,weapon);
         load=crossbow?Math.max(5,25-5*quick):20;
         if(l.getGameTime()-s.military.getLongOr("drawAt", 0L)<load
             ||weapon.getItem() instanceof BowItem&&l.getGameTime()<MilitaryBow.readyAt(s,v)
             ||crossbow&&l.getGameTime()<s.military.getLongOr("crossbowReadyAt", 0L))return;
-        int slot=ammo(s);if(slot<0)return;var ammunition=s.getItem(slot);boolean infinity=weapon.getItem() instanceof BowItem&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS,weapon)>0&&ammunition.is(Items.ARROW);
-        int shots=weapon.getItem() instanceof CrossbowItem&&EnchantmentHelper.getItemEnchantmentLevel(Enchantments.MULTISHOT,weapon)>0?3:1;
+        int slot=ammo(s);if(slot<0)return;var ammunition=s.getItem(slot);boolean infinity=weapon.getItem() instanceof BowItem&&enchantment(l,Enchantments.INFINITY,weapon)>0&&ammunition.is(Items.ARROW);
+        int shots=weapon.getItem() instanceof CrossbowItem&&enchantment(l,Enchantments.MULTISHOT,weapon)>0?3:1;
         int fired=0;
         for(int i=0;i<shots;i++){
-            var arrow=((ArrowItem)ammunition.getItem()).createArrow(l,ammunition,v);arrow.setEnchantmentEffectsFromEntity(v,1F);arrow.setBaseDamage(weapon.getItem() instanceof CrossbowItem?2:arrow.getBaseDamage());
+            var arrow=((ArrowItem)ammunition.getItem()).createArrow(l,ammunition,v,weapon);if(crossbow)arrow.setBaseDamage(2);else arrow.setBaseDamageFromMob(1F);
             if (weapon.getItem() instanceof MaterialBow bow) bow.customArrow(arrow);
             else if(stationary&&weapon.getItem() instanceof BowItem bow)arrow=bow.customArrow(arrow);
-            if(weapon.getItem() instanceof CrossbowItem){arrow.setShotFromCrossbow(true);arrow.setPierceLevel((byte)EnchantmentHelper.getItemEnchantmentLevel(Enchantments.PIERCING,weapon));}
-            if(EnchantmentHelper.getItemEnchantmentLevel(Enchantments.FLAMING_ARROWS,weapon)>0)arrow.setSecondsOnFire(100);
+            if(enchantment(l,Enchantments.FLAME,weapon)>0)arrow.igniteForSeconds(100);
             arrow.pickup=net.minecraft.world.entity.projectile.arrow.AbstractArrow.Pickup.DISALLOWED;
             arrow.shoot(direction.x,direction.y,direction.z,speed,.35F);
-            if(shots>1)arrow.setDeltaMovement(arrow.getDeltaMovement().yRot((float)Math.toRadians((i-1)*10)));arrow.getPersistentData().putUUID("KCSoldierShot",v.getUUID());
+            if(shots>1)arrow.setDeltaMovement(arrow.getDeltaMovement().yRot((float)Math.toRadians((i-1)*10)));arrow.getPersistentData().store("KCSoldierShot",net.minecraft.core.UUIDUtil.CODEC,v.getUUID());
             if(weapon.getItem() instanceof BowItem)arrow.getPersistentData().putBoolean("KCSoldierBow",true);
             if(l.addFreshEntity(arrow))fired++;
         }
         if(fired==0){s.military.remove("drawAt");v.stopUsingItem();return;}
         if(crossbow)s.military.putLong("crossbowReadyAt",l.getGameTime()+60);
-        if(!infinity)ammunition.shrink(1);weapon.hurtAndBreak(fired,v,e->e.broadcastBreakEvent(EquipmentSlot.MAINHAND));s.military.remove("drawAt");v.stopUsingItem();s.setChanged();
+        if(!infinity)ammunition.shrink(1);weapon.hurtAndBreak(fired,v, EquipmentSlot.MAINHAND);s.military.remove("drawAt");v.stopUsingItem();s.setChanged();
     }
+    private static int enchantment(ServerLevel level, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> key, ItemStack stack) {
+        return EnchantmentHelper.getItemEnchantmentLevel(
+                level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(key), stack);
+    }
+
     private static boolean retreat(ServerLevel level,EmploymentData.Station station,Villager soldier,MilitaryArea area){
         var threats=level.getEntitiesOfClass(Mob.class,soldier.getBoundingBox().inflate(6),mob->
             mob!=soldier&&mob.isAlive()&&!ally(level,soldier,mob)&&mob.distanceToSqr(soldier)<=36
@@ -966,7 +969,7 @@ public final class Military {
         for(var point:candidates){
             if(clearance(point,threats)<=current+.5)break;
             if(area.move(soldier,point,MilitaryArea.CHASE,node->{
-                var feet=new BlockPos(node);
+                var feet=BlockPos.containing(node);
                 return !MilitaryLoot.blocked(newlyEntered,node)&&level.getFluidState(feet).isEmpty()
                     &&!level.getFluidState(feet.below()).is(net.minecraft.tags.FluidTags.LAVA)
                     &&Math.abs(node.y-origin.y)<=1&&clearance(node,threats)>=Math.min(current,4)-.25;
@@ -988,7 +991,7 @@ public final class Military {
         var c=dead.getPersistentData().getCompoundOrEmpty("KCMilitaryContributors");
         if(c.isEmpty())return;
         dead.getPersistentData().remove("KCMilitaryContributors");
-        long now=l.getGameTime();int reward=l.getGameRules().get(GameRules.MOB_DROPS)?dead.getExperienceReward():0;
+        long now=l.getGameTime();int reward=l.getGameRules().get(GameRules.MOB_DROPS)?dead.getExperienceReward(l,killer):0;
         UUID finalSoldier=killer instanceof LivingEntity v&&isSoldier(v)?v.getUUID():null;
         UUID last=dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).isPresent()?dead.getPersistentData().read("KCMilitaryLast", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
         for(String key:c.keySet())try{UUID id=UUID.fromString(key);if(now-c.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get()||now<c.getLongOr(key, 0L))continue;
@@ -1005,9 +1008,20 @@ public final class Military {
     }
     public static SoldierZombie zombify(ServerLevel l,Villager v){
         var s=station(v);if(!military(s))return null;var z=MilitaryModule.ZOMBIE.get().create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(z==null)return null;
-        v.stopSleeping();z.setUUID(v.getUUID());z.moveTo(v.getX(),v.getY(),v.getZ(),v.getYRot(),v.getXRot());z.setVillagerData(v.getVillagerData());z.setCustomName(v.getCustomName());z.getPersistentData().merge(v.getPersistentData().copy());s.military.putBoolean("zombie",true);var snapshot=v.saveWithoutId(new CompoundTag());snapshot.remove("HandItems");snapshot.remove("ArmorItems");s.military.put("villager",snapshot);s.military.remove("target");
+        v.stopSleeping();z.setUUID(v.getUUID());z.snapTo(v.getX(),v.getY(),v.getZ(),v.getYRot(),v.getXRot());z.setVillagerData(v.getVillagerData());z.setCustomName(v.getCustomName());z.getPersistentData().merge(v.getPersistentData().copy());s.military.putBoolean("zombie",true);var snapshot=saveSoldier(l,v);s.military.put("villager",snapshot);s.military.remove("target");
         stats(l,z);z.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(v.getAttributeBaseValue(Attributes.ATTACK_DAMAGE));z.setHealth(Math.max(1,Math.min(v.getHealth(),z.getMaxHealth())));bind(s,z);TRANSFERRING.add(v.getUUID());try{for(var slot:GEAR)v.setItemSlot(slot,ItemStack.EMPTY);v.discard();l.addFreshEntity(z);}finally{TRANSFERRING.remove(v.getUUID());}s.setChanged();if(l.getEntity(z.getUUID())==z)notice(l,s,z,"zombified");return z;
     }
+    private static CompoundTag saveSoldier(ServerLevel level, Villager villager) {
+        var output=net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING,level.registryAccess());
+        villager.saveWithoutId(output);
+        var snapshot=output.buildResult();
+        snapshot.remove("equipment");
+        snapshot.remove("HandItems");
+        snapshot.remove("ArmorItems");
+        return snapshot;
+    }
+
     public static void detachZombie(ServerLevel level,EmploymentData.Station station){
         if(!station.military.getBooleanOr("zombie", false))return;
         EmploymentData.get(level).saveDetachedSoldier(station.worker,station.military.getCompoundOrEmpty("villager"));
@@ -1021,7 +1035,7 @@ public final class Military {
         boolean attached=military(s)&&s.military.getBooleanOr("zombie", false);
         var nbt=attached?s.military.getCompoundOrEmpty("villager").copy():data.detachedSoldier(z.getUUID());
         if(!attached&&nbt.isEmpty())return null;
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");v.load(nbt);v.setUUID(z.getUUID());v.moveTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().setProfession(VillagerProfession.NONE));
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");nbt.remove("equipment");v.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,l.registryAccess(),nbt));v.setUUID(z.getUUID());v.snapTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().withProfession(l.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION).getOrThrow(VillagerProfession.NONE)));
         if(attached){s.military.remove("zombie");s.military.remove("villager");s.setChanged();}
         data.forgetDetachedSoldier(z.getUUID());
         for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);
@@ -1032,7 +1046,7 @@ public final class Military {
     }
     public static void death(ServerLevel l,LivingEntity v){
         var s=station(v);if(!military(s))return;boolean drops=l.getGameRules().get(GameRules.MOB_DROPS);
-        for(int i=0;i<6;i++){var stack=s.equipment.removeItemNoUpdate(i);if(drops&&!stack.isEmpty()&&!EnchantmentHelper.hasVanishingCurse(stack))v.spawnAtLocation(stack);}
+        for(int i=0;i<6;i++){var stack=s.equipment.removeItemNoUpdate(i);if(drops&&!stack.isEmpty()&&!EnchantmentHelper.has(stack,net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_EQUIPMENT_DROP))v.spawnAtLocation((net.minecraft.server.level.ServerLevel)v.level(),stack);}
         if(v instanceof Mob mob)for(var slot:GEAR)mob.setItemSlot(slot,ItemStack.EMPTY);
         var message=noticeMessage(l,v,"died");
         if(v instanceof Villager villager)br.com.residenciasaldeoes.ResidentialMeals.cancel(l,villager);

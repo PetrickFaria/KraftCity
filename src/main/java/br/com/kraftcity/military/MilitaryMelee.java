@@ -11,7 +11,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ToolActions;
@@ -64,11 +63,11 @@ final class MilitaryMelee {
         hold(soldier,target);
         if(now<attackAt)return;
         soldier.stopUsingItem();
-        soldier.swing(InteractionHand.MAIN_HAND);
-        if(soldier.doHurtTarget(target)){
+        soldier.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        if(soldier.doHurtTarget((net.minecraft.server.level.ServerLevel) soldier.level(),target)){
             station.military.putLong("lastMeleeHitAt",now);
-            if(weapon.getItem() instanceof SwordItem||weapon.canPerformAction(ToolActions.SWORD_SWEEP))
-                weapon.hurtAndBreak(1,soldier,entity->entity.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+            if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(ToolActions.SWORD_SWEEP))
+                weapon.hurtAndBreak(1,soldier, EquipmentSlot.MAINHAND);
         }
         station.military.putLong("attackAt",now+COOLDOWN);
         station.setChanged();
@@ -102,7 +101,7 @@ final class MilitaryMelee {
         var away=offset.normalize();
         for(double angle:new double[]{0,Math.PI/3,-Math.PI/3}){
             var destination=from.add(away.yRot((float)angle).scale(1.25));
-            var tested=Vec3.atBottomCenterOf(new BlockPos(destination));
+            var tested=Vec3.atBottomCenterOf(BlockPos.containing(destination));
             if(!area.contains(tested)||destination.distanceToSqr(target.position())<=from.distanceToSqr(target.position())+.3)continue;
             if(safeStep(level,soldier,area,destination))return destination;
         }
@@ -122,7 +121,7 @@ final class MilitaryMelee {
         if(Math.abs(from.y-destination.y)>.25||soldier.isInWater())return false;
         for(int step=1;step<=4;step++){
             var point=from.lerp(destination,step/4.0);
-            var feet=new BlockPos(point);
+            var feet=BlockPos.containing(point);
             if(!area.contains(point)||!level.hasChunkAt(feet))return false;
             var floor=level.getBlockState(feet.below());
             var at=level.getBlockState(feet);

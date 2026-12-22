@@ -259,7 +259,7 @@ public final class FarmerLogistics {
         var feet=Vec3.atBottomCenterOf(pos);
         var center=Vec3.atCenterOf(pos);
         double dx=v.getX()-feet.x,dz=v.getZ()-feet.z;
-        boolean sameColumn=new BlockPos(v.getX(),pos.getY(),v.getZ()).equals(pos);
+        boolean sameColumn=BlockPos.containing(v.getX(),pos.getY(),v.getZ()).equals(pos);
         if((accuracy!=0||sameColumn)&&dx*dx+dz*dz<=radius*radius&&Math.abs(v.getY()-feet.y)<=.85&&visible(l,v,center,pos)){
             ROUTES.remove(v);
             AIRBORNE_SINCE.remove(v);
@@ -418,8 +418,8 @@ public final class FarmerLogistics {
         var center=area.getCenter();
         if(v.distanceToSqr(center)>400){
             var waypoint=DefaultRandomPos.getPosTowards(v,16,5,center,Math.PI/4);
-            if(waypoint!=null&&l.hasChunkAt(new BlockPos(waypoint))
-                &&waypoint.distanceToSqr(center)<v.distanceToSqr(center))approachCell(l,v,new BlockPos(waypoint),false);
+            if(waypoint!=null&&l.hasChunkAt(BlockPos.containing(waypoint))
+                &&waypoint.distanceToSqr(center)<v.distanceToSqr(center))approachCell(l,v,BlockPos.containing(waypoint),false);
         }
     }
 
@@ -651,7 +651,7 @@ public final class FarmerLogistics {
 
     private static int approachPickup(ServerLevel level,Villager worker,ItemEntity item,AABB area,List<NeighborFarm> farms,
                                       boolean field,boolean raised,boolean avoidContainers,boolean avoidLivestock){
-        var origin=new BlockPos(item.position().add(0,.2,0));
+        var origin=BlockPos.containing(item.position().add(0,.2,0));
         var current=ROUTES.get(worker);
         var cells=new ArrayList<BlockPos>();
         for(var mutable:BlockPos.betweenClosed(origin.offset(-1,raised?-2:-1,-1),origin.offset(1,1,1))){
@@ -786,17 +786,17 @@ public final class FarmerLogistics {
                             ||part.getBlock().defaultBlockState().is(net.minecraft.tags.BlockTags.FENCES))))return ItemStack.EMPTY;
             boolean reserved=switch(s.profession){
                 case LUMBERJACK->LumberjackWork.sapling(stack)||LumberjackWork.cutTicks(stack)>0;
-                case BUTCHER->stack.getItem() instanceof net.minecraft.world.item.AxeItem||IndustrialWork.butcherFood(stack)
+                case BUTCHER->stack.is(net.minecraft.tags.ItemTags.AXES)||IndustrialWork.butcherFood(stack)
                     ||stack.is(net.minecraft.world.item.Items.BUCKET)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS);
                 case SHEPHERD->stack.is(net.minecraft.world.item.Items.SHEARS)||stack.is(net.minecraft.world.item.Items.WHEAT);
                 case BREEDER->IndustrialWork.breederFood(stack)||stack.is(net.minecraft.world.item.Items.BUCKET);
                 case WOLF_TRAINER->stack.is(net.minecraft.world.item.Items.BONE)
-                    ||stack.getItem().isEdible()&&stack.getItem().getFoodProperties().isMeat();
+                    ||stack.is(net.minecraft.tags.ItemTags.MEAT);
                 case FISHERMAN->stack.getItem() instanceof net.minecraft.world.item.FishingRodItem
                     ||stack.is(net.minecraft.world.item.Items.STRING)||stack.is(net.minecraft.world.item.Items.STICK)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS)||stack.is(net.minecraft.tags.ItemTags.PLANKS);
-                case MINER->stack.getItem() instanceof net.minecraft.world.item.PickaxeItem
+                case MINER->stack.is(net.minecraft.tags.ItemTags.PICKAXES)
                     ||stack.is(net.minecraft.tags.ItemTags.LOGS)||stack.is(net.minecraft.tags.ItemTags.PLANKS)
                     ||stack.is(net.minecraft.world.item.Items.COAL)||stack.is(net.minecraft.world.item.Items.CHARCOAL)
                     ||stack.is(net.minecraft.world.item.Items.STICK)||stack.is(net.minecraft.world.item.Items.TORCH)
@@ -818,7 +818,7 @@ public final class FarmerLogistics {
             surplus.shrink(keep);
             return surplus;
         }
-        if(stack.isEmpty()||stack.getItem() instanceof net.minecraft.world.item.HoeItem
+        if(stack.isEmpty()||stack.is(net.minecraft.tags.ItemTags.HOES)
             ||stack.is(net.minecraft.world.item.Items.BONE_MEAL)||stack.is(net.minecraft.world.item.Items.WATER_BUCKET))return ItemStack.EMPTY;
         int keep=0;
         if(FarmerWork.plant(stack)!=null){
@@ -1078,7 +1078,7 @@ public final class FarmerLogistics {
 
     private static boolean safeDiscardPath(ServerLevel level,Villager worker,Path path){
         // Farmland's walking surface is one sixteenth below the normal path node height.
-        BlockPos previous=new BlockPos(worker.position().add(0,.125,0));
+        BlockPos previous=BlockPos.containing(worker.position().add(0,.125,0));
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){
             var next=path.getNode(i).asBlockPos();
             if(!level.hasChunkAt(next))return false;

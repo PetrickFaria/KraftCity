@@ -247,8 +247,8 @@ public final class BakerWork {
         // Some modded containers report a passable path type while exposing a solid collision box.
         // Walk to one side and beyond that collision before requesting the long path again.
         // Farmland and dirt paths are one sixteenth lower than their logical walking cells.
-        var from = new BlockPos(worker.position().add(0,.125,0));
-        var forward = Direction.getNearest(destination.getX()-from.getX(),0,destination.getZ()-from.getZ());
+        var from = BlockPos.containing(worker.position().add(0,.125,0));
+        var forward = Direction.getApproximateNearest(destination.getX()-from.getX(),0,destination.getZ()-from.getZ());
         if (forward.getAxis().isVertical()) return -1;
         // A short route can cross an open gate without including an unrelated collision farther away.
         for (int distance=4; distance>=1; distance--) {

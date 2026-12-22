@@ -19,7 +19,6 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
@@ -130,24 +129,22 @@ public final class MinerWork {
         player.sendSystemMessage(Component.literal("Clique na face do bloco inicial. Agache e clique para cancelar."));
     }
 
-    @SubscribeEvent(priority=Priority.HIGH)
-    public static void select(PlayerInteractEvent.RightClickBlock event) {
-        if(!(event.getEntity() instanceof ServerPlayer player)||!player.getPersistentData().contains(SELECT))return;
+    public static boolean select(PlayerInteractEvent.RightClickBlock event) {
+        if(!(event.getEntity() instanceof ServerPlayer player)||!player.getPersistentData().contains(SELECT))return false;
         var level=player.level();
         var tags=player.getPersistentData();
         var selection=tags.getCompoundOrEmpty(SELECT);
         if(level.getGameTime()>=selection.getLongOr("until", 0L)||!level.dimension().identifier().toString().equals(selection.getStringOr("dimension", ""))){
             tags.remove(SELECT);
             player.sendSystemMessage(Component.literal("A seleção de mineração expirou."));
-            return;
+            return false;
         }
-        event.setCanceled(true);
         event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
-        if(event.getHand()!=InteractionHand.MAIN_HAND)return;
+        if(event.getHand()!=InteractionHand.MAIN_HAND)return true;
         if(player.isShiftKeyDown()){
             tags.remove(SELECT);
             player.sendSystemMessage(Component.literal("Seleção de mineração cancelada."));
-            return;
+            return true;
         }
         var station=EmploymentData.get(level).station(selection.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow());
         var target=event.getPos();
@@ -158,13 +155,14 @@ public final class MinerWork {
                 ||player.getEyePosition().distanceToSqr(event.getHitVec().getLocation())>36
                 ||!withinRange(station,target)||!canMine(level,target,level.getBlockState(target))){
             player.sendSystemMessage(Component.literal("Alvo fora do alcance, protegido ou incompatível com a mineração."));
-            return;
+            return true;
         }
         // The hit face points out of the block. The tunnel proceeds into it.
         var direction=event.getFace().getOpposite();
         start(station,target,direction,selectedSize(station));
         tags.remove(SELECT);
         player.sendSystemMessage(Component.literal("Mineração registrada: "+direction.getName()+"."));
+        return true;
     }
 
     static void start(EmploymentData.Station station,BlockPos target,Direction direction,int size) {
@@ -329,7 +327,7 @@ public final class MinerWork {
 
     private static boolean equip(ServerLevel level,EmploymentData.Station station,Villager worker,BlockState target) {
         java.util.function.Predicate<ItemStack> compatible=stack->WorkerTools.usable(stack)
-                &&stack.getItem() instanceof PickaxeItem
+                &&stack.is(net.minecraft.tags.ItemTags.PICKAXES)
                 &&(!target.requiresCorrectToolForDrops()||stack.isCorrectToolForDrops(target));
         var present=station.getItem(EmploymentData.TOOL);
         if(compatible.test(present))return true;
@@ -343,9 +341,9 @@ public final class MinerWork {
             return true;
         }
         if(target.requiresCorrectToolForDrops()&&!new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(target)){
-            if(!(WorkerTools.usable(present)&&present.getItem() instanceof PickaxeItem)
+            if(!(WorkerTools.usable(present)&&present.is(net.minecraft.tags.ItemTags.PICKAXES))
                     &&WorkerTools.obtain(level,station,worker,WorkerTools.Tool.PICKAXE,
-                        stack->stack.getItem() instanceof PickaxeItem,"miner_craft_pickaxe")==WorkerTools.Result.WORKING)
+                        stack->stack.is(net.minecraft.tags.ItemTags.PICKAXES),"miner_craft_pickaxe")==WorkerTools.Result.WORKING)
                 return false;
             IndustrialWork.alert(level,station,"miner_tier","É necessária uma picareta de nível adequado para este bloco.");
             return false;
@@ -378,16 +376,12 @@ public final class MinerWork {
                 if(WorkshopMaterials.boards(level,item).is(type))available+=4*item.getCount();
             }
             if(available<6)continue;
-            var grid=new net.minecraft.world.inventory.CraftingContainer(new net.minecraft.world.inventory.AbstractContainerMenu(null,-1){
-                @Override public boolean stillValid(net.minecraft.world.entity.player.Player player){return false;}
-                @Override public ItemStack quickMoveStack(net.minecraft.world.entity.player.Player player,int index){return ItemStack.EMPTY;}
-            },3,3);
-            var one=boards.copy();
-            one.setCount(1);
-            for(int cell:new int[]{0,3,4,6,7,8})grid.setItem(cell,one.copy());
-            var recipe=level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,level).orElse(null);
+            var cells=net.minecraft.core.NonNullList.withSize(9,ItemStack.EMPTY);
+            for(int cell:new int[]{0,3,4,6,7,8})cells.set(cell,boards.copyWithCount(1));
+            var grid=net.minecraft.world.item.crafting.CraftingInput.ofPositioned(3,3,cells).input();
+            var recipe=level.getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,level).orElse(null);
             if(recipe==null)continue;
-            var stairs=recipe.assemble(grid);
+            var stairs=recipe.value().assemble(grid);
             if(!(stairs.getItem() instanceof BlockItem block)||!(block.getBlock() instanceof StairBlock)||stairs.getCount()!=4)continue;
             for(int missing=6-count;missing>0;missing-=4){
                 if(!WorkshopMaterials.addBoards(level,stock,stack->stack.is(type)))return false;
@@ -427,7 +421,7 @@ public final class MinerWork {
             return false;
         }
         var next=spiral(anchor,size/2,depth+1);
-        var face=Direction.fromNormal(next.getX()-pos.getX(),0,next.getZ()-pos.getZ());
+        var face=Direction.getNearest(next.getX()-pos.getX(),0,next.getZ()-pos.getZ(),null);
         if(direction==Direction.DOWN)face=face.getOpposite();
         var block=((BlockItem)stock.getItem(slot).getItem()).getBlock();
         var state=landing?block.defaultBlockState():block.defaultBlockState().setValue(StairBlock.FACING,face);
@@ -436,7 +430,7 @@ public final class MinerWork {
         stock.removeItem(slot,1);
         WorkshopMaterials.commit(station,stock);
         task.remove("path_waiting");
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         return true;
     }
 
@@ -642,14 +636,14 @@ public final class MinerWork {
         if(active.last==now)return true;
         active.last=now;
         var saved=task.getCompoundOrEmpty(CUT);
-        if(!saved.contains("pos")||saved.getLong("pos")!=pos.asLong()
-                ||active.stage<0&&!saved.getCompound("block").equals(net.minecraft.nbt.NbtUtils.writeBlockState(block))){
+        if(!saved.contains("pos")||saved.getLongOr("pos", 0L)!=pos.asLong()
+                ||active.stage<0&&!saved.getCompoundOrEmpty("block").equals(net.minecraft.nbt.NbtUtils.writeBlockState(block))){
             saved=new CompoundTag();
             saved.putLong("pos",pos.asLong());
             saved.put("block",net.minecraft.nbt.NbtUtils.writeBlockState(block));
             task.put(CUT,saved);
         }
-        double completed=Math.min(1,Math.max(0,saved.getDouble("work"))+1.0/active.duration);
+        double completed=Math.min(1,Math.max(0,saved.getDoubleOr("work", 0D))+1.0/active.duration);
         saved.putDouble("work",completed);
         station.setChanged();
         int stage=Math.min(9,(int)(completed*10));
@@ -657,7 +651,7 @@ public final class MinerWork {
             active.stage=stage;
             level.destroyBlockProgress(worker.getId(),pos,stage);
         }
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         if(completed<1-1e-9)return true;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!cutAllowed(level,station,worker,pos,block,tool,actor)){
@@ -675,8 +669,8 @@ public final class MinerWork {
         COMPLETED_AT.put(worker,now);
         if(!IndustrialWork.outputs(station,drops,true))
             for(var drop:drops)Block.popResource(level,pos,drop);
-        block.spawnAfterBreak(level,pos,tool,true);
-        worker.swing(InteractionHand.MAIN_HAND);
+        block.spawnAfterBreak(level,pos,tool,true,worker);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         IndustrialRules.wear(level,station,tool);
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
         workforce.awardExperience(worker.getUUID(),Profession.MINER,1);
@@ -704,7 +698,7 @@ public final class MinerWork {
                 ||horizontalDistance(station.pos,target,direction)>MAX_RANGE)return;
         var block=level.getBlockState(target);
         var tool=station.getItem(EmploymentData.TOOL);
-        if(WorkerTools.usable(tool)&&tool.getItem() instanceof PickaxeItem
+        if(WorkerTools.usable(tool)&&tool.is(net.minecraft.tags.ItemTags.PICKAXES)
                 &&(!block.requiresCorrectToolForDrops()||tool.isCorrectToolForDrops(block))
                 &&canMine(level,target,block)&&level.getFluidState(target).isEmpty()&&obstacle(level,target)==null){
             // Walking can begin before the next scheduled cut without bypassing any cutting checks.

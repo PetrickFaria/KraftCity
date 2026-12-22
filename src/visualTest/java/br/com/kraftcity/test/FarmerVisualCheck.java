@@ -77,8 +77,8 @@ public final class FarmerVisualCheck {
 
     private static void setup(ServerPlayer p){
         var l=p.level();
-        l.setDayTime(1000);
-        l.setWeatherParameters(10000,0,false,false);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);
+        l.getServer().setWeatherParameters(10000,0,false,false);
         for(int x=-11;x<=9;x++)for(int z=-7;z<=7;z++){
             for(int y=-2;y<=0;y++)l.setBlock(POST.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
             for(int y=1;y<=4;y++)l.setBlock(POST.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);
@@ -96,14 +96,14 @@ public final class FarmerVisualCheck {
             var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
             l.setBlock(ROW.get(i).below(),soil,3);
         }
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
+        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         v.setAge(0);v.setInvulnerable(true);
         v.setPos(POST.getX()+1.5,POST.getY()+1,POST.getZ()+2.5);
         l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"residential link");
         l.setBlock(POST,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);
         var s=station(l);
-        p.teleportTo(l,POST.getX()+.5,POST.getY()+1,POST.getZ()+3.5,180,18);
+        p.teleportTo(l,POST.getX()+.5,POST.getY()+1,POST.getZ()+3.5, java.util.Set.of(),180,18, true);
         s.setItem(31,new ItemStack(Items.EMERALD,10));
         check(Employment.hire(p,s,v.getUUID(),Profession.FARMER).equals("ok"),"hire");
         worker=v.getUUID();
@@ -112,7 +112,7 @@ public final class FarmerVisualCheck {
         s.setItem(1,new ItemStack(Items.SUGAR_CANE));
         l.setBlock(CANE.below(),Blocks.SAND.defaultBlockState(),3);
         l.setBlock(CANE.below().south(),Blocks.WATER.defaultBlockState(),3);
-        var guest=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
+        var guest=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         guest.setPos(POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5);
         l.addFreshEntity(guest);
         visitor=guest.getUUID();
@@ -188,7 +188,7 @@ public final class FarmerVisualCheck {
             s.setItem(3,new ItemStack(Items.POTATO));
             // Block a standing cell without placing a solid block directly over the crop.
             l.setBlock(CARROTS.above(),Blocks.STONE.defaultBlockState(),3);
-            p.teleportTo(l,POST.getX()-3.5,POST.getY()+2,POST.getZ()+.5,-90,25);
+            p.teleportTo(l,POST.getX()-3.5,POST.getY()+2,POST.getZ()+.5, java.util.Set.of(),-90,25, true);
             stage=6;
         }else if(stage==6){
             progressDetail="worker="+v.blockPosition()+" carrots="+l.getBlockState(CARROTS)
@@ -219,7 +219,7 @@ public final class FarmerVisualCheck {
             l.setBlock(CHEST.east().above(),Blocks.STONE.defaultBlockState(),3);
             for(int i=0;i<2;i++){
                 var post=POST.offset(i==0?-3:3,0,-4);
-                var companion=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l);
+                var companion=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 companion.setPos(post.getX()+.5,post.getY()+1,post.getZ()+.5);
                 companion.setAge(0);
                 l.addFreshEntity(companion);
@@ -265,7 +265,7 @@ public final class FarmerVisualCheck {
                     s.setItem(sampleSlot,ItemStack.EMPTY);
                 }
                 var head=BED.south(i==0?-2:2);
-                var state=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+                var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
                 l.setBlock(head.west(),state.setValue(BedBlock.PART,BedPart.FOOT),3);
                 l.setBlock(head,state.setValue(BedBlock.PART,BedPart.HEAD),3);
             }
@@ -278,7 +278,7 @@ public final class FarmerVisualCheck {
             l.removeBlock(far,false);
             bindDiscard(p,s,CHEST);
             var foot=BED.west();
-            var bed=Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+            var bed=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
             l.setBlock(foot,bed.setValue(BedBlock.PART,BedPart.FOOT),3);
             l.setBlock(foot.east(),bed.setValue(BedBlock.PART,BedPart.HEAD),3);
             // Keep the top of the mattress out of the standing navigation graph.
@@ -292,7 +292,7 @@ public final class FarmerVisualCheck {
             check(homes.reserveBed(worker,l.dimension(),HOME,BED),"main worker bed reservation");
             for(int offset=0;offset<3;offset++)l.setBlock(CHANNEL.south(offset),Blocks.AIR.defaultBlockState(),3);
             l.setBlock(CHANNEL,Blocks.WATER.defaultBlockState(),3);
-            p.teleportTo(l,CHANNEL.getX()+.5,CHANNEL.getY()+3,CHANNEL.getZ()+5,180,25);
+            p.teleportTo(l,CHANNEL.getX()+.5,CHANNEL.getY()+3,CHANNEL.getZ()+5, java.util.Set.of(),180,25, true);
             stage=8;
         }else if(stage==8){
             if(!l.getFluidState(CHANNEL.south(2)).is(net.minecraft.tags.FluidTags.WATER))return;
@@ -308,21 +308,21 @@ public final class FarmerVisualCheck {
                 if(s.getItem(slot).is(Items.CARROT))s.removeItemNoUpdate(slot);
             }
             check(IndustrialWork.insert(s,new ItemStack(Items.CARROT,15),true),"could not stage 15 carrots");
-            l.setDayTime(VillagerResidenceEvents.SUNSET);
+            br.com.kraftcity.test.ForgeFixtures.setDayTime(l, VillagerResidenceEvents.SUNSET);
             nightStarted=l.getGameTime();
             stage=9;
         }else if(stage==9){
             if(l.getGameTime()-nightStarted<10||v.getY()<CHANNEL.getY()+.95||v.isInWater())return;
             System.out.println("FARMER_FLOWING_CHANNEL_EXIT_PASSED");
-            p.teleportTo(l,CHEST.getX()+2.5,CHEST.getY()+.5,CHEST.getZ()+4.5,150,20);
+            p.teleportTo(l,CHEST.getX()+2.5,CHEST.getY()+.5,CHEST.getZ()+4.5, java.util.Set.of(),150,20, true);
             stage=3;
         }else if(stage==3){
             var barrel=(BarrelBlockEntity)l.getBlockEntity(CHEST);
             int deposited=barrel.countItem(Items.BEETROOT);
             progressDetail="worker="+v.blockPosition()+" chest="+deposited+" stock="+s.countItem(Items.BEETROOT)
                 +" groundDrop="+l.getEntity(closingDrop)
-                +" phaseUntil="+s.industry.getLong("farmer_discard_until")+" chestTarget="+s.industry.contains("farmer_discard_pos")
-                +" pickupUntil="+s.industry.getLong("farmer_pickup_until")+" navigation="+v.getNavigation().getTargetPos()
+                +" phaseUntil="+s.industry.getLongOr("farmer_discard_until", 0L)+" chestTarget="+s.industry.contains("farmer_discard_pos")
+                +" pickupUntil="+s.industry.getLongOr("farmer_pickup_until", 0L)+" navigation="+v.getNavigation().getTargetPos()
                 +" now="+l.getGameTime()+" day="+l.getOverworldClockTime()+" rain="+l.isRaining()
                 +" forced="+v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
                 +" door="+v.getPersistentData().contains("residenciasaldeoes_night_door_task")
@@ -364,8 +364,8 @@ public final class FarmerVisualCheck {
                 var resident=(Villager)l.getEntity(id);
                 check(sleepingBeds.add(resident.getSleepingPos().orElseThrow()),"farmers used the same bed");
             }
-            s.industry.putUUID("visual_farmer_companion_0",companions.get(0));
-            s.industry.putUUID("visual_farmer_companion_1",companions.get(1));
+            s.industry.store("visual_farmer_companion_0", net.minecraft.core.UUIDUtil.CODEC,companions.get(0));
+            s.industry.store("visual_farmer_companion_1", net.minecraft.core.UUIDUtil.CODEC,companions.get(1));
             check(v.getSleepingPos().filter(BED::equals).isPresent(),"farmer slept outside its own bed");
             check(seenPhysicalDeposit&&deposited==6&&s.countItem(Items.BEETROOT)==0,"went to bed before discarding: "+progressDetail+" at designated barrel="+seenPhysicalDeposit);
             check(barrelDeparture!=null&&v.distanceToSqr(barrelDeparture)>9
@@ -374,13 +374,13 @@ public final class FarmerVisualCheck {
             System.out.println("FARMER_BLOCKED_BARREL_DEPARTURE_PASSED");
             check(barrel.countItem(Items.CARROT)==5&&s.countItem(Items.CARROT)==10,"main carrot reserve: barrel="+barrel.countItem(Items.CARROT)+" stock="+s.countItem(Items.CARROT));
             s.industry.putBoolean("visual_farmer_night",true);
-            s.industry.putInt("visual_saved_harvest_cursor",s.industry.getInt("zigzag_harvest"));
-            s.industry.putInt("visual_saved_plant_cursor",s.industry.getInt("zigzag_plant"));
+            s.industry.putInt("visual_saved_harvest_cursor",s.industry.getIntOr("zigzag_harvest", 0));
+            s.industry.putInt("visual_saved_plant_cursor",s.industry.getIntOr("zigzag_plant", 0));
             s.setChanged();
             System.out.println("FARMER_THREE_DISTINCT_BEDS_PASSED");
             System.out.println("FARMER_ZIGZAG_HARVEST_JUMP_DISCARD_AND_SLEEP_PASSED");
             var bed=v.getSleepingPos().orElseThrow();
-            p.teleportTo(l,bed.getX()+.5,bed.getY()+.5,bed.getZ()+5.5,180,23);
+            p.teleportTo(l,bed.getX()+.5,bed.getY()+.5,bed.getZ()+5.5, java.util.Set.of(),180,23, true);
             sleepObserved=l.getGameTime();
             stage=4;
         }else if(stage==4){
@@ -390,14 +390,14 @@ public final class FarmerVisualCheck {
             companion.stopSleeping();
             companion.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
             escapeStart=companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(HOME));
-            var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l);
+            var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             zombie.setInvulnerable(true);
             zombie.setPersistenceRequired();
             zombie.setPos(start.getX()+1.5,start.getY(),start.getZ()-1.5);
             zombie.setTarget(companion);
             l.addFreshEntity(zombie);
             pursuer=zombie.getUUID();
-            p.teleportTo(l,start.getX()+3.5,start.getY()+2,start.getZ()+3.5,140,24);
+            p.teleportTo(l,start.getX()+3.5,start.getY()+2,start.getZ()+3.5, java.util.Set.of(),140,24, true);
             stage=10;
         }else if(stage==10){
             var companion=(Villager)l.getEntity(companions.get(1));
@@ -438,7 +438,7 @@ public final class FarmerVisualCheck {
         stageTicks++;
         if(stage>=2&&stage!=capturedStage&&stageTicks>=8){
             capturedStage=stage;
-            Screenshot.grab(new File("../build"),"visual-farmer-field-"+stage+".png",mc.getMainRenderTarget(),m->{});
+            Screenshot.grab(new File("../build"),"visual-farmer-field-"+stage+".png",mc.gameRenderer.mainRenderTarget(), 1, m->{});
         }
         check(ticks<3600&&(stage==3||stage==4||stage>=8||ticks<2400),"field or sleep sequence timed out at stage "+stage+" "+progressDetail);
         return stage==12&&capturedStage==12;
@@ -480,8 +480,8 @@ public final class FarmerVisualCheck {
             var player=mc.player.getUUID();
             server.execute(()->recordFailure(()->{
                 var level=server.overworld();
-                server.getPlayerList().getPlayer(player).teleportTo(level,BED.getX()+.5,BED.getY()+2,BED.getZ()+5.5,180,25);
-                level.setDayTime(13001);
+                server.getPlayerList().getPlayer(player).teleportTo(level,BED.getX()+.5,BED.getY()+2,BED.getZ()+5.5, java.util.Set.of(),180,25, true);
+                br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13001);
                 restoredSceneArrival=level.getGameTime();
             }));
         }
@@ -533,7 +533,7 @@ public final class FarmerVisualCheck {
         }
         if(serverFailure!=null)throw new IllegalStateException(serverFailure);
         if(!restoredSleeping)return false;
-        Screenshot.grab(new File("../build"),"visual-farmers-restored.png",mc.getMainRenderTarget(),m->{});
+        Screenshot.grab(new File("../build"),"visual-farmers-restored.png",mc.gameRenderer.mainRenderTarget(), 1, m->{});
         System.out.println("FARMER_THREE_SLEEP_AFTER_RESTART_PASSED");
         return true;
     }

@@ -11,7 +11,7 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Item;
@@ -28,7 +28,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 public final class MainBlockRecipeGameTests {
     private record Craft(String name,List<Item> centers) {}
     private static final List<Craft> CRAFTS=List.of(
-        new Craft("ancora_residencial",List.of(Items.WHITE_BED,Items.RED_BED,Items.CYAN_BED,Items.BLACK_BED)),
+        new Craft("ancora_residencial",List.of(Items.BED.pick(net.minecraft.world.item.DyeColor.WHITE),Items.BED.pick(net.minecraft.world.item.DyeColor.RED),Items.BED.pick(net.minecraft.world.item.DyeColor.CYAN),Items.BED.pick(net.minecraft.world.item.DyeColor.BLACK))),
         new Craft("industrial",List.of(Items.CHEST)),
         new Craft("commercial",List.of(Items.CRAFTING_TABLE)),
         new Craft("military",List.of(Items.WOODEN_SWORD)),
@@ -95,16 +95,16 @@ public final class MainBlockRecipeGameTests {
         fill(menu,center,planks);
         var output=menu.getSlot(0).getItem();
         check(output.is(expected)&&output.getCount()==1,"Wrong crafted output for "+expected+" with "+center);
-        menu.clicked(0,0,ClickType.PICKUP,player);
+        menu.clicked(0,0,ContainerInput.PICKUP,player);
         var receipt=menu.getCarried();
         check(receipt.is(expected)&&receipt.getCount()==1,"Wrong amount received for "+expected);
         for(int slot=0;slot<=9;slot++)check(menu.getSlot(slot).getItem().isEmpty(),"Craft left an extra ingredient/output in slot "+slot);
-        menu.clicked(0,0,ClickType.PICKUP,player);
+        menu.clicked(0,0,ContainerInput.PICKUP,player);
         check(menu.getCarried().getCount()==1,"A second click crafted without ingredients");
         menu.setCarried(ItemStack.EMPTY);
     }
 
     private static void check(boolean condition,String reason) {
-        if(!condition)throw new GameTestAssertException(reason);
+        if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(reason), 0);
     }
 }

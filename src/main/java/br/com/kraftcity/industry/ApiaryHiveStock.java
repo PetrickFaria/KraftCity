@@ -100,8 +100,8 @@ final class ApiaryHiveStock {
         HIVE_APPROACHES.remove(worker);
         NEXT_SCAN.put(worker,now+20);
         WOOD_ROUTES.remove(worker);
-        var min=new BlockPos(area.minX,area.minY,area.minZ);
-        var max=new BlockPos(area.maxX-1,area.maxY-1,area.maxZ-1);
+        var min=BlockPos.containing(area.minX,area.minY,area.minZ);
+        var max=BlockPos.containing(area.maxX-1,area.maxY-1,area.maxZ-1);
         int limit=ApiaryWork.hiveCapacity(level,station);
         if(active.size()>=limit){
             int vacant=vacantSlot(station);
@@ -176,14 +176,14 @@ final class ApiaryHiveStock {
                 ||level.getBlockEntity(pos)!=hive||!ApiaryWork.allHome(level,station,hive)||!station.getItem(slot).isEmpty())return false;
         var state=hive.getBlockState();
         var item=new ItemStack(state.getBlock());
-        hive.saveToItem(item);
-        item.getOrCreateTagElement("BlockStateTag").putString(BeehiveBlock.HONEY_LEVEL.getName(),
-            Integer.toString(state.getValue(BeehiveBlock.HONEY_LEVEL)));
+        item.applyComponents(hive.collectComponents());
+        item.set(net.minecraft.core.component.DataComponents.BLOCK_STATE,
+                net.minecraft.world.item.component.BlockItemStateProperties.EMPTY.with(BeehiveBlock.HONEY_LEVEL, state));
         if(!level.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL))return false;
         station.setItem(slot,item);
         station.setChanged();
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         return true;
     }
 
@@ -200,7 +200,9 @@ final class ApiaryHiveStock {
         var actor=IndustrialWork.actor(level,station,worker);
         var placed=item.copy();
         placed.setCount(1);
-        placed.getOrCreateTagElement("BlockStateTag").putString(HorizontalDirectionalBlock.FACING.getName(),direction.getName());
+        placed.update(net.minecraft.core.component.DataComponents.BLOCK_STATE,
+                net.minecraft.world.item.component.BlockItemStateProperties.EMPTY,
+                properties -> properties.with(HorizontalDirectionalBlock.FACING,direction));
         actor.setItemInHand(InteractionHand.MAIN_HAND,placed);
         var backup=item.copy();
         station.removeItem(slot,1);
@@ -214,7 +216,7 @@ final class ApiaryHiveStock {
         if(!success)return false;
         station.setChanged();
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND);
+        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
         return true;
     }
 

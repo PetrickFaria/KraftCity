@@ -29,11 +29,12 @@ assert "if(night||dusk||forced||weather)" in events, "Sunset, night and rain mus
 assert "boolean dusk=military?militaryRest&&!night:employed&&sunsetHours(time);" in events
 assert "if(!night&&!dusk&&!weather&&!forced)" in events, "Sunset must reach the shared return rather than clearing it"
 assert "LivingConversionEvent.Post" in events and "unlinkConverted(level,villager,event.getOutcome())" in events
-register_start=events.index("@SubscribeEvent public void onRegister(PlayerInteractEvent.EntityInteract event)")
+register_start=events.index("@SubscribeEvent public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event)")
 register_end=events.index("@SubscribeEvent public void onVillagerConversion",register_start)
 register_handler=events[register_start:register_end]
-assert register_handler.index("event.setCanceled(true)") < register_handler.index("ResidenceData.get(level).link(level,pos,villager)")
-assert "imageWidth=AnchorMenu.WIDTH;imageHeight=232" in screen, "Refined panel must remain compact while fitting four resource indicators"
+assert register_handler.index("event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS)") < register_handler.index("ResidenceData.get(level).link(level,pos,villager)")
+assert "return true;" in register_handler.split("ResidenceData.get(level).link(level,pos,villager)",1)[1]
+assert "super(m,i,t,AnchorMenu.WIDTH,232)" in screen, "Refined panel must remain compact while fitting four resource indicators"
 assert "listClipRight()" in screen
 assert "int outputRowLeft=(WIDTH-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;" in menu
 assert "KraftGui.slot(p,sx+1,sy+1)" in screen

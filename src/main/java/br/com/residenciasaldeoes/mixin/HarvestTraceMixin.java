@@ -20,7 +20,7 @@ abstract class HarvestTraceMixin {
 
     @Inject(method="setBlockState",at=@At(value="INVOKE",
         target="Lnet/minecraft/world/level/chunk/LevelChunkSection;setBlockState(IIILnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/state/BlockState;"))
-    private void kraftcity$traceWrite(BlockPos pos,BlockState state,boolean moving,CallbackInfoReturnable<BlockState> result) {
+    private void kraftcity$traceWrite(BlockPos pos,BlockState state,int flags,CallbackInfoReturnable<BlockState> result) {
         if(getLevel() instanceof ServerLevel level&&HarvestTrace.watches(level)){
             HarvestTrace.changed(level,pos,getBlockState(pos),state);
         }
