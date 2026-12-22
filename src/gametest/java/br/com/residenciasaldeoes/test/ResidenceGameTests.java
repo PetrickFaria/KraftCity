@@ -743,8 +743,14 @@ public final class ResidenceGameTests {
             var level=h.getLevel();
             var home=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
             var anchor=ResidenciasDosAldeoes.ANCHOR.get();
-            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2)))
+            // As in the other residence fixtures, keep unrelated vanilla goals
+            // inside the room while testing the door and bed transitions.
+            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2))){
                 if(!pos.equals(home))level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+                if(Math.abs(pos.getX()-home.getX())!=2&&Math.abs(pos.getZ()-home.getZ())!=2)continue;
+                level.setBlockAndUpdate(pos.above(),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos.above(2),Blocks.STONE.defaultBlockState());
+            }
             var bed=home.offset(-1,1,-1);
             var bedHead=Blocks.WHITE_BED.defaultBlockState()
                     .setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD)
@@ -793,8 +799,12 @@ public final class ResidenceGameTests {
         area.whenReady(h,()->{
             var level=h.getLevel();
             var home=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
-            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2)))
+            for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2))){
                 if(!pos.equals(home))level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+                if(Math.abs(pos.getX()-home.getX())!=2&&Math.abs(pos.getZ()-home.getZ())!=2)continue;
+                level.setBlockAndUpdate(pos.above(),Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(pos.above(2),Blocks.STONE.defaultBlockState());
+            }
             level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
             check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5,5),"Could not configure bedless residence");
             var door=home.offset(1,1,0);
@@ -812,10 +822,13 @@ public final class ResidenceGameTests {
                 check(!resident.getPersistentData().contains("residenciasaldeoes_night_door_task"),"Door route remained active after closing");
                 closedAt[0]=resident.position();
             }).thenWaitUntil(()->{
-                var target=resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).orElse(null);
-                check(target!=null,"Bedless resident did not receive an interior stroll after the route ended");
+                // Vanilla can consume WALK_TARGET before the test observes it.
+                // The resident's active stroll records the destination it walked toward.
+                var stroll=resident.getPersistentData().getCompound("residenciasaldeoes_night_wander");
+                check(stroll.contains("target")&&stroll.getInt("phase")==0,
+                        "Bedless resident did not receive an interior stroll after the route ended");
                 check((Boolean)invoke("insideResidence",new Class[]{BlockPos.class,ResidenceData.Home.class},
-                        target.getTarget().currentBlockPosition(),data.owner(resident.getUUID())),"Post-door stroll target escaped the residential bounds");
+                        BlockPos.of(stroll.getLong("target")),data.owner(resident.getUUID())),"Post-door stroll target escaped the residential bounds");
             }).thenWaitUntil(()->{
                 check(data.owner(resident.getUUID()).contains(resident.blockPosition())
                         &&resident.position().distanceToSqr(closedAt[0])>.16,"Bedless resident did not physically stroll inside");

@@ -1041,6 +1041,13 @@ public final class ResidentialMealGameTests {
         var level=h.getLevel();
         level.setDayTime(1000);
         var home=home(h);
+        // The dusk visit is for residents already inside their home. The shared
+        // meal fixture has a long outdoor walkway for supplier delivery tests.
+        for(var edge:BlockPos.betweenClosed(home.offset(-3,1,-3),home.offset(3,1,3))){
+            if(Math.abs(edge.getX()-home.getX())!=3&&Math.abs(edge.getZ()-home.getZ())!=3)continue;
+            level.setBlockAndUpdate(edge,Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(edge.above(),Blocks.STONE.defaultBlockState());
+        }
         var data=ResidenceData.get(level);
         var resident=resident(h,home,0);
         var plate=ResidenciasDosAldeoes.IRON_PLATE.get();
