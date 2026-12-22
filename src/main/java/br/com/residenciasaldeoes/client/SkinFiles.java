@@ -5,7 +5,7 @@ import br.com.residenciasaldeoes.data.WardrobePackage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
-import net.minecraftforge.fml.loading.FMLPaths;
+import br.com.residenciasaldeoes.data.SkinDirectory;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -15,10 +15,10 @@ public final class SkinFiles {
     public static final int MAX_BYTES=WardrobePackage.MAX_ARCHIVE_BYTES;
     private SkinFiles(){}
     public record SkinFile(String id,String label,Path path,ResourceLocation resource){}
-    public static Path directory(){return FMLPaths.CONFIGDIR.get().resolve(ResidenciasDosAldeoes.MODID).resolve("skins");}
+    public static Path directory(){return SkinDirectory.prepare();}
     public static List<SkinFile> list(){
         try{Path dir=directory();Files.createDirectories(dir);Map<String,SkinFile> found=new LinkedHashMap<>();
-            try(var paths=Files.list(dir)){paths.filter(Files::isRegularFile).filter(p->{String n=p.toString().toLowerCase(Locale.ROOT);return n.endsWith(".png")||n.endsWith(".zip");}).forEach(p->{String filename=p.getFileName().toString();String id=filename.substring(0,filename.lastIndexOf('.'));if(id.matches("[A-Za-z0-9._-]{1,64}")&&validFile(p))found.put(id,new SkinFile(id,id.replace('_',' '),p,null));});}
+            try(var paths=Files.list(dir)){paths.filter(Files::isRegularFile).filter(p->{String n=p.toString().toLowerCase(Locale.ROOT);return n.endsWith(".png")||n.endsWith(".zip");}).forEach(p->{String filename=p.getFileName().toString();String id=filename.substring(0,filename.lastIndexOf('.'));if(SkinDirectory.validKey(id)&&validFile(p))found.put(id,new SkinFile(id,id.replace('_',' '),p,null));});}
             try{Minecraft.getInstance().getResourceManager().listResources("skins",loc->loc.getNamespace().equals(ResidenciasDosAldeoes.MODID)&&loc.getPath().matches("skins/[A-Za-z0-9._-]{1,64}\\.png")).forEach((loc,res)->{String id=loc.getPath().substring(6,loc.getPath().length()-4);if(!found.containsKey(id)&&validPng(res))found.put(id,new SkinFile(id,id.replace('_',' '),null,loc));});}catch(RuntimeException ignored){}
             List<SkinFile> result=new ArrayList<>(found.values());result.sort(Comparator.comparing(SkinFile::label,String.CASE_INSENSITIVE_ORDER));return List.copyOf(result);
         }catch(IOException e){return List.of();}

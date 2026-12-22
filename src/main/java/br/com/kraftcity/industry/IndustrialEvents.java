@@ -189,5 +189,9 @@ public final class IndustrialEvents {
             MinerWork.pause(v);
         }
     }
+    @SubscribeEvent public void starting(net.minecraftforge.event.server.ServerAboutToStartEvent event) {
+        br.com.residenciasaldeoes.data.SkinDirectory.prepare();
+    }
+
     @SubscribeEvent public void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}
 }

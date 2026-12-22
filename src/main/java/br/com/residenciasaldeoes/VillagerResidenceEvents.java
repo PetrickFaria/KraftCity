@@ -1391,7 +1391,7 @@ public class VillagerResidenceEvents {
         if(villager.tickCount%20==0)br.com.kraftcity.military.Military.residentHealth(level,villager);
         healDuringSleep(level,villager);
         if(villager.tickCount%20==0&&ResidenceData.get(level).owner(villager.getUUID())!=null)
-            br.com.kraftcity.industry.LumberjackAppearance.update(level,
+            br.com.kraftcity.industry.ProfessionAppearance.update(level,
                 br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID()),villager);
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         boolean storm=level.isThundering()&&!br.com.kraftcity.military.Military.military(station);

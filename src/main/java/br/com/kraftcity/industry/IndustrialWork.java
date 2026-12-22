@@ -471,8 +471,10 @@ public final class IndustrialWork {
                 &&(profession!=Profession.BREEDER||HerdQuotas.total(s)>0))
             alert(l,s,"animals","Faltam animais elegíveis dentro da área de trabalho.");
         if(profession==Profession.WOLF_TRAINER){
-            long cared=ButcherWork.linkedWolfCount(l,s);
-            for(var a:animals)if(cared<capacity&&a instanceof Wolf wolf&&!wolf.isTame()&&!wolf.isAngry()&&!wolf.getPersistentData().hasUUID("KraftCityCaretaker")){
+            int cared=ButcherWork.linkedWolfCount(l,s);
+            if(cared<capacity&&reassociateWolf(l,s,v,animals))return true;
+            int reserved=cared+ButcherWork.orphanWolfCount(s);
+            for(var a:animals)if(reserved<capacity&&a instanceof Wolf wolf&&!wolf.isTame()&&!wolf.isAngry()&&!wolf.getPersistentData().hasUUID("KraftCityCaretaker")){
                 int bone=find(s,stack->stack.is(Items.BONE),0,EmploymentData.PAYMENT);
                 if(bone<0){
                     if(supplyBones(l,s,v))return true;
@@ -508,12 +510,42 @@ public final class IndustrialWork {
         }
         boolean breedingRoom=switch(profession){
             case BREEDER->!ButcherWork.hasUnadmittedOffspring(l,s);
-            case WOLF_TRAINER->ButcherWork.linkedWolfCount(l,s)<capacity;
+            case WOLF_TRAINER->ButcherWork.linkedWolfCount(l,s)+ButcherWork.orphanWolfCount(s)<capacity;
             default->animals.size()<capacity;
         };
         if(breedingRoom&&breed(l,s,v,animals,profession))return true;
         return false;
     }
+    private static boolean reassociateWolf(ServerLevel level, EmploymentData.Station post, Villager trainer,
+                                           List<Animal> animals) {
+        var orphans = animals.stream().filter(Wolf.class::isInstance).map(Wolf.class::cast)
+                .filter(wolf -> WolfTrainerWork.orphanAt(level,post,wolf))
+                .sorted(java.util.Comparator.comparingDouble(trainer::distanceToSqr)).toList();
+        for (var wolf : orphans) {
+            int slot = find(post, stack -> stack.is(Items.BONE), 0, EmploymentData.PAYMENT);
+            if (slot < 0) {
+                if (supplyBones(level,post,trainer)) return true;
+                alert(level,post,"bones","Faltam ossos para reassociar os lobos do posto.");
+                return true;
+            }
+            if (!reach(trainer,wolf.blockPosition())) return true;
+            if (!trainer.hasLineOfSight(wolf) || !allowed(level,post,trainer,wolf.blockPosition(),wolf,"tame")
+                    || !WolfTrainerWork.orphanAt(level,post,wolf) || !post.getItem(slot).is(Items.BONE)
+                    || ButcherWork.linkedWolfCount(level,post) >= IndustrialRules.husbandryCapacity(level,post)) continue;
+            wolf.getPersistentData().putUUID(WolfTrainerWork.CARETAKER,post.worker);
+            ButcherWork.reassociateWolf(level,post,wolf);
+            WolfTrainerWork.preserveCollarOnReassociation(post,wolf);
+            wolf.getNavigation().stop();
+            WolfRest.wake(wolf);
+            wolf.setInSittingPose(false);
+            post.removeItem(slot,1);
+            IndustrialRules.progress(level,post);
+            return true;
+        }
+        // Existing orphans take precedence over an attempt to tame a wild wolf.
+        return !orphans.isEmpty();
+    }
+
     private static boolean breed(ServerLevel l,EmploymentData.Station s,Villager v,List<Animal> animals,Profession profession){
         if(s.industry.contains("bred")&&l.getGameTime()-s.industry.getLong("bred")<EmploymentConfig.BREED_TICKS.get())return false;
         for(Animal a:animals){

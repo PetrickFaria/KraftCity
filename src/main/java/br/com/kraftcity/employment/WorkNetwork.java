@@ -191,6 +191,8 @@ public final class WorkNetwork {
             operationStatus=br.com.kraftcity.industry.ApiaryWork.populationLabel(p.getLevel(),s);
         }else if(s.profession==Profession.AQUARIST){
             operationStatus=br.com.kraftcity.aquarium.AquaristWork.status(s);
+        }else if(s.profession==Profession.WOLF_TRAINER){
+            operationStatus=br.com.kraftcity.industry.WolfTrainerWork.populationLabel(p.getLevel(),s);
         }else if(br.com.kraftcity.industry.IndustrialRules.husbandry(s.profession)){
             int capacity=br.com.kraftcity.industry.IndustrialRules.husbandryCapacity(br.com.kraftcity.industry.IndustrialRules.size(p.getLevel(),s));
             operationStatus="Animais "+br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(s)+"/"+capacity;

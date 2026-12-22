@@ -10,6 +10,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.*;
 import java.util.function.Supplier;
 import net.minecraft.core.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.*;
@@ -2783,15 +2784,18 @@ public final class IndustryGameTests {
         var a=animal(f,EntityType.WOLF,false);var b=animal(f,EntityType.WOLF,false);for(var w:List.of(a,b)){w.setTame(true);w.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());}
         step(f,1);
         check(count(f,Items.BEEF)==4&&f.s.getItem(29).isEmpty(),"wolf meat migration changed capacity or lost meat");
-        check(IndustrialRules.selectSize(f.l,f.s,9),"could not expand the selected wolf area");
+        check(!IndustrialRules.selectSize(f.l,f.s,9),"trainer area could still expand");
+        check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).isEmpty(),
+            "Lv2 bred a third wolf");
+        level(f,3,50);
         step(f,1);check(f.l.getEntitiesOfClass(Wolf.class,IndustrialWork.area(f.l,f.s),Wolf::isBaby).size()==1,"no real wolf child");
         check(count(f,Items.BEEF)==2,"wolf food consumed incorrectly");h.succeed();
     }
     @GameTest(template="empty",timeoutTicks=420,batch="trainer_rest_positions")
     public static void trainer_wolves_walk_to_four_rotated_blue_cells_and_resume_at_dawn(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
-        level(f,3,50);
-        check(IndustrialRules.selectSize(f.l,f.s,11),"Trainer area");
+        level(f,4,75);
+        check(IndustrialRules.selectSize(f.l,f.s,7),"Trainer area");
         for(var floor:BlockPos.betweenClosed(f.p.offset(-18,0,-10),f.p.offset(18,0,10)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
                 f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
@@ -2807,7 +2811,7 @@ public final class IndustryGameTests {
             initial.put(wolf.getUUID(),wolf.position());
         }
         f.l.setDayTime(11999);
-        var expected=Set.of(f.p.offset(3,1,-3),f.p.offset(3,1,3),f.p.offset(-3,1,-3),f.p.offset(-3,1,3));
+        var expected=Set.of(f.p.offset(2,1,-2),f.p.offset(2,1,0),f.p.offset(2,1,2),f.p.offset(-2,1,0));
         h.startSequence().thenWaitUntil(()->{
             check(wolves.stream().allMatch(IndustryGameTests::sittingAtRest),
                 "Wolves still returning: "+wolves.stream().map(wolf->wolf.getPose()+" "+wolf.position()).toList());
@@ -2824,14 +2828,14 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=560,batch="trainer_rest_six")
     public static void six_wolves_return_over_mixed_floor_at_dusk(GameTestHelper h){
-        exerciseNightReturn(h,Direction.NORTH,5,15,6,Set.of(
-                new BlockPos(-5,1,-5),new BlockPos(5,1,-5),new BlockPos(0,1,-2),
-                new BlockPos(0,1,2),new BlockPos(-5,1,5),new BlockPos(5,1,5)));
+        exerciseNightReturn(h,Direction.NORTH,5,7,6,Set.of(
+                new BlockPos(-2,1,-2),new BlockPos(0,1,-2),new BlockPos(2,1,-2),
+                new BlockPos(-2,1,0),new BlockPos(2,1,0)));
     }
 
     @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_two")
     public static void two_wolves_return_to_south_facing_post_at_dusk(GameTestHelper h){
-        exerciseNightReturn(h,Direction.SOUTH,1,7,2,Set.of(new BlockPos(0,1,-2),new BlockPos(0,1,2)));
+        exerciseNightReturn(h,Direction.SOUTH,2,7,2,Set.of(new BlockPos(-2,1,2),new BlockPos(2,1,2)));
     }
 
     @GameTest(template="empty",timeoutTicks=400,batch="trainer_rest_single")
@@ -2841,21 +2845,72 @@ public final class IndustryGameTests {
 
     @GameTest(template="empty",timeoutTicks=430,batch="trainer_rest_three")
     public static void three_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
-        exerciseNightReturn(h,Direction.NORTH,2,9,3,Set.of(
-            new BlockPos(-3,1,-3),new BlockPos(3,1,-3),new BlockPos(0,1,-1)));
+        exerciseNightReturn(h,Direction.NORTH,3,7,3,Set.of(
+            new BlockPos(-2,1,-2),new BlockPos(2,1,-2),new BlockPos(0,1,-2)));
     }
 
     @GameTest(template="empty",timeoutTicks=510,batch="trainer_rest_five")
     public static void five_wolves_return_to_distinct_blue_cells_at_dusk(GameTestHelper h){
-        exerciseNightReturn(h,Direction.NORTH,4,13,5,Set.of(
-            new BlockPos(-4,1,-4),new BlockPos(0,1,-4),new BlockPos(4,1,-4),
-            new BlockPos(-2,1,-2),new BlockPos(2,1,-2)));
+        exerciseNightReturn(h,Direction.NORTH,5,7,5,Set.of(
+            new BlockPos(-2,1,-2),new BlockPos(0,1,-2),new BlockPos(2,1,-2),
+            new BlockPos(-2,1,0),new BlockPos(2,1,0)));
+    }
+
+    @GameTest(template="empty",timeoutTicks=540,batch="trainer_rest_changes")
+    public static void a_growing_wolf_pack_preserves_the_shared_blue_cells(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(263168,0,196608));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,24,area.offset,post->{});
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-6),f.p.offset(5,0,6)))
+                if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
+            level(f,3,50);
+            f.l.setDayTime(13000);
+            var wolves=new ArrayList<Wolf>();
+            for(int x=-2;x<=2;x+=2)wolves.add(restWolf(f,f.p.offset(x,0,3)));
+            var settled=new HashMap<UUID,BlockPos>();
+            var front=Set.of(f.p.offset(-2,1,-2),f.p.offset(0,1,-2),f.p.offset(2,1,-2));
+            var four=new HashSet<>(front);
+            four.add(f.p.offset(0,1,2));
+            var five=new HashSet<>(front);
+            five.add(f.p.offset(-2,1,0));
+            five.add(f.p.offset(2,1,0));
+            h.startSequence().thenWaitUntil(()->restFormation(wolves,front))
+                .thenExecute(()->{
+                    for(var wolf:wolves)settled.put(wolf.getUUID(),wolf.blockPosition());
+                    level(f,4,75);
+                    wolves.add(restWolf(f,f.p.east(3)));
+                }).thenWaitUntil(()->restFormation(wolves,four))
+                .thenExecute(()->{
+                    level(f,5,100);
+                    wolves.add(restWolf(f,f.p.west(3)));
+                }).thenWaitUntil(()->restFormation(wolves,five))
+                .thenExecute(()->{
+                    check(wolves.stream().limit(3).allMatch(wolf->wolf.blockPosition().equals(settled.get(wolf.getUUID()))),
+                        "Promotions moved wolves whose blue cells never changed");
+                    wolves.remove(4).discard();
+                }).thenWaitUntil(()->restFormation(wolves,four))
+                .thenExecute(()->{wolves.forEach(Entity::discard); f.v.discard(); area.release();}).thenSucceed();
+        });
+    }
+
+    private static Wolf restWolf(F f, BlockPos start) {
+        var wolf=penAnimal(f,EntityType.WOLF,start);
+        wolf.setTame(true);
+        wolf.getPersistentData().putUUID("KraftCityCaretaker",f.v.getUUID());
+        return wolf;
+    }
+
+    private static void restFormation(List<Wolf> wolves, Set<BlockPos> expected) {
+        check(wolves.stream().allMatch(IndustryGameTests::sittingAtRest)
+            &&wolves.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),
+            "Wolves have not settled in the updated formation: "+wolves.stream().map(Wolf::position).toList());
     }
 
     @GameTest(template="empty",timeoutTicks=440,batch="trainer_rest_gate")
     public static void resting_wolves_enter_a_closed_pen_and_release_its_gate(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
-        level(f,1,0);
+        level(f,2,0);
         check(IndustrialRules.selectSize(f.l,f.s,7),"Trainer area");
         for(var floor:BlockPos.betweenClosed(f.p.offset(-12,0,-8),f.p.offset(9,0,8)))
             if(!floor.equals(f.p)&&!f.l.getBlockState(floor).is(ResidenciasDosAldeoes.ANCHOR.get()))
@@ -2924,9 +2979,18 @@ public final class IndustryGameTests {
                     &&wolf.distanceToSqr(Vec3.atBottomCenterOf(wolf.blockPosition()))<=.0025
                     &&Math.abs(net.minecraft.util.Mth.wrapDegrees(wolf.getYRot()-front.toYRot()))<1),
                     "Rest or heading missing "+pack.stream().map(wolf->wolf.position()+" "+wolf.getPose()).toList());
-            check(pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(expected),"Incorrect individual positions");
+            var occupied = pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet());
+            check(occupied.size()==number&&occupied.containsAll(expected)
+                    &&pack.stream().allMatch(wolf->IndustrialWork.area(f.l,f.s).contains(wolf.position())),
+                "Incorrect or overlapping individual positions: "+occupied);
         }).thenExecute(()->f.l.setDayTime(23000)).thenWaitUntil(()->check(
-                pack.stream().noneMatch(Wolf::isInSittingPose),"Pack did not wake"))
+                pack.stream().filter(Wolf::isInSittingPose).count()==Math.max(0,number-rank),
+                "Active wolves did not wake or a legacy excess wolf lost its orphan rest: time="+f.l.getDayTime()
+                    +" worker="+f.s.worker+" level="+IndustrialRules.level(f.l,f.s)
+                    +" wolves="+pack.stream().map(wolf->wolf.position()+" sit="+wolf.isInSittingPose()+" ordered="
+                        +wolf.isOrderedToSit()+" managed="+WolfTrainerWork.managed(f.l,wolf)
+                        +" night="+((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting()).toList()
+                    +" roster="+f.s.industry.getList("butcher_herd",Tag.TAG_COMPOUND)))
                 .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
     }
 
@@ -2941,6 +3005,7 @@ public final class IndustryGameTests {
             f.l.setRainLevel(0);
             f.l.setThunderLevel(0);
             f.s.setItem(0,new ItemStack(Items.BEEF,4));
+            level(f,3,0);
             var onPost=animal(f,EntityType.WOLF,false);
             var onPatrol=EntityType.WOLF.create(f.l);
             onPatrol.setPos(Vec3.atBottomCenterOf(patrol));
@@ -3064,6 +3129,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=100,batch="trainer_restored_taming")
     public static void trained_wolves_remain_active_after_loading_without_a_vanilla_owner(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
+        level(f,2,0);
         var patrol=restoreTamedWolf(f,f.p.east(9),false,null);
         var seated=restoreTamedWolf(f,f.p.east(2),true,null);
         var playerOwner=UUID.randomUUID();
@@ -4424,29 +4490,101 @@ public final class IndustryGameTests {
             }).thenSucceed();
     }
 
+    @GameTest(template="empty",timeoutTicks=560,batch="orphan_wolf_reassociation")
+    public static void new_trainer_recovers_old_wolves_before_a_wild_wolf(GameTestHelper h) {
+        var area=new IsolatedGameTestArea(h,new BlockPos(262144,0,196608));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.WOLF_TRAINER,24,area.offset,post->{});
+            level(f,2,0);
+            var oldId=f.v.getUUID();
+            var house=ResidenceData.get(f.l).owner(oldId).pos;
+            for(var pos:BlockPos.betweenClosed(f.p.offset(-5,0,-6),f.p.offset(7,0,6)))
+                if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+            f.l.setBlockAndUpdate(f.p,f.l.getBlockState(f.p).setValue(WorkBlock.FACING,Direction.NORTH));
+            var pack=new ArrayList<Wolf>();
+            for(int x:new int[]{-1,1}){
+                var wolf=penAnimal(f,EntityType.WOLF,f.p.offset(x,0,3));
+                wolf.getPersistentData().putUUID("KraftCityCaretaker",oldId);
+                wolf.setTame(true);
+                wolf.setHealth(17);
+                wolf.setCollarColor(DyeColor.BLUE);
+                wolf.setCustomName(Component.literal("Lobo original "+x));
+                WolfTrainerWork.tick(f.l,wolf);
+                pack.add(wolf);
+            }
+            var ids=pack.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet());
+            var wild=penAnimal(f,EntityType.WOLF,f.p.east());
+            wild.setNoAi(true);
+            f.v.hurt(net.minecraft.world.damagesource.DamageSource.OUT_OF_WORLD,100);
+            check(f.s.worker==null,"Death did not release the professional post");
+            var blue=Set.of(f.p.offset(-2,1,-2),f.p.offset(2,1,-2));
+            var storedWolf=new CompoundTag();
+            var next=EntityType.VILLAGER.create(f.l);
+            next.setNoAi(true);
+            next.setPos(Vec3.atBottomCenterOf(f.p.north().above()));
+            h.startSequence().thenWaitUntil(()->check(pack.stream().allMatch(Wolf::isInSittingPose)
+                    && pack.stream().noneMatch(wolf->((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting())
+                    &&pack.stream().map(Entity::blockPosition).collect(java.util.stream.Collectors.toSet()).equals(blue),
+                    "Orphans did not return and sit awake in daylight: "+pack.stream().map(Wolf::position).toList()))
+                .thenExecute(()->f.l.setDayTime(13500))
+                .thenWaitUntil(()->check(pack.stream().allMatch(IndustryGameTests::sittingAtRest),"Orphans did not close their eyes at night"))
+                .thenExecute(()->{
+                    var saved=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
+                    check(saved.worker==null&&saved.industry.getList("butcher_herd",Tag.TAG_COMPOUND).stream()
+                        .filter(tag->((CompoundTag)tag).getBoolean("wolf_orphan")).count()==2,"Orphan roster was lost on save");
+                    f.l.setDayTime(1000);
+                    var unloading=pack.get(1);
+                    unloading.saveWithoutId(storedWolf);
+                    unloading.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    check(f.l.addFreshEntity(next)&&ResidenceData.get(f.l).link(f.l,house,next).equals("ok"),"Replacement residence");
+                    f.s.setItem(31,new ItemStack(Items.EMERALD,64));
+                    var player=FakePlayerFactory.get(f.l,new GameProfile(UUID.randomUUID(),"ReplacementTrainer"));
+                    player.setPos(Vec3.atBottomCenterOf(f.p.south().above()));
+                    check(Employment.hire(player,f.s,next.getUUID(),Profession.WOLF_TRAINER).equals("ok"),"Replacement hire");
+                    next.setPos(Vec3.atBottomCenterOf(f.p.north(2).above()));
+                    f.s.setItem(EmploymentData.INPUT_A,new ItemStack(Items.BONE,2));
+                    IndustrialWork.tick(f.l,f.s);
+                    IndustrialWork.tick(f.l,f.s);
+                    check(pack.stream().filter(wolf->WolfTrainerWork.managed(f.l,wolf)).count()==1
+                        &&f.s.getItem(EmploymentData.INPUT_A).getCount()==1&&!wild.isTame(),
+                        "Lv1 did not reassign exactly one orphan before considering the wild wolf");
+                    WorkforceData.get(f.l).setProgress(next.getUUID(),Profession.WOLF_TRAINER.id(),2,0);
+                    IndustrialWork.tick(f.l,f.s);
+                    check(f.s.getItem(EmploymentData.INPUT_A).getCount()==1&&!wild.isTame(),
+                        "The unloaded orphan lost its reserved chance to be adopted");
+                }).thenIdle(2).thenExecute(()->{
+                    var returned=EntityType.WOLF.create(f.l);
+                    returned.load(storedWolf);
+                    check(f.l.addFreshEntity(returned),"Could not reload the orphan from its saved entity data");
+                    pack.set(1,returned);
+                    IndustrialWork.tick(f.l,f.s);
+                    check(pack.stream().allMatch(wolf->WolfTrainerWork.managed(f.l,wolf)&&wolf.getOwnerUUID()==null
+                        &&wolf.getCollarColor()==DyeColor.BLUE&&wolf.getHealth()==17&&wolf.hasCustomName())
+                        &&f.s.getItem(EmploymentData.INPUT_A).isEmpty()&&!wild.isTame(),"Second adoption lost an original wolf or charged incorrectly");
+                    check(pack.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet()).equals(ids),
+                        "Adoption replaced an original UUID");
+                }).thenWaitUntil(()->check(pack.stream().noneMatch(Wolf::isInSittingPose),"Rest pose survived reassociation"))
+                .thenExecute(()->{pack.forEach(Entity::discard); wild.discard(); next.discard(); area.release();})
+                .thenSucceed();
+        });
+    }
+
     @GameTest(template="empty",batch="trainer_bounds")
-    public static void trainer_uses_all_five_manual_centred_areas_and_restores_selection(GameTestHelper h){
+    public static void trainer_has_fixed_area_and_capacity_matching_each_rank(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
+        f.s.industry.putInt("butcher_width",15);
+        f.s.industry.putInt("husbandry_pending_width",13);
         for(int current=1;current<=5;current++){
             level(f,current,(current-1)*25);
-            int width=5+current*2;
-            int previous=Math.max(7,width-2);
-            check(IndustrialRules.size(f.l,f.s)==previous,"Level expanded the trainer area");
-            check(!IndustrialRules.selectSize(f.l,f.s,width+2),"Accepted an unavailable size");
-            check(IndustrialRules.selectSize(f.l,f.s,width),"Trainer could not select "+width);
-            var area=IndustrialWork.area(f.l,f.s);
-            int radius=width/2;
-            check(area.equals(new AABB(f.p.offset(-radius,1,-radius),f.p.offset(radius+1,6,radius+1))),
-                "Incorrect trainer volume at level "+current+" "+area);
-            check(IndustrialRules.husbandryCapacity(f.l,f.s)==current+1,"Incorrect capacity for selected area");
+            check(IndustrialRules.size(f.l,f.s)==7,"Level changed the fixed trainer area");
+            check(!IndustrialRules.selectSize(f.l,f.s,9),"Trainer accepted a larger area");
+            check(IndustrialWork.area(f.l,f.s).equals(new AABB(f.p.offset(-3,1,-3),f.p.offset(4,6,4))),
+                "Trainer volume is not 7×7×5");
+            check(IndustrialRules.husbandryCapacity(f.l,f.s)==current,"Incorrect level capacity");
         }
         var restored=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-        check(IndustrialRules.size(f.l,restored)==15&&restored.worker.equals(f.v.getUUID()),"Trainer area or employment lost");
-        restored.industry.remove("butcher_width");
-        restored.industry.putInt("size",15);
-        check(IndustrialRules.size(f.l,restored)==15,"Valid legacy manual choice was lost");
-        restored.industry.putInt("butcher_width",20);
-        check(IndustrialRules.size(f.l,restored)==7,"Invalid legacy width did not return to the default");
+        check(IndustrialRules.size(f.l,restored)==7&&restored.worker.equals(f.v.getUUID()),
+            "Legacy width overrode the fixed area or the saved employment was lost");
         h.succeed();
     }
 
@@ -4571,6 +4709,7 @@ public final class IndustryGameTests {
     @GameTest(template="empty",timeoutTicks=450,batch="wolf_intimidation")
     public static void one_wolf_claims_a_passive_target_and_the_pack_retaliates_at_full_damage(GameTestHelper h){
         var f=fixture(h,Profession.WOLF_TRAINER);
+        level(f,3,0);
         var first=animal(f,EntityType.WOLF,false);
         var second=animal(f,EntityType.WOLF,false);
         var third=animal(f,EntityType.WOLF,false);
@@ -4611,6 +4750,7 @@ public final class IndustryGameTests {
 
     private static void exercisePack(GameTestHelper h,IsolatedGameTestArea isolated){
         var f=fixture(h,Profession.WOLF_TRAINER,8,isolated.offset,post->{});
+        level(f,3,0);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-8),f.p.offset(59,0,8)))
             if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
         var wolves=new ArrayList<Wolf>();
@@ -8412,6 +8552,48 @@ public final class IndustryGameTests {
     }
 
 
+    @GameTest(template="empty",batch="exact_professional_skins",timeoutTicks=100)
+    public static void professional_outfits_use_exact_names_and_respect_saved_manual_selection(GameTestHelper h) throws Exception {
+        var f=fixture(h,Profession.LUMBERJACK);
+        var data=ResidenceData.get(f.l);
+        UUID id=f.v.getUUID();
+        var gallery=java.nio.file.Files.createTempDirectory("kraftcity-professional-outfits-");
+        var method=br.com.kraftcity.industry.ProfessionAppearance.class.getDeclaredMethod("update",
+            ServerLevel.class,EmploymentData.Station.class,Villager.class,java.nio.file.Path.class);
+        method.setAccessible(true);
+        var image=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        try {
+            for(var profession:Profession.values()){
+                var name="A-"+profession.label;
+                image.setRGB(3,4,0xff303030|profession.ordinal());
+                var sink=new java.io.ByteArrayOutputStream();
+                javax.imageio.ImageIO.write(image,"png",sink);
+                java.nio.file.Files.write(gallery.resolve(name+".png"),sink.toByteArray());
+                f.s.profession=profession;
+                method.invoke(null,f.l,f.s,f.v,gallery);
+                check(data.skinOrigin(id)==ResidenceData.SkinOrigin.AUTOMATIC&&data.residentSkin(id).key().equals(name),
+                    "Professional outfit was unavailable for "+profession);
+                check(Arrays.equals(data.residentSkin(id).png(),sink.toByteArray()),"Wrong PNG for "+profession);
+            }
+            var automatic=ResidenceData.load(data.save(new CompoundTag())).residentSkin(id);
+            check(automatic!=null&&automatic.key().equals("A-Aquarista"),"Save lost the automatic outfit");
+            data.setResidentSkinMode(id,"A-Aquarista",br.com.residenciasaldeoes.data.SkinApplicationMode.PARTIAL);
+            f.s.profession=Profession.SOLDIER;
+            method.invoke(null,f.l,f.s,f.v,gallery);
+            var restored=ResidenceData.load(data.save(new CompoundTag()));
+            check(restored.skinOrigin(id)==ResidenceData.SkinOrigin.MANUAL
+                &&restored.residentSkin(id).key().equals("A-Aquarista")
+                &&restored.residentSkin(id).mode()==br.com.residenciasaldeoes.data.SkinApplicationMode.PARTIAL,
+                "Profession change replaced the manually customized work outfit");
+            f.s.profession=Profession.LUMBERJACK;
+            h.succeed();
+        } finally {
+            try(var paths=java.nio.file.Files.walk(gallery)){
+                for(var path:paths.sorted(java.util.Comparator.reverseOrder()).toList())java.nio.file.Files.deleteIfExists(path);
+            }
+        }
+    }
+
     @GameTest(template="empty",batch="lumberjack_level_appearance",timeoutTicks=80)
     public static void lumberjack_appearance_has_five_levels_and_preserves_manual_original(GameTestHelper h) throws Exception {
         var f=fixture(h,Profession.LUMBERJACK);
@@ -8420,7 +8602,7 @@ public final class IndustryGameTests {
         data.setResidentModel(id,br.com.residenciasaldeoes.data.ResidentModelType.STEVE);
         data.setResidentOpacity(id,37);
         var gallery=java.nio.file.Files.createTempDirectory("kraftcity-auto-skins-");
-        var update=br.com.kraftcity.industry.LumberjackAppearance.class.getDeclaredMethod("update",
+        var update=br.com.kraftcity.industry.ProfessionAppearance.class.getDeclaredMethod("update",
             ServerLevel.class,EmploymentData.Station.class,Villager.class,java.nio.file.Path.class);
         update.setAccessible(true);
         var image=new java.awt.image.BufferedImage(64,64,java.awt.image.BufferedImage.TYPE_INT_ARGB);

@@ -256,13 +256,14 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             if(state!=null&&state.employed())addHerdButtons(state);
             boolean centered=IndustrialRules.centeredArea(menu.profession);
             boolean apiary=menu.profession==Profession.BEEKEEPER;
-            for(int i=0;i<5;i++){
+            boolean trainer=menu.profession==Profession.WOLF_TRAINER;
+            for(int i=0;i<(trainer?1:5);i++){
                 int size=menu.profession==Profession.COLLECTOR?IndustrialRules.collectorWidth(i):centered?IndustrialRules.lumberjackWidth(i):IndustrialRules.minimumSize(menu.profession)+i*2;
                 String dimensions=size+"×"+size+(menu.profession==Profession.LUMBERJACK?"×"+IndustrialRules.LUMBERJACK_HEIGHT
                     :apiary?"×"+IndustrialRules.APIARY_HEIGHT:IndustrialRules.husbandry(menu.profession)?"×5":"");
                 var button=addRenderableWidget(new KraftButton(leftPos+areaButtonX(i),topPos+FARM_AREA_Y,
                     areaButtonWidth(),17,Component.literal(dimensions),b->option(size,0)));
-                button.active=state!=null&&size<=IndustrialRules.maximumSize(menu.profession,state.level());
+                button.active=!trainer&&state!=null&&size<=IndustrialRules.maximumSize(menu.profession,state.level());
             }
             if(state!=null&&!state.employed())addRenderableWidget(new KraftButton(leftPos+222,topPos+142,75,16,
                 Component.literal("Contratar"),b->hireAction(-2)));

@@ -35,8 +35,8 @@ import net.minecraft.world.phys.Vec3;
 
 final class WolfRestVisualCheck {
     private static final BlockPos POST=new BlockPos(243,-58,-120);
-    private static final Set<BlockPos> REST=Set.of(POST.offset(-3,1,-3),POST.offset(3,1,-3),
-        POST.offset(-3,1,3),POST.offset(3,1,3));
+    private static final Set<BlockPos> REST=Set.of(POST.offset(-2,1,-2),POST.offset(0,1,-2),
+        POST.offset(2,1,-2),POST.offset(0,1,2));
     private static int frames;
     private static final String CAPTURE="visual-wolf-rest-four-blue-squares.png";
 
@@ -150,8 +150,8 @@ final class WolfRestVisualCheck {
         if(!Employment.hire(player,station,trainer.getUUID(),Profession.WOLF_TRAINER).equals("ok"))
             throw new IllegalStateException("Trainer hire");
         level.setBlockAndUpdate(POST,level.getBlockState(POST).setValue(WorkBlock.FACING,Direction.NORTH));
-        WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),3,50);
-        if(!IndustrialRules.selectSize(level,station,11))throw new IllegalStateException("Trainer 11×11 area");
+        WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),4,75);
+        if(!IndustrialRules.selectSize(level,station,7))throw new IllegalStateException("Trainer 7×7 area");
         for(int index=0;index<4;index++){
             var wolf=EntityType.WOLF.create(level);
             wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));

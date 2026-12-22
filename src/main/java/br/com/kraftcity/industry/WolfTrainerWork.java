@@ -46,9 +46,11 @@ public final class WolfTrainerWork {
     private static final long BITE_INTERVAL=200;
     private static final long EXIT_GRACE=100;
     private static final int DEFENSE_RADIUS=RADIUS+6;
-    private static final String CARETAKER="KraftCityCaretaker";
+    static final String CARETAKER="KraftCityCaretaker";
+    private static final String POST = "KCIndustryStation";
     private static final String BLACKLIST="wolf_blacklist";
     private static final String COLLAR="wolf_collar";
+    private static final String APPLIED_COLLAR="KraftCityAppliedWolfCollar";
     private static final Map<Wolf,Control> CONTROLS=new WeakHashMap<>();
     private static final Map<Mob,Flight> FLIGHTS=new WeakHashMap<>();
     private static final Map<ServerLevel,Map<UUID,Reservation>> RESERVATIONS=new WeakHashMap<>();
@@ -67,17 +69,58 @@ public final class WolfTrainerWork {
         java.lang.ref.WeakReference<WolfRest> rest;
     }
 
-    private static EmploymentData.Station station(ServerLevel level,Wolf wolf){
-        var saved=wolf.getPersistentData();
-        if(wolf.getOwnerUUID()!=null||!wolf.isTame()||!saved.hasUUID(CARETAKER))return null;
-        var owner=saved.getUUID(CARETAKER);
-        var station=EmploymentData.get(level).assigned(owner);
-        return station!=null&&station.profession==Profession.WOLF_TRAINER&&station.at(level,station.pos)
-            &&Employment.valid(level,owner)?station:null;
+    static boolean linkedTo(EmploymentData.Station station, Wolf wolf) {
+        var saved = wolf.getPersistentData();
+        return station.profession == Profession.WOLF_TRAINER && station.worker != null
+                && wolf.getOwnerUUID() == null && wolf.isTame()
+                && saved.hasUUID(CARETAKER) && station.worker.equals(saved.getUUID(CARETAKER))
+                && (!saved.hasUUID(POST) || station.id.equals(saved.getUUID(POST)));
     }
 
-    public static boolean managed(ServerLevel level,Wolf wolf){
+    static EmploymentData.Station liveAssignment(ServerLevel level, Wolf wolf) {
+        var saved = wolf.getPersistentData();
+        if (wolf.getOwnerUUID() != null || !wolf.isTame() || !saved.hasUUID(CARETAKER)) return null;
+        var owner = saved.getUUID(CARETAKER);
+        var station = EmploymentData.get(level).assigned(owner);
+        return station != null && station.at(level, station.pos) && linkedTo(station, wolf)
+                && !ButcherWork.wolfOrphan(station, wolf.getUUID()) ? station : null;
+    }
+
+    private static EmploymentData.Station station(ServerLevel level, Wolf wolf) {
+        var station = liveAssignment(level, wolf);
+        return station != null && Employment.valid(level, station.worker) ? station : null;
+    }
+
+    private static EmploymentData.Station orphanPost(ServerLevel level, Wolf wolf) {
+        var saved = wolf.getPersistentData();
+        if (!saved.hasUUID(POST) || liveAssignment(level, wolf) != null) return null;
+        var post = EmploymentData.get(level).station(saved.getUUID(POST));
+        return post != null && post.profession == Profession.WOLF_TRAINER && post.at(level, post.pos) ? post : null;
+    }
+
+    public static boolean managed(ServerLevel level, Wolf wolf){
         return station(level,wolf)!=null;
+    }
+
+    static boolean orphanAt(ServerLevel level, EmploymentData.Station post, Wolf wolf) {
+        return wolf.isAlive() && wolf.getOwnerUUID() == null && wolf.isTame()
+                && wolf.getPersistentData().hasUUID(CARETAKER) && orphanPost(level,wolf) == post;
+    }
+
+    public static void releaseTrainer(ServerLevel origin, EmploymentData.Station post) {
+        var level = origin.getServer().getLevel(post.dimension);
+        if (level != null) {
+            for (var wolf : level.getEntitiesOfClass(Wolf.class, new AABB(post.pos).inflate(DEFENSE_RADIUS),
+                    candidate -> candidate.isAlive() && linkedTo(post, candidate)))
+                ButcherWork.recordLinkedWolf(level, post, wolf);
+        }
+        ButcherWork.orphanWolfRecords(post);
+        WolfTerritory.policyChanged();
+    }
+
+    public static String populationLabel(ServerLevel level, EmploymentData.Station post) {
+        return post.worker == null ? "Lobos em espera: "+ButcherWork.recordedWolfIds(post).size()
+                : "Lobos "+ButcherWork.linkedWolfCount(level,post)+"/"+IndustrialRules.husbandryCapacity(level,post);
     }
 
     static void restoreTaming(Wolf wolf){
@@ -94,21 +137,39 @@ public final class WolfTrainerWork {
         wolf.setHealth(savedHealth);
     }
 
-    static boolean availableForWork(EmploymentData.Station station, Wolf wolf) {
+    static boolean availableForWork(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
         return wolf.getOwnerUUID() == null && (!wolf.isTame() && !wolf.getPersistentData().hasUUID(CARETAKER)
-                || wolf.isTame() && wolf.getPersistentData().hasUUID(CARETAKER)
-                    && station.worker.equals(wolf.getPersistentData().getUUID(CARETAKER)));
+                || liveAssignment(level, wolf) == station || orphanAt(level, station, wolf));
     }
 
     public static void tick(ServerLevel level,Wolf wolf){
         if(wolf.getOwnerUUID()!=null||!wolf.isTame()||!wolf.getPersistentData().hasUUID(CARETAKER))return;
         var station=station(level,wolf);
         var control=CONTROLS.get(wolf);
-        if(station==null||wolf.isOrderedToSit()){
-            if(control!=null){
+        if (station != null && (control == null || !control.assigned || wolf.tickCount % 20 == 0)) {
+            ButcherWork.recordLinkedWolf(level,station,wolf);
+            if (ButcherWork.wolfOrphan(station,wolf.getUUID())) station = null;
+        }
+        if (station == null) {
+            var post = orphanPost(level, wolf);
+            if (control == null || control.assigned) {
+                control = control(wolf);
+                release(level,wolf,control);
+                control.defense = null;
+                control.assigned = false;
+                wolf.getNavigation().stop();
+                if (post != null) wolf.setOrderedToSit(false);
+            }
+            if (wolf.getTarget() != null) wolf.setTarget(null);
+            if (post != null) ButcherWork.recordOrphanWolf(post, wolf);
+            if (post == null || !level.hasChunkAt(post.pos)) WolfRest.settle(wolf,!IndustrialWork.day(level));
+            return;
+        }
+        if (wolf.isOrderedToSit()) {
+            if (control != null) {
                 release(level,wolf,control);
                 control.defense=null;
-                if(control.assigned){
+                if (control.assigned) {
                     wolf.setTarget(null);
                     wolf.getNavigation().stop();
                 }
@@ -117,12 +178,18 @@ public final class WolfTrainerWork {
             WolfRest.wake(wolf);
             return;
         }
-        ButcherWork.recordLinkedWolf(level,station,wolf);
         control=control(wolf);
         control.assigned=true;
         boolean working=IndustrialWork.day(level);
         if(working||wolf.getTarget()!=null)WolfRest.wake(wolf);
-        if(station.industry.contains(COLLAR))wolf.setCollarColor(DyeColor.byId(station.industry.getInt(COLLAR)));
+        if(station.industry.contains(COLLAR)){
+            int color=station.industry.getInt(COLLAR);
+            var saved=wolf.getPersistentData();
+            if(!saved.contains(APPLIED_COLLAR)||saved.getInt(APPLIED_COLLAR)!=color){
+                wolf.setCollarColor(DyeColor.byId(color));
+                saved.putInt(APPLIED_COLLAR,color);
+            }
+        }
         var center=Vec3.atCenterOf(station.pos);
         var defense=control.defense!=null&&level.getEntity(control.defense) instanceof LivingEntity living?living:null;
         if(defensiveTarget(level,control,center,defense)&&defenseRange(center,wolf.position())){
@@ -286,7 +353,7 @@ public final class WolfTrainerWork {
         if(!(wolf.level instanceof ServerLevel level)||wolf.getOwnerUUID()!=null||!wolf.isTame()
             ||!wolf.getPersistentData().hasUUID(CARETAKER))return null;
         var station=station(level,wolf);
-        if(station==null)return null;
+        if(station==null)return false;
         if(wolf.isOrderedToSit()||!(target instanceof LivingEntity victim))return false;
         var center=Vec3.atCenterOf(station.pos);
         var control=control(wolf);
@@ -303,7 +370,10 @@ public final class WolfTrainerWork {
 
     private static void installPatrol(Wolf wolf,Control control){
         var goals = ((MobGoalsAccessor)wolf).kraftcity$goals();
-        var rest=new WolfRest(wolf, level -> station(level, wolf));
+        var rest=new WolfRest(wolf, level -> {
+            var post = station(level, wolf);
+            return post == null ? orphanPost(level, wolf) : post;
+        }, level -> liveAssignment(level, wolf) == null);
         control.rest=new java.lang.ref.WeakReference<>(rest);
         goals.addGoal(2,rest);
         goals.addGoal(3,new Goal(){
@@ -558,6 +628,11 @@ public final class WolfTrainerWork {
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){
         var key=Registry.ENTITY_TYPE.getKey(type);
         return key!=null&&station.industry.getCompound(BLACKLIST).getBoolean(key.toString());
+    }
+
+    static void preserveCollarOnReassociation(EmploymentData.Station station, Wolf wolf) {
+        if (station.industry.contains(COLLAR))
+            wolf.getPersistentData().putInt(APPLIED_COLLAR, station.industry.getInt(COLLAR));
     }
 
     public static DyeColor changeCollar(EmploymentData.Station station,int direction){

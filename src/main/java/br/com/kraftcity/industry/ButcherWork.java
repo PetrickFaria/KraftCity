@@ -96,50 +96,140 @@ public final class ButcherWork {
     }
 
     private static boolean linkedWolf(EmploymentData.Station station,Animal animal){
-        return station.profession==Profession.WOLF_TRAINER&&animal instanceof Wolf wolf&&wolf.isTame()
-            &&wolf.getOwnerUUID()==null&&wolf.getPersistentData().hasUUID("KraftCityCaretaker")
-            &&station.worker.equals(wolf.getPersistentData().getUUID("KraftCityCaretaker"));
+        return animal instanceof Wolf wolf && WolfTrainerWork.linkedTo(station,wolf);
     }
 
-    static long linkedWolfCount(ServerLevel level, EmploymentData.Station station) {
-        return linkedWolfIds(level, station).size();
-    }
-
-    static List<UUID> linkedWolfIds(ServerLevel level, EmploymentData.Station station) {
+    static int linkedWolfCount(ServerLevel level, EmploymentData.Station station) {
         ensureHerdOwner(station);
-        for (var wolf : level.getEntitiesOfClass(Wolf.class, new net.minecraft.world.phys.AABB(station.pos)
-                .inflate(WolfTrainerWork.RADIUS), candidate -> candidate.isAlive() && linkedWolf(station, candidate))) {
-            recordLinkedWolf(level, station, wolf);
-        }
-        return recordedWolfIds(station);
+        // Registration happens on the wolf's own tick. Its saved slot remains while unloaded.
+        return (int) records(station, HERD).stream().map(tag -> (CompoundTag) tag)
+                .filter(record -> record.getBoolean("linked_wolf") && !record.getBoolean("wolf_orphan")).count();
     }
 
     static List<UUID> recordedWolfIds(EmploymentData.Station station) {
         return records(station, HERD).stream().map(tag -> (CompoundTag) tag)
-                .filter(record -> record.getBoolean("linked_wolf"))
+                .filter(record -> record.getBoolean("linked_wolf") && record.hasUUID("id"))
                 .map(record -> record.getUUID("id")).sorted().toList();
     }
 
     static boolean hasLinkedWolves(EmploymentData.Station station) {
-        for(var tag:records(station,HERD))
-            if(((CompoundTag)tag).getBoolean("linked_wolf"))return true;
+        for(var tag:records(station,HERD)){
+            var record=(CompoundTag)tag;
+            if(record.getBoolean("linked_wolf")&&!record.getBoolean("wolf_orphan"))return true;
+        }
         return false;
+    }
+
+    static int orphanWolfCount(EmploymentData.Station station) {
+        int count = 0;
+        for (var tag : records(station, HERD)) {
+            var record = (CompoundTag) tag;
+            if (record.getBoolean("linked_wolf") && record.getBoolean("wolf_orphan")) count++;
+        }
+        return count;
+    }
+
+    static boolean wolfOrphan(EmploymentData.Station station, UUID wolf) {
+        var record = wolfRecord(station, wolf);
+        return record != null && record.getBoolean("wolf_orphan");
+    }
+
+    private static CompoundTag wolfRecord(EmploymentData.Station station, UUID wolf) {
+        for (var tag : records(station, HERD)) {
+            var record = (CompoundTag) tag;
+            if (record.hasUUID("id") && wolf.equals(record.getUUID("id"))) return record;
+        }
+        return null;
     }
 
     static void recordLinkedWolf(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
         if (!linkedWolf(station, wolf)) return;
         ensureHerdOwner(station);
-        for (var tag : records(station, HERD)) {
-            var record = (CompoundTag) tag;
-            if (!wolf.getUUID().equals(record.getUUID("id"))) continue;
-            if (!record.getBoolean("linked_wolf") || !owns(station, wolf)) {
-                claim(station, wolf);
-                record.putBoolean("linked_wolf", true);
-                station.setChanged();
-            }
+        var record = wolfRecord(station, wolf.getUUID());
+        if (record == null && linkedWolfCount(level, station) >= IndustrialRules.husbandryCapacity(level, station)) {
+            recordOrphanWolf(station, wolf);
             return;
         }
-        admit(station, wolf, level.getGameTime());
+        if (record == null) {
+            admit(station, wolf, level.getGameTime());
+            return;
+        }
+        if (!record.getBoolean("linked_wolf") || !owns(station, wolf)) {
+            claim(station, wolf);
+            record.putBoolean("linked_wolf", true);
+            station.setChanged();
+        }
+        trimWolfPack(level, station);
+    }
+
+    static void recordOrphanWolf(EmploymentData.Station station, Wolf wolf) {
+        if (!wolf.getPersistentData().hasUUID(OWNER)) wolf.getPersistentData().putUUID(OWNER, station.id);
+        var record = wolfRecord(station, wolf.getUUID());
+        if (record == null) {
+            record = new CompoundTag();
+            record.putUUID("id", wolf.getUUID());
+            records(station, HERD).add(record);
+        }
+        if (!record.getBoolean("wolf_orphan") || !record.getBoolean("linked_wolf")) {
+            record.putBoolean("wolf_orphan", true);
+            record.putBoolean("linked_wolf", true);
+            station.setChanged();
+        }
+    }
+
+    static void reassociateWolf(ServerLevel level, EmploymentData.Station station, Wolf wolf) {
+        var record = wolfRecord(station, wolf.getUUID());
+        if (record != null) record.remove("wolf_orphan");
+        recordLinkedWolf(level, station, wolf);
+        station.setChanged();
+    }
+
+    static void trimWolfPack(ServerLevel level, EmploymentData.Station station) {
+        int remaining = IndustrialRules.husbandryCapacity(level, station);
+        for (var tag : records(station, HERD)) {
+            var record = (CompoundTag) tag;
+            if (!record.getBoolean("linked_wolf") || record.getBoolean("wolf_orphan")) continue;
+            if (remaining-- > 0) continue;
+            record.putBoolean("wolf_orphan", true);
+            station.setChanged();
+        }
+    }
+
+    static void orphanWolfRecords(EmploymentData.Station station) {
+        for (var tag : records(station, HERD)) {
+            var record = (CompoundTag) tag;
+            if (record.getBoolean("linked_wolf")) record.putBoolean("wolf_orphan", true);
+        }
+        station.setChanged();
+    }
+
+    static List<BlockPos> assignWolfColumns(EmploymentData.Station station, List<UUID> wolves, List<BlockPos> columns) {
+        var assignments = new ArrayList<BlockPos>(java.util.Collections.nCopies(wolves.size(), null));
+        var free = new java.util.LinkedHashSet<>(columns);
+        // Keep occupied blue cells shared by the old and new formations.
+        for (int i = 0; i < wolves.size(); i++) {
+            var record = wolfRecord(station, wolves.get(i));
+            if (!record.contains("wolf_rest_cell", Tag.TAG_LONG)) continue;
+            var saved = BlockPos.of(record.getLong("wolf_rest_cell"));
+            if (free.remove(saved)) assignments.set(i, saved);
+        }
+        for (int i = 0; i < wolves.size(); i++) {
+            var record = wolfRecord(station, wolves.get(i));
+            if (assignments.get(i) != null) continue;
+            if (free.isEmpty()) {
+                if (record.contains("wolf_rest_cell")) {
+                    record.remove("wolf_rest_cell");
+                    station.setChanged();
+                }
+                continue;
+            }
+            var column = free.iterator().next();
+            free.remove(column);
+            assignments.set(i, column);
+            record.putLong("wolf_rest_cell", column.asLong());
+            station.setChanged();
+        }
+        return assignments;
     }
 
     private static boolean legacy(EmploymentData.Station station, Animal animal) {
@@ -358,7 +448,12 @@ public final class ButcherWork {
         if (!station.industry.hasUUID("butcher_worker")
                 || !station.worker.equals(station.industry.getUUID("butcher_worker"))
                 || station.industry.getLong("butcher_epoch") != Employment.epoch(station)) {
-            station.industry.remove(HERD);
+            if (station.profession == Profession.WOLF_TRAINER) {
+                if (station.industry.hasUUID("butcher_worker")
+                        && !station.worker.equals(station.industry.getUUID("butcher_worker"))) orphanWolfRecords(station);
+            } else {
+                station.industry.remove(HERD);
+            }
             station.industry.remove(CYCLES);
             station.industry.putUUID("butcher_worker", station.worker);
             station.industry.putLong("butcher_epoch", Employment.epoch(station));
@@ -370,9 +465,12 @@ public final class ButcherWork {
         ensureHerdOwner(station);
         var area = IndustrialWork.area(level, station);
         if (station.profession == Profession.WOLF_TRAINER) {
-            linkedWolfIds(level, station);
-            return new ArrayList<>(level.getEntitiesOfClass(Wolf.class, area, wolf ->
-                    wolf.isAlive() && WolfTrainerWork.availableForWork(station, wolf) && area.contains(wolf.position())));
+            trimWolfPack(level, station);
+            var wolves = level.getEntitiesOfClass(Wolf.class, area, wolf ->
+                    wolf.isAlive() && WolfTrainerWork.availableForWork(level, station, wolf) && area.contains(wolf.position()));
+            for (var wolf : wolves)
+                if (WolfTrainerWork.liveAssignment(level, wolf) == station) recordLinkedWolf(level, station, wolf);
+            return new ArrayList<>(wolves);
         }
         var herd = records(station, HERD);
         var adults = new ArrayList<Animal>();
@@ -1027,8 +1125,9 @@ public final class ButcherWork {
         var data = animal.getPersistentData();
         if (!data.hasUUID(OWNER) || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
         var station = EmploymentData.get(level).station(data.getUUID(OWNER));
-        if (station == null || !IndustrialRules.husbandry(station.profession) || station.worker == null
-                || !owns(station, animal)) return;
+        if (station == null || !IndustrialRules.husbandry(station.profession)
+                || !(animal instanceof Wolf && station.profession == Profession.WOLF_TRAINER)
+                    && (station.worker == null || !owns(station, animal))) return;
         var slots = records(station, HERD);
         for (int i = slots.size() - 1; i >= 0; i--) {
             if (animal.getUUID().equals(slots.getCompound(i).getUUID("id"))) slots.remove(i);

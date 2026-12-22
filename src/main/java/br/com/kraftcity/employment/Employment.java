@@ -297,6 +297,7 @@ public final class Employment {
             if(s.profession==Profession.LUMBERJACK&&level.getEntity(worker) instanceof Villager lumberjack)br.com.kraftcity.industry.LumberjackWork.pause(lumberjack);
             if(s.profession==Profession.BEEKEEPER)br.com.kraftcity.industry.ApiaryWork.releaseColony(level,s);
             if(s.profession==Profession.AQUARIST)br.com.kraftcity.aquarium.AquaristWork.release(level,s);
+            if(s.profession==Profession.WOLF_TRAINER)br.com.kraftcity.industry.WolfTrainerWork.releaseTrainer(level,s);
             if(s.profession==Profession.BAKER)br.com.kraftcity.commerce.BakerWork.releaseCargo(s);
             if(s.profession==Profession.FARMER){
                 br.com.kraftcity.industry.IndustrialRules.size(level,s);
@@ -471,6 +472,8 @@ public final class Employment {
         // The custom block is the workstation. Never assign a conflicting vanilla career/POI.
         villager.releasePoi(MemoryModuleType.JOB_SITE);villager.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
         villager.getBrain().eraseMemory(MemoryModuleType.JOB_SITE);villager.getBrain().eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
-        payment.shrink(price);s.setChanged();if(profession==Profession.SOLDIER)br.com.kraftcity.military.Military.trained(level,s,villager,player);else br.com.kraftcity.military.Military.residentHealth(level,villager);return "ok";
+        payment.shrink(price);s.setChanged();
+        br.com.kraftcity.industry.ProfessionAppearance.update(level,s,villager);
+        if(profession==Profession.SOLDIER)br.com.kraftcity.military.Military.trained(level,s,villager,player);else br.com.kraftcity.military.Military.residentHealth(level,villager);return "ok";
     }
 }

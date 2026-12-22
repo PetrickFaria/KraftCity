@@ -7,6 +7,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -21,38 +22,41 @@ import net.minecraft.world.phys.Vec3;
 
 final class WolfRest extends Goal {
     private static final List<List<BlockPos>> SLOTS = List.of(
-            List.of(offset(0, -2), offset(0, 2)),
-            List.of(offset(-3, -3), offset(3, -3), offset(0, -1)),
-            List.of(offset(-3, -3), offset(3, -3), offset(-3, 3), offset(3, 3)),
-            List.of(offset(-4, -4), offset(0, -4), offset(4, -4), offset(-2, -2), offset(2, -2)),
-            List.of(offset(-5, -5), offset(5, -5), offset(0, -2), offset(0, 2), offset(-5, 5), offset(5, 5)));
+            List.of(cell(4, 2)),
+            List.of(cell(2, 2), cell(6, 2)),
+            List.of(cell(2, 2), cell(4, 2), cell(6, 2)),
+            List.of(cell(2, 2), cell(4, 2), cell(6, 2), cell(4, 6)),
+            List.of(cell(2, 2), cell(4, 2), cell(6, 2), cell(2, 4), cell(6, 4)));
 
     private final Wolf wolf;
     private final Function<ServerLevel, EmploymentData.Station> workplace;
+    private final Predicate<ServerLevel> orphan;
     private BlockPos destination;
     private long nextPath;
     private long nextSpotCheck;
     private BlockPos refusedGate;
     private long gateRetry;
 
-    WolfRest(Wolf wolf, Function<ServerLevel, EmploymentData.Station> workplace) {
+    WolfRest(Wolf wolf, Function<ServerLevel, EmploymentData.Station> workplace, Predicate<ServerLevel> orphan) {
         this.wolf = wolf;
         this.workplace = workplace;
+        this.orphan = orphan;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
-    private static BlockPos offset(int x, int z) {
-        return new BlockPos(x, 0, z);
+    private static BlockPos cell(int column, int row) {
+        return new BlockPos(column - 4, 0, row - 4);
     }
 
-    static List<BlockPos> positions(BlockPos post, Direction front, int capacity) {
-        return SLOTS.get(capacity - 2).stream()
+    static List<BlockPos> positions(BlockPos post, Direction front, int count) {
+        if (count <= 0) return List.of();
+        return SLOTS.get(Math.min(count, SLOTS.size()) - 1).stream()
                 .map(offset -> post.relative(front, -offset.getZ()).relative(front.getClockWise(), offset.getX()))
                 .toList();
     }
 
     @Override public boolean canUse() {
-        return wolf.level instanceof ServerLevel level && !IndustrialWork.day(level)
+        return wolf.level instanceof ServerLevel level && (!IndustrialWork.day(level) || orphan.test(level))
                 && wolf.getTarget() == null && !wolf.isOrderedToSit() && !wolf.isPassenger()
                 && !wolf.isLeashed() && workplace.apply(level) != null;
     }
@@ -74,22 +78,31 @@ final class WolfRest extends Goal {
     }
 
     static void wake(Wolf wolf) {
-        if (wolf instanceof WolfSleeping sleeping && sleeping.kraftcity$isResting()) {
-            sleeping.kraftcity$setResting(false);
-            if (!wolf.isOrderedToSit()) wolf.setInSittingPose(false);
-        }
+        if (wolf instanceof WolfSleeping sleeping && sleeping.kraftcity$isResting()) sleeping.kraftcity$setResting(false);
+        if (wolf.isInSittingPose() && !wolf.isOrderedToSit()) wolf.setInSittingPose(false);
         if (wolf.getPose() == Pose.SLEEPING) wolf.setPose(Pose.STANDING);
+    }
+
+    static void settle(Wolf wolf, boolean eyesClosed) {
+        if (!wolf.getNavigation().isDone()) wolf.getNavigation().stop();
+        ((WolfSleeping)wolf).kraftcity$setResting(eyesClosed);
+        if (!wolf.isInSittingPose()) wolf.setInSittingPose(true);
     }
 
     boolean canCrossGate(ServerLevel level, BlockPos pos){
         var station=workplace.apply(level);
-        return station!=null&&!IndustrialWork.day(level)&&wolf.getTarget()==null&&!wolf.isOrderedToSit()
+        return station!=null&&(!IndustrialWork.day(level)||orphan.test(level))&&wolf.getTarget()==null&&!wolf.isOrderedToSit()
                 &&(gateRetry<=level.getGameTime()||!pos.equals(refusedGate))
                 &&IndustrialWork.area(level,station).inflate(1,0,1).contains(Vec3.atBottomCenterOf(pos));
     }
 
     @Override public void tick() {
         if (!(wolf.level instanceof ServerLevel level)) return;
+        boolean waitingForTrainer = orphan.test(level);
+        if (IndustrialWork.day(level) && !waitingForTrainer) {
+            wake(wolf);
+            return;
+        }
         var station = workplace.apply(level);
         if (station == null || !level.hasChunkAt(station.pos)) return;
         var state = level.getBlockState(station.pos);
@@ -105,7 +118,10 @@ final class WolfRest extends Goal {
             nextSpotCheck = now + 20;
         }
         var target = destination;
-        if (target == null) return;
+        if (target == null) {
+            if (waitingForTrainer) settle(wolf,!IndustrialWork.day(level));
+            return;
+        }
         var center = Vec3.atBottomCenterOf(target);
         double distance = wolf.distanceToSqr(center);
         if (distance <= .09 && Math.abs(center.y-wolf.getY()) < .15
@@ -117,13 +133,13 @@ final class WolfRest extends Goal {
             wolf.setYHeadRot(front.toYRot());
             wolf.setYBodyRot(front.toYRot());
             wolf.setXRot(0);
-            ((WolfSleeping)wolf).kraftcity$setResting(true);
-            wolf.setInSittingPose(true);
+            settle(wolf,!IndustrialWork.day(level));
             return;
         }
-        wake(wolf);
         if (distance < 0.8 && Math.abs(center.y-wolf.getY()) < .15
                 && level.noCollision(wolf, wolf.getBoundingBox().move(center.subtract(wolf.position())))) {
+            wake(wolf);
+            wolf.setInSittingPose(false);
             wolf.getNavigation().stop();
             wolf.getMoveControl().setWantedPosition(center.x, center.y, center.z, 0.65);
             return;
@@ -134,15 +150,19 @@ final class WolfRest extends Goal {
             return;
         }
         if (now < nextPath) return;
-        nextPath = now + 20;
+        nextPath = now + (waitingForTrainer ? 80 : 20);
+        wake(wolf);
+        wolf.setInSittingPose(false);
         navigation.setMaxVisitedNodesMultiplier(4);
         try {
             var path = navigation.createPath(target, 0, (int) Math.ceil(Math.sqrt(distance)) + 16);
             if (path != null && path.canReach() && path.getNodeCount() > 1
                     && navigation.moveTo(path, 1.0)) return;
+            var bounds = IndustrialWork.area(level, station);
             for (int attempt = 0; attempt < 6; attempt++) {
                 var point = DefaultRandomPos.getPosTowards(wolf, 14, 4, center, Math.PI / 3);
-                if (point == null || point.distanceToSqr(center) >= distance) continue;
+                if (point == null || point.distanceToSqr(center) >= distance
+                        || bounds.contains(wolf.position()) && !bounds.contains(point)) continue;
                 path = navigation.createPath(new BlockPos(point), 0);
                 if (path != null && path.canReach()
                         && navigation.moveTo(path, 1.0)) return;
@@ -150,18 +170,21 @@ final class WolfRest extends Goal {
         } finally {
             navigation.resetMaxVisitedNodesMultiplier();
         }
+        if (waitingForTrainer) settle(wolf,!IndustrialWork.day(level));
     }
 
     private BlockPos assignedPosition(ServerLevel level, EmploymentData.Station station, Direction front) {
         var wolves = ButcherWork.recordedWolfIds(station);
         int index = wolves.indexOf(wolf.getUUID());
         if (index < 0) return null;
-        var positions = positions(station.pos, front, IndustrialRules.husbandryCapacity(level, station));
+        var positions = positions(station.pos, front, wolves.size());
+        var columns = ButcherWork.assignWolfColumns(station, wolves, positions);
         var bounds = IndustrialWork.area(level, station);
         var used = new HashSet<>(positions);
         for (int i = 0; i <= index; i++) {
-            var column = i < positions.size() ? positions.get(i) : station.pos;
-            BlockPos foot = i < positions.size() ? footPosition(level, bounds, station.pos.getY() + 1, column) : null;
+            var column = columns.get(i);
+            BlockPos foot = column == null ? null : footPosition(level, bounds, station.pos.getY() + 1, column);
+            if (column == null) column = station.pos;
             if (foot == null) {
                 for (var candidate : BlockPos.spiralAround(column, 2, front, front.getClockWise())) {
                     if (candidate.equals(station.pos) || used.contains(candidate)) continue;

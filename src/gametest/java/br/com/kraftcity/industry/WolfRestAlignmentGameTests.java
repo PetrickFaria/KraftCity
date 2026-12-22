@@ -15,11 +15,11 @@ public final class WolfRestAlignmentGameTests {
     public static void all_five_blueprints_rotate_without_moving_or_repeating_blue_squares(GameTestHelper helper) {
         var origin=helper.absolutePos(new BlockPos(4,2,8));
         int[][][] blue = {
-            {{0,-2},{0,2}},
-            {{-3,-3},{3,-3},{0,-1}},
-            {{-3,-3},{3,-3},{-3,3},{3,3}},
-            {{-4,-4},{0,-4},{4,-4},{-2,-2},{2,-2}},
-            {{-5,-5},{5,-5},{0,-2},{0,2},{-5,5},{5,5}}
+            {{0,-2}},
+            {{-2,-2},{2,-2}},
+            {{-2,-2},{0,-2},{2,-2}},
+            {{-2,-2},{0,-2},{2,-2},{0,2}},
+            {{-2,-2},{0,-2},{2,-2},{-2,0},{2,0}}
         };
         for(int index=0;index<blue.length;index++){
             int[][] offsets=blue[index];
@@ -31,8 +31,8 @@ public final class WolfRestAlignmentGameTests {
                     case WEST->origin.offset(cell[1],0,-cell[0]);
                     default->throw new AssertionError(front);
                 }).toList();
-                if(!WolfRest.positions(origin,front,index+2).equals(expected))
-                    helper.fail("Blue square planning differed at width "+(7+2*index)+" facing "+front);
+                if(!WolfRest.positions(origin,front,index+1).equals(expected))
+                    helper.fail("Blue square planning differed for "+(1+index)+" wolves"+" facing "+front);
             }
         }
         helper.succeed();

@@ -181,7 +181,7 @@ public final class ModNetwork {
    if(!(p.containerMenu instanceof AnchorMenu m)||!m.getPos().equals(pos)||!m.canEditAppearance(p,resident))return;
    ResidenceData data=ResidenceData.get(p.getLevel());
    if(key.isEmpty()&&png.length==0){data.setResidentSkin(resident,"",new byte[0],mode);clearSkin(resident);m.sendResidentSnapshot(p);return;}
-   if(!key.matches("[A-Za-z0-9._-]{1,64}"))return;
+   if(!br.com.residenciasaldeoes.data.SkinDirectory.validKey(key))return;
    if(png.length==0){if(!data.setResidentSkinMode(resident,key,mode))return;}
    else {if(!validSkinPayload(png))return;data.setResidentSkin(resident,key,png,mode);}
    broadcastSkin(resident,data.residentSkin(resident));m.sendResidentSnapshot(p);
