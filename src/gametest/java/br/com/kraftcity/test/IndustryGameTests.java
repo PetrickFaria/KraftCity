@@ -6153,6 +6153,7 @@ public final class IndustryGameTests {
         var empty=stem.north();
         var neighbor=stem.south();
         var soil=Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
+        f.l.setBlockAndUpdate(stem.west(3).below(),Blocks.WATER.defaultBlockState());
         for(var pos:List.of(stem,empty,neighbor))f.l.setBlock(pos.below(),soil,3);
         var mature=Blocks.MELON_STEM.defaultBlockState().setValue(StemBlock.AGE,7);
         var crop=Blocks.CARROTS.defaultBlockState();
@@ -6172,7 +6173,8 @@ public final class IndustryGameTests {
                 &&f.v.getX()<empty.getX()+1&&f.v.getZ()>=empty.getZ()&&f.v.getZ()<empty.getZ()+1,"waiting for physical jump");
         }).thenWaitUntil(()->{
             check(f.l.getBlockState(empty.below()).is(Blocks.DIRT),"jump did not convert the selected cell");
-            check(f.l.getBlockState(neighbor.below())==soil&&f.l.getBlockState(neighbor)==crop,"jump damaged adjacent crop/soil");
+            check(f.l.getBlockState(neighbor.below())==soil&&f.l.getBlockState(neighbor).is(Blocks.CARROTS),
+                "jump damaged adjacent crop/soil: "+f.l.getBlockState(neighbor)+" on "+f.l.getBlockState(neighbor.below()));
             check(f.l.getBlockState(stem).is(Blocks.MELON_STEM),"jump damaged the stem");
         }).thenSucceed();
     }

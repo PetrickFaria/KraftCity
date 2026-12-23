@@ -100,7 +100,7 @@ public final class MinerContinuityGameTests {
     public static void miner_with_broken_pickaxe_at_ninety_walks_to_a_post_relative_supplier_and_back(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(47104,0,51200));
         var post=h.absolutePos(new BlockPos(4,5,4)).offset(area.offset);
-        for(int x=-32;x<=100;x+=12)area.include(post.east(x));
+        area.include(post.offset(-32,0,-5),post.offset(100,0,5));
         area.whenReady(h,()->{
             var mine=setup(h,area,post,99);
             for(var cell:BlockPos.betweenClosed(post.offset(-24,0,-2),post.offset(-6,0,2)))
@@ -136,7 +136,8 @@ public final class MinerContinuityGameTests {
             MinerWork.start(mine.station,front,Direction.EAST,3);
             h.startSequence().thenWaitUntil(()->check(mine.level.isEmptyBlock(front)&&worn.isEmpty(),"First cut did not break the worn pickaxe"))
                 .thenWaitUntil(()->{
-                    check(barrel.countItem(Items.OAK_LOG)==1,"Waiting for two logs from the post-relative supplier: "+mine.worker.position());
+                    check(barrel.countItem(Items.OAK_LOG)==1,"Waiting for two logs from the post-relative supplier: "+mine.worker.position()
+                        +" -> "+mine.worker.getNavigation().getTargetPos()+" station="+mine.station.industry);
                     var feet=supplierAccess.get();
                     check(feet!=null&&feet.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(barrelPos))<9,
                         "Transfer did not pass through a physical interaction at the source: "+feet+" / "+barrelPos);
