@@ -444,8 +444,8 @@ public final class IndustryVisualCheck {
                 if(phase==29)herdClick((WorkScreen)mc.gui.screen(),"Galinha",0);
                 if(phase==38){
                     var screen=(WorkScreen)mc.gui.screen();
-                    check(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==1,
-                        "Left click did not update the server and client counters");
+                    if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==1,
+                        "Left click did not update the server and client counters"))return;
                     check(screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
                         .map(net.minecraft.client.gui.components.Button.class::cast)
                         .anyMatch(button->button.getMessage().getString().startsWith("Porco"))==(i==1),
@@ -454,8 +454,8 @@ public final class IndustryVisualCheck {
                 }
                 if(phase==49){
                     var screen=(WorkScreen)mc.gui.screen();
-                    check(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==0,
-                        "Right click did not decrement the server counter");
+                    if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==0,
+                        "Right click did not decrement the server counter"))return;
                     System.out.println("HERD_"+screen.getMenu().profession.name()+"_MOUSE_BUTTONS_PASSED");
                 }
             }

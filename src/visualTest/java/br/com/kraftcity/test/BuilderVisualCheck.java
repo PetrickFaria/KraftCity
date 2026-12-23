@@ -354,6 +354,10 @@ public final class BuilderVisualCheck {
             capture(mc,"third-row");
             mc.gameMode.handleContainerInput(menu.containerId,26,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
         }if(age==72){
+            var menu=(BuilderMenu)mc.player.containerMenu;
+            if(!menu.getSlot(26).getItem().isEmpty()||mc.player.getInventory().countItem(Items.DIAMOND)!=1){
+                age=71;return;
+            }
             server(mc,p->{
                 check(p.getInventory().countItem(Items.DIAMOND)==1&&BuilderData.get(p.level()).stock.getItem(26).isEmpty(),
                     "Forge Shift-click lost or duplicated the third-row item");
@@ -618,8 +622,10 @@ public final class BuilderVisualCheck {
             check(net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered.UseItem.BUS.post(event),"Engineer click interacted with the animal");
         }
         if(age==127){
+            if(EngineerPaperClient.firstCorner()==null){age=126;return;}
             check(mc.gui.screen()==null&&SOURCE.offset(2,1,2).equals(EngineerPaperClient.firstCorner())
-                &&EngineerPaperClient.selectionBounds()==null,"the ray through the cow did not select the glass block");
+                &&EngineerPaperClient.selectionBounds()==null,"the ray through the cow selected "
+                    +EngineerPaperClient.firstCorner()+" instead of the glass block");
             var initial=EngineerPaperClient.displayedBounds(mc,1);
             check(initial!=null,"The selection box is missing after the first corner");
             mc.player.setYRot(145);

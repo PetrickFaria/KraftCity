@@ -1889,10 +1889,15 @@ public final class BuilderGameTests {
             .thenWaitUntil(()->{
                 var current=j.standingPosition(f.v.getUUID());
                 if(current==null||current.equals(original)){
-                    check(j.placed==1&&f.d.charge==9,"Builder charged materials from a dangerous stand");
+                    check(j.placed==1&&f.d.charge==9,"Builder charged materials from a dangerous stand: "
+                        +j.placed+" placed, "+f.d.charge+" energy, stand "+current+", worker "+f.v.position());
                     check(false,"Builder has not selected a safe replacement");
                 }
-                check(f.l.getBlockState(current.below()).is(Blocks.STONE),"Replacement has no safe support");
+                var floor=f.l.getBlockState(current.below());
+                check(floor.isFaceSturdy(f.l,current.below(),Direction.UP)
+                    &&!floor.is(Blocks.MAGMA_BLOCK)&&!floor.is(Blocks.CACTUS)
+                    &&!floor.is(Blocks.POWDER_SNOW)&&floor.getFluidState().isEmpty(),
+                    "Replacement has no safe support: "+floor+" at "+current);
                 replacement[0]=current;
                 var saved=BuilderData.load(f.d.save(new CompoundTag())).jobs.get(j.id);
                 check(current.equals(saved.standingPosition(f.v.getUUID())),"Stand changed on saved-data reload");

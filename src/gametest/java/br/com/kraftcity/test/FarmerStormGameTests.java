@@ -43,6 +43,17 @@ public final class FarmerStormGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/farmer_storm_lifecycle",maxTicks=1800)
     public static void three_farmers_walk_under_cover_sleep_and_resume_after_thunder(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var min=h.absolutePos(new BlockPos(1,0,1));
+        var max=h.absolutePos(new BlockPos(18,8,33));
+        area.include(min,max);
+        area.whenReady(h,()->{
+            ForgeFixtures.useRainBiome(h.getLevel(),min,max);
+            exerciseStormReturn(h,area);
+        });
+    }
+
+    private static void exerciseStormReturn(GameTestHelper h,IsolatedGameTestArea area){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
         weather(level,true,false);
@@ -77,7 +88,11 @@ public final class FarmerStormGameTests {
             .thenWaitUntil(()->check(walked(farms,starting),"A farmer did not resume walking indoors at dawn"))
             .thenExecute(()->weather(level,true,false))
             .thenWaitUntil(()->check(harvested(level,farms),HARVEST))
-            .thenExecute(()->weather(level,false,false))
+            .thenExecute(()->{
+                weather(level,false,false);
+                for(var farm:farms)farm.farmer.discard();
+                area.release();
+            })
             .thenSucceed();
     }
 

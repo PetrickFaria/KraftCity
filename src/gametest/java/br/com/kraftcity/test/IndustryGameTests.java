@@ -2177,7 +2177,9 @@ public final class IndustryGameTests {
         h.startSequence().thenExecuteAfter(10,()->check(chest.countItem(Items.WHEAT_SEEDS)==2,"seed was taken at a distance"))
                 .thenWaitUntil(()->{
                     check(f.l.getBlockState(planting).is(Blocks.WHEAT),"farmer did not plant reclaimed seed: "
-                            +f.v.position()+" chest="+chest.countItem(Items.WHEAT_SEEDS));
+                            +f.v.position()+" chest="+chest.countItem(Items.WHEAT_SEEDS)
+                            +" stock="+count(f,Items.WHEAT_SEEDS)+" soil="+f.l.getBlockState(planting.below())
+                            +" crop="+f.l.getBlockState(planting));
                     check(chest.countItem(Items.WHEAT_SEEDS)==1&&chest.countItem(Items.BEETROOT)==16,
                             "more than the needed seed was withdrawn");
                 }).thenSucceed();
@@ -2590,6 +2592,12 @@ public final class IndustryGameTests {
     }
 
     private static void testFishingStairDescent(GameTestHelper h,int height,boolean overhang){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(new BlockPos(3,0,-14)),h.absolutePos(new BlockPos(13,0,13)));
+        area.whenReady(h,()->exerciseFishingStairDescent(h,height,overhang,area));
+    }
+
+    private static void exerciseFishingStairDescent(GameTestHelper h,int height,boolean overhang,IsolatedGameTestArea area){
         var f=fixture(h,Profession.FISHERMAN,36,post->{});
         var supplier=f.p.north(14);
         for(var floor:BlockPos.betweenClosed(f.p.offset(-4,0,-21),f.p.offset(4,0,4))){
@@ -2636,6 +2644,7 @@ public final class IndustryGameTests {
                     &&f.s.industry.getIntOr("fish_elapsed", 0)>0&&f.v.getHealth()>=initialHealth,
                     "Fisherman did not follow the staircase and resume fishing: "+f.v.position());
             f.v.setNoAi(true);
+            area.release();
         }).thenSucceed();
     }
 
@@ -4700,6 +4709,9 @@ public final class IndustryGameTests {
                 var wolf=penAnimal(f,net.minecraft.world.entity.EntityTypes.WOLF,f.p.offset(x,0,10));
                 wolf.getPersistentData().store("KraftCityCaretaker", net.minecraft.core.UUIDUtil.CODEC,oldId);
                 wolf.setTame(true, true);
+                // A saved 1.19.2 wolf had 20 maximum health. Native 26.4.1
+                // wolves have 40, which would also trigger the healing routine.
+                wolf.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(20);
                 wolf.setHealth(17);
                 ((br.com.residenciasaldeoes.mixin.WolfCollarAccessor) wolf).kraftcity$setCollar(DyeColor.BLUE);
                 wolf.setCustomName(Component.literal("Lobo original "+x));
@@ -4743,11 +4755,13 @@ public final class IndustryGameTests {
                     IndustrialWork.tick(f.l,f.s);
                     IndustrialWork.tick(f.l,f.s);
                     check(pack.stream().filter(wolf->WolfTrainerWork.managed(f.l,wolf)).count()==1
-                        &&f.s.getItem(EmploymentData.INPUT_A).getCount()==1&&!wild.isTame(),
-                        "Lv1 did not reassign exactly one orphan before considering the wild wolf");
+                        &&f.s.countItem(Items.BONE)==1&&!wild.isTame(),
+                        "Lv1 did not reassign one orphan: stock="+f.s.countItem(Items.BONE)
+                        +" roster="+f.s.industry.getListOrEmpty("butcher_herd")
+                        +" worker="+next.position()+" wolf="+pack.getFirst().position());
                     WorkforceData.get(f.l).setProgress(next.getUUID(),Profession.WOLF_TRAINER.id(),2,0);
                     IndustrialWork.tick(f.l,f.s);
-                    check(f.s.getItem(EmploymentData.INPUT_A).getCount()==1&&!wild.isTame(),
+                    check(f.s.countItem(Items.BONE)==1&&!wild.isTame(),
                         "The unloaded orphan lost its reserved chance to be adopted");
                 }).thenIdle(2).thenExecute(()->{
                     var returned=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -4756,8 +4770,8 @@ public final class IndustryGameTests {
                     pack.set(1,returned);
                     IndustrialWork.tick(f.l,f.s);
                     check(pack.stream().allMatch(wolf->WolfTrainerWork.managed(f.l,wolf)&&br.com.kraftcity.test.ForgeFixtures.ownerId(wolf)==null
-                        &&wolf.getCollarColor()==DyeColor.BLUE&&wolf.getHealth()==17&&wolf.hasCustomName())
-                        &&f.s.getItem(EmploymentData.INPUT_A).isEmpty()&&!wild.isTame(),"Second adoption lost an original wolf or charged incorrectly");
+                        &&wolf.getCollarColor()==DyeColor.BLUE&&wolf.getMaxHealth()==20&&wolf.getHealth()==17&&wolf.hasCustomName())
+                        &&f.s.countItem(Items.BONE)==0&&!wild.isTame(),"Second adoption lost an original wolf or charged incorrectly");
                     check(pack.stream().map(Entity::getUUID).collect(java.util.stream.Collectors.toSet()).equals(ids),
                         "Adoption replaced an original UUID");
                 }).thenWaitUntil(()->check(pack.stream().noneMatch(Wolf::isInSittingPose),"Rest pose survived reassociation"))

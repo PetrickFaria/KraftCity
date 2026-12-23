@@ -1311,7 +1311,14 @@ public final class MilitaryGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/military_city_workflow")
     public static void guard_and_patrol_share_a_city_with_workplace_loot_priority(GameTestHelper h){
-        var f=fixture(h,20);
+        var area=new IsolatedGameTestArea(h,new BlockPos(40960,0,32768));
+        area.include(h.absolutePos(new BlockPos(-4,0,-2)).offset(area.offset),
+                h.absolutePos(new BlockPos(47,0,30)).offset(area.offset));
+        area.whenReady(h,()->exerciseMilitaryCity(h,area));
+    }
+
+    private static void exerciseMilitaryCity(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,20,area.offset);
         clearTestHostiles(f);
         var neighbors=f.l.getEntitiesOfClass(Villager.class,f.v.getBoundingBox().inflate(100),
             villager->villager!=f.v&&!villager.isNoAi()&&Military.isSoldier(villager));
@@ -1404,6 +1411,7 @@ public final class MilitaryGameTests {
                 patrol.discard();
                 farmer.discard();
                 neighbors.forEach(villager->villager.setNoAi(false));
+                area.release();
             }).thenSucceed();
     }
 
