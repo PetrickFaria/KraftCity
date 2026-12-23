@@ -4540,8 +4540,14 @@ public final class IndustryGameTests {
         isolated.whenReady(h,()->{
             var f=fixture(h,Profession.BREEDER,24,isolated.offset,post->{});
             var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
-            for(var cell:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,9)))
+            for(var cell:BlockPos.betweenClosed(f.p.offset(-6,0,-6),f.p.offset(6,0,9))){
                 if(!cell.equals(f.p)&&!cell.equals(home))f.l.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
+                // Keep escaped livestock on the elevated test yard while they move with native AI.
+                if(Math.abs(cell.getX()-f.p.getX())==6||cell.getZ()==f.p.getZ()-6||cell.getZ()==f.p.getZ()+9){
+                    f.l.setBlockAndUpdate(cell.above(),Blocks.STONE.defaultBlockState());
+                    f.l.setBlockAndUpdate(cell.above(2),Blocks.STONE.defaultBlockState());
+                }
+            }
             for(var cell:BlockPos.betweenClosed(f.p.offset(-3,1,-3),f.p.offset(3,1,3)))
                 if(Math.abs(cell.getX()-f.p.getX())==3||Math.abs(cell.getZ()-f.p.getZ())==3)
                     f.l.setBlockAndUpdate(cell,Blocks.OAK_FENCE.defaultBlockState());
