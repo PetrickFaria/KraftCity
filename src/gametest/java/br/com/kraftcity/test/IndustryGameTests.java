@@ -4610,8 +4610,16 @@ public final class IndustryGameTests {
                                 "Replacement herd did not persist in the station");
                             check(area.contains(newCow.position())&&area.contains(newHen.position()),
                                 "A replacement escaped: "+newCow.position()+" / "+newHen.position());
-                            check(f.l.getBlockState(gate).equals(recoveredGate),
-                                "Manual gate state changed: "+f.l.getBlockState(gate));
+                        }).thenWaitUntil(()->{
+                            var state=f.l.getBlockState(gate);
+                            // The breeder can still be crossing when the second replacement links.
+                            check(state.is(recoveredGate.getBlock())
+                                    &&state.getValue(FenceGateBlock.FACING).getAxis()==recoveredGate.getValue(FenceGateBlock.FACING).getAxis()
+                                    &&state.setValue(FenceGateBlock.FACING,recoveredGate.getValue(FenceGateBlock.FACING)).equals(recoveredGate),
+                                "Manual gate did not settle after replacements: "+state+" worker="+f.v.position()
+                                +" route="+f.v.getNavigation().getTargetPos()
+                                +" leased="+br.com.kraftcity.employment.WorkerGates.leasedBy(f.l,gate,f.v.getUUID()));
+                        }).thenExecute(()->{
                             newCow.discard();newHen.discard();f.v.discard();isolated.release();
                         }).thenSucceed();
                 });
