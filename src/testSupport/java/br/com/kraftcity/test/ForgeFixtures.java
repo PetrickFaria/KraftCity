@@ -3,8 +3,8 @@ package br.com.kraftcity.test;
 import br.com.kraftcity.compat.WorkerActor;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
-import net.minecraft.advancements.predicates.DataComponentMatchers;
-import net.minecraft.advancements.predicates.ItemPredicate;
+import net.minecraft.advancements.criterion.DataComponentMatchers;
+import net.minecraft.advancements.criterion.ItemPredicate;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -22,7 +22,6 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.LockCode;
-import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.bee.Bee;
@@ -36,7 +35,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
 
 /** Common server fixtures used by the world and client regression suites. */
 public final class ForgeFixtures {
@@ -46,8 +45,7 @@ public final class ForgeFixtures {
     private ForgeFixtures() {}
 
     public static void setDayTime(ServerLevel level, long ticks) {
-        var clock = level.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK).getOrThrow(WorldClocks.OVERWORLD);
-        level.clockManager().setTotalTicks(clock, ticks);
+        level.setDayTime(ticks);
     }
 
     public static void useRainBiome(ServerLevel level, BlockPos min, BlockPos max) {
@@ -55,8 +53,7 @@ public final class ForgeFixtures {
                 .getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
         var fill = net.minecraft.server.commands.FillBiomeCommand.fill(level, min, max, plains);
         fill.right().ifPresent(error -> {
-            if (error.getType() != net.minecraft.server.commands.FillBiomeCommand.ERROR_NO_BIOMES_SET)
-                throw new IllegalStateException("Could not prepare the fixture's rain biome", error);
+            throw new IllegalStateException("Could not prepare the fixture's rain biome", error);
         });
     }
 
@@ -82,7 +79,7 @@ public final class ForgeFixtures {
 
     public static void loadBlockEntity(BlockEntity block, CompoundTag saved) {
         var registries = block.getLevel() == null
-            ? net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().registryAccess()
+            ? net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().registryAccess()
             : block.getLevel().registryAccess();
         block.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, registries, saved));
     }
@@ -119,7 +116,7 @@ public final class ForgeFixtures {
     }
 
     public static boolean rightClickBlock(Player player, InteractionHand hand, BlockPos pos, BlockHitResult hit) {
-        return RightClickBlock.BUS.post(new RightClickBlock(player, hand, pos, hit));
+        return net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new RightClickBlock(player, hand, pos, hit)).isCanceled();
     }
 
     public static CommandSourceStack withPermission(CommandSourceStack source, PermissionLevel level) {
@@ -153,5 +150,54 @@ public final class ForgeFixtures {
         return recipe.value().display().stream().findFirst()
             .map(display -> display.result().resolveForFirstStack(net.minecraft.util.context.ContextMap.EMPTY))
             .orElse(net.minecraft.world.item.ItemStack.EMPTY);
+    }
+    public static net.minecraft.world.level.block.Block bed(net.minecraft.world.item.DyeColor color) {
+        return coloredBlock(color, "_bed");
+    }
+
+    public static net.minecraft.world.level.block.Block wool(net.minecraft.world.item.DyeColor color) {
+        return coloredBlock(color, "_wool");
+    }
+
+    private static net.minecraft.world.level.block.Block coloredBlock(net.minecraft.world.item.DyeColor color, String suffix) {
+        return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(
+                net.minecraft.resources.Identifier.withDefaultNamespace(color.getName() + suffix)).orElseThrow();
+    }
+
+    public static <T extends net.neoforged.bus.api.Event> java.util.function.Consumer<T>
+    observe(Class<T> type, java.util.function.Consumer<T> listener) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(type, listener);
+        return listener;
+    }
+
+    public static <T extends net.neoforged.bus.api.Event & net.neoforged.bus.api.ICancellableEvent>
+    java.util.function.Consumer<T> veto(Class<T> type, java.util.function.Predicate<T> predicate) {
+        return observe(type, event -> { if (predicate.test(event)) event.setCanceled(true); });
+    }
+
+    public static <T extends net.neoforged.bus.api.Event & net.neoforged.bus.api.ICancellableEvent>
+    java.util.function.Consumer<T> veto(Class<T> type, net.neoforged.bus.api.EventPriority priority,
+                                       java.util.function.Predicate<T> predicate) {
+        java.util.function.Consumer<T> listener = event -> { if (predicate.test(event)) event.setCanceled(true); };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(priority, type, listener);
+        return listener;
+    }
+
+    public static void onCleanup(net.minecraft.gametest.framework.GameTestHelper helper,
+                                 java.util.function.Consumer<Boolean> cleanup) {
+        try {
+            var field = net.minecraft.gametest.framework.GameTestHelper.class.getDeclaredField("testInfo");
+            field.setAccessible(true);
+            var test = (net.minecraft.gametest.framework.GameTestInfo) field.get(helper);
+            test.addListener(new net.minecraft.gametest.framework.GameTestListener() {
+                @Override public void testStructureLoaded(net.minecraft.gametest.framework.GameTestInfo info) {}
+                @Override public void testAddedForRerun(net.minecraft.gametest.framework.GameTestInfo previous,
+                        net.minecraft.gametest.framework.GameTestInfo next, net.minecraft.gametest.framework.GameTestRunner runner) {}
+                @Override public void testPassed(net.minecraft.gametest.framework.GameTestInfo info, net.minecraft.gametest.framework.GameTestRunner runner) { cleanup.accept(true); }
+                @Override public void testFailed(net.minecraft.gametest.framework.GameTestInfo info, net.minecraft.gametest.framework.GameTestRunner runner) { cleanup.accept(false); }
+            });
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not register fixture cleanup", error);
+        }
     }
 }

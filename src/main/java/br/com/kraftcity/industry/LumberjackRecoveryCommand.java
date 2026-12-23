@@ -1,25 +1,25 @@
 package br.com.kraftcity.industry;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid = "residenciasaldeoes")
+@EventBusSubscriber(modid = "residenciasaldeoes")
 public final class LumberjackRecoveryCommand {
     private LumberjackRecoveryCommand() {}
 
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("lenhador").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(
+            Commands.literal("lenhador").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("recuperar_arvore").then(
                     Commands.argument("posto", BlockPosArgument.blockPos()).then(
                         Commands.argument("raiz", BlockPosArgument.blockPos()).then(

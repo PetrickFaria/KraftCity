@@ -1,23 +1,24 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.KraftCity;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
-import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import br.com.kraftcity.client.GeneratedTextures;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
+@EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
 public final class WorkerTextures {
     private static final Identifier XP_BACKGROUND=Identifier.withDefaultNamespace("hud/experience_bar_background");
     private static final Identifier XP_PROGRESS=Identifier.withDefaultNamespace("hud/experience_bar_progress");
@@ -27,23 +28,23 @@ public final class WorkerTextures {
     private static int serial;
 
     private record ArmSource(Identifier skin,Identifier robe) {}
-    private record ArmTexture(TextureHandle source,Identifier generated) {}
+    private record ArmTexture(AbstractTexture source,Identifier generated) {}
 
     @SubscribeEvent
-    public static void reload(RegisterClientReloadListenersEvent event){
-        event.registerReloadListener((ResourceManagerReloadListener)resources->{
+    public static void reload(AddClientReloadListenersEvent event){
+        event.addListener(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, "worker_textures"), (ResourceManagerReloadListener)resources->{
             ARMS.values().forEach(arms->GeneratedTextures.release(arms.generated));
             ARMS.clear();
         });
     }
 
-    public static void drawExperience(GuiGraphicsExtractor graphics,int x,int y,int progress){
-        graphics.blitSprite(GuiPipeline.TEXTURED,XP_BACKGROUND,x,y,XP_WIDTH,5);
+    public static void drawExperience(GuiGraphics graphics,int x,int y,int progress){
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED,XP_BACKGROUND,x,y,XP_WIDTH,5);
         int visible=Math.min(progress,XP_WIDTH);
         if(visible>0){
             graphics.enableScissor(x,y,x+visible,y+5);
             try{
-                graphics.blitSprite(GuiPipeline.TEXTURED,XP_PROGRESS,x,y,XP_WIDTH,5,br.com.kraftcity.client.gui.KraftGui.ACCENT);
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED,XP_PROGRESS,x,y,XP_WIDTH,5,br.com.kraftcity.client.gui.KraftGui.ACCENT);
             }finally{
                 graphics.disableScissor();
             }

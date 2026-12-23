@@ -77,7 +77,7 @@ final class MealReservations {
     private MealReservations() {}
 
     private static long column(BlockPos position){
-        return ChunkPos.pack(position.getX(),position.getZ());
+        return ChunkPos.asLong(position.getX(),position.getZ());
     }
 
     private static Queue live(ServerLevel level){

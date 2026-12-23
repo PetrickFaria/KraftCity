@@ -13,7 +13,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ToolActions;
+import net.neoforged.neoforge.common.ItemAbilities;
 
 final class MilitaryMelee {
     private static final double REACH_SQUARED=4;
@@ -63,10 +63,10 @@ final class MilitaryMelee {
         hold(soldier,target);
         if(now<attackAt)return;
         soldier.stopUsingItem();
-        soldier.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        soldier.swing(InteractionHand.MAIN_HAND);
         if(soldier.doHurtTarget((net.minecraft.server.level.ServerLevel) soldier.level(),target)){
             station.military.putLong("lastMeleeHitAt",now);
-            if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(ToolActions.SWORD_SWEEP))
+            if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(ItemAbilities.SWORD_SWEEP))
                 weapon.hurtAndBreak(1,soldier, EquipmentSlot.MAINHAND);
         }
         station.military.putLong("attackAt",now+COOLDOWN);

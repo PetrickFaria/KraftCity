@@ -101,7 +101,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         pose.pushPose();
         body.translateAndRotate(pose);
         pose.translate(0, .43, (rearPixels + .25 + .5 * Math.abs(scale.z())) / 16);
-        pose.rotate(Axis.ZP.rotationDegrees(32));
+        pose.mulPose(Axis.ZP.rotationDegrees(32));
         pose.scale(scale.x(), scale.y(), scale.z());
         if (item.is(Items.TRIDENT)) pose.translate(.5, .5 + 23.0 / 32, .5);
         model.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
@@ -123,8 +123,8 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         pose.pushPose();
         arm.translateAndRotate(pose);
         pose.translate(1.0 / 16, 9.0 / 16, 0);
-        pose.rotate(Axis.XP.rotationDegrees(-90));
-        pose.rotate(Axis.YP.rotationDegrees(180));
+        pose.mulPose(Axis.XP.rotationDegrees(-90));
+        pose.mulPose(Axis.YP.rotationDegrees(180));
         resolve(stack, state, ItemDisplayContext.THIRD_PERSON_LEFT_HAND).submit(
                 pose, collector, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
         pose.popPose();
@@ -139,8 +139,8 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         pose.pushPose();
         arm.translateAndRotate(pose);
         pose.translate(-1.0 / 16, 9.0 / 16, 0);
-        pose.rotate(Axis.XP.rotationDegrees(-90));
-        pose.rotate(Axis.YP.rotationDegrees(180));
+        pose.mulPose(Axis.XP.rotationDegrees(-90));
+        pose.mulPose(Axis.YP.rotationDegrees(180));
         if (br.com.kraftcity.industry.IndustrialWork.isFarmerHoeDisplay(item))
             reportHoe();
         if (item.getItem() instanceof net.minecraft.world.item.FishingRodItem)

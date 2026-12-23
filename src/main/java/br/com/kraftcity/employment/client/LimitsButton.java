@@ -1,12 +1,14 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
 import br.com.kraftcity.logistics.LimitViews;
 import br.com.kraftcity.logistics.LimitViews.Mode;
 import br.com.kraftcity.logistics.LimitViews.System;
 import br.com.residenciasaldeoes.network.ModNetwork;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -17,7 +19,7 @@ public final class LimitsButton extends KraftButton {
 
     public LimitsButton(int x, int y, int width, int height, BlockPos pos, System system) {
         super(x, y, width, height, label(LimitRenderer.mode(pos)),
-                button -> ModNetwork.CHANNEL.send(new LimitViews.Cycle(pos), net.minecraftforge.network.PacketDistributor.SERVER.noArg()));
+                button -> ClientPacketDistributor.sendToServer(new LimitViews.Cycle(pos)));
         this.pos = pos;
         this.system = system;
     }
@@ -30,9 +32,9 @@ public final class LimitsButton extends KraftButton {
         });
     }
 
-    @Override protected void extractContents(GuiGraphicsExtractor pose) {
+    @Override protected void renderContents(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         setMessage(label(LimitRenderer.mode(pos)));
-        super.extractContents(pose);
+        super.renderContents(pose, mouseX, mouseY, partial);
     }
 
     @Override protected int faceColor(boolean selected) {

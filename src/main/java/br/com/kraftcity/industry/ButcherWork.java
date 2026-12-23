@@ -27,8 +27,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
-import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 
 public final class ButcherWork {
     public static ItemStack remainingFencePieces(ServerLevel level,EmploymentData.Station station){
@@ -410,7 +410,7 @@ public final class ButcherWork {
     private static boolean slaughter(ServerLevel level, EmploymentData.Station station, Villager worker,
                                      Animal animal, ItemStack axe) {
         if (animal.isBaby() || !IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"slaughter")
-                || AttackEntityEvent.BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal)))
+                || net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new AttackEntityEvent(IndustrialWork.actor(level,station,worker),animal)).isCanceled())
             return false;
         var data = animal.getPersistentData();
         data.store(SLAUGHTER_STATION, net.minecraft.core.UUIDUtil.CODEC,station.id);

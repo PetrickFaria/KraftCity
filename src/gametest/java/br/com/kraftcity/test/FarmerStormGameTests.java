@@ -10,7 +10,7 @@ import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -23,11 +23,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class FarmerStormGameTests {
     private static final String HARVEST = "Farmer did not harvest in ordinary rain or resume after thunder";
 
@@ -120,10 +116,10 @@ public final class FarmerStormGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         var bed=home.west(3).above();
-        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
+        var bedState=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.WEST);
         level.setBlock(bed.east(),bedState,2);
         level.setBlock(bed,bedState.setValue(BedBlock.PART,BedPart.HEAD),2);
-        var farmer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var farmer=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         farmer.snapTo(Vec3.atBottomCenterOf(home.east().above()));
         level.addFreshEntity(farmer);
         check("ok".equals(ResidenceData.get(level).link(level,home,farmer)),"Link storm residence");
@@ -136,14 +132,14 @@ public final class FarmerStormGameTests {
         station.setItem(27,new ItemStack(Items.IRON_HOE));
         station.setItem(0,new ItemStack(Items.WHEAT_SEEDS,32));
         var crop=post.east(2).above();
-        level.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmlandBlock.MOISTURE,7));
+        level.setBlockAndUpdate(crop.below(),Blocks.FARMLAND.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE,7));
         ripen(level,crop);
         farmer.setPos(Vec3.atBottomCenterOf(crop.west()));
         return new Farm(farmer,home,bed,crop);
     }
 
     private static void weather(ServerLevel level,boolean rain,boolean thunder){
-        level.getServer().setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
+        level.setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
         level.setRainLevel(rain?1:0);
         level.setThunderLevel(thunder?1:0);
     }

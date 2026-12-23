@@ -7,14 +7,14 @@ import net.minecraft.server.level.*;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraftforge.event.*;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.event.*;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class IndustrialEvents {
     private final Map<UUID,Long> next=new HashMap<>();private int cursor;
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post e){
+    @SubscribeEvent public void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         for(var level:server.getAllLevels())LumberjackPlantings.settleGrowth(level);
         long now=server.getTickCount();
@@ -60,8 +60,8 @@ public final class IndustrialEvents {
         }
         next.put(station.id,now+interval);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void placed(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void placed(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event){
         LumberjackTrees.placed(event);
         if(event.getLevel() instanceof ServerLevel level
             &&event.getEntity() instanceof ServerPlayer&&!(event.getEntity() instanceof br.com.kraftcity.compat.WorkerActor)){
@@ -69,8 +69,8 @@ public final class IndustrialEvents {
             ButcherFence.forgetPlacement(level,event.getPos());
         }
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void broke(net.minecraftforge.event.level.BlockEvent.BreakEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void broke(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event){
         if(event.getLevel() instanceof ServerLevel level
             &&!(event.getPlayer() instanceof br.com.kraftcity.compat.WorkerActor))
             {
@@ -78,8 +78,8 @@ public final class IndustrialEvents {
                 ButcherFence.forgetPlacement(level,event.getPos());
             }
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void fenceExplosion(net.minecraftforge.event.level.ExplosionEvent.Detonate event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void fenceExplosion(net.neoforged.neoforge.event.level.ExplosionEvent.Detonate event){
         if(event.getLevel() instanceof ServerLevel level)
             for(var pos:event.getAffectedBlocks()){
                 var state=level.getBlockState(pos);
@@ -88,7 +88,11 @@ public final class IndustrialEvents {
                     ButcherFence.forgetPlacement(level,pos);
             }
     }
-    @SubscribeEvent public boolean trample(net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent e){
+    @SubscribeEvent public void onNeoTrample(net.neoforged.neoforge.event.level.BlockEvent.FarmlandTrampleEvent e) {
+        if (trample(e)) e.setCanceled(true);
+    }
+
+    public boolean trample(net.neoforged.neoforge.event.level.BlockEvent.FarmlandTrampleEvent e){
         if(e.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel l){
             var station=EmploymentData.get(l).assigned(v.getUUID());
             if(station!=null&&!FarmerLogistics.allowsTrample(v,e.getPos())){
@@ -98,12 +102,16 @@ public final class IndustrialEvents {
         }
         return false;
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public boolean butcherBirth(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void onNeoButcherBirth(net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent event) {
+        if (butcherBirth(event)) event.setCanceled(true);
+    }
+
+    public boolean butcherBirth(net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent event){
         return ButcherWork.birth(event);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void endIdleWalk(LivingEvent.LivingTickEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void endIdleWalk(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event){
         if(event.getEntity() instanceof Villager worker&&worker.level() instanceof ServerLevel)
             IndustrialIdle.enforceDeadline(worker);
         if(event.getEntity() instanceof Animal animal&&animal.level() instanceof ServerLevel level)
@@ -114,12 +122,16 @@ public final class IndustrialEvents {
         }
     }
 
-    @SubscribeEvent public void wolf(LivingEvent.LivingTickEvent e){
+    @SubscribeEvent public void wolf(net.neoforged.neoforge.event.tick.EntityTickEvent.Post e){
         if(e.getEntity() instanceof Wolf wolf&&wolf.level() instanceof ServerLevel level )
             WolfTrainerWork.tick(level,wolf);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public boolean protectManagedLivestock(net.minecraftforge.event.entity.living.LivingAttackEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void onNeoProtectManagedLivestock(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) {
+        if (protectManagedLivestock(event)) event.setCanceled(true);
+    }
+
+    public boolean protectManagedLivestock(net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event){
         if(event.getEntity() instanceof net.minecraft.world.entity.Mob animal&&animal.level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof Wolf wolf&&WolfTrainerWork.managed(level,wolf)
                 &&WolfTrainerWork.protectedTarget(level,animal)){
@@ -132,15 +144,15 @@ public final class IndustrialEvents {
         return false;
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void wolfDefense(net.minecraftforge.event.entity.living.LivingDamageEvent event){
-        if(event.getAmount()>0&&event.getEntity().level() instanceof ServerLevel level
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void wolfDefense(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event){
+        if(event.getNewDamage()>0&&event.getEntity().level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker)
             WolfTrainerWork.defend(level,event.getEntity(),attacker);
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void joined(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e){
         if(e.getEntity() instanceof net.minecraft.world.entity.Mob mob&&e.getLevel() instanceof ServerLevel)
             WolfTerritory.joined(mob);
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level){
@@ -149,8 +161,8 @@ public final class IndustrialEvents {
         }
         if(e.getEntity() instanceof Villager v&&e.getLevel() instanceof ServerLevel l&&!Employment.active(v))IndustrialWork.restoreHand(v);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void butcherDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void butcherDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event){
         if(event.getEntity() instanceof Animal animal && animal.level() instanceof ServerLevel level
             && event.getSource().getEntity() instanceof Villager worker) {
             var station=ButcherWork.slaughterStation(level,animal,worker);
@@ -174,16 +186,16 @@ public final class IndustrialEvents {
         }
     }
 
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.HIGH)
-    public void died(net.minecraftforge.event.entity.living.LivingDeathEvent e){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.HIGH)
+    public void died(net.neoforged.neoforge.event.entity.living.LivingDeathEvent e){
         if(e.getEntity() instanceof Villager v&&v.level() instanceof ServerLevel)LumberjackWork.pause(v);
     }
-    @SubscribeEvent(priority=net.minecraftforge.eventbus.api.listener.Priority.LOWEST)
-    public void livestockDied(net.minecraftforge.event.entity.living.LivingDeathEvent event){
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public void livestockDied(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event){
         if(event.getEntity() instanceof Animal animal && animal.level() instanceof ServerLevel level)
             ButcherWork.removeAnimal(level,animal);
     }
-    @SubscribeEvent public void left(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
+    @SubscribeEvent public void left(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e){
         if(e.getEntity() instanceof Animal animal&&e.getLevel() instanceof ServerLevel level
                 &&animal.getRemovalReason()!=null&&animal.getRemovalReason().shouldDestroy()){
             ButcherWork.removeAnimal(level,animal);
@@ -197,9 +209,9 @@ public final class IndustrialEvents {
             MinerWork.pause(v);
         }
     }
-    @SubscribeEvent public void starting(net.minecraftforge.event.server.ServerAboutToStartEvent event) {
+    @SubscribeEvent public void starting(net.neoforged.neoforge.event.server.ServerAboutToStartEvent event) {
         br.com.residenciasaldeoes.data.SkinDirectory.prepare();
     }
 
-    @SubscribeEvent public void stopped(net.minecraftforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}
+    @SubscribeEvent public void stopped(net.neoforged.neoforge.event.server.ServerStoppedEvent e){next.clear();cursor=0;}
 }

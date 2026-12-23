@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.equipment.MaterialEquipment;
 import java.util.*;
@@ -9,14 +11,14 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraftforge.registries.*;
-import net.minecraftforge.eventbus.api.bus.BusGroup;
+import net.neoforged.neoforge.registries.*;
+import net.neoforged.bus.api.IEventBus;
 
 /** Explicit custom variants: vanilla iron shears and wooden rod retain their identities. */
 public final class IndustrialTools {
-    private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(ForgeRegistries.ITEMS,KraftCity.MOD_ID);
+    private static final DeferredRegister<Item> ITEMS=DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM,KraftCity.MOD_ID);
     private static final DeferredRegister<CreativeModeTab> TABS=DeferredRegister.create(Registries.CREATIVE_MODE_TAB,KraftCity.MOD_ID);
-    public static final RegistryObject<CreativeModeTab> TAB=TABS.register("kraftcity_tools", () -> CreativeModeTab.builder()
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB=TABS.register("kraftcity_tools", () -> CreativeModeTab.builder()
         .title(Component.translatable("itemGroup.kraftcity_tools"))
         .icon(() -> new ItemStack(Items.EMERALD))
         .displayItems((parameters, output) -> creativeItems().forEach(output::accept))
@@ -24,16 +26,16 @@ public final class IndustrialTools {
 
     public static final ToolMaterial EMERALD=new ToolMaterial(BlockTags.INCORRECT_FOR_IRON_TOOL,
         1024, 7F, 2.5F, 18, br.com.kraftcity.equipment.BasicArmorMaterial.EMERALD_REPAIR);
-    public static final RegistryObject<Item> HOE=ITEMS.register("emerald_hoe",
+    public static final DeferredHolder<Item, Item> HOE=ITEMS.register("emerald_hoe",
         () -> new Item(properties("emerald_hoe").hoe(EMERALD, -2, -1F)));
-    public static final RegistryObject<Item> AXE=ITEMS.register("emerald_axe",
+    public static final DeferredHolder<Item, Item> AXE=ITEMS.register("emerald_axe",
         () -> new Item(properties("emerald_axe").axe(EMERALD, 6, -3.1F)));
-    public static final RegistryObject<Item> PICKAXE=ITEMS.register("emerald_pickaxe",
+    public static final DeferredHolder<Item, Item> PICKAXE=ITEMS.register("emerald_pickaxe",
         () -> new Item(properties("emerald_pickaxe").pickaxe(EMERALD, 1, -2.8F)));
-    public static final RegistryObject<Item> SWORD=ITEMS.register("emerald_sword",
+    public static final DeferredHolder<Item, Item> SWORD=ITEMS.register("emerald_sword",
         () -> new Item(properties("emerald_sword").sword(EMERALD, 3, -2.4F)));
 
-    public static final Map<Integer,RegistryObject<Item>> SHEARS=new LinkedHashMap<>(),RODS=new LinkedHashMap<>();
+    public static final Map<Integer,DeferredHolder<Item, Item>> SHEARS=new LinkedHashMap<>(),RODS=new LinkedHashMap<>();
     public static final int STONE=6; // Keep the legacy numeric tiers stable.
     private static final List<Integer> MATERIAL_ORDER=List.of(0,STONE,1,2,3,4,5);
     public static final String[] NAMES={"wood","iron","gold","emerald","diamond","netherite","stone"};
@@ -45,7 +47,7 @@ public final class IndustrialTools {
             if(tier!=0)RODS.put(tier,ITEMS.register(rod,()->new TierRod(rod,tier)));
         }
     }
-    private static Item.Properties properties(String id){return new Item.Properties().setId(ITEMS.key(id));}
+    private static Item.Properties properties(String id){return new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, id));}
     private static Item.Properties properties(String id,int tier,int durability){
         var result=properties(id).durability(durability);
         switch(tier){
@@ -95,7 +97,7 @@ public final class IndustrialTools {
         if(item instanceof ShearsItem)return 1;if(item instanceof FishingRodItem)return 0;
         if(item==HOE.get()||item==AXE.get()||item==PICKAXE.get()||item==SWORD.get())return 3;
         if(!tieredTool(stack)) return 0;
-        var key=ForgeRegistries.ITEMS.getKey(item);
+        var key=BuiltInRegistries.ITEM.getKey(item);
         if(key==null||!key.getNamespace().equals("minecraft"))return 0;
         var path=key.getPath();
         int separator=path.indexOf('_');
@@ -114,6 +116,6 @@ public final class IndustrialTools {
             ||stack.is(ItemTags.PICKAXES)||stack.is(ItemTags.SHOVELS)
             ||stack.has(DataComponents.TOOL)&&!stack.is(Items.SHEARS);
     }
-    public static void register(BusGroup bus){ITEMS.register(bus);TABS.register(bus);}
+    public static void register(IEventBus bus){ITEMS.register(bus);TABS.register(bus);}
     private IndustrialTools(){}
 }

@@ -11,7 +11,6 @@ import net.minecraft.world.entity.npc.villager.Villager;
 /** Keeps vanilla residential POIs and reserves professional POIs for KraftCity employment. */
 public record WorkerPoiAcquisition(BehaviorControl<PathfinderMob> delegate) implements BehaviorControl<PathfinderMob> {
     @Override public Behavior.Status getStatus() { return delegate.getStatus(); }
-    @Override public Set<MemoryModuleType<?>> getRequiredMemories() { return delegate.getRequiredMemories(); }
     @Override public boolean tryStart(ServerLevel level, PathfinderMob mob, long time) {
         return !(mob instanceof Villager worker && Employment.active(worker)) && delegate.tryStart(level, mob, time);
     }

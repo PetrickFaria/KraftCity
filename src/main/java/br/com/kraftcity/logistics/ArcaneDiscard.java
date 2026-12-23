@@ -12,10 +12,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Optional bridge to Baús Arcanos. */
 final class ArcaneDiscard {
@@ -35,10 +35,10 @@ final class ArcaneDiscard {
         private static final Api API = load();
 
         private static Api load() {
-            var mod = ModList.getModContainerById(MOD);
+            var mod = ModList.get().getModContainerById(MOD);
             if (mod.isEmpty() || !knownProtocol(mod.get().getModInfo().getVersion().toString())) return null;
             try {
-                ClassLoader loader = mod.get().getMod().getClass().getClassLoader();
+                ClassLoader loader = ArcaneDiscard.class.getClassLoader();
                 Class<?> chest = Class.forName(CHEST_CLASS, false, loader);
                 Class<?> storage = Class.forName("br.com.petrick.bausarcanos.EnderStorage", false, loader);
                 return new Api(chest.getField("channel"), storage.getMethod("get", MinecraftServer.class),
@@ -54,10 +54,10 @@ final class ArcaneDiscard {
         private static final Lid API=load();
 
         private static Lid load(){
-            var mod=ModList.getModContainerById(MOD);
+            var mod=ModList.get().getModContainerById(MOD);
             if(mod.isEmpty())return null;
             try {
-                var chest=Class.forName(CHEST_CLASS,false,mod.get().getMod().getClass().getClassLoader());
+                var chest=Class.forName(CHEST_CLASS,false,ArcaneDiscard.class.getClassLoader());
                 return new Lid(chest.getField("openers"),chest.getMethod("open"),chest.getMethod("close"),
                         knownProtocol(mod.get().getModInfo().getVersion().toString()));
             } catch(ReflectiveOperationException | LinkageError failure) {
@@ -68,7 +68,7 @@ final class ArcaneDiscard {
     }
 
     static boolean isEnder(BlockEntity tile) {
-        return tile!=null && ENDER.equals(ForgeRegistries.BLOCKS.getKey(tile.getBlockState().getBlock()));
+        return tile!=null && ENDER.equals(BuiltInRegistries.BLOCK.getKey(tile.getBlockState().getBlock()));
     }
 
     private static int channel(BlockEntity tile) {

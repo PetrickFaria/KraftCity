@@ -2,7 +2,7 @@ package br.com.kraftcity.logistics;
 
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /** Optional interop for block entities that authorize automation using the actual worker. */

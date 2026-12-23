@@ -1,6 +1,6 @@
 package br.com.kraftcity.client.gui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -51,16 +51,16 @@ public final class KraftConfirmScreen extends Screen {
 
     @Override public void onClose() { callback.accept(false); }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
+    @Override public void render(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         KraftGui.panel(pose, left, top, panelWidth, panelHeight);
         KraftGui.header(pose, left, top, panelWidth, 25);
-        pose.centeredText(font, KraftGui.fit(font, title.getString(), panelWidth - 22),
+        pose.drawCenteredString(font, KraftGui.fit(font, title.getString(), panelWidth - 22),
                 width / 2, top + 11, KraftGui.TEXT);
         if (!explanation.getString().isEmpty()) {
             var lines = font.split(explanation, panelWidth - 24);
             for (int i = 0; i < lines.size(); i++)
-                pose.centeredText(font, lines.get(i), width / 2, top + 31 + i * 10, KraftGui.SECONDARY);
+                pose.drawCenteredString(font, lines.get(i), width / 2, top + 31 + i * 10, KraftGui.SECONDARY);
         }
-        super.extractRenderState(pose);
+        super.render(pose, mouseX, mouseY, partial);
     }
 }

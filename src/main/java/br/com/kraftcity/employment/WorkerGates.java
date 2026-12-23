@@ -35,7 +35,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 public final class WorkerGates {
     private record OpenDoor(Block block,UUID worker,long closeAfter){}
@@ -85,7 +85,7 @@ public final class WorkerGates {
 
         void remember(BlockPos pos,BlockState state,UUID worker,long until){
             var old=gates.get(pos);
-            var block=ForgeRegistries.BLOCKS.getKey(state.getBlock());
+            var block=BuiltInRegistries.BLOCK.getKey(state.getBlock());
             var facing=state.getValue(FenceGateBlock.FACING);
             if(block==null||old!=null&&old.closeAfter()>=until&&old.block().equals(block)&&old.facing()==facing)return;
             gates.put(pos.immutable(),new GateLease(block,facing,worker,until));
@@ -287,10 +287,10 @@ public final class WorkerGates {
         long now=level.getGameTime();
         if(data.gates.entrySet().removeIf(entry->{
             var pos=entry.getKey();
-            if(!level.isPositionEntityTicking(pos)||!level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.pack(pos)))return false;
+            if(!level.isPositionEntityTicking(pos)||!level.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.asLong(pos)))return false;
             var lease=entry.getValue();
             var state=level.getBlockState(pos);
-            if(!(state.getBlock() instanceof FenceGateBlock)||!state.is(ForgeRegistries.BLOCKS.getValue(lease.block()))
+            if(!(state.getBlock() instanceof FenceGateBlock)||!state.is(BuiltInRegistries.BLOCK.getValue(lease.block()))
                     ||state.getValue(FenceGateBlock.FACING)!=lease.facing()
                     ||!state.getValue(FenceGateBlock.OPEN)||state.getValue(FenceGateBlock.POWERED))return true;
             if(now<lease.closeAfter()||!vacantGate(level,pos,state)||crossing(level,pos,state))return false;

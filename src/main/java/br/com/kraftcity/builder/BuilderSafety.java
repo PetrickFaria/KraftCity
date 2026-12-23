@@ -65,7 +65,7 @@ public final class BuilderSafety {
         for (var area : areas) {
             for (int x = chunk(area.minX); x <= chunk(Math.nextDown(area.maxX)); x++) {
                 for (int z = chunk(area.minZ); z <= chunk(Math.nextDown(area.maxZ)); z++) {
-                    chunks.computeIfAbsent(ChunkPos.pack(x,z), ignored -> new ArrayList<>()).add(area);
+                    chunks.computeIfAbsent(ChunkPos.asLong(x,z), ignored -> new ArrayList<>()).add(area);
                 }
             }
         }
@@ -84,11 +84,11 @@ public final class BuilderSafety {
         if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > index.chunks.size())
             return index.areas.stream().filter(region::intersects).toList();
         if (x1 == x2 && z1 == z2)
-            return index.chunks.getOrDefault(ChunkPos.pack(x1,z1), List.of()).stream()
+            return index.chunks.getOrDefault(ChunkPos.asLong(x1,z1), List.of()).stream()
                 .filter(region::intersects).toList();
         var candidates = new LinkedHashSet<AABB>();
         for (int x=x1; x<=x2; x++) for (int z=z1; z<=z2; z++)
-            candidates.addAll(index.chunks.getOrDefault(ChunkPos.pack(x,z), List.of()));
+            candidates.addAll(index.chunks.getOrDefault(ChunkPos.asLong(x,z), List.of()));
         return candidates.stream().filter(region::intersects).toList();
     }
 

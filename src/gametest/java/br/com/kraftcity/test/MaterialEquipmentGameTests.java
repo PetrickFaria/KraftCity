@@ -7,7 +7,7 @@ import br.com.kraftcity.industry.IndustrialTools;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -18,11 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace(KraftCity.MOD_ID)
-@GameTestDontPrefix
 public final class MaterialEquipmentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void seven_player_bows_shoot_real_arrows_with_wear_and_enchantments(GameTestHelper test) {
@@ -32,7 +28,7 @@ public final class MaterialEquipmentGameTests {
         var materials = List.of(Items.OAK_PLANKS, Items.COBBLESTONE, Items.IRON_INGOT, Items.GOLD_INGOT,
             Items.EMERALD, Items.DIAMOND, Items.NETHERITE_INGOT);
         var bows = MaterialEquipment.bows();
-        var target = net.minecraft.world.entity.EntityTypes.ARMOR_STAND.create(level,
+        var target = net.minecraft.world.entity.EntityType.ARMOR_STAND.create(level,
                 net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         double previous = 0;
         for (int i = 0; i < bows.size(); i++) {
@@ -137,7 +133,7 @@ public final class MaterialEquipmentGameTests {
                     grid.setItem(i,new ItemStack(Items.EMERALD));
                 }
             }
-            var stack=recipe.assemble(grid.asCraftInput());
+            var stack=recipe.assemble(grid.asCraftInput(), h.getLevel().registryAccess());
             var slot = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE).slot();
             var type = java.util.Arrays.stream(net.minecraft.world.item.equipment.ArmorType.values())
                 .filter(candidate -> candidate.getSlot() == slot).findFirst().orElseThrow();

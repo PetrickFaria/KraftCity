@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -338,7 +340,7 @@ public final class LumberjackWork {
         var id=finishing.read("plot", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();
         var plot=LumberjackPlantings.get(level).ready(id);
         if(plot==null)return false;
-        var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(plot.block());
+        var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(plot.block());
         if(block!=null){
             var seed=new ItemStack(block,plot.roots().size());
             if(plantable(level,area,plot,seed)){
@@ -451,7 +453,7 @@ public final class LumberjackWork {
         job.putLongArray("roots",roots);
         LumberjackPlantings.get(level).claim(job);
         if(!job.read("planting", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&tree.sapling()!=null)
-            job.putString("planting_seed",net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(tree.sapling()).toString());
+            job.putString("planting_seed",net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(tree.sapling()).toString());
         var logs = new ListTag();
         for (var log : tree.logs()) {
             var row = new CompoundTag();
@@ -580,7 +582,7 @@ public final class LumberjackWork {
             session.axe = axe.copy();
             if (TRACE) trace(worker, "cutting log " + target + " for " + duration + " ticks");
         }
-        if (session.crackStage < 0 || session.swingTicks % 16 == 0) worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+        if (session.crackStage < 0 || session.swingTicks % 16 == 0) worker.swing(InteractionHand.MAIN_HAND, true);
         session.swingTicks++;
         int work = first.getIntOr("cut_work", 0);
         if (!changedAxe && work < WORK_PER_LOG) {
@@ -839,7 +841,7 @@ public final class LumberjackWork {
     private static boolean plantable(ServerLevel level,AABB area,LumberjackPlantings.Plot plot,ItemStack seed){
         if(!sapling(seed)||seed.getCount()<plot.roots().size())return false;
         var block=((BlockItem)seed.getItem()).getBlock();
-        if(!plot.block().equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(block)))return false;
+        if(!plot.block().equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block)))return false;
         var plant=block.defaultBlockState();
         for(var root:plot.roots()){
             if(!area.contains(Vec3.atCenterOf(root))||!LumberjackTrees.loaded(level,root)
@@ -883,7 +885,7 @@ public final class LumberjackWork {
                     if(placed==cells.size()&&cells.stream().allMatch(cell->level.getBlockState(cell).is(block.getBlock()))){
                         seed.shrink(placed);
                         plantings.replanted(plot,block);
-                        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+                        worker.swing(InteractionHand.MAIN_HAND, true);
                         station.industry.putLong("lumberjack_plant_count",station.industry.getLongOr("lumberjack_plant_count", 0L)+placed);
                         IndustrialRules.progress(level,station);
                         session.planting = null;

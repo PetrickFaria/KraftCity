@@ -1,50 +1,49 @@
 package br.com.kraftcity.industry.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.industry.IndustrialTools;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.IOException;
 import java.util.List;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.SpriteContents;
-import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
-import net.minecraft.client.resources.metadata.animation.FrameSize;
-import net.minecraft.client.resources.metadata.texture.TextureMetadataSection;
-import net.minecraft.server.packs.metadata.MetadataSectionType;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraftforge.client.textures.ITextureAtlasSpriteLoader;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.texture.atlas.SpriteSource;
+import com.mojang.serialization.MapCodec;
 import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterTextureAtlasSpriteLoadersEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.RegisterSpriteSourcesEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
+@EventBusSubscriber(modid=KraftCity.MOD_ID,value=Dist.CLIENT)
 public final class ToolColors {
     private static final int[] COLORS={0xAC7948,0xDFDFDF,0xFFD850,0x48E88C,0x65DAF5,0x545361,0x949494};
-    @SubscribeEvent public static void register(RegisterTextureAtlasSpriteLoadersEvent event) {
-        event.register(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, "material_tool"), new ITextureAtlasSpriteLoader() {
-            @Override
-            public SpriteContents loadContents(Identifier sprite, Resource resource, FrameSize size, NativeImage image,
-                                               List<MetadataSectionType.WithValue<?>> metadata) {
-                recolor(Minecraft.getInstance().getResourceManager(), sprite, image);
-                try {
-                    var source = resource.metadata();
-                    return new SpriteContents(sprite, size, image, source.getSection(AnimationMetadataSection.TYPE),
-                            metadata, source.getSection(TextureMetadataSection.TYPE));
-                } catch (IOException error) {
-                    throw new IllegalStateException("Unable to load texture metadata for " + sprite, error);
-                }
-            }
+    @SubscribeEvent
+    public static void register(RegisterSpriteSourcesEvent event) {
+        event.register(Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, "material_tool"), MaterialSprite.CODEC);
+    }
 
-            @Override
-            public TextureAtlasSprite makeSprite(Identifier atlas, SpriteContents contents, int width, int height,
-                                                 int x, int y, int index, int mipLevel) {
-                return new TextureAtlasSprite(atlas, contents, width, height, x, y, index);
-            }
-        });
+    private record MaterialSprite(Identifier resource) implements SpriteSource {
+        private static final MapCodec<MaterialSprite> CODEC =
+                Identifier.CODEC.fieldOf("resource").xmap(MaterialSprite::new, MaterialSprite::resource);
+
+        @Override public MapCodec<MaterialSprite> codec() { return CODEC; }
+
+        @Override
+        public void run(ResourceManager resources, Output output) {
+            resources.getResource(TEXTURE_ID_CONVERTER.idToFile(resource)).ifPresent(texture ->
+                    output.add(resource, loader -> {
+                        var contents = loader.loadSprite(resource, texture);
+                        if (contents == null) return null;
+                        try {
+                            recolor(resources, resource, contents.getOriginalImage());
+                            return contents;
+                        } catch (RuntimeException problem) {
+                            contents.close();
+                            throw problem;
+                        }
+                    }));
+        }
     }
 
     private static void recolor(ResourceManager resources,Identifier sprite,NativeImage output){

@@ -3,7 +3,7 @@ package br.com.kraftcity.military.client;
 import br.com.kraftcity.military.MilitaryNetwork;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -114,14 +114,14 @@ public final class CreatureBlacklistScreen extends Screen {
         return true;
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor pose){
+    @Override public void render(GuiGraphics pose, int mouseX, int mouseY, float partial){
 
         KraftGui.panel(pose,left,top,WIDTH,HEIGHT);
         KraftGui.header(pose,left,top,WIDTH,21);
         KraftGui.well(pose,left+6,top+66,WIDTH-12,126);
-        pose.centeredText(font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
-        super.extractRenderState(pose);
+        pose.drawCenteredString(font,title,left+WIDTH/2,top+8,0xFFF6E8CC);
+        super.render(pose, mouseX, mouseY, partial);
     }
 
-    @Override public void onClose(){minecraft.gui.setScreen(previous);}
+    @Override public void onClose(){minecraft.setScreen(previous);}
 }

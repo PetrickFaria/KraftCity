@@ -93,7 +93,7 @@ final class MinerLighting {
             remove(station,pending,index,pos,placed);
             if(placed){
                 WorkshopMaterials.commit(station,stock);
-                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+                worker.swing(InteractionHand.MAIN_HAND);
                 return true;
             }
         }

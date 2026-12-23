@@ -30,7 +30,7 @@ public final class KraftSavedData {
 
     public static <T extends SavedData> SavedDataType<T> type(String name, Supplier<T> create,
             Function<CompoundTag, T> read, BiFunction<T, CompoundTag, CompoundTag> write) {
-        return new SavedDataType<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", name), create,
+        return new SavedDataType<>("residenciasaldeoes/" + name, create,
                 CompoundTag.CODEC.xmap(read, data -> write.apply(data, new CompoundTag())), null);
     }
 
@@ -52,7 +52,7 @@ public final class KraftSavedData {
                 return CompoundTag.CODEC.encode(write.write(data, new CompoundTag(), nbtOps(ops)), ops, prefix);
             }
         };
-        return new SavedDataType<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", name), create, codec, null);
+        return new SavedDataType<>("residenciasaldeoes/" + name, create, codec, null);
     }
 
     private static DynamicOps<Tag> nbtOps(DynamicOps<?> ops) {
@@ -66,12 +66,12 @@ public final class KraftSavedData {
 
         Path root = level.getServer().getWorldPath(LevelResource.ROOT);
         Path currentDirectory = DimensionType.getStorageFolder(level.dimension(), root).resolve("data");
-        Path currentFile = type.id().withSuffix(".dat").resolveAgainst(currentDirectory);
+        Path currentFile = currentDirectory.resolve(type.id() + ".dat");
         if (Files.exists(currentFile)) {
             throw new IllegalStateException("Could not read existing KraftCity data: " + currentFile);
         }
 
-        var filename = type.id().getPath() + ".dat";
+        var filename = Path.of(type.id()).getFileName() + ".dat";
         var candidates = legacyFiles(level, root, currentDirectory, filename).stream()
                 .filter(Files::exists).distinct().toList();
         if (candidates.isEmpty()) return storage.computeIfAbsent(type);
@@ -81,9 +81,9 @@ public final class KraftSavedData {
 
         Path legacyFile = candidates.getFirst();
         try {
-            var rootTag = storage.readTagFromDisk(legacyFile, null, SharedConstants.getCurrentVersion().dataVersion().version());
+            var rootTag = net.minecraft.nbt.NbtIo.readCompressed(legacyFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             var data = rootTag.getCompound("data").orElseThrow();
-            var migrated = type.codec().parse(level.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), data)
+            var migrated = type.codecFactory().create(level).parse(level.registryAccess().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), data)
                     .getOrThrow();
             storage.set(type, migrated);
             return migrated;

@@ -2,14 +2,10 @@ package br.com.kraftcity.industry;
 
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ForestryCoverageGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=20,environment="residenciasaldeoes:batch/lumberjack_giant_threshold")
     public static void trunk_coverage_is_inclusive_at_exactly_fifty_percent(GameTestHelper helper) {

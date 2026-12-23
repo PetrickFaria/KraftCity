@@ -2,10 +2,9 @@
   "required": true,
   "minVersion": "0.8",
   "package": "br.com.residenciasaldeoes.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_21",
   "client": [
     "GuiPanelTransformMixin",
-    "ForgeObjQuadBuilderMixin",
     "ItemRenderStateAccessor",
     "ApiaryBeeRendererMixin",
     "FishingRodCastMixin",

@@ -14,17 +14,17 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.squid.Squid;
-import net.minecraft.world.entity.Bucketable;
+import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
 public final class AquariumAnimals {
     static final int RANGE = 25;
@@ -181,7 +181,7 @@ public final class AquariumAnimals {
         }
     }
 
-    @SubscribeEvent(priority = Priority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void transferred(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
                 || !(animal instanceof Bucketable || animal instanceof Squid)) return;
@@ -199,7 +199,7 @@ public final class AquariumAnimals {
         clearTags(tag);
     }
 
-    @SubscribeEvent(priority = Priority.LOWEST)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void removed(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof Mob animal)
                 || animal.getRemovalReason() == null || !animal.getRemovalReason().shouldDestroy()) return;
@@ -223,16 +223,20 @@ public final class AquariumAnimals {
 
     @SubscribeEvent
     public static void target(LivingChangeTargetEvent event) {
-        if (protects(event.getEntity(), event.getNewTarget())) event.setNewTarget(null);
+        if (protects(event.getEntity(), event.getNewAboutToBeSetTarget())) event.setNewAboutToBeSetTarget(null);
     }
 
     @SubscribeEvent
-    public static boolean attack(LivingAttackEvent event) {
+    public static void onNeoAttack(LivingIncomingDamageEvent event) {
+        if (attack(event)) event.setCanceled(true);
+    }
+
+    public static boolean attack(LivingIncomingDamageEvent event) {
         return event.getSource().getEntity() instanceof LivingEntity attacker && protects(attacker, event.getEntity());
     }
 
     @SubscribeEvent
-    public static void tick(LivingEvent.LivingTickEvent event) {
+    public static void tick(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof Mob animal) || !(animal.level() instanceof ServerLevel level)) return;
         var station = owner(level, animal);
         if (station == null) return;

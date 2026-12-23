@@ -1,7 +1,7 @@
 package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.client.gui.GuiPanelTransform;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
-@Mixin(GuiGraphicsExtractor.class)
+@Mixin(GuiGraphics.class)
 abstract class GuiPanelTransformMixin implements GuiPanelTransform {
     @Shadow @Final @Mutable private int mouseX;
     @Shadow @Final @Mutable private int mouseY;
@@ -38,13 +38,16 @@ abstract class GuiPanelTransformMixin implements GuiPanelTransform {
         kraftcity$scale = 1F;
     }
 
-    @ModifyVariable(method = "setTooltipForNextFrameInternal(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ZI)V",
+    @Override public int kraftcity$mouseX() { return mouseX; }
+    @Override public int kraftcity$mouseY() { return mouseY; }
+
+    @ModifyVariable(method = "setTooltipForNextFrameInternal(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;Z)V",
             at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private int kraftcity$tooltipX(int x) {
         return Math.round(kraftcity$centerX + (x - kraftcity$centerX) * kraftcity$scale);
     }
 
-    @ModifyVariable(method = "setTooltipForNextFrameInternal(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;ZI)V",
+    @ModifyVariable(method = "setTooltipForNextFrameInternal(Lnet/minecraft/client/gui/Font;Ljava/util/List;IILnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;Z)V",
             at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private int kraftcity$tooltipY(int y) {
         return Math.round(kraftcity$centerY + (y - kraftcity$centerY) * kraftcity$scale);

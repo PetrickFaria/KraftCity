@@ -26,14 +26,14 @@ public abstract class MilitaryEquipmentMixin {
         if(wears(stack,EquipmentSlot.HEAD,source))stack.hurtAndBreak(Math.max(1,(int)(damage/4)),v, EquipmentSlot.HEAD);var s=Military.station(v);if(s!=null)s.setChanged();
     }
     @Redirect(method="applyItemBlocking",at=@At(value="INVOKE",target=
-            "Lnet/minecraft/world/item/component/BlocksAttacks;hurtBlockingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/InteractionHand;F)V"))
+            "Lnet/minecraft/world/item/component/BlocksAttacks;hurtBlockingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/InteractionHand;FI)V"))
     private void kraftcity$shieldWear(BlocksAttacks shield,Level level,ItemStack stack,LivingEntity user,
-            net.minecraft.world.InteractionHand hand,float blockedDamage){
-        shield.hurtBlockingItem(level,stack,user,hand,blockedDamage);
-        // The 26.4.1 implementation charges only players. At this call site Forge has already approved wear.
+            net.minecraft.world.InteractionHand hand,float blockedDamage,int fixedDamage){
+        shield.hurtBlockingItem(level,stack,user,hand,blockedDamage,fixedDamage);
+        // Vanilla charges only players. NeoForge has already approved shield wear at this call site.
         if(level.isClientSide()||!Military.isSoldier(user))return;
         var station=Military.station(user);
-        int wear=shield.itemDamage().apply(blockedDamage);
+        int wear=fixedDamage<0?shield.itemDamage().apply(blockedDamage):fixedDamage;
         if(wear<=0)return;
         stack.hurtAndBreak(wear,user,hand.asEquipmentSlot());
         if(station!=null)station.setChanged();

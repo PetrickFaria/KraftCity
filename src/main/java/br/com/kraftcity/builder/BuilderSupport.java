@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import static br.com.kraftcity.builder.BuilderWork.canPlaceGroup;
 import static br.com.kraftcity.builder.BuilderWork.expected;
@@ -182,10 +182,10 @@ final class BuilderSupport {
                 :!finishing(blueprint,cell)&&finishing(blueprint,planned)?"previsto como acabamento"
                 :"previsto e ainda não instalado";
             location=" em "+support.toShortString()+" ("+detail;
-            if(actual!=null)location+=", encontrado "+ForgeRegistries.BLOCKS.getKey(actual.getBlock());
+            if(actual!=null)location+=", encontrado "+BuiltInRegistries.BLOCK.getKey(actual.getBlock());
             location+=")";
         }
-        return "Suporte inválido em "+pos.toShortString()+": "+ForgeRegistries.BLOCKS.getKey(state.getBlock())
+        return "Suporte inválido em "+pos.toShortString()+": "+BuiltInRegistries.BLOCK.getKey(state.getBlock())
             +" precisa de apoio válido"+location+" no mundo ou no esquema.";
     }
 

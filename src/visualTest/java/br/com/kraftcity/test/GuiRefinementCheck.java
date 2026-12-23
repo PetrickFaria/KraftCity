@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.builder.client.BuilderScreen;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
@@ -16,12 +18,10 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.resources.Identifier;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
+@EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class GuiRefinementCheck {
     private GuiRefinementCheck() {}
 
@@ -216,8 +216,8 @@ public final class GuiRefinementCheck {
     private static int scaleStep, previousScale, previousWidth, previousHeight;
 
     public static boolean builderWindow(Minecraft mc) {
-        check(mc.gui.screen() instanceof BuilderScreen,"Builder did not stay open while changing GUI scale");
-        var screen=(BuilderScreen)mc.gui.screen();
+        check(mc.screen instanceof BuilderScreen,"Builder did not stay open while changing GUI scale");
+        var screen=(BuilderScreen)mc.screen;
         var window=mc.getWindow();
         if(scaleStep==0){
             previousScale=mc.options.guiScale().get();
@@ -278,8 +278,8 @@ public final class GuiRefinementCheck {
     }
 
     public static void appearance(Minecraft mc,int tick) {
-        check(mc.gui.screen() instanceof AnchorScreen,"resident appearance screen did not open");
-        var screen=(AnchorScreen)mc.gui.screen();
+        check(mc.screen instanceof AnchorScreen,"resident appearance screen did not open");
+        var screen=(AnchorScreen)mc.screen;
         int dialogX=screen.getGuiLeft()+26, dialogY=screen.getGuiTop()+21;
         if(tick==500){
             var custom=SkinFiles.directory().resolve("Refinamento.png");

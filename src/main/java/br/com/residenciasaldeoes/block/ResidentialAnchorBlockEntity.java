@@ -158,7 +158,7 @@ public class ResidentialAnchorBlockEntity extends BlockEntity implements Contain
         ContainerHelper.loadAllItems(input, outputItems);
     }
 
-    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries){return saveWithoutMetadata(registries);}
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries){return saveWithoutMetadata(registries);}
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
     @Override
     public void preRemoveSideEffects(BlockPos pos, BlockState state) {

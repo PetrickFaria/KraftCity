@@ -4,7 +4,7 @@ import br.com.kraftcity.employment.client.LimitRenderer;
 import br.com.kraftcity.industry.client.WorkPreview;
 import br.com.kraftcity.military.client.MilitaryPreview;
 import br.com.residenciasaldeoes.client.ResidencePreview;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.ARGB;
@@ -14,9 +14,9 @@ import net.minecraft.world.phys.AABB;
 public final class WorldPreviews {
     private WorldPreviews() {}
 
-    public static void extract(CameraRenderState camera) {
+    public static void extract(CameraRenderState camera, net.minecraft.client.renderer.culling.Frustum frustum) {
         if(WorkPreview.isOculusShadowPass())return;
-        LimitRenderer.extract(camera.cullFrustum);
+        LimitRenderer.extract(frustum);
         WorkPreview.extract(camera.pos);
         MilitaryPreview.extract(camera.pos);
         ResidencePreview.extract(camera.pos);

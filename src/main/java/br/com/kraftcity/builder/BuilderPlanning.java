@@ -1,8 +1,7 @@
 package br.com.kraftcity.builder;
 
-import net.minecraftforge.eventbus.api.bus.CancellableEventBus;
-import net.minecraftforge.eventbus.api.event.MutableEvent;
-import net.minecraftforge.eventbus.api.event.characteristic.Cancellable;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
 import br.com.kraftcity.employment.EmploymentData;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,7 +38,7 @@ import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Server-side, read-only inspection of a possible placement. */
 public final class BuilderPlanning {
@@ -169,7 +168,7 @@ public final class BuilderPlanning {
         public void save(BuilderData.Paper paper,Map<BlockPos,BlockState> approval) {
             if(!authorizedBy(approval))throw new IllegalArgumentException("Unconfirmed builder terrain");
             var materials = new CompoundTag();
-            remaining.forEach((item,amount) -> materials.putInt(ForgeRegistries.ITEMS.getKey(item).toString(),amount));
+            remaining.forEach((item,amount) -> materials.putInt(BuiltInRegistries.ITEM.getKey(item).toString(),amount));
             paper.plan = new CompoundTag();
             paper.plan.put("remaining",materials);
             paper.plan.putIntArray("counts",counts);
@@ -265,8 +264,8 @@ public final class BuilderPlanning {
     public enum Access { TERRAIN, STOCK, CAPTURE }
 
     /** Claim integrations can deny read-only planning checks without simulating a player click. */
-    public static final class AccessCheck extends MutableEvent implements Cancellable {
-        public static final CancellableEventBus<AccessCheck> BUS = CancellableEventBus.create(AccessCheck.class);
+    public static final class AccessCheck extends Event implements ICancellableEvent {
+
         public final ServerLevel level;
         public final ServerPlayer player;
         public final BlockPos pos;
@@ -282,7 +281,7 @@ public final class BuilderPlanning {
 
     static boolean mayInspect(ServerLevel level,ServerPlayer player,BlockPos pos,Access access) {
         return player.mayBuild() && level.mayInteract(player,pos)
-            && !AccessCheck.BUS.post(new AccessCheck(level,player,pos,access));
+            && !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new AccessCheck(level,player,pos,access)).isCanceled();
     }
 
     /** Supplies planned neighbors to vanilla support checks without writing a block or loading a chunk. */
@@ -314,8 +313,11 @@ public final class BuilderPlanning {
         @Override public int getHeight(Heightmap.Types type,int x,int z) {
             return hasChunk(x >> 4,z >> 4) ? level.getHeight(type,x,z) : level.getMinY();
         }
+        @Override public float getShade(net.minecraft.core.Direction direction, boolean shade) { return level.getShade(direction,shade); }
+        @Override public int getBlockTint(BlockPos pos, net.minecraft.world.level.ColorResolver resolver) { return level.getBlockTint(pos,resolver); }
         @Override public int getSkyDarken() { return level.getSkyDarken(); }
-        @Override public Holder<Biome> getUncachedBiome(int x,int y,int z) { return level.getUncachedBiome(x,y,z); }
+        @Override public net.minecraft.world.level.biome.BiomeManager getBiomeManager() { return level.getBiomeManager(); }
+        @Override public Holder<Biome> getUncachedNoiseBiome(int x,int y,int z) { return level.getUncachedNoiseBiome(x,y,z); }
         @Override public boolean isClientSide() { return false; }
         @Override public int getSeaLevel() { return level.getSeaLevel(); }
         @Override public DimensionType dimensionType() { return level.dimensionType(); }

@@ -5,13 +5,13 @@ import br.com.kraftcity.KraftCity;
 import com.mojang.authlib.GameProfile;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.advancements.triggers.CriteriaTriggers;
-import net.minecraftforge.gametest.GameTest;
+import net.minecraft.advancements.CriteriaTriggers;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.Item;
@@ -19,16 +19,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
-@GameTestNamespace(KraftCity.MOD_ID)
-@GameTestDontPrefix
 public final class MainBlockRecipeGameTests {
     private record Craft(String name,List<Item> centers) {}
     private static final List<Craft> CRAFTS=List.of(
-        new Craft("ancora_residencial",List.of(Items.BED.pick(net.minecraft.world.item.DyeColor.WHITE),Items.BED.pick(net.minecraft.world.item.DyeColor.RED),Items.BED.pick(net.minecraft.world.item.DyeColor.CYAN),Items.BED.pick(net.minecraft.world.item.DyeColor.BLACK))),
+        new Craft("ancora_residencial",List.of(br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.WHITE).asItem(),br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).asItem(),br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.CYAN).asItem(),br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.BLACK).asItem())),
         new Craft("industrial",List.of(Items.CHEST)),
         new Craft("commercial",List.of(Items.CRAFTING_TABLE)),
         new Craft("military",List.of(Items.WOODEN_SWORD)),
@@ -51,7 +47,7 @@ public final class MainBlockRecipeGameTests {
                     net.minecraft.server.level.ClientInformation.createDefault());
                 player.connection = connection;
                 var id=Identifier.fromNamespaceAndPath(KraftCity.MOD_ID,craft.name());
-                var expected=ForgeRegistries.ITEMS.getValue(id);
+                var expected=BuiltInRegistries.ITEM.getValue(id);
                 check(expected!=null&&expected!=Items.AIR,"Unregistered block item "+id);
                 var recipes=manager.getRecipes().stream()
                     .filter(recipe -> recipe.value().getType() == RecipeType.CRAFTING)
@@ -99,11 +95,11 @@ public final class MainBlockRecipeGameTests {
         fill(menu,center,planks);
         var output=menu.getSlot(0).getItem();
         check(output.is(expected)&&output.getCount()==1,"Wrong crafted output for "+expected+" with "+center);
-        menu.clicked(0,0,ContainerInput.PICKUP,player);
+        menu.clicked(0,0,ClickType.PICKUP,player);
         var receipt=menu.getCarried();
         check(receipt.is(expected)&&receipt.getCount()==1,"Wrong amount received for "+expected);
         for(int slot=0;slot<=9;slot++)check(menu.getSlot(slot).getItem().isEmpty(),"Craft left an extra ingredient/output in slot "+slot);
-        menu.clicked(0,0,ContainerInput.PICKUP,player);
+        menu.clicked(0,0,ClickType.PICKUP,player);
         check(menu.getCarried().getCount()==1,"A second click crafted without ingredients");
         menu.setCarried(ItemStack.EMPTY);
     }

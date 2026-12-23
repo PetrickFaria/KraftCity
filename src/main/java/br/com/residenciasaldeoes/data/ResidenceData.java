@@ -71,7 +71,7 @@ public class ResidenceData extends SavedData {
                         x <= SectionPos.blockToSectionCoord(home.pos.getX() + radius); x++) {
                     for (int z = SectionPos.blockToSectionCoord(home.pos.getZ() - radius);
                             z <= SectionPos.blockToSectionCoord(home.pos.getZ() + radius); z++) {
-                        chunks.computeIfAbsent(ChunkPos.pack(x, z), key -> new ArrayList<>()).add(home);
+                        chunks.computeIfAbsent(ChunkPos.asLong(x, z), key -> new ArrayList<>()).add(home);
                     }
                 }
             }
@@ -79,7 +79,7 @@ public class ResidenceData extends SavedData {
         }
         var chunks = homesByChunk.get(dimension);
         if (chunks == null) return false;
-        var candidates = chunks.get(ChunkPos.pack(feet));
+        var candidates = chunks.get(ChunkPos.asLong(feet));
         if (candidates == null) return false;
         for (Home home : candidates) if (home.contains(feet)) return true;
         return false;
@@ -381,7 +381,7 @@ public class ResidenceData extends SavedData {
         unlink(id);
         if(entity instanceof Villager villager)br.com.kraftcity.military.Military.residentHealth(level,villager);
     }
-    public void unlink(UUID id) { br.com.kraftcity.api.ResidentUnlinkedEvent.BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));releaseBed(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;boolean hadAppearance=hadSkin||hadOpacity||hadModel;if(hadAppearance)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);residentLinkedAtGameTime.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);Home h=owner(id); if(h!=null){h.residents.remove(id);if(id.equals(h.mealCourier))h.mealCourier=null;owners.remove(id);residentNames.remove(id);residentNameStates.remove(id);setDirty();} }
+    public void unlink(UUID id) { net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));releaseBed(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;boolean hadAppearance=hadSkin||hadOpacity||hadModel;if(hadAppearance)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);residentLinkedAtGameTime.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);Home h=owner(id); if(h!=null){h.residents.remove(id);if(id.equals(h.mealCourier))h.mealCourier=null;owners.remove(id);residentNames.remove(id);residentNameStates.remove(id);setDirty();} }
     /** Rebinds a captured resident when a capture mod recreates it with another UUID. */
     public boolean reconcileCapturedResident(ServerLevel level,Villager villager){
         UUID id=villager.getUUID();CompoundTag persistent=villager.getPersistentData();UUID identity=persistent.read("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC).isPresent()?persistent.read("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;
@@ -405,7 +405,7 @@ public class ResidenceData extends SavedData {
         moveKey(residentNames,current,id);moveKey(residentNameStates,current,id);moveKey(residentSkins,current,id);moveKey(skinOrigins,current,id);moveKey(residentOpacities,current,id);moveKey(residentModels,current,id);moveKey(residentBabyStates,current,id);moveKey(residentFragmentBalances,current,id);moveKey(residentFragmentsInTransit,current,id);moveKey(residentLinkedAtGameTime,current,id);
         BedClaim claim=bedsByVillager.remove(current);if(claim!=null){bedOwners.remove(key(claim.dimension(),claim.bed()),current);bedsByVillager.put(id,claim);bedOwners.put(key(claim.dimension(),claim.bed()),id);}
         residentIdentityByVillager.remove(current);residentIdentityByVillager.put(id,identity);residentIdentityOwners.put(identity,id);
-        persistent.store("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC,identity);br.com.kraftcity.api.ResidentIdentityChangedEvent.BUS.post(new br.com.kraftcity.api.ResidentIdentityChangedEvent(current,id));setDirty();return true;
+        persistent.store("residenciasaldeoes_resident_identity", net.minecraft.core.UUIDUtil.CODEC,identity);net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new br.com.kraftcity.api.ResidentIdentityChangedEvent(current,id));setDirty();return true;
     }
     private static boolean replaceResidentInOrder(Home home,UUID oldId,UUID newId){
         List<UUID> order=new ArrayList<>(home.residents);int index=order.indexOf(oldId);
@@ -433,7 +433,7 @@ public class ResidenceData extends SavedData {
         // records are changed; the anchor block entity and per-player preview stay intact.
         setDirty();
     }
-    public void unlinkAll(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.remove(key(dim,pos)); if(h!=null){homesByChunkReady=false;for(UUID id:new ArrayList<>(h.residents)){br.com.kraftcity.api.ResidentUnlinkedEvent.BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));owners.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);releaseBed(id);residentNames.remove(id);residentNameStates.remove(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);residentLinkedAtGameTime.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;if(hadSkin||hadOpacity||hadModel)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);}setDirty();} }
+    public void unlinkAll(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.remove(key(dim,pos)); if(h!=null){homesByChunkReady=false;for(UUID id:new ArrayList<>(h.residents)){net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new br.com.kraftcity.api.ResidentUnlinkedEvent(id));owners.remove(id);UUID identity=residentIdentityByVillager.remove(id);if(identity!=null)residentIdentityOwners.remove(identity);releaseBed(id);residentNames.remove(id);residentNameStates.remove(id);residentBabyStates.remove(id);residentFragmentBalances.remove(id);residentFragmentsInTransit.remove(id);residentLinkedAtGameTime.remove(id);skinOrigins.remove(id);boolean hadSkin=residentSkins.remove(id)!=null;boolean hadOpacity=residentOpacities.remove(id)!=null;boolean hadModel=residentModels.remove(id)!=null;if(hadSkin||hadOpacity||hadModel)br.com.residenciasaldeoes.network.ModNetwork.clearResidentAppearance(id);}setDirty();} }
     public int count(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.get(key(dim,pos)); return h==null?0:h.residents.size(); }
     public Set<UUID> residents(ResourceKey<Level> dim, BlockPos pos) { Home h=homes.get(key(dim,pos)); return h==null?Set.of():Collections.unmodifiableSet(h.residents); }
     public Collection<Home> homes(){return homes.values();}

@@ -2,7 +2,7 @@ package br.com.kraftcity.industry.client;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /** Select EMF's vanilla model state before Minecraft applies its sitting pose. */
 public final class WolfEmfModel {
@@ -30,7 +30,7 @@ public final class WolfEmfModel {
     private record Access(Method root,Field variant,Method setVariant) {}
 
     private static Access find(){
-        if(!ModList.isLoaded("entity_model_features"))return null;
+        if(!ModList.get().isLoaded("entity_model_features"))return null;
         try {
             var model=Class.forName("traben.entity_model_features.models.IEMFModel");
             var root=model.getMethod("emf$getEMFRootModel");

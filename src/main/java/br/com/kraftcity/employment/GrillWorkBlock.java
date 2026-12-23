@@ -9,9 +9,20 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 public final class GrillWorkBlock extends WorkBlock {
+    private static final com.mojang.serialization.MapCodec<GrillWorkBlock> CODEC =
+            simpleCodec(GrillWorkBlock::new);
+
     GrillWorkBlock(net.minecraft.resources.ResourceKey<Block> id) {
-        super(id, Profession.Sector.COMMERCIAL, Profession.GRILL_COOK);
+        this(workProperties(id));
+    }
+
+    private GrillWorkBlock(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {
+        super(properties, Profession.Sector.COMMERCIAL, Profession.GRILL_COOK);
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.LIT, false));
+    }
+
+    @Override protected com.mojang.serialization.MapCodec<? extends GrillWorkBlock> codec() {
+        return CODEC;
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) {

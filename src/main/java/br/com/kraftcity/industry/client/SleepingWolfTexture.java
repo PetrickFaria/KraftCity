@@ -8,22 +8,21 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureContents;
-import net.minecraft.client.renderer.texture.TextureProvider2d;
+import net.minecraft.client.renderer.texture.ReloadableTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.wolf.Wolf;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /** Keep the active wolf texture and replace only the eye pixels in the vanilla UV layout. */
-public final class SleepingWolfTexture extends TextureProvider2d {
+public final class SleepingWolfTexture extends ReloadableTexture {
     private static final Map<Identifier, Identifier> TEXTURES = new HashMap<>();
     private static final Map<Wolf,Selection> SELECTED = new WeakHashMap<>();
     private record Selection(Identifier original,Identifier resting,int readyAt) {}
-    private final Identifier original;
 
     private SleepingWolfTexture(Identifier original) {
-        this.original = original;
+        super(original);
     }
 
     public static Identifier get(Wolf wolf,Identifier original) {
@@ -39,7 +38,7 @@ public final class SleepingWolfTexture extends TextureProvider2d {
     private static Identifier get(Identifier original) {
         return TEXTURES.computeIfAbsent(original, key -> {
             var location = Identifier.fromNamespaceAndPath("residenciasaldeoes", "sleeping_wolf/" + key.getNamespace() + "/" + key.getPath());
-            Minecraft.getInstance().getTextureManager().registerProvider(location, new SleepingWolfTexture(key));
+            Minecraft.getInstance().getTextureManager().registerAndLoad(location, new SleepingWolfTexture(key));
             return location;
         });
     }
@@ -48,7 +47,7 @@ public final class SleepingWolfTexture extends TextureProvider2d {
         private static final Method VARIANT=findVariant();
 
         private static Method findVariant() {
-            if(!ModList.isLoaded("entity_texture_features"))return null;
+            if(!ModList.get().isLoaded("entity_texture_features"))return null;
             try {
                 return Class.forName("traben.entity_texture_features.ETFApi").getMethod(
                         "getCurrentETFVariantTextureOfEntity",Entity.class,Identifier.class);
@@ -67,8 +66,8 @@ public final class SleepingWolfTexture extends TextureProvider2d {
         }
     }
 
-    @Override public TextureContents prepareState(ResourceManager resources,Identifier identifier) throws IOException {
-        var contents=super.prepareState(resources,original);
+    @Override public TextureContents loadContents(ResourceManager resources) throws IOException {
+        var contents=TextureContents.load(resources, resourceId());
         var image=contents.image();
         int scale=image.getWidth()/64;
         if(scale>0&&image.getWidth()==64*scale&&image.getHeight()==32*scale){

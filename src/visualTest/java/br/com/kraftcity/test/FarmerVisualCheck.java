@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.BedPart;
 
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid="residenciasaldeoes",value=net.neoforged.api.distmarker.Dist.CLIENT)
 public final class FarmerVisualCheck {
     private static int restoredSleepTicks;
     private static volatile boolean restoredSleeping;
@@ -49,7 +49,7 @@ public final class FarmerVisualCheck {
     private static final BlockPos FORGE_ALIAS=FORGE_CHEST.north(2);
     private static final BlockPos COMPANION_CHEST=POST.offset(-6,1,-5);
     private static final BlockPos ENDER_ALIAS=POST.offset(-6,1,-4);
-    private static net.minecraftforge.items.ItemStackHandler forgeStorage;
+    private static net.neoforged.neoforge.items.ItemStackHandler forgeStorage;
     private static final BlockPos CARROTS=POST.offset(-2,1,-1);
     private static final BlockPos POTATOES=POST.offset(2,1,0);
     private static final List<BlockPos> ROW=List.of(POST.offset(-2,1,-2),POST.offset(-1,1,-2),POST.offset(0,1,-2),POST.offset(2,1,-2),POST.offset(2,1,-1),POST.offset(1,1,-1));
@@ -78,7 +78,7 @@ public final class FarmerVisualCheck {
     private static void setup(ServerPlayer p){
         var l=p.level();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);
-        l.getServer().setWeatherParameters(10000,0,false,false);
+        l.setWeatherParameters(10000,0,false,false);
         for(int x=-11;x<=9;x++)for(int z=-7;z<=7;z++){
             for(int y=-2;y<=0;y++)l.setBlock(POST.offset(x,y,z),Blocks.STONE.defaultBlockState(),3);
             for(int y=1;y<=4;y++)l.setBlock(POST.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);
@@ -93,11 +93,11 @@ public final class FarmerVisualCheck {
         l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         check(((ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11),"home size configuration");
         for(int i=0;i<ROW.size();i++){
-            var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmlandBlock.MOISTURE,7);
+            var soil=i%2==0?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE,7);
             l.setBlock(ROW.get(i).below(),soil,3);
         }
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        v.setAge(0);v.setPermanentlyInvulnerable(true);
+        var v=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        v.setAge(0);v.setInvulnerable(true);
         v.setPos(POST.getX()+1.5,POST.getY()+1,POST.getZ()+2.5);
         l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"residential link");
@@ -112,7 +112,7 @@ public final class FarmerVisualCheck {
         s.setItem(1,new ItemStack(Items.SUGAR_CANE));
         l.setBlock(CANE.below(),Blocks.SAND.defaultBlockState(),3);
         l.setBlock(CANE.below().south(),Blocks.WATER.defaultBlockState(),3);
-        var guest=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var guest=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         guest.setPos(POST.getX()+.5,POST.getY()+1,POST.getZ()-1.5);
         l.addFreshEntity(guest);
         visitor=guest.getUUID();
@@ -173,7 +173,7 @@ public final class FarmerVisualCheck {
                 +" fruit="+l.getBlockState(FRUIT).getBlock()+" storedCane="+s.countItem(Items.SUGAR_CANE)
                 +" loose="+sawLooseCane+" navigation="+v.getNavigation().getTargetPos()
                 +" homeReturn="+v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
-                +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")+" day="+l.getOverworldClockTime();
+                +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")+" day="+l.getDayTime();
             if(!l.getBlockState(CANE.above()).isAir()||!l.getBlockState(FRUIT).isAir()||s.countItem(Items.SUGAR_CANE)!=2)return;
             if(l.getBlockState(ROW.get(0)).getValue(CropBlock.AGE)==7)return;
             for(var at:ROW)check(l.getBlockState(at).is(Blocks.WHEAT)&&l.getBlockState(at.below()).is(Blocks.FARMLAND),"crop or soil damaged beside the harvest");
@@ -218,7 +218,7 @@ public final class FarmerVisualCheck {
             l.setBlock(CHEST.east().above(),Blocks.STONE.defaultBlockState(),3);
             for(int i=0;i<2;i++){
                 var post=POST.offset(i==0?-3:3,0,-4);
-                var companion=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                var companion=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 companion.setPos(post.getX()+.5,post.getY()+1,post.getZ()+.5);
                 companion.setAge(0);
                 l.addFreshEntity(companion);
@@ -264,7 +264,7 @@ public final class FarmerVisualCheck {
                     s.setItem(sampleSlot,ItemStack.EMPTY);
                 }
                 var head=BED.south(i==0?-2:2);
-                var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+                var state=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
                 l.setBlock(head.west(),state.setValue(BedBlock.PART,BedPart.FOOT),3);
                 l.setBlock(head,state.setValue(BedBlock.PART,BedPart.HEAD),3);
             }
@@ -276,7 +276,7 @@ public final class FarmerVisualCheck {
             l.removeBlock(far,false);
             bindDiscard(p,s,CHEST);
             var foot=BED.west();
-            var bed=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+            var bed=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
             l.setBlock(foot,bed.setValue(BedBlock.PART,BedPart.FOOT),3);
             l.setBlock(foot.east(),bed.setValue(BedBlock.PART,BedPart.HEAD),3);
             // Keep the top of the mattress out of the standing navigation graph.
@@ -321,7 +321,7 @@ public final class FarmerVisualCheck {
                 +" groundDrop="+l.getEntity(closingDrop)
                 +" phaseUntil="+s.industry.getLongOr("farmer_discard_until", 0L)+" chestTarget="+s.industry.contains("farmer_discard_pos")
                 +" pickupUntil="+s.industry.getLongOr("farmer_pickup_until", 0L)+" navigation="+v.getNavigation().getTargetPos()
-                +" now="+l.getGameTime()+" day="+l.getOverworldClockTime()+" rain="+l.isRaining()
+                +" now="+l.getGameTime()+" day="+l.getDayTime()+" rain="+l.isRaining()
                 +" forced="+v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
                 +" door="+v.getPersistentData().contains("residenciasaldeoes_night_door_task")
                 +" delivery="+v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")
@@ -336,8 +336,8 @@ public final class FarmerVisualCheck {
                             +(job==null?"unemployed":job.industry)+" tags="+resident.getPersistentData().keySet();
                 }).toList();
             check(l.getGameTime()-nightStarted<480,"night sequence did not finish: "+progressDetail);
-            if(VillagerResidenceEvents.sunsetHours(l.getOverworldClockTime())){
-                long cycle=Math.floorDiv(l.getOverworldClockTime(),24_000)+1;
+            if(VillagerResidenceEvents.sunsetHours(l.getDayTime())){
+                long cycle=Math.floorDiv(l.getDayTime(),24_000)+1;
                 if(!closingFinished(l,v,cycle)||companions.stream().anyMatch(id->
                     !(l.getEntity(id) instanceof Villager resident)||!closingFinished(l,resident,cycle)))return;
                 br.com.kraftcity.test.ForgeFixtures.runCommand(l.getServer().createCommandSourceStack(),"time set night");
@@ -388,8 +388,8 @@ public final class FarmerVisualCheck {
             companion.stopSleeping();
             companion.setPos(start.getX()+.5,start.getY(),start.getZ()+.5);
             escapeStart=companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(HOME));
-            var zombie=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            zombie.setPermanentlyInvulnerable(true);
+            var zombie=net.minecraft.world.entity.EntityType.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            zombie.setInvulnerable(true);
             zombie.setPersistenceRequired();
             zombie.setPos(start.getX()+1.5,start.getY(),start.getZ()-1.5);
             zombie.setTarget(companion);
@@ -418,7 +418,7 @@ public final class FarmerVisualCheck {
         return station!=null&&station.industry.getLongOr("farmer_discard_day", 0L)==cycle&&!FarmerLogistics.ending(resident);
     }
 
-    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
+    @net.neoforged.bus.api.SubscribeEvent
     public static void depositProbe(WorkActionEvent event){
         if((stage!=3&&stage!=9)||!event.action.equals("deposit")||!event.position.equals(CHEST)||!event.worker.getUUID().equals(worker))return;
         seenPhysicalDeposit=event.worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(CHEST))<=3.5;
@@ -451,20 +451,20 @@ public final class FarmerVisualCheck {
         }
     }
 
-    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void testForgeInventory(net.minecraftforge.event.AttachCapabilitiesEvent.BlockEntities event){
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void testForgeInventory(net.neoforged.neoforge.event.AttachCapabilitiesEvent.BlockEntities event){
         if(stage!=5||!(event.getObject() instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity beacon)
             ||!beacon.getBlockPos().equals(FORGE_CHEST)&&!beacon.getBlockPos().equals(FORGE_ALIAS))return;
-        if(forgeStorage==null)forgeStorage=new net.minecraftforge.items.ItemStackHandler(1){
+        if(forgeStorage==null)forgeStorage=new net.neoforged.neoforge.items.ItemStackHandler(1){
             @Override public boolean isItemValid(int slot,ItemStack stack){return stack.is(Items.CARROT);}
         };
-        var capability=net.minecraftforge.common.util.LazyOptional.of(()->forgeStorage);
+        var capability=net.neoforged.neoforge.common.util.LazyOptional.of(()->forgeStorage);
         event.addCapability(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","visual_forge_chest"),
-            new net.minecraftforge.common.capabilities.ICapabilityProvider(){
-                @Override public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(
-                    net.minecraftforge.common.capabilities.Capability<T> type,Direction face){
-                    return type==net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER&&face==Direction.WEST
-                        ?capability.cast():net.minecraftforge.common.util.LazyOptional.empty();
+            new net.neoforged.neoforge.common.capabilities.ICapabilityProvider(){
+                @Override public <T> net.neoforged.neoforge.common.util.LazyOptional<T> getCapability(
+                    net.neoforged.neoforge.common.capabilities.Capability<T> type,Direction face){
+                    return type==net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK&&face==Direction.WEST
+                        ?capability.cast():net.neoforged.neoforge.common.util.LazyOptional.empty();
                 }
             });
         event.addListener(capability::invalidate);
@@ -519,7 +519,7 @@ public final class FarmerVisualCheck {
                 for(var villager:villagers){
                     if(!villager.isSleeping()){
                         check(now-restoredFarmersReady<500,"farmer did not sleep at "+villager.position()
-                            +" · dayTime="+level.getOverworldClockTime()+" · navigation="+villager.getNavigation().getTargetPos());
+                            +" · dayTime="+level.getDayTime()+" · navigation="+villager.getNavigation().getTargetPos());
                         return;
                     }
                     var bed=villager.getSleepingPos().orElseThrow();

@@ -44,7 +44,7 @@ public final class CommercialRecipes {
                 }
                 var grid=CraftingInput.ofPositioned(3,3,cells).input();
                 if(!recipe.matches(grid,l))continue;
-                var result=recipe.assemble(grid);
+                var result=recipe.assemble(grid,l.registryAccess());
                 if(!result.is(Items.BREAD)||result.getCount()!=1)continue;
                 if(recipe.getRemainingItems(grid).stream().anyMatch(stack->!stack.isEmpty()))continue;
                 out.add(new Plan(holder.id().identifier(),Items.WHEAT,3,result,0));
@@ -62,13 +62,13 @@ public final class CommercialRecipes {
                     var input=entry.getItem();
                     if(!rawMeat(entry)||found.contains(input))continue;
                     var grid=new SingleRecipeInput(entry);
-                    var result=recipe.assemble(grid);
+                    var result=recipe.assemble(grid,l.registryAccess());
                     int vanilla=RAW.indexOf(input);
                     if(result.getCount()!=1||!product(profession,result)||input==result.getItem()
                             ||vanilla>=0&&!result.is(COOKED.get(vanilla)))continue;
                     int heat=cooking.stream().map(candidate->(AbstractCookingRecipe)candidate.value())
                             .filter(candidate->candidate.getType()==RecipeType.SMELTING&&candidate.input().test(entry)
-                                    &&candidate.assemble(grid).is(result.getItem()))
+                                    &&candidate.assemble(grid,l.registryAccess()).is(result.getItem()))
                             .mapToInt(AbstractCookingRecipe::cookingTime).findFirst().orElse(recipe.cookingTime());
                     out.add(new Plan(holder.id().identifier(),input,1,result,heat));
                     found.add(input);

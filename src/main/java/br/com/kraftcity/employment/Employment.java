@@ -200,7 +200,7 @@ public final class Employment {
         ItemStack token=new ItemStack(block);ItemMetadata.update(token, tag -> tag.store("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC, s.id));
         token.set(net.minecraft.core.component.DataComponents.MAX_STACK_SIZE, 1);
         ItemEntity item=new ItemEntity(level,s.pos.getX()+.5,s.pos.getY()+.5,s.pos.getZ()+.5,token);
-        item.setPermanentlyInvulnerable(true);item.setUnlimitedLifetime();level.addFreshEntity(item);
+        item.setInvulnerable(true);item.setUnlimitedLifetime();level.addFreshEntity(item);
     }
     public static void reconcile(ServerLevel origin,EmploymentData.Station s){
         if(!s.active)return;

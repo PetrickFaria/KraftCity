@@ -17,7 +17,7 @@ public abstract class AquaristSwimPoseMixin {
                                            float scale, CallbackInfo callback) {
         if (!(state instanceof ResidentVillagerRenderState resident) || resident.swimTilt == 0) return;
         pose.translate(0, .8, 0);
-        pose.rotate(Axis.XP.rotationDegrees(resident.swimTilt));
+        pose.mulPose(Axis.XP.rotationDegrees(resident.swimTilt));
         pose.translate(0, -.8, 0);
     }
 }

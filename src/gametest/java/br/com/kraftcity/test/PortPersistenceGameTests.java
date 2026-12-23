@@ -21,11 +21,9 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
-import net.minecraftforge.gametest.GameTest;
-import net.minecraftforge.gametest.GameTestNamespace;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock;
+import br.com.kraftcity.test.GameTest;
 
-@GameTestNamespace("residenciasaldeoes")
 public final class PortPersistenceGameTests {
     private PortPersistenceGameTests() {}
 
@@ -95,12 +93,12 @@ public final class PortPersistenceGameTests {
         var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
         if (!BlockInteraction.canUseBlock(actor, InteractionHand.MAIN_HAND, pos, hit))
             throw new IllegalStateException("An ordinary interaction was denied");
-        var listener = RightClickBlock.BUS.addListener(event -> event.getEntity() == actor);
+        var listener = br.com.kraftcity.test.ForgeFixtures.veto(RightClickBlock.class, event -> event.getEntity() == actor);
         try {
             if (BlockInteraction.canUseBlock(actor, InteractionHand.MAIN_HAND, pos, hit))
                 throw new IllegalStateException("Forge cancellation was ignored");
         } finally {
-            RightClickBlock.BUS.removeListener(listener);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(listener);
         }
         helper.succeed();
     }
@@ -133,7 +131,7 @@ public final class PortPersistenceGameTests {
         var migrated = KraftSavedData.get(level, type);
         if (migrated.amount != 73) throw new IllegalStateException("Missing legacy amount");
         level.getDataStorage().saveAndJoin();
-        var newFile = type.id().withSuffix(".dat").resolveAgainst(DimensionType.getStorageFolder(level.dimension(), root).resolve("data"));
+        var newFile = DimensionType.getStorageFolder(level.dimension(), root).resolve("data").resolve(type.id() + ".dat");
         if (!Files.isRegularFile(oldFile) || !Files.isRegularFile(newFile)) throw new IllegalStateException("Missing data file");
         var saved = NbtIo.readCompressed(newFile, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
         if (saved.getCompoundOrEmpty("data").getIntOr("amount", 0) != 73) throw new IllegalStateException("Amount was not saved");

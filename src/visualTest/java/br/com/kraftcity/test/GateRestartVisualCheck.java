@@ -22,8 +22,8 @@ public final class GateRestartVisualCheck {
         level.setChunkForced(GATE.getX()>>4,GATE.getZ()>>4,true);
         level.setBlockAndUpdate(GATE.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(GATE,Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN,true));
-        var opener=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        var blocker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var opener=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var blocker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if(opener==null||blocker==null)throw new IllegalStateException("Gate fixture entities are missing");
         blocker.setPos(Vec3.atBottomCenterOf(GATE));
         blocker.setPersistenceRequired();

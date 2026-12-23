@@ -1,0 +1,92 @@
+{
+  "sources": [
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/diamond_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/diamond_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/diamond_shears"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_axe"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_hoe"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_pickaxe"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_shears"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/emerald_sword"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/gold_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/gold_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/gold_shears"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/iron_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/iron_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/netherite_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/netherite_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/netherite_shears"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/stone_fishing_rod"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/stone_fishing_rod_cast"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/stone_shears"
+    },
+    {
+      "type": "residenciasaldeoes:material_tool",
+      "resource": "residenciasaldeoes:item/wood_shears"
+    }
+  ]
+}

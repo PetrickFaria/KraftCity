@@ -1,5 +1,17 @@
 package br.com.kraftcity.builder;
 
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import net.minecraft.network.codec.StreamCodec;
+
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.WorkNetwork;
 
@@ -15,22 +27,27 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.*;
-import net.minecraftforge.network.SimpleChannel;
 
 public final class BuilderNetwork {
-    public static final SimpleChannel CHANNEL=ChannelBuilder.named(Identifier.fromNamespaceAndPath("residenciasaldeoes","builder")).networkProtocolVersion(12).simpleChannel();
+
     public static final int ENGINEER_SAVE=100, ENGINEER_CANCEL=101, ENGINEER_SCROLL=102, ENGINEER_SYNC=103, ENGINEER_BACK=104, ENGINEER_USE=105;
     public static final int PAPER_SYNC=117, PAPER_PROBE=118, PAPER_DEPLOY_AIR=119, PAPER_ADJUST=120, PAPER_COORDINATES=121, PAPER_COPY=124;
-    public record Command(int menu,UUID station,int op,String value){
+    public record Command(int menu,UUID station,int op,String value) implements CustomPacketPayload {
+        public static final Type<Command> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "builder/command"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(op);b.writeUtf(value,256);}
         static Command decode(FriendlyByteBuf b){return new Command(b.readInt(),b.readUUID(),b.readInt(),b.readUtf(256));}
-        void handle(CustomPayloadEvent.Context c){var p=c.getSender();if(p!=null){if(op>=100)editorCommand(p,station,op,value);else if(p.containerMenu instanceof BuilderMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))menuCommand(p,m,op,value);}c.setPacketHandled(true);}
+        void handle(IPayloadContext c){var p=br.com.kraftcity.core.KraftNetworking.sender(c);if(p!=null){if(op>=100)editorCommand(p,station,op,value);else if(p.containerMenu instanceof BuilderMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))menuCommand(p,m,op,value);}}
     }
-    public record Message(CompoundTag data){void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyByteBuf b){var t=b.readNbt();if(t==null)throw new IllegalArgumentException("Empty builder packet");return new Message(t);}void handle(CustomPayloadEvent.Context c){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.builder.client.BuilderClient.receive(data));c.setPacketHandled(true);}}
-    public static void register(){CHANNEL.messageBuilder(Command.class,0,NetworkDirection.PLAY_TO_SERVER).encoder(Command::encode).decoder(Command::decode).consumerMainThread(Command::handle).add();CHANNEL.messageBuilder(Message.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(Message::encode).decoder(Message::decode).consumerMainThread(Message::handle).add();CHANNEL.build();}
-    public static void message(ServerPlayer p,CompoundTag t){CHANNEL.send(new Message(t), PacketDistributor.PLAYER.with(p));}
+    public record Message(CompoundTag data) implements CustomPacketPayload {
+        public static final Type<Message> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "builder/message"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+void encode(FriendlyByteBuf b){b.writeNbt(data);}static Message decode(FriendlyByteBuf b){var t=b.readNbt();if(t==null)throw new IllegalArgumentException("Empty builder packet");return new Message(t);}void handle(IPayloadContext c){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.builder.client.BuilderClient.receive(data));}}
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("12");
+        registrar.playToServer(Command.TYPE, StreamCodec.ofMember(Command::encode, Command::decode), Command::handle);registrar.playToClient(Message.TYPE, StreamCodec.ofMember(Message::encode, Message::decode), Message::handle);}
+    public static void message(ServerPlayer p,CompoundTag t){PacketDistributor.sendToPlayer(p, new Message(t));}
     public static void notice(ServerPlayer p,String text){p.sendSystemMessage(Component.literal("[KraftCity] "+text));}
     public static void menuCommand(ServerPlayer p,BuilderMenu m,int op,String value){var d=BuilderData.get(p.level());try{switch(op){
         case 0->{
@@ -287,7 +304,7 @@ public final class BuilderNetwork {
                         totals.merge(material.getKey(),material.getValue(),Integer::sum);
                     var recorded=placement.plan==null?new CompoundTag():placement.plan.getCompoundOrEmpty("remaining");
                     for(var key:recorded.keySet()){
-                        var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(net.minecraft.resources.Identifier.parse(key));
+                        var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(key));
                         if(item!=null)remaining.merge(item,recorded.getIntOr(key, 0),Integer::sum);
                     }
                 }

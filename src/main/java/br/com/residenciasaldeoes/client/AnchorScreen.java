@@ -9,8 +9,8 @@ import br.com.residenciasaldeoes.menu.AnchorMenu;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import br.com.kraftcity.client.gui.KraftContainerScreen;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -90,11 +90,11 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     public static void receiveResidents(Identifier dimension,BlockPos pos,List<ModNetwork.ResidentEntry> entries,boolean preview){
         List<ModNetwork.ResidentEntry> copy=List.copyOf(entries);for(var entry:copy){ResidentOpacity.set(entry.id(),entry.opacity());ResidentAppearanceModels.set(entry.id(),entry.modelType());}CACHE.put(cacheKey(dimension,pos),new Snapshot(copy,preview));
         Minecraft mc=Minecraft.getInstance();
-        if(mc.level!=null&&mc.level.dimension().identifier().equals(dimension)&&mc.gui.screen() instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
+        if(mc.level!=null&&mc.level.dimension().identifier().equals(dimension)&&mc.screen instanceof AnchorScreen s&&s.menu.getPos().equals(pos))s.applySnapshot(copy,preview);
     }
     /** Keeps the button label aligned with the same authoritative state the renderer receives. */
     public static void receivePreviewStates(List<ModNetwork.PreviewEntry> entries){
-        Minecraft mc=Minecraft.getInstance();if(mc.level==null||!(mc.gui.screen() instanceof AnchorScreen s))return;
+        Minecraft mc=Minecraft.getInstance();if(mc.level==null||!(mc.screen instanceof AnchorScreen s))return;
         for(var e:entries){if(mc.level.dimension().identifier().equals(e.dimension())&&s.menu.getPos().equals(e.pos())){
             s.applyPreviewState(e.permanent());String key=cacheKey(e.dimension(),e.pos());Snapshot old=CACHE.get(key);if(old!=null)CACHE.put(key,new Snapshot(old.entries(),e.permanent()));return;
         }}
@@ -128,7 +128,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     }
 
     public static void receiveWidthRejection(int containerId, int width) {
-        if (Minecraft.getInstance().gui.screen() instanceof AnchorScreen screen
+        if (Minecraft.getInstance().screen instanceof AnchorScreen screen
                 && screen.menu.containerId == containerId && screen.requestedWidth == width) screen.rejectedWidth = width;
     }
 
@@ -223,7 +223,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         for(SkinFiles.SkinFile file:SkinFiles.list())skinChoices.add(new SkinChoice(file.id(),file.label(),file));
         if(!current.isEmpty()&&skinChoices.stream().noneMatch(o->o.id().equals(current)))skinChoices.add(new SkinChoice(current,Component.translatable("gui.residenciasaldeoes.current_skin",current).getString(),null));
         skinDialogLeft=leftPos+(imageWidth-220)/2;skinDialogTop=topPos+(imageHeight-190)/2;
-        skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityTypes.VILLAGER.create(minecraft.level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityType.VILLAGER.create(minecraft.level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if(skinPreviewVillager!=null){
             // This entity is rendered only inside the dialog and never receives a world-assigned ID.
             skinPreviewVillager.setId(-1);
@@ -337,7 +337,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         if(skinConfirm!=null)removeWidget(skinConfirm);if(skinCancel!=null)removeWidget(skinCancel);if(skinPreviewCenter!=null)removeWidget(skinPreviewCenter);skinConfirm=null;skinCancel=null;skinPreviewCenter=null;skinOpacitySlider=null;
         skinOpen=false;draggingSkinPreview=false;draggingOpacitySlider=false;if(skinPreviewVillager!=null){VillagerSkinTextures.clear(skinPreviewVillager.getUUID());ResidentOpacity.clear(skinPreviewVillager.getUUID());ResidentAppearanceModels.clear(skinPreviewVillager.getUUID());}skinPreviewVillager=null;setMainButtonsActive(true);openCustomization();
     }
-    public static void skinReceived(UUID resident){Minecraft mc=Minecraft.getInstance();if(mc.gui.screen() instanceof AnchorScreen screen)screen.refreshPreviewSkin(resident);}
+    public static void skinReceived(UUID resident){Minecraft mc=Minecraft.getInstance();if(mc.screen instanceof AnchorScreen screen)screen.refreshPreviewSkin(resident);}
     private void refreshPreviewSkin(UUID resident){if(!skinOpen||skinPreviewVillager==null||!resident.equals(selected)||!Objects.equals(pendingSkin,residents.stream().filter(r->r.id().equals(resident)).map(ModNetwork.ResidentEntry::skinKey).findFirst().orElse("")))return;byte[] bytes=VillagerSkinTextures.getPng(resident);if(bytes!=null)VillagerSkinTextures.receive(skinPreviewVillager.getUUID(),pendingSkin,bytes,pendingSkinMode);}
 
     private void openRename(){
@@ -366,11 +366,11 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         setMainButtonsActive(true);
     }
 
-    @Override protected void renderLabels(GuiGraphicsExtractor p,int mouseX,int mouseY){
-        if(!skinOpen)p.centeredText(font,title,imageWidth/2,titleLabelY,KraftGui.TEXT);
+    @Override protected void renderLabels(GuiGraphics p,int mouseX,int mouseY){
+        if(!skinOpen)p.drawCenteredString(font,title,imageWidth/2,titleLabelY,KraftGui.TEXT);
     }
 
-    @Override protected void renderBg(GuiGraphicsExtractor p,float q,int x,int y){
+    @Override protected void renderBg(GuiGraphics p,float q,int x,int y){
         KraftGui.panel(p,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(p,leftPos,topPos,imageWidth,18);
         KraftGui.well(p,leftPos+7,topPos+74,imageWidth-14,LIST_HEIGHT+5);
@@ -380,7 +380,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             KraftGui.slot(p,sx+1,sy+1);
         }
     }
-    @Override protected void renderPanel(GuiGraphicsExtractor p,int x,int y,float q){
+    @Override protected void renderPanel(GuiGraphics p,int x,int y,float q){
         if(skinOpen){
             // A skin selection modal is a separate visual layer: don't render the
             // container slots, labels, widgets, or item tooltips underneath it.
@@ -396,30 +396,30 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         super.renderPanel(p,x,y,q);
         if(!skinOpen){
             int size = menu.getSize(minecraft.player);
-            p.text(font, Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
-            p.text(font, Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
+            p.drawString(font, Component.translatable("gui.residenciasaldeoes.current",size,size,menu.getHeight()),leftPos+8,topPos+19,0xFFF2E5C9);
+            p.drawString(font, Component.translatable("gui.residenciasaldeoes.occupancy",menu.getCount(minecraft.player),ResidenceData.capacityFor(size)),leftPos+8,topPos+54,0xFFE4D7BD);
             if (rejectedWidth != 0) {
                 var message = Component.translatable("message.residenciasaldeoes.size_blocked",
                         rejectedWidth, rejectedWidth, ResidenceData.capacityFor(rejectedWidth));
-                p.text(font, message, leftPos + imageWidth - 8 - font.width(message), topPos + 54, 0xFFFFA58E);
+                p.drawString(font, message, leftPos + imageWidth - 8 - font.width(message), topPos + 54, 0xFFFFA58E);
             }
-            p.text(font, Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
+            p.drawString(font, Component.translatable("gui.residenciasaldeoes.residents"),leftPos+8,topPos+64,0xFFFFEBCB);
             for (var resident : residents) {
                 if (!resident.id().equals(selected)) continue;
                 var hunger = Component.translatable("gui.residenciasaldeoes.hunger", resident.hunger());
-                p.text(font, hunger,leftPos+imageWidth-9-font.width(hunger),topPos+64,
+                p.drawString(font, hunger,leftPos+imageWidth-9-font.width(hunger),topPos+64,
                         resident.hunger()<=1?0xFFE96A5C:0xFFF2E5C9);
                 break;
             }
             enableResidentClip(p);
-            if(residents.isEmpty())p.text(font, Component.translatable("gui.residenciasaldeoes.no_residents"),leftPos+12,topPos+82,0xFFD3C8AF);
+            if(residents.isEmpty())p.drawString(font, Component.translatable("gui.residenciasaldeoes.no_residents"),leftPos+12,topPos+82,0xFFD3C8AF);
             for(int i=scroll;i<Math.min(residents.size(),scroll+VISIBLE_ROWS);i++){
                 int yy=topPos+ROW_TOP+(i-scroll)*ROW_HEIGHT+2;var e=residents.get(i);
                 if(e.id().equals(selected)){p.fill(leftPos+7,yy-2,listClipRight(),yy+10,0xFF9A8058);p.fill(leftPos+8,yy-1,listClipRight()-1,yy+9,0xFF4A3B2C);}
                 if(draggingResident&&e.id().equals(residentPressCandidate))p.fill(leftPos+7,yy-2,listClipRight(),yy+10,0xFF68533A);
                 if(draggingResident&&i==residentDropIndex)p.fill(leftPos+7,yy-2,listClipRight(),yy-1,0xFF70C982);
                 int sx=leftPos+RESIDENT_STATUS_X;
-                p.text(font, KraftGui.fit(font,residentWithJob(e),sx-leftPos-14),leftPos+10,yy,
+                p.drawString(font, KraftGui.fit(font,residentWithJob(e),sx-leftPos-14),leftPos+10,yy,
                         e.id().equals(selected)?0xFFFFE7BF:0xFFF2EEE4);
                 sx=drawStatus(p,"Cama",e.bed(),sx,yy);sx=drawSeparator(p,sx,yy);
                 sx=drawStatus(p,"Trab.",e.work(),sx,yy);sx=drawSeparator(p,sx,yy);
@@ -457,7 +457,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     private static final Identifier FOOD_HALF = Identifier.withDefaultNamespace("hud/food_half");
     private static final Identifier FOOD_FULL = Identifier.withDefaultNamespace("hud/food_full");
 
-    private void drawHunger(GuiGraphicsExtractor graphics,int x,int y,int hunger){
+    private void drawHunger(GuiGraphics graphics,int x,int y,int hunger){
         var pose=graphics.pose();
         pose.pushMatrix();
         pose.translate(x,y+1).scale(.625F);
@@ -466,17 +466,17 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             int lastIcon=br.com.residenciasaldeoes.ResidentHunger.MAX/2-1;
             for(int index=lastIcon;index>=0;index--){
                 int icon=(lastIcon-index)*8;
-                graphics.blitSprite(GuiPipeline.TEXTURED,FOOD_EMPTY,icon,0,9,9);
+                graphics.blitSprite(RenderPipelines.GUI_TEXTURED,FOOD_EMPTY,icon,0,9,9);
                 int points=hunger-2*index;
-                if(points>0)graphics.blitSprite(GuiPipeline.TEXTURED,points>=2?FOOD_FULL:FOOD_HALF,icon,0,9,9);
+                if(points>0)graphics.blitSprite(RenderPipelines.GUI_TEXTURED,points>=2?FOOD_FULL:FOOD_HALF,icon,0,9,9);
             }
         } finally {
             pose.popMatrix();
         }
     }
 
-    private int drawStatus(GuiGraphicsExtractor p,String label,boolean ready,int x,int y){p.text(font, Component.literal(label),x,y,0xFFE5DFD2);x+=font.width(label)+1;p.text(font, Component.literal(ready?"✓":"×"),x,y,ready?0xFF59D982:0xFFE96A5C);return x+font.width(ready?"✓":"×")+2;}
-    private int drawSeparator(GuiGraphicsExtractor p,int x,int y){p.text(font, Component.literal("|"),x,y,0xFFAA9878);return x+font.width("|")+2;}
+    private int drawStatus(GuiGraphics p,String label,boolean ready,int x,int y){p.drawString(font, Component.literal(label),x,y,0xFFE5DFD2);x+=font.width(label)+1;p.drawString(font, Component.literal(ready?"✓":"×"),x,y,ready?0xFF59D982:0xFFE96A5C);return x+font.width(ready?"✓":"×")+2;}
+    private int drawSeparator(GuiGraphics p,int x,int y){p.drawString(font, Component.literal("|"),x,y,0xFFAA9878);return x+font.width("|")+2;}
     private boolean hasScrollbar(){return residents.size()>VISIBLE_ROWS;}
     private int scrollbarX(){return leftPos+imageWidth-11;}
     private int listClipRight(){return hasScrollbar()?scrollbarX()-2:leftPos+imageWidth-7;}
@@ -501,57 +501,57 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     }
     private int scrollbarThumbHeight(){return Math.max(12,LIST_HEIGHT*VISIBLE_ROWS/residents.size());}
     private int scrollbarThumbTop(){int max= Math.max(1,residents.size()-VISIBLE_ROWS);return topPos+ROW_TOP+(LIST_HEIGHT-scrollbarThumbHeight())*scroll/max;}
-    private void enableResidentClip(GuiGraphicsExtractor graphics){
+    private void enableResidentClip(GuiGraphics graphics){
         graphics.enableScissor(leftPos+7,topPos+ROW_TOP,listClipRight(),topPos+ROW_TOP+LIST_HEIGHT);
     }
-    private void renderScrollbar(GuiGraphicsExtractor p){int x=scrollbarX(),y=topPos+ROW_TOP;p.fill(x,y,x+5,y+LIST_HEIGHT,0xFF29231D);p.fill(x+1,y,x+4,y+LIST_HEIGHT,0xFF493B2B);int thumbTop=scrollbarThumbTop(),thumbBottom=thumbTop+scrollbarThumbHeight();p.fill(x,thumbTop,x+5,thumbBottom,0xFF896B46);p.fill(x+1,thumbTop+1,x+4,thumbBottom-1,0xFF62492F);}
+    private void renderScrollbar(GuiGraphics p){int x=scrollbarX(),y=topPos+ROW_TOP;p.fill(x,y,x+5,y+LIST_HEIGHT,0xFF29231D);p.fill(x+1,y,x+4,y+LIST_HEIGHT,0xFF493B2B);int thumbTop=scrollbarThumbTop(),thumbBottom=thumbTop+scrollbarThumbHeight();p.fill(x,thumbTop,x+5,thumbBottom,0xFF896B46);p.fill(x+1,thumbTop+1,x+4,thumbBottom-1,0xFF62492F);}
     private void setScrollFromPointer(double y){int trackTop=topPos+ROW_TOP,travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel<=0||max<=0){scroll=0;return;}double thumbOffset=Math.max(0,Math.min(travel,y-trackTop-scrollbarThumbHeight()/2.0));scroll=(int)Math.round(thumbOffset*max/travel);}
-    private void renderRenameDialog(GuiGraphicsExtractor p,int x,int y,float q){
+    private void renderRenameDialog(GuiGraphics p,int x,int y,float q){
         p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,dialogLeft,dialogTop,196,82);
         KraftGui.header(p,dialogLeft,dialogTop,196,23);
-        p.text(font, Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
-        if(renameField!=null)renameField.extractRenderState(p);if(renameConfirm!=null)renameConfirm.extractRenderState(p);if(renameCancel!=null)renameCancel.extractRenderState(p);
+        p.drawString(font, Component.literal("Renomear: "+font.plainSubstrByWidth(residentName(selected),110)),dialogLeft+10,dialogTop+9,0xFFFFEBCB);
+        if(renameField!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(renameField, p);if(renameConfirm!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(renameConfirm, p);if(renameCancel!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(renameCancel, p);
     }
-    private void renderCustomizationDialog(GuiGraphicsExtractor p,int x,int y,float q){
+    private void renderCustomizationDialog(GuiGraphics p,int x,int y,float q){
         p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,dialogLeft,dialogTop,180,112);
         KraftGui.header(p,dialogLeft,dialogTop,180,23);
-        Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");p.text(font, heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
-        for(Button b:personalizationButtons)b.extractRenderState(p);
+        Component heading=Component.translatable("gui.residenciasaldeoes.personalization_title");p.drawString(font, heading,dialogLeft+(180-font.width(heading))/2,dialogTop+10,0xFFFFEBCB);
+        for(Button b:personalizationButtons)br.com.kraftcity.client.gui.KraftGui.renderWidget(b, p);
     }
-    private void renderSkinDialog(GuiGraphicsExtractor p,int x,int y,float q){
+    private void renderSkinDialog(GuiGraphics p,int x,int y,float q){
         p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
         KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
-        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");p.text(font, heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
+        Component heading=Component.translatable("gui.residenciasaldeoes.skin_title");p.drawString(font, heading,skinDialogLeft+8,skinDialogTop+9,0xFFFFEBCB);
         KraftGui.well(p,skinDialogLeft+7,skinDialogTop+22,145,89);
-        for(Button b:skinButtons)b.extractRenderState(p);
-        if(skinModeButton!=null)skinModeButton.extractRenderState(p);
-        if(skinChoices.isEmpty())p.text(font, Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
+        for(Button b:skinButtons)br.com.kraftcity.client.gui.KraftGui.renderWidget(b, p);
+        if(skinModeButton!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinModeButton, p);
+        if(skinChoices.isEmpty())p.drawString(font, Component.translatable("gui.residenciasaldeoes.no_skins"),skinDialogLeft+12,skinDialogTop+32,0xFFD3C8AF);
         if(skinChoices.size()>5)renderSkinScrollbar(p);
         if(skinPreviewVillager!=null)renderSkinPreview(p);
-        if(skinOpacitySlider!=null)skinOpacitySlider.extractRenderState(p);
-        if(skinPreviewCenter!=null)skinPreviewCenter.extractRenderState(p);
-        if(skinConfirm!=null)skinConfirm.extractRenderState(p);if(skinCancel!=null)skinCancel.extractRenderState(p);
+        if(skinOpacitySlider!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinOpacitySlider, p);
+        if(skinPreviewCenter!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinPreviewCenter, p);
+        if(skinConfirm!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinConfirm, p);if(skinCancel!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinCancel, p);
         renderSkinFolderHint(p);
     }
-    private void renderModelDialog(GuiGraphicsExtractor p,int x,int y,float q){
+    private void renderModelDialog(GuiGraphics p,int x,int y,float q){
         p.fill(leftPos+3,topPos+3,leftPos+imageWidth-3,topPos+imageHeight-3,0x99000000);
         KraftGui.panel(p,skinDialogLeft,skinDialogTop,220,190);
         KraftGui.header(p,skinDialogLeft,skinDialogTop,220,21);
-        Component heading=Component.literal("Modelo do aldeão");p.text(font, heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
-        for(Button b:modelButtons)b.extractRenderState(p);
+        Component heading=Component.literal("Modelo do aldeão");p.drawString(font, heading,skinDialogLeft+(220-font.width(heading))/2,skinDialogTop+9,0xFFFFEBCB);
+        for(Button b:modelButtons)br.com.kraftcity.client.gui.KraftGui.renderWidget(b, p);
         String warning=pendingModel==ResidentModelType.STEVE
                 ?(pendingSkin.isEmpty()?"A skin original usa UV de aldeão.":"Para Steve, use skin com UV humanoide.")
                 :"Modelo original: geometria e animações atuais.";
         List<net.minecraft.util.FormattedCharSequence> lines=font.split(Component.literal(warning),140);
-        for(int i=0;i<Math.min(2,lines.size());i++)p.text(font, lines.get(i),skinDialogLeft+8,skinDialogTop+88+i*9,0xFFD3C8AF);
+        for(int i=0;i<Math.min(2,lines.size());i++)p.drawString(font, lines.get(i),skinDialogLeft+8,skinDialogTop+88+i*9,0xFFD3C8AF);
         if(skinPreviewVillager!=null)renderSkinPreview(p);
-        if(skinPreviewCenter!=null)skinPreviewCenter.extractRenderState(p);
-        if(modelConfirm!=null)modelConfirm.extractRenderState(p);if(modelCancel!=null)modelCancel.extractRenderState(p);
+        if(skinPreviewCenter!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(skinPreviewCenter, p);
+        if(modelConfirm!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(modelConfirm, p);if(modelCancel!=null)br.com.kraftcity.client.gui.KraftGui.renderWidget(modelCancel, p);
     }
-    private void renderSkinPreview(GuiGraphicsExtractor graphics){
+    private void renderSkinPreview(GuiGraphics graphics){
         int x1=skinDialogLeft+SKIN_PREVIEW_LEFT,x2=skinDialogLeft+SKIN_PREVIEW_RIGHT;
         int y1=skinDialogTop+SKIN_PREVIEW_TOP,y2=skinDialogTop+SKIN_PREVIEW_BOTTOM;
         KraftGui.well(graphics,x1,y1,x2-x1,y2-y1);
@@ -566,18 +566,18 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             graphics.disableScissor();
         }
     }
-    private void renderSkinFolderHint(GuiGraphicsExtractor graphics){
+    private void renderSkinFolderHint(GuiGraphics graphics){
         int x=skinDialogLeft+SKIN_HINT_LEFT,y=skinDialogTop+SKIN_HINT_TOP;
         int clipRight=skinDialogLeft+SKIN_HINT_RIGHT,clipBottom=skinDialogTop+SKIN_HINT_BOTTOM;
         graphics.enableScissor(x,y,clipRight,clipBottom);
         try {
             var lines=font.split(Component.translatable("gui.residenciasaldeoes.skin_folder_hint"),SKIN_HINT_RIGHT-SKIN_HINT_LEFT-2);
-            for(int i=0;i<Math.min(2,lines.size());i++)graphics.text(font,lines.get(i),x,y+i*8,0xFFD3C8AF,false);
+            for(int i=0;i<Math.min(2,lines.size());i++)graphics.drawString(font,lines.get(i),x,y+i*8,0xFFD3C8AF,false);
         } finally {
             graphics.disableScissor();
         }
     }
-    private void renderRotatingPreview(GuiGraphicsExtractor graphics,int x1,int y1,int x2,int y2,float scale,float modelHeight){
+    private void renderRotatingPreview(GuiGraphics graphics,int x1,int y1,int x2,int y2,float scale,float modelHeight){
         var renderer=minecraft.getEntityRenderDispatcher().getRenderer(skinPreviewVillager);
         var state=renderer.createRenderState(skinPreviewVillager,1F);
         state.shadowPieces.clear();
@@ -593,14 +593,14 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
                 .rotateY((float)Math.toRadians(skinPreviewYaw)).mul(pitch);
         var translation=new org.joml.Vector3f(0F,modelHeight*.43F,0F);
         float factor=(float)(screenX(x1+1)-screenX(x1));
-        graphics.entity(state,scale*factor,translation,rotation,pitch,(int)Math.floor(screenX(x1)),
+        graphics.submitEntityRenderState(state,scale*factor,translation,rotation,pitch,(int)Math.floor(screenX(x1)),
                 (int)Math.floor(screenY(y1)),(int)Math.ceil(screenX(x2)),(int)Math.ceil(screenY(y2)));
     }
     private boolean hasSkinScrollbar(){return skinChoices.size()>5;}
     private int skinScrollbarX(){return skinDialogLeft+149;}
     private int skinThumbHeight(){return Math.max(12,85*5/skinChoices.size());}
     private int skinThumbTop(){int max=Math.max(1,skinChoices.size()-5);return skinDialogTop+25+(85-skinThumbHeight())*skinScroll/max;}
-    private void renderSkinScrollbar(GuiGraphicsExtractor p){int x=skinScrollbarX(),y=skinDialogTop+25;p.fill(x,y,x+4,y+85,0xFF29231D);int thumb=skinThumbTop();p.fill(x,thumb,x+4,thumb+skinThumbHeight(),0xFF896B46);}
+    private void renderSkinScrollbar(GuiGraphics p){int x=skinScrollbarX(),y=skinDialogTop+25;p.fill(x,y,x+4,y+85,0xFF29231D);int thumb=skinThumbTop();p.fill(x,thumb,x+4,thumb+skinThumbHeight(),0xFF896B46);}
     private void setSkinScrollFromPointer(double y){int travel=85-skinThumbHeight(),max=skinChoices.size()-5;if(travel<=0||max<=0){skinScroll=0;return;}double offset=Math.max(0,Math.min(travel,y-(skinDialogTop+25)-skinThumbHeight()/2.0));skinScroll=(int)Math.round(offset*max/travel);rebuildSkinButtons();}
 
     @Override protected boolean panelClicked(MouseButtonEvent event, boolean doubled){
@@ -610,23 +610,23 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         if(modelOpen){
             setFocused(null);
             if(x<skinDialogLeft||x>=skinDialogLeft+220||y<skinDialogTop||y>=skinDialogTop+190)return true;
-            if(event.buttonInfo().isLeftMouse()&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+            if(event.button() == 0&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
             return dispatchModelDialogClick(event,doubled);
         }
         if(skinOpen){
             setFocused(null);
             if(x<skinDialogLeft||x>=skinDialogLeft+220||y<skinDialogTop||y>=skinDialogTop+190)return true;
-            if(event.buttonInfo().isLeftMouse()&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingOpacitySlider=false;draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+            if(event.button() == 0&&x>=skinDialogLeft+SKIN_PREVIEW_LEFT&&x<skinDialogLeft+SKIN_PREVIEW_RIGHT&&y>=skinDialogTop+SKIN_PREVIEW_TOP&&y<skinDialogTop+SKIN_PREVIEW_BOTTOM){draggingOpacitySlider=false;draggingSkinPreview=true;skinPreviewDragX=x;skinPreviewDragY=y;return true;}
             if(skinOpacitySlider!=null&&skinOpacitySlider.mouseClicked(event,doubled)){draggingOpacitySlider=true;return true;}
-            if(event.buttonInfo().isLeftMouse()&&hasSkinScrollbar()&&x>=skinScrollbarX()-2&&x<skinScrollbarX()+7&&y>=skinDialogTop+25&&y<skinDialogTop+110){setSkinScrollFromPointer(y);return true;}
+            if(event.button() == 0&&hasSkinScrollbar()&&x>=skinScrollbarX()-2&&x<skinScrollbarX()+7&&y>=skinDialogTop+25&&y<skinDialogTop+110){setSkinScrollFromPointer(y);return true;}
             return dispatchSkinDialogClick(event,doubled);
         }
-        if(event.buttonInfo().isLeftMouse()&&hasScrollbar()&&x>=scrollbarX()-2&&x<scrollbarX()+7&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
+        if(event.button() == 0&&hasScrollbar()&&x>=scrollbarX()-2&&x<scrollbarX()+7&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
             draggingScrollbar=true;scrollbarDragStartY=y;scrollbarDragStart=scroll;
             int thumbTop=scrollbarThumbTop();if(y<thumbTop||y>=thumbTop+scrollbarThumbHeight()){setScrollFromPointer(y);scrollbarDragStart=scroll;scrollbarDragStartY=y;}
             return true;
         }
-        if(event.buttonInfo().isLeftMouse()&&x>=leftPos+7&&x<listClipRight()&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
+        if(event.button() == 0&&x>=leftPos+7&&x<listClipRight()&&y>=topPos+ROW_TOP&&y<topPos+ROW_TOP+LIST_HEIGHT){
             int i=scroll+(int)(y-(topPos+ROW_TOP))/ROW_HEIGHT;
             if(i<residents.size()){selected=residents.get(i).id();if(renameButton!=null)renameButton.active=true;if(unlinkResidentButton!=null)unlinkResidentButton.active=true;residentPressCandidate=selected;residentPressX=x;residentPressY=y;draggingResident=false;residentDropIndex=-1;setFocused(null);return true;}
         }
@@ -646,7 +646,7 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
             if(widget.isMouseOver(x,y)){
                 if(widget.mouseClicked(event,doubled)){
                     setFocused(widget);
-                    if(event.buttonInfo().isLeftMouse())setDragging(true);
+                    if(event.button() == 0)setDragging(true);
                 }
                 return true;
             }
@@ -659,15 +659,15 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         List<Button> overlay=new ArrayList<>(modelButtons);
         if(skinPreviewCenter!=null)overlay.add(skinPreviewCenter);
         if(modelConfirm!=null)overlay.add(modelConfirm);if(modelCancel!=null)overlay.add(modelCancel);
-        for(int i=overlay.size()-1;i>=0;i--){Button widget=overlay.get(i);if(widget.isMouseOver(x,y)&&widget.mouseClicked(event,doubled)){setFocused(widget);if(event.buttonInfo().isLeftMouse())setDragging(true);return true;}}
+        for(int i=overlay.size()-1;i>=0;i--){Button widget=overlay.get(i);if(widget.isMouseOver(x,y)&&widget.mouseClicked(event,doubled)){setFocused(widget);if(event.button() == 0)setDragging(true);return true;}}
         return true;
     }
     @Override protected boolean panelDragged(MouseButtonEvent event,double dx,double dy){
         double x=event.x(),y=event.y();
-        if(draggingSkinPreview&&event.buttonInfo().isLeftMouse()){skinPreviewYaw=(skinPreviewYaw+(float)(x-skinPreviewDragX)*3.0F)%360.0F;skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F,skinPreviewPitch-(float)(y-skinPreviewDragY)*2.0F));skinPreviewDragX=x;skinPreviewDragY=y;return true;}
+        if(draggingSkinPreview&&event.button() == 0){skinPreviewYaw=(skinPreviewYaw+(float)(x-skinPreviewDragX)*3.0F)%360.0F;skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F,skinPreviewPitch-(float)(y-skinPreviewDragY)*2.0F));skinPreviewDragX=x;skinPreviewDragY=y;return true;}
         if(skinOpen&&draggingOpacitySlider&&skinOpacitySlider!=null&&skinOpacitySlider.mouseDragged(event,dx,dy))return true;
-        if(draggingScrollbar&&event.buttonInfo().isLeftMouse()){int travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel>0&&max>0)scroll=Math.max(0,Math.min(max,scrollbarDragStart+(int)Math.round((y-scrollbarDragStartY)*max/travel)));return true;}
-        if(event.buttonInfo().isLeftMouse()&&residentPressCandidate!=null){
+        if(draggingScrollbar&&event.button() == 0){int travel=LIST_HEIGHT-scrollbarThumbHeight(),max=residents.size()-VISIBLE_ROWS;if(travel>0&&max>0)scroll=Math.max(0,Math.min(max,scrollbarDragStart+(int)Math.round((y-scrollbarDragStartY)*max/travel)));return true;}
+        if(event.button() == 0&&residentPressCandidate!=null){
             if(!draggingResident&&Math.pow(x-residentPressX,2)+Math.pow(y-residentPressY,2)>=16){draggingResident=true;residentAutoScrollNextMs=0;setFocused(null);setDragging(false);}
             if(draggingResident){updateResidentDropTarget(x,y);return true;}
         }
@@ -675,10 +675,10 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
     }
     @Override protected boolean panelReleased(MouseButtonEvent event){
         double x=event.x(),y=event.y();
-        if(event.buttonInfo().isLeftMouse()&&draggingSkinPreview){draggingSkinPreview=false;return true;}
-        if(event.buttonInfo().isLeftMouse()&&draggingOpacitySlider){if(skinOpacitySlider!=null)skinOpacitySlider.mouseReleased(event);draggingOpacitySlider=false;return true;}
-        if(event.buttonInfo().isLeftMouse()&&draggingScrollbar){draggingScrollbar=false;return true;}
-        if(event.buttonInfo().isLeftMouse()&&residentPressCandidate!=null){
+        if(event.button() == 0&&draggingSkinPreview){draggingSkinPreview=false;return true;}
+        if(event.button() == 0&&draggingOpacitySlider){if(skinOpacitySlider!=null)skinOpacitySlider.mouseReleased(event);draggingOpacitySlider=false;return true;}
+        if(event.button() == 0&&draggingScrollbar){draggingScrollbar=false;return true;}
+        if(event.button() == 0&&residentPressCandidate!=null){
             if(draggingResident&&insideResidentList(x,y)){int destination=residentIndexAt(y);reorderResidentsLocally(residentPressCandidate,destination);ModNetwork.reorderResident(menu.getPos(),residentPressCandidate,destination);}
             residentPressCandidate=null;draggingResident=false;residentDropIndex=-1;return true;
         }
@@ -714,12 +714,12 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         private OpacitySlider(int x,int y){super(x,y,170,20,Component.empty(),pendingOpacity/100.0D);updateMessage();}
         @Override protected void updateMessage(){setMessage(Component.literal("Opacidade: "+Math.max(0,Math.min(100,(int)Math.round(value*100)))+"%"));}
         @Override protected void applyValue(){pendingOpacity=Math.max(0,Math.min(100,(int)Math.round(value*100)));if(skinPreviewVillager!=null)ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity);}
-        @Override public void extractWidgetRenderState(GuiGraphicsExtractor p){
+        @Override public void renderWidget(GuiGraphics p, int mouseX, int mouseY, float partial){
             int x=getX(),y=getY();
             int edge=(isHovered()||isFocused())?0xFF70C982:0xFF537B50;p.fill(x,y,x+width,y+height,edge);p.fill(x+1,y+1,x+width-1,y+height-1,0xFF294029);
             int center=(x+width/2),trackY=y+15;p.fill(x+7,trackY-1,x+width-7,trackY+2,0xFF182318);
             int knobX=x+7+(int)Math.round((width-14)*value);p.fill(knobX-2,trackY-3,knobX+3,trackY+4,0xFFD9E7B6);
-            p.centeredText(Minecraft.getInstance().font,getMessage(),x+width/2,y+3,0xFFFFEBCB);
+            p.drawCenteredString(Minecraft.getInstance().font,getMessage(),x+width/2,y+3,0xFFFFEBCB);
         }
     }
 

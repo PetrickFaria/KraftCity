@@ -11,19 +11,15 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class FoundationGameTests {
     private static void check(boolean condition, String message) {
         if (!condition) throw new net.minecraft.gametest.framework.GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
@@ -43,7 +39,7 @@ public final class FoundationGameTests {
         check(!anchor.setHeight(26) && !anchor.setHeight(2), "Accepted invalid height");
         var residents = new ArrayList<net.minecraft.world.entity.npc.villager.Villager>();
         for (int index = 0; index <= 7; index++) {
-            var villager = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var villager = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             villager.setNoAi(true);
             villager.setPos(origin.getX() + .5, origin.getY() + 1, origin.getZ() + .5);
             level.addFreshEntity(villager);
@@ -60,7 +56,7 @@ public final class FoundationGameTests {
         check(bounds.getXsize() == 15 && bounds.getYsize() == 25 && bounds.getZsize() == 15
                 && home.contains(origin.offset(-7, 25, 7)), "Incorrect 15×15×25 geometry");
         var bed = origin.offset(7, 24, 7);
-        var bedState = net.minecraft.world.level.block.Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
+        var bedState = br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
                 .setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.EAST);
         level.setBlockAndUpdate(bed.west(), bedState);
         level.setBlockAndUpdate(bed, bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
@@ -107,9 +103,9 @@ public final class FoundationGameTests {
                     && data.capacity(home) == capacities[i], "Residential size/capacity changed");
         }
         check(!data.setSize(home, 4) && data.size(home) == 15, "Unsupported size accepted");
-        var resident = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(5, 2, 6));
+        var resident = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(5, 2, 6));
         check(data.link(h.getLevel(), absolute, resident).equals("ok"), "Resident link failed");
-        var second = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(7, 2, 6));
+        var second = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(7, 2, 6));
         check(data.link(h.getLevel(), absolute, second).equals("ok"), "Second link failed");
         check(!data.setSize(home, 3) && data.size(home) == 15, "Overcrowded shrink accepted");
         BlockPos bed = absolute.offset(1, 0, 0);
@@ -198,7 +194,7 @@ public final class FoundationGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty", maxTicks=40, environment="residenciasaldeoes:batch/default")
     public static void kraftcity_exposes_existing_items_without_registering_placeholder_blocks(GameTestHelper h) {
-        check(net.minecraftforge.fml.ModList.getModContainerById(KraftCity.MOD_ID).orElseThrow()
+        check(net.neoforged.fml.ModList.get().getModContainerById(KraftCity.MOD_ID).orElseThrow()
                 .getModInfo().getDisplayName().equals("KraftCity"), "Public mod name did not change");
         check(CityModule.values().length == 5 && java.util.Arrays.stream(CityModule.values())
                 .filter(CityModule::implemented).count() == 5 && CityModule.RESIDENTIAL.implemented() && CityModule.MILITARY.implemented() && CityModule.BUILDER.implemented(), "Premature module activation");
@@ -206,9 +202,9 @@ public final class FoundationGameTests {
             h.getLevel().enabledFeatures(), true, h.getLevel().registryAccess()));
         var items = List.copyOf(KraftCity.CREATIVE_TAB.get().getDisplayItems());
         check(items.size() == 11 && items.get(0).is(ResidenciasDosAldeoes.ANCHOR_ITEM.get()), "Creative items missing");
-        check(ForgeRegistries.BLOCKS.getKey(ResidenciasDosAldeoes.ANCHOR.get())
+        check(BuiltInRegistries.BLOCK.getKey(ResidenciasDosAldeoes.ANCHOR.get())
                 .equals(Identifier.fromNamespaceAndPath("residenciasaldeoes", "ancora_residencial")), "Residential ID changed");
-        check(ForgeRegistries.BLOCKS.getKeys().stream().noneMatch(id -> id.getNamespace().equals("kraftcity")), "Placeholder blocks registered");
+        check(BuiltInRegistries.BLOCK.keySet().stream().noneMatch(id -> id.getNamespace().equals("kraftcity")), "Placeholder blocks registered");
         for (String recipe : List.of("ancora_residencial", "reinforced_door", "emerald_from_fragment")) {
             check(h.getLevel().getServer().getRecipeManager().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, Identifier.fromNamespaceAndPath(KraftCity.MOD_ID, recipe))).isPresent(), "Recipe missing: " + recipe);
         }

@@ -1,5 +1,7 @@
 package br.com.kraftcity;
 
+import net.neoforged.bus.api.IEventBus;
+
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.employment.WorkModule;
 import br.com.kraftcity.residential.ResidentialModule;
@@ -7,10 +9,10 @@ import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 /** Public entry point. The legacy namespace is deliberately retained. */
 @Mod(KraftCity.MOD_ID)
@@ -19,7 +21,7 @@ public final class KraftCity {
     public static final String NAME = "KraftCity";
 
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
-    public static final RegistryObject<CreativeModeTab> CREATIVE_TAB = TABS.register("kraftcity", () -> CreativeModeTab.builder()
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> CREATIVE_TAB = TABS.register("kraftcity", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.kraftcity"))
             .icon(() -> ResidenciasDosAldeoes.ANCHOR_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
@@ -36,9 +38,9 @@ public final class KraftCity {
                 output.accept(BuilderModule.ENGINEER.get());
             }).build());
 
-    public KraftCity(FMLJavaModLoadingContext context) {
-        ResidentialModule.initialize(context);
-        WorkModule.initialize(context);
-        TABS.register(context.getModBusGroup());
+    public KraftCity(IEventBus bus, ModContainer context) {
+        ResidentialModule.initialize(bus, context);
+        WorkModule.initialize(bus, context);
+        TABS.register(bus);
     }
 }

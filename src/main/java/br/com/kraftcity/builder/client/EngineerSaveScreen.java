@@ -3,7 +3,7 @@ package br.com.kraftcity.builder.client;
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import java.util.UUID;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -70,7 +70,7 @@ public final class EngineerSaveScreen extends Screen {
         if (!token.equals(request)) return;
         if (saved) {
             closed = true;
-            minecraft.gui.setScreen(null);
+            minecraft.setScreen(null);
             return;
         }
         saving = false;
@@ -111,18 +111,17 @@ public final class EngineerSaveScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
-        int mouseX = pose.mouseX(), mouseY = pose.mouseY();
+    @Override public void render(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         KraftGui.panel(pose, left, top, panel, 110);
         KraftGui.header(pose, left, top, panel, 17);
-        pose.centeredText(font, title.getString(), width / 2, top + 5, KraftGui.TEXT);
+        pose.drawCenteredString(font, title.getString(), width / 2, top + 5, KraftGui.TEXT);
         String sizeText = EngineerPaperClient.dimensions(size) + " · " + volume + " posições";
-        pose.text(font, KraftGui.fit(font, sizeText, panel - 16), left + 8, top + 22, KraftGui.SECONDARY);
-        pose.text(font, "Nome do esquema", left + 8, top + 37, KraftGui.TEXT);
+        pose.drawString(font, KraftGui.fit(font, sizeText, panel - 16), left + 8, top + 22, KraftGui.SECONDARY);
+        pose.drawString(font, "Nome do esquema", left + 8, top + 37, KraftGui.TEXT);
         String status = saving ? "Capturando blocos..." : error;
         if (!status.isEmpty())
-            pose.text(font, KraftGui.fit(font, status, panel - 16), left + 8, top + 72, saving ? KraftGui.TEXT : 0xFFFFAD80);
-        super.extractRenderState(pose);
+            pose.drawString(font, KraftGui.fit(font, status, panel - 16), left + 8, top + 72, saving ? KraftGui.TEXT : 0xFFFFAD80);
+        super.render(pose, mouseX, mouseY, partial);
         if (!error.isEmpty() && mouseY >= top + 70 && mouseY <= top + 84 && mouseX >= left && mouseX <= left + panel)
             pose.setTooltipForNextFrame(font, font.split(Component.literal(error), panel - 16), mouseX, mouseY);
     }

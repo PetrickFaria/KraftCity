@@ -10,7 +10,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import net.minecraftforge.fml.loading.FMLPaths;
+import net.neoforged.fml.loading.FMLPaths;
 
 public final class SkinDirectory {
     private static final Pattern KEY = Pattern.compile("[\\p{L}\\p{N}._-]{1,64}");

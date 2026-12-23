@@ -5,7 +5,7 @@ import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.aquarium.AquaristWork;
 import br.com.kraftcity.builder.BuilderWork;
 import br.com.kraftcity.client.gui.*;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -32,14 +32,14 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         confirm.active=menu.canConfirm();
     }
 
-    @Override protected void renderLabels(GuiGraphicsExtractor pose,int x,int y){
-        pose.centeredText(font,KraftGui.fit(font,title.getString(),160),imageWidth/2,8,KraftGui.TEXT);
-        pose.text(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF1D9A9);
-        pose.centeredText(font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
-        pose.centeredText(font,levelLabel(),88,34,0xFFFFFFFF);
-        pose.centeredText(font,KraftGui.fit(font,progressLabel(),156),88,44,KraftGui.SECONDARY);
+    @Override protected void renderLabels(GuiGraphics pose,int x,int y){
+        pose.drawCenteredString(font,KraftGui.fit(font,title.getString(),160),imageWidth/2,8,KraftGui.TEXT);
+        pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF1D9A9);
+        pose.drawCenteredString(font,KraftGui.fit(font,menu.resident+" · "+menu.profession.label,158),imageWidth/2,23,KraftGui.SECONDARY);
+        pose.drawCenteredString(font,levelLabel(),88,34,0xFFFFFFFF);
+        pose.drawCenteredString(font,KraftGui.fit(font,progressLabel(),156),88,44,KraftGui.SECONDARY);
         String payment="No slot "+menu.deposited()+"/"+menu.price()+" esmeraldas";
-        pose.centeredText(font,payment,88,73,0xFFFFFFFF);
+        pose.drawCenteredString(font,payment,88,73,0xFFFFFFFF);
     }
 
     public String levelLabel(){
@@ -60,7 +60,7 @@ public final class LevelPaymentScreen extends KraftContainerScreen<LevelPaymentM
         return menu.current()>=5?"":"Deposite as esmeraldas";
     }
 
-    @Override protected void renderBg(GuiGraphicsExtractor pose,float partial,int x,int y){
+    @Override protected void renderBg(GuiGraphics pose,float partial,int x,int y){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(pose,leftPos,topPos,imageWidth,20);
         KraftGui.well(pose,leftPos+8,topPos+32,imageWidth-16,49);

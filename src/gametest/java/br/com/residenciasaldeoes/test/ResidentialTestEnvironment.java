@@ -1,5 +1,7 @@
 package br.com.residenciasaldeoes.test;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import com.mojang.serialization.MapCodec;
 import br.com.residenciasaldeoes.block.EmeraldChestBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -10,12 +12,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Unit;
 import net.minecraft.world.entity.npc.villager.Villager;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.RegisterEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
-@Mod.EventBusSubscriber(modid = "residenciasaldeoes")
-public final class ResidentialTestEnvironment implements TestEnvironmentDefinition<Unit> {
+@EventBusSubscriber(modid = "residenciasaldeoes")
+public final class ResidentialTestEnvironment implements TestEnvironmentDefinition {
     private static final MapCodec<ResidentialTestEnvironment> CODEC = MapCodec.unit(ResidentialTestEnvironment::new);
 
     private ResidentialTestEnvironment() {}
@@ -27,15 +28,14 @@ public final class ResidentialTestEnvironment implements TestEnvironmentDefiniti
     }
 
     @Override
-    public Unit setup(ServerLevel level) {
+    public void setup(ServerLevel level) {
         clearFixtureWorld(level);
-        return Unit.INSTANCE;
     }
 
     static void clearFixtureWorld(net.minecraft.server.level.ServerLevel level){
         // Weather is shared by the whole GameTest server world, not by each
         // template. Isolate rain fixtures so later bed tests run under clear skies.
-        level.getServer().setWeatherParameters(0,0,false,false);
+        level.setWeatherParameters(0,0,false,false);
         level.setRainLevel(0.0F);
         // The preceding drop test intentionally spawns a skeleton; it must not
         // follow and attack residents in subsequent navigation fixtures.
@@ -56,7 +56,7 @@ public final class ResidentialTestEnvironment implements TestEnvironmentDefiniti
     }
 
     @Override
-    public void teardown(ServerLevel level, Unit previous) {}
+    public void teardown(ServerLevel level) {}
 
     @Override
     public MapCodec<ResidentialTestEnvironment> codec() {

@@ -5,7 +5,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 import org.slf4j.Logger;
 
 import java.io.InputStream;
@@ -111,8 +111,8 @@ final class FreshAnimationsFaceTextureAdapter {
     }
 
     private static boolean freshAnimations18IsActive() {
-        if (!ModList.isLoaded("entity_model_features")
-                || !ModList.isLoaded("entity_texture_features")) return false;
+        if (!ModList.get().isLoaded("entity_model_features")
+                || !ModList.get().isLoaded("entity_texture_features")) return false;
         try {
             Resource model = Minecraft.getInstance().getResourceManager()
                     .getResource(VILLAGER_MODEL).orElse(null);

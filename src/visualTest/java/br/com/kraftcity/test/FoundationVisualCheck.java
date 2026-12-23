@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.workforce.*;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
@@ -49,8 +51,8 @@ public final class FoundationVisualCheck {
     }
 
     private static void toggle(Minecraft mc) {
-        if (!(mc.gui.screen() instanceof AnchorScreen)) throw new IllegalStateException("Preview GUI did not open");
-        PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+        if (!(mc.screen instanceof AnchorScreen)) throw new IllegalStateException("Preview GUI did not open");
+        PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
     }
 
     @SuppressWarnings("unchecked")
@@ -94,7 +96,7 @@ public final class FoundationVisualCheck {
             IronPlateBlock.add(level, FRACTIONAL_ROAST, Food.ROAST, 1);
             IronPlateBlock.take(level, FRACTIONAL_ROAST);
             for(int i=0;i<WOODS.size();i++){
-                var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",WOODS.get(i)+"_stump"));
+                var stump=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",WOODS.get(i)+"_stump"));
                 var post=STUMPS.east(i*2);
                 var table=post.south(3);
                 level.setBlockAndUpdate(post.below(),Blocks.STONE.defaultBlockState());
@@ -252,7 +254,7 @@ public final class FoundationVisualCheck {
             var table=level.getBlockState(post.south(3));
             if(!(shortPost.getBlock() instanceof br.com.residenciasaldeoes.block.StumpBlock)
                     ||!table.is(shortPost.getBlock())||!br.com.residenciasaldeoes.block.StumpBlock.isTable(table)
-                    ||!net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(shortPost.getBlock()).getPath().equals(WOODS.get(i)+"_stump"))
+                    ||!net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(shortPost.getBlock()).getPath().equals(WOODS.get(i)+"_stump"))
                 throw new IllegalStateException("Stump or table composition changed after reopening");
         }
         var cake=level.getBlockState(STUMPS.south(3).above());

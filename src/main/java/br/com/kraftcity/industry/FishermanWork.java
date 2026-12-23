@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -82,17 +84,17 @@ public final class FishermanWork {
             if (!level.hasChunkAt(pos)) return pos.toShortString() + " — " + reason;
             var state=level.getBlockState(pos);
             var fluid=state.getFluidState();
-            var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock());
-            var fluidId=net.minecraftforge.registries.ForgeRegistries.FLUIDS.getKey(fluid.getType());
+            var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+            var fluidId=net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(fluid.getType());
             String waterLevel=state.hasProperty(LiquidBlock.LEVEL)?" nível "+state.getValue(LiquidBlock.LEVEL):"";
-            String falling=fluid.isFalling()?", em queda":"";
+            String falling=fluid.hasProperty(net.minecraft.world.level.material.FlowingFluid.FALLING) && fluid.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING)?", em queda":"";
             return pos.toShortString()+" — "+reason+" ("+block+", "+fluidId+waterLevel+falling+")";
         }
     }
 
     private record CastFailure(BlockPos pos, String reason) {
         String details(ServerLevel level) {
-            var block=level.hasChunkAt(pos)?net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()):null;
+            var block=level.hasChunkAt(pos)?net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()):null;
             return pos.toShortString()+" — "+reason+(block==null?"":" ("+block+")");
         }
     }
@@ -119,7 +121,7 @@ public final class FishermanWork {
             return new WaterFailure(pos.immutable(),"bloco com colisão dentro do volume");
         var fluid=state.getFluidState();
         if(fluid.is(FluidTags.WATER)&&(fluid.isSource()||depth>0&&fluid.getAmount()==8
-                &&fluid.isFalling()))return null;
+                &&fluid.hasProperty(net.minecraft.world.level.material.FlowingFluid.FALLING) && fluid.getValue(net.minecraft.world.level.material.FlowingFluid.FALLING)))return null;
         return new WaterFailure(pos.immutable(),depth==0?"a superfície precisa conter água-fonte"
                 :"a coluna precisa conter água-fonte ou água em queda a partir dela");
     }
@@ -352,7 +354,7 @@ public final class FishermanWork {
             station.setChanged();
         }
         if(casting){
-            worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+            worker.swing(InteractionHand.MAIN_HAND);
             level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_THROW,SoundSource.NEUTRAL,.5F,1F);
         }
         boolean biting=biting(elapsed,duration);
@@ -391,7 +393,7 @@ public final class FishermanWork {
             return true;
         }
         pause(worker);
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         level.playSound(null,station.pos,SoundEvents.FISHING_BOBBER_RETRIEVE,SoundSource.NEUTRAL,.6F,1F);
         var catcher=station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent()?station.industry.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow():worker.getUUID();
         if(catcher.equals(worker.getUUID()))IndustrialRules.wear(level,station,rod);

@@ -1,14 +1,15 @@
 package br.com.kraftcity.industry;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.WorkBlockEntity;
-import net.minecraft.commands.arguments.StringArgument;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -16,22 +17,21 @@ import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class ApiaryRosterCommand {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.literal("kraftcity").then(
-            Commands.literal("apiario").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).then(
+            Commands.literal("apiario").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).then(
                 Commands.literal("reparar").then(
                     Commands.argument("posto",BlockPosArgument.blockPos()).then(
-                        Commands.argument("vinculos",StringArgument.greedyString())
+                        Commands.argument("vinculos",StringArgumentType.greedyString())
                             .executes(context->repair(context.getSource(),
                                 BlockPosArgument.getLoadedBlockPos(context,"posto"),
-                                StringArgument.getString(context,"vinculos"))))))));
+                                StringArgumentType.getString(context,"vinculos"))))))));
     }
 
     private static int repair(CommandSourceStack source,BlockPos pos,String ids){
@@ -57,12 +57,12 @@ public final class ApiaryRosterCommand {
 
         // The former flight bounds extended seven blocks past the selected area.
         var area=IndustrialWork.area(level,station).inflate(8);
-        var first=ChunkPos.containing(BlockPos.containing(area.minX,0,area.minZ));
-        var last=ChunkPos.containing(BlockPos.containing(area.maxX,0,area.maxZ));
-        for(int x=first.x();x<=last.x();x++){
-            for(int z=first.z();z<=last.z();z++){
+        var first=new ChunkPos(BlockPos.containing(area.minX,0,area.minZ));
+        var last=new ChunkPos(BlockPos.containing(area.maxX,0,area.maxZ));
+        for(int x=first.x;x<=last.x;x++){
+            for(int z=first.z;z<=last.z;z++){
                 var chunk=level.getChunkSource().getChunkNow(x,z);
-                if(chunk==null||!level.areEntitiesLoaded(ChunkPos.pack(x,z))){
+                if(chunk==null||!level.areEntitiesLoaded(ChunkPos.asLong(x,z))){
                     source.sendFailure(Component.literal("Aguarde o carregamento dos arredores do posto antes de reparar."));
                     return 0;
                 }

@@ -7,15 +7,14 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraftforge.event.entity.living.*;
-import net.minecraftforge.event.entity.ProjectileImpactEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.event.entity.living.*;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class MilitaryEvents {
-    @SubscribeEvent public void joined(net.minecraftforge.event.entity.EntityJoinLevelEvent e){
+    @SubscribeEvent public void joined(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l))return;
         if(e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot
             &&shot.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier)){
@@ -26,8 +25,12 @@ public final class MilitaryEvents {
         if(s!=null&&(!s.dimension.equals(l.dimension())||!s.active))Employment.release(l,z.getUUID());
         if(s!=null&&s.active&&z.getUUID().equals(s.worker)&&s.dimension.equals(l.dimension())){Military.stats(l,z);Military.bind(s,z);}else for(var slot:Military.GEAR)z.setItemSlot(slot,net.minecraft.world.item.ItemStack.EMPTY);
     }
-    @SubscribeEvent(priority=Priority.LOWEST)
-    public boolean bowProjectile(net.minecraftforge.event.entity.EntityJoinLevelEvent event){
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public void onNeoBowProjectile(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (bowProjectile(event)) event.setCanceled(true);
+    }
+
+    public boolean bowProjectile(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event){
         if(!event.loadedFromDisk()&&event.getLevel() instanceof ServerLevel level
             &&event.getEntity() instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow arrow
             &&arrow.getOwner() instanceof Villager soldier&&Military.isSoldier(soldier)){
@@ -37,7 +40,7 @@ public final class MilitaryEvents {
         return false;
     }
 
-    @SubscribeEvent public void removed(net.minecraftforge.event.entity.EntityLeaveLevelEvent e){
+    @SubscribeEvent public void removed(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e){
         if(!(e.getLevel() instanceof ServerLevel l))return;
         if(e.getEntity() instanceof Villager soldier){
             MilitaryCombatMovement.clear(soldier);
@@ -58,7 +61,7 @@ public final class MilitaryEvents {
         if(!s.military.getBooleanOr("zombie", false))return;
         Employment.release(l,z.getUUID());s.military.remove("zombie");s.military.remove("villager");s.setChanged();br.com.residenciasaldeoes.data.ResidenceData.get(l).unlink(l,z.getUUID());
     }
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post e){
+    @SubscribeEvent public void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         for(var s:EmploymentData.get(server.overworld()).stations())if(s.active&&s.worker!=null&&Military.military(s)){
             var l=server.getLevel(s.dimension);if(l==null)continue;
@@ -66,26 +69,34 @@ public final class MilitaryEvents {
             else if(l.getEntity(s.worker) instanceof SoldierZombie z){Military.bind(s,z);Military.stats(l,z);s.setChanged();}
         }
     }
-    @SubscribeEvent(priority=Priority.HIGHEST) public boolean dying(LivingDeathEvent e){
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public void onNeoDying(LivingDeathEvent e) {
+        if (dying(e)) e.setCanceled(true);
+    }
+
+    public boolean dying(LivingDeathEvent e){
         if(!(e.getEntity().level() instanceof ServerLevel l))return false;
         if(e.getEntity() instanceof Villager v&&Military.isSoldier(v)&&e.getSource().getEntity() instanceof Zombie){
             if(Military.zombify(l,v)!=null)return true;
         }
         return false;
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public void died(LivingDeathEvent e){
+    @SubscribeEvent(priority=EventPriority.LOWEST) public void died(LivingDeathEvent e){
         if(!(e.getEntity().level() instanceof ServerLevel l))return;
         if(Military.isSoldier(e.getEntity()))Military.death(l,e.getEntity());
         Military.award(l,e.getEntity(),e.getSource().getEntity()!=null?e.getSource().getEntity():e.getEntity().getKillCredit());
     }
-    @SubscribeEvent public void tossed(net.minecraftforge.event.entity.item.ItemTossEvent event){
+    @SubscribeEvent public void tossed(net.neoforged.neoforge.event.entity.item.ItemTossEvent event){
         MilitaryDropOrigin.playerToss(event.getEntity());
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public void drops(LivingDropsEvent event){
+    @SubscribeEvent(priority=EventPriority.LOWEST) public void drops(LivingDropsEvent event){
         MilitaryDropOrigin.record(event);
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public boolean damage(LivingDamageEvent e){
-        if(e.getAmount()<=0||!(e.getEntity().level() instanceof ServerLevel l))return false;var source=e.getSource().getEntity();
+    @SubscribeEvent(priority=EventPriority.LOWEST) public void onNeoDamage(LivingDamageEvent.Pre e) {
+        if (damage(e)) e.setNewDamage(0);
+    }
+
+    public boolean damage(LivingDamageEvent.Pre e){
+        if(e.getNewDamage()<=0||!(e.getEntity().level() instanceof ServerLevel l))return false;var source=e.getSource().getEntity();
         if(e.getEntity() instanceof Villager soldier&&source instanceof Mob attacker)
             MilitaryTravelDefense.attacked(l,Military.station(soldier),soldier,attacker);
         if(source instanceof Villager v&&Military.isSoldier(v)){
@@ -100,7 +111,11 @@ public final class MilitaryEvents {
         if(source instanceof Player p)for(var s:EmploymentData.get(l).stations())if(s.active&&Military.military(s)&&s.worker!=null&&s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).isPresent()&&p.getUUID().equals(s.military.read("player", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){s.military.store("orderedTarget", net.minecraft.core.UUIDUtil.CODEC,e.getEntity().getUUID());s.military.putLong("orderAt",l.getGameTime());var orders=s.military.getCompoundOrEmpty("orders");for(String key:java.util.Set.copyOf(orders.keySet()))if(l.getGameTime()-orders.getLongOr(key, 0L)>MilitaryModule.CONTRIBUTION_TICKS.get())orders.remove(key);orders.putLong(e.getEntity().getUUID().toString(),l.getGameTime());s.military.put("orders",orders);s.setChanged();}
         return false;
     }
-    @SubscribeEvent(priority=Priority.LOWEST) public boolean skeletonShot(LivingAttackEvent event){
+    @SubscribeEvent(priority=EventPriority.LOWEST) public void onNeoSkeletonShot(LivingIncomingDamageEvent event) {
+        if (skeletonShot(event)) event.setCanceled(true);
+    }
+
+    public boolean skeletonShot(LivingIncomingDamageEvent event){
         if(event.getEntity() instanceof Villager soldier&&soldier.level() instanceof ServerLevel level
                 &&event.getSource().getEntity() instanceof net.minecraft.world.entity.monster.skeleton.AbstractSkeleton skeleton
                 &&event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.projectile.arrow.AbstractArrow)
@@ -115,7 +130,7 @@ public final class MilitaryEvents {
         if(!tracked&&!(owner instanceof Villager candidate&&Military.isSoldier(candidate)))return;
         if(!(owner instanceof Villager soldier)||!Military.isSoldier(soldier)||!permitsImpact(level,soldier,projectile,event)){
             projectile.discard();
-            event.setImpactResult(ProjectileImpactEvent.ImpactResult.STOP_AT_CURRENT_NO_DAMAGE);
+            event.setCanceled(true);
         }
     }
 

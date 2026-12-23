@@ -1,22 +1,32 @@
 package br.com.kraftcity.military;
 
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import net.minecraft.network.codec.StreamCodec;
+
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
 import br.com.kraftcity.employment.*;
 import java.util.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.*;
-import net.minecraftforge.network.SimpleChannel;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 public final class MilitaryNetwork {
-    public static final SimpleChannel CHANNEL=ChannelBuilder.named(Identifier.fromNamespaceAndPath("residenciasaldeoes","military")).networkProtocolVersion(6).simpleChannel();
-    public record Command(int menu,UUID station,int command,String value){
+
+    public record Command(int menu,UUID station,int command,String value) implements CustomPacketPayload {
+        public static final Type<Command> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "military/command"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(command);b.writeUtf(value,160);}
         static Command decode(FriendlyByteBuf b){return new Command(b.readInt(),b.readUUID(),b.readInt(),b.readUtf(160));}
-        void handle(CustomPayloadEvent.Context c){var p=c.getSender();if(p!=null&&p.containerMenu instanceof SoldierMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))apply(p,m,command,value);c.setPacketHandled(true);}
+        void handle(IPayloadContext c){var p=br.com.kraftcity.core.KraftNetworking.sender(c);if(p!=null&&p.containerMenu instanceof SoldierMenu m&&m.containerId==menu&&m.stationId.equals(station)&&m.stillValid(p))apply(p,m,command,value);}
     }
     public record Entry(String id,String name,int category,boolean selected){
         public void encode(FriendlyByteBuf buffer){
@@ -26,22 +36,25 @@ public final class MilitaryNetwork {
             return new Entry(buffer.readUtf(160),buffer.readUtf(160),buffer.readInt(),buffer.readBoolean());
         }
     }
-    public record State(int menu,UUID station,int mode,boolean night,float hp,float max,int level,long xp,long kills,boolean employed,long epoch,boolean zombie,String workerName,net.minecraft.core.BlockPos discard,List<Entry> entries){
+    public record State(int menu,UUID station,int mode,boolean night,float hp,float max,int level,long xp,long kills,boolean employed,long epoch,boolean zombie,String workerName,net.minecraft.core.BlockPos discard,List<Entry> entries) implements CustomPacketPayload {
+        public static final Type<State> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "military/state"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeInt(menu);b.writeUUID(station);b.writeInt(mode);b.writeBoolean(night);b.writeFloat(hp);b.writeFloat(max);b.writeInt(level);b.writeLong(xp);b.writeLong(kills);b.writeBoolean(employed);b.writeLong(epoch);b.writeBoolean(zombie);b.writeUtf(workerName,256);b.writeBoolean(discard!=null);if(discard!=null)b.writeBlockPos(discard);b.writeVarInt(entries.size());for(var e:entries){b.writeUtf(e.id,160);b.writeUtf(e.name,160);b.writeInt(e.category);b.writeBoolean(e.selected);}}
         static State decode(FriendlyByteBuf b){int m=b.readInt();var id=b.readUUID();int mode=b.readInt();boolean night=b.readBoolean();float hp=b.readFloat(),max=b.readFloat();int lv=b.readInt();long xp=b.readLong();long kills=b.readLong();boolean employed=b.readBoolean();long epoch=b.readLong();boolean zombie=b.readBoolean();String workerName=b.readUtf(256);var discard=b.readBoolean()?b.readBlockPos():null;int count=b.readVarInt();if(count<0||count>32768)throw new IllegalArgumentException("Military catalog too large");var entries=new ArrayList<Entry>();for(int i=0;i<count;i++)entries.add(new Entry(b.readUtf(160),b.readUtf(160),b.readInt(),b.readBoolean()));return new State(m,id,mode,night,hp,max,lv,xp,kills,employed,epoch,zombie,workerName,discard,List.copyOf(entries));}
-        void handle(CustomPayloadEvent.Context c){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.military.client.SoldierScreen.receive(this));c.setPacketHandled(true);}
+        void handle(IPayloadContext c){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.military.client.SoldierScreen.receive(this));}
     }
     private static final Set<String> NEUTRAL=Set.of("enderman","spider","cave_spider","zombified_piglin","piglin","wolf","bee","iron_golem","polar_bear","llama","trader_llama","panda","dolphin","goat");
-    public static int category(EntityType<?> type,Entity probe){var key=ForgeRegistries.ENTITY_TYPES.getKey(type);return probe instanceof NeutralMob||key!=null&&NEUTRAL.contains(key.getPath())?1:type.getCategory()==MobCategory.MONSTER?2:0;}
+    public static int category(EntityType<?> type,Entity probe){var key=BuiltInRegistries.ENTITY_TYPE.getKey(type);return probe instanceof NeutralMob||key!=null&&NEUTRAL.contains(key.getPath())?1:type.getCategory()==MobCategory.MONSTER?2:0;}
     public static List<Entry> catalog(ServerPlayer player,EmploymentData.Station station){
         return catalog(player,mob->true,type->Military.selected(station,type));
     }
     public static List<Entry> catalog(ServerPlayer player,java.util.function.Predicate<Mob> eligible,
                                       java.util.function.Predicate<EntityType<?>> selected){
         var entries=new ArrayList<Entry>();
-        for(var type:ForgeRegistries.ENTITY_TYPES){
-            var key=ForgeRegistries.ENTITY_TYPES.getKey(type);
-            if(key==null||type==net.minecraft.world.entity.EntityTypes.PLAYER)continue;
+        for(var type:BuiltInRegistries.ENTITY_TYPE){
+            var key=BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if(key==null||type==net.minecraft.world.entity.EntityType.PLAYER)continue;
             try{
                 if(type.create(player.level(), net.minecraft.world.entity.EntitySpawnReason.COMMAND) instanceof Mob mob&&eligible.test(mob))
                     entries.add(new Entry(key.toString(),type.getDescription().getString(),category(type,mob),selected.test(type)));
@@ -53,7 +66,7 @@ public final class MilitaryNetwork {
     public static void apply(ServerPlayer p,SoldierMenu m,int command,String value){var s=m.station();if(s==null||!m.stillValid(p))return;
         switch(command){case 0->{try{Military.applyOrder(p,s,Military.Mode.valueOf(value));}catch(IllegalArgumentException ignored){}}
             case 1->{if(value.equals("DAY")||value.equals("NIGHT"))s.military.putString("shift",value);}
-            case 2->{var key=Identifier.tryParse(value);var type=key==null?null:ForgeRegistries.ENTITY_TYPES.getValue(key);if(type!=null&&type!=net.minecraft.world.entity.EntityTypes.PLAYER)Military.select(s,type,!Military.selected(s,type));}
+            case 2->{var key=Identifier.tryParse(value);var type=key==null?null:BuiltInRegistries.ENTITY_TYPE.getOptional(key).orElse(null);if(type!=null&&type!=net.minecraft.world.entity.EntityType.PLAYER)Military.select(s,type,!Military.selected(s,type));}
             case 3->{}case 4->{if(s.worker==null){p.closeContainer();WorkBlock.open(p,s,null,true);return;}}
             case 5->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.begin(p,s);if(p.containerMenu!=m)return;}
             case 6->{if(s.worker!=null)br.com.kraftcity.logistics.DiscardBinding.unlink(p,s);}
@@ -63,6 +76,8 @@ public final class MilitaryNetwork {
     public static void send(ServerPlayer p,SoldierMenu m,boolean catalog){var s=m.station();if(s==null)return;var v=s.worker==null?null:p.level().getEntity(s.worker);var progress=s.worker==null?new br.com.kraftcity.workforce.WorkforceData.Progress(1,0):br.com.kraftcity.workforce.WorkforceData.get(p.level()).progress(s.worker,Profession.SOLDIER.id());var living=v instanceof LivingEntity x?x:null;
         String workerName=s.worker==null?"":br.com.residenciasaldeoes.data.ResidenceData.get(p.level()).residentName(s.worker);
         if(workerName.length()>256)workerName=workerName.substring(0,256);
-        CHANNEL.send(new State(m.containerId,s.id,Military.mode(s).ordinal(),Military.shift(s)==Military.Shift.NIGHT,living==null?0:living.getHealth(),living==null?0:living.getMaxHealth(),s.worker==null?1:Military.level(p.level(),s.worker),progress.xp(),s.worker==null?0:br.com.kraftcity.workforce.WorkforceData.get(p.level()).soldierKills(s.worker),s.worker!=null,Employment.epoch(s),s.military.getBooleanOr("zombie", false),workerName,br.com.kraftcity.logistics.DiscardBinding.boundPosition(p.level(),s),catalog?catalog(p,s):List.of()), PacketDistributor.PLAYER.with(p));}
-    public static void register(){CHANNEL.messageBuilder(Command.class,0,NetworkDirection.PLAY_TO_SERVER).encoder(Command::encode).decoder(Command::decode).consumerMainThread(Command::handle).add();CHANNEL.messageBuilder(State.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(State::encode).decoder(State::decode).consumerMainThread(State::handle).add();CHANNEL.build();}
+        PacketDistributor.sendToPlayer(p, new State(m.containerId,s.id,Military.mode(s).ordinal(),Military.shift(s)==Military.Shift.NIGHT,living==null?0:living.getHealth(),living==null?0:living.getMaxHealth(),s.worker==null?1:Military.level(p.level(),s.worker),progress.xp(),s.worker==null?0:br.com.kraftcity.workforce.WorkforceData.get(p.level()).soldierKills(s.worker),s.worker!=null,Employment.epoch(s),s.military.getBooleanOr("zombie", false),workerName,br.com.kraftcity.logistics.DiscardBinding.boundPosition(p.level(),s),catalog?catalog(p,s):List.of()));}
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("6");
+        registrar.playToServer(Command.TYPE, StreamCodec.ofMember(Command::encode, Command::decode), Command::handle);registrar.playToClient(State.TYPE, StreamCodec.ofMember(State::encode, State::decode), State::handle);}
 }

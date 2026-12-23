@@ -1,10 +1,12 @@
 package br.com.kraftcity.builder.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.builder.BuilderPlanning.Status;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import java.util.UUID;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -26,7 +28,7 @@ public final class BlueprintEditorScreen extends Screen {
     }
 
     private void send(int op,String value){
-        BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1,NO_STATION,op,value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        ClientPacketDistributor.sendToServer(new BuilderNetwork.Command(-1,NO_STATION,op,value));
     }
 
     private Button button(int x,int y,int w,String label,Runnable action){
@@ -73,8 +75,8 @@ public final class BlueprintEditorScreen extends Screen {
             count==1?"Um bloco existente poderá ser substituído durante a obra."
             :count+" blocos existentes poderão ser substituídos durante a obra.");
         var consent=warning.read("consent", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().toString();
-        minecraft.gui.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(accept->{
-            minecraft.gui.setScreen(this);
+        minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(accept->{
+            minecraft.setScreen(this);
             send(accept?122:123,consent);
         },Component.literal("Atenção!"),message,Component.literal("Sim, confirmar"),Component.literal("Cancelar")));
     }
@@ -85,23 +87,22 @@ public final class BlueprintEditorScreen extends Screen {
 
     @Override public void onClose(){
         if(!BuilderClient.preview.getBooleanOr("hasPaper", false))send(114,"");
-        minecraft.gui.setScreen(null);
+        minecraft.setScreen(null);
     }
 
     @Override public boolean isPauseScreen(){return false;}
 
-    @Override public void extractRenderState(GuiGraphicsExtractor pose){
+    @Override public void render(GuiGraphics pose, int mouseX, int mouseY, float partial){
         KraftGui.panel(pose,left,top,PANEL,140);
         KraftGui.header(pose,left,top,PANEL,17);
         String project=BuilderClient.preview.getStringOr("name", "");
         int uses=BuilderClient.preview.getIntOr("uses", 0);
         String heading=uses>1&&!materials?"Posicionando construção "+BuilderClient.preview.getIntOr("use", 0)+"/"+uses
             : (materials?"Materiais · ":"")+project;
-        pose.centeredText(font,KraftGui.fit(font,heading,PANEL-(uses>1?55:16)),width/2,top+5,KraftGui.TEXT);
+        pose.drawCenteredString(font,KraftGui.fit(font,heading,PANEL-(uses>1?55:16)),width/2,top+5,KraftGui.TEXT);
         if(materials)renderMaterials(pose);
         else renderPlacement(pose);
-        super.extractRenderState(pose);
-        int mouseX = pose.mouseX(), mouseY = pose.mouseY();
+        super.render(pose, mouseX, mouseY, partial);
         if(mouseX<left+8||mouseX>=left+296)return;
         if(!materials&&mouseY>=top+39&&mouseY<top+50){
             String error=BuilderClient.planning.getStringOr("error", "");
@@ -120,7 +121,7 @@ public final class BlueprintEditorScreen extends Screen {
         }
     }
 
-    private void renderPlacement(GuiGraphicsExtractor pose){
+    private void renderPlacement(GuiGraphics pose){
         var preview=BuilderClient.preview;
         var report=BuilderClient.planning;
         var size=BlockPos.of(preview.getLongOr("size", 0L));
@@ -147,31 +148,31 @@ public final class BlueprintEditorScreen extends Screen {
             &&report.contains("origin")&&report.getLongOr("origin", 0L)==origin.asLong()&&error.isEmpty();
     }
 
-    private void renderMaterials(GuiGraphicsExtractor pose){
+    private void renderMaterials(GuiGraphics pose){
         var report=BuilderClient.planning;
         var rows=report.getListOrEmpty("rows");
         KraftGui.well(pose,left+7,top+20,PANEL-14,80);
-        pose.text(font, "Material",left+11,top+24,KraftGui.TEXT);
+        pose.drawString(font, "Material",left+11,top+24,KraftGui.TEXT);
         String[] headings={"Total","Feito","Falta","Base","Baús","Déf."};
-        for(int c=0;c<headings.length;c++)pose.centeredText(font,headings[c],left+LABEL+MATERIAL_SPACING*c,top+24,KraftGui.SECONDARY);
+        for(int c=0;c<headings.length;c++)pose.drawCenteredString(font,headings[c],left+LABEL+MATERIAL_SPACING*c,top+24,KraftGui.SECONDARY);
         for(int r=0;r<rows.size();r++){
             var row=rows.getCompoundOrEmpty(r);
             int y=top+37+r*11;
-            pose.text(font, KraftGui.fit(font,Component.translatable(row.getStringOr("item", "")).getString(),117),
+            pose.drawString(font, KraftGui.fit(font,Component.translatable(row.getStringOr("item", "")).getString(),117),
                 left+11,y,KraftGui.TEXT);
             String[] values={row.getIntOr("total", 0)+"",row.getIntOr("satisfied", 0)+"",row.getIntOr("remaining", 0)+"",
                 row.getIntOr("stock", 0)+"",row.getBooleanOr("sourcesKnown", false)?row.getIntOr("linked", 0)+"":"—",row.getIntOr("missing", 0)+""};
-            for(int c=0;c<values.length;c++)pose.centeredText(font,KraftGui.fit(font,values[c],MATERIAL_SPACING-2),left+LABEL+MATERIAL_SPACING*c,y,KraftGui.TEXT);
+            for(int c=0;c<values.length;c++)pose.drawCenteredString(font,KraftGui.fit(font,values[c],MATERIAL_SPACING-2),left+LABEL+MATERIAL_SPACING*c,y,KraftGui.TEXT);
         }
         if(report.isEmpty())line(pose,"Analisando terreno...",44,KraftGui.SECONDARY);
         else if(rows.isEmpty())line(pose,"Sem materiais compatíveis.",44,KraftGui.SECONDARY);
         int page=report.getIntOr("page", 0), pages=Math.max(1,report.getIntOr("pages", 0));
-        pose.centeredText(font,(page+1)+"/"+pages,left+112,top+110,KraftGui.SECONDARY);
+        pose.drawCenteredString(font,(page+1)+"/"+pages,left+112,top+110,KraftGui.SECONDARY);
         previous.active=page>0;
         next.active=page+1<pages;
     }
 
-    private void line(GuiGraphicsExtractor pose,String text,int y,int color){
-        pose.text(font, KraftGui.fit(font,text,PANEL-16),left+8,top+y,color);
+    private void line(GuiGraphics pose,String text,int y,int color){
+        pose.drawString(font, KraftGui.fit(font,text,PANEL-16),left+8,top+y,color);
     }
 }

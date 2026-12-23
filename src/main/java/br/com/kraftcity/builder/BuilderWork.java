@@ -18,10 +18,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.*;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.common.*;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.EventHooks;
 
 /** Main-thread cooperative scheduler. No physical ItemEntities represent flying blocks. */
 public final class BuilderWork {
@@ -36,7 +36,7 @@ public final class BuilderWork {
     public static boolean beforeHome(ServerLevel level,EmploymentData.Station station,Villager worker){
         if(!builder(station))return false;
         var tags=worker.getPersistentData();
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime())||level.isThundering()){
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())||level.isThundering()){
             if(tags.contains("KCBuilderClosingUntil")){
                 tags.remove("KCBuilderClosingUntil");
                 FarmerLogistics.stopRoute(worker);
@@ -44,7 +44,7 @@ public final class BuilderWork {
             return false;
         }
         if(worker.isSleeping()||worker.isNoAi()||Employment.fleeing(worker)||!Employment.valid(level,worker.getUUID()))return false;
-        long day=Math.floorDiv(level.getOverworldClockTime(),24000);
+        long day=Math.floorDiv(level.getDayTime(),24000);
         long now=level.getGameTime();
         var data=BuilderData.get(level);
         if(!tags.contains("KCBuilderClosingDay")||tags.getLongOr("KCBuilderClosingDay", 0L)!=day){
@@ -99,7 +99,7 @@ public final class BuilderWork {
         if(desired.is(Blocks.DIRT)&&actual.is(Blocks.GRASS_BLOCK))return true;
         if(!desired.is(Blocks.GRASS_BLOCK)||!actual.is(Blocks.DIRT))return false;
         var above=pos.above();
-        return level.getBlockState(above).getLightDampening()>=15;
+        return level.getBlockState(above).getLightBlock()>=15;
     }
     public static void tick(ServerLevel origin){
         var data=BuilderData.get(origin);
@@ -528,7 +528,7 @@ public final class BuilderWork {
             || block instanceof SignBlock || block instanceof AbstractBannerBlock
             || block instanceof BasePressurePlateBlock || block instanceof TripWireHookBlock
             || block instanceof AbstractSkullBlock
-            || block instanceof BaseRailBlock || block instanceof RedstoneWireBlock
+            || block instanceof BaseRailBlock || block instanceof net.minecraft.world.level.block.RedStoneWireBlock
             || block instanceof VineBlock || block instanceof GlowLichenBlock
             || state.is(BuilderModule.FINISHING_BLOCKS);
     }
@@ -1033,7 +1033,7 @@ public final class BuilderWork {
         var targets=positions(level,blueprint,job,task.index);
         var realOwner=level.getServer().getPlayerList().getPlayer(job.owner);
         var owner=realOwner!=null?realOwner:br.com.kraftcity.compat.WorkerActor.get(level,new com.mojang.authlib.GameProfile(job.owner,"KCBuilder"));
-        if(!owner.mayBuild()||!ForgeEventFactory.getMobGriefingEvent(level,worker))return 0;
+        if(!owner.mayBuild()||!EventHooks.canEntityGrief(level,worker))return 0;
         var actor=br.com.kraftcity.compat.WorkerActor.get(level,owner.getGameProfile());
         actor.setPos(worker.position());
         for(var pos:targets){
@@ -1062,8 +1062,8 @@ public final class BuilderWork {
                 snapshots.add(BlockSnapshot.create(level.dimension(),level,pos));
                 if(!level.setBlock(pos,expected(blueprint,job,parts.get(i)),Block.UPDATE_KNOWN_SHAPE))return 0;
             }
-            boolean veto=snapshots.size()==1?ForgeEventFactory.onBlockPlace(actor,snapshots.get(0),Direction.UP)
-                    :ForgeEventFactory.onMultiBlockPlace(actor,snapshots,Direction.UP);
+            boolean veto=snapshots.size()==1?EventHooks.onBlockPlace(actor,snapshots.get(0),Direction.UP)
+                    :EventHooks.onMultiBlockPlace(actor,snapshots,Direction.UP);
             if(veto||job.paused||job.cancelled||job.tasks.get(task.index)!=task
                     ||!Employment.valid(level,worker.getUUID())||!station.hasWorker(worker.getUUID())
                     ||!BuilderAccess.atStand(level,job,worker)||parts.stream().anyMatch(part->!worldMatches(level,job,blueprint,part))
@@ -1093,12 +1093,12 @@ public final class BuilderWork {
             for(int i=0;i<parts.size();i++){
                 var at=targets.get(i);
                 var state=expected(blueprint,job,parts.get(i));
-                level.sendBlockUpdated(at,snapshots.get(i).getReplacedBlock(),state,Block.UPDATE_ALL);
+                level.sendBlockUpdated(at,snapshots.get(i).getState(),state,Block.UPDATE_ALL);
                 level.updateNeighborsAt(at,state.getBlock());
             }
             return parts.size();
         }finally{
-            if(!committed)for(int i=snapshots.size()-1;i>=0;i--)snapshots.get(i).restore(true,false);
+            if(!committed)for(int i=snapshots.size()-1;i>=0;i--)snapshots.get(i).restore(net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         }
     }
 

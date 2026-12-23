@@ -1,5 +1,9 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.client.gui.*;
 import br.com.kraftcity.industry.IndustrialRules;
@@ -7,7 +11,7 @@ import br.com.kraftcity.industry.HerdQuotas;
 import br.com.kraftcity.aquarium.AquaticSpecies;
 import br.com.kraftcity.aquarium.AquaristWork;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -35,11 +39,11 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     }
     public static void receive(WorkNetwork.Snapshot snapshot){
         var mc=Minecraft.getInstance();if(mc.player!=null&&mc.player.containerMenu instanceof WorkMenu m&&m.containerId==snapshot.menu()&&m.stationId.equals(snapshot.station())){
-            m.snapshot=snapshot;if(mc.gui.screen() instanceof WorkScreen screen)screen.buttons();
+            m.snapshot=snapshot;if(mc.screen instanceof WorkScreen screen)screen.buttons();
         }
     }
     public static void refreshAquarium(WorkMenu menu){
-        if(Minecraft.getInstance().gui.screen() instanceof WorkScreen screen&&screen.menu==menu)screen.buttons();
+        if(Minecraft.getInstance().screen instanceof WorkScreen screen&&screen.menu==menu)screen.buttons();
     }
     @Override protected void init(){super.init();buttons();}
     private Button pageButton(boolean previous, Runnable action){
@@ -61,8 +65,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         })).active=current+1<count;
     }
 
-    private void drawPagination(GuiGraphicsExtractor pose,int x,int width,int current){
-        pose.centeredText(font,"Pág. "+(current+1),x+width/2,156,0xFFFFFFFF);
+    private void drawPagination(GuiGraphics pose,int x,int width,int current){
+        pose.drawCenteredString(font,"Pág. "+(current+1),x+width/2,156,0xFFFFFFFF);
     }
     private void buttons(){
         clearWidgets();if(menu.aquaristLayout){aquariumButtons();return;}if(menu.fieldLayout){farmerButtons();return;}if(menu.bakerLayout){bakerButtons();return;}if(!menu.hiring){
@@ -113,7 +117,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                     addDiscardButton(248,butcher?116:165,94,current.discardLinked());
             }
             if(menu.snapshot!=null&&!menu.snapshot.employed())
-                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
+                addRenderableWidget(new KraftButton(leftPos+218,topPos+121,124,16,Component.literal("Contratar"),b->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
         var snapshot=menu.snapshot;var candidates=snapshot==null?List.<WorkNetwork.Candidate>of():snapshot.candidates();
@@ -149,7 +153,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(industrial)addPagination(181,161,professionPage,numberOfPages,value->professionPage=value);
         boolean rehire=candidates.stream().anyMatch(c -> c.id().equals(selected)&&c.rehire(profession));
         Button hire=addRenderableWidget(new KraftButton(leftPos+8,topPos+169,162,18,Component.literal(rehire?"Recontratar grátis":"Contratar"),b->{
-            if(selected!=null&&profession!=null)WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+            if(selected!=null&&profession!=null)ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,selected,profession.ordinal()));
         }));
         hire.active=snapshot!=null&&selected!=null&&snapshot.cost()>=0&&profession!=null;
     }
@@ -158,7 +162,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if (state == null) return;
         if (!state.employed()) {
             addRenderableWidget(new KraftButton(leftPos+201,topPos+119,96,16,Component.literal("Contratar"),
-                    button->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
+                    button->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId, menu.stationId, new UUID(0,0), -2))));
             return;
         }
         pageButton(menu.settingsPage, () -> { menu.settingsPage = !menu.settingsPage; buttons(); });
@@ -188,7 +192,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 @Override protected int faceColor(boolean selected) { return selected ? super.faceColor(true) : 0xFF565452; }
                 @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
                     double x = event.x(), y = event.y();
-                    if (event.buttonInfo().isRightMouse() && active && visible && isMouseOver(x,y)) {
+                    if (event.button() == 1 && active && visible && isMouseOver(x,y)) {
                         if (queued > 0) {
                             playDownSound(minecraft.getSoundManager());
                             option(command,14);
@@ -207,7 +211,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(menu.recoveryPage||state==null)return;
         if(!state.employed()){
             if(!menu.settingsPage)addRenderableWidget(new KraftButton(leftPos+216,topPos+116,82,17,Component.literal("Contratar"),
-                    b->WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
+                    b->ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),-2))));
             return;
         }
         if(!menu.settingsPage){
@@ -277,7 +281,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             addCollectorChest(column,172,"Baú de Coleta",state.collectorSourceLinked(),7,8);
         if(menu.profession==Profession.WOLF_TRAINER)
             addRenderableWidget(new KraftButton(leftPos+column,topPos+172,152,18,Component.literal("Lobos"),
-                b->minecraft.gui.setScreen(new WolfTrainerScreen(this,menu))));
+                b->minecraft.setScreen(new WolfTrainerScreen(this,menu))));
         if(state.paymentBalance()){
             addRenderableWidget(new KraftButton(leftPos+column,topPos+(extra?198:172),152,18,Component.literal("Saldo"),b->hireAction(-3),
                 net.minecraft.client.gui.components.Tooltip.create(Component.literal("Receber esmeraldas do pagamento anterior"))));
@@ -293,7 +297,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 button->option(species.ordinal(),9),net.minecraft.client.gui.components.Tooltip.create(Component.literal("Esquerdo: +1 • Direito: −1"))){
                 @Override public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
                     double x = event.x(), y = event.y();
-                    if(event.buttonInfo().isRightMouse()&&active&&visible&&isMouseOver(x,y)){
+                    if(event.button() == 1&&active&&visible&&isMouseOver(x,y)){
                         playDownSound(minecraft.getSoundManager());
                         if(count>0)option(species.ordinal(),10);
                         return true;
@@ -317,26 +321,26 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
 
     private void addDismiss(int x,int y,int width,WorkNetwork.Snapshot state){
         addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,KraftGui.CONTROL_HEIGHT,
-            Component.translatable("gui.kraftcity.dismiss"),button->minecraft.gui.setScreen(new KraftConfirmScreen(confirmed->{
-                minecraft.gui.setScreen(this);
-                if(confirmed)WorkNetwork.CHANNEL.send(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+            Component.translatable("gui.kraftcity.dismiss"),button->minecraft.setScreen(new KraftConfirmScreen(confirmed->{
+                minecraft.setScreen(this);
+                if(confirmed)ClientPacketDistributor.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,state.epoch()));
             },Component.literal("Demitir trabalhador?"),Component.literal("O trabalhador conserva seu histórico profissional."),
                 Component.literal("Demitir"),Component.literal("Cancelar")))));
     }
     private void addAppearance(int x,int y,int width){
         addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,Component.literal("Aparência"),
-            button->WorkNetwork.CHANNEL.send(new WorkNetwork.Appearance(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
+            button->ClientPacketDistributor.sendToServer(new WorkNetwork.Appearance(menu.containerId,menu.stationId))));
     }
     private void addUpgrade(int x,int y,int width,int level){
         var button=addRenderableWidget(new KraftButton(leftPos+x,topPos+y,width,18,
                 Component.literal(level>=5?"Nível máximo":"Aumentar Nível"),
-                b->WorkNetwork.CHANNEL.send(new WorkNetwork.Upgrade(menu.containerId,menu.stationId), net.minecraftforge.network.PacketDistributor.SERVER.noArg())));
+                b->ClientPacketDistributor.sendToServer(new WorkNetwork.Upgrade(menu.containerId,menu.stationId))));
         button.active=menu.snapshot!=null&&menu.snapshot.employed()&&level<IndustrialRules.MAX_LEVEL;
         if (button.active) button.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("10 esmeraldas por nível")));
     }
 
     private void hireAction(int operation){
-        WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),operation), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,new UUID(0,0),operation));
     }
     private int farmerXpWidth(){
         var state=menu.snapshot;
@@ -375,8 +379,8 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         if(font.width(name)>available)name=font.plainSubstrByWidth(name,Math.max(0,available-font.width("…"))).stripTrailing()+"…";
         return name+suffix;
     }
-    private void option(int size,int command){WorkNetwork.CHANNEL.send(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}
-    @Override protected void renderBg(GuiGraphicsExtractor pose,float partial,int mx,int my){
+    private void option(int size,int command){ClientPacketDistributor.sendToServer(new br.com.kraftcity.industry.IndustryNetwork.Options(menu.containerId,menu.stationId,size,command));}
+    @Override protected void renderBg(GuiGraphics pose,float partial,int mx,int my){
         KraftGui.panel(pose,leftPos,topPos,imageWidth,imageHeight);
         KraftGui.header(pose,leftPos,topPos,imageWidth,menu.hiring?19:menu.fieldLayout||menu.bakerLayout||menu.aquaristLayout?29:23);
         if(menu.fieldLayout)drawFarmerBackground(pose);
@@ -399,7 +403,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private boolean wideAreaButtons(){
         return IndustrialRules.centeredArea(menu.profession)||menu.profession==Profession.BEEKEEPER||IndustrialRules.husbandry(menu.profession);
     }
-    private void drawFarmerBackground(GuiGraphicsExtractor pose){
+    private void drawFarmerBackground(GuiGraphics pose){
         WorkerTextures.drawExperience(pose,leftPos+(imageWidth-XP_WIDTH)/2,topPos+XP_Y,farmerXpWidth());
         if(menu.settingsPage)return;
         KraftGui.well(pose,leftPos+66,topPos+66,174,55);
@@ -417,13 +421,13 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             pose.fill(x-1,topPos+FARM_AREA_Y-1,x+areaButtonWidth()+1,topPos+FARM_AREA_Y+18,KraftGui.ACCENT);
         }
     }
-    @Override protected void renderLabels(GuiGraphicsExtractor pose,int mx,int my){
+    @Override protected void renderLabels(GuiGraphics pose,int mx,int my){
         if (menu.aquaristLayout) {
             drawAquariumLabels(pose);
             return;
         }
         if(menu.fieldLayout){
-            pose.centeredText(font,farmerTitle(imageWidth-54),imageWidth/2,8,0xFFF6E8CC);
+            pose.drawCenteredString(font,farmerTitle(imageWidth-54),imageWidth/2,8,0xFFF6E8CC);
             if(menu.settingsPage)return;
             String[] inputs=menu.profession==Profession.COLLECTOR?new String[0]:menu.farmer?FARM_INPUTS:menu.profession==Profession.LUMBERJACK
                 ?new String[]{"Machado","Mudas"}:new String[]{"Tesoura","Frasco de Vidro","Flor"};
@@ -437,77 +441,77 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             }
             if(menu.snapshot!=null&&!menu.snapshot.operationStatus().isEmpty()){
                 String status=KraftGui.fit(font,menu.snapshot.operationStatus(),100);
-                pose.text(font, status,imageWidth-10-font.width(status),inventoryLabelY,KraftGui.SECONDARY);
+                pose.drawString(font, status,imageWidth-10-font.width(status),inventoryLabelY,KraftGui.SECONDARY);
             }
             if(menu.snapshot!=null&&HerdQuotas.applies(menu.profession)){
                 int configured=HerdQuotas.species(menu.profession).stream()
                     .mapToInt(species->HerdQuotas.configured(menu.snapshot.herdQuotas(),species)).sum();
-                pose.centeredText(font,"Vagas",273,74,KraftGui.SECONDARY);
-                pose.centeredText(font,configured+"/"+IndustrialRules.husbandryCapacity(menu.snapshot.size()),
+                pose.drawCenteredString(font,"Vagas",273,74,KraftGui.SECONDARY);
+                pose.drawCenteredString(font,configured+"/"+IndustrialRules.husbandryCapacity(menu.snapshot.size()),
                     273,85,KraftGui.TEXT);
             }
             for(int i=0;i<inputs.length;i++)
-                pose.centeredText(font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
-            pose.centeredText(font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
-            pose.text(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
+                pose.drawCenteredString(font,inputs[i],menu.auxX(i)+8,31,0xFFF6E8CC);
+            pose.drawCenteredString(font,"Inventário compartilhado",imageWidth/2,59,0xFFF6E8CC);
+            pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             return;
         }
         if(menu.bakerLayout){
-            pose.centeredText(font,farmerTitle(216),imageWidth/2,8,0xFFF6E8CC);
+            pose.drawCenteredString(font,farmerTitle(216),imageWidth/2,8,0xFFF6E8CC);
             if(menu.settingsPage)return;
-            pose.text(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
+            pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFF6E8CC);
             if(menu.recoveryPage){
-                pose.centeredText(font,"Estoque anterior · retire os itens",imageWidth/2,32,0xFFF6E8CC);
+                pose.drawCenteredString(font,"Estoque anterior · retire os itens",imageWidth/2,32,0xFFF6E8CC);
             }else drawBakerLabels(pose,menu.snapshot);
             return;
         }
-        pose.centeredText(font,menu.hiring?title.getString():farmerTitle(imageWidth-56),imageWidth/2,6,KraftGui.TEXT);
+        pose.drawCenteredString(font,menu.hiring?title.getString():farmerTitle(imageWidth-56),imageWidth/2,6,KraftGui.TEXT);
         if(menu.settingsPage)return;
-        pose.text(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFFFFFFF);
+        pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,0xFFFFFFFF);
         var s=menu.snapshot;
         if(menu.hiring){
-            pose.text(font, "Residentes desempregados",8,19,0xFFFFFFFF);pose.text(font, "Profissões",181,19,0xFFFFFFFF);
-            if(s!=null&&s.candidates().isEmpty())pose.text(font, "Nenhum elegível carregado.",8,35,0xFFE1C6A7);
+            pose.drawString(font, "Residentes desempregados",8,19,0xFFFFFFFF);pose.drawString(font, "Profissões",181,19,0xFFFFFFFF);
+            if(s!=null&&s.candidates().isEmpty())pose.drawString(font, "Nenhum elegível carregado.",8,35,0xFFE1C6A7);
             drawPagination(pose,8,162,page);
             if(menu.sector==Profession.Sector.INDUSTRIAL)drawPagination(pose,181,161,professionPage);
             if(s!=null&&!s.status().isEmpty()){
-                pose.text(font, KraftGui.fit(font,s.status(),155),184,189,0xFFFFCC66);
+                pose.drawString(font, KraftGui.fit(font,s.status(),155),184,189,0xFFFFCC66);
             }
         }else{
-            pose.text(font, "Estoque",8,30,KraftGui.SECONDARY);
+            pose.drawString(font, "Estoque",8,30,KraftGui.SECONDARY);
             String[] labels={menu.profession==Profession.MINER?"Picareta":"Vara","Insumo","Reserva","Equip."};
             int inputStep=menu.profession==Profession.MINER||menu.profession==Profession.FISHERMAN?WorkMenu.WORKSHOP_INPUT_STEP:36;
             for(int i=0;i<labels.length;i++)
-                pose.centeredText(font,KraftGui.fit(font,labels[i],inputStep-2),WorkMenu.WORKSHOP_INPUT_X+8+i*inputStep,91,KraftGui.SECONDARY);
-            pose.centeredText(font,"Esmeralda",282,91,KraftGui.SECONDARY);
+                pose.drawCenteredString(font,KraftGui.fit(font,labels[i],inputStep-2),WorkMenu.WORKSHOP_INPUT_X+8+i*inputStep,91,KraftGui.SECONDARY);
+            pose.drawCenteredString(font,"Esmeralda",282,91,KraftGui.SECONDARY);
             if(s!=null){
                 if(menu.profession==Profession.MINER){
-                    if(s.employed())pose.text(font, workshopExperience(s),8,114,KraftGui.TEXT);
-                    if(!s.operationStatus().isEmpty())pose.text(font, KraftGui.fit(font,s.operationStatus(),334),8,125,KraftGui.SECONDARY);
+                    if(s.employed())pose.drawString(font, workshopExperience(s),8,114,KraftGui.TEXT);
+                    if(!s.operationStatus().isEmpty())pose.drawString(font, KraftGui.fit(font,s.operationStatus(),334),8,125,KraftGui.SECONDARY);
                 }else if(menu.profession==Profession.FISHERMAN&&s.employed()){
-                    pose.text(font, KraftGui.fit(font,workshopExperience(s),171),8,143,KraftGui.TEXT);
-                }else pose.text(font, "Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
+                    pose.drawString(font, KraftGui.fit(font,workshopExperience(s),171),8,143,KraftGui.TEXT);
+                }else pose.drawString(font, "Área "+s.size()+"×"+s.size()+"  ·  "+s.xp()+" XP",8,143,KraftGui.TEXT);
                 if(menu.profession==Profession.FISHERMAN&&s.employed()){
-                    pose.text(font, "Pesca "+s.elapsed()/20+" / "+s.duration()/20+" s",187,127,KraftGui.SECONDARY);
+                    pose.drawString(font, "Pesca "+s.elapsed()/20+" / "+s.duration()/20+" s",187,127,KraftGui.SECONDARY);
                     KraftGui.progress(pose,187,142,155,7,s.elapsed(),s.duration());
                 }
             }
             if(menu.sector==Profession.Sector.COMMERCIAL&&s!=null){
                 if(s.employed()){
-                    pose.text(font, "Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFFFF);
+                    pose.drawString(font, "Operação: "+s.elapsed()/20+" / "+s.duration()/20+" s",110,125,0xFFFFFFFF);
                     KraftGui.progress(pose,110,135,232,5,s.elapsed(),s.duration());
-                }else pose.text(font, "Pausa: "+s.elapsed()/20+" s",110,125,0xFFFFCC66);
-                pose.text(font, font.plainSubstrByWidth(s.operationStatus(),334),8,187,0xFFFFCC66);
+                }else pose.drawString(font, "Pausa: "+s.elapsed()/20+" s",110,125,0xFFFFCC66);
+                pose.drawString(font, font.plainSubstrByWidth(s.operationStatus(),334),8,187,0xFFFFCC66);
             }
         }
     }
 
-    private void drawAquariumLabels(GuiGraphicsExtractor pose) {
-        pose.centeredText(font,farmerTitle(imageWidth-54),imageWidth/2,8,KraftGui.TEXT);
+    private void drawAquariumLabels(GuiGraphics pose) {
+        pose.drawCenteredString(font,farmerTitle(imageWidth-54),imageWidth/2,8,KraftGui.TEXT);
         var state=menu.snapshot;
         if (menu.settingsPage) {
             if(state!=null&&state.employed()&&state.level()<5)
-                pose.centeredText(font,AquaristWork.experienceRequirement(state.level(),state.xp()),
+                pose.drawCenteredString(font,AquaristWork.experienceRequirement(state.level(),state.xp()),
                         imageWidth/2,32,KraftGui.SECONDARY);
             return;
         }
@@ -517,23 +521,23 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
                 int animal=menu.aquaristAnimal(index);
                 if (br.com.kraftcity.aquarium.AquariumAnimals.displayLiving(animal)) living++;
             }
-            pose.text(font, "Animais "+living+"/"+menu.aquaristCapacity(),8,33,KraftGui.TEXT);
-            pose.text(font, KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);
-            pose.text(font, KraftGui.fit(font,workshopExperience(state),91),8,48,KraftGui.TEXT);
+            pose.drawString(font, "Animais "+living+"/"+menu.aquaristCapacity(),8,33,KraftGui.TEXT);
+            pose.drawString(font, KraftGui.fit(font,state.operationStatus(),208),90,33,KraftGui.SECONDARY);
+            pose.drawString(font, KraftGui.fit(font,workshopExperience(state),91),8,48,KraftGui.TEXT);
         }
-        pose.text(font, "Alga ("+menu.getSlot(AquaristWork.KELP).getItem().getCount()+")",104,48,KraftGui.SECONDARY);
-        pose.text(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
+        pose.drawString(font, "Alga ("+menu.getSlot(AquaristWork.KELP).getItem().getCount()+")",104,48,KraftGui.SECONDARY);
+        pose.drawString(font, playerInventoryTitle,inventoryLabelX,inventoryLabelY,KraftGui.TEXT);
     }
     private int quotaOffset;
     private static final int QUOTA_Y=72, VISIBLE_QUOTAS=5;
-    private void drawIngredientQuotas(GuiGraphicsExtractor pose,WorkNetwork.Snapshot state){
+    private void drawIngredientQuotas(GuiGraphics pose,WorkNetwork.Snapshot state){
         var quotas=state.quotas();
         quotaOffset=Math.min(quotaOffset,Math.max(0,quotas.size()-VISIBLE_QUOTAS));
         int visible=Math.min(VISIBLE_QUOTAS,quotas.size());
         int column=(imageWidth-24)/Math.max(1,visible);
         for(int i=0;i<visible;i++){
             var quota=quotas.get(quotaOffset+i);
-            var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(quota.item());
+            var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(quota.item());
             var label=switch(quota.item().toString()){
                 case "minecraft:wheat"->"Trigo";
                 case "minecraft:sugar_cane"->"Cana";
@@ -543,10 +547,10 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             };
             String value=" "+quota.used()+"/"+quota.limit();
             label=font.plainSubstrByWidth(label,Math.max(0,column-font.width(value)-4));
-            pose.centeredText(font,label+value,12+i*column+column/2,QUOTA_Y,0xFFF6E8CC);
+            pose.drawCenteredString(font,label+value,12+i*column+column/2,QUOTA_Y,0xFFF6E8CC);
         }
-        if(quotaOffset>0)pose.text(font, "‹",5,QUOTA_Y,0xFFFFCC66);
-        if(quotaOffset+visible<quotas.size())pose.text(font, "›",imageWidth-10,QUOTA_Y,0xFFFFCC66);
+        if(quotaOffset>0)pose.drawString(font, "‹",5,QUOTA_Y,0xFFFFCC66);
+        if(quotaOffset+visible<quotas.size())pose.drawString(font, "›",imageWidth-10,QUOTA_Y,0xFFFFCC66);
     }
 
     @Override protected boolean panelScrolled(double mx,double my,double horizontal,double delta){
@@ -559,16 +563,16 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         return super.panelScrolled(mx, my, horizontal, delta);
     }
 
-    private void drawBakerLabels(GuiGraphicsExtractor pose,WorkNetwork.Snapshot state){
+    private void drawBakerLabels(GuiGraphics pose,WorkNetwork.Snapshot state){
         boolean pastry=menu.profession==Profession.CONFECTIONER;
         boolean smoker=menu.profession==Profession.GRILL_COOK;
         String status=state==null?"":state.operationStatus();
         if(pastry) {
             var labels=new String[]{"Trigo","Cana","Leite","Ovo"};
             for(int i=0;i<labels.length;i++)
-                pose.centeredText(font,labels[i],WorkMenu.pastryInputX(i)+8,30,0xFFF6E8CC);
-        } else pose.centeredText(font,smoker?"Carne crua":"Trigo",WorkMenu.BAKER_WHEAT_X+8,30,0xFFF6E8CC);
-        pose.centeredText(font,pastry?"Bolo":smoker?"Carne cozida":"Pão",
+                pose.drawCenteredString(font,labels[i],WorkMenu.pastryInputX(i)+8,30,0xFFF6E8CC);
+        } else pose.drawCenteredString(font,smoker?"Carne crua":"Trigo",WorkMenu.BAKER_WHEAT_X+8,30,0xFFF6E8CC);
+        pose.drawCenteredString(font,pastry?"Bolo":smoker?"Carne cozida":"Pão",
                 (pastry?WorkMenu.PASTRY_OUTPUT_X:WorkMenu.BAKER_BREAD_X)+8,30,0xFFF6E8CC);
         int arrow = pastry?228:imageWidth/2;
         pose.fill(arrow-11,47,arrow+8,50,0xFFEDD49A);
@@ -577,23 +581,23 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
         pose.fill(arrow+7,47,arrow+9,50,0xFFEDD49A);
         int percent = Math.min(100,100*menu.bakerProgress()/br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
         KraftGui.progress(pose,72,61,162,7,menu.bakerProgress(),br.com.kraftcity.commerce.BakerWork.RECIPE_TICKS);
-        pose.text(font, percent+"%",241,60,0xFFF6E8CC);
+        pose.drawString(font, percent+"%",241,60,0xFFF6E8CC);
         if(smoker&&state!=null){
-            pose.centeredText(font,"Carnes: "+state.grillMeatToday()+"/"
+            pose.drawCenteredString(font,"Carnes: "+state.grillMeatToday()+"/"
                 +br.com.kraftcity.commerce.SpecialtyWork.grillMeatLimit(state.level()),imageWidth/2,QUOTA_Y,0xFFF6E8CC);
         }else if(pastry&&state!=null&&!state.quotas().isEmpty()){
             drawIngredientQuotas(pose,state);
         }else if(menu.profession==Profession.BAKER&&status.startsWith("Trigo hoje:")){
             int separator=status.indexOf(" · ");
             String quota=separator<0?status:status.substring(0,separator);
-            pose.centeredText(font,quota,imageWidth/2,QUOTA_Y,0xFFF6E8CC);
+            pose.drawCenteredString(font,quota,imageWidth/2,QUOTA_Y,0xFFF6E8CC);
             status=separator<0?"":status.substring(separator+3);
         }
-        pose.centeredText(font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
-        pose.text(font, KraftGui.fit(font,status,290),8,115,0xFFFFCC66);
+        pose.drawCenteredString(font,"Inventário compartilhado",imageWidth/2,84,0xFFF6E8CC);
+        pose.drawString(font, KraftGui.fit(font,status,290),8,115,0xFFFFCC66);
     }
 
-    @Override protected void renderPanel(GuiGraphicsExtractor pose,int mx,int my,float partial){
+    @Override protected void renderPanel(GuiGraphics pose,int mx,int my,float partial){
         super.renderPanel(pose,mx,my,partial);
         if(menu.snapshot==null||!menu.snapshot.employed())return;
         int x=mx-leftPos,y=my-topPos;
@@ -608,7 +612,7 @@ public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
             int index=(x-12)/((imageWidth-24)/Math.max(1,visible));
             if(index<visible){
                 var quota=quotas.get(quotaOffset+index);
-                var item=net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(quota.item());
+                var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(quota.item());
                 var label=item==null?Component.literal(quota.item().toString()):item.getDefaultInstance().getHoverName().copy();
                 if(item!=null&&!quota.item().getNamespace().equals("minecraft"))label.append(" ("+quota.item()+")");
                 pose.setTooltipForNextFrame(font, label.append(" "+quota.used()+"/"+quota.limit()),mx,my);

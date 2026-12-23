@@ -19,12 +19,12 @@ public final class DiscardBindingButton {
             return;
         }
         var minecraft = Minecraft.getInstance();
-        minecraft.gui.setScreen(new KraftConfirmScreen(confirmed -> {
-            minecraft.gui.setScreen(parent);
+        minecraft.setScreen(new KraftConfirmScreen(confirmed -> {
+            minecraft.setScreen(parent);
             if (confirmed) unlink.run();
         }, Component.literal(label), Component.literal("Os itens permanecem no contêiner."),
                 Component.literal("Desvincular"), Component.literal("Cancelar"), Component.literal("Trocar Baú"), () -> {
-                    minecraft.gui.setScreen(parent);
+                    minecraft.setScreen(parent);
                     bind.run();
                 }));
     }

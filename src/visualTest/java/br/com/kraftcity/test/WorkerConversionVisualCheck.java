@@ -39,7 +39,7 @@ public final class WorkerConversionVisualCheck {
         level.setBlockAndUpdate(SHELTER.above(2),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(SHELTER));
         worker.setNoAi(true);
         level.addFreshEntity(worker);
@@ -51,11 +51,11 @@ public final class WorkerConversionVisualCheck {
         check("ok".equals(Employment.hire(actor,station,id,Profession.FARMER)),"Farmer test hire");
         WorkforceData.get(level).setProgress(id,Profession.FARMER.id(),5,121);
         check(IndustrialRules.selectSize(level,station,13),"Farmer test area");
-        var zombie=worker.convertTo(net.minecraft.world.entity.EntityTypes.ZOMBIE_VILLAGER,
+        var zombie=worker.convertTo(net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER,
             net.minecraft.world.entity.ConversionParams.single(worker, false, false), resident -> {});
         check(zombie!=null&&EmploymentData.get(level).awaitingCure(id),"Farmer infection before save");
         zombie.setNoAi(true);
-        zombie.setPermanentlyInvulnerable(true);
+        zombie.setInvulnerable(true);
         station.industry.store("visual_zombie", net.minecraft.core.UUIDUtil.CODEC,zombie.getUUID());
         station.setChanged();
         System.out.println("FARMER_INFECTION_PREPARED_FOR_RESTART");

@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.aquarium.AquariumAnimals;
 import br.com.kraftcity.employment.EmploymentData;
@@ -644,7 +646,7 @@ public final class WolfTrainerWork {
 
     public static boolean toggleEnemy(EmploymentData.Station station,Identifier type){
         var entry=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(type).orElse(null);
-        return entry!=null&&entry!=net.minecraft.world.entity.EntityTypes.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
+        return entry!=null&&entry!=net.minecraft.world.entity.EntityType.PLAYER&&entry.getCategory()!=MobCategory.MONSTER&&toggle(station,type);
     }
 
     static boolean toggleEnemy(EmploymentData.Station station,Identifier type,Mob probe){
@@ -683,7 +685,7 @@ public final class WolfTrainerWork {
     }
 
     public static boolean selected(EmploymentData.Station station,EntityType<?> type){
-        var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
+        var key=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
         return key!=null&&station.industry.getCompoundOrEmpty(BLACKLIST).getBooleanOr(key.toString(), false);
     }
 

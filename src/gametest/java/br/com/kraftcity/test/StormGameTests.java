@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -15,7 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -25,16 +27,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class StormGameTests {
     private record Resident(Villager villager, ResidenceData.Home home, Profession profession) {}
     private static final String RETURN_ACTIVE="residenciasaldeoes_home_return_active";
@@ -118,13 +114,13 @@ public final class StormGameTests {
         var residents=new ArrayList<Resident>();
         for(int slot=0;slot<count;slot++){
             var start=home.offset(11,1,slot-3);
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             check(worker!=null,"Could not create isolated resident");
             worker.setPos(Vec3.atBottomCenterOf(start));
             worker.setPersistenceRequired();
             worker.setAge(0);
             worker.setVillagerData(worker.getVillagerData().withProfession(worker.registryAccess(), net.minecraft.world.entity.npc.villager.VillagerProfession.NONE));
-            worker.setPermanentlyInvulnerable(true);
+            worker.setInvulnerable(true);
             check(level.addFreshEntity(worker)&&level.getEntity(worker.getUUID())==worker,"Resident is outside its loaded test corridor: "+start);
             check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"Could not link resident "+slot+" at "+home);
             if(job!=null){
@@ -146,7 +142,7 @@ public final class StormGameTests {
     private static boolean home(Resident worker){return worker.home().contains(worker.villager().blockPosition());}
 
     private static void weather(ServerLevel level,boolean rain,boolean thunder){
-        level.getServer().setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
+        level.setWeatherParameters(rain?0:12000,rain?12000:0,rain,thunder);
         level.setRainLevel(rain?1:0);
         level.setThunderLevel(thunder?1:0);
     }
@@ -180,14 +176,14 @@ public final class StormGameTests {
         }
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
-    public static void startMeasurement(TickEvent.ServerTickEvent.Pre event) {
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void startMeasurement(net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event) {
         var active=sample;
         if(active!=null)active.start=System.nanoTime();
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
-    public static void measure(TickEvent.ServerTickEvent.Post event){
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void measure(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event){
         var active=sample;
         if(active==null)return;
         if(active.start==0)return;

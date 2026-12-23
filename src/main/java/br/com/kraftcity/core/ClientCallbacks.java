@@ -1,13 +1,13 @@
 package br.com.kraftcity.core;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 public final class ClientCallbacks {
     private ClientCallbacks() {}
 
     public static void run(Runnable callback) {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             callback.run();
         }
     }

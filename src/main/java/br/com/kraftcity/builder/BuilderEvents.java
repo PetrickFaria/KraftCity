@@ -1,15 +1,14 @@
 package br.com.kraftcity.builder;
 
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class BuilderEvents {
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post event){
+    @SubscribeEvent public void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event){
 
-        var server=event.server();
+        var server=event.getServer();
         BuilderWork.tick(server.overworld());
         BlueprintLibrary.tickCaptures(server);
         BuilderDrafts.tick(server);

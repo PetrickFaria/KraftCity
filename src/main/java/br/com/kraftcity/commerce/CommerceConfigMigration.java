@@ -1,7 +1,7 @@
 package br.com.kraftcity.commerce;
 
 import br.com.kraftcity.employment.EmploymentConfig;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
+import net.neoforged.fml.event.config.ModConfigEvent;
 
 /** One-time approval migration, including old worlds explicitly carrying false/-1 defaults. */
 public final class CommerceConfigMigration {
@@ -13,7 +13,7 @@ public final class CommerceConfigMigration {
         EmploymentConfig.COMMERCIAL_ENABLED.set(approved.enabled());EmploymentConfig.COMMERCIAL_COST.set(approved.cost());EmploymentConfig.COMMERCIAL_RULESET.set(approved.rules());return true;
     }
     public static void loaded(ModConfigEvent.Loading e){
-        if(e.getConfig().getSpec()==EmploymentConfig.SPEC&&apply())e.getConfig().save();
+        if(e.getConfig().getSpec()==EmploymentConfig.SPEC&&apply())EmploymentConfig.SPEC.save();
     }
     private CommerceConfigMigration(){}
 }

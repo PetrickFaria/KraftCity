@@ -90,7 +90,7 @@ final class WolfRestVisualCheck {
         var model=renderer.getModel();
         if(!renderer.getTextureLocation(wolfState(renderer, wolf)).getPath().startsWith("sleeping_wolf/"))
             throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
-        var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var regular=net.minecraft.world.entity.EntityType.WOLF.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         regular.setId(-951);
         regular.setTame(true, true);
         regular.setInSittingPose(true);
@@ -153,7 +153,7 @@ final class WolfRestVisualCheck {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(POST,WorkModule.INDUSTRIAL.get().defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(POST)).station();
-        var trainer=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var trainer=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         trainer.setNoAi(true);
         trainer.setAge(0);
         trainer.setPos(Vec3.atBottomCenterOf(POST.south().above()));
@@ -168,7 +168,7 @@ final class WolfRestVisualCheck {
         WorkforceData.get(level).setProgress(trainer.getUUID(),Profession.WOLF_TRAINER.id(),4,75);
         if(!IndustrialRules.selectSize(level,station,7))throw new IllegalStateException("Trainer 7×7 area");
         for(int index=0;index<4;index++){
-            var wolf=net.minecraft.world.entity.EntityTypes.WOLF.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var wolf=net.minecraft.world.entity.EntityType.WOLF.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             wolf.setPos(Vec3.atBottomCenterOf(POST.offset(10,1,index-2)));
             wolf.setTame(true, true);
             wolf.setPersistenceRequired();

@@ -18,7 +18,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -29,11 +29,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class MinerContinuityGameTests {
     private record Mine(ServerLevel level,BlockPos post,BlockPos origin,EmploymentData.Station station,Villager worker,WorkerActor boss) {}
 
@@ -76,8 +72,8 @@ public final class MinerContinuityGameTests {
                 if(cutTimes[0]<0)cutTimes[0]=time;
                 cutTimes[1]=time;
             };
-            var recordListener = WorkActionEvent.BUS.addListener(record);
-            h.runAfterDelay(190,()->WorkActionEvent.BUS.removeListener(recordListener));
+            var recordListener = br.com.kraftcity.test.ForgeFixtures.observe(WorkActionEvent.class, record);
+            h.runAfterDelay(190,()->net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(recordListener));
             MinerWork.start(mine.station,target,Direction.EAST,3);
             h.startSequence().thenWaitUntil(()->check(mine.station.industry.getCompoundOrEmpty("mining_task").contains("cut"),"Cut not started"))
                 .thenExecute(()->check(data.progress(worker,Profession.MINER.id()).xp()==99,"Partial break earned credit"))
@@ -89,7 +85,7 @@ public final class MinerContinuityGameTests {
                         "The hundredth mined block did not advance once to Lv2 with exactly 100 XP");
                     check(pickaxe.getDamageValue()>0&&mine.station.countItem(Items.COBBLESTONE)==1,
                         "Durability or stone output incorrect");
-                    WorkActionEvent.BUS.removeListener(recordListener);
+                    net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(recordListener);
                     mine.worker.setNoAi(true);
                     area.release();
                 }).thenSucceed();
@@ -131,8 +127,8 @@ public final class MinerContinuityGameTests {
                 if(event.worker==mine.worker&&event.position.equals(barrelPos)&&event.action.equals("miner_craft_pickaxe_wood"))
                     supplierAccess.set(event.worker.position());
             };
-            var observeListener = WorkActionEvent.BUS.addListener(observe);
-            h.runAfterDelay(1700,()->WorkActionEvent.BUS.removeListener(observeListener));
+            var observeListener = br.com.kraftcity.test.ForgeFixtures.observe(WorkActionEvent.class, observe);
+            h.runAfterDelay(1700,()->net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(observeListener));
             MinerWork.start(mine.station,front,Direction.EAST,3);
             h.startSequence().thenWaitUntil(()->check(mine.level.isEmptyBlock(front)&&worn.isEmpty(),"First cut did not break the worn pickaxe"))
                 .thenWaitUntil(()->{
@@ -147,7 +143,7 @@ public final class MinerContinuityGameTests {
                     check(mine.station.countItem(Items.COBBLESTONE)==2&&mine.level.getBlockState(front.east(2)).is(Blocks.BEDROCK),
                         "Broken tool recovery changed mining output or hazards");
                 }).thenExecute(()->{
-                    WorkActionEvent.BUS.removeListener(observeListener);
+                    net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(observeListener);
                     mine.worker.setNoAi(true);area.release();
                 }).thenSucceed();
         });
@@ -483,7 +479,7 @@ public final class MinerContinuityGameTests {
     private static Mine setup(GameTestHelper helper,IsolatedGameTestArea area,BlockPos post,int end){
         var level=helper.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var origin=post.east(4).above(2);

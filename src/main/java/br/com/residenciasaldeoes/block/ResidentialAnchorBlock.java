@@ -24,13 +24,28 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 
 public class ResidentialAnchorBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
-    public ResidentialAnchorBlock(net.minecraft.resources.ResourceKey<Block> id){super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(1.0F,2.0F).sound(BlockSoundSets.WOOD));registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH));}
+    private static final com.mojang.serialization.MapCodec<ResidentialAnchorBlock> CODEC =
+            simpleCodec(ResidentialAnchorBlock::new);
+
+    public ResidentialAnchorBlock(net.minecraft.resources.ResourceKey<Block> id) {
+        this(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(1.0F, 2.0F).sound(SoundType.WOOD));
+    }
+
+    private ResidentialAnchorBlock(BlockBehaviour.Properties properties) {
+        super(properties);
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
+    }
+
+    @Override protected com.mojang.serialization.MapCodec<? extends ResidentialAnchorBlock> codec() {
+        return CODEC;
+    }
+
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state){return new ResidentialAnchorBlockEntity(pos,state);}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<net.minecraft.world.level.block.Block,BlockState> b){b.add(FACING);}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}

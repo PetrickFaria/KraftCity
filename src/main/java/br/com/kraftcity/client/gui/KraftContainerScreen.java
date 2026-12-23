@@ -1,9 +1,6 @@
 package br.com.kraftcity.client.gui;
 
-import java.util.Optional;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -15,7 +12,10 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
     private float fit = 1;
 
     protected KraftContainerScreen(T menu, Inventory inventory, Component title, int width, int height) {
-        super(menu, inventory, title, width, height);
+        super(menu, inventory, title);
+        imageWidth = width;
+        imageHeight = height;
+        inventoryLabelY = height - 94;
     }
 
     @Override
@@ -26,15 +26,14 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
     }
 
     @Override
-    protected void clearWidgets() {
-        super.clearWidgets();
-        updateSlotWidgets();
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+        renderTransparentBackground(graphics);
     }
 
     @Override
-    public final void extractRenderState(GuiGraphicsExtractor graphics) {
+    public final void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         if (fit == 1F) {
-            renderPanel(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+            renderPanel(graphics, mouseX, mouseY, partial);
             return;
         }
         float centerX = width / 2F;
@@ -44,26 +43,22 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
         graphics.pose().translate(centerX, centerY).scale(fit).translate(-centerX, -centerY);
         transform.kraftcity$fitPanel(fit, centerX, centerY);
         try {
-            renderPanel(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks());
+            renderPanel(graphics, transform.kraftcity$mouseX(), transform.kraftcity$mouseY(), partial);
         } finally {
             transform.kraftcity$restorePanel();
             graphics.pose().popMatrix();
         }
     }
 
-    protected void renderPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+    protected void renderPanel(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         renderBg(graphics, partial, mouseX, mouseY);
-        super.extractRenderState(graphics);
+        super.render(graphics, mouseX, mouseY, partial);
+        renderTooltip(graphics, mouseX, mouseY);
     }
 
-    protected abstract void renderBg(GuiGraphicsExtractor graphics, float partial, int mouseX, int mouseY);
+    protected abstract void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY);
 
-    protected abstract void renderLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY);
-
-    @Override
-    protected final void extractLabels(GuiGraphicsExtractor graphics) {
-        renderLabels(graphics, graphics.mouseX(), graphics.mouseY());
-    }
+    protected abstract void renderLabels(GuiGraphics graphics, int mouseX, int mouseY);
 
     public final double screenX(double x) { return width / 2.0 + (x - width / 2.0) * fit; }
     public final double screenY(double y) { return height / 2.0 + (y - height / 2.0) * fit; }
@@ -77,18 +72,6 @@ public abstract class KraftContainerScreen<T extends AbstractContainerMenu> exte
 
     private MouseButtonEvent panelEvent(MouseButtonEvent event) {
         return fit == 1F ? event : new MouseButtonEvent(panelX(event.x()), panelY(event.y()), event.buttonInfo());
-    }
-
-    @Override public Optional<GuiEventListener> getChildAt(double x, double y) {
-        for (var child : children()) {
-            if (!child.isMouseOver(x, y)) continue;
-            // Native groups cover the entire slot grid, including gaps and inactive slots.
-            // Controls drawn in those gaps still need to receive pointer input.
-            if (child instanceof SlotGroup group
-                    && group.children().stream().noneMatch(slot -> slot.isActive() && slot.isMouseOver(x, y))) continue;
-            return Optional.of(child);
-        }
-        return Optional.empty();
     }
 
     @Override public final boolean mouseClicked(MouseButtonEvent event, boolean doubled) {

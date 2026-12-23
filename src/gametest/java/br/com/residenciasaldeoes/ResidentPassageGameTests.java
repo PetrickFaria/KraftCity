@@ -2,7 +2,7 @@ package br.com.residenciasaldeoes;
 
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.world.entity.EntityType;
@@ -10,11 +10,7 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentPassageGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/resident_pedestrian_corridor",maxTicks=220)
     public static void residents_pass_each_other_in_a_one_block_corridor(GameTestHelper helper) {
@@ -29,7 +25,7 @@ public final class ResidentPassageGameTests {
     private static void crossing(GameTestHelper helper,boolean narrow){
         var level=helper.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 2000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         for(int x=1;x<=13;x++){
             for(int z=3;z<=7;z++)helper.setBlock(new BlockPos(x,1,z),Blocks.STONE);
             if(narrow)for(int y=2;y<=4;y++){
@@ -63,7 +59,7 @@ public final class ResidentPassageGameTests {
 
     private static Villager occupant(GameTestHelper helper,BlockPos feet,BlockPos anchor) {
         helper.setBlock(anchor,ResidenciasDosAldeoes.ANCHOR.get());
-        var worker=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,feet);
+        var worker=helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER,feet);
         worker.setAge(0);
         // The two chosen routes are the independent inputs of this fixture.
         // Normal movement, path following, gate interactions and entity collisions still tick.

@@ -37,8 +37,8 @@ public class AnchorMenu extends AbstractContainerMenu {
   BlockEntity anchor=i.player.level().getBlockEntity(p);
   Container output=anchor instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity be?be:new SimpleContainer(ResidentialAnchorBlockEntity.OUTPUT_SLOTS);
   int outputRowLeft=(WIDTH-(ResidentialAnchorBlockEntity.OUTPUT_SLOTS*18+(ResidentialAnchorBlockEntity.OUTPUT_SLOTS-1)*3))/2;
-  for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++){final int index=slot;addSlot(new Slot(output,index,outputRowLeft+slot*21,210, Slot.Section.RESULT){@Override public boolean mayPlace(ItemStack stack){return false;}});}
- 
+  for(int slot=0;slot<ResidentialAnchorBlockEntity.OUTPUT_SLOTS;slot++){final int index=slot;addSlot(new Slot(output,index,outputRowLeft+slot*21,210){@Override public boolean mayPlace(ItemStack stack){return false;}});}
+
   addDataSlot(new DataSlot(){public int get(){BlockEntity b=i.player.level().getBlockEntity(p);return b instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity a?a.getResidentCount():0;}public void set(int v){syncedResidents=v;}});
   addDataSlot(new DataSlot(){public int get(){BlockEntity b=i.player.level().getBlockEntity(p);return b instanceof br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity a?a.getSize():3;}public void set(int v){syncedSize=v;}});
   addDataSlot(new DataSlot() {

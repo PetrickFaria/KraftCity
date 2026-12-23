@@ -13,7 +13,7 @@ public final class MaterialBow extends BowItem {
     }
 
     @Override
-    public AbstractArrow customArrow(AbstractArrow arrow) {
+    public AbstractArrow customArrow(AbstractArrow arrow, net.minecraft.world.item.ItemStack projectile, net.minecraft.world.item.ItemStack weapon) {
         arrow.setBaseDamage(((ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage() + arrowDamageBonus);
         return arrow;
     }

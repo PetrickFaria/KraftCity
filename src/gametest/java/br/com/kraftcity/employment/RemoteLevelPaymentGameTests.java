@@ -7,17 +7,13 @@ import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class RemoteLevelPaymentGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/professional_payment_unloaded_post", maxTicks=40)
     public static void fisherman_levels_through_villager_with_workstation_unloaded(GameTestHelper helper) {
@@ -66,7 +62,7 @@ public final class RemoteLevelPaymentGameTests {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
         helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,home.east());
+        var resident=helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER,home.east());
         resident.setNoAi(true);
         resident.setAge(0);
         var worker=resident.getUUID();
@@ -98,7 +94,7 @@ public final class RemoteLevelPaymentGameTests {
         var level=helper.getLevel();
         var home=new BlockPos(2,2,2);
         helper.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
-        var resident=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,home.east());
+        var resident=helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER,home.east());
         resident.setNoAi(true);
         resident.setAge(0);
         var worker=resident.getUUID();

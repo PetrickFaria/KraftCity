@@ -6,11 +6,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.core.Direction;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
 
 /** A normal animated 27-slot chest whose inventory only accepts this mod's emerald fragments. */
 public final class EmeraldChestBlockEntity extends ChestBlockEntity {
@@ -51,15 +46,8 @@ public final class EmeraldChestBlockEntity extends ChestBlockEntity {
         if(id==2){courierOpeners=Math.max(0,count);return super.triggerEvent(1,playerOpeners+courierOpeners);}
         return super.triggerEvent(id,count);
     }
-    @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries){var tag=super.getUpdateTag(registries);tag.putInt("courier_openers",getCourierOpeners());tag.putInt("player_openers",level==null?0:ChestBlockEntity.getOpenCount(level,worldPosition));return tag;}
-    @Override public void handleUpdateTag(net.minecraft.world.level.storage.ValueInput tag, net.minecraft.core.HolderLookup.Provider registries){super.handleUpdateTag(tag, registries);playerOpeners=tag.getIntOr("player_openers", 0);courierOpeners=tag.getIntOr("courier_openers", 0);super.triggerEvent(1,playerOpeners+courierOpeners);}
-
-    private final LazyOptional<IItemHandler> itemHandler = LazyOptional.of(() -> new InvWrapper(this) {
-        @Override public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-            if (!stack.isEmpty() && !stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())) return stack;
-            return super.insertItem(slot, stack, simulate);
-        }
-    });
+    @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries){var tag=super.getUpdateTag(registries);tag.putInt("courier_openers",getCourierOpeners());tag.putInt("player_openers",level==null?0:ChestBlockEntity.getOpenCount(level,worldPosition));return tag;}
+    @Override public void handleUpdateTag(net.minecraft.world.level.storage.ValueInput tag){super.handleUpdateTag(tag);playerOpeners=tag.getIntOr("player_openers", 0);courierOpeners=tag.getIntOr("courier_openers", 0);super.triggerEvent(1,playerOpeners+courierOpeners);}
 
     public EmeraldChestBlockEntity(BlockPos pos, BlockState state) {
         super(ResidenciasDosAldeoes.EMERALD_CHEST_BE.get(), pos, state);
@@ -77,17 +65,6 @@ public final class EmeraldChestBlockEntity extends ChestBlockEntity {
 
     @Override protected net.minecraft.world.inventory.AbstractContainerMenu createMenu(int id,net.minecraft.world.entity.player.Inventory inventory) {
         return new br.com.residenciasaldeoes.menu.EmeraldChestMenu(id,inventory,this);
-    }
-
-    /** Hoppers may deposit fragments and extract contents, but cannot insert other items. */
-    @Override public <T> LazyOptional<T> getCapability(Capability<T> capability, Direction side) {
-        if (capability == ForgeCapabilities.ITEM_HANDLER) return itemHandler.cast();
-        return super.getCapability(capability, side);
-    }
-
-    @Override public void invalidateCaps() {
-        super.invalidateCaps();
-        itemHandler.invalidate();
     }
 
     /** Transfers as much of a fragment stack as possible, leaving the exact remainder in {@code stack}. */

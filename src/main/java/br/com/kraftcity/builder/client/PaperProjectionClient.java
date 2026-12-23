@@ -1,5 +1,9 @@
 package br.com.kraftcity.builder.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
@@ -11,7 +15,7 @@ import br.com.kraftcity.client.gui.KraftGui;
 import java.util.Objects;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -20,12 +24,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
+@EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
 public final class PaperProjectionClient {
     private static final UUID NO_DRAFT = new UUID(0,0);
     private static ClientLevel level;
@@ -109,13 +112,13 @@ public final class PaperProjectionClient {
             equipped = paper;
             syncAt = mc.player == null ? 0 : mc.player.tickCount+2;
         }
-        if (paper != null && token == null && !unavailable && mc.gui.screen() == null && mc.player.tickCount>=syncAt) {
+        if (paper != null && token == null && !unavailable && mc.screen == null && mc.player.tickCount>=syncAt) {
             syncAt = mc.player.tickCount+20;
             send(BuilderNetwork.PAPER_SYNC,paper.toString());
         }
         if (!active(mc)) return;
         if (predictionTicks > 0 && --predictionTicks == 0) predicted = null;
-        var preliminary = following() && mc.gui.screen() == null ? candidate(mc) : null;
+        var preliminary = following() && mc.screen == null ? candidate(mc) : null;
         var origin = preliminary == null ? null : preliminary.origin();
         if (!Objects.equals(origin,candidateOrigin)) {
             candidateOrigin = origin;
@@ -150,7 +153,7 @@ public final class PaperProjectionClient {
     static Placement displayed(Minecraft mc) {
         if (!active(mc)) return null;
         Placement display;
-        if (following() && mc.gui.screen() == null) {
+        if (following() && mc.screen == null) {
             display = candidate(mc);
             if (display == null && fixed) display = BuilderClient.placement();
         } else display = predicted == null ? BuilderClient.placement() : predicted;
@@ -159,7 +162,7 @@ public final class PaperProjectionClient {
     }
 
     static Direction highlight(Minecraft mc) {
-        if(!active(mc)||!fixed||mc.gui.screen()!=null)return null;
+        if(!active(mc)||!fixed||mc.screen!=null)return null;
         return switch(mode){
             case FORWARD -> reference;
             case SIDEWAYS -> reference.getClockWise();
@@ -169,13 +172,17 @@ public final class PaperProjectionClient {
     }
 
     static void send(int op, String value) {
-        BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1,token==null?NO_DRAFT:token,op,value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        ClientPacketDistributor.sendToServer(new BuilderNetwork.Command(-1,token==null?NO_DRAFT:token,op,value));
     }
 
-    @SubscribeEvent public static boolean wheel(InputEvent.MouseScrollingEvent event) {
+    @SubscribeEvent public static void onNeoWheel(InputEvent.MouseScrollingEvent event) {
+        if (wheel(event)) event.setCanceled(true);
+    }
+
+    public static boolean wheel(InputEvent.MouseScrollingEvent event) {
         var mc = Minecraft.getInstance();
-        double delta = event.getDeltaY();
-        if (!active(mc) || mc.gui.screen() != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0
+        double delta = event.getScrollDeltaY();
+        if (!active(mc) || mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || delta == 0
                 || BuilderClient.preview.getBooleanOr("confirmed", false)) return false;
         if (Minecraft.getInstance().hasAltDown()) {
 
@@ -204,9 +211,14 @@ public final class PaperProjectionClient {
         return true;
     }
 
-    @SubscribeEvent public static boolean use(InputEvent.InteractionKeyMappingTriggered.UseItem event) {
+    @SubscribeEvent public static void onNeoUse(InputEvent.InteractionKeyMappingTriggered event) {
+        if (use(event)) event.setCanceled(true);
+    }
+
+    public static boolean use(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem()) return false;
         var mc = Minecraft.getInstance();
-        if (!active(mc) || event.getHand()!=InteractionHand.MAIN_HAND || mc.gui.screen() != null
+        if (!active(mc) || event.getHand()!=InteractionHand.MAIN_HAND || mc.screen != null
                 || Minecraft.getInstance().hasShiftDown()||BuilderClient.preview.getBooleanOr("confirmed", false)) return false;
         if(mc.hitResult instanceof BlockHitResult block
                 &&br.com.kraftcity.builder.BlueprintItem.isBuilderPost(mc.level,block.getBlockPos()))return false;
@@ -219,9 +231,9 @@ public final class PaperProjectionClient {
         return true;
     }
 
-    static void overlay(GuiGraphicsExtractor graphics) {
+    static void overlay(GuiGraphics graphics) {
         var mc = Minecraft.getInstance();
-        if (!active(mc) || mc.gui.screen() != null || mc.getDebugOverlay().showDebugScreen()) return;
+        if (!active(mc) || mc.screen != null || mc.getDebugOverlay().showDebugScreen()) return;
         if(BuilderClient.preview.getBooleanOr("confirmed", false)){
             draw(graphics,"Posição confirmada · "+BuilderClient.EDIT_PLACEMENT.getTranslatedKeyMessage().getString()+" para editar",10,KraftGui.TEXT);
             return;
@@ -264,14 +276,14 @@ public final class PaperProjectionClient {
         return BuilderClient.preview.getBooleanOr("confirmed", false) ? "Planejamento salvo" : "Fixado";
     }
 
-    private static void draw(GuiGraphicsExtractor graphics, String label, int y, int color) {
+    private static void draw(GuiGraphics graphics, String label, int y, int color) {
         var font = Minecraft.getInstance().font;
         int width = graphics.guiWidth();
         label = KraftGui.fit(font,label,width-16);
         int pixels = font.width(label);
         int x = (width-pixels)/2;
         graphics.fill(x-4,y-2,x+pixels+4,y+9,0xAF292118);
-        graphics.text(font, label,x,y,color);
+        graphics.drawString(font, label,x,y,color);
     }
 
     private PaperProjectionClient() {}

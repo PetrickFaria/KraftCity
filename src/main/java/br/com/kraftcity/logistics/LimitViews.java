@@ -1,5 +1,11 @@
 package br.com.kraftcity.logistics;
 
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 import br.com.kraftcity.builder.BuilderMenu;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.WorkBlockEntity;
@@ -17,8 +23,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.PacketDistributor;
 
 public final class LimitViews {
     public enum Mode {
@@ -81,16 +85,19 @@ public final class LimitViews {
             var mode = mode(station);
             if (mode != Mode.OFF) entries.add(new Entry(station.pos, system(station), mode));
         }
-        ModNetwork.CHANNEL.send(new Snapshot(level.dimension().identifier(),
-                List.copyOf(entries.subList(0, Math.min(entries.size(), 4096)))), PacketDistributor.PLAYER.with(player));
+        PacketDistributor.sendToPlayer(player, new Snapshot(level.dimension().identifier(),
+                List.copyOf(entries.subList(0, Math.min(entries.size(), 4096)))));
     }
 
-    public record Cycle(BlockPos pos) {
+    public record Cycle(BlockPos pos) implements CustomPacketPayload {
+        public static final Type<Cycle> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "residential/cycle"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         public void encode(FriendlyByteBuf buf) { buf.writeBlockPos(pos); }
         public static Cycle decode(FriendlyByteBuf buf) { return new Cycle(buf.readBlockPos()); }
-        public void handle(CustomPayloadEvent.Context context) {
+        public void handle(IPayloadContext context) {
             var ctx = context;
-            var player = ctx.getSender();
+            var player = br.com.kraftcity.core.KraftNetworking.sender(ctx);
             if (player != null && player.containerMenu.stillValid(player)) {
                 var menu = player.containerMenu;
                 var level = player.level();
@@ -99,7 +106,7 @@ public final class LimitViews {
                     var dimension = level.dimension().identifier();
                     ModNetwork.setPreviewMode(player, dimension, pos, ModNetwork.previewMode(player, dimension, pos).next());
                     VillagerResidenceEvents.syncPreviews(player);
-                    ctx.setPacketHandled(true);
+
                     return;
                 } else if (menu instanceof WorkMenu work && pos.equals(work.pos)
                         || menu instanceof SoldierMenu soldier && pos.equals(soldier.pos)
@@ -114,11 +121,14 @@ public final class LimitViews {
                 }
                 sync(player);
             }
-            ctx.setPacketHandled(true);
+
         }
     }
 
-    public record Snapshot(Identifier dimension, List<Entry> entries) {
+    public record Snapshot(Identifier dimension, List<Entry> entries) implements CustomPacketPayload {
+        public static final Type<Snapshot> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "residential/snapshot"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         public void encode(FriendlyByteBuf buf) {
             buf.writeIdentifier(dimension);
             buf.writeVarInt(entries.size());
@@ -140,10 +150,10 @@ public final class LimitViews {
             return new Snapshot(dimension, List.copyOf(entries));
         }
 
-        public void handle(CustomPayloadEvent.Context context) {
+        public void handle(IPayloadContext context) {
             br.com.kraftcity.core.ClientCallbacks.run(() ->
                     br.com.kraftcity.employment.client.LimitRenderer.receive(dimension, entries));
-            context.setPacketHandled(true);
+
         }
     }
 

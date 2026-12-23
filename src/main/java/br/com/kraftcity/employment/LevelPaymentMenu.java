@@ -54,15 +54,15 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         this.epoch=epoch;
         this.resident=resident;
         funds=new SimpleContainer(1);
-        addSlot(new Slot(funds,0,80,54, Slot.Section.CONTAINER){
+        addSlot(new Slot(funds,0,80,54){
             @Override public boolean mayPlace(ItemStack stack){
                 return !resolved&&current()<5&&stack.is(Items.EMERALD);
             }
             @Override public int getMaxStackSize(){return Math.max(0,price());}
         });
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-            addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18, Slot.Section.INVENTORY));
-        for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,8+col*18,173, Slot.Section.HOTBAR));
+            addSlot(new Slot(inventory,9+row*9+col,8+col*18,115+row*18));
+        for(int col=0;col<9;col++)addSlot(new Slot(inventory,col,8+col*18,173));
     }
 
     public int completeSlots(){
@@ -225,7 +225,7 @@ public final class LevelPaymentMenu extends AbstractContainerMenu {
         if(stack.isEmpty())return;
         if(player.isAlive())player.getInventory().add(stack);
         if(!stack.isEmpty()){
-            var item=player.drop(stack,false,net.minecraft.util.Prediction.SERVER_ONLY);
+            var item=player.drop(stack,false);
             if(item!=null)item.setTarget(player.getUUID());
         }
     }

@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[68,)"
+loaderVersion="[1,)"
 license="MIT"
 [[mods]]
 modId="residenciasaldeoes"
@@ -8,14 +8,17 @@ displayName="KraftCity"
 authors="Petrick Faria"
 description='''KraftCity: residências preservadas, seis profissões industriais, três comerciais e soldados, Construtores cooperativos, schematics, contratação, combate, turnos, logística e inventários persistentes compartilhados.'''
 [[dependencies.residenciasaldeoes]]
-modId="forge"
-mandatory=true
-versionRange="[${forge_version}]"
+modId="neoforge"
+type="required"
+versionRange="[${neo_version}]"
 ordering="NONE"
 side="BOTH"
 [[dependencies.residenciasaldeoes]]
 modId="minecraft"
-mandatory=true
+type="required"
 versionRange="[${minecraft_version}]"
 ordering="NONE"
 side="BOTH"
+
+[[mixins]]
+config="residencias.mixins.json"

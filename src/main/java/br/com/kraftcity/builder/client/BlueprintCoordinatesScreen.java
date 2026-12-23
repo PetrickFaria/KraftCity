@@ -5,7 +5,7 @@ import br.com.kraftcity.builder.BuilderPlanning.Placement;
 import br.com.kraftcity.builder.SchematicPlacement;
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.client.gui.KraftGui;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -86,7 +86,7 @@ final class BlueprintCoordinatesScreen extends Screen {
         waiting=false;
         if (message.isEmpty()) {
             PaperProjectionClient.deployed();
-            minecraft.gui.setScreen(null);
+            minecraft.setScreen(null);
         } else error=message;
     }
 
@@ -100,13 +100,13 @@ final class BlueprintCoordinatesScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor pose) {
+    @Override public void render(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         KraftGui.panel(pose,left,top,panel,115);
         KraftGui.header(pose,left,top,panel,17);
-        pose.centeredText(font,title.getString(),width/2,top+5,KraftGui.TEXT);
-        for (int axis=0;axis<3;axis++) pose.text(font, "XYZ".substring(axis,axis+1),coordinates[axis].getX(),top+23,KraftGui.SECONDARY);
+        pose.drawCenteredString(font,title.getString(),width/2,top+5,KraftGui.TEXT);
+        for (int axis=0;axis<3;axis++) pose.drawString(font, "XYZ".substring(axis,axis+1),coordinates[axis].getX(),top+23,KraftGui.SECONDARY);
         var status=waiting?"Validando no servidor...":error;
-        if (!status.isEmpty()) pose.text(font, KraftGui.fit(font,status,panel-16),left+8,top+79,waiting?KraftGui.TEXT:0xFFFFAD80);
-        super.extractRenderState(pose);
+        if (!status.isEmpty()) pose.drawString(font, KraftGui.fit(font,status,panel-16),left+8,top+79,waiting?KraftGui.TEXT:0xFFFFAD80);
+        super.render(pose, mouseX, mouseY, partial);
     }
 }

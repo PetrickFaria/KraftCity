@@ -28,9 +28,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.IItemHandlerModifiable;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 public final class BakerWork {
     private static final String QUOTA = "KraftCityBakerQuota";
@@ -134,7 +134,7 @@ public final class BakerWork {
 
     private static long day(ServerLevel level) {
         // Commercial work starts again at tick 23000, ahead of the vanilla day boundary.
-        return Math.floorDiv(level.getOverworldClockTime(), 24000) + (Math.floorMod(level.getOverworldClockTime(), 24000) >= 23000 ? 1 : 0);
+        return Math.floorDiv(level.getDayTime(), 24000) + (Math.floorMod(level.getDayTime(), 24000) >= 23000 ? 1 : 0);
     }
 
     private static CompoundTag quota(ServerLevel level, Villager worker) {

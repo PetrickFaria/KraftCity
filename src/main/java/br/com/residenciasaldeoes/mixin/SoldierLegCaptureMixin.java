@@ -11,15 +11,23 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ModelFeatureRenderer.class)
 public abstract class SoldierLegCaptureMixin {
-    @Inject(method = "prepareModel", at = @At(value = "INVOKE",
+    @Inject(method = "renderModel", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/model/Model;renderToBuffer(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V"))
-    private void kraftcity$begin(ModelFeatureRenderer.Submit<?> submit, CallbackInfo callback) {
+    private void kraftcity$begin(net.minecraft.client.renderer.SubmitNodeStorage.ModelSubmit<?> submit,
+                                 net.minecraft.client.renderer.rendertype.RenderType type,
+                                 com.mojang.blaze3d.vertex.VertexConsumer vertices,
+                                 net.minecraft.client.renderer.OutlineBufferSource outline,
+                                 net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, CallbackInfo callback) {
         if (submit.state() instanceof ResidentVillagerRenderState soldier && soldier.soldier && !soldier.steve
                 && submit.model() instanceof VillagerModel model) SoldierLegPoseCapture.begin(soldier.villager, model.root());
     }
 
-    @Inject(method = "prepareModel", at = @At("RETURN"))
-    private void kraftcity$end(ModelFeatureRenderer.Submit<?> submit, CallbackInfo callback) {
+    @Inject(method = "renderModel", at = @At("RETURN"))
+    private void kraftcity$end(net.minecraft.client.renderer.SubmitNodeStorage.ModelSubmit<?> submit,
+                                 net.minecraft.client.renderer.rendertype.RenderType type,
+                                 com.mojang.blaze3d.vertex.VertexConsumer vertices,
+                                 net.minecraft.client.renderer.OutlineBufferSource outline,
+                                 net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, CallbackInfo callback) {
         if (submit.state() instanceof ResidentVillagerRenderState soldier && soldier.soldier && !soldier.steve
                 && submit.model() instanceof VillagerModel) SoldierLegPoseCapture.end();
     }

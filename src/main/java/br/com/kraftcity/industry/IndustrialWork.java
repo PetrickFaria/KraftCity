@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.*;
@@ -28,12 +30,12 @@ import net.minecraft.world.level.storage.loot.*;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.*;
-import net.minecraftforge.common.util.*;
+import net.neoforged.neoforge.common.*;
+import net.neoforged.neoforge.common.util.*;
 import br.com.kraftcity.compat.WorkerActor;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.entity.player.*;
-import net.minecraftforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.player.*;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Server-thread jobs. Scans are bounded and persisted; no chunk is force loaded. */
 public final class IndustrialWork {
@@ -71,7 +73,7 @@ public final class IndustrialWork {
         return station!=null&&eveningOnly(station.profession)?Employment.WALK_SPEED:Employment.WORK_SPEED;
     }
     public static boolean day(ServerLevel l){
-        return br.com.residenciasaldeoes.VillagerResidenceEvents.civilianWorkHours(l.getOverworldClockTime());
+        return br.com.residenciasaldeoes.VillagerResidenceEvents.civilianWorkHours(l.getDayTime());
     }
     public static AABB area(ServerLevel l,EmploymentData.Station s){if(s.sector==Profession.Sector.COMMERCIAL)return br.com.kraftcity.commerce.CommercialWork.area(s.pos,s.profession==Profession.GRILL_COOK);if(s.profession==Profession.AQUARIST)return br.com.kraftcity.aquarium.AquaristWork.bounds(s.pos);if(s.profession==Profession.MINER)return MinerWork.circulation(s.pos);if(s.profession==Profession.FISHERMAN)return FishermanWork.bounds(s.pos);if(s.profession==Profession.COLLECTOR)return LumberjackWork.collectorBounds(s.pos,IndustrialRules.size(l,s));if(s.profession==Profession.LUMBERJACK)return LumberjackWork.bounds(s.pos,IndustrialRules.size(l,s));int r=IndustrialRules.size(l,s)/2;if(IndustrialRules.husbandry(s.profession))return IndustrialRules.butcherBounds(s.pos,r*2+1);if(s.profession==Profession.BEEKEEPER)return IndustrialRules.apiaryBounds(s.pos,r*2+1);return s.profession==Profession.FARMER ? new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(s.pos.offset(-r,1,-r)),net.minecraft.world.phys.Vec3.atLowerCornerOf(s.pos.offset(r+1,FarmerWork.HEIGHT+1,r+1))) : new AABB(net.minecraft.world.phys.Vec3.atLowerCornerOf(s.pos.offset(-r,-3,-r)),net.minecraft.world.phys.Vec3.atLowerCornerOf(s.pos.offset(r+1,4,r+1)));}
     public static void tick(ServerLevel l,EmploymentData.Station s){
@@ -143,7 +145,7 @@ public final class IndustrialWork {
         }
         s.recoverIndustrialStorage();
         replenish(s);showTool(v,s);
-        boolean mobGriefing=ForgeEventFactory.getMobGriefingEvent(l,v);
+        boolean mobGriefing=EventHooks.canEntityGrief(l,v);
         if(!mobGriefing&&s.profession!=Profession.BEEKEEPER){
             if(s.profession==Profession.LUMBERJACK){
                 LumberjackWork.trace(v,"blocked: mob griefing disabled");
@@ -222,8 +224,8 @@ public final class IndustrialWork {
         var p=actor(l,s,v);
         if(action.equals("apiary_tame"))p.setItemInHand(InteractionHand.MAIN_HAND,v.getMainHandItem().copy());
         boolean denied=!br.com.kraftcity.logistics.DiscardChests.canOpen(l,pos,p);
-        denied|=WorkActionEvent.BUS.post(new WorkActionEvent(l,s,v,pos,target,action));
-        if(target!=null)denied|=PlayerInteractEvent.EntityInteractSpecific.BUS.post(new PlayerInteractEvent.EntityInteractSpecific(p, InteractionHand.MAIN_HAND, target, net.minecraft.world.phys.Vec3.ZERO));
+        denied|=net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new WorkActionEvent(l,s,v,pos,target,action)).isCanceled();
+        if(target!=null)denied|=net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new PlayerInteractEvent.EntityInteractSpecific(p, InteractionHand.MAIN_HAND, target, net.minecraft.world.phys.Vec3.ZERO)).isCanceled();
         if(denied)alert(l,s,"protection","A proteção recusou esta ação de trabalho.");
         return !denied;
     }
@@ -398,7 +400,7 @@ public final class IndustrialWork {
         // premature replacement in the world or running its block callbacks.
         var event = new BlockEvent.EntityPlaceEvent(snapshot, l.getBlockState(p.below()), actor(l, s, v));
         ((br.com.residenciasaldeoes.mixin.PlacementStateAccessor) (Object) event).kraftcity$setPlacedBlock(next);
-        return !BlockEvent.EntityPlaceEvent.BUS.post(event);
+        return !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled();
     }
 
     private static boolean supplyHusbandry(ServerLevel level,EmploymentData.Station station,Villager worker){
@@ -499,7 +501,7 @@ public final class IndustrialWork {
             var tool=s.getItem(27);if(!(tool.getItem() instanceof ShearsItem)){alert(l,s,"tool","Faltam tesouras utilizáveis.");return false;}
             for(var animal:animals)if(animal instanceof Sheep sheep&&sheep.readyForShearing()){
                 if(!reach(v,sheep.blockPosition()))return true;if(!allowed(l,s,v,sheep.blockPosition(),sheep,"shear"))continue;
-                Item wool=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();
+                Item wool=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse(sheep.getColor().getName()+"_wool")).asItem();
                 var result=new ItemStack(wool,1+l.getRandom().nextInt(3));
                 var reserved = result.copy();
                 reserved.setCount(result.getCount() * ProfessionalToolOutput.capacityMultiplier(tool));
@@ -570,8 +572,8 @@ public final class IndustrialWork {
                 if(!reach(v,a.blockPosition()))return true;
                 if(!allowed(l,s,v,a.blockPosition(),a,"breed")||!allowed(l,s,v,b.blockPosition(),b,"breed"))return true;
                 AgeableMob baby=a.getBreedOffspring(l,b);if(baby==null)return true;
-                var event=new net.minecraftforge.event.entity.living.BabyEntitySpawnEvent(a,b,baby);
-                if(net.minecraftforge.event.entity.living.BabyEntitySpawnEvent.BUS.post(event)||event.getChild()==null)return true;baby=event.getChild();
+                var event=new net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent(a,b,baby);
+                if(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled()||event.getChild()==null)return true;baby=event.getChild();
                 baby.setBaby(true);baby.snapTo(a.getX(),a.getY(),a.getZ(),0,0);
                 baby.getPersistentData().putLong("KCIndustryBorn",l.getGameTime());baby.getPersistentData().store("KCIndustryStation", net.minecraft.core.UUIDUtil.CODEC,s.id);
                 if(profession==Profession.WOLF_TRAINER){

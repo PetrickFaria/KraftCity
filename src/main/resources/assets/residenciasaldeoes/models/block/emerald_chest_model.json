@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/block",
-  "loader": "residenciasaldeoes:composite",
+  "loader": "neoforge:composite",
   "textures": {
     "particle": "residenciasaldeoes:block/emerald_panel"
   },

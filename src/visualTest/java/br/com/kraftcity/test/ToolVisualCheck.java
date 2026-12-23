@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.equipment.MaterialEquipment;
 import br.com.kraftcity.builder.client.BuilderArmsLayer;
@@ -13,7 +15,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.phys.Vec3;
 import br.com.kraftcity.industry.IndustrialTools;
 import br.com.kraftcity.employment.client.WorkerPose;
-import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -21,7 +23,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.io.File;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.npc.VillagerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -30,18 +32,18 @@ import net.minecraft.client.renderer.entity.VillagerRenderer;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
-import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.gui.render.state.GuiItemRenderState;
+import net.minecraft.client.gui.render.state.GuiRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.client.renderer.texture.UvMapping;
-import net.minecraft.client.resources.model.cuboid.ItemTransform;
+import net.minecraft.client.renderer.block.model.ItemTransform;
 import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.world.item.ItemDisplayContext;
 import br.com.residenciasaldeoes.client.SteveVillagerModel;
 import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
 import br.com.residenciasaldeoes.mixin.ItemRenderStateAccessor;
 import br.com.residenciasaldeoes.mixin.ItemLayerTransformAccessor;
-import net.minecraftforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Matrix3x2f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -106,7 +108,7 @@ public final class ToolVisualCheck extends Screen {
         System.out.println("TOOL_TEXTURES_AND_HAND_TRANSFORMS_PASSED");
         var screen=new ToolVisualCheck();
         for(int i=0;i<screen.workers.length;i++){
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setNoAi(true);
             worker.snapTo(mc.player.getX(),mc.player.getY()-25,mc.player.getZ(),0,0);
             worker.setId(-900-i);
@@ -117,7 +119,7 @@ public final class ToolVisualCheck extends Screen {
         screen.verifySteveToolLayer();
         screen.verifySharedRenderer();
         screen.verifyCommercialArms();
-        mc.gui.setScreen(screen);
+        mc.setScreen(screen);
     }
 
     private void verifyCommercialArms(){
@@ -163,16 +165,16 @@ public final class ToolVisualCheck extends Screen {
             var stack=new ItemStack(item);
             worker.setItemSlot(EquipmentSlot.MAINHAND,stack);
             var held=new Geometry();
-            BuilderArmsLayer.renderTool(new PoseStack(), held, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin);
+            BuilderArmsLayer.renderTool(new PoseStack(), held, LightTexture.FULL_BRIGHT, renderState(worker), origin);
             WorkerPose.receive(worker.getId(),worker.getUUID(),true,true,stack);
             var inactive=new Geometry();
-            BuilderArmsLayer.renderBack(new PoseStack(), inactive, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin,3.5F);
+            BuilderArmsLayer.renderBack(new PoseStack(), inactive, LightTexture.FULL_BRIGHT, renderState(worker), origin,3.5F);
             check(inactive.vertices.isEmpty(),"Working tool rendered on the back");
             worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
             WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,stack);
             for(float rear:new float[]{2F,2.25F,3.5F}){
                 var stowed=new Geometry();
-                BuilderArmsLayer.renderBack(new PoseStack(), stowed, LightCoordsUtil.FULL_BRIGHT, renderState(worker), origin,rear);
+                BuilderArmsLayer.renderBack(new PoseStack(), stowed, LightTexture.FULL_BRIGHT, renderState(worker), origin,rear);
                 check(!held.vertices.isEmpty()&&held.vertices.size()==stowed.vertices.size(),"Tool vertex count differs: "+item);
                 for(int i=0;i<held.vertices.size();i++){
                     int next=i%4==3?i-3:i+1;
@@ -201,11 +203,11 @@ public final class ToolVisualCheck extends Screen {
         var beekeeper=br.com.kraftcity.employment.Profession.BEEKEEPER;
         WorkerPose.receive(worker.getId(),worker.getUUID(),beekeeper,true,ItemStack.EMPTY);
         var emptyHand=new Geometry();
-        traditional.submit(new PoseStack(), emptyHand, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+        traditional.submit(new PoseStack(), emptyHand, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
         check(!emptyHand.vertices.isEmpty(),"Traditional beekeeper arms missing");
         selected[0] = steve;
         var emptySteveHand=new Geometry();
-        layer.submit(new PoseStack(), emptySteveHand, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+        layer.submit(new PoseStack(), emptySteveHand, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
         check(emptySteveHand.vertices.isEmpty(),"Steve beekeeper drew equipment with an empty hand");
         for(Item item:new Item[]{Items.SHEARS,Items.GLASS_BOTTLE,Items.POPPY}){
             var stack=new ItemStack(item);
@@ -213,20 +215,20 @@ public final class ToolVisualCheck extends Screen {
             WorkerPose.receive(worker.getId(),worker.getUUID(),beekeeper,true,ItemStack.EMPTY);
             var wrongModel=new Geometry();
             selected[0] = vanilla;
-            layer.submit(new PoseStack(), wrongModel, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+            layer.submit(new PoseStack(), wrongModel, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
             check(wrongModel.vertices.isEmpty(),"Steve layer drew on VillagerModel");
             var held=new Geometry();
             selected[0] = steve;
-            layer.submit(new PoseStack(), held, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+            layer.submit(new PoseStack(), held, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
             check(!held.vertices.isEmpty(),"Steve held item missing: "+item);
             var traditionalHeld=new Geometry();
-            traditional.submit(new PoseStack(), traditionalHeld, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+            traditional.submit(new PoseStack(), traditionalHeld, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
             check(traditionalHeld.vertices.size()>emptyHand.vertices.size(),"Traditional held item missing: "+item);
         }
         worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
         WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,new ItemStack(Items.SHEARS));
         var stowed=new Geometry();
-        layer.submit(new PoseStack(), stowed, LightCoordsUtil.FULL_BRIGHT, renderState(worker), 0, 0);
+        layer.submit(new PoseStack(), stowed, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
         check(!stowed.vertices.isEmpty(),"Steve back-mounted shears missing");
         WorkerPose.receive(worker.getId(),worker.getUUID(),true,false,ItemStack.EMPTY);
         System.out.println("STEVE_TOOL_LAYER_MODEL_SWAP_PASSED");
@@ -242,7 +244,7 @@ public final class ToolVisualCheck extends Screen {
         var camera = new CameraRenderState();
         var geometry = new Geometry();
         var bus = RenderLivingEvent.Pre.BUS;
-        var listener = bus.addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGHEST, event -> {
+        var listener = bus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, event -> {
             if (!(event.getState() instanceof ResidentVillagerRenderState resident)) return false;
             if (resident.villager == steve) {
                 check(shared.getModel() instanceof SteveVillagerModel,
@@ -383,7 +385,7 @@ public final class ToolVisualCheck extends Screen {
         if(!condition)throw new IllegalStateException(message);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics) {
+    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         if(phase>=9){
             if(phase==11)renderMaterialBows(graphics);
             else if(phase==12)renderMaterialArmor(graphics);
@@ -396,13 +398,13 @@ public final class ToolVisualCheck extends Screen {
             renderedPhase=phase;
             return;
         }
-        graphics.centeredText(font,title,width/2,height/2-60,0xFFFFFFFF);
+        graphics.drawCenteredString(font,title,width/2,height/2-60,0xFFFFFFFF);
         Item[] emerald=emerald();
-        graphics.centeredText(font,Component.literal("Ferro"),width/2-54,height/2-42,0xFFFFFFFF);
-        graphics.centeredText(font,Component.literal("Esmeralda"),width/2+54,height/2-42,0xFFFFFFFF);
+        graphics.drawCenteredString(font,Component.literal("Ferro"),width/2-54,height/2-42,0xFFFFFFFF);
+        graphics.drawCenteredString(font,Component.literal("Esmeralda"),width/2+54,height/2-42,0xFFFFFFFF);
         for(int i=0;i<IRON.length;i++){
-            graphics.item(new ItemStack(IRON[i]),width/2-62,height/2-27+i*23);
-            graphics.item(new ItemStack(emerald[i]),width/2+46,height/2-27+i*23);
+            graphics.renderItem(new ItemStack(IRON[i]),width/2-62,height/2-27+i*23);
+            graphics.renderItem(new ItemStack(emerald[i]),width/2+46,height/2-27+i*23);
         }
         drawRow(graphics, IndustrialTools.matrix().get(3),height/2+52);
         drawRow(graphics, IndustrialTools.matrix().get(4),height/2+76);
@@ -419,7 +421,7 @@ public final class ToolVisualCheck extends Screen {
         private ItemStack bow=ItemStack.EMPTY;
         private int ticks;
         DrawingVillager(Minecraft mc){
-            super(net.minecraft.world.entity.EntityTypes.VILLAGER,mc.level);
+            super(net.minecraft.world.entity.EntityType.VILLAGER,mc.level);
             setId(-950);
         }
         @Override public ItemStack getUseItem(){return ticks==0?ItemStack.EMPTY:bow;}
@@ -430,7 +432,7 @@ public final class ToolVisualCheck extends Screen {
     private static void verifyMaterialBowModels(Minecraft mc){
         var holder=new DrawingVillager(mc);
         for(var item:MaterialEquipment.bows()){
-            var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item);
+            var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
             var bow=new ItemStack(item);
             holder.bow=bow;
             for(int i=0;i<DRAW_TICKS.length;i++){
@@ -448,28 +450,28 @@ public final class ToolVisualCheck extends Screen {
         System.out.println("SEVEN_BOWS_CLIENT_DRAW_AND_RELEASE_PASSED");
     }
 
-    private void renderMaterialBows(GuiGraphicsExtractor graphics){
+    private void renderMaterialBows(GuiGraphics graphics){
         var holder=new DrawingVillager(minecraft);
         var bows=MaterialEquipment.bows();
-        graphics.centeredText(font,Component.literal("Arcos por material"),width/2,height/2-108,0xFFFFFFFF);
+        graphics.drawCenteredString(font,Component.literal("Arcos por material"),width/2,height/2-108,0xFFFFFFFF);
         for(int i=0;i<bows.size();i++){
             int x=width/2-174+i*57;
             var bow=new ItemStack(bows.get(i));
             holder.bow=bow;
-            graphics.centeredText(font,Component.literal(BOW_LABELS[i]),x,height/2-87,0xFFFFFFFF);
+            graphics.drawCenteredString(font,Component.literal(BOW_LABELS[i]),x,height/2-87,0xFFFFFFFF);
             for(int stage=0;stage<DRAW_TICKS.length;stage++){
                 holder.ticks=DRAW_TICKS[stage];
                 graphics.pose().pushMatrix().translate(x, height/2-60+stage*43).scale(2);
-                graphics.item(holder, bow, -8, -8, 0);
+                graphics.renderItem(holder, bow, -8, -8, 0);
                 graphics.pose().popMatrix();
             }
         }
     }
 
-    private void renderMaterialArmor(GuiGraphicsExtractor graphics){
+    private void renderMaterialArmor(GuiGraphics graphics){
         var sets=List.of(MaterialEquipment.WOOD_ARMOR,MaterialEquipment.STONE_ARMOR,MaterialEquipment.EMERALD_ARMOR);
         var names=List.of("Madeira","Pedra","Esmeralda");
-        graphics.centeredText(font,Component.literal("Armaduras do Soldado"),width/2,height/2-100,0xFFFFFFFF);
+        graphics.drawCenteredString(font,Component.literal("Armaduras do Soldado"),width/2,height/2-100,0xFFFFFFFF);
         for(int material=0;material<sets.size();material++){
             for(int model=0;model<2;model++){
                 int column=material*2+model;
@@ -481,20 +483,20 @@ public final class ToolVisualCheck extends Screen {
                 worker.setItemSlot(EquipmentSlot.MAINHAND,ItemStack.EMPTY);
                 worker.setItemSlot(EquipmentSlot.OFFHAND,ItemStack.EMPTY);
                 int x=width/2-200+column*80;
-                graphics.centeredText(font,Component.literal(names.get(material)),x,height/2-78,0xFFFFFFFF);
-                graphics.centeredText(font,Component.literal(model==0?"Villager":"Steve"),x,height/2-66,0xFFE0E0E0);
+                graphics.drawCenteredString(font,Component.literal(names.get(material)),x,height/2-78,0xFFFFFFFF);
+                graphics.drawCenteredString(font,Component.literal(model==0?"Villager":"Steve"),x,height/2-66,0xFFE0E0E0);
                 renderMountedWorker(graphics, worker,x,height/2+37,205F);
                 for(int slot=0;slot<ARMOR_SLOTS.size();slot++)
-                    graphics.item(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
+                    graphics.renderItem(new ItemStack(sets.get(material).get(slot).get()),x-34+slot*17,height/2+56);
             }
         }
     }
 
-    private void renderCommercialPoses(GuiGraphicsExtractor graphics){
+    private void renderCommercialPoses(GuiGraphics graphics){
         for(int i=0;i<COMMERCIAL.length;i++){
             int x=width/2+(i-1)*145;
             var profession=COMMERCIAL[i];
-            graphics.centeredText(font,Component.literal(profession.label),x,height/2-95,0xFFFFFFFF);
+            graphics.drawCenteredString(font,Component.literal(profession.label),x,height/2-95,0xFFFFFFFF);
             for(int j=0;j<2;j++){
                 var worker=workers[i*2+j];
                 ResidentAppearanceModels.set(worker.getUUID(),j==0?ResidentModelType.VILLAGER:ResidentModelType.STEVE);
@@ -507,15 +509,15 @@ public final class ToolVisualCheck extends Screen {
         }
     }
 
-    private void drawRow(GuiGraphicsExtractor graphics, List<Item> items,int y){
+    private void drawRow(GuiGraphics graphics, List<Item> items,int y){
         int x=width/2-77;
         for(var item:items){
-            graphics.item(new ItemStack(item),x,y);
+            graphics.renderItem(new ItemStack(item),x,y);
             x+=23;
         }
     }
 
-    private void renderComparison(GuiGraphicsExtractor graphics){
+    private void renderComparison(GuiGraphics graphics){
         String label=switch(phase){
             case 1->"Primeira pessoa";
             case 2->"Terceira pessoa";
@@ -526,7 +528,7 @@ public final class ToolVisualCheck extends Screen {
             case 7->"Vista traseira durante a corrida";
             default->"Vista frontal";
         };
-        graphics.centeredText(font,Component.literal(label),width/2,height/2-105,0xFFFFFFFF);
+        graphics.drawCenteredString(font,Component.literal(label),width/2,height/2-105,0xFFFFFFFF);
         var green=emerald();
         Item[] stowed={IndustrialTools.HOE.get(),IndustrialTools.AXE.get(),IndustrialTools.SWORD.get(),
             IndustrialTools.SHEARS.get(3).get(),IndustrialTools.RODS.get(3).get(),Items.IRON_PICKAXE};
@@ -555,12 +557,12 @@ public final class ToolVisualCheck extends Screen {
         }
     }
 
-    private void renderTool(GuiGraphicsExtractor graphics, ItemStack stack, ItemDisplayContext view, int x, int y) {
+    private void renderTool(GuiGraphics graphics, ItemStack stack, ItemDisplayContext view, int x, int y) {
         var state = new TrackingItemStackRenderState();
         minecraft.getItemModelResolver().updateForLiving(state, stack, view, minecraft.player);
         var placement = new Matrix3x2f(graphics.pose()).translate(x, y).scale(3.5F);
         try {
-            var field = GuiGraphicsExtractor.class.getDeclaredField("guiRenderState");
+            var field = GuiGraphics.class.getDeclaredField("guiRenderState");
             field.setAccessible(true);
             ((GuiRenderState) field.get(graphics)).addItem(new GuiItemRenderState(placement, state, -8, -8, null));
         } catch (ReflectiveOperationException error) {
@@ -568,7 +570,7 @@ public final class ToolVisualCheck extends Screen {
         }
     }
 
-    private void renderWorker(GuiGraphicsExtractor graphics, Villager worker, ItemStack item, int x, int y) {
+    private void renderWorker(GuiGraphics graphics, Villager worker, ItemStack item, int x, int y) {
         boolean held = phase < 5;
         ResidentAppearanceModels.set(worker.getUUID(), phase >= 6 && worker.getId() % 2 != 0
             ? ResidentModelType.STEVE : ResidentModelType.VILLAGER);
@@ -578,14 +580,14 @@ public final class ToolVisualCheck extends Screen {
         worker.setItemSlot(EquipmentSlot.MAINHAND, held ? item : ItemStack.EMPTY);
         WorkerPose.receive(worker.getId(), worker.getUUID(), true, held, held ? ItemStack.EMPTY : item);
         if (phase == 4 && !worker.isSwinging()) {
-            worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
+            worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND, false);
             for (int tick = 0; tick < 3; tick++) worker.baseTick();
         }
         float facing = held ? 200 : switch (phase) { case 6 -> 270; case 8 -> 180; default -> 12; };
         renderMountedWorker(graphics, worker, x, y, facing);
     }
 
-    private void renderMountedWorker(GuiGraphicsExtractor graphics, Villager worker, int x, int y, float facing) {
+    private void renderMountedWorker(GuiGraphics graphics, Villager worker, int x, int y, float facing) {
         worker.setYRot(facing);
         worker.yBodyRot = worker.yBodyRotO = facing;
         worker.yHeadRot = worker.yHeadRotO = facing;
@@ -596,7 +598,7 @@ public final class ToolVisualCheck extends Screen {
     }
 
     public static void captureRenderedPhase(Minecraft mc){
-        if(!(mc.gui.screen() instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
+        if(!(mc.screen instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
         String name=CAPTURES[screen.phase];
         Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
         if(screen.phase==12)System.out.println("SOLDIER_WOOD_STONE_ARMOR_BOTH_MODELS_CAPTURED");
@@ -605,7 +607,7 @@ public final class ToolVisualCheck extends Screen {
                 ResidentAppearanceModels.set(worker.getUUID(),ResidentModelType.VILLAGER);
                 mc.level.removeEntity(worker.getId(),Entity.RemovalReason.DISCARDED);
             }
-            mc.gui.setScreen(null);
+            mc.setScreen(null);
         }
     }
 }

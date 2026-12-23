@@ -1,42 +1,39 @@
 package br.com.kraftcity.builder.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.builder.*;
 import java.util.*;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.*;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.block.BlockModelRenderState;
-import net.minecraft.client.renderer.block.BlockModelResolver;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.renderer.block.model.BlockDisplayContext;
+import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.state.level.LevelRenderState;
+import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.util.ARGB;
 import br.com.kraftcity.client.WorldPreviews;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.*;
 import net.minecraft.core.*;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.event.TickEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.nbt.*;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.*;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.*;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
+@EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class BuilderClient {
     static final KeyMapping EDIT_PLACEMENT = new KeyMapping("key.residenciasaldeoes.builder_placement",
-        net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD,
-        InputConstants.KEY_O,KeyMapping.Category.MISC,0);
+        net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,net.neoforged.neoforge.client.settings.KeyModifier.NONE,com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,
+        InputConstants.KEY_O,KeyMapping.Category.MISC);
     private static UUID draft;
     private static boolean observing;
     static CompoundTag preview = new CompoundTag();
@@ -74,17 +71,17 @@ public final class BuilderClient {
     private record Flight(Vec3 from,Vec3 to,BlockState state,long start,int duration){}
     private static final List<Flight> FLIGHTS=new ArrayList<>();
     public static void receive(CompoundTag t){var mc=Minecraft.getInstance();switch(t.getStringOr("type", "")){
-        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){m.snapshot=t;m.page=t.getIntOr("page", 0);if(t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).isPresent())m.selectedSchema=t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();m.selectedJob=t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;if(t.contains("library"))m.library=t.getListOrEmpty("library").stream().map(x->(CompoundTag)x).toList();if(mc.gui.screen() instanceof BuilderScreen s)s.refreshWidgets();}}
-        case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.gui.screen() instanceof BuilderScreen s)s.materials(t);}
+        case "menu"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){m.snapshot=t;m.page=t.getIntOr("page", 0);if(t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).isPresent())m.selectedSchema=t.read("selectedSchema", net.minecraft.core.UUIDUtil.CODEC).orElseThrow();m.selectedJob=t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).isPresent()?t.read("selectedJob", net.minecraft.core.UUIDUtil.CODEC).orElseThrow():null;if(t.contains("library"))m.library=t.getListOrEmpty("library").stream().map(x->(CompoundTag)x).toList();if(mc.screen instanceof BuilderScreen s)s.refreshWidgets();}}
+        case "materials"->{if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)&&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BuilderScreen s)s.materials(t);}
         case "unknown_blocks"->{
             if(mc.player!=null&&mc.player.containerMenu instanceof BuilderMenu m&&m.containerId==t.getIntOr("menu", 0)
-                    &&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.gui.screen() instanceof BuilderScreen screen)screen.unknownBlocks(t);
+                    &&m.stationId.equals(t.read("station", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BuilderScreen screen)screen.unknownBlocks(t);
         }
         case "editor"->{
             if(t.getStringOr("mode", "").equals("close_placement")){
                 observing=false;
-                if(mc.gui.screen() instanceof BlueprintEditorScreen)mc.gui.setScreen(null);
-            }else mc.gui.setScreen(new BlueprintEditorScreen());
+                if(mc.screen instanceof BlueprintEditorScreen)mc.setScreen(null);
+            }else mc.setScreen(new BlueprintEditorScreen());
         }
         case "engineer_selection","engineer_name","engineer_result"->EngineerPaperClient.receive(mc,t);
         case "paper_unavailable"->PaperProjectionClient.unavailable(mc,t);
@@ -130,15 +127,15 @@ public final class BuilderClient {
         }
         case "paper_coordinates"->{
             if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&PaperProjectionClient.active(mc))
-                mc.gui.setScreen(new BlueprintCoordinatesScreen(t));
+                mc.setScreen(new BlueprintCoordinatesScreen(t));
         }
         case "paper_coordinates_applied"->{
-            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.gui.screen() instanceof BlueprintCoordinatesScreen coordinates)
+            if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&mc.screen instanceof BlueprintCoordinatesScreen coordinates)
                 coordinates.result(t.getStringOr("error", ""));
         }
         case "replace_warning"->{
             if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&revision==t.getIntOr("revision", 0)
-                    &&mc.gui.screen() instanceof BlueprintEditorScreen editor)editor.confirmReplacement(t);
+                    &&mc.screen instanceof BlueprintEditorScreen editor)editor.confirmReplacement(t);
         }
         case "planning"->{
             if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())&&revision==t.getIntOr("revision", 0)){planning=t;preview.putBoolean("confirming",false);}
@@ -147,7 +144,7 @@ public final class BuilderClient {
             if(draft!=null&&draft.equals(t.read("draft", net.minecraft.core.UUIDUtil.CODEC).orElseThrow())){
                 clearPreview();
                 PaperProjectionClient.logout();
-                if(mc.gui.screen() instanceof BlueprintEditorScreen||mc.gui.screen() instanceof BlueprintCoordinatesScreen)mc.gui.setScreen(null);
+                if(mc.screen instanceof BlueprintEditorScreen||mc.screen instanceof BlueprintCoordinatesScreen)mc.setScreen(null);
             }
         }
         case "flight"->{if(mc.level!=null){FLIGHTS.add(new Flight(new Vec3(t.getDoubleOr("x", 0D),t.getDoubleOr("y", 0D),t.getDoubleOr("z", 0D)),Vec3.atCenterOf(BlockPos.of(t.getLongOr("target", 0L))),Block.stateById(t.getIntOr("state", 0)),t.getLongOr("time", 0L),Math.max(1,t.getIntOr("duration", 0))));WORKING.put(t.getIntOr("entity", 0),mc.level.getGameTime()+25);}}
@@ -216,7 +213,7 @@ public final class BuilderClient {
     static void observe(){
         observing=true;
         showProjection=true;
-        Minecraft.getInstance().gui.setScreen(null);
+        Minecraft.getInstance().setScreen(null);
     }
 
     static void openPaperPlanning(){
@@ -228,32 +225,32 @@ public final class BuilderClient {
         }
         observing=false;
         showProjection=true;
-        mc.gui.setScreen(new BlueprintEditorScreen());
+        mc.setScreen(new BlueprintEditorScreen());
     }
 
-    @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event){
+    @SubscribeEvent public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event){
 
         EngineerPaperClient.tick(Minecraft.getInstance());
         PaperProjectionClient.tick(Minecraft.getInstance());
         while(EDIT_PLACEMENT.consumeClick()){
             var mc=Minecraft.getInstance();
-            if(PaperProjectionClient.active(mc)&&mc.gui.screen()==null){openPaperPlanning();continue;}
-            if(observing&&draft!=null&&mc.gui.screen()==null){
+            if(PaperProjectionClient.active(mc)&&mc.screen==null){openPaperPlanning();continue;}
+            if(observing&&draft!=null&&mc.screen==null){
                 observing=false;
-                mc.gui.setScreen(new BlueprintEditorScreen());
+                mc.setScreen(new BlueprintEditorScreen());
             }
         }
     }
 
-    static void overlay(GuiGraphicsExtractor graphics){
+    static void overlay(GuiGraphics graphics){
         if(!observing||draft==null||preview.getBooleanOr("hasPaper", false))return;
         var mc=Minecraft.getInstance();
-        if(mc.gui.screen()!=null)return;
+        if(mc.screen!=null)return;
         var text=Component.translatable("gui.residenciasaldeoes.builder_placement_hint",EDIT_PLACEMENT.getTranslatedKeyMessage());
         int x=(graphics.guiWidth()-mc.font.width(text))/2;
         int y=12;
         graphics.fill(x-4,y-3,x+mc.font.width(text)+4,y+10,0xA0292118);
-        graphics.text(mc.font,text,x,y,0xFFF6E2B8);
+        graphics.drawString(mc.font,text,x,y,0xFFF6E2B8);
     }
 
     private static int geometryKey(BuilderPlanning.Placement placement){
@@ -370,8 +367,8 @@ public final class BuilderClient {
         var state=cell.state();
         if(state.getBlock() instanceof LiquidBlock)return new RenderCell(cell.pos(),List.of(),new int[0],state);
         if(state.getRenderShape()!=RenderShape.MODEL)return null;
-        var parts=new ArrayList<BlockStateModelPart>();
-        var model=mc.getModelManager().getBlockStateModelSet().get(state);
+        var parts=new ArrayList<BlockModelPart>();
+        var model=mc.getModelManager().getBlockModelShaper().getBlockModel(state);
         model.collectParts(RandomSource.create(42),parts);
         var quads=new ArrayList<BakedQuad>();
         for(var part:parts){
@@ -386,9 +383,8 @@ public final class BuilderClient {
         }
         int[] colors=new int[quads.size()];
         for(int index=0;index<quads.size();index++){
-            int tintIndex=quads.get(index).materialInfo().tintIndex();
-            var tint=tintIndex<0?null:mc.getBlockColors().getTintSource(state,tintIndex);
-            int color=tint==null?0xFFFFFFFF:tint.color(state);
+            int tintIndex=quads.get(index).tintIndex();
+            int color=tintIndex<0?0xFFFFFFFF:mc.getBlockColors().getColor(state,null,null,tintIndex);
             colors[index]=ARGB.color(PROJECTION_OPACITY,color);
         }
         return new RenderCell(cell.pos(),List.copyOf(quads),colors,null);
@@ -404,7 +400,7 @@ public final class BuilderClient {
     private static void fluid(BlockState state,PoseStack.Pose pose,VertexConsumer out){
         boolean water=state.is(Blocks.WATER);
         var key=net.minecraft.resources.Identifier.withDefaultNamespace(water?"block/water_still":"block/lava_still");
-        var sprite=Minecraft.getInstance().getAtlasManager().get(new net.minecraft.client.resources.model.sprite.SpriteId(TextureAtlas.LOCATION_BLOCKS,key));
+        var sprite=Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(TextureAtlas.LOCATION_BLOCKS).getSprite(key);
         int color=ARGB.color(PROJECTION_OPACITY,water?0x3F76E4:0xFFFFFF);
         for(int f=0;f<FLUID_FACES.length;f++)for(int i=0;i<4;i++){
             var vertex=FLUID_FACES[f][i];
@@ -419,7 +415,7 @@ public final class BuilderClient {
     private static AABB unit(BlockPos pos){return AABB.unitCubeFromLowerCorner(Vec3.atLowerCornerOf(pos));}
 
     private static final class OculusShadows {
-        private static final boolean INSTALLED=net.minecraftforge.fml.ModList.isLoaded("oculus");
+        private static final boolean INSTALLED=net.neoforged.fml.ModList.get().isLoaded("oculus");
         private static final java.lang.reflect.Method ACTIVE=find();
 
         private static java.lang.reflect.Method find(){
@@ -441,25 +437,25 @@ public final class BuilderClient {
             return true;
         }
     }
-    public static void extract(LevelRenderState level,SubmitNodeCollector collector){
+    public static void extract(LevelRenderState level,SubmitNodeCollector collector, Frustum frustum){
         if(shadows())return;
         var mc=Minecraft.getInstance();
         if(mc.level==null||mc.player==null)return;
         var camera=level.cameraRenderState;
-        var frustum=camera.cullFrustum;
         var pose=new PoseStack();
         renderedProjections=0;
         if(schema!=null&&showProjection&&mc.level.dimension().identifier().toString().equals(previewDimension)
-                &&(!preview.getBooleanOr("allConfirmed", false)||observing||mc.gui.screen() instanceof BlueprintEditorScreen
-                    ||mc.gui.screen() instanceof BlueprintCoordinatesScreen)){
+                &&(!preview.getBooleanOr("allConfirmed", false)||observing||mc.screen instanceof BlueprintEditorScreen
+                    ||mc.screen instanceof BlueprintCoordinatesScreen)){
             var display=preview.getBooleanOr("hasPaper", false)?PaperProjectionClient.displayed(mc):placement();
             updateGeometry(display);
             for(var planned:plannedProjections)
                 drawProjection(collector,pose,frustum,camera.pos,planned.placement,true,planned.conflicts);
             if(display!=null)drawProjection(collector,pose,frustum,camera.pos,display,false,false);
         }else if(!GEOMETRY.isEmpty()||bakingKey!=-1)clearMeshes();
-        EngineerPaperClient.extract(mc,level);
-        renderFlights(mc,pose,collector,camera.pos,level.worldPartialTicks);
+        float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        EngineerPaperClient.extract(mc,frustum,partial);
+        renderFlights(mc,pose,collector,camera.pos,partial);
         if(!mc.level.dimension().identifier().toString().equals(jobsDimension))return;
         for(var j:jobs){
             for(long post:j.getLongArray("posts").orElseGet(() -> new long[0])){
@@ -474,7 +470,7 @@ public final class BuilderClient {
             int percent=SchematicPlacement.percent(j.getIntOr("done",0),j.getIntOr("total",0),false);
             pose.pushPose();
             pose.translate(center.x-camera.pos.x,center.y-camera.pos.y,center.z-camera.pos.z);
-            pose.rotate(camera.orientation);
+            pose.mulPose(camera.orientation);
             pose.scale(-.025F,-.025F,.025F);
             var name=Component.literal(j.getStringOr("name","")).getVisualOrderText();
             var progress=Component.literal(percent+"%").getVisualOrderText();
@@ -501,9 +497,6 @@ public final class BuilderClient {
         long now=mc.level.getGameTime();
         FLIGHTS.removeIf(flight->now-flight.start>flight.duration+2);
         if(FLIGHTS.isEmpty())return;
-        var models=new BlockModelResolver(mc.getModelManager());
-        var rendered=new BlockModelRenderState();
-        var context=BlockDisplayContext.create();
         for(var flight:FLIGHTS){
             float progress=Math.max(0,Math.min(1,(now+partialTick-flight.start)/flight.duration));
             var at=flight.from.lerp(flight.to,progress)
@@ -516,8 +509,7 @@ public final class BuilderClient {
                 collector.submitCustomGeometry(pose,RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS),
                         (matrix,out)->fluid(flight.state,matrix,out));
             }else{
-                models.update(rendered,flight.state,context);
-                rendered.submit(pose,collector,15728880,OverlayTexture.NO_OVERLAY,0);
+                collector.submitBlock(pose,flight.state,15728880,OverlayTexture.NO_OVERLAY,0);
             }
             pose.popPose();
         }
@@ -543,7 +535,7 @@ public final class BuilderClient {
         if(!meshes.isEmpty())renderedProjections++;
         pose.pushPose();
         pose.translate(at.getX()-camera.x,at.getY()-camera.y,at.getZ()-camera.z);
-        var renderType=RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
+        var renderType=RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
         for(var mesh:meshes){
             if(frustum.isVisible(mesh.bounds.move(at)))collector.submitCustomGeometry(pose,renderType,
                     (matrix,out)->submitCells(mesh.cells,matrix,out));
@@ -568,9 +560,6 @@ public final class BuilderClient {
 
     private static void submitCells(List<RenderCell> cells,PoseStack.Pose base,VertexConsumer out){
         var local=base.copy();
-        var instance=new QuadInstance();
-        instance.setLightCoords(15728880);
-        instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
         var last=BlockPos.ZERO;
         for(var cell:cells){
             var current=cell.pos;
@@ -581,8 +570,9 @@ public final class BuilderClient {
                 continue;
             }
             for(int index=0;index<cell.quads.size();index++){
-                instance.setColor(cell.colors[index]);
-                out.putBakedQuad(local,cell.quads.get(index),instance);
+                int color=cell.colors[index];
+                out.putBulkData(local,cell.quads.get(index),ARGB.red(color)/255F,ARGB.green(color)/255F,
+                        ARGB.blue(color)/255F,ARGB.alpha(color)/255F,15728880,OverlayTexture.NO_OVERLAY);
             }
         }
     }

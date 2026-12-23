@@ -1,17 +1,20 @@
 package br.com.residenciasaldeoes.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid=ResidenciasDosAldeoes.MODID,value=Dist.CLIENT)
+@EventBusSubscriber(modid=ResidenciasDosAldeoes.MODID,value=Dist.CLIENT)
 public final class ResidentRegistrationInput {
     private static boolean active;
 
@@ -19,13 +22,18 @@ public final class ResidentRegistrationInput {
 
     public static void active(boolean enabled){active=enabled;}
 
-    @SubscribeEvent public static boolean use(InputEvent.InteractionKeyMappingTriggered.UseItem event){
+    @SubscribeEvent public static void onNeoUse(InputEvent.InteractionKeyMappingTriggered event) {
+        if (use(event)) event.setCanceled(true);
+    }
+
+    public static boolean use(InputEvent.InteractionKeyMappingTriggered event){
+        if (!event.isUseItem()) return false;
         if(!active||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return false;
         if(Minecraft.getInstance().hitResult instanceof EntityHitResult hit&&hit.getEntity() instanceof Villager)return false;
         // A use in empty space with an empty hand has no vanilla packet.
         event.setSwingHand(false);
         active=false;
-        ModNetwork.CHANNEL.send(new ModNetwork.CancelRegistration(), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        ClientPacketDistributor.sendToServer(new ModNetwork.CancelRegistration());
         return true;
     }
 

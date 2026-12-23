@@ -7,3 +7,5 @@ run/
 run-gametest/
 artifact-output/
 __pycache__/
+
+run-graphics/

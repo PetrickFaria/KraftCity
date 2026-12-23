@@ -18,9 +18,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 public final class ResidenceChestBinding {
     private static final String POSITION="residence_chest_pos";
@@ -135,11 +135,7 @@ public final class ResidenceChestBinding {
                 ||tile.getBlockState().is(net.minecraft.world.level.block.Blocks.CHEST)
                 ||tile.getBlockState().is(net.minecraft.world.level.block.Blocks.TRAPPED_CHEST)
                 ||tile.getBlockState().is(net.minecraft.world.level.block.Blocks.BARREL))return null;
-        var type=net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER;
-        var exposed=tile.getCapability(type,side).orElse(null);
-        if(exposed!=null)return exposed;
-        for(var other:Direction.values())if(tile.getCapability(type,other).isPresent())return null;
-        return tile.getCapability(type).orElse(null);
+        return DiscardChests.sidedInventory(tile, side);
     }
 
     private static WorkerActor actor(ServerLevel level,Villager courier) {

@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.industry.ApiaryBeeAppearance;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.Map;
@@ -15,12 +17,11 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.animal.bee.Bee;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
+@EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class ApiaryBeeEyes extends RenderLayer<BeeRenderState,BeeModel> {
     private static final Identifier EYES=Identifier.fromNamespaceAndPath("residenciasaldeoes","textures/entity/apiary_bee_eyes.png");
     private static final Identifier CUSTOM_MODEL=Identifier.fromNamespaceAndPath("minecraft","optifine/cem/bee.jem");
@@ -34,7 +35,7 @@ public final class ApiaryBeeEyes extends RenderLayer<BeeRenderState,BeeModel> {
     }
 
     @SubscribeEvent public static void register(EntityRenderersEvent.AddLayers event){
-        BeeRenderer renderer=event.getEntityRenderer(net.minecraft.world.entity.EntityTypes.BEE);
+        BeeRenderer renderer=event.getRenderer(net.minecraft.world.entity.EntityType.BEE);
         if(renderer!=null)renderer.addLayer(new ApiaryBeeEyes(renderer));
     }
 
@@ -47,7 +48,7 @@ public final class ApiaryBeeEyes extends RenderLayer<BeeRenderState,BeeModel> {
         var texture=resources.getResource(renderer.getTextureLocation(state));
         if(texture.filter(resource->(resource.sourcePackId().equals("vanilla") || resource.sourcePackId().equals("Default"))).isPresent()
             &&resources.getResource(CUSTOM_MODEL).isEmpty()&&resources.getResource(CUSTOM_MODEL_EMF).isEmpty()){
-            collector.submitModel(getParentModel(), state, pose, RenderTypes.entityCutout(EYES), light, OverlayTexture.NO_OVERLAY, -1);
+            collector.submitModel(getParentModel(), state, pose, RenderTypes.entityCutout(EYES), light, OverlayTexture.NO_OVERLAY, 0, null);
         }else if(bee.tickCount>=sparkles.getOrDefault(bee,0)){
             sparkles.put(bee,bee.tickCount+80);
             Minecraft.getInstance().level.addParticle(ParticleTypes.END_ROD,bee.getX(),bee.getY()+bee.getBbHeight()+.13,bee.getZ(),0,.01,0);

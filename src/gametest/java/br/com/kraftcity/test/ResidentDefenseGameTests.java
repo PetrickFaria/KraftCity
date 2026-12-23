@@ -4,7 +4,7 @@ import br.com.kraftcity.employment.Employment;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -19,18 +19,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentDefenseGameTests {
     private record Scene(IsolatedGameTestArea area, ServerLevel level, BlockPos origin, Villager villager) {}
 
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_zombie_vanilla_combat", maxTicks=320)
     public static void zombie_and_husk_use_their_attacks_on_residents(GameTestHelper h) {
         start(h, 165888, false, scene -> {
-            var zombie = spawn(scene, net.minecraft.world.entity.EntityTypes.ZOMBIE, 7);
+            var zombie = spawn(scene, net.minecraft.world.entity.EntityType.ZOMBIE, 7);
             var husk = new Zombie[1];
             float initial = scene.villager.getHealth();
             h.startSequence().thenWaitUntil(() -> check(zombie.getTarget() == scene.villager, "Zombie did not acquire the resident"))
@@ -38,7 +34,7 @@ public final class ResidentDefenseGameTests {
                 .thenExecute(() -> {
                     check(scene.villager.getLastHurtByMob() == zombie, "Wrong damage source");
                     zombie.discard();
-                    husk[0] = spawn(scene, net.minecraft.world.entity.EntityTypes.HUSK, 7);
+                    husk[0] = spawn(scene, net.minecraft.world.entity.EntityType.HUSK, 7);
                 }).thenWaitUntil(() -> check(husk[0].getTarget() == scene.villager, "Husk did not acquire the resident"))
                 .thenWaitUntil(() -> check(scene.villager.getLastHurtByMob() == husk[0], "Husk did not land a melee hit"))
                 .thenExecute(() -> finish(scene, husk[0])).thenSucceed();
@@ -48,7 +44,7 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_skeleton_vanilla_combat", maxTicks=380)
     public static void skeleton_fires_arrows_at_a_registered_resident(GameTestHelper h) {
         start(h, 166912, false, scene -> {
-            var skeleton = spawn(scene, net.minecraft.world.entity.EntityTypes.SKELETON, 10);
+            var skeleton = spawn(scene, net.minecraft.world.entity.EntityType.SKELETON, 10);
             skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
             h.startSequence().thenWaitUntil(() -> check(skeleton.getTarget() == scene.villager, "Skeleton did not acquire the resident"))
                 .thenWaitUntil(() -> check(!scene.level.getEntitiesOfClass(AbstractArrow.class,
@@ -61,8 +57,8 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_drowned_and_stray", maxTicks=350)
     public static void drowned_and_stray_can_select_residents_at_night(GameTestHelper h) {
         start(h, 172032, false, scene -> {
-            var drowned = spawn(scene, net.minecraft.world.entity.EntityTypes.DROWNED, 11);
-            var stray = spawn(scene, net.minecraft.world.entity.EntityTypes.STRAY, 10);
+            var drowned = spawn(scene, net.minecraft.world.entity.EntityType.DROWNED, 11);
+            var stray = spawn(scene, net.minecraft.world.entity.EntityType.STRAY, 10);
             stray.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
             h.startSequence().thenWaitUntil(() -> {
                 check(drowned.getTarget() == scene.villager, "Drowned missed the resident at night");
@@ -75,7 +71,7 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_spider_brightness", maxTicks=380)
     public static void spider_targets_residents_in_darkness_and_stays_neutral_in_daylight(GameTestHelper h) {
         start(h, 167936, false, scene -> {
-            var spider = spawn(scene, net.minecraft.world.entity.EntityTypes.SPIDER, 7);
+            var spider = spawn(scene, net.minecraft.world.entity.EntityType.SPIDER, 7);
             br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 1000);
             scene.level.updateSkyBrightness();
             h.startSequence().thenExecuteFor(45, () -> {
@@ -92,7 +88,7 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_creeper_vanilla_pursuit", maxTicks=350)
     public static void creeper_ignores_resident_and_still_uses_vanilla_fuse_against_player(GameTestHelper h) {
         start(h, 168960, false, scene -> {
-            var creeper = spawn(scene, net.minecraft.world.entity.EntityTypes.CREEPER, 2);
+            var creeper = spawn(scene, net.minecraft.world.entity.EntityType.CREEPER, 2);
             var player = ForgeFixtures.survivalPlayer(scene.level,
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "CreeperTarget"));
             var initialHealth = scene.villager.getHealth();
@@ -117,7 +113,7 @@ public final class ResidentDefenseGameTests {
     public static void resident_evades_a_creeper_and_reaches_a_safe_home_in_daylight(GameTestHelper h) {
         start(h, 169984, true, scene -> {
             br.com.kraftcity.test.ForgeFixtures.setDayTime(scene.level, 1000);
-            var creeper = spawn(scene, net.minecraft.world.entity.EntityTypes.CREEPER, 6);
+            var creeper = spawn(scene, net.minecraft.world.entity.EntityType.CREEPER, 6);
             primeForEscape(creeper);
             var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
             var start = scene.villager.position();
@@ -137,7 +133,7 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_unsafe_home_route", maxTicks=430)
     public static void resident_moves_away_when_a_creeper_blocks_the_way_home(GameTestHelper h) {
         start(h, 173056, true, scene -> {
-            var creeper = spawn(scene, net.minecraft.world.entity.EntityTypes.CREEPER, -4);
+            var creeper = spawn(scene, net.minecraft.world.entity.EntityType.CREEPER, -4);
             primeForEscape(creeper);
             var start = scene.villager.position();
             var home = ResidenceData.get(scene.level).owner(scene.villager.getUUID());
@@ -158,8 +154,8 @@ public final class ResidentDefenseGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/resident_neutral_mobs", maxTicks=240)
     public static void neutral_enderman_and_zombified_piglin_keep_their_aggro_rules(GameTestHelper h) {
         start(h, 171008, false, scene -> {
-            var enderman = spawn(scene, net.minecraft.world.entity.EntityTypes.ENDERMAN, 8);
-            var piglin = spawn(scene, net.minecraft.world.entity.EntityTypes.ZOMBIFIED_PIGLIN, 7);
+            var enderman = spawn(scene, net.minecraft.world.entity.EntityType.ENDERMAN, 8);
+            var piglin = spawn(scene, net.minecraft.world.entity.EntityType.ZOMBIFIED_PIGLIN, 7);
             h.startSequence().thenExecuteFor(80, () ->
                 check(enderman.getTarget() == null && piglin.getTarget() == null, "A neutral mob attacked without provocation"))
                 .thenExecute(() -> finish(scene, enderman, piglin)).thenSucceed();
@@ -174,7 +170,7 @@ public final class ResidentDefenseGameTests {
         area.whenReady(h, () -> {
             var level = h.getLevel();
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);
-            level.getServer().setWeatherParameters(10000, 0, false, false);
+            level.setWeatherParameters(10000, 0, false, false);
             for (var cell : BlockPos.betweenClosed(origin.offset(-15, 0, -8), origin.offset(23, 0, 8)))
                 level.setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
             var anchor = origin.west(8);

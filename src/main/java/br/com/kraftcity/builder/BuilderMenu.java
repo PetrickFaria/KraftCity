@@ -58,30 +58,30 @@ public final class BuilderMenu extends AbstractContainerMenu {
         contract=s==null?new SimpleContainer(32):s;
         inventory=viewingPersonal?(data==null?new SimpleContainer(BuilderData.STORAGE):data.personalStock(selected)):stock;
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)
-            addSlot(new Slot(inventory,row*9+col,258+18*col,38+18*row, Slot.Section.CONTAINER){
+            addSlot(new Slot(inventory,row*9+col,258+18*col,38+18*row){
                 @Override public boolean isActive(){return page==PROJECTS;}
             });
-        addSlot(new Slot(stock,BuilderData.INK,258,68, Slot.Section.CONTAINER){
+        addSlot(new Slot(stock,BuilderData.INK,258,68){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.INK_SAC);}
         });
-        addSlot(new Slot(stock,BuilderData.EMERALDS,258,41, Slot.Section.CONTAINER){
+        addSlot(new Slot(stock,BuilderData.EMERALDS,258,41){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
-        addSlot(new Slot(stock,BuilderData.BLANK,204,108, Slot.Section.CONTAINER){
+        addSlot(new Slot(stock,BuilderData.BLANK,204,108){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(BuilderModule.BLANK.get());}
         });
-        addSlot(new Slot(stock,BuilderData.OUTPUT,396,108, Slot.Section.RESULT){
+        addSlot(new Slot(stock,BuilderData.OUTPUT,396,108){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return false;}
         });
-        addSlot(new Slot(stock,BuilderData.PLAN,204,166, Slot.Section.CONTAINER){
+        addSlot(new Slot(stock,BuilderData.PLAN,204,166){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return confirmedPaper(stack);}
         });
-        addSlot(new Slot(contract,EmploymentData.PAYMENT,8,241, Slot.Section.CONTAINER){
+        addSlot(new Slot(contract,EmploymentData.PAYMENT,8,241){
             @Override public boolean isActive(){return page==PREPARATION;}
             @Override public boolean mayPlace(ItemStack stack){return stack.is(Items.EMERALD);}
         });
@@ -91,7 +91,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
 
     private void playerSlot(Inventory inventory,int index,int x,int y){
-        addSlot(new Slot(inventory,index,x,y, index < 9 ? Slot.Section.HOTBAR : Slot.Section.INVENTORY){
+        addSlot(new Slot(inventory,index,x,y){
             @Override public boolean isActive(){return page!=SETTINGS;}
         });
     }
@@ -141,7 +141,7 @@ public final class BuilderMenu extends AbstractContainerMenu {
     }
     public void sync(ServerPlayer p){var d=BuilderData.get(p.level());boolean lib=lastLibrary!=d.library.size();lastLibrary=d.library.size();BuilderNetwork.send(p,this,lib);}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)sync(p);}super.broadcastChanges();}
-    @Override public void clicked(int slot,int button,ContainerInput type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
+    @Override public void clicked(int slot,int button,ClickType type,Player p){if(stillValid(p)&&(slot<0||slot<slots.size()&&getSlot(slot).isActive()))super.clicked(slot,button,type,p);}
     @Override public boolean canDragTo(Slot slot){return slot.isActive()&&super.canDragTo(slot);}
     @Override public boolean canTakeItemForPickAll(ItemStack item,Slot slot){
         return slot.isActive()&&super.canTakeItemForPickAll(item,slot);

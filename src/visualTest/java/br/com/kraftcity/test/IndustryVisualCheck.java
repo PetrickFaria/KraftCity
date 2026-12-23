@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.employment.*;
 import br.com.kraftcity.industry.*;
 import br.com.kraftcity.employment.client.WorkScreen;
@@ -20,12 +22,12 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 
 /** Six production scenes use the same public server jobs and synchronized menus as real play. */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid="residenciasaldeoes",value=net.neoforged.api.distmarker.Dist.CLIENT)
 public final class IndustryVisualCheck {
     private static String pendingCapture,completedCapture;
 
-    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void captureFrame(net.minecraftforge.event.TickEvent.RenderTickEvent.Post event){
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void captureFrame(net.neoforged.neoforge.event.tick.RenderTickEvent.Post event){
         if(pendingCapture==null)return;
         var mc=Minecraft.getInstance();
         Screenshot.grab(new File("../build"),pendingCapture,mc.gameRenderer.mainRenderTarget(), 1, message->{});
@@ -60,11 +62,11 @@ public final class IndustryVisualCheck {
             // Keep every stored stack untouched for the final fresh-JVM conservation assertion.
             ResidenceData.get(l).unlinkResidents(l,l.dimension(),original);
         }
-        br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.getServer().setWeatherParameters(10000,0,false,false);var pos=post(i);p.teleportTo(l,pos.getX()+.5,pos.getY(),pos.getZ()+2.5, java.util.Set.of(),180F,20F, true);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.setWeatherParameters(10000,0,false,false);var pos=post(i);p.teleportTo(l,pos.getX()+.5,pos.getY(),pos.getZ()+2.5, java.util.Set.of(),180F,20F, true);
         for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){l.setBlock(pos.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(pos.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(7)).forEach(Entity::discard);
         var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setNoAi(true);v.setPermanentlyInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
+        var v=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setNoAi(true);v.setInvulnerable(true);v.setAge(0);v.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);l.addFreshEntity(v);
         check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Industry visual home");ResidenceData.get(l).renameResident(v.getUUID(),profession.label+" Industrial");
         l.setBlock(pos,WorkModule.INDUSTRIAL.get().defaultBlockState(),3);var s=station(l,i);s.setItem(31,new ItemStack(Items.EMERALD,10));check(Employment.hire(p,s,v.getUUID(),profession).equals("ok"),"Industry visual hire");ids.put(profession,s.id);
         var target=pos.east();
@@ -76,13 +78,13 @@ public final class IndustryVisualCheck {
             case BUTCHER->{
                 check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
-                var cow=animal(l,s,net.minecraft.world.entity.EntityTypes.COW);
+                var cow=animal(l,s,net.minecraft.world.entity.EntityType.COW);
                 v.setPos(v.position().add(0,1,0));
                 cow.setPos(v.position().add(.8,0,0));
                 s.industry.store("visual_herd_cow", net.minecraft.core.UUIDUtil.CODEC,cow.getUUID());
                 v.setNoAi(false);
             }
-            case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,net.minecraft.world.entity.EntityTypes.SHEEP);}
+            case SHEPHERD->{s.setItem(27,new ItemStack(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get()));animal(l,s,net.minecraft.world.entity.EntityType.SHEEP);}
             case FISHERMAN->{
                 s.setItem(EmploymentData.TOOL,new ItemStack(IndustrialTools.RODS.get(IndustrialTools.STONE).get()));
                 var water=pos.below(2);
@@ -99,7 +101,7 @@ public final class IndustryVisualCheck {
                         "Incorrect breeder pen capacity");
                 check(HerdQuotas.adjust(l,s,HerdQuotas.Species.COW,1),"Could not reserve a cow space");
                 s.setItem(0,new ItemStack(Items.BUCKET));
-                var cow=animal(l,s,net.minecraft.world.entity.EntityTypes.COW);
+                var cow=animal(l,s,net.minecraft.world.entity.EntityType.COW);
                 v.setPos(v.position().add(0,1,0));
                 cow.setPos(v.position().add(.8,0,0));
                 v.setNoAi(false);
@@ -109,7 +111,7 @@ public final class IndustryVisualCheck {
                 s.setItem(1,new ItemStack(IndustrialTools.SHEARS.get(3).get()));
                 s.setItem(29,new ItemStack(Items.DANDELION));
                 v.setPos(pos.getX()+.5,pos.getY()+1,pos.getZ()+1.5);
-                var bee=net.minecraft.world.entity.EntityTypes.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                var bee=net.minecraft.world.entity.EntityType.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 bee.setNoAi(true);
                 bee.setPos(target.getX()+.5,target.getY()+1,target.getZ()+.5);
                 var attempt=new net.minecraft.nbt.CompoundTag();
@@ -136,7 +138,7 @@ public final class IndustryVisualCheck {
             case FARMER->count(s,Items.WHEAT)>0;
             case BUTCHER->count(s,Items.BUCKET)==1&&count(s,Items.MILK_BUCKET)==0
                 &&s.industry.getListOrEmpty("butcher_herd").size()==1;
-            case SHEPHERD->count(s,Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE))>0;
+            case SHEPHERD->count(s,br.com.kraftcity.test.ForgeFixtures.wool(net.minecraft.world.item.DyeColor.WHITE).asItem())>0;
             case FISHERMAN->count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)==1
                 &&WorkforceData.get(l).progress(v.getUUID(),profession.id()).xp()==1;
             case BREEDER->count(s,Items.MILK_BUCKET)==1;
@@ -152,7 +154,7 @@ public final class IndustryVisualCheck {
             l.setBlock(hivePos.relative(ready.getValue(BeehiveBlock.FACING)),Blocks.STONE.defaultBlockState(),3);
             l.setBlock(hivePos,ready,3);
             var hive=(net.minecraft.world.level.block.entity.BeehiveBlockEntity)l.getBlockEntity(hivePos);
-            br.com.kraftcity.test.ForgeFixtures.storeBee(hive, net.minecraft.world.entity.EntityTypes.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND), false, 0);
+            br.com.kraftcity.test.ForgeFixtures.storeBee(hive, net.minecraft.world.entity.EntityType.BEE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND), false, 0);
             IndustrialWork.tick(l,s);
             check(count(s,Items.HONEY_BOTTLE)==1&&hive.getOccupantCount()==2
                     &&hive.getBlockState().getValue(BeehiveBlock.HONEY_LEVEL)==5,"Premature harvest before restart");
@@ -170,10 +172,10 @@ public final class IndustryVisualCheck {
     private static void toggle(Minecraft mc){
         var menu=(WorkMenu)mc.player.containerMenu;
         if(menu.fieldLayout&&!menu.settingsPage)press(mc,"›");
-        PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+        PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
     }
     private static Block arcaneBlock(){
-        var registry=net.minecraftforge.registries.ForgeRegistries.BLOCKS;
+        var registry=net.minecraft.core.registries.BuiltInRegistries.BLOCK;
         return registry.containsKey(ARCANE)?registry.getValue(ARCANE):null;
     }
 
@@ -194,7 +196,7 @@ public final class IndustryVisualCheck {
             var owner=(net.minecraft.world.Container)inventory.invoke(storage,player.getUUID(),channel.getInt(tile));
             var stranger=(net.minecraft.world.Container)inventory.invoke(storage,UUID.randomUUID(),channel.getInt(tile));
             check(owner.isEmpty()&&stranger.isEmpty(),"Unexpected stock in Arcane test channels");
-            check(tile.getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER).orElseThrow(IllegalStateException::new)
+            check(tile.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK).orElseThrow(IllegalStateException::new)
                 .getSlots()==0,"Arcane version no longer exposes its zero-slot automation capability");
             br.com.kraftcity.logistics.DiscardChests.deposit(level,station,worker,target,offer,"deposit");
             check(station.getItem(slot).isEmpty()&&owner.countItem(Items.COBBLESTONE)==4&&stranger.isEmpty(),
@@ -210,7 +212,7 @@ public final class IndustryVisualCheck {
     }
 
     private static void press(Minecraft mc,String label){
-        var button=mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+        var button=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
             .map(net.minecraft.client.gui.components.Button.class::cast)
             .filter(b->b.getMessage().getString().equals(label)).findFirst().orElseThrow();
         button.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
@@ -221,14 +223,14 @@ public final class IndustryVisualCheck {
         var playerId=mc.player.getUUID();
         var target=post(0).south().east();
         if(phase==6){
-            if(!(mc.gui.screen() instanceof WorkScreen)
+            if(!(mc.screen instanceof WorkScreen)
                 ||!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)return false;
             if(!menu.settingsPage)press(mc,"›");
             if(!captureReady("visual-farmer-discard-unbound.png"))return false;
             press(mc,"Vincular Baú");
         }
         if(phase==11){
-            if(mc.gui.screen()!=null)return false;
+            if(mc.screen!=null)return false;
             mc.gameMode.useItemOn(mc.player,net.minecraft.world.InteractionHand.MAIN_HAND,
                 new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(target),
                     net.minecraft.core.Direction.UP,target,false));
@@ -246,13 +248,13 @@ public final class IndustryVisualCheck {
                 });
                 return false;
             }
-            if(!(mc.gui.screen() instanceof WorkScreen)
+            if(!(mc.screen instanceof WorkScreen)
                 ||!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)return false;
             check(menu.snapshot.discardLinked(),"Bound chest was missing from the menu");
             if(!menu.settingsPage)press(mc,"›");
             if(!captureReady("visual-farmer-discard-linked.png"))return false;
             press(mc,"Desvincular Baú");
-            check(mc.gui.screen() instanceof br.com.kraftcity.client.gui.KraftConfirmScreen,"No unlink confirmation");
+            check(mc.screen instanceof br.com.kraftcity.client.gui.KraftConfirmScreen,"No unlink confirmation");
         }
         if(phase==24){
             if(!captureReady("visual-farmer-discard-confirm.png"))return false;
@@ -306,9 +308,9 @@ public final class IndustryVisualCheck {
             var home = COLLECTOR_POST.north(3).below();
             level.setBlock(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(), 3);
             ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(9, 9);
-            var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var worker = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setAge(0);
-            worker.setPermanentlyInvulnerable(true);
+            worker.setInvulnerable(true);
             worker.setNoAi(true);
             worker.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(COLLECTOR_POST.south()));
             level.addFreshEntity(worker);
@@ -343,11 +345,11 @@ public final class IndustryVisualCheck {
             collectorDelivered = true;
         });
         check(collectorFrames < 550, "Collector delivery or area selection timed out at " + collectorSelection);
-        if (!collectorDelivered || !(mc.gui.screen() instanceof WorkScreen screen) || !(mc.player.containerMenu instanceof WorkMenu menu)
+        if (!collectorDelivered || !(mc.screen instanceof WorkScreen screen) || !(mc.player.containerMenu instanceof WorkMenu menu)
                 || menu.snapshot == null) return false;
         check(menu.profession == Profession.COLLECTOR && menu.slots.size() == EmploymentData.COMMON + 36,
                 "Collector menu slots");
-        var choices=mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+        var choices=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
             .map(net.minecraft.client.gui.components.Button.class::cast)
             .filter(button->button.getMessage().getString().contains("×")).toList();
         check(choices.stream().map(button->button.getMessage().getString()).toList()
@@ -429,7 +431,7 @@ public final class IndustryVisualCheck {
             }
             if(phase==0)mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
             if(phase==45){
-                check(mc.gui.screen() instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu,"Industry menu missing");
+                check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu,"Industry menu missing");
                 var menu=(WorkMenu)mc.player.containerMenu;
                 int slots=switch(menu.profession){
                     case FARMER,BEEKEEPER->66;
@@ -441,9 +443,9 @@ public final class IndustryVisualCheck {
                 check(menu.slots.size()==slots-9&&menu.snapshot!=null,"Industry menu not synchronized for "+menu.profession);
             }
             if(i==1||i==4){
-                if(phase==29)herdClick((WorkScreen)mc.gui.screen(),"Galinha",0);
+                if(phase==29)herdClick((WorkScreen)mc.screen,"Galinha",0);
                 if(phase==38){
-                    var screen=(WorkScreen)mc.gui.screen();
+                    var screen=(WorkScreen)mc.screen;
                     if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==1,
                         "Left click did not update the server and client counters"))return;
                     check(screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
@@ -453,7 +455,7 @@ public final class IndustryVisualCheck {
                     herdClick(screen,"Galinha",1);
                 }
                 if(phase==49){
-                    var screen=(WorkScreen)mc.gui.screen();
+                    var screen=(WorkScreen)mc.screen;
                     if(waitingForBounds(HerdQuotas.configured(screen.getMenu().snapshot.herdQuotas(),HerdQuotas.Species.CHICKEN)==0,
                         "Right click did not decrement the server counter"))return;
                     System.out.println("HERD_"+screen.getMenu().profession.name()+"_MOUSE_BUTTONS_PASSED");
@@ -462,7 +464,7 @@ public final class IndustryVisualCheck {
             if(i==0&&phase==35){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.level()==2&&menu.snapshot.size()==5,"Lv2 changed the active area");
-                var buttons=mc.gui.screen().children().stream().filter(w->w instanceof net.minecraft.client.gui.components.Button)
+                var buttons=mc.screen.children().stream().filter(w->w instanceof net.minecraft.client.gui.components.Button)
                     .map(w->(net.minecraft.client.gui.components.Button)w).toList();
                 check(buttons.stream().anyMatch(button->button.getMessage().getString().equals("9×9")&&!button.active),"Lv2 unlocked 9×9");
                 var seven=buttons.stream().filter(button->button.getMessage().getString().equals("7×7")).findFirst().orElseThrow();
@@ -473,7 +475,7 @@ public final class IndustryVisualCheck {
             if(i==5&&phase==52){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.size()==11&&menu.snapshot.level()==1,"Apiary client did not receive its new initial area");
-                var sizes=mc.gui.screen().children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
+                var sizes=mc.screen.children().stream().filter(net.minecraft.client.gui.components.Button.class::isInstance)
                     .map(net.minecraft.client.gui.components.Button.class::cast)
                     .filter(button->button.getMessage().getString().contains("×")).toList();
                 check(sizes.stream().map(button->button.getMessage().getString()).toList()
@@ -590,7 +592,7 @@ public final class IndustryVisualCheck {
                     "Butcher herd registration lost");
                 System.out.println("BUTCHER_HERD_WORLD_RESTART_PASSED");
             }
-            if(i==2)check(count(s,Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE))>0&&s.getItem(27).is(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get())
+            if(i==2)check(count(s,br.com.kraftcity.test.ForgeFixtures.wool(net.minecraft.world.item.DyeColor.WHITE).asItem())>0&&s.getItem(27).is(IndustrialTools.SHEARS.get(IndustrialTools.STONE).get())
                 &&s.getItem(27).getDamageValue()>0,"Shepherd output or worn stone shears lost");
             if(i==3)check(count(s,Items.COD)+count(s,Items.SALMON)+count(s,Items.TROPICAL_FISH)+count(s,Items.PUFFERFISH)>0
                 &&s.getItem(27).is(IndustrialTools.RODS.get(IndustrialTools.STONE).get())&&s.getItem(27).getDamageValue()>0,"Fish output or worn stone rod lost");

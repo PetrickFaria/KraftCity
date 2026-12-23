@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -46,12 +46,8 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
 /** An isolated, replayable district. The observer records transitions without steering residents. */
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentDistrictGameTests {
     private static final BlockPos OFFSET = new BlockPos(32768, 0, 28672);
     private static final int[] STOREYS = {1, 2, 5, 10};
@@ -153,7 +149,7 @@ public final class ResidentDistrictGameTests {
                         : navigation.isDone() ? "no_route" : "walking";
                 trace.append(String.format(Locale.ROOT,
                         "%d\t%d\t%s\t%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\t%d%n",
-                        elapsed, level.getOverworldClockTime(), worker.getUUID(), station.profession.path,
+                        elapsed, level.getDayTime(), worker.getUUID(), station.profession.path,
                         progress.level(), hunger, home.toShortString(), station.pos.toShortString(),
                         worker.blockPosition().toShortString(), owner, target == null ? "-" : target.toShortString(),
                         path == null ? "-" : path.getNextNodeIndex() + "/" + path.getNodeCount(),
@@ -196,7 +192,7 @@ public final class ResidentDistrictGameTests {
                 residents.add(resident);
             }
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13200);
-            level.getServer().setWeatherParameters(0, 10000, true, true);
+            level.setWeatherParameters(0, 10000, true, true);
             level.setRainLevel(1);
             level.setThunderLevel(1);
             h.startSequence().thenWaitUntil(() -> {
@@ -206,7 +202,7 @@ public final class ResidentDistrictGameTests {
                                     + " via " + resident.worker.getNavigation().getTargetPos());
                 }
             }).thenExecute(() -> {
-                level.getServer().setWeatherParameters(10000, 0, false, false);
+                level.setWeatherParameters(10000, 0, false, false);
                 level.setRainLevel(0);
                 level.setThunderLevel(0);
                 residents.forEach(resident -> resident.worker.discard());
@@ -235,7 +231,7 @@ public final class ResidentDistrictGameTests {
     private static void runDistrict(GameTestHelper h, IsolatedGameTestArea district, ServerLevel level, BlockPos origin,
                                     Scenario scenario, int duration) {
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 10650);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var residents = new ArrayList<Observation>();
@@ -387,7 +383,7 @@ public final class ResidentDistrictGameTests {
         level.setBlockAndUpdate(home, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity) level.getBlockEntity(home)).setDimensions(7, 3);
         var bed = home.offset(-2, 1, -2);
-        var foot = Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        var foot = br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
         level.setBlockAndUpdate(bed.south(), foot);
         level.setBlockAndUpdate(bed, foot.setValue(BedBlock.PART, BedPart.HEAD));
         level.setBlockAndUpdate(bed.east(4).south(), foot);

@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.resources.ResourceKey;
@@ -27,7 +27,35 @@ public class WorkBlock extends BaseEntityBlock {
     @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext c){return defaultBlockState().setValue(FACING,c.getHorizontalDirection().getOpposite());}
     public final Profession.Sector sector;
     public final Profession profession;
-    public WorkBlock(ResourceKey<Block> id, Profession.Sector sector,Profession profession){super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD).strength(2.5F).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.IMMOVEABLE));this.sector=sector;this.profession=profession;registerDefaultState(stateDefinition.any().setValue(FACING,net.minecraft.core.Direction.NORTH));}
+    private static final com.mojang.serialization.MapCodec<WorkBlock> CODEC =
+            com.mojang.serialization.codecs.RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    propertiesCodec(),
+                    com.mojang.serialization.Codec.STRING.xmap(Profession.Sector::valueOf, Enum::name)
+                            .fieldOf("sector").forGetter(block -> block.sector),
+                    com.mojang.serialization.Codec.STRING.xmap(Profession::valueOf, Enum::name)
+                            .optionalFieldOf("profession").forGetter(block -> java.util.Optional.ofNullable(block.profession))
+            ).apply(instance, (properties, sector, profession) -> new WorkBlock(properties, sector, profession.orElse(null))));
+
+    public WorkBlock(ResourceKey<Block> id, Profession.Sector sector, Profession profession) {
+        this(workProperties(id), sector, profession);
+    }
+
+    protected static BlockBehaviour.Properties workProperties(ResourceKey<Block> id) {
+        return BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.WOOD)
+                .strength(2.5F).sound(SoundType.WOOD).pushReaction(PushReaction.BLOCK);
+    }
+
+    protected WorkBlock(BlockBehaviour.Properties properties, Profession.Sector sector, Profession profession) {
+        super(properties);
+        this.sector = sector;
+        this.profession = profession;
+        registerDefaultState(stateDefinition.any().setValue(FACING, net.minecraft.core.Direction.NORTH));
+    }
+
+    @Override protected com.mojang.serialization.MapCodec<? extends WorkBlock> codec() {
+        return CODEC;
+    }
+
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new WorkBlockEntity(pos,state);}
     @Override public RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     @Override public InteractionResult useItemOn(ItemStack used, BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){

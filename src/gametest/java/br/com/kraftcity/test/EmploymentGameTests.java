@@ -20,10 +20,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.*;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.*;
+import br.com.kraftcity.test.GameTest;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class EmploymentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void discarded_capture_resident_rebinds_history_without_automatic_employment(GameTestHelper h){
@@ -32,7 +30,7 @@ public final class EmploymentGameTests {
         var workforce=WorkforceData.get(f.level);workforce.setProgress(old,Profession.FARMER.id(),5,456);
         CompoundTag captured=f.resident.getPersistentData().copy();f.resident.discard();
         check(f.station.worker==null,"Discard left a ghost worker");
-        var replacement=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,3));replacement.setNoAi(true);replacement.setAge(0);replacement.getPersistentData().merge(captured);
+        var replacement=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(3,2,3));replacement.setNoAi(true);replacement.setAge(0);replacement.getPersistentData().merge(captured);
         check(ResidenceData.get(f.level).reconcileCapturedResident(f.level,replacement),"Capture identity was not restored");
         check(workforce.progress(replacement.getUUID(),Profession.FARMER.id()).level()==5&&workforce.progress(replacement.getUUID(),Profession.FARMER.id()).xp()==456,"Capture lost profession history");
         check(f.station.worker==null&&workforce.worker(replacement.getUUID()).orElseThrow().workstation().isEmpty(),"Capture automatically restored employment");
@@ -54,10 +52,10 @@ public final class EmploymentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void candidate_filter_excludes_babies_nitwits_vanilla_workers_and_nonresidents(GameTestHelper h){
         var f=fixture(h,Profession.Sector.INDUSTRIAL);
-        var baby=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
-        var nitwit=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().withProfession(nitwit.registryAccess(), VillagerProfession.NITWIT));
-        var farmer=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().withProfession(farmer.registryAccess(), VillagerProfession.FARMER));
-        var outsider=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));outsider.setAge(0);outsider.setNoAi(true);
+        var baby=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,2,3));baby.setAge(-24000);baby.setNoAi(true);
+        var nitwit=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,2,4));nitwit.setAge(0);nitwit.setNoAi(true);nitwit.setVillagerData(nitwit.getVillagerData().withProfession(nitwit.registryAccess(), VillagerProfession.NITWIT));
+        var farmer=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,2,5));farmer.setAge(0);farmer.setNoAi(true);farmer.setVillagerData(farmer.getVillagerData().withProfession(farmer.registryAccess(), VillagerProfession.FARMER));
+        var outsider=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,2,6));outsider.setAge(0);outsider.setNoAi(true);
         var homes=ResidenceData.get(f.level);for(Villager v:List.of(baby,nitwit,farmer))homes.link(f.level,f.home,v);
         var ids=Employment.candidates(f.level).stream().map(Villager::getUUID).toList();
         check(ids.contains(f.resident.getUUID()),"Eligible resident missing");
@@ -99,7 +97,7 @@ public final class EmploymentGameTests {
             var profession=jobs.get(i);
             var pos=home.offset(6+i%4*2,0,i/4*2);
             level.setBlockAndUpdate(pos,WorkModule.PROFESSIONAL.get(profession).get().defaultBlockState());
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setPos(Vec3.atBottomCenterOf(pos.above()));
             worker.setAge(0);worker.setNoAi(true);
             level.addFreshEntity(worker);
@@ -120,7 +118,7 @@ public final class EmploymentGameTests {
             stations.add(station);
         }
         var sequence=h.startSequence();
-        long initialDay=level.getOverworldClockTime();
+        long initialDay=level.getDayTime();
         for(int day=0;day<4;day++){
             long phase=initialDay+(day+1)*24000L;
             sequence.thenExecuteAfter(15,()->{
@@ -156,7 +154,7 @@ public final class EmploymentGameTests {
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setDimensions(11, 11);
         h.setBlock(new BlockPos(8,1,2),Blocks.STONE);
         h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
-        var resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
+        var resident=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),home,resident).equals("ok"),"Fixture resident link failed");
         player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         check(player.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64,"Fake player was not positioned near the workstation: "+player.position());
@@ -224,15 +222,15 @@ public final class EmploymentGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void commercial_explicit_pause_cannot_charge(GameTestHelper h){
-        var original=net.minecraftforge.fml.config.ConfigTracker.configSets().get(net.minecraftforge.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
-        EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());
+        var previousEnabled=EmploymentConfig.COMMERCIAL_ENABLED.get();
+        var previousCost=EmploymentConfig.COMMERCIAL_COST.get();
         try{
             EmploymentConfig.COMMERCIAL_ENABLED.set(false);EmploymentConfig.COMMERCIAL_COST.set(-1);
             var f=fixture(h,Profession.Sector.COMMERCIAL);
             check(EmploymentConfig.cost(Profession.Sector.COMMERCIAL)==-1,"Explicit pause ignored");
             check(attempt(f,Profession.BAKER).equals("pending"),"Paused commercial hire accepted");
             check(f.station.getItem(31).getCount()==30&&f.station.worker==null,"Paused commercial charge occurred");
-        }finally{EmploymentConfig.SPEC.setConfig(original);}
+        }finally{EmploymentConfig.COMMERCIAL_ENABLED.set(previousEnabled);EmploymentConfig.COMMERCIAL_COST.set(previousCost);}
         h.succeed();
     }
 
@@ -252,7 +250,7 @@ public final class EmploymentGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
     public static void competing_players_and_posts_cannot_assign_a_second_worker(GameTestHelper h){
-        var f=fixture(h,Profession.Sector.INDUSTRIAL);var second=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,2));second.setNoAi(true);second.setAge(0);
+        var f=fixture(h,Profession.Sector.INDUSTRIAL);var second=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,2,2));second.setNoAi(true);second.setAge(0);
         ResidenceData.get(f.level).link(f.level,f.home,second);
         check(attempt(f,Profession.FARMER).equals("ok"),"First hire failed");
         var competitor=WorkerActor.get(f.level,new GameProfile(UUID.randomUUID(),"OtherEmployer"));competitor.setPos(f.pos.getX()+.5,f.pos.getY(),f.pos.getZ()+1.5);
@@ -454,7 +452,7 @@ public final class EmploymentGameTests {
         player.connection=new net.minecraft.server.network.ServerGamePacketListenerImpl(server,connection,player,cookie);
         connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(
                 net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess())));
-        helper.addCleanup(passed->channel.finishAndReleaseAll());
+        br.com.kraftcity.test.ForgeFixtures.onCleanup(helper, passed->channel.finishAndReleaseAll());
         return player;
     }
 
@@ -623,7 +621,7 @@ public final class EmploymentGameTests {
         check(!Employment.valid(f.level,id)&&f.station.worker==null,"Dimension mismatch left employment ghost");
         check(WorkforceData.get(f.level).progress(id,Profession.FARMER.id()).xp()==99,"Dimension change erased history");
         f.station.dimension=f.level.dimension();check(attempt(f,Profession.FARMER).equals("ok"),"Death fixture hire failed");
-        f.resident.hurtServer((net.minecraft.server.level.ServerLevel) f.resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),Float.MAX_VALUE);
+        f.resident.hurtServer((net.minecraft.server.level.ServerLevel) f.resident.level(), net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),Float.MAX_VALUE);
         check(f.station.worker==null&&WorkforceData.get(f.level).progress(id,Profession.FARMER.id()).level()==2,"Death left job or erased history");h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")
@@ -685,7 +683,7 @@ public final class EmploymentGameTests {
         check(WorkerPickup.allows(f.resident,new ItemStack(Items.SHEARS))&&f.player.getMainHandItem()==item
             &&item.getDamageValue()==7&&"preserved".equals(br.com.kraftcity.persistence.ItemMetadata.copy(item).getStringOr("fixture", "")),"Registry ID or held stack changed");
         var serialized=br.com.kraftcity.test.ForgeFixtures.saveEntity(f.resident);
-        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var restored=net.minecraft.world.entity.EntityType.VILLAGER.create(f.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, serialized);
         check(WorkerPickup.allows(restored,item),"Permission was lost when loading the entity");
         check(ForgeFixtures.runCommand(operator, "kraftcity coleta listar")==1,"Cannot list entries");

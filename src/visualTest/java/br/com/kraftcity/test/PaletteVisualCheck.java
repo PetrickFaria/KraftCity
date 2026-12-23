@@ -1,17 +1,17 @@
 package br.com.kraftcity.test;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.client.gui.KraftButton;
 import br.com.kraftcity.employment.client.LimitsButton;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
+@EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class PaletteVisualCheck {
     private record Scene(Screen screen, String name, int limits) {}
     private static Scene pending;
@@ -27,7 +27,7 @@ public final class PaletteVisualCheck {
 
     static boolean captureReady(Minecraft mc, String name, int limits) {
         if (name.equals(completed)) return true;
-        if (!capturing) pending = new Scene(mc.gui.screen(), name, limits);
+        if (!capturing) pending = new Scene(mc.screen, name, limits);
         return false;
     }
 
@@ -37,7 +37,7 @@ public final class PaletteVisualCheck {
         var scene = pending;
         pending = null;
         var mc = Minecraft.getInstance();
-        if (mc.gui.screen() != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
+        if (mc.screen != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
         var scale = mc.getWindow().getGuiScale();
         capturing = true;
         Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> verifyFrame(scene, scale, image));

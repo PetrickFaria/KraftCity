@@ -29,7 +29,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
+import net.neoforged.neoforge.common.CommonHooks;
 
 final class ApiaryHiveStock {
     static final int COMB_RESERVE=6;
@@ -172,7 +172,7 @@ final class ApiaryHiveStock {
         if(!ApiaryWork.visible(level,worker,Vec3.atCenterOf(pos),pos))
             return ApiaryWork.approachHive(level,station,worker,pos);
         if(!IndustrialWork.allowed(level,station,worker,pos,null,"apiary_hive_pickup")
-                ||ForgeHooks.onBlockBreakEvent(level,GameType.SURVIVAL,IndustrialWork.actor(level,station,worker),pos)<0
+                ||!br.com.kraftcity.compat.BlockInteraction.canBreak(level,pos,level.getBlockState(pos),IndustrialWork.actor(level,station,worker))
                 ||level.getBlockEntity(pos)!=hive||!ApiaryWork.allHome(level,station,hive)||!station.getItem(slot).isEmpty())return false;
         var state=hive.getBlockState();
         var item=new ItemStack(state.getBlock());
@@ -183,7 +183,7 @@ final class ApiaryHiveStock {
         station.setItem(slot,item);
         station.setChanged();
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         return true;
     }
 
@@ -216,7 +216,7 @@ final class ApiaryHiveStock {
         if(!success)return false;
         station.setChanged();
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         return true;
     }
 

@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -26,9 +28,9 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
 public final class MinerWork {
     private static final String SELECT="KraftCityMiningSelection";
@@ -381,7 +383,7 @@ public final class MinerWork {
             var grid=net.minecraft.world.item.crafting.CraftingInput.ofPositioned(3,3,cells).input();
             var recipe=level.getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid,level).orElse(null);
             if(recipe==null)continue;
-            var stairs=recipe.value().assemble(grid);
+            var stairs=recipe.value().assemble(grid,level.registryAccess());
             if(!(stairs.getItem() instanceof BlockItem block)||!(block.getBlock() instanceof StairBlock)||stairs.getCount()!=4)continue;
             for(int missing=6-count;missing>0;missing-=4){
                 if(!WorkshopMaterials.addBoards(level,stock,stack->stack.is(type)))return false;
@@ -430,7 +432,7 @@ public final class MinerWork {
         stock.removeItem(slot,1);
         WorkshopMaterials.commit(station,stock);
         task.remove("path_waiting");
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         return true;
     }
 
@@ -439,7 +441,7 @@ public final class MinerWork {
     }
 
     private static boolean vanillaPlanks(ItemStack stack) {
-        var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
         return stack.is(ItemTags.PLANKS)&&id!=null&&id.getNamespace().equals("minecraft");
     }
 
@@ -651,7 +653,7 @@ public final class MinerWork {
             active.stage=stage;
             level.destroyBlockProgress(worker.getId(),pos,stage);
         }
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         if(completed<1-1e-9)return true;
         var actor=IndustrialWork.actor(level,station,worker);
         if(!cutAllowed(level,station,worker,pos,block,tool,actor)){
@@ -669,8 +671,8 @@ public final class MinerWork {
         COMPLETED_AT.put(worker,now);
         if(!IndustrialWork.outputs(station,drops,true))
             for(var drop:drops)Block.popResource(level,pos,drop);
-        block.spawnAfterBreak(level,pos,tool,true,worker);
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        block.spawnAfterBreak(level,pos,tool,true);
+        worker.swing(InteractionHand.MAIN_HAND);
         IndustrialRules.wear(level,station,tool);
         var workforce=br.com.kraftcity.workforce.WorkforceData.get(level);
         workforce.awardExperience(worker.getUUID(),Profession.MINER,1);

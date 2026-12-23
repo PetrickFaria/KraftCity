@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BushBlock;
-import net.minecraft.world.level.block.FarmlandBlock;
+import net.minecraft.world.level.block.FarmBlock;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -133,7 +133,7 @@ public final class IndustrialIdle {
         if(!area.contains(center)||!level.hasChunkAt(pos))return false;
         var feet=level.getBlockState(pos);
         var floor=level.getBlockState(pos.below());
-        return !(feet.getBlock() instanceof BushBlock)&&!(floor.getBlock() instanceof FarmlandBlock)
+        return !(feet.getBlock() instanceof BushBlock)&&!(floor.getBlock() instanceof FarmBlock)
             &&!floor.is(Blocks.MAGMA_BLOCK)&&!feet.is(Blocks.POWDER_SNOW)
             &&!(floor.getBlock() instanceof net.minecraft.world.level.block.CampfireBlock)
             &&!feet.isBurning(level,pos)&&!floor.isBurning(level,pos.below())

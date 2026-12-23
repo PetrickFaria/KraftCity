@@ -54,8 +54,8 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 public final class ResidentialMeals {
     private static final String DELIVERY = "kraftcity_residential_meal_delivery";
@@ -226,13 +226,13 @@ public final class ResidentialMeals {
 
     private static boolean allowed(ServerLevel level,Villager resident) {
         return safeToEat(level,resident)
-                &&(VillagerResidenceEvents.civilianWorkHours(level.getOverworldClockTime())||VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()))
+                &&(VillagerResidenceEvents.civilianWorkHours(level.getDayTime())||VillagerResidenceEvents.sunsetHours(level.getDayTime()))
                 &&!level.isThundering()&&VillagerResidenceEvents.eligibleMealCourier(level,resident)
                 &&(!Military.isSoldier(resident)||Military.supplyIsSafe(level,Military.station(resident),resident));
     }
 
     private static boolean reserveSunsetSearch(ServerLevel level){
-        if(!VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()))return true;
+        if(!VillagerResidenceEvents.sunsetHours(level.getDayTime()))return true;
         long now=level.getGameTime();
         var slots=SUNSET_SEARCHES.computeIfAbsent(level,key->new SearchSlots());
         if(slots.tick!=now){
@@ -258,8 +258,8 @@ public final class ResidentialMeals {
             home.mealCourier=null;
             data.setDirty();
         }
-        long day=Math.floorDiv(level.getOverworldClockTime(),24_000);
-        if(VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime())
+        long day=Math.floorDiv(level.getDayTime(),24_000);
+        if(VillagerResidenceEvents.sunsetHours(level.getDayTime())
                 &&DELIVERY_SUNSET.getOrDefault(home,Long.MIN_VALUE)!=day){
             DELIVERY_SUNSET.put(home,day);
             NEXT_DELIVERY_SEARCH.put(home,now+Math.floorMod(home.pos.hashCode(),20));
@@ -710,7 +710,7 @@ public final class ResidentialMeals {
             if (stack.isEmpty()) cargo.remove(0);
             else cargo.set(0, br.com.kraftcity.persistence.ItemStackNbt.write(stack));
         }
-        resident.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        resident.swing(InteractionHand.MAIN_HAND);
         level.gameEvent(resident, GameEvent.BLOCK_CHANGE, pos);
         if(cargoCount(job)>0&&nextDeliveryPlate(level,home,resident,job,food,pos))return true;
         saveCargo(resident, job);
@@ -933,8 +933,8 @@ public final class ResidentialMeals {
         }
         var ticket=MealReservations.current(level,resident);
         if (!tags.contains(EATING)) {
-            long day = Math.floorDiv(level.getOverworldClockTime(), 24_000);
-            long time=level.getOverworldClockTime();
+            long day = Math.floorDiv(level.getDayTime(), 24_000);
+            long time=level.getDayTime();
             var station=EmploymentData.get(level).assigned(id);
             boolean dusk=Military.military(station)
                     ?Military.restTransition(level,station)||Military.preparingNightShift(level,station)
@@ -1013,7 +1013,7 @@ public final class ResidentialMeals {
         lookAtMeal(resident, pos);
         if (!task.contains("bite_at")) {
             FarmerLogistics.stopRoute(resident);
-            resident.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+            resident.swing(InteractionHand.MAIN_HAND);
             task.putLong("bite_at", now + EAT_TICKS);
         } else if (now >= task.getLongOr("bite_at", 0L)) {
             var state = level.getBlockState(pos);
@@ -1022,14 +1022,14 @@ public final class ResidentialMeals {
                 ticket.recordProgress(resident,now);
                 ResidentHunger.feed(data, resident, food.residentNutrition());
                 tags.putLong(PARTIAL_MEAL_UNTIL,now+3*SEARCH_INTERVAL);
-                long dayTime=level.getOverworldClockTime();
+                long dayTime=level.getDayTime();
                 var station=EmploymentData.get(level).assigned(id);
                 if(VillagerResidenceEvents.sunsetHours(dayTime)
                         ||Military.military(station)&&Military.restTransition(level,station))
                     tags.putLong(LAST_DUSK_MEAL,Math.floorDiv(dayTime,24_000));
                 level.gameEvent(resident, GameEvent.EAT, pos);
-                level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.NEUTRAL, .8F, 1F);
-                level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, food.particle),
+                level.playSound(null, pos, SoundEvents.GENERIC_EAT.value(), SoundSource.NEUTRAL, .8F, 1F);
+                level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(food.particle)),
                         resident.getX(), resident.getEyeY() - .25, resident.getZ(), 6, .13, .08, .13, .02);
             }
             task.remove("bite_at");
@@ -1337,7 +1337,7 @@ public final class ResidentialMeals {
                 && plate.equals(target.currentBlockPosition())) brain.eraseMemory(memory);
         var look = resident.getLookControl();
         var point = Vec3.atCenterOf(plate);
-        if (look.isLookingAtTarget() && look.getWantedPosition().equals(point)
+        if (look.isLookingAtTarget() && new net.minecraft.world.phys.Vec3(look.getWantedX(), look.getWantedY(), look.getWantedZ()).equals(point)
                 && look instanceof br.com.residenciasaldeoes.mixin.MealLookControlAccessor reset) {
             reset.kraftcity$setLookAtCooldown(0);
         }

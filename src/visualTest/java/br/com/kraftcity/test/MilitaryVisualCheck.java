@@ -22,11 +22,11 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
 
 /** Real menus/packets, guard return, physical combat, vanilla cure and independent JVM restoration. */
-@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid="residenciasaldeoes",value=net.minecraftforge.api.distmarker.Dist.CLIENT)
+@net.neoforged.fml.common.EventBusSubscriber(modid="residenciasaldeoes",value=net.neoforged.api.distmarker.Dist.CLIENT)
 public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
-    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void chat(net.minecraftforge.client.event.SystemMessageReceivedEvent event){
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void chat(net.neoforged.neoforge.client.event.SystemMessageReceivedEvent event){
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
         switch(text.getKey()){
@@ -52,14 +52,14 @@ public final class MilitaryVisualCheck {
     private static EmploymentData.Station station(ServerLevel l){return ((WorkBlockEntity)l.getBlockEntity(POST)).station();}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException(m);}
     private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
-    private static Button button(Minecraft mc,String text){return mc.gui.screen().children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Military button missing: "+text));}
+    private static Button button(Minecraft mc,String text){return mc.screen.children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Military button missing: "+text));}
     private static void click(Minecraft mc,String text){var b=button(mc,text);check(b.active,"Disabled military button "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static ServerPlayer player(Minecraft mc){return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());}
-    private static void setup(ServerPlayer p){var l=p.level();p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);l.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS,false,l.getServer());p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));check(Math.floorMod(l.getOverworldClockTime(),24000)>=13000,"Commercial pause must remain night");
+    private static void setup(ServerPlayer p){var l=p.level();p.setGameMode(net.minecraft.world.level.GameType.CREATIVE);l.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS,false,l.getServer());p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.NIGHT_VISION,6000,0,false,false));check(Math.floorMod(l.getDayTime(),24000)>=13000,"Commercial pause must remain night");
         p.teleportTo(l,POST.getX()+.5,POST.getY(),POST.getZ()+3.5, java.util.Set.of(),180,20, true);
         for(int x=-17;x<=17;x++)for(int z=-17;z<=17;z++){l.setBlock(POST.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<=5;y++)l.setBlock(POST.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.setBlock(HOME.below(),Blocks.STONE.defaultBlockState(),3);ResidenceData.get(l).unlinkAll(l,l.dimension(),HOME);l.setBlock(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(HOME)).setDimensions(11, 11);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.snapTo(POST.getX()+.5,POST.getY(),POST.getZ()+1.5,0,0);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"Military visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Soldado de validação");worker=v.getUUID();
+        var v=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.snapTo(POST.getX()+.5,POST.getY(),POST.getZ()+1.5,0,0);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,HOME,v).equals("ok"),"Military visual residence");ResidenceData.get(l).renameResident(v.getUUID(),"Soldado de validação");worker=v.getUUID();
         l.setBlock(POST,WorkModule.MILITARY.get().defaultBlockState().setValue(WorkBlock.FACING,Direction.SOUTH),3);
         var s=station(l);
         // The copied GameTest world can contain hostiles from earlier fixtures in this post's range.
@@ -74,14 +74,14 @@ public final class MilitaryVisualCheck {
     public static void tick(Minecraft mc,int elapsedTicks){
         if(elapsedTicks==0)mc.getSingleplayerServer().execute(()->setup(player(mc)));
         if(openedAt<0){
-            if(mc.gui.screen() instanceof WorkScreen)openedAt=elapsedTicks;
+            if(mc.screen instanceof WorkScreen)openedAt=elapsedTicks;
             else{
                 check(elapsedTicks<200,"Military hiring screen did not open");
                 return;
             }
         }
         int t=elapsedTicks-openedAt-paymentDelay;
-        if(t==25){check(mc.gui.screen() instanceof WorkScreen,"Military hiring screen");String id=worker.toString().substring(0,6);for(int i=0;i<100&&mc.gui.screen().children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Soldado");}
+        if(t==25){check(mc.screen instanceof WorkScreen,"Military hiring screen");String id=worker.toString().substring(0,6);for(int i=0;i<100&&mc.screen.children().stream().noneMatch(x->x instanceof Button b&&b.getMessage().getString().contains(id));i++)click(mc,">");click(mc,id);click(mc,"Soldado");}
         if(t==30)capture(mc,"visual-military-hiring.png");
         if(t==35)click(mc,"Contratar");
         if(t==41&&!PaymentVisualCheck.ready(mc,9)||t==49&&!PaymentVisualCheck.synchronizedFunds(mc,15,1)){
@@ -91,7 +91,7 @@ public final class MilitaryVisualCheck {
         if(t==41)PaymentVisualCheck.fund(mc,9);
         if(t==49)PaymentVisualCheck.confirm(mc,15,1);
         if(t>=36&&trainedAt<0){
-            if(mc.gui.screen() instanceof SoldierScreen&&mc.player.containerMenu instanceof SoldierMenu m
+            if(mc.screen instanceof SoldierScreen&&mc.player.containerMenu instanceof SoldierMenu m
                     &&m.slots.size()==74&&m.state!=null&&m.state.employed())trainedAt=t;
             else{
                 check(t<160,"Soldier menu not synchronized after training");
@@ -101,11 +101,11 @@ public final class MilitaryVisualCheck {
         if(trainedAt>=0)t-=trainedAt-36;
         if(t==60)mc.getSingleplayerServer().execute(()->{var p=player(mc);var s=station(p.level());check(s.worker.equals(worker)&&s.getItem(31).isEmpty(),"Military contract/payment");p.getInventory().setItem(9,new ItemStack(Items.IRON_SWORD));p.getInventory().setItem(10,new ItemStack(Items.SHIELD));p.getInventory().setItem(11,new ItemStack(Items.IRON_CHESTPLATE));p.getInventory().setItem(12,new ItemStack(Items.IRON_HELMET));p.getInventory().setItem(13,new ItemStack(Items.CHAINMAIL_LEGGINGS));p.getInventory().setItem(14,new ItemStack(Items.DIAMOND_BOOTS));s.setItem(0,new ItemStack(Items.ARROW,16));WorkforceData.get(p.level()).setProgress(worker,Profession.SOLDIER.id(),1,15000);});
         if(t==70)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
-            SoldierMenu.PLAYER_START,0,net.minecraft.world.inventory.ContainerInput.PICKUP,mc.player);
+            SoldierMenu.PLAYER_START,0,net.minecraft.world.inventory.ClickType.PICKUP,mc.player);
         if(t==72)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
-            SoldierMenu.GEAR_START,0,net.minecraft.world.inventory.ContainerInput.PICKUP,mc.player);
+            SoldierMenu.GEAR_START,0,net.minecraft.world.inventory.ClickType.PICKUP,mc.player);
         if(t==74)for(int i=1;i<6;i++)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
-            SoldierMenu.PLAYER_START+i,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
+            SoldierMenu.PLAYER_START+i,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
         if(t==78)verifyScreenFits(mc);
         if(t==80){
             var equipped=((SoldierMenu)mc.player.containerMenu).equipment;
@@ -119,7 +119,7 @@ public final class MilitaryVisualCheck {
         if(t==81){
             click(mc,"›");
             verifyScreenFits(mc);
-            check(mc.gui.screen().children().stream().anyMatch(widget->widget instanceof Button button&&button.getMessage().getString().equals("Demitir")),
+            check(mc.screen.children().stream().anyMatch(widget->widget instanceof Button button&&button.getMessage().getString().equals("Demitir")),
                 "Soldier dismissal button missing");
             capture(mc,"visual-military-settings.png");
         }
@@ -128,7 +128,7 @@ public final class MilitaryVisualCheck {
                 paymentDelay++;
                 return;
             }
-            PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }
         if(t==83){
             if(!br.com.kraftcity.military.client.MilitaryPreview.enabled(POST)){paymentDelay++;return;}
@@ -139,7 +139,7 @@ public final class MilitaryVisualCheck {
                 paymentDelay++;
                 return;
             }
-            PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
         }
         if(t==85){
             if(br.com.kraftcity.employment.client.LimitRenderer.mode(POST)
@@ -148,14 +148,14 @@ public final class MilitaryVisualCheck {
                 paymentDelay++;
                 return;
             }
-            PaletteVisualCheck.limits(mc.gui.screen()).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            PaletteVisualCheck.limits(mc.screen).onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             click(mc,"Blacklist");
         }
         if(t==110){var m=(SoldierMenu)mc.player.containerMenu;check(m.catalog.stream().anyMatch(e->e.id().equals("minecraft:creeper")&&!e.selected())&&m.catalog.stream().anyMatch(e->e.id().equals("minecraft:zombie")&&e.selected()),"Hostile checkboxes disagreed with defaults");click(mc,"Pacíficos");click(mc,"Origem:");}
-        if(t==116)((net.minecraft.client.gui.components.EditBox)mc.gui.screen().children().stream()
+        if(t==116)((net.minecraft.client.gui.components.EditBox)mc.screen.children().stream()
             .filter(net.minecraft.client.gui.components.EditBox.class::isInstance).findFirst().orElseThrow()).setValue("minecraft:cow");
         if(t==120)click(mc,"minecraft:cow");
-        if(t==140){capture(mc,"visual-military-blacklist.png");mc.getSingleplayerServer().execute(()->{var s=station(player(mc).level());check(Military.selected(s,net.minecraft.world.entity.EntityTypes.COW),"Cow selection packet failed");Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);});}
+        if(t==140){capture(mc,"visual-military-blacklist.png");mc.getSingleplayerServer().execute(()->{var s=station(player(mc).level());check(Military.selected(s,net.minecraft.world.entity.EntityType.COW),"Cow selection packet failed");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);});}
         if(t==145)click(mc,"Voltar ao soldado");
         if(t==145)click(mc,"‹");
         if(t==146)click(mc,"Seguir");
@@ -171,7 +171,7 @@ public final class MilitaryVisualCheck {
             check(guard.getMaxHealth()==14,"Integrated guard LV1");
             var home=ResidenceData.get(level);
             for(int actor=0;actor<3;actor++){
-                var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 villager.setAge(0);villager.setNoAi(true);
                 villager.setPos(HOME.getX()+.5,POST.getY(),HOME.getZ()+1.5);
                 level.addFreshEntity(villager);
@@ -210,15 +210,15 @@ public final class MilitaryVisualCheck {
             check(s.getItem(0).getCount()==16,"Integrated combat discarded ammo before safety");
         });
         if(t==200)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();
-            l.getServer().setWeatherParameters(0,12000,true,true);
+            l.setWeatherParameters(0,12000,true,true);
             l.setRainLevel(1);
             l.setThunderLevel(1);
-            var creeper=net.minecraft.world.entity.EntityTypes.CREEPER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);creeper.setNoAi(true);creeper.setPos(Vec3.atBottomCenterOf(POST.west(3)));l.addFreshEntity(creeper);
+            var creeper=net.minecraft.world.entity.EntityType.CREEPER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);creeper.setNoAi(true);creeper.setPos(Vec3.atBottomCenterOf(POST.west(3)));l.addFreshEntity(creeper);
             var guard=(Villager)l.getEntity(worker);var station=station(l);
-            check(!Military.authorized(l,station,guard,creeper)&&Military.selected(station,net.minecraft.world.entity.EntityTypes.ZOMBIE),"Integrated hostile policy");creeper.discard();
-            Military.select(station(l),net.minecraft.world.entity.EntityTypes.COW,true);var cow=net.minecraft.world.entity.EntityTypes.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);l.addFreshEntity(cow);enemy=cow.getUUID();});
+            check(!Military.authorized(l,station,guard,creeper)&&Military.selected(station,net.minecraft.world.entity.EntityType.ZOMBIE),"Integrated hostile policy");creeper.discard();
+            Military.select(station(l),net.minecraft.world.entity.EntityType.COW,true);var cow=net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);l.addFreshEntity(cow);enemy=cow.getUUID();});
         if(t==230)capture(mc,"visual-military-attack.png");
-        if(t>210&&t%10==0&&!won)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var cow=l.getEntity(enemy);if(cow==null||!cow.isAlive()){var s=station(l);check(s.equipment.getItem(0).getDamageValue()>0&&WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp()>0,"No real military hit/XP");Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);won=true;System.out.println("MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED");}});
+        if(t>210&&t%10==0&&!won)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var cow=l.getEntity(enemy);if(cow==null||!cow.isAlive()){var s=station(l);check(s.equipment.getItem(0).getDamageValue()>0&&WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp()>0,"No real military hit/XP");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);won=true;System.out.println("MILITARY_GRAPHICAL_COMBAT_AND_XP_PASSED");}});
         if(won&&wonAt<0)wonAt=t;
         if(wonAt>=0){int elapsed=t-wonAt;
             if(elapsed==135)mc.getSingleplayerServer().execute(()->{
@@ -227,17 +227,17 @@ public final class MilitaryVisualCheck {
                 check(chest.isEmpty()&&s.countItem(Items.ARROW)==16,"Daytime patrol lost or prematurely unloaded partial stock");
                 check(l.isThundering()&&v.distanceToSqr(Vec3.atBottomCenterOf(POST.above()))<.4,
                     "Guard did not physically return during thunder");
-                l.getServer().setWeatherParameters(12000,0,false,false);
+                l.setWeatherParameters(12000,0,false,false);
                 l.setRainLevel(0);
                 l.setThunderLevel(0);
-                Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);
+                Military.select(s,net.minecraft.world.entity.EntityType.COW,false);
                 s.military.putString("mode","FREE");
                 System.out.println("MILITARY_INTEGRATED_DISCARD_AND_HEALTH_PASSED");
                 System.out.println("MILITARY_GUARD_RETURN_PASSED");
                 System.out.println("MILITARY_GUARD_RETURN_IN_THUNDER_RENDERED");
             });
-            if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=net.minecraft.world.entity.EntityTypes.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);});
-            if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurtServer((net.minecraft.server.level.ServerLevel) cow.level(), player(mc).damageSources().playerAttack(player(mc)),1);check(s.military.read("orderedTarget", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Player hit did not authorize follow");Military.select(s,net.minecraft.world.entity.EntityTypes.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=net.minecraft.world.entity.EntityTypes.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            if(elapsed==160)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var v=(Villager)l.getEntity(worker);check(Military.insideArea(station(l),v.position()),"Patrol left the military area");var s=station(l);s.military.putString("mode","FOLLOW");s.military.remove("orderedTarget");var cow=net.minecraft.world.entity.EntityType.COW.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);cow.setNoAi(true);cow.setPos(v.getX()+3,v.getY(),v.getZ());l.addFreshEntity(cow);enemy=cow.getUUID();Military.select(s,net.minecraft.world.entity.EntityType.COW,false);});
+            if(elapsed==180)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(!s.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Follow attacked unprovoked");var cow=(LivingEntity)l.getEntity(enemy);cow.hurtServer((net.minecraft.server.level.ServerLevel) cow.level(), player(mc).damageSources().playerAttack(player(mc)),1);check(s.military.read("orderedTarget", net.minecraft.core.UUIDUtil.CODEC).isPresent(),"Player hit did not authorize follow");Military.select(s,net.minecraft.world.entity.EntityType.COW,false);s.military.putString("mode","GUARD");cow.discard();var attacker=net.minecraft.world.entity.EntityType.ZOMBIE.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 var living=(Villager)l.getEntity(worker);
                 attacker.setPos(living.position());
                 living.hurtServer((net.minecraft.server.level.ServerLevel) living.level(), attacker.damageSources().mobAttack(attacker),1000);
@@ -257,7 +257,7 @@ public final class MilitaryVisualCheck {
         check(t<1500,"Military visual combat/return timed out at ranged step "+rangedClock+" ("+rangedState+")");
     }
     private static void verifyScreenFits(Minecraft mc){
-        var screen=(SoldierScreen)mc.gui.screen();
+        var screen=(SoldierScreen)mc.screen;
         int oldWidth=screen.width,oldHeight=screen.height;
         for(int[] resolution:new int[][]{{960,720},{1280,720},{1600,900},{1920,1080}})for(int scale:new int[]{1,2,3,0}){
             int effective=1;
@@ -300,7 +300,7 @@ public final class MilitaryVisualCheck {
     }
 
     private static UUID spawnRangedTarget(ServerLevel level){
-        var target=net.minecraft.world.entity.EntityTypes.COW.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var target=net.minecraft.world.entity.EntityType.COW.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         target.setNoAi(true);
         target.setPos(POST.getX()+5.5,POST.getY(),POST.getZ()+.5);
         target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(80);
@@ -325,7 +325,7 @@ public final class MilitaryVisualCheck {
                 soldier.setPos(Vec3.atBottomCenterOf(POST.above()));
                 player.teleportTo(level,POST.getX()+3.5,POST.getY()+1,POST.getZ()+6.5, java.util.Set.of(),180,15, true);
                 enemy=spawnRangedTarget(level);
-                Military.select(station,net.minecraft.world.entity.EntityTypes.COW,true);
+                Military.select(station,net.minecraft.world.entity.EntityType.COW,true);
                 station.equipment.setItem(0,new ItemStack(Items.BOW));
                 check(station.addItem(new ItemStack(Items.ARROW,16)).isEmpty(),"Could not stock the bow fixture");
                 Military.clearTask(soldier,station);
@@ -372,7 +372,7 @@ public final class MilitaryVisualCheck {
                 int shots=station.equipment.getItem(0).getDamageValue();
                 check(shots>0&&station.countItem(Items.ARROW)==16-shots,"Physical crossbow shot, ammo and wear did not agree");
                 if(target!=null)target.discard();
-                Military.select(station,net.minecraft.world.entity.EntityTypes.COW,false);
+                Military.select(station,net.minecraft.world.entity.EntityType.COW,false);
                 station.equipment.setItem(0,savedWeapon);
                 station.removeItemType(Items.ARROW,Integer.MAX_VALUE);
                 check(station.addItem(savedAmmo).isEmpty(),"Could not restore the original military ammunition");
@@ -421,7 +421,7 @@ public final class MilitaryVisualCheck {
             var p=player(mc);
             var level=p.level();
             var v=(Villager)level.getEntity(worker);
-            var head=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+            var head=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
             level.setBlockAndUpdate(bed.south(),head);
             level.setBlockAndUpdate(bed,head.setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
             var station=station(level);
@@ -429,7 +429,7 @@ public final class MilitaryVisualCheck {
             station.setChanged();
             v.startSleeping(bed);
             v.setNoAi(false);
-            level.getServer().setWeatherParameters(0,2400,true,true);
+            level.setWeatherParameters(0,2400,true,true);
             p.teleportTo(level,bed.getX()+3.25,bed.getY()+.75,bed.getZ()+1.25, java.util.Set.of(),106,26, true);
         });
         if(tick==45){
@@ -453,7 +453,7 @@ public final class MilitaryVisualCheck {
         var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)level.getBlockEntity(HOME);
         check(anchor.setSize(13),"Notice fixture housing capacity");
         for(int i=0;i<2;i++){
-            var resident=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var resident=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             resident.setAge(0);resident.setNoAi(true);
             resident.setPos(Vec3.atBottomCenterOf(HOME.south().above()));
             level.addFreshEntity(resident);
@@ -467,8 +467,8 @@ public final class MilitaryVisualCheck {
             employer.setPos(Vec3.atBottomCenterOf(post.above()));
             resident.setPos(employer.position());
             check(Employment.hire(employer,station,resident.getUUID(),Profession.SOLDIER).equals("ok"),"Notice fixture hire");
-            var source=i==0?net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall()
-                :level.damageSources().explosion(net.minecraft.world.entity.EntityTypes.CREEPER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND), null);
+            var source=i==0?net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall()
+                :level.damageSources().explosion(net.minecraft.world.entity.EntityType.CREEPER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND), null);
             resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), source,1000);
             check(!resident.isAlive()&&station.worker==null,"Definitive death retained employee");
         }
@@ -486,7 +486,7 @@ public final class MilitaryVisualCheck {
             });
     }
 
-    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBooleanOr("visual_passed", false),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getIntOr("visual_wear", 0)&&s.equipment.getItem(1).is(Items.SHIELD)&&s.countItem(Items.ARROW)==16,"Military gear or retained daytime stock did not survive restart");check(WorkforceData.get(l).progress(s.worker,Profession.SOLDIER.id()).xp()==s.military.getLongOr("visual_xp", 0L)&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,net.minecraft.world.entity.EntityTypes.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
+    public static void verifyRestore(ServerLevel l){var s=station(l);check(s.active&&s.worker!=null&&s.profession==Profession.SOLDIER&&s.getItem(31).isEmpty()&&s.military.getBooleanOr("visual_passed", false),"Military saved contract");check(l.getEntity(s.worker) instanceof Villager&&ResidenceData.get(l).owner(s.worker)!=null,"Military saved identity/home");check(s.equipment.getItem(0).is(Items.IRON_SWORD)&&s.equipment.getItem(0).getDamageValue()==s.military.getIntOr("visual_wear", 0)&&s.equipment.getItem(1).is(Items.SHIELD)&&s.countItem(Items.ARROW)==16,"Military gear or retained daytime stock did not survive restart");check(WorkforceData.get(l).progress(s.worker,Profession.SOLDIER.id()).xp()==s.military.getLongOr("visual_xp", 0L)&&Military.mode(s)==Military.Mode.GUARD&&Military.shift(s)==Military.Shift.DAY&&!Military.selected(s,net.minecraft.world.entity.EntityType.CREEPER),"Military progression/mode/shift save");var chestPos=POST.west(2).south(2);
         check(br.com.kraftcity.logistics.DiscardBinding.boundPosition(l,s)==null
             &&l.getBlockEntity(chestPos) instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity barrel
             &&barrel.isEmpty(),"Unbound barrel received stock before or after reopening");
@@ -501,7 +501,7 @@ public final class MilitaryVisualCheck {
         check(l.isThundering(),"Storm did not survive reopening");
         System.out.println("MILITARY_WORLD_RESTART_PASSED");
         // Resume the clear-weather commerce and builder phases after the storm checkpoint.
-        l.getServer().setWeatherParameters(12000,0,false,false);
+        l.setWeatherParameters(12000,0,false,false);
         l.setRainLevel(0);
         l.setThunderLevel(0);
     }

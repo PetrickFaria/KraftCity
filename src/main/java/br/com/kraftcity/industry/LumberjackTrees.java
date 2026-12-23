@@ -25,7 +25,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 /** Conservative recognition of a rooted trunk with a naturally supported crown. */
 final class LumberjackTrees extends SavedData {
@@ -62,14 +62,14 @@ final class LumberjackTrees extends SavedData {
             if (event.getEntity() instanceof Player player
                     && (player.getMainHandItem().is(Items.BONE_MEAL) || player.getOffhandItem().is(Items.BONE_MEAL))
                     && snapshots.stream().anyMatch(snapshot ->
-                        snapshot.getReplacedBlock().getBlock() instanceof SaplingBlock
+                        snapshot.getState().getBlock() instanceof SaplingBlock
                             && level.getBlockState(snapshot.getPos()).is(BlockTags.LOGS))) {
                 var data = get(level);
                 var visited = new HashSet<Long>();
                 for (var snapshot : snapshots) {
                     var pos = snapshot.getPos();
                     // Only a confirmed replacement of a non-log can retire an old record.
-                    if (visited.add(pos.asLong()) && !snapshot.getReplacedBlock().is(BlockTags.LOGS)
+                    if (visited.add(pos.asLong()) && !snapshot.getState().is(BlockTags.LOGS)
                             && level.getBlockState(pos).is(BlockTags.LOGS)
                             && data.constructed.remove(pos.asLong())) data.setDirty();
                 }
@@ -214,7 +214,7 @@ final class LumberjackTrees extends SavedData {
 
     private static boolean isTreeSoil(BlockState state) {
         // Minecraft 26.4.1 moved grass, podzol and mycelium out of the dirt tag.
-        return state.is(BlockTags.DIRT) || state.is(BlockTags.GRASS_BLOCKS);
+        return state.is(BlockTags.DIRT);
     }
 
     private static boolean grounded(ServerLevel level, BlockPos pos, BlockState trunk) {

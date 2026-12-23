@@ -25,23 +25,23 @@ public final class IsolatedGameTestArea {
     public IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
         this.level = helper.getLevel();
         this.offset = offset;
-        var center = ChunkPos.containing(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
-        for (int x = center.x() - 1; x <= center.x() + 1; x++) {
-            for (int z = center.z() - 1; z <= center.z() + 1; z++) {
+        var center = new ChunkPos(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
+        for (int x = center.x - 1; x <= center.x + 1; x++) {
+            for (int z = center.z - 1; z <= center.z + 1; z++) {
                 force(new ChunkPos(x, z));
             }
         }
     }
 
     public void include(BlockPos position) {
-        force(ChunkPos.containing(position));
+        force(new ChunkPos(position));
     }
 
     public void include(BlockPos first, BlockPos last) {
-        var start = ChunkPos.containing(first);
-        var end = ChunkPos.containing(last);
-        for (int x = Math.min(start.x(), end.x()); x <= Math.max(start.x(), end.x()); x++) {
-            for (int z = Math.min(start.z(), end.z()); z <= Math.max(start.z(), end.z()); z++) {
+        var start = new ChunkPos(first);
+        var end = new ChunkPos(last);
+        for (int x = Math.min(start.x, end.x); x <= Math.max(start.x, end.x); x++) {
+            for (int z = Math.min(start.z, end.z); z <= Math.max(start.z, end.z); z++) {
                 force(new ChunkPos(x, z));
             }
         }
@@ -49,7 +49,7 @@ public final class IsolatedGameTestArea {
 
     private void force(ChunkPos chunk) {
         if (!required.add(chunk)) return;
-        if (level.setChunkForced(chunk.x(), chunk.z(), true)) forced.add(chunk);
+        if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
     }
 
     public void whenReady(GameTestHelper helper, Runnable test) {
@@ -65,24 +65,24 @@ public final class IsolatedGameTestArea {
         helper.startSequence().thenWaitUntil(() -> {
             for (var chunk : required) {
                 boolean entityTicking = level.isPositionEntityTicking(chunk.getWorldPosition());
-                boolean entitiesLoaded = level.areEntitiesLoaded(chunk.pack());
+                boolean entitiesLoaded = level.areEntitiesLoaded(chunk.toLong());
                 if (!entityTicking || !entitiesLoaded) {
                     helper.assertTrue(false, "Waiting for isolated chunk " + chunk + " to load its entities. "
                         + "Entity ticking=" + entityTicking + ", entities loaded=" + entitiesLoaded
-                        + ", forced=" + level.getForceLoadedChunks().contains(chunk.pack()));
+                        + ", forced=" + level.getForceLoadedChunks().contains(chunk.toLong()));
                 }
             }
         }).thenExecute(test);
     }
 
     public void release() {
-        for (var chunk : forced) level.setChunkForced(chunk.x(), chunk.z(), false);
+        for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
     }
 
     public static Villager spawnVillager(GameTestHelper helper, BlockPos local, BlockPos offset) {
-        if (offset.equals(BlockPos.ZERO)) return helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, local);
+        if (offset.equals(BlockPos.ZERO)) return helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER, local);
         var level = helper.getLevel();
-        var worker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var worker = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         if (worker == null) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Could not create the isolated worker"), 0);
         worker.setPersistenceRequired();
         worker.setPos(Vec3.atBottomCenterOf(helper.absolutePos(local).offset(offset)));

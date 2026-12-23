@@ -3,7 +3,7 @@ package br.com.kraftcity.industry.client;
 import br.com.kraftcity.industry.IndustryNetwork;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 import net.minecraft.world.phys.AABB;
 import java.util.List;
 
@@ -32,7 +32,7 @@ public final class WorkPreview {
         }
     }
     public static boolean isOculusShadowPass(){
-        if(!ModList.isLoaded("oculus"))return false;
+        if(!ModList.get().isLoaded("oculus"))return false;
         try{
             Class<?> state=Class.forName("net.coderbot.iris.shadows.ShadowRenderingState",false,WorkPreview.class.getClassLoader());
             return (Boolean)state.getMethod("areShadowsCurrentlyBeingRendered").invoke(null);

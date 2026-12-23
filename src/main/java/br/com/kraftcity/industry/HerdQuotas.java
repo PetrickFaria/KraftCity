@@ -11,7 +11,7 @@ public final class HerdQuotas {
     private static final String KEY = "herd_quotas";
 
     public enum Species {
-        COW("Vaca", net.minecraft.world.entity.EntityTypes.COW), PIG("Porco", net.minecraft.world.entity.EntityTypes.PIG), CHICKEN("Galinha", net.minecraft.world.entity.EntityTypes.CHICKEN);
+        COW("Vaca", net.minecraft.world.entity.EntityType.COW), PIG("Porco", net.minecraft.world.entity.EntityType.PIG), CHICKEN("Galinha", net.minecraft.world.entity.EntityType.CHICKEN);
 
         public final String label;
         public final EntityType<? extends Animal> type;

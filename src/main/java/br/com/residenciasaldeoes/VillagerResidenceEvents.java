@@ -35,18 +35,17 @@ import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingDropsEvent;
-import net.minecraftforge.event.CommandEvent;
-import net.minecraftforge.event.entity.living.LivingConversionEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.SleepFinishedTimeEvent;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.SleepFinishedTimeEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 import java.util.*;
 
 public class VillagerResidenceEvents {
@@ -146,14 +145,14 @@ public class VillagerResidenceEvents {
      * The predicted clock sample also prevents the corresponding END tick from counting twice.
      */
     @SubscribeEvent public void onTimeCommand(CommandEvent event){
-        ServerLevel level=event.getContext().getLevel();
-        String input=event.getParseResults().commandString().trim();
+        ServerLevel level=event.getParseResults().getContext().getSource().getLevel();
+        String input=event.getParseResults().getReader().getString().trim();
         if(input.startsWith("/"))input=input.substring(1);
         String[] parts=input.split("\\s+");
         if(parts.length<3||!parts[0].equals("time"))return;
         String action=parts[1];
         if(!action.equals("set")&&!action.equals("add"))return;
-        long before=level.getOverworldClockTime(),target;
+        long before=level.getDayTime(),target;
         try{
             if(action.equals("set")){
                 target=switch(parts[2]){case "day"->1_000L;case "noon"->6_000L;case "night"->13_000L;case "midnight"->18_000L;default->Long.parseLong(parts[2]);};
@@ -169,10 +168,10 @@ public class VillagerResidenceEvents {
         if(setIntoDawn||addIntoDawn)
             processProductionDawn(level,level.getServer().overworld().getGameTime());
     }
-    @SubscribeEvent public void onProductionLevelTick(TickEvent.LevelTickEvent.Post event){
-        if(!(event.level() instanceof ServerLevel level))return;
+    @SubscribeEvent public void onProductionLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event){
+        if(!(event.getLevel() instanceof ServerLevel level))return;
         long productionGameTime=level.getServer().overworld().getGameTime();
-        long levelGameTime=level.getGameTime(),dayTime=level.getOverworldClockTime();
+        long levelGameTime=level.getGameTime(),dayTime=level.getDayTime();
         DawnSample previous=PRODUCTION_CLOCKS.put(level,new DawnSample(levelGameTime,dayTime));
         if(previous!=null&&crossedNaturalDawn(previous,new DawnSample(levelGameTime,dayTime)))
             processProductionDawn(level,productionGameTime);
@@ -230,7 +229,7 @@ public class VillagerResidenceEvents {
             for(ResidenceData.Home home:new ArrayList<>(data.homes())){
                 if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos)||!withinDoorBounds(pos,home)
                         ||!shouldCloseResidentialDoors(level,home))continue;
-                queueResidentialDoorTask(level,home,List.of(pos.immutable()),Math.floorDiv(level.getOverworldClockTime(),DAY_LENGTH));
+                queueResidentialDoorTask(level,home,List.of(pos.immutable()),Math.floorDiv(level.getDayTime(),DAY_LENGTH));
             }
         }
         if(pending.isEmpty())PENDING_OPEN_DOORS.remove(level);
@@ -343,7 +342,7 @@ public class VillagerResidenceEvents {
         return naturalTick||adjustedClock;
     }
     private static boolean shouldCloseResidentialDoors(ServerLevel level,ResidenceData.Home home){
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         boolean night=phase>=NIGHT_START&&phase<NIGHT_END;
         return night||isRainingAtResidentialArea(level,home);
     }
@@ -425,7 +424,7 @@ public class VillagerResidenceEvents {
         rememberResidentialDoors(level,home);
         cancelHomeDoorRouteForStateChange(level,home);
         queueResidentialDoorTask(level,home,findOpenResidentialDoors(level,home),
-                Math.floorDiv(level.getOverworldClockTime(),DAY_LENGTH));
+                Math.floorDiv(level.getDayTime(),DAY_LENGTH));
     }
     private static void cancelHomeDoorRouteForStateChange(ServerLevel level,ResidenceData.Home home){
         for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident
@@ -494,7 +493,7 @@ public class VillagerResidenceEvents {
         // A resident already returning home may still need to close a nearby
         // residential door. The bounded door route temporarily owns navigation;
         // the existing return state resumes after the route completes.
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         boolean duringWork=phase<NIGHT_START||phase>=NIGHT_END;
         List<Villager> active=new ArrayList<>();Villager leader=null;
         for(UUID id:home.residents){
@@ -732,7 +731,7 @@ public class VillagerResidenceEvents {
             villager.getNavigation().moveTo(path,NIGHT_DOOR_WALK_SPEED);
             return true;
         }
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         if(!opening&&phase>=NIGHT_START&&phase<NIGHT_END)
             entityData.putBoolean(NIGHT_DOOR_BED_RETURN,true);
         finishNightDoorClosure(villager);
@@ -799,7 +798,7 @@ public class VillagerResidenceEvents {
         ResidenceData data=ResidenceData.get(level);
         for(ResidenceData.Home home:new ArrayList<>(data.homes())){
             if(!home.dimension.equals(level.dimension())||home.residents.isEmpty())continue;
-            if(!civilianWorkHours(level.getOverworldClockTime())||level.isThundering())continue;
+            if(!civilianWorkHours(level.getDayTime())||level.isThundering())continue;
             // One courier per residence; an unloaded/busy first UUID must not block other residents.
             boolean alreadyDelivering=false;
             for(UUID id:home.residents)if(level.getEntity(id) instanceof Villager resident
@@ -859,11 +858,11 @@ public class VillagerResidenceEvents {
             return br.com.kraftcity.military.Military.onDuty(level,station)&&!station.military.read("target", net.minecraft.core.UUIDUtil.CODEC).isPresent()
                 &&!station.military.getBooleanOr("guard_order", false)
                 &&br.com.kraftcity.military.Military.canCarryResidentialSupplies(station);
-        return civilianWorkHours(level.getOverworldClockTime())&&!level.isThundering();
+        return civilianWorkHours(level.getDayTime())&&!level.isThundering();
     }
 
     static boolean eligibleMealCourier(ServerLevel level,Villager resident){
-        if(!sunsetHours(level.getOverworldClockTime()))return eligibleCourier(level,resident);
+        if(!sunsetHours(level.getDayTime()))return eligibleCourier(level,resident);
         if(resident.isSleeping()||resident.isTrading()||resident.isPassenger()||resident.getTarget()!=null
                 ||resident.getPersistentData().contains(NIGHT_DOOR_TASK)
                 ||br.com.kraftcity.employment.Employment.fleeing(resident))return false;
@@ -1031,7 +1030,7 @@ public class VillagerResidenceEvents {
                 for(ItemStack stack:readTransferCargo(job)){
                     int before=stack.getCount();
                     if(chest!=null)chest.insertFragments(stack);
-                    else stack=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,stack,false);
+                    else stack=net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inventory,stack,false);
                     delivered+=before-stack.getCount();
                     if(!stack.isEmpty())remainder.add(stack);
                 }
@@ -1199,7 +1198,7 @@ public class VillagerResidenceEvents {
                         &&state.getValue(net.minecraft.world.level.block.DoorBlock.OPEN))doors.add(pos);
             }
             if(!doors.isEmpty())new VillagerResidenceEvents().queueResidentialDoorTask(level,home,doors,
-                    Math.floorDiv(level.getOverworldClockTime(),DAY_LENGTH));
+                    Math.floorDiv(level.getDayTime(),DAY_LENGTH));
         }
     }
     public record ProductionAllocation(int fragments,boolean bed,boolean workstation,boolean chest,boolean food){}
@@ -1232,8 +1231,8 @@ public class VillagerResidenceEvents {
     }
     @SubscribeEvent public void onVillagerJoin(EntityJoinLevelEvent event){if(event.getEntity() instanceof Villager v&&event.getLevel() instanceof ServerLevel sl){ResidenceData data=ResidenceData.get(sl);data.applyPendingNameRestoration(v);if(data.reconcileCapturedResident(sl,v))data.applyResidentName(v);if(data.owner(v.getUUID())!=null)data.updateResidentAge(v);}}
     @SubscribeEvent public void onStartTracking(PlayerEvent.StartTracking event){if(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player&&event.getTarget() instanceof Villager villager&&player.level() instanceof ServerLevel level&&level.dimension().equals(villager.level().dimension())){ResidenceData data=ResidenceData.get(level);if(data.owner(villager.getUUID())!=null){br.com.residenciasaldeoes.network.ModNetwork.sendOpacity(player,villager.getUUID(),data.residentOpacity(villager.getUUID()));br.com.residenciasaldeoes.network.ModNetwork.sendResidentModel(player,villager.getUUID(),data.residentModel(villager.getUUID()));}ResidenceData.ResidentSkin skin=data.residentSkin(villager.getUUID());if(skin!=null)br.com.residenciasaldeoes.network.ModNetwork.sendSkin(player,villager.getUUID(),skin);}}
-    @SubscribeEvent public void syncPlayerPreviews(TickEvent.PlayerTickEvent.Post event) {
-        if(!(event.player() instanceof net.minecraft.server.level.ServerPlayer player) || player.tickCount%20!=0) return;
+    @SubscribeEvent public void syncPlayerPreviews(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event) {
+        if(!(event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) || player.tickCount%20!=0) return;
         syncPreviews(player);
     }
     public static void syncPreviews(net.minecraft.server.level.ServerPlayer player) {
@@ -1308,7 +1307,7 @@ public class VillagerResidenceEvents {
 
     public static boolean needsResidentialRoute(ServerLevel level,Villager resident){
         var state=resident.getPersistentData();
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         return state.getBooleanOr(RETURN_ACTIVE, false)||state.getBooleanOr(RETURN_FORCED, false)||state.contains(NIGHT_DOOR_TASK)
             ||state.contains(EMERALD_TRANSFER)||ResidentialMeals.ownsNavigation(resident)||level.isRaining()||phase>=NIGHT_START&&phase<NIGHT_END;
     }
@@ -1333,7 +1332,7 @@ public class VillagerResidenceEvents {
     public static boolean ownsWorkerRest(Villager villager){
         if(!(villager.level() instanceof ServerLevel level)||villager.isNoAi()||villager.isTrading()
             ||villager.isPassenger()||br.com.kraftcity.employment.Employment.fleeing(villager))return false;
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         var station=br.com.kraftcity.employment.EmploymentData.get(level).assigned(villager.getUUID());
         if(station==null)return false;
         if(br.com.kraftcity.military.Military.military(station)){
@@ -1400,14 +1399,14 @@ public class VillagerResidenceEvents {
     }
 
     @SubscribeEvent
-    public void clearSleepProgress(net.minecraftforge.event.entity.EntityLeaveLevelEvent event){
+    public void clearSleepProgress(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event){
         if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof Villager villager){
             ResidentialMeals.releaseMealPosition(level,villager);
             resetSleepProgress(villager);
         }
     }
 
-    @SubscribeEvent public void onVillagerTick(LivingEvent.LivingTickEvent event){
+    @SubscribeEvent public void onVillagerTick(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event){
         if(!(event.getEntity() instanceof Villager villager)||!(villager.level() instanceof ServerLevel level))return;
         stopExpiredNightWander(level,villager);
         ResidentialMeals.releaseSatiatedMeal(level,villager);
@@ -1431,7 +1430,7 @@ public class VillagerResidenceEvents {
         if(updateStormReturn(level,villager,station,storm))return;
         boolean workerRest=ownsWorkerRest(villager);
         boolean military=br.com.kraftcity.military.Military.military(station);
-        long time=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long time=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         if(!storm&&villager.getPersistentData().contains(EMERALD_TRANSFER)){
             if(workerRest)interruptFragmentDelivery(level,villager);
             else{
@@ -1657,7 +1656,7 @@ public class VillagerResidenceEvents {
             if(tags.getBooleanOr(STORM_RETURN, false)){
                 tags.remove(STORM_RETURN);
                 STORM_SHELTER_RETRY.remove(resident);
-                if(civilianWorkHours(level.getOverworldClockTime())&&!br.com.kraftcity.employment.Employment.fleeing(resident)){
+                if(civilianWorkHours(level.getDayTime())&&!br.com.kraftcity.employment.Employment.fleeing(resident)){
                     br.com.kraftcity.employment.ResidentialLadderRoute.cancelCommute(resident);
                     br.com.kraftcity.industry.FarmerLogistics.stopRoute(resident);
                     clearHomeReturn(tags);
@@ -2031,7 +2030,7 @@ public class VillagerResidenceEvents {
     private static void stopExpiredNightWander(ServerLevel level,Villager villager){
         var tags=villager.getPersistentData();
         if(!tags.contains(NIGHT_WANDER))return;
-        long phase=Math.floorMod(level.getOverworldClockTime(),DAY_LENGTH);
+        long phase=Math.floorMod(level.getDayTime(),DAY_LENGTH);
         if(phase>=NIGHT_START&&phase<NIGHT_END)return;
         var wander=tags.getCompoundOrEmpty(NIGHT_WANDER);
         clearNightWander(villager,false);
@@ -2454,8 +2453,8 @@ public class VillagerResidenceEvents {
             &&level.mayInteract(player,pos);
     }
 
-    @SubscribeEvent public void validateRegistration(TickEvent.PlayerTickEvent.Post event){
-        if(event.player() instanceof ServerPlayer player
+    @SubscribeEvent public void validateRegistration(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event){
+        if(event.getEntity() instanceof ServerPlayer player
                 &&player.getPersistentData().getBooleanOr(REG, false)&&!validRegistration(player))cancelRegistration(player);
     }
 
@@ -2464,7 +2463,11 @@ public class VillagerResidenceEvents {
         if(event.getEntity() instanceof ServerPlayer player)REGISTRATION_ANCHORS.remove(player);
     }
 
-    @SubscribeEvent public boolean cancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event){
+    @SubscribeEvent public void onNeoCancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (cancelRegistrationAtBlock(event)) event.setCanceled(true);
+    }
+
+    public boolean cancelRegistrationAtBlock(PlayerInteractEvent.RightClickBlock event){
         if(event.getEntity() instanceof ServerPlayer player&&player.getPersistentData().getBooleanOr(REG, false)){
             event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             cancelRegistration(player);
@@ -2473,7 +2476,11 @@ public class VillagerResidenceEvents {
         return false;
     }
 
-    @SubscribeEvent public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event){
+    @SubscribeEvent public void onNeoOnRegister(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (onRegister(event)) event.setCanceled(true);
+    }
+
+    public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event){
         if(!(event.getEntity() instanceof ServerPlayer player))return false;
         var tag=player.getPersistentData();
         boolean registering=tag.getBooleanOr(REG, false);

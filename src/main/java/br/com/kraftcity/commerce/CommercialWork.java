@@ -14,7 +14,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.ForgeHooks;
+import net.neoforged.neoforge.common.CommonHooks;
 
 /** One operation at a time, no item escrow/copy: validate -> simulate -> commit on the server thread. */
 public final class CommercialWork {
@@ -67,14 +67,14 @@ public final class CommercialWork {
             &&!v.getPersistentData().contains("residenciasaldeoes_emerald_transfer")&&!v.getPersistentData().contains("residenciasaldeoes_night_door_task");
     }
     public static boolean beforeHome(ServerLevel level,Villager worker){
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime())
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(level.getDayTime())
                 ||worker.isSleeping()||worker.isTrading()||level.isThundering()||Employment.fleeing(worker)
                 ||br.com.residenciasaldeoes.ResidentialMeals.ownsNavigation(worker))return false;
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!commercial(station)||!level.hasChunkAt(station.pos)||!Employment.valid(level,worker.getUUID()))return false;
         if(station.profession==Profession.BAKER)BakerWork.migrate(station);
         if(station.getItem(EmploymentData.BAKER_OUTPUT).isEmpty()&&station.getItem(EmploymentData.BAKER_CARGO).isEmpty())return false;
-        long day=Math.floorDiv(level.getOverworldClockTime(),24000);
+        long day=Math.floorDiv(level.getDayTime(),24000);
         long now=level.getGameTime();
         if(!station.commerce.contains("sunset_delivery_day")||station.commerce.getLongOr("sunset_delivery_day", 0L)!=day){
             station.commerce.putLong("sunset_delivery_day",day);
@@ -194,12 +194,7 @@ public final class CommercialWork {
         for(int i=0;i<27;i++)if(burnTime(level,s.getItem(i))>0)return i;return -1;
     }
     private static int burnTime(ServerLevel level,ItemStack fuel) {
-        var params = new net.minecraft.world.level.storage.loot.LootParams.Builder(level).create();
-        int vanilla = net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt.getFromItem(
-                fuel, net.minecraft.core.component.DataComponents.COOKING_FUEL,
-                net.minecraft.world.item.component.CookingFuel::burnTime,
-                new net.minecraft.world.level.storage.loot.LootContext.Builder(params).create(java.util.Optional.empty()),0);
-        return net.minecraftforge.event.ForgeEventFactory.getItemBurnTime(fuel,vanilla,RecipeType.SMELTING);
+        return fuel.getBurnTime(RecipeType.SMELTING, level.fuelValues());
     }
     public static void cancel(EmploymentData.Station s){s.commerce.remove("recipe");s.commerce.remove("baker_completed");s.commerce.putInt("elapsed",0);s.setChanged();}
     public static void clearSamples(){SAMPLES.clear();PRODUCTION.clear();}

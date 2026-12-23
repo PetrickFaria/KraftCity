@@ -1,13 +1,12 @@
 plugins {
-    id 'java'
-    id 'eclipse'
-    id 'net.minecraftforge.gradle' version '7.0.42'
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 
 version = mod_version
 group = 'br.com.residenciasaldeoes'
-base.archivesName = "kraftcity-${minecraft_version}"
-java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+base.archivesName = "kraftcity-neoforge-${minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
     gametest {
@@ -26,67 +25,43 @@ sourceSets {
     }
 }
 
-repositories {
-    minecraft.mavenizer(it)
-    maven fg.forgeMaven
-    maven fg.minecraftLibsMaven
-    mavenCentral()
-}
+neoForge {
+    version = neo_version
 
-dependencies {
-    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
-}
+    runs {
+        client {
+            client()
+            if (providers.gradleProperty('visual_check').present) {
+                systemProperty 'residencias.visualCheck', 'true'
+                systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present.toString()
+                systemProperty 'kraftcity.builderVisualOnly', providers.gradleProperty('builder_visual_only').present.toString()
+                systemProperty 'residencias.visualRestore', providers.gradleProperty('visual_restore').present.toString()
+                programArguments.addAll('--width', '1600', '--height', '900')
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run-gametest')
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+            programArguments.addAll('--tests', "${mod_id}:*", '--report', 'gametest-results.xml')
+        }
+    }
 
-minecraft.runs {
-    configureEach {
-        workingDir = layout.projectDirectory.dir('run')
-        systemProperty 'eventbus.api.strictRuntimeChecks', 'true'
-        systemProperty 'forge.logging.console.level', 'info'
-        args '--mixin.config=residencias.mixins.json'
-        ['kraftcity.harvestTrace', 'kraftcity.harvestTrace.dimension', 'kraftcity.harvestTrace.post'].each { key ->
-            if (System.getProperty(key) != null) {
-                systemProperty key, System.getProperty(key)
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            if (gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') }) {
+                sourceSet(sourceSets.gametest)
+            }
+            if (providers.gradleProperty('visual_check').present) {
+                sourceSet(sourceSets.visualTest)
             }
         }
     }
-    register('client') {
-        if (providers.gradleProperty('visual_check').present) {
-            systemProperty 'residencias.visualCheck', 'true'
-            systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present
-            systemProperty 'kraftcity.builderVisualOnly', providers.gradleProperty('builder_visual_only').present
-            systemProperty 'residencias.visualRestore', providers.gradleProperty('visual_restore').present
-            args '--width', '1600', '--height', '900'
-        }
-    }
-    register('server') {
-        args '--nogui'
-    }
-    register('gameTestServer') {
-        workingDir = layout.projectDirectory.dir('run-gametest')
-        args '--tests', "${mod_id}:*", '--report', 'gametest-results.xml', '--mixin.config=kraftcity.gametest.mixins.json'
-        systemProperty 'forge.enabledGameTestNamespaces', mod_id
-    }
-}
-
-// Forge 68 discovers exploded mods from META-INF/mods.toml on the classpath.
-// Keep the test classes and datapack entries together with the mod for test runs.
-def stageTestMod = { String taskName, SourceSet tests ->
-    def isolatedMod = layout.buildDirectory.dir("test-mods/${tests.name}")
-    def stage = tasks.register("stage${tests.name.capitalize()}Mod", Sync) {
-        from(sourceSets.main.output, tests.output)
-        into(isolatedMod)
-    }
-    tasks.matching { it.name == taskName }.configureEach {
-        dependsOn(stage)
-        doFirst {
-            classpath = classpath.minus(sourceSets.main.output).plus(files(isolatedMod))
-        }
-    }
-}
-stageTestMod('runGameTestServer', sourceSets.gametest)
-if (providers.gradleProperty('visual_check').present) {
-    stageTestMod('runClient', sourceSets.visualTest)
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -94,17 +69,16 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('processResources', ProcessResources) {
-    def metadata = [mod_version: project.version, minecraft_version: minecraft_version, forge_version: forge_version]
+    def metadata = [mod_version: project.version, minecraft_version: minecraft_version, neo_version: neo_version]
     inputs.properties metadata
-    filesMatching('META-INF/mods.toml') { expand metadata }
+    filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
 }
 
 tasks.named('jar', Jar) {
     manifest {
         attributes('Specification-Title': 'KraftCity',
                 'Implementation-Title': project.name,
-                'Implementation-Version': project.version,
-                'MixinConfigs': 'residencias.mixins.json')
+                'Implementation-Version': project.version)
     }
 }
 
@@ -156,7 +130,7 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
         instances.mkdirs()
         definitions.values().collect { it.environment.substring('residenciasaldeoes:batch/'.length()) }.toSet().each { name ->
             def settings = [
-                    [type: 'minecraft:clock_time', clock: 'minecraft:overworld', time: 1000],
+                    [type: 'minecraft:time_of_day', time: 1000],
                     [type: 'minecraft:weather', weather: 'clear']
             ]
             if (name == 'aquarist_five_births') {
@@ -172,7 +146,7 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
         def registration = new File(sourceOutput, 'br/com/kraftcity/test/GeneratedGameTestRegistration.java')
         registration.parentFile.mkdirs()
         def registrations = functions.collect { id, method ->
-            "            tests.register(\"residenciasaldeoes:${id}\", helper -> execute(helper, ${method}));"
+            "            tests.register(net.minecraft.resources.Identifier.fromNamespaceAndPath(\"residenciasaldeoes\", \"${id}\"), helper -> execute(helper, ${method}));"
         }.join('\n')
         registration.setText("""package br.com.kraftcity.test;
 
@@ -180,11 +154,11 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.entity.TestInstanceBlockEntity;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.RegisterEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.registries.RegisterEvent;
 
-@Mod.EventBusSubscriber(modid = "residenciasaldeoes")
+@EventBusSubscriber(modid = "residenciasaldeoes")
 public final class GeneratedGameTestRegistration {
     @SubscribeEvent
     public static void register(RegisterEvent event) {
@@ -200,7 +174,7 @@ ${registrations}
             BlockPos testBlock = helper.absolutePos(BlockPos.ZERO)
                     .subtract(TestInstanceBlockEntity.getStructurePos(BlockPos.ZERO));
             if (!(helper.getLevel().getBlockEntity(testBlock) instanceof TestInstanceBlockEntity instance)) {
-                throw helper.throwing("Missing GameTest fixture block");
+                throw new net.minecraft.gametest.framework.GameTestAssertException(net.minecraft.network.chat.Component.literal("Missing GameTest fixture block"), Math.toIntExact(helper.getTick()));
             }
             instance.removeBarriers();
             test.run(helper);

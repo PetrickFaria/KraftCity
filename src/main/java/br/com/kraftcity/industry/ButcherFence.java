@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -78,7 +80,7 @@ final class ButcherFence {
         return level.getServer().getRecipeManager().getRecipeFor(RecipeType.CRAFTING,grid,level)
                 .map(net.minecraft.world.item.crafting.RecipeHolder::value)
                 .filter(recipe->recipe.getRemainingItems(grid).stream().allMatch(ItemStack::isEmpty))
-                .map(recipe->recipe.assemble(grid)).orElse(ItemStack.EMPTY);
+                .map(recipe->recipe.assemble(grid,level.registryAccess())).orElse(ItemStack.EMPTY);
     }
 
     private static ItemStack product(ServerLevel level, ItemStack planks, boolean gate) {
@@ -267,7 +269,7 @@ final class ButcherFence {
             if(Math.abs(pos.getY()-center.getY())>2||Math.max(Math.abs(pos.getX()-center.getX()),Math.abs(pos.getZ()-center.getZ()))>=radius)continue;
             if(!level.hasChunkAt(pos))continue;
             var state=level.getBlockState(pos);
-            if(!owned.getStringOr(key, "").equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString())){
+            if(!owned.getStringOr(key, "").equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString())){
                 owned.remove(key);
                 station.setChanged();
                 continue;
@@ -742,7 +744,7 @@ final class ButcherFence {
         stack.shrink(1);
         store(station, productKey, stack);
         var owned=station.industry.getCompoundOrEmpty("husbandry_fence_placements");
-        owned.putString(Long.toString(target.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(state.getBlock()).toString());
+        owned.putString(Long.toString(target.asLong()),net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
         station.industry.put("husbandry_fence_placements",owned);
         station.setChanged();
         return true;
@@ -1021,8 +1023,8 @@ final class ButcherFence {
             level.setBlock(next,rail,Block.UPDATE_ALL);
             return false;
         }
-        owned.putString(Long.toString(next.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(moved.getBlock()).toString());
-        owned.putString(Long.toString(old.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(rail.getBlock()).toString());
+        owned.putString(Long.toString(next.asLong()),net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(moved.getBlock()).toString());
+        owned.putString(Long.toString(old.asLong()),net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(rail.getBlock()).toString());
         station.setChanged();
         return true;
     }
@@ -1036,7 +1038,7 @@ final class ButcherFence {
     }
 
     private static boolean ownsBlock(ServerLevel level,net.minecraft.nbt.CompoundTag owned,BlockPos pos){
-        return owned.getStringOr(Long.toString(pos.asLong()), "").equals(net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(level.getBlockState(pos).getBlock()).toString());
+        return owned.getStringOr(Long.toString(pos.asLong()), "").equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString());
     }
 
     static ItemStack remainingPieces(ServerLevel level,EmploymentData.Station station){

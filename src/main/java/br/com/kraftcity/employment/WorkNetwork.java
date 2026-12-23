@@ -1,5 +1,15 @@
 package br.com.kraftcity.employment;
 
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import net.minecraft.network.codec.StreamCodec;
+
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
 import br.com.kraftcity.commerce.BakerWork;
 import br.com.kraftcity.commerce.SpecialtyWork;
 import br.com.kraftcity.commerce.CommercialWork;
@@ -9,30 +19,33 @@ import java.util.*;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.*;
-import net.minecraftforge.network.SimpleChannel;
 
 public final class WorkNetwork {
-    public static final SimpleChannel CHANNEL=ChannelBuilder.named(Identifier.fromNamespaceAndPath("residenciasaldeoes","employment")).networkProtocolVersion(39).simpleChannel();
+
     public record Candidate(UUID id,String name,long professionHistory){
         public boolean rehire(Profession job){return job!=null&&(professionHistory&(1L<<job.ordinal()))!=0;}
     }
-    public record Hire(int menu,UUID station,UUID worker,int profession){
+    public record Hire(int menu,UUID station,UUID worker,int profession) implements CustomPacketPayload {
+        public static final Type<Hire> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/hire"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeUUID(worker);b.writeInt(profession);}
         static Hire decode(FriendlyByteBuf b){return new Hire(b.readVarInt(),b.readUUID(),b.readUUID(),b.readInt());}
-        void handle(CustomPayloadEvent.Context ctx){var p=ctx.getSender();
+        void handle(IPayloadContext ctx){var p=br.com.kraftcity.core.KraftNetworking.sender(ctx);
             if(p!=null&&p.containerMenu instanceof WorkMenu m&&m.containerId==menu&&m.stationId.equals(station)){
                 if(profession==-2)m.openHiring(p);else if(profession==-3)m.recoverBalance(p);else m.openPayment(p,worker,profession);
             }
-            ctx.setPacketHandled(true);
+
         }
     }
-    public record Dismiss(int menu,UUID station,long epoch){
+    public record Dismiss(int menu,UUID station,long epoch) implements CustomPacketPayload {
+        public static final Type<Dismiss> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/dismiss"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeLong(epoch);}
         static Dismiss decode(FriendlyByteBuf b){return new Dismiss(b.readVarInt(),b.readUUID(),b.readLong());}
-        void handle(CustomPayloadEvent.Context ctx){
-            var player=ctx.getSender();
+        void handle(IPayloadContext ctx){
+            var player=br.com.kraftcity.core.KraftNetworking.sender(ctx);
             if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
                 var current=player.containerMenu;
                 EmploymentData.Station target=null;
@@ -46,10 +59,13 @@ public final class WorkNetwork {
                     if(player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(target.pos))<64)WorkBlock.open(player,target);
                 }
             }
-            ctx.setPacketHandled(true);
+
         }
     }
-    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,int herdQuotas){
+    public record Snapshot(int menu,UUID station,List<Candidate> candidates,int cost,String worker,boolean employed,long epoch,int level,long xp,int size,boolean preview,boolean paymentBalance,int elapsed,int duration,long heat,String operationStatus,String status,boolean discardLinked,boolean collectorSourceLinked,List<SpecialtyWork.IngredientQuota> quotas,int grillMeatToday,int herdQuotas) implements CustomPacketPayload {
+        public static final Type<Snapshot> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/snapshot"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){b.writeVarInt(menu);b.writeUUID(station);b.writeVarInt(candidates.size());for(var c:candidates){b.writeUUID(c.id);b.writeUtf(c.name,128);b.writeLong(c.professionHistory);}b.writeInt(cost);b.writeUtf(worker,128);b.writeBoolean(employed);b.writeLong(epoch);b.writeInt(level);b.writeLong(xp);b.writeInt(size);b.writeBoolean(preview);b.writeBoolean(paymentBalance);b.writeInt(elapsed);b.writeInt(duration);b.writeLong(heat);b.writeUtf(operationStatus,256);b.writeUtf(status,256);b.writeBoolean(discardLinked);b.writeBoolean(collectorSourceLinked);
             b.writeVarInt(quotas.size());
             for (var quota : quotas) {
@@ -69,10 +85,13 @@ public final class WorkNetwork {
                 quotas.add(new SpecialtyWork.IngredientQuota(b.readIdentifier(),b.readVarInt(),b.readVarInt()));
             return List.copyOf(quotas);
         }
-        void handle(CustomPayloadEvent.Context ctx){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkScreen.receive(this));ctx.setPacketHandled(true);}
+        void handle(IPayloadContext ctx){br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkScreen.receive(this));}
     }
     public record Activity(int entity,UUID worker,Profession profession,boolean working,boolean producing,
-                           boolean floating,net.minecraft.world.item.ItemStack stowed){
+                           boolean floating,net.minecraft.world.item.ItemStack stowed) implements CustomPacketPayload {
+        public static final Type<Activity> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/activity"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf b){
             b.writeVarInt(entity);b.writeUUID(worker);b.writeEnum(profession);b.writeBoolean(working);
             b.writeBoolean(producing);b.writeBoolean(floating);
@@ -82,23 +101,26 @@ public final class WorkNetwork {
             return new Activity(b.readVarInt(),b.readUUID(),b.readEnum(Profession.class),b.readBoolean(),
                     b.readBoolean(),b.readBoolean(),net.minecraft.world.item.ItemStack.OPTIONAL_STREAM_CODEC.decode((net.minecraft.network.RegistryFriendlyByteBuf)b));
         }
-        void handle(CustomPayloadEvent.Context c){
+        void handle(IPayloadContext c){
             br.com.kraftcity.core.ClientCallbacks.run(()->br.com.kraftcity.employment.client.WorkerPose.receive(
                     entity,worker,profession,working,producing,floating,stowed));
-            c.setPacketHandled(true);
+
         }
     }
-    public record Upgrade(int menu,UUID station){
+    public record Upgrade(int menu,UUID station) implements CustomPacketPayload {
+        public static final Type<Upgrade> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/upgrade"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf data){data.writeVarInt(menu);data.writeUUID(station);}
         static Upgrade decode(FriendlyByteBuf data){return new Upgrade(data.readVarInt(),data.readUUID());}
-        void handle(CustomPayloadEvent.Context ctx){
-            var player=ctx.getSender();
+        void handle(IPayloadContext ctx){
+            var player=br.com.kraftcity.core.KraftNetworking.sender(ctx);
             if(player!=null&&player.containerMenu.containerId==menu){
                 var current=player.containerMenu;
                 if(!current.stillValid(player)){
                     if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
                         LevelPaymentMenu.feedback(player,"O posto do Construtor está inacessível ou o vínculo mudou.");
-                    ctx.setPacketHandled(true);
+
                     return;
                 }
                 EmploymentData.Station post=null;
@@ -112,14 +134,17 @@ public final class WorkNetwork {
                 else if(current instanceof br.com.kraftcity.builder.BuilderMenu builder&&builder.stationId.equals(station))
                     LevelPaymentMenu.feedback(player,"O posto não tem um Construtor vinculado.");
             }
-            ctx.setPacketHandled(true);
+
         }
     }
-    public record Appearance(int menu,UUID station){
+    public record Appearance(int menu,UUID station) implements CustomPacketPayload {
+        public static final Type<Appearance> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "employment/appearance"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf data){data.writeVarInt(menu);data.writeUUID(station);}
         static Appearance decode(FriendlyByteBuf data){return new Appearance(data.readVarInt(),data.readUUID());}
-        void handle(CustomPayloadEvent.Context ctx){
-            var player=ctx.getSender();
+        void handle(IPayloadContext ctx){
+            var player=br.com.kraftcity.core.KraftNetworking.sender(ctx);
             if(player!=null&&player.containerMenu.containerId==menu&&player.containerMenu.stillValid(player)){
                 var current=player.containerMenu;
                 EmploymentData.Station post=null;
@@ -131,7 +156,7 @@ public final class WorkNetwork {
                     br.com.residenciasaldeoes.menu.AnchorMenu.openWorkAppearance(player,post,viaWorker(current),selected);
                 }
             }
-            ctx.setPacketHandled(true);
+
         }
     }
     public static void manageBuilder(ServerPlayer player,br.com.kraftcity.builder.BuilderMenu menu,
@@ -161,13 +186,14 @@ public final class WorkNetwork {
         return null;
     }
 
-    public static void register(){
-        CHANNEL.messageBuilder(Appearance.class,7,NetworkDirection.PLAY_TO_SERVER).encoder(Appearance::encode).decoder(Appearance::decode).consumerMainThread(Appearance::handle).add();
-        CHANNEL.messageBuilder(Upgrade.class,6,NetworkDirection.PLAY_TO_SERVER).encoder(Upgrade::encode).decoder(Upgrade::decode).consumerMainThread(Upgrade::handle).add();
-        CHANNEL.messageBuilder(Activity.class,5,NetworkDirection.PLAY_TO_CLIENT).encoder(Activity::encode).decoder(Activity::decode).consumerMainThread(Activity::handle).add();
-        CHANNEL.messageBuilder(Dismiss.class,4,NetworkDirection.PLAY_TO_SERVER).encoder(Dismiss::encode).decoder(Dismiss::decode).consumerMainThread(Dismiss::handle).add();
-        CHANNEL.messageBuilder(Hire.class,0,NetworkDirection.PLAY_TO_SERVER).encoder(Hire::encode).decoder(Hire::decode).consumerMainThread(Hire::handle).add();
-        CHANNEL.messageBuilder(Snapshot.class,1,NetworkDirection.PLAY_TO_CLIENT).encoder(Snapshot::encode).decoder(Snapshot::decode).consumerMainThread(Snapshot::handle).add();
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("39");
+        registrar.playToServer(Appearance.TYPE, StreamCodec.ofMember(Appearance::encode, Appearance::decode), Appearance::handle);
+        registrar.playToServer(Upgrade.TYPE, StreamCodec.ofMember(Upgrade::encode, Upgrade::decode), Upgrade::handle);
+        registrar.playToClient(Activity.TYPE, StreamCodec.ofMember(Activity::encode, Activity::decode), Activity::handle);
+        registrar.playToServer(Dismiss.TYPE, StreamCodec.ofMember(Dismiss::encode, Dismiss::decode), Dismiss::handle);
+        registrar.playToServer(Hire.TYPE, StreamCodec.ofMember(Hire::encode, Hire::decode), Hire::handle);
+        registrar.playToClient(Snapshot.TYPE, StreamCodec.ofMember(Snapshot::encode, Snapshot::decode), Snapshot::handle);
     }
     public static void send(ServerPlayer p,WorkMenu menu,String status){
         var s=menu.station();if(s==null)return;var home=br.com.residenciasaldeoes.data.ResidenceData.get(p.level());
@@ -205,7 +231,7 @@ public final class WorkNetwork {
         var worker=s.worker!=null&&p.level().getEntity(s.worker) instanceof net.minecraft.world.entity.npc.villager.Villager v?v:null;
         var quotas=SpecialtyWork.visibleQuotas(p.level(),s,worker);
         int meatToday=s.profession==Profession.GRILL_COOK?SpecialtyWork.grillMeatToday(p.level(),worker):0;
-        CHANNEL.send(new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),(s.profession==Profession.MINER?br.com.kraftcity.industry.MinerWork.selectedSize(s):br.com.kraftcity.industry.IndustrialRules.size(p.level(),s)),s.industry.getBooleanOr("preview", false),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLongOr("heat", 0L),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.level(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.level(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)), PacketDistributor.PLAYER.with(p));
+        PacketDistributor.sendToPlayer(p, new Snapshot(menu.containerId,s.id,candidates,EmploymentConfig.cost(s.sector),s.worker==null?"Sem trabalhador":menu.fieldLayout?workerName(p,s,home):home.residentName(s.worker),s.worker!=null,Employment.epoch(s),level,progress.xp(),(s.profession==Profession.MINER?br.com.kraftcity.industry.MinerWork.selectedSize(s):br.com.kraftcity.industry.IndustrialRules.size(p.level(),s)),s.industry.getBooleanOr("preview", false),menu.fieldLayout&&s.getItem(EmploymentData.PAYMENT).is(net.minecraft.world.item.Items.EMERALD),elapsed,duration,s.commerce.getLongOr("heat", 0L),operationStatus,status,br.com.kraftcity.logistics.DiscardBinding.supportsManualBinding(s.profession)&&br.com.kraftcity.logistics.DiscardBinding.linked(p.level(),s),br.com.kraftcity.logistics.DiscardBinding.sourceLinked(p.level(),s),quotas,meatToday,br.com.kraftcity.industry.HerdQuotas.packed(s)));
     }
     private static String workerName(ServerPlayer player,EmploymentData.Station station,br.com.residenciasaldeoes.data.ResidenceData home){
         var entity=player.level().getEntity(station.worker);

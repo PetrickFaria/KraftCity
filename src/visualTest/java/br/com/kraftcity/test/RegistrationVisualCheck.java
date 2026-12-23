@@ -42,7 +42,7 @@ final class RegistrationVisualCheck {
             lastAdvance = ticks;
         } else if (ticks - lastAdvance > 400) {
             throw new IllegalStateException("Registration stalled at phase " + phase + ", click " + click
-                + ", cancellation " + cancel + ", server " + status + ", screen " + mc.gui.screen());
+                + ", cancellation " + cancel + ", server " + status + ", screen " + mc.screen);
         }
         if(ticks++%3==0)server(mc,player->{
             var home=ResidenceData.get(player.level()).home(player.level(),HOME);
@@ -58,7 +58,7 @@ final class RegistrationVisualCheck {
                 phase=11;
             }
             case 1 -> {
-                if(!(mc.gui.screen() instanceof AnchorScreen screen))break;
+                if(!(mc.screen instanceof AnchorScreen screen))break;
                 var label=Component.translatable("gui.residenciasaldeoes.register").getString();
                 var button=button(screen,label);
                 if(button==null||!IndustryVisualCheck.captureReady("visual-resident-registration-button.png"))break;
@@ -66,7 +66,7 @@ final class RegistrationVisualCheck {
                 phase++;
             }
             case 2 -> {
-                if(mc.gui.screen()!=null||!status.active())break;
+                if(mc.screen!=null||!status.active())break;
                 if(click<TARGETS.length){
                     int expected=click==0?0:Math.min(5,Math.max(1,click-1));
                     if(status.residents()!=expected||ticks%8!=0)break;
@@ -94,7 +94,7 @@ final class RegistrationVisualCheck {
             }
             case 4 -> {
                 if(status.active())break;
-                if(mc.gui.screen()!=null||status.residents()!=5)throw new IllegalStateException("Registration cancellation changed the screen or residents");
+                if(mc.screen!=null||status.residents()!=5)throw new IllegalStateException("Registration cancellation changed the screen or residents");
                 if(++cancel==3){
                     server(mc,RegistrationVisualCheck::open);
                     phase=9;
@@ -104,7 +104,7 @@ final class RegistrationVisualCheck {
                 phase=1;
             }
             case 5 -> {
-                if (!(mc.gui.screen() instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
                 var lower = button(screen, "↓");
                 var raise = button(screen, "↑");
                 if (lower == null || raise == null || lower.active || !raise.active)
@@ -122,33 +122,33 @@ final class RegistrationVisualCheck {
                 phase++;
             }
             case 6 -> {
-                if (!(mc.gui.screen() instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=15
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=15
                         || screen.getMenu().getHeight()!=25 || button(screen, "↑").active) break;
                 if (!IndustryVisualCheck.captureReady("visual-residential-dimensions-15x15x25.png")) break;
                 button(screen, "11×11").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 phase++;
             }
             case 7 -> {
-                if (!(mc.gui.screen() instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getSize(mc.player)!=11) break;
                 if (screen.getMenu().getHeight()!=25) throw new IllegalStateException("Changing width reset the height");
                 button(screen, "↓").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 phase++;
             }
             case 8 -> {
-                if (!(mc.gui.screen() instanceof AnchorScreen screen) || screen.getMenu().getHeight()!=24) break;
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getHeight()!=24) break;
                 if (!button(screen, "↑").active || screen.getMenu().getSize(mc.player)!=11)
                     throw new IllegalStateException("Decreasing height changed width or left the arrow inactive");
                 System.out.println("RESIDENTIAL_DIMENSION_CONTROLS_PASSED");
                 phase=1;
             }
             case 9 -> {
-                if (!(mc.gui.screen() instanceof AnchorScreen screen) || screen.getMenu().getCount(mc.player)!=5) break;
+                if (!(mc.screen instanceof AnchorScreen screen) || screen.getMenu().getCount(mc.player)!=5) break;
                 button(screen, "5×5").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                 shrinkClickTick=ticks;
                 phase++;
             }
             case 10 -> {
-                if (ticks-shrinkClickTick<10 || !(mc.gui.screen() instanceof AnchorScreen screen)) break;
+                if (ticks-shrinkClickTick<10 || !(mc.screen instanceof AnchorScreen screen)) break;
                 if (screen.getMenu().getSize(mc.player)!=11 || screen.getMenu().getCount(mc.player)!=5)
                     throw new IllegalStateException("Shrinking an occupied home changed dimensions or its residents");
                 if (!IndustryVisualCheck.captureReady("visual-residential-width-rejected.png")) break;
@@ -158,7 +158,7 @@ final class RegistrationVisualCheck {
             case 11 -> {
                 if(!trackingResidents){
                     if(ticks%3==0)server(mc,player->trackingResidents=player.level().isPositionEntityTicking(HOME)
-                        &&player.level().areEntitiesLoaded(net.minecraft.world.level.ChunkPos.containing(HOME).pack()));
+                        &&player.level().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(HOME).pack()));
                     break;
                 }
                 server(mc,RegistrationVisualCheck::setup);
@@ -198,14 +198,14 @@ final class RegistrationVisualCheck {
         level.setBlockAndUpdate(HOME,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(HOME)).setDimensions(11, 3);
         for(int index=0;index<6;index++){
-            var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-            villager.setAge(0);villager.setNoAi(true);villager.setPermanentlyInvulnerable(true);
+            var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            villager.setAge(0);villager.setNoAi(true);villager.setInvulnerable(true);
             villager.setPos(Vec3.atBottomCenterOf(HOME.offset(1+index%3,1,-1+index/3)));
             if(!level.addFreshEntity(villager)||level.getEntity(villager.getUUID())!=villager)
                 throw new IllegalStateException("Registration villager was not tracked: "+index);
             VILLAGERS.add(villager.getUUID());
         }
-        var other=net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var other=net.minecraft.world.entity.EntityType.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         other.setNoAi(true);other.setPos(Vec3.atBottomCenterOf(HOME.west(2).above()));
         if(!level.addFreshEntity(other)||level.getEntity(other.getUUID())!=other)
             throw new IllegalStateException("Registration cancellation animal was not tracked");

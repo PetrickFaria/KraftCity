@@ -1,5 +1,7 @@
 package br.com.kraftcity.builder;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.persistence.ItemStackNbt;
 import br.com.kraftcity.persistence.KraftSavedData;
 import com.mojang.serialization.DynamicOps;
@@ -198,8 +200,8 @@ public final class BuilderData extends SavedData {
         int amount=Math.min(storedInkSacs,Items.INK_SAC.getDefaultInstance().getMaxStackSize());
         if(amount==0)return;
         var stack=new ItemStack(Items.INK_SAC,amount);
-        var remaining=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(
-            new net.minecraftforge.items.wrapper.PlayerMainInvWrapper(inventory),stack,false);
+        var remaining=net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(
+            new net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper(inventory),stack,false);
         storedInkSacs-=amount-remaining.getCount();
         setDirty();
     }
@@ -459,7 +461,7 @@ public final class BuilderData extends SavedData {
         });
         root.put("worker_stock",personal);
         var lib=new ListTag();for(var b:library.values())lib.add(b.save());root.put("library",lib);var ps=new ListTag();for(var p:papers.values()){var t=new CompoundTag();t.store("id", net.minecraft.core.UUIDUtil.CODEC,p.id);t.store("schemaId", net.minecraft.core.UUIDUtil.CODEC,p.schema);t.store("owner", net.minecraft.core.UUIDUtil.CODEC,p.owner);t.putBoolean("confirmed",p.confirmed);t.putBoolean("positioned",p.positioned);t.putBoolean("issued",p.issued);if(p.heldForReturn)t.putBoolean("heldForReturn",true);if(p.recycled)t.putBoolean("recycled",true);if(p.replacement!=null){
-            t.putString("replacement",net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(p.replacement).toString());
+            t.putString("replacement",net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(p.replacement).toString());
             t.putLongArray("replacementPositions",p.replacementPositions.stream().mapToLong(BlockPos::asLong).toArray());
         }if(p.parent!=null)t.store("parent", net.minecraft.core.UUIDUtil.CODEC,p.parent);
         if(!p.copies.isEmpty()){
@@ -477,7 +479,7 @@ public final class BuilderData extends SavedData {
         var js=new ListTag();for(var j:jobs.values()){var t=new CompoundTag();t.store("id", net.minecraft.core.UUIDUtil.CODEC,j.id);t.store("paper", net.minecraft.core.UUIDUtil.CODEC,j.paper);t.putBoolean("replace",j.replace);t.putBoolean("paused",j.paused);if(!j.reportedImpediment.isEmpty())t.putString("reportedImpediment",j.reportedImpediment);t.putBoolean("cancelled",j.cancelled);t.putBoolean("verified",j.verified);
         var suspended=new CompoundTag();j.suspended.forEach((index,elapsed)->suspended.putInt(index.toString(),elapsed));t.put("suspended",suspended);
         var shortages=new CompoundTag();j.notified.forEach((item,amount)->shortages.putInt(
-            net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item).toString(),amount));t.put("notifiedMissing",shortages);
+            net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString(),amount));t.put("notifiedMissing",shortages);
         t.putInt("sequentialWork",1);
         t.putLongArray("creditedPlacements",j.creditedPlacements.toLongArray());
         t.putBoolean("prepared",j.prepared);
@@ -489,7 +491,7 @@ public final class BuilderData extends SavedData {
         if(j.blocked!=null){
             var blocked=new CompoundTag();
             blocked.putInt("cell",j.blocked.cell());
-            blocked.putString("item",net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(j.blocked.item()).toString());
+            blocked.putString("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(j.blocked.item()).toString());
             blocked.putInt("amount",j.blocked.amount());
             t.put("blockingMaterial",blocked);
         }
@@ -539,7 +541,7 @@ public final class BuilderData extends SavedData {
             if(br.com.kraftcity.persistence.NbtTypes.contains(t, "replacement", Tag.TAG_STRING)){
                 var id=Identifier.tryParse(t.getStringOr("replacement", ""));
                 if(id!=null){
-                    var block=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(id);
+                    var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
                     if(Blueprint.canReplaceWith(block)){
                         p.replacement=block;
                         var source=d.library.get(p.schema);
@@ -567,7 +569,7 @@ public final class BuilderData extends SavedData {
         if(migrated){
             var blocked=t.getCompoundOrEmpty("blockingMaterial");
             var key=Identifier.tryParse(blocked.getStringOr("item", ""));
-            var material=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
+            var material=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
             int cell=blocked.getIntOr("cell", 0),amount=blocked.getIntOr("amount", 0);
             if(material!=null&&material!=Items.AIR&&cell>=0&&cell<size&&amount>0){
                 j.blocked=new Missing(cell,material,amount);
@@ -587,7 +589,7 @@ public final class BuilderData extends SavedData {
         var shortages=t.getCompoundOrEmpty("notifiedMissing");
         for(var itemKey:shortages.keySet()){
             var key=Identifier.tryParse(itemKey);
-            var item=key==null?null:net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(key);
+            var item=key==null?null:net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key).orElse(null);
             int amount=shortages.getIntOr(itemKey, 0);
             if(item!=null&&item!=Items.AIR&&amount>0&&amount<=64)j.notified.put(item,amount);
         }

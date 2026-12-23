@@ -4,8 +4,8 @@ import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.compat.WorkerActor;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 public final class EnderDiscard {
     private static final String OWNER = "KraftCityDiscardOwner";

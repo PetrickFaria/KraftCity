@@ -20,7 +20,7 @@ import net.minecraft.client.renderer.entity.state.VillagerRenderState;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraftforge.client.ForgeHooksClient;
+import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -97,10 +97,11 @@ public final class SoldierArmorLayer extends RenderLayer<VillagerRenderState, Vi
         if (equipment == null || equipment.slot() != slot || equipment.assetId().isEmpty()) return;
         var pose = new ArmorPose(soldier, sourcePose, slot, piece, aligned);
         var vanillaModel = armorModels.get(slot);
-        var model = ForgeHooksClient.getArmorModel(pose, stack, slot, vanillaModel);
-        if (model != vanillaModel && (piece == Piece.LEFT || piece == Piece.RIGHT)) return;
         var type = slot == EquipmentSlot.LEGS
                 ? EquipmentClientInfo.LayerType.HUMANOID_LEGGINGS : EquipmentClientInfo.LayerType.HUMANOID;
+        var model = net.neoforged.neoforge.client.extensions.common.IClientItemExtensions.of(stack)
+                .getGenericArmorModel(stack, type, vanillaModel);
+        if (model != vanillaModel && (piece == Piece.LEFT || piece == Piece.RIGHT)) return;
         equipmentRenderer.renderLayers(type, equipment.assetId().orElseThrow(), model, pose, stack,
                 poses, collector, light, soldier.outlineColor);
     }

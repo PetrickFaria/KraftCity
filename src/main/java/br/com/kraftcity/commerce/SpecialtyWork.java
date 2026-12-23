@@ -39,9 +39,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.wrapper.InvWrapper;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Production slots, physical supply/delivery, and the confectioner's container receipts. */
 public final class SpecialtyWork {
@@ -136,7 +136,7 @@ public final class SpecialtyWork {
             CommercialWork.state(station, "Produzindo no posto.");
             br.com.kraftcity.industry.IndustrialIdle.interrupt(worker);
             if (advancing && elapsed % 40 < delta) {
-                worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+                worker.swing(InteractionHand.MAIN_HAND, true);
                 if(station.profession==Profession.GRILL_COOK){
                     var front=station.pos.relative(level.getBlockState(station.pos).getValue(br.com.kraftcity.employment.WorkBlock.FACING));
                     var point=Vec3.atCenterOf(station.pos).lerp(Vec3.atCenterOf(front),.55);
@@ -164,7 +164,7 @@ public final class SpecialtyWork {
         }
         if (findSupplies(level, station, worker)) return;
         if (!worker.isNoAi() && worker.getPersistentData().contains("KraftCityPickupItems")
-                && net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(level,worker)
+                && net.neoforged.neoforge.event.EventHooks.canEntityGrief(level,worker)
                 && FarmerLogistics.collect(level,station,worker)) return;
         if(station.profession==Profession.GRILL_COOK)IndustrialIdle.tick(level,station,worker);
         else BakerWork.atPost(level, station, worker);
@@ -283,7 +283,7 @@ public final class SpecialtyWork {
         if(station.profession!=Profession.CONFECTIONER||worker==null)return List.of();
         var totals=quota(level,worker,station.profession);
         int limit=dailyLimit(CommercialWork.level(level,station));
-        return CAKE_INPUTS.stream().map(ForgeRegistries.ITEMS::getKey)
+        return CAKE_INPUTS.stream().map(BuiltInRegistries.ITEM::getKey)
             .map(id->new IngredientQuota(id,Math.max(0,totals.getIntOr(id.toString(), 0)),limit)).toList();
     }
 
@@ -316,7 +316,7 @@ public final class SpecialtyWork {
                 &&grillMeatToday(level,worker)<grillMeatLimit(CommercialWork.level(level,station))
                 &&IndustrialWork.insert(station,stack,false);
         }
-        String id=ForgeRegistries.ITEMS.getKey(item).toString();
+        String id=BuiltInRegistries.ITEM.getKey(item).toString();
         int limit=dailyLimit(CommercialWork.level(level,station));
         return quota(level,worker,station.profession).getIntOr(id, 0)<limit
                 &&CommercialWork.count(station,item)<limit&&IndustrialWork.insert(station,new ItemStack(item),false);
@@ -396,7 +396,7 @@ public final class SpecialtyWork {
         }
         DiscardLids.afterApproval(level,level.getBlockEntity(source.pos),worker);
         var totals=quota(level,worker,station.profession);
-        var key=ForgeRegistries.ITEMS.getKey(actual.getItem()).toString();
+        var key=BuiltInRegistries.ITEM.getKey(actual.getItem()).toString();
         totals.putInt(key,totals.getIntOr(key, 0)+1);
         if(actual.is(Items.MILK_BUCKET)){
             station.commerce.put(LAST_MILK_SOURCE,ItemMetadata.copy(tagged).getCompoundOrEmpty(RECEIPT).copy());
@@ -531,7 +531,7 @@ public final class SpecialtyWork {
         var single=offered.copy();
         single.setCount(1);
         Predicate<IItemHandler> accepts=inv->inv!=null
-                &&net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inv,single.copy(),true).isEmpty();
+                &&net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inv,single.copy(),true).isEmpty();
         if(java.util.Arrays.stream(Direction.values()).noneMatch(side->accepts.test(inventory(level,worker,source,side))))return -1;
         int travel=visit(level,worker,pos,()->FarmerLogistics.approachSupply(level,worker,pos,accepts,
                 side->inventory(level,worker,source,side)));
@@ -544,7 +544,7 @@ public final class SpecialtyWork {
         var inventory=inventory(level,worker,source,DiscardChests.interactionSide(pos,worker));
         if(!accepts.test(inventory))return -1;
         int count=offered.getCount();
-        var remainder=net.minecraftforge.items.ItemHandlerHelper.insertItemStacked(inventory,offered,false);
+        var remainder=net.neoforged.neoforge.items.ItemHandlerHelper.insertItemStacked(inventory,offered,false);
         int deposited=count-remainder.getCount();
         if(deposited<=0)return -1;
         DiscardLids.afterApproval(level,level.getBlockEntity(pos),worker);

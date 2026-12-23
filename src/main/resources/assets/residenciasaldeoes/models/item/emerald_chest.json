@@ -120,7 +120,7 @@
       ]
     }
   },
-  "loader": "residenciasaldeoes:composite",
+  "loader": "neoforge:composite",
   "children": {
     "body_body": {
       "parent": "residenciasaldeoes:block/emerald_chest_body"

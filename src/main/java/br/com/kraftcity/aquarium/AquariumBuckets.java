@@ -26,7 +26,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.Bucketable;
+import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.squid.Squid;
 import net.minecraft.world.entity.player.Player;
@@ -44,21 +44,21 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.eventbus.api.bus.BusGroup;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.registries.DeferredHolder;
 
 public final class AquariumBuckets {
     private static final String CONTENT = "KraftCityCapturedSquid";
     private static final String TOKEN = "KraftCitySquidCaptureToken";
     private static final String ANIMAL = "KraftCityCapturedAquaticAnimal";
     private static final String BOUND = "KraftCityAquariumBound";
-    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "residenciasaldeoes");
-    public static final RegistryObject<Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false, ITEMS.key("squid_bucket")));
-    public static final RegistryObject<Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true, ITEMS.key("glow_squid_bucket")));
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM, "residenciasaldeoes");
+    public static final DeferredHolder<Item, Item> SQUID = ITEMS.register("squid_bucket", () -> new SquidBucket(false, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "squid_bucket")));
+    public static final DeferredHolder<Item, Item> GLOW_SQUID = ITEMS.register("glow_squid_bucket", () -> new SquidBucket(true, br.com.kraftcity.core.RegistryKeys.key(ITEMS, "glow_squid_bucket")));
 
     private static final ClassValue<Boolean> STANDARD_RELEASE = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
@@ -76,7 +76,7 @@ public final class AquariumBuckets {
         }
     };
 
-    public static void register(BusGroup bus) {
+    public static void register(IEventBus bus) {
         ITEMS.register(bus);
     }
 

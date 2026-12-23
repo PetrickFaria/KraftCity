@@ -1,11 +1,14 @@
 package br.com.kraftcity.employment;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.compat.BlockInteraction;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.TreeSet;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -13,11 +16,10 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class WorkerPickup {
     private static final String KEY="KraftCityPickupItems";
     private static final double REACH=5;
@@ -25,7 +27,7 @@ public final class WorkerPickup {
     private WorkerPickup(){}
 
     public static boolean allows(Villager worker,ItemStack stack){
-        var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem());
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
         return !stack.isEmpty()&&id!=null&&worker.getPersistentData().getCompoundOrEmpty(KEY).getBooleanOr(id.toString(), false);
     }
 
@@ -34,10 +36,10 @@ public final class WorkerPickup {
         event.getDispatcher().register(Commands.literal("kraftcity").then(Commands.literal("coleta")
             .executes(context->help(context.getSource()))
             .then(Commands.literal("ajuda").executes(context->help(context.getSource())))
-            .then(Commands.literal("adicionar").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"adicionar")))
-            .then(Commands.literal("remover").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"remover")))
-            .then(Commands.literal("listar").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"listar")))
-            .then(Commands.literal("limpar").requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+            .then(Commands.literal("adicionar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"adicionar")))
+            .then(Commands.literal("remover").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"remover")))
+            .then(Commands.literal("listar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)).executes(context->run(context.getSource(),"listar")))
+            .then(Commands.literal("limpar").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("confirmar").executes(context->run(context.getSource(),"limpar"))))));
     }
 
@@ -83,7 +85,7 @@ public final class WorkerPickup {
         }
         var stack=player.getMainHandItem();
         if(stack.isEmpty())return fail(source,"Segure o item na mão principal.");
-        var id=net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(stack.getItem()).toString();
+        var id=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         if(action.equals("adicionar")){
             if(items.size()>=128&&!items.contains(id))return fail(source,"Limite de 128 itens personalizados atingido.");
             items.putBoolean(id,true);

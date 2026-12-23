@@ -1,6 +1,6 @@
 package br.com.kraftcity.client.gui;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.input.MouseButtonEvent;
 import java.util.function.BooleanSupplier;
@@ -52,7 +52,7 @@ public class KraftButton extends Button {
 
     protected boolean labelShadow() { return true; }
 
-    @Override protected void extractContents(GuiGraphicsExtractor pose) {
+    @Override protected void renderContents(GuiGraphics pose, int mouseX, int mouseY, float partial) {
         int x = getX(), y = getY();
         boolean hover = (isHovered()||isFocused());
         String label = getMessage().getString();
@@ -71,7 +71,7 @@ public class KraftButton extends Button {
         String fitted = KraftGui.fit(font, label, width - 4);
         int color = active ? textColor(lit) : 0xFFC5BEB3;
         int baseline = y + (height - 8) / 2;
-        if (labelShadow()) pose.centeredText(font, fitted, x + width / 2, baseline, color);
-        else pose.text(font, fitted, x + (width - font.width(fitted)) / 2, baseline, color, false);
+        if (labelShadow()) pose.drawCenteredString(font, fitted, x + width / 2, baseline, color);
+        else pose.drawString(font, fitted, x + (width - font.width(fitted)) / 2, baseline, color, false);
     }
 }

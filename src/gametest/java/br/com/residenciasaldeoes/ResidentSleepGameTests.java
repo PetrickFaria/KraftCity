@@ -8,7 +8,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
@@ -18,11 +18,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BedPart;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentSleepGameTests {
     private static void check(boolean condition,String message){
         if(!condition)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
@@ -35,13 +31,13 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         var bed=home.east(2).above();
-        var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var state=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(bed.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(bed.west().below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(bed.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
         level.setBlockAndUpdate(bed,state.setValue(BedBlock.PART,BedPart.HEAD));
         var homes=ResidenceData.get(level);
-        var villager=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
+        var villager=helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(5,3,6));
         villager.setAge(0);
         villager.setNoAi(true);
         check(homes.link(level,home,villager).equals("ok"),"Resident link failed");
@@ -93,7 +89,7 @@ public final class ResidentSleepGameTests {
         advance(helper,villager,1);
         check(villager.getHealth()==10,"A partial sleep session transferred to the next session");
         advance(helper,villager,598);
-        new VillagerResidenceEvents().clearSleepProgress(new net.minecraftforge.event.entity.EntityLeaveLevelEvent(villager,level));
+        new VillagerResidenceEvents().clearSleepProgress(new net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent(villager,level));
         advance(helper,villager,1);
         check(villager.getHealth()==10,"Unloaded sleep progress was carried into a new session");
         villager.stopSleeping();
@@ -120,14 +116,14 @@ public final class ResidentSleepGameTests {
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(7, 7);
         var head=home.east(2).above();
-        var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var state=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(head.below(),Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(head.west().below(),Blocks.COBBLESTONE.defaultBlockState());
         level.setBlockAndUpdate(head.west(),state.setValue(BedBlock.PART,BedPart.FOOT));
         level.setBlockAndUpdate(head,state.setValue(BedBlock.PART,BedPart.HEAD));
-        var sleeper=helper.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,3,6));
+        var sleeper=helper.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(5,3,6));
         sleeper.setNoAi(true);
-        check(sleeper.hurtServer((net.minecraft.server.level.ServerLevel) sleeper.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),8),"Test injury was rejected");
+        check(sleeper.hurtServer((net.minecraft.server.level.ServerLevel) sleeper.level(), net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),8),"Test injury was rejected");
         check(sleeper.getHealth()==12,"Damage changed unexpectedly");
         check(ResidenceData.get(level).link(level,home,sleeper).equals("ok"),"Resident link failed");
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13000);

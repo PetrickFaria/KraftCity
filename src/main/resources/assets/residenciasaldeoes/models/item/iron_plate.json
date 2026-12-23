@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/block",
-  "loader": "forge:obj",
+  "loader": "neoforge:obj",
   "model": "residenciasaldeoes:models/block/iron_plate.obj",
   "flip_v": false,
   "automatic_culling": false,

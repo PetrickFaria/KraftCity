@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -14,8 +16,8 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
-import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.LongTag;
@@ -39,17 +41,16 @@ import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ToolActions;
-import net.minecraftforge.event.ForgeEventFactory;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.entity.living.BabyEntitySpawnEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.living.LivingEvent;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.neoforge.common.ItemAbilities;
+import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class ApiaryWork {
     private static final String HIVES="apiary_hives";
     static final String BEES="apiary_bees", ARCHIVED_BEES="apiary_retired_bees";
@@ -69,7 +70,7 @@ public final class ApiaryWork {
 
     public static boolean validInput(int slot,ItemStack stack){
         return switch(slot){
-            case 0->stack.canPerformAction(ToolActions.SHEARS_HARVEST);
+            case 0->stack.canPerformAction(ItemAbilities.SHEARS_HARVEST);
             case 1->stack.is(Items.GLASS_BOTTLE)||stack.is(EMPTY_BOTTLES);
             case 2->stack.is(ItemTags.BEE_FOOD);
             default->false;
@@ -284,7 +285,7 @@ public final class ApiaryWork {
                 candidate->owned(candidate.getPersistentData(),station)))clearWorkerAnger(bee,worker);
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,Vec3.atCenterOf(pos));
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         level.playSound(null,pos,bottling?SoundEvents.BOTTLE_FILL:SoundEvents.BEEHIVE_SHEAR,SoundSource.BLOCKS,1,1);
         IndustrialRules.progress(level,station);
         return true;
@@ -390,7 +391,7 @@ public final class ApiaryWork {
         int remaining=attempt.getIntOr("remaining", 0)-1;
         worker.getNavigation().stop();
         worker.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,bee.getEyePosition());
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         if(remaining<=0){
             ApiaryBeeFlight.finishLure(bee);
             bind(level,station,bee);
@@ -431,7 +432,7 @@ public final class ApiaryWork {
         flowers.shrink(2);
         FLOWER_SWINGS.put(worker,now+8);
         worker.getNavigation().stop();
-        worker.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
+        worker.swing(InteractionHand.MAIN_HAND);
         station.industry.putLong("apiary_breed_until",now+600);
         station.industry.store("apiary_breed_pair", net.minecraft.core.UUIDUtil.CODEC,attempt);
         station.setChanged();
@@ -556,7 +557,7 @@ public final class ApiaryWork {
         return registered.size()>=hiveCapacity(level,station)&&!registered.contains(LongTag.valueOf(pos.asLong()))
             &&ApiaryHiveStock.belongsHere(level,station,pos)
             &&level.getEntity(station.worker) instanceof Villager worker&&worker.isAlive()&&!worker.isNoAi()
-            &&ForgeEventFactory.getMobGriefingEvent(level,worker);
+            &&EventHooks.canEntityGrief(level,worker);
     }
     private static int beeCount(EmploymentData.Station station){return station.industry.getCompoundOrEmpty(BEES).size();}
     private static void prepareColony(EmploymentData.Station station){
@@ -655,7 +656,11 @@ public final class ApiaryWork {
                 && IndustrialWork.area(level, station).intersects(bee.getBoundingBox());
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void onNeoOnBirth(BabyEntitySpawnEvent event) {
+        if (onBirth(event)) event.setCanceled(true);
+    }
+
     public static boolean onBirth(BabyEntitySpawnEvent event){
         if(!(event.getParentA() instanceof Bee first)||!(event.getParentB() instanceof Bee second)
             ||!(event.getChild() instanceof Bee child)||!(first.level() instanceof ServerLevel level))return false;
@@ -675,7 +680,7 @@ public final class ApiaryWork {
         return false;
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void onJoin(EntityJoinLevelEvent event){
         if(!(event.getEntity() instanceof Bee bee)||!(event.getLevel() instanceof ServerLevel level))return;
         ApiaryBeeFlight.install(bee);
@@ -706,7 +711,7 @@ public final class ApiaryWork {
     }
 
     @SubscribeEvent
-    public static void onLeave(net.minecraftforge.event.entity.EntityLeaveLevelEvent event){
+    public static void onLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event){
         if(!(event.getEntity() instanceof Bee bee)||!(event.getLevel() instanceof ServerLevel level))return;
         var index=ApiaryHiveVisitors.get(level);
         if(bee.getRemovalReason()==net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK)
@@ -714,7 +719,7 @@ public final class ApiaryWork {
         else index.forget(bee.getUUID());
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
+    @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event){
         if(!(event.getEntity() instanceof Bee bee)||!(bee.level() instanceof ServerLevel level))return;
         ApiaryHiveVisitors.get(level).forget(bee.getUUID());
@@ -748,17 +753,25 @@ public final class ApiaryWork {
     }
 
     @SubscribeEvent
+    public static void onNeoPreventRetargeting(LivingChangeTargetEvent event) {
+        if (preventRetargeting(event)) event.setCanceled(true);
+    }
+
     public static boolean preventRetargeting(LivingChangeTargetEvent event){
-        return event.getEntity() instanceof Bee bee&&protectedWorker(bee,event.getNewTarget());
+        return event.getEntity() instanceof Bee bee&&protectedWorker(bee,event.getNewAboutToBeSetTarget());
     }
 
     @SubscribeEvent
-    public static boolean preventSting(LivingAttackEvent event){
+    public static void onNeoPreventSting(LivingIncomingDamageEvent event) {
+        if (preventSting(event)) event.setCanceled(true);
+    }
+
+    public static boolean preventSting(LivingIncomingDamageEvent event){
         return event.getSource().getEntity() instanceof Bee bee&&protectedWorker(bee,event.getEntity());
     }
 
     @SubscribeEvent
-    public static void guide(LivingEvent.LivingTickEvent event){
+    public static void guide(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event){
         if(!(event.getEntity() instanceof Bee bee)||!(bee.level() instanceof ServerLevel level))return;
         var anger=bee.getPersistentAngerTarget();
         var target=anger!=null&&anger.getEntity(level,net.minecraft.world.entity.LivingEntity.class) instanceof Villager worker?worker:bee.getTarget();

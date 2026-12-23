@@ -1,5 +1,7 @@
 package br.com.kraftcity.military;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.equipment.MaterialBow;
 
 import br.com.kraftcity.employment.*;
@@ -124,18 +126,18 @@ public final class Military {
             v.getPersistentData().putDouble("KraftCityOriginalHealth",20);
         var a=v.getAttribute(Attributes.MAX_HEALTH);if(a!=null)a.setBaseValue(health(level(l,v.getUUID())));if(v.getHealth()>v.getMaxHealth())v.setHealth(v.getMaxHealth());}
     public static boolean onDuty(ServerLevel l,EmploymentData.Station s){
-        long t=Math.floorMod(l.getOverworldClockTime(),24000);
+        long t=Math.floorMod(l.getDayTime(),24000);
         if(shift(s)==Shift.NIGHT)return t>=VillagerResidenceEvents.SUNSET&&t<VillagerResidenceEvents.NIGHT_END;
         return VillagerResidenceEvents.civilianWorkHours(t);
     }
 
     public static boolean restTransition(ServerLevel level,EmploymentData.Station station){
-        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime());
-        return Math.floorMod(level.getOverworldClockTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
+        if(shift(station)==Shift.DAY)return VillagerResidenceEvents.sunsetHours(level.getDayTime());
+        return Math.floorMod(level.getDayTime(),24000)>=VillagerResidenceEvents.NIGHT_END;
     }
 
     public static boolean preparingNightShift(ServerLevel level,EmploymentData.Station station){
-        return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime());
+        return military(station)&&shift(station)==Shift.NIGHT&&VillagerResidenceEvents.sunsetHours(level.getDayTime());
     }
 
     public static boolean canCarryResidentialSupplies(EmploymentData.Station station){
@@ -168,22 +170,22 @@ public final class Military {
         s.setChanged();
     }
     public static boolean selected(EmploymentData.Station s,EntityType<?> type){
-        var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
+        var key=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
         if(key==null)return false;
         var choices=s.military.getCompoundOrEmpty("blacklist");
-        if(type==net.minecraft.world.entity.EntityTypes.CREEPER&&!choices.contains(key.toString()))
+        if(type==net.minecraft.world.entity.EntityType.CREEPER&&!choices.contains(key.toString()))
             return rangedWeapon(s.equipment.getItem(0));
         if(br.com.kraftcity.persistence.NbtTypes.contains(s.military, "blacklist", net.minecraft.nbt.Tag.TAG_COMPOUND))return choices.getBooleanOr(key.toString(), false);
-        return key.getNamespace().equals("minecraft")&&type!=net.minecraft.world.entity.EntityTypes.CREEPER&&(MilitaryNetwork.category(type,null)==2||type==net.minecraft.world.entity.EntityTypes.SPIDER||type==net.minecraft.world.entity.EntityTypes.CAVE_SPIDER);
+        return key.getNamespace().equals("minecraft")&&type!=net.minecraft.world.entity.EntityType.CREEPER&&(MilitaryNetwork.category(type,null)==2||type==net.minecraft.world.entity.EntityType.SPIDER||type==net.minecraft.world.entity.EntityType.CAVE_SPIDER);
     }
     public static void select(EmploymentData.Station s,EntityType<?> type,boolean on){
-        var key=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(type);
+        var key=net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(type);
         if(key==null)return;
         var choices=s.military.getCompoundOrEmpty("blacklist");
         if(!br.com.kraftcity.persistence.NbtTypes.contains(s.military, "blacklist", net.minecraft.nbt.Tag.TAG_COMPOUND)){
-            for(var candidate:net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES)
-                if(candidate!=net.minecraft.world.entity.EntityTypes.CREEPER&&selected(s,candidate))
-                    choices.putBoolean(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(candidate).toString(),true);
+            for(var candidate:net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE)
+                if(candidate!=net.minecraft.world.entity.EntityType.CREEPER&&selected(s,candidate))
+                    choices.putBoolean(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(candidate).toString(),true);
         }
         choices.putBoolean(key.toString(),on);
         s.military.put("blacklist",choices);
@@ -393,7 +395,7 @@ public final class Military {
             clearTask(worker,station);
             state.putBoolean("resting",true);
         }
-        long day=Math.floorDiv(level.getOverworldClockTime()+1000L,24000L);
+        long day=Math.floorDiv(level.getDayTime()+1000L,24000L);
         if(state.contains("discard_rest_day")&&state.getLongOr("discard_rest_day", 0L)==day)
             return continueRestDiscard(level,station,worker);
         state.putLong("discard_rest_day",day);
@@ -835,8 +837,8 @@ public final class Military {
         }
         if(!v.hasLineOfSight(t)){area.move(v,t.position(),MilitaryArea.CHASE);shield(v,true);return;}
         v.getNavigation().stop();if(now<s.military.getLongOr("attackAt", 0L)){shield(v,true);return;}
-        v.stopUsingItem();v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT);
-        if(v.doHurtTarget(l,t)){s.military.putLong("lastMeleeHitAt",now);if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP))weapon.hurtAndBreak(1,v, EquipmentSlot.MAINHAND);s.setChanged();}
+        v.stopUsingItem();v.swing(InteractionHand.MAIN_HAND);
+        if(v.doHurtTarget(l,t)){s.military.putLong("lastMeleeHitAt",now);if(weapon.is(net.minecraft.tags.ItemTags.SWORDS)||weapon.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP))weapon.hurtAndBreak(1,v, EquipmentSlot.MAINHAND);s.setChanged();}
         s.military.putLong("attackAt",now+28);s.military.putLong("retreatUntil",now+10);
     }
     private static void faceThreat(Villager soldier,LivingEntity threat,boolean turnBody){
@@ -931,8 +933,8 @@ public final class Military {
         int fired=0;
         for(int i=0;i<shots;i++){
             var arrow=((ArrowItem)ammunition.getItem()).createArrow(l,ammunition,v,weapon);if(crossbow)arrow.setBaseDamage(2);else arrow.setBaseDamageFromMob(1F);
-            if (weapon.getItem() instanceof MaterialBow bow) bow.customArrow(arrow);
-            else if(stationary&&weapon.getItem() instanceof BowItem bow)arrow=bow.customArrow(arrow);
+            if (weapon.getItem() instanceof MaterialBow bow) bow.customArrow(arrow, ammunition, weapon);
+            else if(stationary&&weapon.getItem() instanceof BowItem bow)arrow=bow.customArrow(arrow, ammunition, weapon);
             if(enchantment(l,Enchantments.FLAME,weapon)>0)arrow.igniteForSeconds(100);
             arrow.pickup=net.minecraft.world.entity.projectile.arrow.AbstractArrow.Pickup.DISALLOWED;
             arrow.shoot(direction.x,direction.y,direction.z,speed,.35F);
@@ -1035,7 +1037,7 @@ public final class Military {
         boolean attached=military(s)&&s.military.getBooleanOr("zombie", false);
         var nbt=attached?s.military.getCompoundOrEmpty("villager").copy():data.detachedSoldier(z.getUUID());
         if(!attached&&nbt.isEmpty())return null;
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");nbt.remove("equipment");v.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,l.registryAccess(),nbt));v.setUUID(z.getUUID());v.snapTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().withProfession(l.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION).getOrThrow(VillagerProfession.NONE)));
+        var v=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.CONVERSION);if(v==null)return null;nbt.remove("UUID");nbt.remove("Passengers");nbt.remove("HandItems");nbt.remove("ArmorItems");nbt.remove("equipment");v.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,l.registryAccess(),nbt));v.setUUID(z.getUUID());v.snapTo(z.getX(),z.getY(),z.getZ(),z.getYRot(),z.getXRot());v.setNoAi(false);v.setVillagerData(z.getVillagerData().withProfession(l.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.VILLAGER_PROFESSION).getOrThrow(VillagerProfession.NONE)));
         if(attached){s.military.remove("zombie");s.military.remove("villager");s.setChanged();}
         data.forgetDetachedSoldier(z.getUUID());
         for(var slot:GEAR)z.setItemSlot(slot,ItemStack.EMPTY);

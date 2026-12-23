@@ -65,7 +65,7 @@ public final class WorkerPose {
         if(activity==null)return 0;
         return switch(activity.profession){
             case FARMER,SOLDIER,BEEKEEPER,LUMBERJACK,MINER,FISHERMAN ->
-                Mth.sin(Mth.PI*Math.clamp(worker.getSwingAnimation(age-worker.tickCount),0,1));
+                Mth.sin(Mth.PI*Math.clamp(worker.getAttackAnim(age-worker.tickCount),0,1));
             default -> 0;
         };
     }
@@ -97,8 +97,8 @@ public final class WorkerPose {
             return br.com.kraftcity.industry.FishermanWork.STEADY_ARM_PITCH+tug;
         }
         if(profession(worker)!=Profession.LUMBERJACK)return walking-1.1F*action;
-        if(!chopping(worker)||worker.isSleeping()||!worker.isSwinging())return walking;
-        float phase=Math.clamp(worker.getSwingAnimation(age-worker.tickCount),0,1);
+        if(!chopping(worker)||worker.isSleeping()||!worker.swinging)return walking;
+        float phase=Math.clamp(worker.getAttackAnim(age-worker.tickCount),0,1);
         if(phase<.35F)return Mth.lerp(phase/.35F,walking,-2.7F);
         if(phase<.7F)return Mth.lerp((phase-.35F)/.35F,-2.7F,.15F);
         return Mth.lerp((phase-.7F)/.3F,.15F,walking);

@@ -1,16 +1,16 @@
 package br.com.kraftcity.employment;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class EmploymentConfig {
     public static final int INDUSTRIAL_COST=10;
-    public static final ForgeConfigSpec SPEC;
-    public static final ForgeConfigSpec.BooleanValue COMMERCIAL_ENABLED;
+    public static final ModConfigSpec SPEC;
+    public static final ModConfigSpec.BooleanValue COMMERCIAL_ENABLED;
     public enum CookingFuel { PENDING, VANILLA_FUEL }
-    public static final ForgeConfigSpec.EnumValue<CookingFuel> COOKING_FUEL;
-    public static final ForgeConfigSpec.IntValue APIARY_HIVE_TICKS, COMMERCIAL_COST, ACTION_TICKS, BREED_TICKS, OTHER_LEVEL_ACTIONS, CARE_TICKS, COMMERCIAL_RULESET;
+    public static final ModConfigSpec.EnumValue<CookingFuel> COOKING_FUEL;
+    public static final ModConfigSpec.IntValue APIARY_HIVE_TICKS, COMMERCIAL_COST, ACTION_TICKS, BREED_TICKS, OTHER_LEVEL_ACTIONS, CARE_TICKS, COMMERCIAL_RULESET;
     static {
-        var b=new ForgeConfigSpec.Builder();
+        var b=new ModConfigSpec.Builder();
         b.comment("Etapa 04 aprovada: comercial habilitado por 10 esmeraldas. Opcoes administrativas explicitas.").push("contratacao");
         COMMERCIAL_ENABLED=b.define("habilitarContratacaoComercial",true);
         COMMERCIAL_COST=b.comment("O custo comercial e 10. Use -1 para suspender contratacoes comerciais.")

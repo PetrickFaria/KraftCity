@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import java.util.ArrayList;
 import java.util.List;
 import com.mojang.logging.LogUtils;
@@ -8,16 +10,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class HarvestTrace {
-    private static final boolean ENABLED=!FMLEnvironment.production&&Boolean.getBoolean("kraftcity.harvestTrace");
+    private static final boolean ENABLED=!FMLEnvironment.isProduction()&&Boolean.getBoolean("kraftcity.harvestTrace");
     private static final String DIMENSION=System.getProperty("kraftcity.harvestTrace.dimension","minecraft:overworld");
     private static final String POST=System.getProperty("kraftcity.harvestTrace.post","");
     private static final StackWalker STACK=StackWalker.getInstance();
@@ -70,8 +70,8 @@ public final class HarvestTrace {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.ServerTickEvent.Pre event) {
-        if(ENABLED)next(event.server().getTickCount());
+    public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Pre event) {
+        if(ENABLED)next(event.getServer().getTickCount());
     }
 
     @SubscribeEvent

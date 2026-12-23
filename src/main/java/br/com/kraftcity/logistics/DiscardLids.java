@@ -1,5 +1,7 @@
 package br.com.kraftcity.logistics;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.persistence.KraftBlockMetadata;
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.employment.Employment;
@@ -32,13 +34,11 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.level.ChunkEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 
-@Mod.EventBusSubscriber(modid=KraftCity.MOD_ID)
+@EventBusSubscriber(modid=KraftCity.MOD_ID)
 public final class DiscardLids {
     public interface WorkerOpener {
         void kraftcity$setWorkerOpen(Level level, BlockPos pos, BlockState state, boolean open);
@@ -109,7 +109,7 @@ public final class DiscardLids {
                 }
             };
         }
-        var id=ForgeRegistries.BLOCKS.getKey(tile.getBlockState().getBlock());
+        var id=BuiltInRegistries.BLOCK.getKey(tile.getBlockState().getBlock());
         return id!=null&&id.getNamespace().equals("bausarcanos")?ArcaneDiscard.open(tile):null;
     }
 
@@ -123,8 +123,8 @@ public final class DiscardLids {
     }
 
     @SubscribeEvent
-    public static void tick(TickEvent.LevelTickEvent.Post event){
-        if(!(event.level() instanceof ServerLevel level))return;
+    public static void tick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event){
+        if(!(event.getLevel() instanceof ServerLevel level))return;
         resetLoadedBarrels(level);
         var openTiles=OPEN.get(level);
         if(openTiles==null)return;
@@ -171,7 +171,7 @@ public final class DiscardLids {
     }
 
     @SubscribeEvent
-    public static void unload(net.minecraftforge.event.level.LevelEvent.Unload event){
+    public static void unload(net.neoforged.neoforge.event.level.LevelEvent.Unload event){
         OPEN.remove(event.getLevel());
         BARRELS_TO_RESET.remove(event.getLevel());
     }

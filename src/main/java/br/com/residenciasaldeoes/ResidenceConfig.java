@@ -1,17 +1,17 @@
 package br.com.residenciasaldeoes;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Server-side gameplay values. Defaults preserve the behavior approved in 1.0.49. */
 public final class ResidenceConfig {
-    private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
+    private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-    public static final ForgeConfigSpec.IntValue BASE_FRAGMENTS_PER_RESIDENT;
-    public static final ForgeConfigSpec.IntValue PAYMENT_DELAY_TICKS;
-    public static final ForgeConfigSpec.IntValue COLLECTION_DELAY_TICKS;
-    public static final ForgeConfigSpec.IntValue MAX_FRAGMENTS_PER_TRIP;
-    public static final ForgeConfigSpec.IntValue CHEST_SEARCH_RADIUS;
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec.IntValue BASE_FRAGMENTS_PER_RESIDENT;
+    public static final ModConfigSpec.IntValue PAYMENT_DELAY_TICKS;
+    public static final ModConfigSpec.IntValue COLLECTION_DELAY_TICKS;
+    public static final ModConfigSpec.IntValue MAX_FRAGMENTS_PER_TRIP;
+    public static final ModConfigSpec.IntValue CHEST_SEARCH_RADIUS;
+    public static final ModConfigSpec SPEC;
 
     static {
         BUILDER.push("pagamento");

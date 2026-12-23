@@ -1,5 +1,9 @@
 package br.com.kraftcity.builder.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.builder.BuilderModule;
 import br.com.kraftcity.builder.BuilderNetwork;
 import br.com.kraftcity.builder.EngineerSelection;
@@ -9,7 +13,7 @@ import java.util.Deque;
 import java.util.UUID;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,12 +21,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
+@EventBusSubscriber(modid = "residenciasaldeoes", value = Dist.CLIENT)
 public final class EngineerPaperClient {
     private static final UUID NO_STATION = new UUID(0, 0);
     private record Scroll(int sequence, Direction face, int steps) {}
@@ -44,7 +47,7 @@ public final class EngineerPaperClient {
 
     static void tick(Minecraft mc) {
         if (level != mc.level) {
-            if (mc.gui.screen() instanceof EngineerSaveScreen) mc.gui.setScreen(null);
+            if (mc.screen instanceof EngineerSaveScreen) mc.setScreen(null);
             clear();
             level = mc.level;
         }
@@ -66,7 +69,7 @@ public final class EngineerPaperClient {
 
     static void send(int op, String value) {
         if (Minecraft.getInstance().getConnection() != null)
-            BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1, NO_STATION, op, value), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+            ClientPacketDistributor.sendToServer(new BuilderNetwork.Command(-1, NO_STATION, op, value));
     }
 
     static void receive(Minecraft mc, CompoundTag message) {
@@ -90,13 +93,13 @@ public final class EngineerPaperClient {
                 predict(mc);
             }
             case "engineer_name" -> {
-                if (mc.gui.screen() == null && holdsPaper(mc)
+                if (mc.screen == null && holdsPaper(mc)
                         && mc.level.dimension().identifier().toString().equals(message.getStringOr("dimension", "")))
-                    mc.gui.setScreen(new EngineerSaveScreen(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
+                    mc.setScreen(new EngineerSaveScreen(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(),
                         BlockPos.of(message.getLongOr("size", 0L)), message.getLongOr("volume", 0L)));
             }
             case "engineer_result" -> {
-                if (mc.gui.screen() instanceof EngineerSaveScreen screen)
+                if (mc.screen instanceof EngineerSaveScreen screen)
                     screen.result(message.read("token", net.minecraft.core.UUIDUtil.CODEC).orElseThrow(), message.getBooleanOr("saved", false), message.getStringOr("error", ""));
             }
             default -> {}
@@ -125,10 +128,15 @@ public final class EngineerPaperClient {
             ? block.getBlockPos() : null;
     }
 
-    @SubscribeEvent public static boolean useOverEntity(InputEvent.InteractionKeyMappingTriggered.UseItem event) {
+    @SubscribeEvent public static void onNeoUseOverEntity(InputEvent.InteractionKeyMappingTriggered event) {
+        if (useOverEntity(event)) event.setCanceled(true);
+    }
+
+    public static boolean useOverEntity(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isUseItem()) return false;
         var mc = Minecraft.getInstance();
         if (event.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND
-                || !holdsPaper(mc) || mc.gui.screen() != null || mc.hitResult == null
+                || !holdsPaper(mc) || mc.screen != null || mc.hitResult == null
                 || mc.hitResult.getType() != HitResult.Type.ENTITY) return false;
 
         event.setSwingHand(false);
@@ -154,10 +162,14 @@ public final class EngineerPaperClient {
         return bounds == null ? null : bounds.aimedFace(mc.player.getEyePosition(partialTick), mc.player.getViewVector(partialTick));
     }
 
-    @SubscribeEvent public static boolean scroll(InputEvent.MouseScrollingEvent event) {
+    @SubscribeEvent public static void onNeoScroll(InputEvent.MouseScrollingEvent event) {
+        if (scroll(event)) event.setCanceled(true);
+    }
+
+    public static boolean scroll(InputEvent.MouseScrollingEvent event) {
         var mc = Minecraft.getInstance();
-        double delta = event.getDeltaY();
-        if (mc.gui.screen() != null || !mc.mouseHandler.isMouseGrabbed() || !holdsPaper(mc) || !synced
+        double delta = event.getScrollDeltaY();
+        if (mc.screen != null || !mc.mouseHandler.isMouseGrabbed() || !holdsPaper(mc) || !synced
                 || !Minecraft.getInstance().hasControlDown() || delta == 0) return false;
         var face = aimedFace(mc, 1);
         if (bounds != null ? face == null : aimedBlock(mc) != null) return false;
@@ -171,9 +183,9 @@ public final class EngineerPaperClient {
         return true;
     }
 
-    static void overlay(GuiGraphicsExtractor graphics) {
+    static void overlay(GuiGraphics graphics) {
         var mc = Minecraft.getInstance();
-        if (mc.gui.screen() != null || !holdsPaper(mc) || !synced) return;
+        if (mc.screen != null || !holdsPaper(mc) || !synced) return;
         boolean air = aimedBlock(mc) == null;
         var visible=displayedBounds(mc,1);
         String corner=(first == null ? "Primeiro canto" : "Segundo canto")+(air ? " · " + distance + " blocos" : "");
@@ -189,25 +201,24 @@ public final class EngineerPaperClient {
         return size.getX() + " × " + size.getY() + " × " + size.getZ() + " blocos";
     }
 
-    private static void drawHint(GuiGraphicsExtractor graphics, String line, int y, int color) {
+    private static void drawHint(GuiGraphics graphics, String line, int y, int color) {
         var mc = Minecraft.getInstance();
         int width = graphics.guiWidth();
         line = br.com.kraftcity.client.gui.KraftGui.fit(mc.font, line, width - 16);
         int pixels = mc.font.width(line);
         int x = (width - pixels) / 2;
         graphics.fill(x - 4, y - 2, x + pixels + 4, y + 9, 0xAF292118);
-        graphics.text(mc.font, line, x, y, color);
+        graphics.drawString(mc.font, line, x, y, color);
     }
 
-    static void extract(Minecraft mc,net.minecraft.client.renderer.state.level.LevelRenderState state) {
-        if(!holdsPaper(mc)||!synced||level!=mc.level||bounds==null&&mc.gui.screen()!=null)return;
-        float partial=state.worldPartialTicks;
+    static void extract(Minecraft mc, net.minecraft.client.renderer.culling.Frustum frustum, float partial) {
+        if(!holdsPaper(mc)||!synced||level!=mc.level||bounds==null&&mc.screen!=null)return;
         var visible=displayedBounds(mc,partial);
         if(visible!=null){
             var box=visible.box().inflate(.005);
-            if(state.cameraRenderState.cullFrustum.isVisible(box)){
+            if(frustum.isVisible(box)){
                 br.com.kraftcity.client.WorldPreviews.box(box,.98F,.72F,.29F,.95F,.10F,1F);
-                var active=mc.gui.screen()==null?aimedFace(mc,partial):null;
+                var active=mc.screen==null?aimedFace(mc,partial):null;
                 if(active!=null)highlightFace(box,active);
             }
         }

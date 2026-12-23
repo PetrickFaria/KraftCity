@@ -1,5 +1,7 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.kraftcity.logistics.LimitViews.Entry;
 import br.com.kraftcity.logistics.LimitViews.Mode;
 import br.com.kraftcity.logistics.LimitViews.System;
@@ -10,12 +12,11 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes", value=Dist.CLIENT)
+@EventBusSubscriber(modid="residenciasaldeoes", value=Dist.CLIENT)
 public final class LimitRenderer {
     private static final Map<BlockPos, Entry> ENTRIES = new HashMap<>();
     private static Identifier dimension;

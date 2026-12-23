@@ -28,32 +28,32 @@ public final class SoldierMenu extends AbstractContainerMenu {
         super(MilitaryModule.MENU.get(),id);this.stationId=identity;this.pos=pos;this.via=via;this.player=inv.player;this.workerEpoch=s==null?0:Employment.epoch(s);inventory=s==null?new SimpleContainer(32):s;equipment=s==null?new SimpleContainer(6):s.equipment;
         for(int i=0;i<27;i++){
             final boolean legacy=i>=STORAGE;
-            addSlot(new Slot(inventory,i,42+18*(i%9),i<9?116:46+18*((i-9)/9), Slot.Section.CONTAINER){
+            addSlot(new Slot(inventory,i,42+18*(i%9),i<9?116:46+18*((i-9)/9)){
                 @Override public boolean isActive(){return legacy==legacyStorage;}
                 @Override public boolean mayPlace(ItemStack stack){return !legacy;}
             });
         }
-        for(int i=27;i<31;i++)addSlot(new Slot(inventory,i,42+18*(i-27),82, Slot.Section.CONTAINER){
+        for(int i=27;i<31;i++)addSlot(new Slot(inventory,i,42+18*(i-27),82){
             @Override public boolean isActive(){return legacyStorage;}
             @Override public boolean mayPlace(ItemStack stack){return false;}
         });
-        addSlot(new Slot(inventory,31,114,82, Slot.Section.CONTAINER){@Override public boolean isActive(){return legacyStorage;}@Override public boolean mayPlace(ItemStack x){return false;}});
+        addSlot(new Slot(inventory,31,114,82){@Override public boolean isActive(){return legacyStorage;}@Override public boolean mayPlace(ItemStack x){return false;}});
         for(int i=0;i<6;i++){
             final int gearIndex=i;
-            addSlot(new Slot(equipment,i,24+36*i,48, Slot.Section.EQUIPMENT){
+            addSlot(new Slot(equipment,i,24+36*i,48){
                 @Override public boolean isActive(){return !legacyStorage;}
                 @Override public int getMaxStackSize(){return 1;}
                 @Override public int getMaxStackSize(ItemStack stack){return 1;}
                 @Override public boolean mayPlace(ItemStack x){return validGear(gearIndex,x);}
             });
         }
-        for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(inv,9+row*9+col,42+18*col,146+18*row, Slot.Section.INVENTORY));
-        for(int col=0;col<9;col++)addSlot(new Slot(inv,col,42+18*col,204, Slot.Section.HOTBAR));
+        for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(inv,9+row*9+col,42+18*col,146+18*row));
+        for(int col=0;col<9;col++)addSlot(new Slot(inv,col,42+18*col,204));
     }
     public static boolean validGear(int i,ItemStack stack){
         if(stack.isEmpty())return false;
         if(i==0)return stack.is(net.minecraft.tags.ItemTags.SWORDS)||stack.getItem() instanceof BowItem||stack.getItem() instanceof CrossbowItem
-            ||stack.canPerformAction(net.minecraftforge.common.ToolActions.SWORD_SWEEP);
+            ||stack.canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SWORD_SWEEP);
         if(i==1)return stack.has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
         var equipment = stack.get(net.minecraft.core.component.DataComponents.EQUIPPABLE);
         return i>=2&&i<Military.GEAR.length&&equipment!=null&&equipment.slot()==Military.GEAR[i];
@@ -62,9 +62,9 @@ public final class SoldierMenu extends AbstractContainerMenu {
     public static void open(ServerPlayer p,EmploymentData.Station s,UUID via){p.openMenu(new SimpleMenuProvider((id,inv,x)->new SoldierMenu(id,inv,s.id,s.pos,via,s),Component.literal("Soldado")),b->{b.writeUUID(s.id);b.writeBlockPos(s.pos);b.writeBoolean(via!=null);if(via!=null)b.writeUUID(via);});}
     @Override public boolean stillValid(Player p){if(p.level().isClientSide())return true;if(p!=player||!(p.level() instanceof ServerLevel l))return false;var s=station();if(s==null||!s.at(l,pos)||!Military.military(s))return false;if(via!=null)return Employment.validWorkerMenu(p,s,via,workerEpoch);return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof WorkBlockEntity be&&stationId.equals(be.identity())&&p.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64;}
     @Override public void broadcastChanges(){if(player instanceof ServerPlayer p){if(!stillValid(p)){p.closeContainer();return;}if(p.tickCount%10==0)MilitaryNetwork.send(p,this,false);}super.broadcastChanges();}
-    @Override public void clicked(int index,int button,ContainerInput type,Player actor){
+    @Override public void clicked(int index,int button,ClickType type,Player actor){
         if(!stillValid(actor))return;
-        if(type==ContainerInput.PICKUP&&button==1&&getCarried().isEmpty()&&index>=PLAYER_START&&index<slots.size()){
+        if(type==ClickType.PICKUP&&button==1&&getCarried().isEmpty()&&index>=PLAYER_START&&index<slots.size()){
             var source=getSlot(index);
             for(int gear=0;gear<6;gear++){
                 if(!validGear(gear,source.getItem()))continue;

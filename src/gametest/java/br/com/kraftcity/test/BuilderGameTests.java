@@ -1,5 +1,7 @@
 package br.com.kraftcity.test;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.builder.*;
 import br.com.kraftcity.employment.*;
@@ -22,20 +24,19 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.phys.*;
-import net.minecraftforge.common.*;
-import net.minecraftforge.gametest.*;
+import net.neoforged.neoforge.common.*;
+import br.com.kraftcity.test.GameTest;
 
-@GameTestNamespace("residenciasaldeoes") @GameTestDontPrefix
 public final class BuilderGameTests {
     private record F(ServerLevel l,BuilderData d,EmploymentData.Station s,Villager v,ServerPlayer p,BlockPos home,BlockPos origin){}
     private static void check(boolean b,String m){if(!b)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(m), 0);}
     private static F fixture(GameTestHelper h){return fixture(h,BlockPos.ZERO);}
-    private static F fixture(GameTestHelper h,BlockPos offset){var l=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.getServer().setWeatherParameters(10000,0,false,false);l.setRainLevel(0);var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.printing=null;d.printTicks=d.printPaid=d.ink=d.charge=0;
+    private static F fixture(GameTestHelper h,BlockPos offset){var l=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.setWeatherParameters(10000,0,false,false);l.setRainLevel(0);var d=BuilderData.get(l);d.stock.clearContent();d.library.clear();d.jobs.clear();d.papers.clear();d.printing=null;d.printTicks=d.printPaid=d.ink=d.charge=0;
         var home=h.absolutePos(new BlockPos(2,2,2)).offset(offset);var post=h.absolutePos(new BlockPos(8,2,8)).offset(offset);var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         for(var p:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(14,-1,14)))l.setBlock(p,Blocks.STONE.defaultBlockState(),3);for(var p:BlockPos.betweenClosed(origin.offset(-2,0,-2),origin.offset(12,8,12)))l.setBlock(p,Blocks.AIR.defaultBlockState(),3);
-        var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setPos(home.getX()+1.5,home.getY()+1,home.getZ()+.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Builder home");v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);
+        var v=net.minecraft.world.entity.EntityType.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setPos(home.getX()+1.5,home.getY()+1,home.getZ()+.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Builder home");v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);
         l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,30));var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"BuilderTest"));player.setPos(v.position());check(Employment.hire(player,s,v.getUUID(),Profession.BUILDER).equals("ok"),"Builder hire");
-        h.addCleanup(passed->{if(v.isAlive())v.discard();});
+        br.com.kraftcity.test.ForgeFixtures.onCleanup(h, passed->{if(v.isAlive())v.discard();});
         return new F(l,d,s,v,player,home,origin);
     }
     private static void withBuilderYard(GameTestHelper h,java.util.function.Consumer<GameTestHelper> exercise){
@@ -87,7 +88,7 @@ public final class BuilderGameTests {
     }
 
     private static Villager crewResident(F f,int index){
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setNoAi(true);
         worker.setPos(Vec3.atBottomCenterOf(f.s.pos.south(2+index)));
         f.l.addFreshEntity(worker);
@@ -686,8 +687,8 @@ public final class BuilderGameTests {
         fill(f,Items.STONE,3);
         f.d.charge=5;
         var denied=new PlaceVeto(f,false);
-        var forgePlace = net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.addListener(denied::onPlace);
-        try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.removeListener(forgePlace);}
+        var forgePlace = br.com.kraftcity.test.ForgeFixtures.veto(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent.class, denied::onPlace);
+        try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(forgePlace);}
         var area=AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.origin)).inflate(1);
         check(f.l.getBlockState(f.origin)==dirt&&dropped(f.l,area,Items.DIRT)==0
             &&f.d.stock.countItem(Items.DIRT)==0&&f.d.charge==5,"Vetoed replacement emitted, credited or charged");
@@ -718,7 +719,7 @@ public final class BuilderGameTests {
     public static void replacement_recovers_grown_dirt_and_respects_loot_and_space(GameTestHelper h){
         var f=fixture(h);
         var b=blueprint(f,4);
-        var wood=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+        var wood=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("quark","azalea_planks"));
         if(wood==null||wood==Blocks.AIR)wood=Blocks.OAK_PLANKS;
         f.l.setBlock(f.origin,Blocks.DIRT.defaultBlockState(),3);
@@ -1023,8 +1024,8 @@ public final class BuilderGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void broken_post_token_has_no_global_items_and_other_posts_keep_stock(GameTestHelper h){var f=fixture(h);f.d.stock.setItem(0,new ItemStack(Items.DIAMOND,31));f.d.ink=700;f.d.charge=200;f.l.removeBlock(f.s.pos,false);check(f.s.worker==null&&!f.s.active&&f.d.stock.getItem(0).getCount()==31&&f.d.ink==700&&f.d.charge==200,"Post break erased global stock");var items=f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(f.s.pos)).inflate(2),e->br.com.kraftcity.persistence.ItemMetadata.hasData(e.getItem())&&br.com.kraftcity.persistence.ItemMetadata.copy(e.getItem()).read("KraftCityStation", net.minecraft.core.UUIDUtil.CODEC).isPresent());check(items.size()==1&&!br.com.kraftcity.persistence.ItemMetadata.copyOrEmpty(items.get(0).getItem()).toString().contains("diamond"),"Global inventory copied into token");h.succeed();}
     public static final class Veto {private final UUID station;public Veto(UUID id){station=id;}public boolean onBuilderProtection(br.com.kraftcity.industry.WorkActionEvent e){return e.station.id.equals(station)&&e.action.equals("builder_place");}}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void forge_protection_veto_keeps_items_charge_and_world(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var veto=new Veto(f.s.id);
-        var workVeto = br.com.kraftcity.industry.WorkActionEvent.BUS.addListener(veto::onBuilderProtection);try{action(f,b,j,0);}finally{br.com.kraftcity.industry.WorkActionEvent.BUS.removeListener(workVeto);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Protection consumed resources");h.succeed();}
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void bed_pair_costs_one_item_two_real_blocks_and_two_charge(GameTestHelper h){var f=fixture(h);var foot=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST).setValue(BedBlock.PART,BedPart.FOOT);var head=foot.setValue(BedBlock.PART,BedPart.HEAD);var b=new Blueprint(UUID.randomUUID(),"Cama",new BlockPos(2,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,foot),new Blueprint.Cell(new BlockPos(1,0,0),head)),"bed");f.d.library.put(b.id,b);var j=job(f,b,false);fill(f,Items.BED.pick(net.minecraft.world.item.DyeColor.RED),1);f.d.charge=5;check(BuilderWork.requirements(f.l,j,b).getOrDefault(Items.BED.pick(net.minecraft.world.item.DyeColor.RED),0)==1,"Fetch would overdraw bed pair");action(f,b,j,0);check(!BuilderWork.requirements(f.l,j,b).containsKey(Items.BED.pick(net.minecraft.world.item.DyeColor.RED)),"Pair receipt lost");action(f,b,j,1);check(j.placed==2&&f.d.stock.getItem(0).isEmpty()&&f.d.charge==3&&f.l.getBlockState(f.origin).is(Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED))&&f.l.getBlockState(f.origin.east()).is(Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED)),"Bed multi-block cost");h.succeed();}
+        var workVeto = br.com.kraftcity.test.ForgeFixtures.veto(br.com.kraftcity.industry.WorkActionEvent.class, veto::onBuilderProtection);try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(workVeto);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Protection consumed resources");h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void bed_pair_costs_one_item_two_real_blocks_and_two_charge(GameTestHelper h){var f=fixture(h);var foot=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST).setValue(BedBlock.PART,BedPart.FOOT);var head=foot.setValue(BedBlock.PART,BedPart.HEAD);var b=new Blueprint(UUID.randomUUID(),"Cama",new BlockPos(2,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,foot),new Blueprint.Cell(new BlockPos(1,0,0),head)),"bed");f.d.library.put(b.id,b);var j=job(f,b,false);fill(f,br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).asItem(),1);f.d.charge=5;check(BuilderWork.requirements(f.l,j,b).getOrDefault(br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).asItem(),0)==1,"Fetch would overdraw bed pair");action(f,b,j,0);check(!BuilderWork.requirements(f.l,j,b).containsKey(br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).asItem()),"Pair receipt lost");action(f,b,j,1);check(j.placed==2&&f.d.stock.getItem(0).isEmpty()&&f.d.charge==3&&f.l.getBlockState(f.origin).is(br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED))&&f.l.getBlockState(f.origin.east()).is(br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED)),"Bed multi-block cost");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void water_bucket_returns_empty_bucket_no_free_fluid(GameTestHelper h){var f=fixture(h);var b=new Blueprint(UUID.randomUUID(),"Água",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.WATER.defaultBlockState())),"water");f.d.library.put(b.id,b);var j=job(f,b,false);fill(f,Items.WATER_BUCKET,1);f.d.charge=5;action(f,b,j,0);check(j.placed==1&&f.d.stock.getItem(0).is(Items.BUCKET)&&f.d.charge==4,"Fluid cost/remnant");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void overlapping_jobs_and_sensitive_blocks_are_rejected(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);job(f,b,false);var p=paper(f,b);check(!f.d.start(p.id,false).equals("Obra iniciada."),"Overlapping construction");var unsafe=new Blueprint(UUID.randomUUID(),"Comando",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,Blocks.COMMAND_BLOCK.defaultBlockState())),"unsafe");f.d.library.put(unsafe.id,unsafe);check(!f.d.start(paper(f,unsafe).id,true).equals("Obra iniciada."),"Command block built");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void waterlogged_material_requires_real_water_before_work_progress(GameTestHelper h){var f=fixture(h);var state=Blocks.OAK_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED,true);var b=new Blueprint(UUID.randomUUID(),"Alagado",new BlockPos(1,1,1),List.of(new Blueprint.Cell(BlockPos.ZERO,state)),"");f.d.library.put(b.id,b);var j=job(f,b,false);fill(f,Items.OAK_SLAB,1);f.d.charge=5;action(f,b,j,0);check(j.placed==0&&j.tasks.values().stream().noneMatch(task->task.elapsed>0)&&f.d.charge==5,"Free water/time");fill(f,Items.WATER_BUCKET,1);action(f,b,j,0);check(j.placed==1&&f.l.getBlockState(f.origin).getValue(BlockStateProperties.WATERLOGGED)&&BuilderWork.has(f.d.stock,Items.BUCKET),"Waterlogged transaction");h.succeed();}
@@ -1058,7 +1059,7 @@ public final class BuilderGameTests {
         check(alternate!=null&&alternate.getX()==obstruction.getX()&&!alternate.equals(obstruction),"Obstruction changed the worker's face");
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder_recruitment_stands") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder_recruitment_stands") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);var v=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
         for(var id:j.workers.keySet()){
             var v=(Villager)f.l.getEntity(id);
             var stand=arrivalOrder<4?BuilderWork.spot(f.l,b,j,arrivalOrder,v):f.origin.south(4+arrivalOrder);
@@ -1069,13 +1070,13 @@ public final class BuilderGameTests {
         BuilderWork.tick(f.l);var roles=j.workers.values().stream().filter(role->role>=0).toList();check(roles.size()==4&&roles.stream().allMatch(role->role<4)&&new HashSet<>(roles).size()==4,"First four arrivals");
         check(j.workers.keySet().stream().map(j::standingPosition).filter(Objects::nonNull).distinct().count()==4,"Overlapping assigned stands");check(j.workers.keySet().equals(invited)&&j.workers.values().stream().filter(role->role<0).count()==2,"Two excess workers reserved for logistics");}finally{created.forEach(v->v.setNoAi(true));}h.succeed();}
 
-    public static final class PlaceVeto {private final BlockPos pos;private final ServerLevel level;private final UUID worker;private final boolean removeHome;PlaceVeto(F f,boolean removeHome){pos=f.origin;level=f.l;worker=f.v.getUUID();this.removeHome=removeHome;}public boolean onPlace(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent e){if(!e.getPos().equals(pos))return false;if(removeHome)ResidenceData.get(level).unlink(level,worker);return !removeHome;}}
-    public static final class MutatingPlaceVeto {private final F f;MutatingPlaceVeto(F f){this.f=f;}public boolean onPlace(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent e){if(!e.getPos().equals(f.origin))return false;f.l.setBlock(f.origin,Blocks.GOLD_BLOCK.defaultBlockState(),2);return true;}}
+    public static final class PlaceVeto {private final BlockPos pos;private final ServerLevel level;private final UUID worker;private final boolean removeHome;PlaceVeto(F f,boolean removeHome){pos=f.origin;level=f.l;worker=f.v.getUUID();this.removeHome=removeHome;}public boolean onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e){if(!e.getPos().equals(pos))return false;if(removeHome)ResidenceData.get(level).unlink(level,worker);return !removeHome;}}
+    public static final class MutatingPlaceVeto {private final F f;MutatingPlaceVeto(F f){this.f=f;}public boolean onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent e){if(!e.getPos().equals(f.origin))return false;f.l.setBlock(f.origin,Blocks.GOLD_BLOCK.defaultBlockState(),2);return true;}}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void vanilla_forge_place_veto_rolls_back_world_and_all_costs(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var veto=new PlaceVeto(f,false);
-        var forgePlace = net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.addListener(veto::onPlace);try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.removeListener(forgePlace);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Forge place rollback");var mutation=new MutatingPlaceVeto(f);
-        var forgeMutation = net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.addListener(mutation::onPlace);try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.removeListener(forgeMutation);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Mutated canceled placement escaped rollback");h.succeed();}
+        var forgePlace = br.com.kraftcity.test.ForgeFixtures.veto(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent.class, veto::onPlace);try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(forgePlace);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Forge place rollback");var mutation=new MutatingPlaceVeto(f);
+        var forgeMutation = br.com.kraftcity.test.ForgeFixtures.observe(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent.class, mutation::onPlace);try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(forgeMutation);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&j.placed==0,"Mutated canceled placement escaped rollback");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void housing_removed_during_place_callback_rolls_back_transaction(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;var veto=new PlaceVeto(f,true);
-        var forgePlace = net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.addListener(veto::onPlace);try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent.BUS.removeListener(forgePlace);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&f.s.worker==null&&j.placed==0,"Callback housing race lost items");h.succeed();}
+        var forgePlace = br.com.kraftcity.test.ForgeFixtures.veto(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent.class, veto::onPlace);try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(forgePlace);}check(f.l.getBlockState(f.origin).isAir()&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1&&f.s.worker==null&&j.placed==0,"Callback housing race lost items");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void unloaded_project_does_not_load_chunk_or_consume_material(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);p.origin=new BlockPos(1000000,70,1000000);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);j.workers.put(f.v.getUUID(),0);fill(f,Items.STONE,1);f.d.charge=5;int x=p.origin.getX()>>4,z=p.origin.getZ()>>4;check(f.l.getChunkSource().getChunkNow(x,z)==null,"Unloaded fixture");BuilderWork.tick(f.l);check(f.l.getChunkSource().getChunkNow(x,z)==null&&j.placed==0&&f.d.charge==5&&f.d.stock.getItem(0).getCount()==1,"Project force-loaded chunk");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void locked_supply_barrel_is_not_opened_or_emptied(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);var at=f.s.pos.south(3);f.l.setBlock(at,Blocks.BARREL.defaultBlockState(),3);var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);barrel.setItem(0,new ItemStack(Items.STONE,5));ForgeFixtures.requireContainerKey(barrel, "BuilderSecret");f.d.charge=5;action(f,b,j,0);check(barrel.getItem(0).getCount()==5&&f.d.stock.getItem(0).isEmpty()&&j.placed==0,"Opened locked supply");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void file_import_rejects_symlink_without_reading_target(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-link-test");var target=Files.createTempFile("kc-private",".nbt");NbtIo.writeCompressed(b.save(),target);var link=dir.resolve("link.nbt");Files.createSymbolicLink(link,target);boolean denied=false;try{BlueprintLibrary.readFile(dir,link);}catch(Exception e){denied=true;}Files.delete(link);Files.delete(target);Files.delete(dir);check(denied,"Read symbolic-link target");h.succeed();}
@@ -1173,9 +1174,9 @@ public final class BuilderGameTests {
         changed.advance(f.l,f.p,99);
         check(changed.error().isEmpty()&&changed.count(BuilderPlanning.Status.READY)==6,"Live terrain correction not visible");
         var veto=new PlanningVeto(f.origin.east(4));
-        var planningVeto = BuilderPlanning.AccessCheck.BUS.addListener(veto::reject);
+        var planningVeto = br.com.kraftcity.test.ForgeFixtures.veto(BuilderPlanning.AccessCheck.class, veto::reject);
         var denied=new BuilderPlanning.Scan(blueprint,placement);
-        try{denied.advance(f.l,f.p,99);}finally{BuilderPlanning.AccessCheck.BUS.removeListener(planningVeto);}
+        try{denied.advance(f.l,f.p,99);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(planningVeto);}
         check(denied.count(BuilderPlanning.Status.PROTECTED)==1&&!denied.error().isEmpty(),"Claim planning hook not enforced");
         var voidSite=new BuilderPlanning.Placement(f.origin.atY((f.l.getMaxY() + 1)-1),0,0);
         var out=new BuilderPlanning.Scan(blueprint,voidSite);
@@ -1204,7 +1205,7 @@ public final class BuilderGameTests {
         var gate=Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING,Direction.NORTH);
         var trapdoor=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.NORTH);
         var chest=Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING,Direction.NORTH);
-        var bed=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
+        var bed=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
         var sign=Blocks.OAK_WALL_SIGN.defaultBlockState().setValue(WallSignBlock.FACING,Direction.NORTH);
         for(var block:List.of(stairs,door,gate,trapdoor,chest,bed,sign)){
             check(Blueprint.transform(block,1,0).getValue(BlockStateProperties.HORIZONTAL_FACING)==Direction.EAST,"90° "+block);
@@ -1304,7 +1305,7 @@ public final class BuilderGameTests {
         check(task.elapsed==20&&f.d.charge==5&&f.l.getBlockState(f.origin).isAir(),"Work progressed away from the stand");
         f.v.setPos(front);
         f.v.setOnGround(true);
-        var occupant=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var occupant=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         occupant.setNoAi(true);
         occupant.setPos(Vec3.atBottomCenterOf(f.origin));
         f.l.addFreshEntity(occupant);
@@ -1321,7 +1322,7 @@ public final class BuilderGameTests {
     public static final class DoorVeto {
         private final BlockPos target;
         DoorVeto(BlockPos target){this.target=target;}
-        public boolean onPlace(net.minecraftforge.event.level.BlockEvent.EntityMultiPlaceEvent event){
+        public boolean onPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent event){
             return event.getPos().equals(target);
         }
     }
@@ -1338,8 +1339,8 @@ public final class BuilderGameTests {
         fill(f,Items.OAK_DOOR,1);
         f.d.charge=5;
         var denied=new DoorVeto(f.origin);
-        var doorVeto = net.minecraftforge.event.level.BlockEvent.EntityMultiPlaceEvent.BUS.addListener(denied::onPlace);
-        try{action(f,b,j,0);}finally{net.minecraftforge.event.level.BlockEvent.EntityMultiPlaceEvent.BUS.removeListener(doorVeto);}
+        var doorVeto = br.com.kraftcity.test.ForgeFixtures.veto(net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent.class, denied::onPlace);
+        try{action(f,b,j,0);}finally{net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(doorVeto);}
         check(f.l.getBlockState(f.origin).isAir()&&f.l.getBlockState(f.origin.above()).isAir()&&f.d.charge==5
             &&f.d.stock.countItem(Items.OAK_DOOR)==1&&j.done.isEmpty(),"Denied group left half a door or lost resources");
         action(f,b,j,0);
@@ -1451,7 +1452,7 @@ public final class BuilderGameTests {
         level.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
         var secondStation=((WorkBlockEntity)level.getBlockEntity(post)).station();
         secondStation.setItem(31,new ItemStack(Items.EMERALD,10));
-        var second=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var second=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         var arrival=f.origin.north(3).east(3);
         second.setPos(arrival.getX()+.5,arrival.getY(),arrival.getZ()+.5);
         level.addFreshEntity(second);
@@ -1621,7 +1622,7 @@ public final class BuilderGameTests {
             f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
             var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
             station.setItem(31,new ItemStack(Items.EMERALD,10));
-            var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             worker.setPos(Vec3.atBottomCenterOf(post.south()));
             f.l.addFreshEntity(worker);
             check(ResidenceData.get(f.l).link(f.l,home,worker).equals("ok"),"Collective builder residence");
@@ -1705,7 +1706,7 @@ public final class BuilderGameTests {
             if(!at.equals(f.home))level.setBlock(at,Blocks.STONE.defaultBlockState(),3);
         }
         var bedPos=f.home.offset(2,1,2);
-        var bed=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var bed=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         level.setBlock(bedPos,bed.setValue(BedBlock.PART,BedPart.FOOT),2);
         level.setBlock(bedPos.east(),bed.setValue(BedBlock.PART,BedPart.HEAD),3);
         var plate=f.home.offset(2,1,-1);
@@ -1981,7 +1982,7 @@ public final class BuilderGameTests {
                 f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);
                 var station=((WorkBlockEntity)f.l.getBlockEntity(post)).station();
                 station.setItem(31,new ItemStack(Items.EMERALD,10));
-                worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                worker=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 worker.setNoAi(true);
                 worker.setPos(Vec3.atBottomCenterOf(home.east()));
                 f.l.addFreshEntity(worker);
@@ -2054,7 +2055,7 @@ public final class BuilderGameTests {
             f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
             var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home);
             anchor.setDimensions(11, 11);
-            var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             villager.setNoAi(true);
             villager.setPos(Vec3.atBottomCenterOf(home.south()));
             f.l.addFreshEntity(villager);
@@ -2076,7 +2077,7 @@ public final class BuilderGameTests {
         job.workers.put(f.v.getUUID(),0);
         WorkforceData.get(f.l).setProgress(f.v.getUUID(),Profession.BUILDER.id(),5,500);
         f.v.setNoAi(false);
-        var animal=net.minecraft.world.entity.EntityTypes.CHICKEN.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var animal=net.minecraft.world.entity.EntityType.CHICKEN.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         animal.setNoAi(true);
         var pending=BuilderWork.target(blueprint,job,4);
         f.l.setBlock(pending.below(),Blocks.STONE.defaultBlockState(),3);
@@ -2139,7 +2140,7 @@ public final class BuilderGameTests {
             "resident failed to detour to the same destination after reopening");
         f.v.move(MoverType.SELF,new Vec3(4,0,0));
         check(!bounds.intersects(f.v.getBoundingBox()),"non-navigation movement crossed the site boundary");
-        var vanilla=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var vanilla=net.minecraft.world.entity.EntityType.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         vanilla.setPos(Vec3.atBottomCenterOf(west.south()));
         f.l.addFreshEntity(vanilla);
         vanilla.move(MoverType.SELF,new Vec3(4,0,0));
@@ -2339,7 +2340,7 @@ public final class BuilderGameTests {
         var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.WEST);
         var trap=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.EAST);
         var stairs=Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING,Direction.SOUTH);
-        var ladderBlock=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(
+        var ladderBlock=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(
             net.minecraft.resources.Identifier.fromNamespaceAndPath("quark","spruce_ladder"));
         if(!(ladderBlock instanceof LadderBlock))ladderBlock=Blocks.LADDER;
         var ladder=ladderBlock.defaultBlockState().setValue(LadderBlock.FACING,Direction.EAST);
@@ -2347,7 +2348,7 @@ public final class BuilderGameTests {
         var button=Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE,AttachFace.FLOOR);
         var lever=Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE,AttachFace.WALL)
             .setValue(LeverBlock.FACING,Direction.SOUTH);
-        var bed=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
+        var bed=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.FACING,Direction.EAST);
         var slab=Blocks.OAK_SLAB.defaultBlockState().setValue(SlabBlock.TYPE,SlabType.DOUBLE);
         var cells=List.of(
             cell(BlockPos.ZERO,Blocks.STONE),cell(BlockPos.ZERO.above(),Blocks.TORCH),

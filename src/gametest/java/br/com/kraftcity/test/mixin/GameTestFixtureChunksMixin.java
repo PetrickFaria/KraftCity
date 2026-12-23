@@ -22,7 +22,7 @@ abstract class GameTestFixtureChunksMixin {
 
         var level = test.getLevel();
         kraftcity$routeBounds(test.getTestInstanceBlockEntity()).intersectingChunks()
-            .forEach(chunk -> level.setChunkForced(chunk.x(), chunk.z(), true));
+            .forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, true));
     }
 
     @Redirect(

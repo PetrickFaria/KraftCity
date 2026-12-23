@@ -21,7 +21,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -86,7 +86,7 @@ public final class IronPlateBlock extends Block {
     }
 
     public IronPlateBlock(net.minecraft.resources.ResourceKey<Block> id) {
-        super(Properties.of().setId(id).mapColor(MapColor.METAL).strength(.5F).sound(BlockSoundSets.METAL).noOcclusion().noCollision());
+        super(Properties.of().setId(id).mapColor(MapColor.METAL).strength(.5F).sound(SoundType.METAL).noOcclusion().noCollision());
         registerDefaultState(stateDefinition.any().setValue(FOOD, Food.EMPTY).setValue(PORTIONS, 0));
     }
 
@@ -179,7 +179,7 @@ public final class IronPlateBlock extends Block {
                     if (!player.getAbilities().instabuild) held.shrink(1);
                     level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
                 } else {
-                    player.sendOverlayMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"));
+                    player.displayClientMessage(Component.translatable("block.residenciasaldeoes.iron_plate.unavailable"), true);
                 }
                 return InteractionResult.CONSUME;
             }
@@ -190,7 +190,7 @@ public final class IronPlateBlock extends Block {
         var eaten = take(level, pos);
         if (eaten == Food.EMPTY) return InteractionResult.PASS;
         player.getFoodData().eat(eaten.nutrition, .3F);
-        level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, .8F, 1F);
+        level.playSound(null, pos, SoundEvents.GENERIC_EAT.value(), SoundSource.PLAYERS, .8F, 1F);
         level.gameEvent(player, GameEvent.EAT, pos);
         return InteractionResult.CONSUME;
     }

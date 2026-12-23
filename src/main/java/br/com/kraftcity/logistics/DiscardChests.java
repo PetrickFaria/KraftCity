@@ -9,9 +9,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -148,8 +148,8 @@ public final class DiscardChests {
             return be instanceof EnderChestBlockEntity chest&&EnderDiscard.inventory(chest)!=null?be:null;
         }
         if(ArcaneDiscard.isEnder(be)||be instanceof WorkerDiscardAccess)return be;
-        for(var side:Direction.values())if(be.getCapability(ForgeCapabilities.ITEM_HANDLER,side).isPresent())return be;
-        return be.getCapability(ForgeCapabilities.ITEM_HANDLER).isPresent()?be:null;
+        for(var side:Direction.values())if(itemCapability(be,side)!=null)return be;
+        return itemCapability(be,null)!=null?be:null;
     }
 
     public static IItemHandler accessibleHandler(BlockEntity be,Villager worker){
@@ -172,10 +172,24 @@ public final class DiscardChests {
             return station==null?null:ArcaneDiscard.inventory(level,be,station);
         }
         if(be instanceof WorkerDiscardAccess linked)return linked.discardInventory(worker,side);
-        var exposed=be.getCapability(ForgeCapabilities.ITEM_HANDLER,side).orElse(null);
-        if(exposed!=null)return exposed;
-        for(var other:Direction.values())if(be.getCapability(ForgeCapabilities.ITEM_HANDLER,other).isPresent())return null;
-        return be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
+        return sidedInventory(be, side);
+    }
+
+    /** Preserve sided access rules when looking up a native NeoForge inventory. */
+    public static IItemHandler sidedInventory(BlockEntity tile, Direction side) {
+        var exposed = itemCapability(tile, side);
+        if (exposed != null) return IItemHandler.of(exposed);
+        for (var other : Direction.values()) {
+            if (itemCapability(tile, other) != null) return null;
+        }
+        var unsided = itemCapability(tile, null);
+        return unsided == null ? null : IItemHandler.of(unsided);
+    }
+
+    private static net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource>
+    itemCapability(BlockEntity tile, Direction side) {
+        return tile.getLevel() == null ? null
+                : Capabilities.Item.BLOCK.getCapability(tile.getLevel(), tile.getBlockPos(), tile.getBlockState(), tile, side);
     }
 
     public static net.minecraft.world.SimpleContainer builderArcaneInventory(ServerLevel level, BlockEntity tile,
@@ -196,7 +210,7 @@ public final class DiscardChests {
                                                  BlockPos pos,Direction side){
         if(!level.hasChunkAt(pos)||!pos.equals(DiscardBinding.sourcePosition(level,station)))return null;
         var container=at(level,pos);
-        if(container!=null)return new net.minecraftforge.items.wrapper.InvWrapper(container);
+        if(container!=null)return new net.neoforged.neoforge.items.wrapper.InvWrapper(container);
         var tile=capability(level,pos);
         if(ArcaneDiscard.isEnder(tile))return ArcaneDiscard.collectInventory(level,tile,station);
         if(tile instanceof EnderChestBlockEntity chest)return EnderDiscard.inventory(chest,true);

@@ -1,5 +1,7 @@
 package br.com.kraftcity.industry;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.compat.BlockInteraction;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -83,7 +85,7 @@ public final class FarmerWork {
             if(crop.isEmpty()){fallow=true;continue;}
             var type=net.minecraft.resources.Identifier.tryParse(crop);
             if(type==null)continue;
-            var seeds=seed(level,pos,net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(type).defaultBlockState());
+            var seeds=seed(level,pos,net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(type).orElse(null).defaultBlockState());
             if(seeds!=Items.AIR)missing.add(seeds);
         }
         if(fallow)missing.add(Items.WHEAT_SEEDS);
@@ -96,7 +98,7 @@ public final class FarmerWork {
         for(var seed:missing){
             if(IndustrialWork.find(station,stack->stack.is(seed),0,EmploymentData.COMMON)>=0)continue;
             if(br.com.kraftcity.commerce.SpecialtyWork.supplyFromProfessions(level,station,worker,
-                    java.util.EnumSet.allOf(Profession.class),stack->stack.is(seed),1,"farmer_seed_"+net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(seed))){
+                    java.util.EnumSet.allOf(Profession.class),stack->stack.is(seed),1,"farmer_seed_"+net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(seed))){
                 SEED_ROUTE.put(worker,seed);
                 return true;
             }
@@ -193,8 +195,8 @@ public final class FarmerWork {
         if(!crop.isMaxAge(state)){
             var meal=s.getItem(28);
             if(IndustrialWork.allowed(l,s,v,pos,null,"bonemeal")&&same(l,s,v,pos,state,tool)
-                &&s.getItem(28)==meal&&meal.is(Items.BONE_MEAL)&&crop.isValidBonemealTarget(l,pos,state,net.minecraft.world.level.block.BonemealSource.MOB)){
-                if(crop.isBonemealSuccess(l,l.getRandom(),pos,state,net.minecraft.world.level.block.BonemealSource.MOB))crop.performBonemeal(l,l.getRandom(),pos,state,net.minecraft.world.level.block.BonemealSource.MOB);
+                &&s.getItem(28)==meal&&meal.is(Items.BONE_MEAL)&&crop.isValidBonemealTarget(l,pos,state)){
+                if(crop.isBonemealSuccess(l,l.getRandom(),pos,state))crop.performBonemeal(l,l.getRandom(),pos,state);
                 s.removeItem(28,1);
                 return true;
             }
@@ -235,13 +237,13 @@ public final class FarmerWork {
         FarmerLogistics.rescan(v);
         if(!replant){
             var pending=s.industry.getCompoundOrEmpty("farmer_replant");
-            pending.putString(Long.toString(pos.asLong()),net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(crop).toString());
+            pending.putString(Long.toString(pos.asLong()),net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(crop).toString());
             s.industry.put("farmer_replant",pending);
             IndustrialWork.alert(l,s,"seed","Falta semente para replantar a mesma cultura.");
         }
-        state.getSounds(l,pos,v).breakSound().ifPresent(sound -> l.playSound(null,pos,sound.value(),net.minecraft.sounds.SoundSource.BLOCKS,.8F,1F));
+        l.playSound(null,pos,state.getSoundType(l,pos,v).getBreakSound(),net.minecraft.sounds.SoundSource.BLOCKS,.8F,1F);
         traceHarvest(v,pos,state,l.getBlockState(pos));
-        v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+        v.swing(InteractionHand.MAIN_HAND, true);
         IndustrialRules.wear(l,s,tool);
         IndustrialRules.progress(l,s);
         return true;
@@ -304,9 +306,9 @@ public final class FarmerWork {
                 dropHarvest(l,s,pos,stack,false);
             FarmerLogistics.rescan(v);
         }
-        state.getSounds(l,pos,v).breakSound().ifPresent(sound -> l.playSound(null,pos,sound.value(),net.minecraft.sounds.SoundSource.BLOCKS,.8F,1F));
+        l.playSound(null,pos,state.getSoundType(l,pos,v).getBreakSound(),net.minecraft.sounds.SoundSource.BLOCKS,.8F,1F);
         traceHarvest(v,pos,state,l.getBlockState(pos));
-        v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+        v.swing(InteractionHand.MAIN_HAND, true);
         IndustrialRules.wear(l,s,tool);
         IndustrialRules.progress(l,s);
         return true;
@@ -465,7 +467,7 @@ public final class FarmerWork {
         int slot=-1,best=0;
         for(int i=0;i<EmploymentData.COMMON;i++){
             var candidate=plant(s.getItem(i));
-            if(candidate==null||!pending.isEmpty()&&!net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(candidate.getBlock()).toString().equals(pending))continue;
+            if(candidate==null||!pending.isEmpty()&&!net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(candidate.getBlock()).toString().equals(pending))continue;
             if(candidate.is(Blocks.SUGAR_CANE))continue;
             boolean stem=candidate.getBlock() instanceof StemBlock;
             int border=Math.max(Math.abs(pos.getX()-s.pos.getX()),Math.abs(pos.getZ()-s.pos.getZ()));
@@ -499,26 +501,24 @@ public final class FarmerWork {
                 ?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState();
             if(!IndustrialWork.placeAllowed(l,s,v,ground,result)||s.getItem(slot)!=seed||l.getBlockState(ground)!=soil
                     ||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool))return false;
-            var transform=tool.get(net.minecraft.core.component.DataComponents.BLOCK_TRANSFORMER);
-            if(transform==null)return false;
             var held=actor.getMainHandItem();
             actor.setItemInHand(InteractionHand.MAIN_HAND,tool.copy());
             try {
                 var context=new net.minecraft.world.item.context.UseOnContext(actor,InteractionHand.MAIN_HAND,hit);
-                if(!transform.value().transformBlock(context).consumesAction()||!l.getBlockState(ground).is(result.getBlock()))return false;
+                if(!tool.getItem().useOn(context).consumesAction()||!l.getBlockState(ground).is(result.getBlock()))return false;
             } finally {
                 actor.setItemInHand(InteractionHand.MAIN_HAND,held);
             }
             // Coarse and rooted dirt first become ordinary dirt. Plant only after a later pass.
             if(!result.is(Blocks.FARMLAND)){
                 IndustrialRules.wear(l,s,tool);
-                v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+                v.swing(InteractionHand.MAIN_HAND, true);
                 return true;
             }
         }
         if(crop.canSurvive(l,pos)&&l.setBlock(pos,crop,3)){
             s.removeItem(slot,1);
-            v.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true);
+            v.swing(InteractionHand.MAIN_HAND, true);
             s.industry.getCompoundOrEmpty("farmer_replant").remove(Long.toString(pos.asLong()));
             s.setChanged();
             if(till)IndustrialRules.wear(l,s,tool);

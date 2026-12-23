@@ -1,5 +1,7 @@
 package br.com.residenciasaldeoes;
 
+import net.minecraft.core.registries.BuiltInRegistries;
+
 import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -17,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -33,11 +35,7 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentialMealGameTests {
     @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/residential_food_rules", maxTicks=40)
     public static void plates_and_vanilla_cake_share_seven_actual_portions(GameTestHelper h) {
@@ -98,8 +96,8 @@ public final class ResidentialMealGameTests {
         resident.tickCount = 200;
         ResidentHunger.tick(level, resident);
         check(resident.getHealth() == 1 && resident.isAlive(), "starving did not stop at half a heart");
-        resident.damageCooldownTime=0;
-        resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall(), 3);
+        resident.invulnerableTime=0;
+        resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall(), 3);
         check(!resident.isAlive(), "starvation protection blocked unrelated lethal damage");
         h.succeed();
     }
@@ -108,7 +106,7 @@ public final class ResidentialMealGameTests {
     public static void resident_replenishes_player_plate_from_two_bakers_and_shares(GameTestHelper h) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         var home = home(h);
         var data = ResidenceData.get(level);
         var first = resident(h, home, 0);
@@ -157,7 +155,7 @@ public final class ResidentialMealGameTests {
     public static void five_tables_keep_their_order_when_one_is_blocked_and_reopened(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var data=ResidenceData.get(level);
         var resident=resident(h,home,0);
@@ -197,7 +195,7 @@ public final class ResidentialMealGameTests {
         area.whenReady(h, () -> {
             var level = h.getLevel();
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-            level.getServer().setWeatherParameters(10000,0,false,false);
+            level.setWeatherParameters(10000,0,false,false);
             var home = home(h,origin);
             var diner = resident(h,home,0);
             var data = ResidenceData.get(level);
@@ -240,7 +238,7 @@ public final class ResidentialMealGameTests {
     private static void fivePlatesOneTrip(GameTestHelper h,Profession profession,net.minecraft.world.item.Item item,Food food){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var courier=resident(h,home,0);
         var plates=new ArrayList<BlockPos>();
@@ -266,7 +264,7 @@ public final class ResidentialMealGameTests {
     public static void five_empty_plates_accept_cakes_from_multiple_professional_chests(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var courier=resident(h,home,0);
         var plateType=ResidenciasDosAldeoes.IRON_PLATE.get();
@@ -303,7 +301,7 @@ public final class ResidentialMealGameTests {
     public static void empty_plates_take_bread_then_roast_then_cake_from_another_profession(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         resident(h,home,0);
         var plates=List.of(home.west(2).north().above(),home.west(2).above(),home.west(2).south().above());
@@ -324,7 +322,7 @@ public final class ResidentialMealGameTests {
     private static void regionalDelivery(GameTestHelper h, Profession profession, Food food, ItemStack... ingredients) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         var home = home(h);
         var data = ResidenceData.get(level);
         var resident = resident(h, home, 0);
@@ -363,7 +361,7 @@ public final class ResidentialMealGameTests {
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
         var crafting=new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
-            var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
+            var stump=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",wood+"_stump"));
             var slab=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+"_slab"));
             String logSuffix=wood.equals("crimson")||wood.equals("warped")?"_stem":"_log";
             var log=net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft",wood+logSuffix));
@@ -372,10 +370,10 @@ public final class ResidentialMealGameTests {
             var recipeType=net.minecraft.world.item.crafting.RecipeType.CRAFTING;
             crafting.setItem(0,new ItemStack(log));
             crafting.setItem(1,ItemStack.EMPTY);
-            var normal=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput());
+            var normal=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput(), level.registryAccess());
             check(normal.is(planks)&&normal.getCount()==4,"stump conflicts with plank recipe "+wood);
             crafting.setItem(1,new ItemStack(log));
-            var decoration=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput());
+            var decoration=recipes.getRecipeFor(recipeType,crafting.asCraftInput(),level).orElseThrow().value().assemble(crafting.asCraftInput(), level.registryAccess());
             check(decoration.is(stump.asItem())&&decoration.getCount()==4,"stump crafting "+wood);
             level.setBlockAndUpdate(pos,stump.defaultBlockState());
             var state=level.getBlockState(pos);
@@ -407,7 +405,7 @@ public final class ResidentialMealGameTests {
         var pos=h.absolutePos(new BlockPos(4,4,4));
         var player=br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
-        var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
+        var stump=net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
         level.setBlockAndUpdate(pos,stump.defaultBlockState());
         var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
         var top=new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(pos).add(0,.5,0),net.minecraft.core.Direction.UP,pos,false);
@@ -432,7 +430,7 @@ public final class ResidentialMealGameTests {
     public static void hungry_worker_eats_multiple_portions_and_retains_employment(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 6500);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var data=ResidenceData.get(level);
         var worker=resident(h,home,0);
@@ -462,7 +460,7 @@ public final class ResidentialMealGameTests {
     public static void collector_crosses_residential_gate_and_eats_at_the_corner_plate(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 6500);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=h.absolutePos(new BlockPos(7,2,6));
         for(var cell:BlockPos.betweenClosed(home.offset(-7,0,-7),home.offset(16,0,12))){
             level.setBlock(cell,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
@@ -526,7 +524,7 @@ public final class ResidentialMealGameTests {
     private static void observeLongGarrisonMeal(GameTestHelper h,ServerLevel level,BlockPos origin,
             br.com.kraftcity.test.IsolatedGameTestArea area){
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h,origin);
         var post=home.east(57);
         for(var cell:BlockPos.betweenClosed(home.offset(17,0,-4),post.offset(3,0,4)))
@@ -536,7 +534,7 @@ public final class ResidentialMealGameTests {
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.ROAST,5);
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(worker!=null,"long-distance soldier fixture could not be created");
         worker.setPos(Vec3.atBottomCenterOf(post.south().above()));
         check(level.addFreshEntity(worker),"long-distance soldier fixture could not spawn");
@@ -562,7 +560,7 @@ public final class ResidentialMealGameTests {
     public static void three_residents_share_one_plate_in_request_order(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 12100);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
@@ -602,7 +600,7 @@ public final class ResidentialMealGameTests {
     public static void free_plates_feed_in_parallel_and_an_unloaded_resident_releases_its_seat(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1500);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var west=home.west(2).above();
         var south=home.south(2).above();
@@ -639,7 +637,7 @@ public final class ResidentialMealGameTests {
     public static void destroying_the_last_plate_releases_the_diner_and_waiting_resident(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1500);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
@@ -672,7 +670,7 @@ public final class ResidentialMealGameTests {
         area.whenReady(h,()->{
             var level=h.getLevel();
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 12100);
-            level.getServer().setWeatherParameters(10000,0,false,false);
+            level.setWeatherParameters(10000,0,false,false);
             var home=home(h,h.absolutePos(new BlockPos(5,2,5)).offset(area.offset));
             // The interrupted diner must stay eligible while the normal retry interval elapses.
             for (var cell : BlockPos.betweenClosed(home.offset(-4,1,-4),home.offset(4,1,4))) {
@@ -708,7 +706,7 @@ public final class ResidentialMealGameTests {
     public static void a_partial_meal_finishes_when_the_only_remaining_plate_becomes_reachable(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var first=home.offset(-1,1,2);
         var second=home.offset(-2,1,-2);
@@ -740,7 +738,7 @@ public final class ResidentialMealGameTests {
     public static void player_empties_a_roast_plate_then_courier_refills_and_worker_returns(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1500);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
@@ -788,7 +786,7 @@ public final class ResidentialMealGameTests {
         var grid = new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,3,3);
         for(int cell=6;cell<9;cell++) grid.setItem(cell,new ItemStack(Items.IRON_INGOT));
         var result = level.getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid.asCraftInput(),level)
-                .orElseThrow().value().assemble(grid.asCraftInput());
+                .orElseThrow().value().assemble(grid.asCraftInput(), level.registryAccess());
         check(result.is(plate.asItem())&&result.getCount()==1,"iron ingot recipe");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
@@ -902,7 +900,7 @@ public final class ResidentialMealGameTests {
     private static void verifyBiteNutrition(GameTestHelper h, Food food, int afterFirstBite) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home = home(h);
         var plate = home.west(2).above();
         var diner = resident(h,home,0);
@@ -968,7 +966,7 @@ public final class ResidentialMealGameTests {
         for(int i=0;i<2400;i++)ResidentHunger.tick(level,worker);
         check(data.residentHunger(id)==11,"hiring or migrating lost a point early");
         check(Employment.dismiss(boss,station,Employment.epoch(station)),"could not dismiss hunger fixture");
-        var restored=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var restored=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         br.com.kraftcity.test.ForgeFixtures.loadEntity(restored, br.com.kraftcity.test.ForgeFixtures.saveEntity(worker));
         check(restored.getUUID().equals(id)&&data.residentHunger(id)==11,"dismissal or reload changed saved hunger");
         for(int i=0;i<1499;i++)ResidentHunger.tick(level,restored);
@@ -995,7 +993,7 @@ public final class ResidentialMealGameTests {
         ResidentHunger.feed(data,resident,2);
         var effect=resident.getEffect(regeneration);
         check(effect!=null&&effect.getDuration()==300&&effect.getAmplifier()==0,"Expected exactly 300 ticks of Regeneration I");
-        var saved=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var saved=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         br.com.kraftcity.test.ForgeFixtures.loadEntity(saved, br.com.kraftcity.test.ForgeFixtures.saveEntity(resident));
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
         saved.baseTick();
@@ -1073,7 +1071,7 @@ public final class ResidentialMealGameTests {
     private static void exerciseGarrisonMeal(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area,BlockPos origin){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var home=home(h,origin);
@@ -1102,7 +1100,7 @@ public final class ResidentialMealGameTests {
                 +" ai="+!soldier.isNoAi()+" onGround="+soldier.onGround()+" tags="+soldier.getPersistentData()))
                 .thenWaitUntil(()->check(data.residentHunger(soldier.getUUID())==16
                         &&level.getBlockState(plate).getValue(IronPlateBlock.PORTIONS)==5,"garrison did not eat two cake slices at "+soldier.position()
-                        +" hunger="+data.residentHunger(soldier.getUUID())+" state="+level.getBlockState(plate)+" time="+level.getOverworldClockTime()))
+                        +" hunger="+data.residentHunger(soldier.getUUID())+" state="+level.getBlockState(plate)+" time="+level.getDayTime()))
                 .thenWaitUntil(()->{
                     check(soldier.distanceToSqr(Vec3.atBottomCenterOf(post.above()))<.35,"soldier did not return to its post");
                     check(br.com.kraftcity.military.Military.mode(station)==br.com.kraftcity.military.Military.Mode.GUARD
@@ -1124,7 +1122,7 @@ public final class ResidentialMealGameTests {
     public static void breeder_keeps_a_deferred_cake_and_walks_back_to_work(GameTestHelper h) {
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var home=home(h);
@@ -1170,7 +1168,7 @@ public final class ResidentialMealGameTests {
     public static void refused_plate_does_not_restart_the_same_courier_trip(GameTestHelper h) {
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var home=home(h);
@@ -1192,12 +1190,12 @@ public final class ResidentialMealGameTests {
         var residence=ResidenceData.get(level).owner(worker.getUUID());
         residence.mealCourier=worker.getUUID();
         var blocked=new RefuseCourierPlate(level,oldPlate,worker.getUUID());
-        var plateListener = net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.BUS.addListener(blocked::deny);
+        var plateListener = br.com.kraftcity.test.ForgeFixtures.veto(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock.class, blocked::deny);
         try {
             check(!ResidentialMeals.tick(level,worker)&&blocked.refused&&!ResidentialMeals.ownsNavigation(worker),
                     "the protection did not defer a physically reachable plate");
         } finally {
-            net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.BUS.removeListener(plateListener);
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(plateListener);
         }
         h.startSequence().thenIdle(130).thenExecute(()->{
             check(residence.mealCourier==null&&IronPlateBlock.food(level.getBlockState(oldPlate))==Food.EMPTY,
@@ -1217,7 +1215,7 @@ public final class ResidentialMealGameTests {
     public static void courier_steps_into_reach_of_a_plate_on_a_slab(GameTestHelper h) {
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var worker=resident(h,home,0);
         var pos=home.south(2).above(2);
@@ -1262,7 +1260,7 @@ public final class ResidentialMealGameTests {
             this.worker=worker;
         }
 
-        public boolean deny(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
+        public boolean deny(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
             if (event.getLevel() != level || !event.getPos().equals(plate) || !event.getEntity().getUUID().equals(worker)) {
                 return false;
             }
@@ -1274,7 +1272,7 @@ public final class ResidentialMealGameTests {
     private static void completeResidentialRound(GameTestHelper h, boolean allEmployed) {
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var anchor=(ResidentialAnchorBlockEntity)level.getBlockEntity(home);
         anchor.setDimensions(11, 11);
@@ -1381,7 +1379,7 @@ public final class ResidentialMealGameTests {
     }
 
     private static Villager resident(GameTestHelper h, BlockPos home, int offset, BlockPos registration) {
-        var resident = h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER, new BlockPos(5 + offset, 3, 5));
+        var resident = h.spawn(net.minecraft.world.entity.EntityType.VILLAGER, new BlockPos(5 + offset, 3, 5));
         resident.setAge(0);
         resident.setVillagerData(resident.getVillagerData().withProfession(resident.registryAccess(), net.minecraft.world.entity.npc.villager.VillagerProfession.NONE));
         resident.setPos(Vec3.atBottomCenterOf(home.south().east(offset).above()));
@@ -1394,7 +1392,7 @@ public final class ResidentialMealGameTests {
         EmploymentData.Station station = ((WorkBlockEntity) level.getBlockEntity(post)).station();
         var house = post.south(4);
         level.setBlockAndUpdate(house, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        var baker = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var baker = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         baker.setAge(0);
         baker.setNoAi(true);
         baker.setPos(Vec3.atBottomCenterOf(post.south().above()));
@@ -1458,7 +1456,7 @@ public final class ResidentialMealGameTests {
         }
         area.whenReady(h,()->{
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-            level.getServer().setWeatherParameters(10000,0,false,false);
+            level.setWeatherParameters(10000,0,false,false);
             var data=ResidenceData.get(level);
             var residents=new ArrayList<Villager>();
             var plates=new ArrayList<BlockPos>();
@@ -1476,7 +1474,7 @@ public final class ResidentialMealGameTests {
                     plates.add(plate);
                 }
                 for(int x=-2;x<=2;x++){
-                    var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+                    var villager=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                     check(villager!=null,"meal load villager");
                     villager.setPos(Vec3.atBottomCenterOf(anchor.offset(x,1,2)));
                     villager.setPersistenceRequired();
@@ -1504,7 +1502,7 @@ public final class ResidentialMealGameTests {
                 peakReservations[0]=Math.max(peakReservations[0],reservations);
                 if(level.getGameTime()>start+20){
                     var server=level.getServer();
-                    tickNanos.add(server.tickTimesNanos[(server.getTickCount()-1)%server.tickTimesNanos.length]);
+                    tickNanos.add(server.getTickTimesNanos()[(server.getTickCount()-1)%server.getTickTimesNanos().length]);
                 }
                 totals[0]=(int)residents.stream().filter(villager->data.residentHunger(villager.getUUID())==16).count();
             });
@@ -1595,7 +1593,7 @@ public final class ResidentialMealGameTests {
     public static void a_three_block_high_home_gets_food_from_twenty_five_blocks_above(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var anchor=home(h);
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setHeight(3),"independent home height");
         var plate=anchor.west(2).above();
@@ -1644,7 +1642,7 @@ public final class ResidentialMealGameTests {
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13600);
         }).thenIdle(12).thenExecute(()->{
             check(level.getEntity(id)==null,"original courier was not unloaded");
-            loaded[0]=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+            loaded[0]=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             check(loaded[0]!=null,"could not restore courier");
             br.com.kraftcity.test.ForgeFixtures.loadEntity(loaded[0], saved);
             check(level.addFreshEntity(loaded[0])&&loaded[0].getUUID().equals(id),"courier did not restore its identity");
@@ -1727,7 +1725,7 @@ public final class ResidentialMealGameTests {
     public static void off_duty_guard_eats_with_a_stale_target_and_keeps_the_same_bed(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, VillagerResidenceEvents.NIGHT_START+100);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var home=home(h);
         var soldier=resident(h,home,0);
         var station=hireMealWorker(level,soldier,home.east(11),Profession.SOLDIER);
@@ -1736,7 +1734,7 @@ public final class ResidentialMealGameTests {
         station.military.store("target", net.minecraft.core.UUIDUtil.CODEC,UUID.randomUUID());
         var foot=home.north(2).above();
         var bed=foot.east();
-        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        var bedState=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(foot,bedState);
         level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
                 net.minecraft.world.level.block.state.properties.BedPart.HEAD));
@@ -1764,7 +1762,7 @@ public final class ResidentialMealGameTests {
     public static void breeder_crosses_upper_door_after_climbing_to_the_edge_of_its_home(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, VillagerResidenceEvents.NIGHT_START+100);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var ground=h.absolutePos(new BlockPos(5,2,5));
         var anchor=ground.above(5);
         for(var tile:BlockPos.betweenClosed(anchor.offset(-3,0,-3),anchor.offset(4,0,3)))
@@ -1785,7 +1783,7 @@ public final class ResidentialMealGameTests {
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(9,3),"upper residence fixture");
         var foot=anchor.north(2).above();
         var bed=foot.east();
-        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        var bedState=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(foot,bedState);
         level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
                 net.minecraft.world.level.block.state.properties.BedPart.HEAD));
@@ -1835,7 +1833,7 @@ public final class ResidentialMealGameTests {
     public static void garrison_leaves_meal_through_open_exit_when_a_gate_is_unreachable(GameTestHelper h) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         var home = home(h);
         var gate = home.offset(-4, 4, 0);
         level.setBlockAndUpdate(gate, Blocks.OAK_FENCE_GATE.defaultBlockState()
@@ -1865,7 +1863,7 @@ public final class ResidentialMealGameTests {
     public static void full_resident_releases_legacy_meal_focus_and_returns_to_work(GameTestHelper h) {
         var level = h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         var home = home(h);
         var worker = resident(h, home, 0);
         var post = home.east(12);
@@ -1917,7 +1915,7 @@ public final class ResidentialMealGameTests {
         var looking = net.minecraft.world.entity.ai.memory.MemoryModuleType.LOOK_TARGET;
         var walking = net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET;
         var escapeLook = new net.minecraft.world.entity.ai.behavior.BlockPosTracker(escape);
-        var zombie = h.spawn(net.minecraft.world.entity.EntityTypes.ZOMBIE,new BlockPos(4,3,5));
+        var zombie = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE,new BlockPos(4,3,5));
         zombie.setNoAi(true);
         brain.setMemory(hostile, zombie);
         check(brain.hasMemoryValue(hostile), "hostile fixture was not registered in the resident's brain");
@@ -1943,7 +1941,7 @@ public final class ResidentialMealGameTests {
     public static void hungry_resident_replans_from_the_last_two_rungs_and_eats(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var anchor=home(h,h.absolutePos(new BlockPos(7,14,7)));
         var shaft=anchor.east(4);
         level.removeBlock(shaft,false);
@@ -2012,7 +2010,7 @@ public final class ResidentialMealGameTests {
     public static void a_resident_trapped_in_a_room_does_not_prevent_seven_plates_being_served(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var anchor=home(h);
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(15,7),"seven-plate house");
         var stuck=resident(h,anchor,0);
@@ -2094,7 +2092,7 @@ public final class ResidentialMealGameTests {
         var meal=apartmentMeal(h,12,4,5,Profession.GRILL_COOK,Items.COOKED_BEEF,25,false);
         var foot=meal.home.north(2).above();
         var bed=foot.east();
-        var state=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        var state=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(foot,state);
         level.setBlockAndUpdate(bed,state.setValue(net.minecraft.world.level.block.BedBlock.PART,
                 net.minecraft.world.level.block.state.properties.BedPart.HEAD));
@@ -2102,13 +2100,13 @@ public final class ResidentialMealGameTests {
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, VillagerResidenceEvents.SUNSET);
         h.startSequence().thenWaitUntil(()->checkApartmentMeal(level,meal,Food.ROAST))
             .thenExecute(()->{
-                check(VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()),"The courier filled the plates outside Sunset");
+                check(VillagerResidenceEvents.sunsetHours(level.getDayTime()),"The courier filled the plates outside Sunset");
                 data.setResidentHunger(meal.courier.getUUID(),12);
             }).thenWaitUntil(()->{
                 check(data.residentHunger(meal.courier.getUUID())==16&&!ResidentialMeals.eating(meal.courier),
                     "The courier did not finish the Sunset meal");
             }).thenExecute(()->{
-                check(!meal.courier.isSleeping()&&VillagerResidenceEvents.sunsetHours(level.getOverworldClockTime()),
+                check(!meal.courier.isSleeping()&&VillagerResidenceEvents.sunsetHours(level.getDayTime()),
                     "Sleeping began before Night or hunger was handled too late");
                 for(var table:meal.plates)check(MealReservations.diner(level,table)==null,"A dinner claim remained after fullness");
                 br.com.kraftcity.test.ForgeFixtures.setDayTime(level, VillagerResidenceEvents.NIGHT_START);
@@ -2135,7 +2133,7 @@ public final class ResidentialMealGameTests {
     public static void food_courier_crosses_an_apartment_door_and_a_narrow_staircase(GameTestHelper h){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var ground=h.absolutePos(new BlockPos(5,2,5));
         var anchor=ground.above(5);
         for(var p:BlockPos.betweenClosed(ground.offset(9,0,-3),ground.offset(17,0,5)))
@@ -2185,7 +2183,7 @@ public final class ResidentialMealGameTests {
                                                 net.minecraft.world.item.Item item,int amount,boolean employed,boolean atWork){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var base=h.absolutePos(new BlockPos(5,2,5));
         var anchor=base.above(height);
         var floor=base.above(landing);
@@ -2259,7 +2257,7 @@ public final class ResidentialMealGameTests {
     public static void breeder_finishes_a_ladder_route_that_enters_the_residential_bounds_before_the_exit(GameTestHelper h) {
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, VillagerResidenceEvents.NIGHT_START+100);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         var ground=h.absolutePos(new BlockPos(5,2,5));
         var anchor=ground.above(5);
         var shaft=ground.east(3);
@@ -2277,7 +2275,7 @@ public final class ResidentialMealGameTests {
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(anchor)).setDimensions(9,3),"ladder residence fixture");
         var foot=anchor.north(2).above();
         var bed=foot.east();
-        var bedState=Blocks.BED.pick(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
+        var bedState=br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,Direction.EAST);
         level.setBlockAndUpdate(foot,bedState);
         level.setBlockAndUpdate(bed,bedState.setValue(net.minecraft.world.level.block.BedBlock.PART,
                 net.minecraft.world.level.block.state.properties.BedPart.HEAD));

@@ -35,8 +35,8 @@ public abstract class FarmerHoeLayerMixin {
         var stack = worker.getMainHandItem();
         if (IndustrialWork.isFarmerHoeDisplay(stack)) {
             pose.translate(.05, 0, -.12);
-            pose.rotate(Axis.ZP.rotationDegrees(-12));
-            pose.rotate(Axis.XP.rotationDegrees(30 * (float) Math.sin(Math.PI * worker.getSwingAnimation(state.ageInTicks - worker.tickCount))));
+            pose.mulPose(Axis.ZP.rotationDegrees(-12));
+            pose.mulPose(Axis.XP.rotationDegrees(30 * (float) Math.sin(Math.PI * worker.getAttackAnim(state.ageInTicks - worker.tickCount))));
             BuilderArmsLayer.reportHoe();
         }
     }

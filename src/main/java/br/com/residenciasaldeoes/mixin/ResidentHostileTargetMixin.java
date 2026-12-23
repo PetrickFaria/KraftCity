@@ -14,7 +14,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.spider.Spider;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -41,7 +41,7 @@ abstract class ResidentHostileTargetMixin extends TargetGoal {
         // The spider's vanilla subclass only gates activation by ambient brightness.
         if (!NearestAttackableTargetGoal.class.equals(getClass())
                 && !(mob instanceof Spider && getClass().getEnclosingClass() == Spider.class)) return;
-        var type = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
+        var type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
         if (type == null || !type.getNamespace().equals("minecraft")) return;
         var data = ResidenceData.get(level);
         if (data.homes().isEmpty()) return;

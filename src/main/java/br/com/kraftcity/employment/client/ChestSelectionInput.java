@@ -1,5 +1,7 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+
 import br.com.kraftcity.logistics.ChestSelection;
 import br.com.residenciasaldeoes.network.ModNetwork;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -9,12 +11,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered.Attack;
-import net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered.PickBlock;
-import net.minecraftforge.client.event.InputEvent.InteractionKeyMappingTriggered.UseItem;
-import net.minecraftforge.eventbus.api.listener.Priority;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.bus.api.EventPriority;
 
 public final class ChestSelectionInput {
     private static UUID active;
@@ -26,24 +25,26 @@ public final class ChestSelectionInput {
     }
 
     public static void registerInput() {
-        ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> setActive(null));
-        InputEvent.MouseButton.Pre.BUS.addListener(Priority.HIGHEST, ChestSelectionInput::mouse);
-        InputEvent.MouseButton.Pre.BUS.addListener((input,cancelled) -> {
-            if(cancelled&&isSelectionMouse(input))select(false);
+        var eventBus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        eventBus.addListener(ClientPlayerNetworkEvent.LoggingOut.class, event -> setActive(null));
+        eventBus.addListener(EventPriority.HIGHEST, InputEvent.MouseButton.Pre.class, event -> {
+            if (mouse(event)) event.setCanceled(true);
         });
-        Attack.BUS.addListener(Priority.HIGHEST, ChestSelectionInput::click);
-        PickBlock.BUS.addListener(Priority.HIGHEST, ChestSelectionInput::click);
-        UseItem.BUS.addListener(Priority.HIGHEST, ChestSelectionInput::click);
-        Attack.BUS.addListener(ChestSelectionInput::cancelSuppressedClick);
-        PickBlock.BUS.addListener(ChestSelectionInput::cancelSuppressedClick);
-        UseItem.BUS.addListener(ChestSelectionInput::cancelSuppressedClick);
+        eventBus.addListener(EventPriority.NORMAL, true, InputEvent.MouseButton.Pre.class, event -> {
+            if (event.isCanceled() && isSelectionMouse(event)) select(false);
+        });
+        eventBus.addListener(EventPriority.HIGHEST, InputEvent.InteractionKeyMappingTriggered.class, event -> {
+            if (click(event)) event.setCanceled(true);
+        });
+        eventBus.addListener(EventPriority.NORMAL, true, InputEvent.InteractionKeyMappingTriggered.class,
+                event -> cancelSuppressedClick(event, event.isCanceled()));
     }
 
     private static boolean isSelectionMouse(InputEvent.MouseButton.Pre event) {
         var minecraft = Minecraft.getInstance();
-        if(active==null||event.getAction()!=InputConstants.PRESS||minecraft.gui.screen()!=null||minecraft.player==null)
+        if(active==null||event.getAction()!=InputConstants.PRESS||minecraft.screen!=null||minecraft.player==null)
             return false;
-        var mouse = new MouseButtonEvent(0,0,event.getInfo());
+        var mouse = new MouseButtonEvent(0,0,event.getMouseButtonInfo());
         var options = minecraft.options;
         return options.keyAttack.matchesMouse(mouse)||options.keyUse.matchesMouse(mouse)||options.keyPickItem.matchesMouse(mouse);
     }
@@ -64,8 +65,8 @@ public final class ChestSelectionInput {
         }
         if(active==null||event.getHand()!=InteractionHand.MAIN_HAND)return false;
         select(true);
-        if(event instanceof UseItem)suppressedOffhandTick=player.tickCount;
-        if(!(event instanceof PickBlock))event.setSwingHand(false);
+        if(event.isUseItem())suppressedOffhandTick=player.tickCount;
+        if(!event.isPickBlock())event.setSwingHand(false);
         event.getKeyMapping().setDown(false);
         return true;
     }
@@ -79,7 +80,7 @@ public final class ChestSelectionInput {
         active = null;
         var target = Minecraft.getInstance().hitResult;
         var hit = allowed&&target instanceof BlockHitResult block&&target.getType()==HitResult.Type.BLOCK ? block : null;
-        ModNetwork.CHANNEL.send(new ChestSelection.Click(token,hit),net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        ClientPacketDistributor.sendToServer(new ChestSelection.Click(token,hit));
     }
 
     private ChestSelectionInput() {}

@@ -11,7 +11,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -29,7 +29,7 @@ public final class SharedPlateBlock extends Block {
     private static final VoxelShape SHAPE = box(1, 0, 1, 15, 6, 15);
 
     public SharedPlateBlock(net.minecraft.resources.ResourceKey<Block> id) {
-        super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.NONE).strength(0.5F).sound(BlockSoundSets.METAL).noOcclusion());
+        super(BlockBehaviour.Properties.of().setId(id).mapColor(MapColor.NONE).strength(0.5F).sound(SoundType.METAL).noOcclusion());
         registerDefaultState(stateDefinition.any().setValue(BITES, 0));
     }
 
@@ -62,7 +62,7 @@ public final class SharedPlateBlock extends Block {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!takePortion(level, pos)) return InteractionResult.PASS;
         player.getFoodData().eat(4, 0.3F);
-        level.playSound(null, pos, SoundEvents.GENERIC_EAT, SoundSource.PLAYERS, 0.8F, 1.0F);
+        level.playSound(null, pos, SoundEvents.GENERIC_EAT.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
         level.gameEvent(player, GameEvent.EAT, pos);
         return InteractionResult.CONSUME;
     }

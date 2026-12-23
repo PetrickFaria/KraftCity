@@ -13,68 +13,71 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import java.util.Set;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraftforge.eventbus.api.bus.BusGroup;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.RegistryObject;
-import net.minecraftforge.common.extensions.IForgeMenuType;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 
 /** Compatibility registry facade for the residential subsystem. Bootstrapped by KraftCity. */
 public class ResidenciasDosAldeoes {
     public static final String MODID = "residenciasaldeoes";
-    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MODID);
-    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MODID);
-    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MODID);
-    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, MODID);
-    public static final RegistryObject<ResidentialAnchorBlock> ANCHOR = BLOCKS.register("ancora_residencial", () -> new ResidentialAnchorBlock(BLOCKS.key("ancora_residencial")));
-    public static final RegistryObject<SharedPlateBlock> BREAD_PLATE = BLOCKS.register("bread_plate", () -> new SharedPlateBlock(BLOCKS.key("bread_plate")));
-    public static final RegistryObject<SharedPlateBlock> ROAST_PLATE = BLOCKS.register("roast_plate", () -> new SharedPlateBlock(BLOCKS.key("roast_plate")));
-    public static final RegistryObject<br.com.residenciasaldeoes.block.IronPlateBlock> IRON_PLATE = BLOCKS.register(
-            "iron_plate", () -> new br.com.residenciasaldeoes.block.IronPlateBlock(BLOCKS.key("iron_plate")));
-    public static final RegistryObject<Item> IRON_PLATE_ITEM = ITEMS.register("iron_plate",
-            () -> new BlockItem(IRON_PLATE.get(), new Item.Properties().setId(ITEMS.key("iron_plate")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<Item> BREAD_PLATE_ITEM = ITEMS.register("bread_plate", () -> new BlockItem(BREAD_PLATE.get(), new Item.Properties().setId(ITEMS.key("bread_plate")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<Item> ROAST_PLATE_ITEM = ITEMS.register("roast_plate", () -> new BlockItem(ROAST_PLATE.get(), new Item.Properties().setId(ITEMS.key("roast_plate")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<ReinforcedDoorBlock> REINFORCED_DOOR = BLOCKS.register("reinforced_door", () -> new ReinforcedDoorBlock(BLOCKS.key("reinforced_door")));
-    public static final RegistryObject<EmeraldChestBlock> EMERALD_CHEST = BLOCKS.register("emerald_chest", () -> new EmeraldChestBlock(BLOCKS.key("emerald_chest")));
-    public static final RegistryObject<EmeraldChestBodyBlock> EMERALD_CHEST_BODY = BLOCKS.register("emerald_chest_body", () -> new EmeraldChestBodyBlock(BLOCKS.key("emerald_chest_body")));
-    public static final RegistryObject<Item> ANCHOR_ITEM = ITEMS.register("ancora_residencial", () -> new BlockItem(ANCHOR.get(), new Item.Properties().setId(ITEMS.key("ancora_residencial")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<Item> REINFORCED_DOOR_ITEM = ITEMS.register("reinforced_door", () -> new BlockItem(REINFORCED_DOOR.get(), new Item.Properties().setId(ITEMS.key("reinforced_door")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<Item> EMERALD_CHEST_ITEM = ITEMS.register("emerald_chest", () -> new BlockItem(EMERALD_CHEST.get(), new Item.Properties().setId(ITEMS.key("emerald_chest")).useBlockDescriptionPrefix()));
-    public static final RegistryObject<Item> EMERALD_FRAGMENT = ITEMS.register("emerald_fragment", () -> new Item(new Item.Properties().setId(ITEMS.key("emerald_fragment")).stacksTo(64)));
-    public static final RegistryObject<BlockEntityType<ResidentialAnchorBlockEntity>> ANCHOR_BE = BLOCK_ENTITIES.register("ancora_residencial", () -> new BlockEntityType<>(ResidentialAnchorBlockEntity::new, Set.of(ANCHOR.get())));
-    public static final RegistryObject<BlockEntityType<EmeraldChestBlockEntity>> EMERALD_CHEST_BE = BLOCK_ENTITIES.register("emerald_chest", () -> new BlockEntityType<>(EmeraldChestBlockEntity::new, Set.of(EMERALD_CHEST.get())));
-    public static final RegistryObject<MenuType<AnchorMenu>> ANCHOR_MENU = MENUS.register("ancora_residencial", () -> IForgeMenuType.create(AnchorMenu::new));
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(net.minecraft.core.registries.Registries.BLOCK, MODID);
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(net.minecraft.core.registries.Registries.ITEM, MODID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE, MODID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(net.minecraft.core.registries.Registries.MENU, MODID);
+    public static final DeferredHolder<Block, ResidentialAnchorBlock> ANCHOR = BLOCKS.register("ancora_residencial", () -> new ResidentialAnchorBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "ancora_residencial")));
+    public static final DeferredHolder<Block, SharedPlateBlock> BREAD_PLATE = BLOCKS.register("bread_plate", () -> new SharedPlateBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "bread_plate")));
+    public static final DeferredHolder<Block, SharedPlateBlock> ROAST_PLATE = BLOCKS.register("roast_plate", () -> new SharedPlateBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "roast_plate")));
+    public static final DeferredHolder<Block, br.com.residenciasaldeoes.block.IronPlateBlock> IRON_PLATE = BLOCKS.register(
+            "iron_plate", () -> new br.com.residenciasaldeoes.block.IronPlateBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "iron_plate")));
+    public static final DeferredHolder<Item, Item> IRON_PLATE_ITEM = ITEMS.register("iron_plate",
+            () -> new BlockItem(IRON_PLATE.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "iron_plate")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> BREAD_PLATE_ITEM = ITEMS.register("bread_plate", () -> new BlockItem(BREAD_PLATE.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "bread_plate")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> ROAST_PLATE_ITEM = ITEMS.register("roast_plate", () -> new BlockItem(ROAST_PLATE.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "roast_plate")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Block, ReinforcedDoorBlock> REINFORCED_DOOR = BLOCKS.register("reinforced_door", () -> new ReinforcedDoorBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "reinforced_door")));
+    public static final DeferredHolder<Block, EmeraldChestBlock> EMERALD_CHEST = BLOCKS.register("emerald_chest", () -> new EmeraldChestBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "emerald_chest")));
+    public static final DeferredHolder<Block, EmeraldChestBodyBlock> EMERALD_CHEST_BODY = BLOCKS.register("emerald_chest_body", () -> new EmeraldChestBodyBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "emerald_chest_body")));
+    public static final DeferredHolder<Item, Item> ANCHOR_ITEM = ITEMS.register("ancora_residencial", () -> new BlockItem(ANCHOR.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "ancora_residencial")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> REINFORCED_DOOR_ITEM = ITEMS.register("reinforced_door", () -> new BlockItem(REINFORCED_DOOR.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "reinforced_door")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> EMERALD_CHEST_ITEM = ITEMS.register("emerald_chest", () -> new BlockItem(EMERALD_CHEST.get(), new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "emerald_chest")).useBlockDescriptionPrefix()));
+    public static final DeferredHolder<Item, Item> EMERALD_FRAGMENT = ITEMS.register("emerald_fragment", () -> new Item(new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ITEMS, "emerald_fragment")).stacksTo(64)));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ResidentialAnchorBlockEntity>> ANCHOR_BE = BLOCK_ENTITIES.register("ancora_residencial", () -> new BlockEntityType<>(ResidentialAnchorBlockEntity::new, Set.of(ANCHOR.get())));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<EmeraldChestBlockEntity>> EMERALD_CHEST_BE = BLOCK_ENTITIES.register("emerald_chest", () -> new BlockEntityType<>(EmeraldChestBlockEntity::new, Set.of(EMERALD_CHEST.get())));
+    public static final DeferredHolder<MenuType<?>, MenuType<AnchorMenu>> ANCHOR_MENU = MENUS.register("ancora_residencial", () -> IMenuTypeExtension.create(AnchorMenu::new));
 
     static { br.com.residenciasaldeoes.block.StumpBlock.registerVariants(); }
 
-    public ResidenciasDosAldeoes(FMLJavaModLoadingContext context) {
-        BusGroup bus = context.getModBusGroup();
+    public ResidenciasDosAldeoes(IEventBus bus, ModContainer context) {
         BLOCKS.register(bus); ITEMS.register(bus); BLOCK_ENTITIES.register(bus); MENUS.register(bus);
         context.registerConfig(ModConfig.Type.COMMON, ResidenceConfig.SPEC, "residenciasaldeoes-common.toml");
-        BuildCreativeModeTabContentsEvent.BUS.addListener(ResidenciasDosAldeoes::populateVanillaTabs);
-        ModNetwork.register();
-        BusGroup.DEFAULT.register(java.lang.invoke.MethodHandles.lookup(), new VillagerResidenceEvents());
+        bus.addListener(ResidenciasDosAldeoes::populateVanillaTabs);
+        bus.addListener(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent.class, event ->
+                event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+                        EMERALD_CHEST_BE.get(), (chest, side) ->
+                                net.neoforged.neoforge.transfer.item.VanillaContainerWrapper.of(chest)));
+        bus.addListener(ModNetwork::register);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(new VillagerResidenceEvents());
     }
     private static void populateVanillaTabs(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FOOD_AND_DRINKS) {
-            event.accept(IRON_PLATE_ITEM);
-            event.accept(BREAD_PLATE_ITEM);
-            event.accept(ROAST_PLATE_ITEM);
+            event.accept(IRON_PLATE_ITEM.get());
+            event.accept(BREAD_PLATE_ITEM.get());
+            event.accept(ROAST_PLATE_ITEM.get());
         } else if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-            event.accept(ANCHOR_ITEM);
-            event.accept(REINFORCED_DOOR_ITEM);
-            event.accept(EMERALD_CHEST_ITEM);
-            ITEMS.getEntries().stream().filter(item -> item.getId().getPath().endsWith("_stump")).forEach(event::accept);
+            event.accept(ANCHOR_ITEM.get());
+            event.accept(REINFORCED_DOOR_ITEM.get());
+            event.accept(EMERALD_CHEST_ITEM.get());
+            ITEMS.getEntries().stream().filter(item -> item.getId().getPath().endsWith("_stump")).forEach(item -> event.accept(item.get()));
         } else if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
-            event.accept(EMERALD_FRAGMENT);
+            event.accept(EMERALD_FRAGMENT.get());
         }
     }
 }

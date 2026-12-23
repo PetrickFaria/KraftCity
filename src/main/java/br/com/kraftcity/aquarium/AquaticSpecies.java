@@ -4,7 +4,7 @@ import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.Bucketable;
+import net.minecraft.world.entity.animal.Bucketable;
 import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.item.Item;
@@ -12,13 +12,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 public enum AquaticSpecies {
-    TROPICAL_FISH("tropical_fish", "Peixe Tropical", net.minecraft.world.entity.EntityTypes.TROPICAL_FISH, () -> Items.TROPICAL_FISH_BUCKET),
-    AXOLOTL("axolotl", "Axolote", net.minecraft.world.entity.EntityTypes.AXOLOTL, () -> Items.AXOLOTL_BUCKET),
-    SQUID("squid", "Lula", net.minecraft.world.entity.EntityTypes.SQUID, () -> AquariumBuckets.SQUID.get()),
-    GLOW_SQUID("glow_squid", "Lula Brilhante", net.minecraft.world.entity.EntityTypes.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
-    COD("cod", "Bacalhau", net.minecraft.world.entity.EntityTypes.COD, () -> Items.COD_BUCKET),
-    SALMON("salmon", "Salmão", net.minecraft.world.entity.EntityTypes.SALMON, () -> Items.SALMON_BUCKET),
-    PUFFERFISH("pufferfish", "Baiacu", net.minecraft.world.entity.EntityTypes.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
+    TROPICAL_FISH("tropical_fish", "Peixe Tropical", net.minecraft.world.entity.EntityType.TROPICAL_FISH, () -> Items.TROPICAL_FISH_BUCKET),
+    AXOLOTL("axolotl", "Axolote", net.minecraft.world.entity.EntityType.AXOLOTL, () -> Items.AXOLOTL_BUCKET),
+    SQUID("squid", "Lula", net.minecraft.world.entity.EntityType.SQUID, () -> AquariumBuckets.SQUID.get()),
+    GLOW_SQUID("glow_squid", "Lula Brilhante", net.minecraft.world.entity.EntityType.GLOW_SQUID, () -> AquariumBuckets.GLOW_SQUID.get()),
+    COD("cod", "Bacalhau", net.minecraft.world.entity.EntityType.COD, () -> Items.COD_BUCKET),
+    SALMON("salmon", "Salmão", net.minecraft.world.entity.EntityType.SALMON, () -> Items.SALMON_BUCKET),
+    PUFFERFISH("pufferfish", "Baiacu", net.minecraft.world.entity.EntityType.PUFFERFISH, () -> Items.PUFFERFISH_BUCKET);
 
     final String key;
     public final String label;

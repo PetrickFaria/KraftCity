@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** Per-dimension provenance, independent of which worker operates a post. */
 public final class LumberjackPlantings extends SavedData {
@@ -52,7 +52,7 @@ public final class LumberjackPlantings extends SavedData {
     private void remember(BlockPos pos,BlockState state){
         var previous=grownRoots.get(pos);
         if(previous!=null)remove(previous);
-        seedlings.put(pos.immutable(),ForgeRegistries.BLOCKS.getKey(state.getBlock()));
+        seedlings.put(pos.immutable(),BuiltInRegistries.BLOCK.getKey(state.getBlock()));
         setDirty();
     }
 
@@ -66,7 +66,7 @@ public final class LumberjackPlantings extends SavedData {
     public static void grew(ServerLevel level,BlockState sapling,List<BlockPos> footprint){
         var data=get(level);
         if(footprint.stream().noneMatch(pos->data.seedlings.containsKey(pos)||LumberjackTrees.placed(level,pos)))return;
-        var growth=new Growth(ForgeRegistries.BLOCKS.getKey(sapling.getBlock()),
+        var growth=new Growth(BuiltInRegistries.BLOCK.getKey(sapling.getBlock()),
             footprint.stream().map(BlockPos::immutable).toList());
         // Forge can still roll back the tree after a player uses bone meal.
         if(level.captureBlockSnapshots)

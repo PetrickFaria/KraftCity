@@ -88,10 +88,10 @@ public final class VillagerSkinLayer extends RenderLayer<VillagerRenderState, Vi
         if (!completeOverlay) {
             if (model instanceof SteveVillagerModel steve) {
                 collector.submitModel(steve, state, poses, RenderTypes.entityTranslucent(resident.skin),
-                        light, OverlayTexture.NO_OVERLAY, resident.tint());
+                        light, OverlayTexture.NO_OVERLAY, resident.tint(), null, 0, null);
             } else {
                 collector.submitModel((VillagerModel) model, state, poses, RenderTypes.entityTranslucent(resident.skin),
-                        light, OverlayTexture.NO_OVERLAY, resident.tint());
+                        light, OverlayTexture.NO_OVERLAY, resident.tint(), null, 0, null);
             }
         }
         if (!(model instanceof VillagerModel villager)) return;
@@ -119,7 +119,7 @@ public final class VillagerSkinLayer extends RenderLayer<VillagerRenderState, Vi
             poses.pushPose();
             anchor.translateAndRotate(poses);
             collector.submitModelPart(piece.model(), poses, RenderTypes.entityTranslucent(texture),
-                    light, OverlayTexture.NO_OVERLAY, null, resident.tint());
+                    light, OverlayTexture.NO_OVERLAY, null, resident.tint(), null);
             poses.popPose();
         }
     }

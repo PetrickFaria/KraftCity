@@ -1,5 +1,7 @@
 package br.com.kraftcity.employment.client;
 
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -18,7 +20,6 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackSelectionConfig;
-import net.minecraft.server.packs.PackMetadataResources;
 import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.util.InclusiveRange;
@@ -31,12 +32,11 @@ import net.minecraft.server.packs.VanillaPackResources;
 import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.AddPackFindersEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ResidenciasDosAldeoes.MODID, value = Dist.CLIENT)
 public final class WorkshopIcons implements PackResources {
     private static final String ID = "kraftcity:workshop_icons";
     private static final String DIRECTORY = "textures/block/workshops/";
@@ -76,12 +76,12 @@ public final class WorkshopIcons implements PackResources {
         if (event.getPackType() != PackType.CLIENT_RESOURCES) return;
         event.addRepositorySource(packs -> {
             var factory = new Pack.ResourcesSupplier() {
-                @Override public PackMetadataResources openMetadata(PackLocationInfo location) {
+                @Override public PackResources openPrimary(PackLocationInfo location) {
                     return new WorkshopIcons();
                 }
 
-                @Override public Stream<PackResources> openResources(PackLocationInfo location, Pack.Metadata metadata) {
-                    return Stream.of(new WorkshopIcons());
+                @Override public PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
+                    return new WorkshopIcons();
                 }
             };
             var pack = Pack.readMetaAndCreate(LOCATION, factory, PackType.CLIENT_RESOURCES,
@@ -176,7 +176,7 @@ public final class WorkshopIcons implements PackResources {
 
     private BufferedImage texture(String path) throws IOException {
         var id = Identifier.fromNamespaceAndPath("minecraft","textures/" + path + ".png");
-        var resource = Minecraft.getInstance().getVanillaPackResources().fullResources().getResource(PackType.CLIENT_RESOURCES, id);
+        var resource = Minecraft.getInstance().getVanillaPackResources().getResource(PackType.CLIENT_RESOURCES, id);
         if (resource == null) throw new FileNotFoundException(id.toString());
         try (var stream = resource.get()) {
             var image = ImageIO.read(stream);

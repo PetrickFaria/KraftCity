@@ -8,7 +8,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /** A structure template with support for both legacy and current palette entries. */
 public final class Blueprint {
@@ -99,7 +99,7 @@ public final class Blueprint {
     }
 
     private static String fingerprint(BlockPos size,List<Cell> cells,Map<BlockPos,CompoundTag> unresolved){try{var sha=java.security.MessageDigest.getInstance("SHA-256");sha.update((size.getX()+","+size.getY()+","+size.getZ()+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));var ordered=new ArrayList<>(cells);ordered.sort(java.util.Comparator.comparing(Cell::pos));for(var c:ordered)sha.update((c.pos.asLong()+":"+(unresolved.containsKey(c.pos)?unresolved.get(c.pos).toString():c.state.toString())+";").getBytes(java.nio.charset.StandardCharsets.UTF_8));return java.util.HexFormat.of().formatHex(sha.digest());}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
-    public static String key(BlockState s){return ForgeRegistries.BLOCKS.getKey(s.getBlock()).toString();}
+    public static String key(BlockState s){return BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString();}
     public static boolean unsafe(BlockState s){String id=key(s);return id.startsWith("residenciasaldeoes:")&&!id.equals("residenciasaldeoes:reinforced_door")||s.getBlock() instanceof CommandBlock||s.is(Blocks.STRUCTURE_BLOCK)||s.is(Blocks.JIGSAW)||s.is(Blocks.SPAWNER)||s.is(Blocks.BEDROCK)||s.is(Blocks.BARRIER)||s.is(Blocks.END_PORTAL)||s.is(Blocks.NETHER_PORTAL)||s.is(Blocks.END_GATEWAY)||s.is(Blocks.MOVING_PISTON);}
     public static Item material(BlockState s){if(s.is(Blocks.WATER))return s.getValue(LiquidBlock.LEVEL)==0?Items.WATER_BUCKET:Items.AIR;if(s.is(Blocks.LAVA))return s.getValue(LiquidBlock.LEVEL)==0?Items.LAVA_BUCKET:Items.AIR;return s.getBlock().asItem();}
     static int materialAmount(BlockState state){
@@ -186,7 +186,7 @@ public final class Blueprint {
             var props=p.getCompoundOrEmpty(propertiesKey);
             for(String property:props.keySet())if(!br.com.kraftcity.persistence.NbtTypes.contains(props, property, Tag.TAG_STRING))
                 throw new IllegalArgumentException("Valor de propriedade inválido: "+key+" "+property);
-            if(!ForgeRegistries.BLOCKS.containsKey(key)){
+            if(!BuiltInRegistries.BLOCK.containsKey(key)){
                 if(!allowUnresolved)throw new IllegalArgumentException("Bloco desconhecido: "+key);
                 var clean=new CompoundTag();
                 clean.putString("Name",key.toString());
@@ -195,7 +195,7 @@ public final class Blueprint {
                 states.add(Blocks.STRUCTURE_VOID.defaultBlockState());
                 continue;
             }
-            var block=ForgeRegistries.BLOCKS.getValue(key);
+            var block=BuiltInRegistries.BLOCK.getOptional(key).orElse(null);
             var state=block.defaultBlockState();
             for(String prop:props.keySet()){
                 var property=block.getStateDefinition().getProperty(prop);

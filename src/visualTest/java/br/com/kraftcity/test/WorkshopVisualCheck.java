@@ -28,7 +28,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.common.ForgeHooks;
+import net.neoforged.neoforge.common.CommonHooks;
 
 public final class WorkshopVisualCheck {
     private static final BlockPos MINER=new BlockPos(201,-55,-120);
@@ -49,19 +49,19 @@ public final class WorkshopVisualCheck {
             case 1 -> {
                 if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null)break;
                 require(menu.profession==Profession.MINER&&menu.slots.size()==59,"Miner menu layout");
-                var sizes=mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                var sizes=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                         .filter(button->button.getMessage().getString().contains("×")).toList();
                 require(sizes.stream().map(button->button.getMessage().getString().replace("› ","")).toList()
                         .equals(List.of("3×3×3","5×5×5","7×7×7","9×9×9","11×11×11")),"Five mine sizes");
                 require(sizes.get(0).active&&sizes.stream().skip(1).noneMatch(button->button.active),"Lv1 section locks");
                 if(IndustryVisualCheck.captureReady("visual-industry-miner.png")){
-                    mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                    mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                             .filter(button->button.getMessage().getString().equals("Iniciar Mineração")).findFirst().orElseThrow().onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
                     next();
                 }
             }
             case 2 -> {
-                if(mc.gui.screen()!=null)break;
+                if(mc.screen!=null)break;
                 server(mc,player->{
                     var level=player.level();
                     var hit=new BlockHitResult(Vec3.atCenterOf(FACE).add(-.5,0,0),Direction.WEST,FACE,false);
@@ -139,7 +139,7 @@ public final class WorkshopVisualCheck {
                 }
             }
             case 7 -> {
-                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||mc.gui.screen()==null)break;
+                if(!(mc.player.containerMenu instanceof WorkMenu menu)||menu.snapshot==null||mc.screen==null)break;
                 require(menu.snapshot.xp()==1&&menu.snapshot.level()==1,"The real catch did not sync to the fishermen's panel");
                 if(IndustryVisualCheck.captureReady("visual-fisherman-capture-progress.png")){
                     button(mc,"›").onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
@@ -188,7 +188,7 @@ public final class WorkshopVisualCheck {
     private static void next(){phase++;age=0;}
 
     private static Button button(Minecraft mc,String label){
-        return mc.gui.screen().children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+        return mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(button->button.getMessage().getString().equals(label)).findFirst().orElseThrow();
     }
 
@@ -199,7 +199,7 @@ public final class WorkshopVisualCheck {
     private static void setupMiner(ServerPlayer player){
         var level=player.level();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1200);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         player.teleportTo(level,MINER.getX()+.5,MINER.getY()+1,MINER.getZ()+2.5, java.util.Set.of(),225,18, true);
         for(var pos:BlockPos.betweenClosed(MINER.offset(-4,0,-3),MINER.offset(16,0,4)))
             level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
@@ -236,10 +236,10 @@ public final class WorkshopVisualCheck {
     private static Villager hire(ServerPlayer player,Profession job,BlockPos station,BlockPos feet){
         var level=player.level();
         level.setBlockAndUpdate(station,WorkModule.PROFESSIONAL.get(job).get().defaultBlockState());
-        var worker=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var worker=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         worker.setPos(Vec3.atBottomCenterOf(feet));
         worker.setAge(0);
-        worker.setPermanentlyInvulnerable(true);
+        worker.setInvulnerable(true);
         level.addFreshEntity(worker);
         require(ResidenceData.get(level).link(level,HOME,worker).equals("ok"),"Workshop visual residence");
         var post=station(level,station);

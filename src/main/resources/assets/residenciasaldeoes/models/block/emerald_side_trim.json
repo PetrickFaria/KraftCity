@@ -1,5 +1,5 @@
 {
-  "loader": "forge:obj",
+  "loader": "neoforge:obj",
   "model": "residenciasaldeoes:models/block/emerald_sides.obj",
   "flip_v": false,
   "automatic_culling": false,

@@ -1,5 +1,5 @@
 {
-  "loader": "forge:obj",
+  "loader": "neoforge:obj",
   "model": "residenciasaldeoes:models/block/emerald_top_trim.obj",
   "flip_v": false,
   "automatic_culling": false,

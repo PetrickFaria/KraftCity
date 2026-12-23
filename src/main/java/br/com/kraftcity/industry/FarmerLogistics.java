@@ -22,7 +22,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.event.EventHooks;
 
 public final class FarmerLogistics {
     public static final String HARVEST_STATION="KraftCityHarvestStation";
@@ -458,9 +458,9 @@ public final class FarmerLogistics {
         if(!level.hasChunkAt(jump.stem))return false;
         var stem=level.getBlockState(jump.stem);
         if(!(stem.getBlock() instanceof StemBlock)||stem.getValue(StemBlock.AGE)!=7)return false;
-        boolean allowed=ForgeEventFactory.getMobGriefingEvent(level,v)
-            &&!net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent.BUS.post(new net.minecraftforge.event.level.BlockEvent.FarmlandTrampleEvent(
-                level,soil,Blocks.DIRT.defaultBlockState(),distance,v));
+        boolean allowed=EventHooks.canEntityGrief(level,v)
+            &&!net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.FarmlandTrampleEvent(
+                level,soil,Blocks.DIRT.defaultBlockState(),distance,v)).isCanceled();
         JUMPS.remove(v);
         BLOCKED.computeIfAbsent(v,k->new HashMap<>()).put(soil.above().immutable(),level.getGameTime()+100);
         com.mojang.logging.LogUtils.getLogger().debug("Farmer {} landed at {} on soil {} with fall distance {}, allowed={}",
@@ -986,8 +986,8 @@ public final class FarmerLogistics {
     }
 
     public static int approachSupply(ServerLevel level, Villager worker, BlockPos pos,
-                                     java.util.function.Predicate<net.minecraftforge.items.IItemHandler> hasSupply,
-                                     java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> supply) {
+                                     java.util.function.Predicate<net.neoforged.neoforge.items.IItemHandler> hasSupply,
+                                     java.util.function.Function<Direction,net.neoforged.neoforge.items.IItemHandler> supply) {
         return approachInventory(level, worker, pos, hasSupply, supply,
                 path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true),true);
     }
@@ -1001,7 +1001,7 @@ public final class FarmerLogistics {
                                              BlockPos pos,net.minecraft.world.Container stock,int[] offers){
         var container=DiscardChests.at(level,pos);
         var tile=container==null?DiscardChests.capability(level,pos):null;
-        var local=container==null?null:new net.minecraftforge.items.wrapper.InvWrapper(container);
+        var local=container==null?null:new net.neoforged.neoforge.items.wrapper.InvWrapper(container);
         return approachInventory(level,worker,pos,handler->DiscardChests.accepts(handler,stock,offers),
                 side->local!=null?local:DiscardChests.handler(tile,worker,side),
                 path->safeDiscardPath(level,worker,path)&&collisionClear(level,worker,path,true)
@@ -1019,8 +1019,8 @@ public final class FarmerLogistics {
     }
 
     private static int approachInventory(ServerLevel level,Villager worker,BlockPos pos,
-                                         java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts,
-                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
+                                         java.util.function.Predicate<net.neoforged.neoforge.items.IItemHandler> accepts,
+                                         java.util.function.Function<Direction,net.neoforged.neoforge.items.IItemHandler> inventory,
                                          java.util.function.Predicate<Path> permitted,boolean useAccessCells){
         boolean customInventory=DiscardChests.capability(level,pos)!=null;
         if(!useAccessCells&&!customInventory){
@@ -1077,8 +1077,8 @@ public final class FarmerLogistics {
     }
 
     private static boolean canUseInventory(ServerLevel level,Villager worker,BlockPos pos,
-                                         java.util.function.Function<Direction,net.minecraftforge.items.IItemHandler> inventory,
-                                         java.util.function.Predicate<net.minecraftforge.items.IItemHandler> accepts){
+                                         java.util.function.Function<Direction,net.neoforged.neoforge.items.IItemHandler> inventory,
+                                         java.util.function.Predicate<net.neoforged.neoforge.items.IItemHandler> accepts){
         if(!visible(level,worker,Vec3.atCenterOf(pos),pos))return false;
         var handler=inventory.apply(DiscardChests.interactionSide(pos,worker));
         return handler!=null&&accepts.test(handler);
@@ -1140,7 +1140,7 @@ public final class FarmerLogistics {
         var station=EmploymentData.get(level).assigned(worker.getUUID());
         if(!fieldWorker(station))return;
         if(station.industry.contains("farmer_discard_until"))finishClosing(station,worker);
-        station.industry.putLong("farmer_discard_day",Math.floorDiv(level.getOverworldClockTime(),24000)+1);
+        station.industry.putLong("farmer_discard_day",Math.floorDiv(level.getDayTime(),24000)+1);
         station.setChanged();
     }
 
@@ -1157,14 +1157,14 @@ public final class FarmerLogistics {
             }
             return false;
         }
-        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(l.getOverworldClockTime())){
+        if(!br.com.residenciasaldeoes.VillagerResidenceEvents.sunsetHours(l.getDayTime())){
             if(s.industry.contains("farmer_discard_until"))finishDiscard(l,s,v);
             return false;
         }
         if(Employment.fleeing(v)||v.isSleeping()||l.isThundering()
             ||v.getPersistentData().getBooleanOr("residenciasaldeoes_home_return_forced", false)
             ||v.getLastHurtByMob()!=null&&v.getLastHurtByMob().isAlive())return false;
-        long cycle=Math.floorDiv(l.getOverworldClockTime(),24000)+1;
+        long cycle=Math.floorDiv(l.getDayTime(),24000)+1;
         long now=l.getGameTime();
         if(s.industry.getLongOr("farmer_discard_day", 0L)!=cycle){
             s.industry.putLong("farmer_discard_day",cycle);
@@ -1175,7 +1175,7 @@ public final class FarmerLogistics {
             stopRoute(v);
             rescan(v);
             com.mojang.logging.LogUtils.getLogger().debug("Farmer {} at {} starts closing at time {}",
-                v.getUUID(),v.position(),l.getOverworldClockTime());
+                v.getUUID(),v.position(),l.getDayTime());
             s.setChanged();
         }
         if(!s.industry.contains("farmer_discard_until"))return false;
@@ -1184,7 +1184,7 @@ public final class FarmerLogistics {
             return false;
         }
         if(s.industry.contains("farmer_pickup_until")){
-            if(now<s.industry.getLongOr("farmer_pickup_until", 0L)&&ForgeEventFactory.getMobGriefingEvent(l,v)){
+            if(now<s.industry.getLongOr("farmer_pickup_until", 0L)&&EventHooks.canEntityGrief(l,v)){
                 if(collect(l,s,v,true))return true;
             }
             s.industry.remove("farmer_pickup_until");

@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -73,7 +73,7 @@ public final class FishingLines {
         var world = dimension;
         var minecraft = Minecraft.getInstance();
         float partialTick = minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-        float width = minecraft.gameRenderer.gameRenderState().windowRenderState.appropriateLineWidth;
+        float width = Math.max(2F, minecraft.getWindow().getWidth() / 960F);
         LINES.entrySet().removeIf(entry -> world.getGameTime() >= entry.getValue().expires);
         for (var entry : LINES.entrySet()) {
             var line = entry.getValue();
@@ -102,7 +102,7 @@ public final class FishingLines {
                     });
                 }
             }
-            renderBobber(collector, camera, hook.subtract(camera.pos), net.minecraft.util.LightCoordsUtil.getLightCoords(world, line.hook));
+            renderBobber(collector, camera, hook.subtract(camera.pos), net.minecraft.client.renderer.LevelRenderer.getLightColor(world, line.hook));
         }
     }
 
@@ -115,9 +115,9 @@ public final class FishingLines {
     private static void renderBobber(SubmitNodeCollector collector, CameraRenderState camera, Vec3 hook, int light) {
         var pose = new PoseStack();
         pose.translate(hook.x, hook.y, hook.z);
-        pose.rotate(camera.orientation);
+        pose.mulPose(camera.orientation);
         pose.scale(.5F, .5F, .5F);
-        collector.submitCustomGeometry(pose, RenderTypes.entityCutoutCull(BOBBER), (point, vertices) -> {
+        collector.submitCustomGeometry(pose, RenderTypes.entityCutout(BOBBER), (point, vertices) -> {
             for (int corner = 0; corner < 4; corner++) {
                 int x = corner == 1 || corner == 2 ? 1 : 0;
                 int y = corner >= 2 ? 1 : 0;

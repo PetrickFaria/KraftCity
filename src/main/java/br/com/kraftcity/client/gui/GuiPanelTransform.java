@@ -4,4 +4,6 @@ package br.com.kraftcity.client.gui;
 public interface GuiPanelTransform {
     void kraftcity$fitPanel(float scale, float centerX, float centerY);
     void kraftcity$restorePanel();
+    int kraftcity$mouseX();
+    int kraftcity$mouseY();
 }

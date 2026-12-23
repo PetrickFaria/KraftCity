@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -29,12 +29,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
+import net.neoforged.neoforge.common.CommonHooks;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class MinerGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/miner_geometry",maxTicks=40)
     public static void mine_cross_sections_follow_world_axes_and_unlock_in_order(GameTestHelper h){
@@ -93,7 +89,7 @@ public final class MinerGameTests {
     private static void horizontal(GameTestHelper h,Direction direction,List<EmploymentData.Station> background){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,4,4));
@@ -104,7 +100,7 @@ public final class MinerGameTests {
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
-        var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,5,5));
+        var worker=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(4,5,5));
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
@@ -139,7 +135,7 @@ public final class MinerGameTests {
         area.whenReady(h,()->{
             var level=h.getLevel();
             br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1100);
-            level.getServer().setWeatherParameters(10000,0,false,false);
+            level.setWeatherParameters(10000,0,false,false);
             level.setRainLevel(0);
             level.setThunderLevel(0);
             var post=h.absolutePos(new BlockPos(4,6,4)).offset(area.offset);
@@ -205,7 +201,7 @@ public final class MinerGameTests {
     private static void vertical(GameTestHelper h,Direction direction){
         var level=h.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1100);
-        level.getServer().setWeatherParameters(10000,0,false,false);
+        level.setWeatherParameters(10000,0,false,false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         var post=h.absolutePos(new BlockPos(4,8,4));
@@ -215,7 +211,7 @@ public final class MinerGameTests {
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),Block.UPDATE_ALL);
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(9, 9);
         level.setBlock(post,WorkModule.PROFESSIONAL.get(Profession.MINER).get().defaultBlockState(),Block.UPDATE_ALL);
-        var worker=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(6,9,4));
+        var worker=h.spawn(net.minecraft.world.entity.EntityType.VILLAGER,new BlockPos(6,9,4));
         worker.setAge(0);
         check(ResidenceData.get(level).link(level,home,worker).equals("ok"),"residential link");
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
@@ -297,7 +293,7 @@ public final class MinerGameTests {
         MinerWork.configure(boss,menu,station,size,false);
         MinerWork.configure(boss,menu,station,size,true);
         var hit=new BlockHitResult(point,face,origin,false);
-        check(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock.BUS.post(new net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit)),"world click not used");
+        check(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock(boss,InteractionHand.MAIN_HAND,origin,hit)).isCanceled(),"world click not used");
         var task=station.industry.getCompoundOrEmpty("mining_task");
         check(task.getStringOr("direction", "").equals(direction.getName())&&task.getIntOr("size", 0)==size,
                 "mining must point into the selected face regardless of camera: "+task);

@@ -1,14 +1,13 @@
 package br.com.kraftcity.commerce;
 
 import br.com.kraftcity.employment.EmploymentData;
-import net.minecraftforge.event.CommandEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
+import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 public final class CommercialEvents {
-    @SubscribeEvent public void tick(TickEvent.ServerTickEvent.Post e){
+    @SubscribeEvent public void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post e){
         var server=ServerLifecycleHooks.getCurrentServer();if(server==null)return;
         for (var level : server.getAllLevels()) BakerShift.observe(level);
         for (var station : EmploymentData.get(server.overworld()).stations()) {
@@ -18,11 +17,11 @@ public final class CommercialEvents {
         }
     }
     @SubscribeEvent public void beforeTimeCommand(CommandEvent event) {
-        var command = event.getParseResults().commandString().stripLeading();
+        var command = event.getParseResults().getReader().getString().stripLeading();
         if (!(command.startsWith("time ") || command.startsWith("/time "))) return;
-        for (var level : event.getContext().getServer().getAllLevels()) BakerShift.observe(level);
+        for (var level : event.getParseResults().getContext().getSource().getServer().getAllLevels()) BakerShift.observe(level);
     }
 
-    @SubscribeEvent public void recipes(net.minecraftforge.event.OnDatapackSyncEvent e){CommercialRecipes.invalidate();}
+    @SubscribeEvent public void recipes(net.neoforged.neoforge.event.OnDatapackSyncEvent e){CommercialRecipes.invalidate();}
     @SubscribeEvent public void stop(ServerStoppedEvent e){CommercialWork.clearSamples();CommercialRecipes.invalidate();}
 }

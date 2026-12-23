@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraftforge.gametest.GameTest;
+import br.com.kraftcity.test.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -26,11 +26,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.gametest.GameTestNamespace;
-import net.minecraftforge.gametest.GameTestDontPrefix;
 
-@GameTestNamespace("residenciasaldeoes")
-@GameTestDontPrefix
 public final class ResidentWorkplaceGameTests {
     private static void check(boolean condition, String explanation) {
         if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(explanation), 0);
@@ -39,7 +35,7 @@ public final class ResidentWorkplaceGameTests {
     private static BlockPos center(GameTestHelper helper) {
         var level = helper.getLevel();
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
-        level.getServer().setWeatherParameters(10000, 0, false, false);
+        level.setWeatherParameters(10000, 0, false, false);
         level.setRainLevel(0);
         level.setThunderLevel(0);
         return helper.absolutePos(new BlockPos(8, 24, 8));
@@ -50,7 +46,7 @@ public final class ResidentWorkplaceGameTests {
     }
 
     private static Villager villager(ServerLevel level, BlockPos feet) {
-        var resident = net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        var resident = net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         check(resident != null, "Villager fixture unavailable");
         resident.setAge(0);
         resident.setPos(Vec3.atBottomCenterOf(feet));

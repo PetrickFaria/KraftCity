@@ -1,5 +1,19 @@
 package br.com.kraftcity.logistics;
 
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+import net.minecraft.resources.Identifier;
+
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import net.minecraft.network.codec.StreamCodec;
+
+import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+import net.neoforged.fml.common.EventBusSubscriber;
+
 import br.com.residenciasaldeoes.network.ModNetwork;
 import java.util.Map;
 import java.util.UUID;
@@ -15,17 +29,13 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.common.util.Result;
-import net.minecraftforge.eventbus.api.listener.Priority;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.minecraft.util.TriState;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes")
+@EventBusSubscriber(modid="residenciasaldeoes")
 public final class ChestSelection {
     private record Selection(UUID token, ServerLevel level, BiConsumer<ServerPlayer,BlockPos> bind) {}
     private static final Map<ServerPlayer,Selection> selections = new WeakHashMap<>();
@@ -57,11 +67,15 @@ public final class ChestSelection {
         selection.bind().accept(player, pos);
     }
 
-    private static boolean permitted(Result block, Result item) {
-        return block != Result.DENY && item != Result.DENY;
+    private static boolean permitted(TriState block, TriState item) {
+        return block != TriState.FALSE && item != TriState.FALSE;
     }
 
-    @SubscribeEvent(priority=Priority.LOWEST)
+    @SubscribeEvent(priority=EventPriority.LOWEST)
+    public static void onNeoSelectBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (selectBlock(event)) event.setCanceled(true);
+    }
+
     public static boolean selectBlock(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer player)) return false;
         var selection = take(player, null);
@@ -97,24 +111,26 @@ public final class ChestSelection {
     }
 
     private static void sendMode(ServerPlayer player, UUID token) {
-        ModNetwork.CHANNEL.send(new Mode(token), PacketDistributor.PLAYER.with(player));
+        PacketDistributor.sendToPlayer(player, new Mode(token));
     }
 
-    public static void register(int modeId, int clickId) {
-        PlayerInteractEvent.RightClickBlock.BUS.addListener((event, cancelled) -> {
+    public static void register(PayloadRegistrar registrar) {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.NORMAL, true, PlayerInteractEvent.RightClickBlock.class, event -> {
+            boolean cancelled = event.isCanceled();
             if (cancelled && event.getHand() == InteractionHand.MAIN_HAND
                     && event.getEntity() instanceof ServerPlayer player) {
                 var selection = take(player, null);
                 if (selection != null) finish(player, selection, null);
             }
         });
-        ModNetwork.CHANNEL.messageBuilder(Mode.class, modeId, NetworkDirection.PLAY_TO_CLIENT)
-                .encoder(Mode::encode).decoder(Mode::decode).consumerMainThread(Mode::handle).add();
-        ModNetwork.CHANNEL.messageBuilder(Click.class, clickId, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(Click::encode).decoder(Click::decode).consumerMainThread(Click::handle).add();
+        registrar.playToClient(Mode.TYPE, StreamCodec.ofMember(Mode::encode, Mode::decode), Mode::handle);
+        registrar.playToServer(Click.TYPE, StreamCodec.ofMember(Click::encode, Click::decode), Click::handle);
     }
 
-    private record Mode(UUID token) {
+    private record Mode(UUID token) implements CustomPacketPayload {
+        public static final Type<Mode> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "residential/mode"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf buffer) {
             buffer.writeBoolean(token != null);
             if (token != null) buffer.writeUUID(token);
@@ -122,23 +138,26 @@ public final class ChestSelection {
         static Mode decode(FriendlyByteBuf buffer) {
             return new Mode(buffer.readBoolean() ? buffer.readUUID() : null);
         }
-        void handle(CustomPayloadEvent.Context context) {
+        void handle(IPayloadContext context) {
             br.com.kraftcity.core.ClientCallbacks.run(() -> br.com.kraftcity.employment.client.ChestSelectionInput.setActive(token));
-            context.setPacketHandled(true);
+
         }
     }
 
-    public record Click(UUID token, BlockHitResult target) {
+    public record Click(UUID token, BlockHitResult target) implements CustomPacketPayload {
+        public static final Type<Click> TYPE = new Type<>(Identifier.fromNamespaceAndPath("residenciasaldeoes", "residential/click"));
+        @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
         void encode(FriendlyByteBuf buffer) {
             buffer.writeUUID(token);
             buffer.writeBoolean(target != null);
-            if (target != null) BlockHitResult.STREAM_CODEC.encode(buffer, target);
+            if (target != null) buffer.writeBlockHitResult(target);
         }
         static Click decode(FriendlyByteBuf buffer) {
-            return new Click(buffer.readUUID(), buffer.readBoolean() ? BlockHitResult.STREAM_CODEC.decode(buffer) : null);
+            return new Click(buffer.readUUID(), buffer.readBoolean() ? buffer.readBlockHitResult() : null);
         }
-        void handle(CustomPayloadEvent.Context context) {
-            var player = context.getSender();
+        void handle(IPayloadContext context) {
+            var player = br.com.kraftcity.core.KraftNetworking.sender(context);
             if (player != null) {
                 var selection = take(player, token);
                 if (selection != null) {
@@ -147,12 +166,12 @@ public final class ChestSelection {
                     if (hit != null) {
                         var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND,
                                 hit.getBlockPos(), hit);
-                        allowed = !PlayerInteractEvent.RightClickBlock.BUS.post(event) && permitted(event.getUseBlock(), event.getUseItem());
+                        allowed = !net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled() && permitted(event.getUseBlock(), event.getUseItem());
                     }
                     finish(player, selection, allowed ? hit.getBlockPos() : null);
                 }
             }
-            context.setPacketHandled(true);
+
         }
     }
 

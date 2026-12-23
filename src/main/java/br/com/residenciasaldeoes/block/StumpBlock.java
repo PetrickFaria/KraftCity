@@ -15,7 +15,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.sounds.BlockSoundSets;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -26,8 +26,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.ForgeEventFactory;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.EventHooks;
 
 public final class StumpBlock extends Block {
     public static final BooleanProperty TABLE=BooleanProperty.create("table");
@@ -38,7 +38,7 @@ public final class StumpBlock extends Block {
 
     private StumpBlock(net.minecraft.resources.ResourceKey<Block> id, Block slab, boolean flammable) {
         super(BlockBehaviour.Properties.of().setId(id).mapColor(flammable ? MapColor.WOOD : slab.defaultMapColor())
-                .strength(2).sound(BlockSoundSets.WOOD));
+                .strength(2).sound(SoundType.WOOD));
         this.slab=slab;
         registerDefaultState(stateDefinition.any().setValue(TABLE,false).setValue(TOP,Top.MATCHING));
     }
@@ -57,9 +57,9 @@ public final class StumpBlock extends Block {
 
     private static void register(String wood,Block slab,boolean flammable) {
         var name=wood+"_stump";
-        var block=ResidenciasDosAldeoes.BLOCKS.register(name,()->new StumpBlock(ResidenciasDosAldeoes.BLOCKS.key(name), slab, flammable));
+        var block=ResidenciasDosAldeoes.BLOCKS.register(name,()->new StumpBlock(br.com.kraftcity.core.RegistryKeys.key(ResidenciasDosAldeoes.BLOCKS, name), slab, flammable));
         ResidenciasDosAldeoes.ITEMS.register(name,()->new BlockItem(block.get(),
-                new Item.Properties().setId(ResidenciasDosAldeoes.ITEMS.key(name)).useBlockDescriptionPrefix()));
+                new Item.Properties().setId(br.com.kraftcity.core.RegistryKeys.key(ResidenciasDosAldeoes.ITEMS, name)).useBlockDescriptionPrefix()));
     }
 
     @Override
@@ -88,7 +88,7 @@ public final class StumpBlock extends Block {
             if(!level.isClientSide()){
                 var top=state.getValue(TOP);
                 if(!update(level,pos,player,state.setValue(TABLE,false).setValue(TOP,Top.MATCHING)))return InteractionResult.FAIL;
-                if(!player.getAbilities().instabuild)net.minecraftforge.items.ItemHandlerHelper.giveItemToPlayer(
+                if(!player.getAbilities().instabuild)net.neoforged.neoforge.items.ItemHandlerHelper.giveItemToPlayer(
                         player,new ItemStack(top==Top.MATCHING?slab:top.block));
             }
             return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
@@ -100,9 +100,9 @@ public final class StumpBlock extends Block {
         if(!level.isClientSide()){
             if(!update(level,pos,player,next))return InteractionResult.FAIL;
             if(!player.getAbilities().instabuild)stack.shrink(1);
-            var sound=top.block.defaultBlockState().getSounds(level,pos,player);
-            sound.placeSound().ifPresent(event -> level.playSound(null,pos,event.value(),SoundSource.BLOCKS,
-                    (sound.volume()+1)/2,sound.pitch()*.8F));
+            var sound=top.block.defaultBlockState().getSoundType(level,pos,player);
+            level.playSound(null,pos,sound.getPlaceSound(),SoundSource.BLOCKS,
+                    (sound.getVolume()+1)/2,sound.getPitch()*.8F);
         }
         return (level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER);
     }
@@ -110,8 +110,8 @@ public final class StumpBlock extends Block {
     private static boolean update(Level level,BlockPos pos,Player player,BlockState next){
         var snapshot=BlockSnapshot.create(level.dimension(),level,pos);
         if(!level.setBlock(pos,next,Block.UPDATE_ALL))return false;
-        if(!ForgeEventFactory.onBlockPlace(player,snapshot,Direction.UP))return true;
-        snapshot.restore(true,false);
+        if(!EventHooks.onBlockPlace(player,snapshot,Direction.UP))return true;
+        snapshot.restore(net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
         return false;
     }
 
