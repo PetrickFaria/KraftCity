@@ -6,6 +6,10 @@ import br.com.kraftcity.employment.WorkerGates;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -28,6 +32,9 @@ final class WolfRest extends Goal {
             List.of(cell(2, 2), cell(4, 2), cell(6, 2), cell(4, 6)),
             List.of(cell(2, 2), cell(4, 2), cell(6, 2), cell(2, 4), cell(6, 4)));
 
+    private record GatePass(UUID occupant, long until) {}
+    private static final Map<ServerLevel, Map<BlockPos, GatePass>> GATE_PASSES = new WeakHashMap<>();
+
     private final Wolf wolf;
     private final Function<ServerLevel, EmploymentData.Station> workplace;
     private final Predicate<ServerLevel> orphan;
@@ -36,6 +43,8 @@ final class WolfRest extends Goal {
     private long nextSpotCheck;
     private BlockPos refusedGate;
     private long gateRetry;
+    private BlockPos crossingGate;
+    private Direction crossingDirection;
 
     WolfRest(Wolf wolf, Function<ServerLevel, EmploymentData.Station> workplace, Predicate<ServerLevel> orphan) {
         this.wolf = wolf;
@@ -72,6 +81,7 @@ final class WolfRest extends Goal {
     @Override public void stop() {
         wake(wolf);
         wolf.getNavigation().stop();
+        if (wolf.level() instanceof ServerLevel level) finishCrossing(level);
         destination = null;
         nextPath = 0;
         nextSpotCheck = 0;
@@ -157,6 +167,7 @@ final class WolfRest extends Goal {
             wolf.getMoveControl().setWantedPosition(center.x, center.y, center.z, 0.65);
             return;
         }
+        if (crossingGate != null && continueCrossing(level, station)) return;
         var navigation = wolf.getNavigation();
         if (!navigation.isDone()) {
             openGateAhead(level,station);
@@ -218,14 +229,65 @@ final class WolfRest extends Goal {
             var pos=path.getNode(i).asBlockPos();
             if(!level.hasChunkAt(pos)||wolf.distanceToSqr(Vec3.atCenterOf(pos))>4)continue;
             var state=level.getBlockState(pos);
-            if(!(state.getBlock() instanceof FenceGateBlock)||state.getValue(FenceGateBlock.OPEN))continue;
+            if(!(state.getBlock() instanceof FenceGateBlock))continue;
             if(!canCrossGate(level,pos)||!WorkerGates.openForProfessionalWolf(level,station,wolf,pos)){
                 refusedGate=pos;
                 gateRetry=level.getGameTime()+100;
                 wolf.getNavigation().stop();
+                return;
+            }
+            var inward = ButcherFence.manualGateInward(station, pos, state, IndustrialWork.area(level, station));
+            if (inward != null) {
+                var axis = Vec3.atLowerCornerOf(inward.getUnitVec3i());
+                if (wolf.position().subtract(Vec3.atBottomCenterOf(pos)).dot(axis) <= 0) startCrossing(level, station, pos, inward);
             }
             return;
         }
+    }
+
+    private void startCrossing(ServerLevel level, EmploymentData.Station station, BlockPos gate, Direction inward) {
+        long now = level.getGameTime();
+        var passes = GATE_PASSES.computeIfAbsent(level, key -> new HashMap<>());
+        var previous = passes.get(gate);
+        if (previous != null && previous.until() > now && !previous.occupant().equals(wolf.getUUID())) {
+            // On a one-block passage, a second wolf can pin the first against a post.
+            // Wait on the approach side with the center of the entrance clear.
+            var center = Vec3.atBottomCenterOf(gate);
+            var right = inward.getClockWise();
+            if (wolf.position().subtract(center).dot(Vec3.atLowerCornerOf(right.getUnitVec3i())) < 0) right = right.getOpposite();
+            var waiting = Vec3.atBottomCenterOf(gate.relative(inward.getOpposite()).relative(right));
+            wolf.getNavigation().stop();
+            if (ButcherFence.directLanding(level, wolf, wolf.position(), waiting, wolf.position().distanceTo(waiting)))
+                wolf.getMoveControl().setWantedPosition(waiting.x, waiting.y, waiting.z, .7);
+            nextPath = now + 12;
+            return;
+        }
+        passes.put(gate, new GatePass(wolf.getUUID(), now + 45));
+        crossingGate = gate;
+        crossingDirection = inward;
+        continueCrossing(level, station);
+    }
+
+    private boolean continueCrossing(ServerLevel level, EmploymentData.Station station) {
+        var gate = crossingGate;
+        var axis = Vec3.atLowerCornerOf(crossingDirection.getUnitVec3i());
+        var pass = GATE_PASSES.get(level).get(gate);
+        var progress = wolf.position().subtract(Vec3.atBottomCenterOf(gate)).dot(axis);
+        if (pass != null && pass.occupant().equals(wolf.getUUID()) && pass.until() > level.getGameTime()
+                && progress < 1.05 && WorkerGates.openForProfessionalWolf(level, station, wolf, gate)
+                && ButcherFence.steerThroughGate(level, wolf, gate, crossingDirection, gate.relative(crossingDirection, 2))) return true;
+        finishCrossing(level);
+        nextPath = 0;
+        return false;
+    }
+
+    private void finishCrossing(ServerLevel level) {
+        if (crossingGate == null) return;
+        var passes = GATE_PASSES.get(level);
+        var pass = passes == null ? null : passes.get(crossingGate);
+        if (pass != null && pass.occupant().equals(wolf.getUUID())) passes.remove(crossingGate);
+        crossingGate = null;
+        crossingDirection = null;
     }
 
     private BlockPos footPosition(ServerLevel level, net.minecraft.world.phys.AABB bounds, int preferredY, BlockPos column) {

@@ -40,7 +40,7 @@ abstract class WorkerWaypointNavigationMixin {
             opcode=org.objectweb.asm.Opcodes.PUTFIELD,shift=At.Shift.AFTER))
     private void kraftcity$centerNarrowPassages(CallbackInfo callback) {
         kraftcity$centeredWaypoint=kraftcity$needsCenteredWaypoint();
-        if(kraftcity$centeredWaypoint)maxDistanceToWaypoint=mob instanceof Wolf ? .12F : .22F;
+        if(kraftcity$centeredWaypoint)maxDistanceToWaypoint=mob instanceof Wolf ? .18F : .22F;
     }
 
     @Inject(method="shouldTargetNextNodeInDirection",at=@At("HEAD"),cancellable=true)

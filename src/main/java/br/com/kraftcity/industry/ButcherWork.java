@@ -69,7 +69,7 @@ public final class ButcherWork {
                 || animal instanceof Chicken || animal instanceof Rabbit;
     }
 
-    private static boolean owns(EmploymentData.Station station, Animal animal) {
+    static boolean owns(EmploymentData.Station station, Animal animal) {
         var data = animal.getPersistentData();
         return data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).isPresent() && station.id.equals(data.read(OWNER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
                 && (!data.read(WORKER, net.minecraft.core.UUIDUtil.CODEC).isPresent() || station.worker != null && station.worker.equals(data.read(WORKER, net.minecraft.core.UUIDUtil.CODEC).orElseThrow())
@@ -716,12 +716,18 @@ public final class ButcherWork {
         candidates.sort(Comparator.<Animal>comparingInt(animal->ButcherFence.guiding(level,worker,animal)?0:1)
             .thenComparingDouble(worker::distanceToSqr).thenComparingInt(Animal::getId));
         boolean shrinking=station.industry.contains("husbandry_pending_width");
+        boolean approachingPen = station.profession==Profession.BREEDER && !area.contains(worker.position());
+        boolean observing = false;
         for(var animal:candidates){
             var species=HerdQuotas.identify(animal);
             if(shrinking||species==null||!HerdQuotas.species(station.profession).contains(species)
                 ||configuredOccupancy(station,species)>=HerdQuotas.configured(station,species)
                 ||!area.contains(animal.position())||animal.isBaby())continue;
-            if(!observedInPen(level,station,animal))continue;
+            if(!observedInPen(level,station,animal)){
+                observing = true;
+                continue;
+            }
+            if(approachingPen&&ButcherFence.enterSupplyPen(level,station,worker))return true;
             int travel=approach(worker,animal);
             if(travel==0)return true;
             if(travel>0&&IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"admit_herd")){
@@ -730,6 +736,7 @@ public final class ButcherWork {
                 return true;
             }
         }
+        if(observing&&approachingPen&&ButcherFence.enterSupplyPen(level,station,worker))return true;
         if(station.profession==Profession.BUTCHER)
             return manageButcherSurplus(level,station,worker,area,candidates);
         return false;
@@ -912,12 +919,22 @@ public final class ButcherWork {
     static boolean returnBreeders(ServerLevel level,EmploymentData.Station station,Villager worker){
         var area=IndustrialWork.area(level,station);
         var nearby=area.inflate(8,1,8);
+        var escaped = new ArrayList<Animal>();
         for(var entry:records(station,HERD)){
             var breeder=(CompoundTag)entry;
             if(breeder.getBooleanOr("excess", false)||!(level.getEntity(breeder.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow()) instanceof Animal adult)
                     ||!adult.isAlive()||!owns(station,adult)||area.contains(adult.position())
                     ||!nearby.contains(adult.position()))continue;
-            if(ButcherFence.returnBreeder(level,station,worker,adult))return true;
+            escaped.add(adult);
+        }
+        if (escaped.isEmpty()) return false;
+        var gates = ButcherFence.manualGates(level, station, area);
+        // Finish an active crossing first. Otherwise guide the animal nearest
+        // the opening before asking an animal farther away to pass through it.
+        if (!gates.isEmpty()) escaped.sort(Comparator.<Animal>comparingInt(animal -> ButcherFence.crossingGate(level, animal) ? 0 : 1)
+                .thenComparingDouble(animal -> gates.stream().mapToDouble(gate -> gate.distToCenterSqr(animal.position())).min().orElseThrow()));
+        for (var adult : escaped) {
+            if(ButcherFence.returnBreeder(level,station,worker,adult,area,gates))return true;
             int travel=approach(worker,adult);
             if(travel==0)return true;
             if(travel>0&&IndustrialWork.allowed(level,station,worker,adult.blockPosition(),adult,"guide_herd")
