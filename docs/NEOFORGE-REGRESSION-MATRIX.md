@@ -34,4 +34,6 @@ Os nomes das classes na coluna de verificação apontam para `src/gametest/java`
 
 Rode um caso no servidor com `bash gradlew runGameTestServer -Pgametest_filter=residenciasaldeoes:worker_recovers_dusk_return_when_the_nearest_rooms_are_sealed`. Use `python3 tools/run_visual_ci.py` com Xvfb para os casos do cliente. Verifique os relatórios dos jobs de execução antes de registrar uma aprovação. Os resultados de um teste com save sintético se aplicam ao cenário modelado. Registre separadamente a observação de mundos e dependências externas.
 
+Os percursos longos do Fazendeiro executam em ambientes separados para que cada cenário controle seu entardecer. O caso do Pescador posiciona a cama numa divisa de chunk e mantém carregada a área em que ele acorda e caminha até o cais. O Soldado do turno noturno usa as duas metades de uma cama dentro da residência e chega a pé antes das verificações de sono, cura e despertar.
+
 A combinação gráfica opcional usa Sodium 0.8.15, Iris 1.10.8, EMF 3.3.17, ETF 7.2.11, Fresh Animations e Complementary Unbound. Para comparar, observe no cliente padrão e nessa combinação a conexão dos ombros, os itens na mão, o nado, a chegada à cama e o alinhamento da pose de sono. O KraftCity continua instalável com apenas NeoForge.

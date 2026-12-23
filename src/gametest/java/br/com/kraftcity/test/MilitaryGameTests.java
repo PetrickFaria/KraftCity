@@ -27,6 +27,7 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.effect.*;
 import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.damagesource.DamageSource;
@@ -465,7 +466,38 @@ public final class MilitaryGameTests {
             +" blocking="+f.v.isBlocking()+" usingTicks="+f.v.getTicksUsingItem());
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/military_sleep") public static void residential_bed_day_sleep_night_shift_no_threat_wake_and_double_healing(GameTestHelper h){var f=fixture(h);f.s.military.putString("shift","NIGHT");var bed=f.home.east();f.l.setBlock(bed,br.com.kraftcity.test.ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState().setValue(BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD).setValue(BedBlock.FACING,Direction.EAST),3);f.v.setPos(bed.getX()+.5,bed.getY(),bed.getZ()+.5);f.v.setHealth(5);f.v.tickCount=100;Military.tick(f.l,f.s,f.v);check(f.v.isSleeping()&&f.v.getHealth()==5,"Daytime bed sleep added premature healing");var z=mob(f,net.minecraft.world.entity.EntityType.ZOMBIE,1);check(!Military.authorized(f.l,f.s,f.v,z),"Sleeping soldier woke for target");check(ResidenceData.get(f.l).bedClaim(f.v.getUUID())!=null,"Bed claim lost");br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 14000);Military.tick(f.l,f.s,f.v);check(!f.v.isSleeping(),"Night shift did not wake for duty");br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 1000);h.succeed();}
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=100, environment="residenciasaldeoes:batch/military_sleep")
+    public static void residential_bed_day_sleep_night_shift_no_threat_wake_and_double_healing(GameTestHelper h) {
+        var f = fixture(h);
+        f.s.military.putString("shift", "NIGHT");
+        var bed = f.home.east(2).above();
+        for (var pos : BlockPos.betweenClosed(f.home.offset(1, 0, -2), f.home.offset(3, 0, 2))) {
+            f.l.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        }
+        var state = ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
+                .setValue(BedBlock.FACING, Direction.EAST);
+        f.l.setBlockAndUpdate(bed.west(), state.setValue(BedBlock.PART, BedPart.FOOT));
+        f.l.setBlockAndUpdate(bed, state.setValue(BedBlock.PART, BedPart.HEAD));
+        f.v.setPos(Vec3.atBottomCenterOf(bed.north()));
+        f.v.setNoAi(false);
+        h.startSequence().thenWaitUntil(() ->
+                check(f.v.getSleepingPos().filter(bed::equals).isPresent(),
+                        "Night-shift soldier did not walk onto the residential bed by day"))
+                .thenExecute(() -> {
+                    f.v.setHealth(5);
+                    f.v.tickCount = 100;
+                    Military.tick(f.l, f.s, f.v);
+                    check(f.v.isSleeping() && f.v.getHealth() == 5, "Daytime bed sleep added premature healing");
+                    var attacker = mob(f, EntityType.ZOMBIE, 1);
+                    check(!Military.authorized(f.l, f.s, f.v, attacker), "Sleeping soldier woke for target");
+                    check(ResidenceData.get(f.l).bedClaim(f.v.getUUID()) != null, "Bed claim lost");
+                    ForgeFixtures.setDayTime(f.l, 14000);
+                    Military.tick(f.l, f.s, f.v);
+                    check(!f.v.isSleeping(), "Night shift did not wake for duty");
+                    ForgeFixtures.setDayTime(f.l, 1000);
+                }).thenSucceed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void zombie_block_break_cannot_duplicate_or_rehire_until_cured(GameTestHelper h){var f=fixture(h);f.s.equipment.setItem(0,new ItemStack(Items.IRON_SWORD));var z=Military.zombify(f.l,f.v);f.l.removeBlock(f.p,false);check(f.s.worker==null&&!f.s.active&&f.s.equipment.getItem(0).is(Items.IRON_SWORD)&&z.getMainHandItem().isEmpty(),"Detached zombie retained equipment clone");check(Military.station(z)==f.s,"Suspended transformation lost identity");var cured=Military.cure(f.l,z);check(cured!=null&&cured.getMainHandItem().isEmpty()&&!f.s.military.getBooleanOr("zombie", false)&&f.s.worker==null,"Cure auto-employed detached soldier");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/military") public static void final_zombie_death_respects_vanishing(GameTestHelper h){var f=fixture(h);var sword=new ItemStack(Items.IRON_SWORD);sword.enchant(br.com.kraftcity.test.ForgeFixtures.enchantment(f.l, Enchantments.VANISHING_CURSE),1);f.s.equipment.setItem(0,sword);var z=Military.zombify(f.l,f.v);z.hurtServer((net.minecraft.server.level.ServerLevel) z.level(), net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().generic(),1000);check(f.s.equipment.isEmpty()&&f.l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,z.getBoundingBox().inflate(2),e->e.getItem().is(Items.IRON_SWORD)).isEmpty(),"Vanishing curse duplicated drop");h.succeed();}
 

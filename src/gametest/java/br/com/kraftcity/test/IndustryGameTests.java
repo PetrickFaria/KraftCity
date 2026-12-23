@@ -2449,8 +2449,10 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/fisher_dock_after_swimming")
     public static void fisher_exits_the_pool_returns_up_the_intact_dock_and_catches_one_fish(GameTestHelper h){
-        var area=new IsolatedGameTestArea(h,new BlockPos(30720,0,17408));
-        testFishingDock(h,area,true);
+        // Put the waking side of the bed on the other side of a chunk boundary.
+        int dockZ = h.absolutePos(new BlockPos(8, 0, 8)).getZ() + 17408;
+        var area = new IsolatedGameTestArea(h, new BlockPos(30720, 0, 17408 - Math.floorMod(dockZ, 16)));
+        testFishingDock(h, area, true);
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/fisher_night_from_dock")
@@ -2648,8 +2650,13 @@ public final class IndustryGameTests {
     }
 
     private static void testFishingDock(GameTestHelper h, IsolatedGameTestArea area, boolean fall){
+        int elevation = 24;
+        var dock = h.absolutePos(new BlockPos(8, 2 + elevation, 8)).offset(area.offset);
+        // Waking on the north side of the bed can cross a second chunk boundary.
+        // Keep the same floor active that the worker must use to return to the dock.
+        area.include(dock.offset(-8, 0, -17), dock.offset(17, 0, 10));
         area.whenReady(h,()->{
-            var f=fixture(h,Profession.FISHERMAN,24,area.offset,post->{});
+            var f=fixture(h, Profession.FISHERMAN, elevation, area.offset, post -> {});
             int rank=fall?5:4;
             level(f,rank,fall?100:75);
             var post=f.p;
@@ -2684,6 +2691,7 @@ public final class IndustryGameTests {
             var bed=post.offset(12,-3,-16);
             if(fall){
                 placeBed(f.l,bed);
+                f.v.setYRot(Direction.SOUTH.toYRot());
                 f.v.startSleeping(bed);
             }
             f.v.setNoAi(false);
@@ -5960,19 +5968,19 @@ public final class IndustryGameTests {
             "Emergency recovery changed profession, home or tools")).thenSucceed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return_20")
     public static void farmer_discards_and_walks_twenty_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,20,32);}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return_45")
     public static void farmer_discards_and_walks_forty_five_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,45,40);}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return_64")
     public static void farmer_discards_and_walks_sixty_four_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,64,48);}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return_90")
     public static void farmer_discards_and_walks_ninety_blocks_home(GameTestHelper h){verifyLongHomeReturn(h,90,56);}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/farmer_long_home_return_100")
     public static void farmer_discards_and_walks_to_linked_home_a_hundred_blocks_away(GameTestHelper h){verifyLongHomeReturn(h,100,64);}
 
     private static void verifyLongHomeReturn(GameTestHelper h,int distance,int height){
