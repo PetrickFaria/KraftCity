@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraftforge.registries.ForgeRegistries;
 
-/** Native 1.19.2 StructureTemplate NBT, also the on-disk format used by Create 0.5.0.i. */
+/** A structure template with support for both legacy and current palette entries. */
 public final class Blueprint {
     public record Cell(BlockPos pos,BlockState state){}
     public final UUID id;public final String name;public final BlockPos size;public final List<Cell> cells;public final String digest;
@@ -176,12 +176,14 @@ public final class Blueprint {
         var missing=new HashMap<Integer,CompoundTag>();
         for(var raw:palette){
             var p=(CompoundTag)raw;
-            var key=Identifier.tryParse(p.getStringOr("Name", ""));
-            if(!br.com.kraftcity.persistence.NbtTypes.contains(p, "Name", Tag.TAG_STRING)||key==null||key.getPath().isEmpty()||key.toString().length()>256)
+            String nameKey = p.contains("Name") ? "Name" : "id";
+            String propertiesKey = p.contains("Properties") ? "Properties" : "properties";
+            var key=Identifier.tryParse(p.getStringOr(nameKey, ""));
+            if(!br.com.kraftcity.persistence.NbtTypes.contains(p, nameKey, Tag.TAG_STRING)||key==null||key.getPath().isEmpty()||key.toString().length()>256)
                 throw new IllegalArgumentException("Identificador de bloco inválido");
-            if(p.contains("Properties")&&!br.com.kraftcity.persistence.NbtTypes.contains(p, "Properties", Tag.TAG_COMPOUND))
+            if(p.contains(propertiesKey)&&!br.com.kraftcity.persistence.NbtTypes.contains(p, propertiesKey, Tag.TAG_COMPOUND))
                 throw new IllegalArgumentException("Properties inválido: "+key);
-            var props=p.getCompoundOrEmpty("Properties");
+            var props=p.getCompoundOrEmpty(propertiesKey);
             for(String property:props.keySet())if(!br.com.kraftcity.persistence.NbtTypes.contains(props, property, Tag.TAG_STRING))
                 throw new IllegalArgumentException("Valor de propriedade inválido: "+key+" "+property);
             if(!ForgeRegistries.BLOCKS.containsKey(key)){

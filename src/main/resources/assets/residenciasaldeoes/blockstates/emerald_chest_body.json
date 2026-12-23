@@ -1,36 +1,30 @@
-{
-  "variants": {
-    "facing=north,lid=false": {
-      "model": "residenciasaldeoes:block/emerald_chest_model",
-      "y": 0
-    },
-    "facing=north,lid=true": {
-      "model": "residenciasaldeoes:block/emerald_chest_lid_model",
-      "y": 0
-    },
-    "facing=east,lid=false": {
-      "model": "residenciasaldeoes:block/emerald_chest_model",
-      "y": 90
-    },
-    "facing=east,lid=true": {
-      "model": "residenciasaldeoes:block/emerald_chest_lid_model",
-      "y": 90
-    },
-    "facing=south,lid=false": {
-      "model": "residenciasaldeoes:block/emerald_chest_model",
-      "y": 180
-    },
-    "facing=south,lid=true": {
-      "model": "residenciasaldeoes:block/emerald_chest_lid_model",
-      "y": 180
-    },
-    "facing=west,lid=false": {
-      "model": "residenciasaldeoes:block/emerald_chest_model",
-      "y": 270
-    },
-    "facing=west,lid=true": {
-      "model": "residenciasaldeoes:block/emerald_chest_lid_model",
-      "y": 270
-    }
-  }
-}
+{"multipart":[
+  {"when": {"facing": "north", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_body"}},
+  {"when": {"facing": "north", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_crystals"}},
+  {"when": {"facing": "north", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_trim"}},
+  {"when": {"facing": "north", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_lid_panel"}},
+  {"when": {"facing": "north", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_crystal"}},
+  {"when": {"facing": "north", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_trim"}},
+  {"when": {"facing": "north", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_clasp"}},
+  {"when": {"facing": "east", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_body", "y": 90}},
+  {"when": {"facing": "east", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_crystals", "y": 90}},
+  {"when": {"facing": "east", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_trim", "y": 90}},
+  {"when": {"facing": "east", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_lid_panel", "y": 90}},
+  {"when": {"facing": "east", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_crystal", "y": 90}},
+  {"when": {"facing": "east", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_trim", "y": 90}},
+  {"when": {"facing": "east", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_clasp", "y": 90}},
+  {"when": {"facing": "south", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_body", "y": 180}},
+  {"when": {"facing": "south", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_crystals", "y": 180}},
+  {"when": {"facing": "south", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_trim", "y": 180}},
+  {"when": {"facing": "south", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_lid_panel", "y": 180}},
+  {"when": {"facing": "south", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_crystal", "y": 180}},
+  {"when": {"facing": "south", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_trim", "y": 180}},
+  {"when": {"facing": "south", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_clasp", "y": 180}},
+  {"when": {"facing": "west", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_body", "y": 270}},
+  {"when": {"facing": "west", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_crystals", "y": 270}},
+  {"when": {"facing": "west", "lid": "false"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_side_trim", "y": 270}},
+  {"when": {"facing": "west", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_lid_panel", "y": 270}},
+  {"when": {"facing": "west", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_crystal", "y": 270}},
+  {"when": {"facing": "west", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_finished_emerald_top_trim", "y": 270}},
+  {"when": {"facing": "west", "lid": "true"}, "apply": {"model": "residenciasaldeoes:block/emerald_chest_clasp", "y": 270}}
+]}

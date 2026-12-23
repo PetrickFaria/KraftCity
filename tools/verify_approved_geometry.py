@@ -5,8 +5,37 @@ import struct
 root=Path('src/main/resources');expected=json.loads(Path('tools/approved_geometry_1_0_46.json').read_text())
 for rel,entry in expected.items():
     p=root/rel
+    if rel in ('assets/residenciasaldeoes/blockstates/ancora_residencial.json',
+               'assets/residenciasaldeoes/blockstates/emerald_chest_body.json'):
+        parts = []
+        layouts = {'false': 'emerald_chest_model', 'true': 'emerald_chest_lid_model'}
+        if p.stem == 'ancora_residencial':
+            layouts = {None: p.stem}
+        for facing, rotation in {'north': 0, 'east': 90, 'south': 180, 'west': 270}.items():
+            for lid, model in layouts.items():
+                when = {'facing': facing}
+                if lid is not None:
+                    when['lid'] = lid
+                component = json.loads((p.parent.parent/'models/block'/f'{model}.json').read_text())
+                for part in component['children'].values():
+                    apply = {'model': part['parent']}
+                    if rotation:
+                        apply['y'] = rotation
+                    parts.append({'when': when, 'apply': apply})
+        actual = json.loads(p.read_text())
+        assert sorted(map(repr, actual['multipart'])) == sorted(map(repr, parts)), rel
+        continue
     if 'json' in entry:
         data=json.loads(p.read_text());data.pop('textures',None)
+        if data.get('loader') == 'residenciasaldeoes:composite':
+            data['loader'] = 'forge:composite'
+        if rel.endswith('/models/item/emerald_chest.json'):
+            parts = {}
+            for group, child in entry['json']['children'].items():
+                component = json.loads((root/'assets/residenciasaldeoes/models'/f"{child['parent'].split(':', 1)[1]}.json").read_text())
+                parts.update({f'{group}_{name}': value for name, value in component['children'].items()})
+            assert data['children'] == parts, rel
+            data['children'] = entry['json']['children']
         if rel.endswith('/models/block/ancora_residencial.json'):
             assert data['children'].pop('plinth') == {'parent':'residenciasaldeoes:block/ancora_residencial_plinth'}
         for child in data.get('children',{}).values():

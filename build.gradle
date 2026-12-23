@@ -166,11 +166,12 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
         def registration = new File(sourceOutput, 'br/com/kraftcity/test/GeneratedGameTestRegistration.java')
         registration.parentFile.mkdirs()
         def registrations = functions.collect { id, method ->
-            "            tests.register(\"residenciasaldeoes:${id}\", ${method});"
+            "            tests.register(\"residenciasaldeoes:${id}\", helper -> execute(helper, ${method}));"
         }.join('\n')
         registration.setText("""package br.com.kraftcity.test;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.RegisterEvent;
@@ -182,6 +183,21 @@ public final class GeneratedGameTestRegistration {
         event.register(Registries.TEST_FUNCTION, tests -> {
 ${registrations}
         });
+    }
+
+    private static void execute(GameTestHelper helper, CheckedTest test) {
+        try {
+            test.run(helper);
+        } catch (RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new IllegalStateException("GameTest fixture failed", error);
+        }
+    }
+
+    @FunctionalInterface
+    private interface CheckedTest {
+        void run(GameTestHelper helper) throws Exception;
     }
 }
 """, 'UTF-8')

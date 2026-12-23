@@ -30,6 +30,36 @@ public final class SchematicPlacementGameTests {
         if (!condition) throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);
     }
 
+    @GameTest(structure="residenciasaldeoes:empty", environment="residenciasaldeoes:batch/builder_schematic")
+    public static void legacy_blueprint_survives_persistence_with_current_block_palette(GameTestHelper h) {
+        var oak = Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
+        var scheme = new Blueprint(UUID.randomUUID(), "Paleta antiga", new BlockPos(2, 1, 1), List.of(
+            new Blueprint.Cell(BlockPos.ZERO, oak), new Blueprint.Cell(BlockPos.ZERO.east(), Blocks.STONE.defaultBlockState())), "");
+        var legacy = scheme.save();
+        var palette = legacy.getListOrEmpty("palette");
+        var oldLog = new CompoundTag();
+        oldLog.putString("Name", "minecraft:oak_log");
+        var oldProperties = new CompoundTag();
+        oldProperties.putString("axis", "x");
+        oldLog.put("Properties", oldProperties);
+        palette.set(0, oldLog);
+        var missing = new CompoundTag();
+        missing.putString("Name", "legacy_fixture:ornament");
+        palette.set(1, missing);
+
+        var migrated = Blueprint.readStored(legacy);
+        var reloaded = Blueprint.readStored(migrated.save());
+        check(reloaded.id.equals(scheme.id) && reloaded.cells.getFirst().state() == oak
+            && reloaded.unknownBlocks.equals(Map.of("legacy_fixture:ornament", 1)), "Palette or project identity changed on reload");
+        var plan = new CompoundTag();
+        var replacements = new net.minecraft.nbt.ListTag();
+        replacements.add(oldLog);
+        plan.put("replacementPalette", replacements);
+        plan.putLongArray("replacements", new long[]{BlockPos.ZERO.asLong(), 0});
+        check(BuilderPlanning.approved(plan).equals(Map.of(BlockPos.ZERO, oak)), "Legacy terrain approval was lost");
+        h.succeed();
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/builder_schematic")
     public static void unknown_native_blocks_require_consent_and_preserve_the_original(GameTestHelper h) {
         var imported=new Blueprint(UUID.randomUUID(),"Integração",new BlockPos(6,4,3),List.of(

@@ -18,6 +18,7 @@ import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.client.renderer.entity.ZombieVillagerRenderer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.RegisterEvent;
@@ -26,6 +27,11 @@ import net.minecraftforge.registries.RegistryObject;
 @Mod.EventBusSubscriber(modid = KraftCity.MOD_ID, value = Dist.CLIENT)
 public final class KraftClientRegistrations {
     private KraftClientRegistrations() {}
+
+    @SubscribeEvent
+    public static void registerGeometry(ModelEvent.RegisterGeometryLoaders event) {
+        WorkshopCompositeGeometry.register(event);
+    }
 
     @SubscribeEvent
     public static void register(RegisterEvent event) {

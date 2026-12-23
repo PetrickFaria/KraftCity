@@ -108,32 +108,36 @@ public final class RemoteLevelPaymentGameTests {
         var station=EmploymentData.get(level).create(profession.sector,level,distantPosition);
         station.profession=profession;
         station.hireWorker(worker);
-        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"RemoteLevelPayment"));
-        player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
-        var workforce=WorkforceData.get(level);
-        for(int rank=1;rank<=4;rank++){
-            workforce.setProgress(worker,profession.id(),rank,earned);
-            var checkout=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,rank,
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(resident.getX(),resident.getY(),resident.getZ()+1);
+            var workforce=WorkforceData.get(level);
+            for(int rank=1;rank<=4;rank++){
+                workforce.setProgress(worker,profession.id(),rank,earned);
+                var checkout=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,rank,
+                        Employment.epoch(station),profession.label,worker);
+                player.containerMenu=checkout;
+                checkout.getSlot(0).set(new ItemStack(Items.EMERALD,9));
+                checkout.broadcastChanges();
+                check(checkout.experience()==earned&&checkout.targetLevel()==rank+1
+                        &&checkout.stillValid(player)&&!checkout.canConfirm()
+                        &&!checkout.clickMenuButton(player,0)&&checkout.deposited()==9,"Nine emeralds advanced the level");
+                checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
+                check(checkout.canConfirm()&&checkout.clickMenuButton(player,0)&&checkout.deposited()==0,
+                        "Ten emeralds failed through the authenticated resident");
+                check(!checkout.clickMenuButton(player,0),"Repeated packet paid for a second level");
+                var saved=WorkforceData.load(workforce.save(new CompoundTag())).progress(worker,profession.id());
+                check(saved.level()==rank+1&&saved.xp()==earned,"Round-trip lost the worker's experience or level");
+                check(!level.hasChunkAt(distantPosition),"Payment loaded the distant workstation");
+            }
+            var maximum=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,5,
                     Employment.epoch(station),profession.label,worker);
-            player.containerMenu=checkout;
-            checkout.getSlot(0).set(new ItemStack(Items.EMERALD,9));
-            checkout.broadcastChanges();
-            check(checkout.experience()==earned&&checkout.targetLevel()==rank+1
-                    &&checkout.stillValid(player)&&!checkout.canConfirm()
-                    &&!checkout.clickMenuButton(player,0)&&checkout.deposited()==9,"Nine emeralds advanced the level");
-            checkout.getSlot(0).set(new ItemStack(Items.EMERALD,10));
-            check(checkout.canConfirm()&&checkout.clickMenuButton(player,0)&&checkout.deposited()==0,
-                    "Ten emeralds failed through the authenticated resident");
-            check(!checkout.clickMenuButton(player,0),"Repeated packet paid for a second level");
-            var saved=WorkforceData.load(workforce.save(new CompoundTag())).progress(worker,profession.id());
-            check(saved.level()==rank+1&&saved.xp()==earned,"Round-trip lost the worker's experience or level");
-            check(!level.hasChunkAt(distantPosition),"Payment loaded the distant workstation");
+            check(!maximum.stillValid(player),"Expected five levels");
+        } finally {
+            player.containerMenu=player.inventoryMenu;
+            level.getServer().getPlayerList().remove(player);
+            Employment.release(level,worker);
         }
-        var maximum=new LevelPaymentMenu(15,player.getInventory(),station.id,worker,profession,5,
-                Employment.epoch(station),profession.label,worker);
-        check(!maximum.stillValid(player),"Expected five levels");
-        player.containerMenu=player.inventoryMenu;
-        Employment.release(level,worker);
         helper.succeed();
     }
 

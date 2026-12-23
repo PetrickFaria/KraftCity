@@ -13,11 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid="residenciasaldeoes",value=Dist.CLIENT)
 public final class WorkScreen extends KraftContainerScreen<WorkMenu> {
     private UUID selected;
     private Profession profession;

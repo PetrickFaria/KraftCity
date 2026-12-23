@@ -21,8 +21,8 @@ public final class IsolatedGameTestArea {
         this.level = helper.getLevel();
         this.offset = offset;
         var center = ChunkPos.containing(helper.absolutePos(new BlockPos(8, 0, 8)).offset(offset));
-        for (int x = center.x - 1; x <= center.x + 1; x++) {
-            for (int z = center.z - 1; z <= center.z + 1; z++) {
+        for (int x = center.x() - 1; x <= center.x() + 1; x++) {
+            for (int z = center.z() - 1; z <= center.z() + 1; z++) {
                 force(new ChunkPos(x, z));
             }
         }

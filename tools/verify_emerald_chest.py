@@ -17,7 +17,9 @@ assert 'villager.getNavigation().moveTo' in events and 'insertFragments(stack)' 
 assert 'super.render(' not in renderer and 'implements BlockEntityRenderer' in renderer
 assert 'EMERALD_CHEST_BODY' in renderer and 'state.body.submit(pose,collector,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 model=json.loads((resources/'assets/residenciasaldeoes/models/item/emerald_chest.json').read_text())
-assert model['loader']=='forge:composite' and set(model['children'])=={'body','lid'}
+assert model['loader']=='residenciasaldeoes:composite'
+assert set(model['children'])=={'body_body','body_side_crystals','body_side_trim',
+    'lid_panel','lid_top_crystal','lid_top_trim','lid_clasp'}
 assert model['display']['gui']['scale']==[0.7,0.7,0.7]
 body_model=json.loads((resources/'assets/residenciasaldeoes/models/block/emerald_chest_body.json').read_text())
 anchor_model=json.loads((resources/'assets/residenciasaldeoes/models/block/ancora_residencial_body.json').read_text())
@@ -45,5 +47,9 @@ for name in ('emerald_chest.png','emerald_chest_left.png','emerald_chest_right.p
 for name in ('emerald_chest_front.png','emerald_chest_side.png','emerald_chest_top.png','emerald_chest_bottom.png','emerald_gem_front.png','emerald_gem_side.png','emerald_gem_top.png'):
  assert (resources/f'assets/residenciasaldeoes/textures/item/{name}').exists()
 assert 'pending' in be.lower() or 'canPlaceItem' in be
-assert 'emerald_chest_body' in main and 'emerald_chest_model' in (resources/'assets/residenciasaldeoes/blockstates/emerald_chest_body.json').read_text()
+assert 'emerald_chest_body' in main
+parts = json.loads((resources/'assets/residenciasaldeoes/blockstates/emerald_chest_body.json').read_text())['multipart']
+for lid, prefix in (('false', 'body_'), ('true', 'lid_')):
+    assert {part['apply']['model'] for part in parts if part['when']['lid'] == lid} == {
+        child['parent'] for name, child in model['children'].items() if name.startswith(prefix)}
 print('Emerald chest fragment filter and anchor-matched block/item model checks passed; runtime rendering still requires Minecraft.')

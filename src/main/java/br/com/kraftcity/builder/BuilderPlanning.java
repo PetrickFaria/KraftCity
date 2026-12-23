@@ -203,7 +203,16 @@ public final class BuilderPlanning {
         if(plan==null||!br.com.kraftcity.persistence.NbtTypes.contains(plan, "replacements", Tag.TAG_LONG_ARRAY))return Map.of();
         var palette=plan.getListOrEmpty("replacementPalette");
         var states=new ArrayList<BlockState>(palette.size());
-        for(var raw:palette)states.add(NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK,(CompoundTag)raw));
+        for (var raw : palette) {
+            if (!(raw instanceof CompoundTag state)) return Map.of();
+            if (state.contains("Name")) {
+                var current = new CompoundTag();
+                current.putString("id", state.getStringOr("Name", ""));
+                state.getCompound("Properties").ifPresent(properties -> current.put("properties", properties));
+                state = current;
+            }
+            states.add(NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, state));
+        }
         var entries=plan.getLongArray("replacements").orElseGet(() -> new long[0]);
         if(entries.length%2!=0)return Map.of();
         var result=new LinkedHashMap<BlockPos,BlockState>();

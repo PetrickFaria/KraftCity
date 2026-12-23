@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/block",
-  "loader": "forge:composite",
+  "loader": "residenciasaldeoes:composite",
   "textures": {
     "particle": "residenciasaldeoes:block/workshops/ancora_residencial_side"
   },

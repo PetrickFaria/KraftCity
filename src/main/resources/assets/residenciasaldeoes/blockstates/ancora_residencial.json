@@ -1,1 +1,26 @@
-{"variants":{"facing=north":{"model":"residenciasaldeoes:block/ancora_residencial"},"facing=south":{"model":"residenciasaldeoes:block/ancora_residencial","y":180},"facing=west":{"model":"residenciasaldeoes:block/ancora_residencial","y":270},"facing=east":{"model":"residenciasaldeoes:block/ancora_residencial","y":90}}}
+{"multipart":[
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_body"}},
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_crystal"}},
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_crystals"}},
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_trim"}},
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_trim"}},
+  {"when": {"facing": "north"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_plinth"}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_body", "y": 180}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_crystal", "y": 180}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_crystals", "y": 180}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_trim", "y": 180}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_trim", "y": 180}},
+  {"when": {"facing": "south"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_plinth", "y": 180}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_body", "y": 270}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_crystal", "y": 270}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_crystals", "y": 270}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_trim", "y": 270}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_trim", "y": 270}},
+  {"when": {"facing": "west"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_plinth", "y": 270}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_body", "y": 90}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_crystal", "y": 90}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_crystals", "y": 90}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/emerald_side_trim", "y": 90}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/emerald_top_trim", "y": 90}},
+  {"when": {"facing": "east"}, "apply": {"model": "residenciasaldeoes:block/ancora_residencial_plinth", "y": 90}}
+]}
