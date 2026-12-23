@@ -28,7 +28,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -55,6 +54,7 @@ final class DiscardBindingVisualCheck {
     private static int cancelTarget;
     private static BlockPos alternateBox(int index) { return post(index).north().east(); }
     private static volatile boolean serverReady, trackingWorkerChunk;
+    private static volatile BlockPos selectedChest;
     private static volatile RuntimeException failure;
 
     private static BlockPos post(int job) {
@@ -359,6 +359,14 @@ final class DiscardBindingVisualCheck {
         return new BlockHitResult(Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getUnitVec3i()).scale(.5)),face,pos,false);
     }
 
+    private static void selectChest(Minecraft mc,BlockPos chest){
+        var cast=new net.minecraft.world.level.ClipContext(mc.player.getEyePosition(),Vec3.atCenterOf(chest),
+                net.minecraft.world.level.ClipContext.Block.OUTLINE,net.minecraft.world.level.ClipContext.Fluid.NONE,mc.player);
+        var target=mc.level.clip(cast);
+        check(target.getType()==HitResult.Type.BLOCK&&target.getBlockPos().equals(chest),"Chest not visible: "+chest);
+        click(mc,"startUseItem",target);
+    }
+
     private static void cancelThroughInput(Minecraft mc,int index) {
         var pos=post(index);
         var wall=pos.south(2).west();
@@ -425,16 +433,19 @@ final class DiscardBindingVisualCheck {
                     return false;
                 }
                 var pos=box(index);
-                if(index==1)click(mc,"startUseItem",hit(pos,Direction.SOUTH));
-                else mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,
-                        new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));
+                selectedChest=null;
+                selectChest(mc,pos);
             }
             case 3 -> {
-                if(waited<8)return false;
+                if(!serverReady)return false;
+                if(selectedChest==null){
+                    onServer(mc,p->selectedChest=DiscardBinding.boundPosition(p.level(),station(p.level(),index)));
+                    return false;
+                }
+                check(box(index).equals(selectedChest),"Bound the wrong chest for "+JOBS.get(index));
                 onServer(mc,p->{
                     var level=p.level();
                     var station=station(level,index);
-                    check(box(index).equals(DiscardBinding.boundPosition(level,station)),"Bind rejected "+JOBS.get(index));
                     expectContents(level,index);
                     WorkBlock.open(p,station);
                 });
@@ -558,19 +569,26 @@ final class DiscardBindingVisualCheck {
                 return false;
             }
             case 13 -> {
-                if(!serverReady||waited<4)return false;
-                click(mc,"startUseItem",hit(alternateBox(index),Direction.NORTH));
+                var target=alternateBox(index);
+                if(!serverReady||Math.abs(mc.player.getX()-target.getX()-.5)>.3
+                        ||Math.abs(mc.player.getZ()-target.getZ()+1.5)>.3)return false;
+                selectedChest=null;
+                selectChest(mc,target);
                 phase=14;
                 waited=0;
                 return false;
             }
             case 14 -> {
-                if(waited<4)return false;
+                if(!serverReady)return false;
+                var target=alternateBox(index);
+                if(!target.equals(selectedChest)){
+                    check(selectedChest==null||box(index).equals(selectedChest),"Replacement bound an unrelated chest");
+                    onServer(mc,p->selectedChest=DiscardBinding.boundPosition(p.level(),station(p.level(),index)));
+                    return false;
+                }
                 onServer(mc,p->{
                     var level=p.level();
                     var station=station(level,index);
-                    check(alternateBox(index).equals(DiscardBinding.boundPosition(level,station)),
-                            "The newly selected chest did not replace the old link");
                     WorkBlock.open(p,station);
                     System.out.println("DISCARD_SINGLE_CLICK_CANCELLATION_AND_REPLACEMENT_PASSED");
                 });

@@ -1497,7 +1497,11 @@ public final class MilitaryGameTests {
             clearTestHostiles(f);
             var origin=f.p.east();
             var destination=f.p.east(4);
+            for(var cell:BlockPos.betweenClosed(origin.north(),destination.south().above(2)))
+                f.l.setBlockAndUpdate(cell,Blocks.AIR.defaultBlockState());
             mode(f,Military.Mode.FREE);
+            // Keep weapon provisioning from equipping the drop immediately after collection.
+            f.s.equipment.setItem(0,new ItemStack(Items.STONE_SWORD));
             f.v.setPos(Vec3.atBottomCenterOf(origin));
             var drop=cityLoot(f.l,destination,Items.IRON_SWORD,1);
             drop.getItem().setDamageValue(123);
@@ -1506,7 +1510,8 @@ public final class MilitaryGameTests {
             net.minecraftforge.event.entity.living.LivingDropsEvent.BUS.post(new net.minecraftforge.event.entity.living.LivingDropsEvent(skeleton, net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().onFire(), List.of(drop), false));
             f.v.setNoAi(false);
             h.succeedWhen(()->{
-                check(!drop.isAlive()&&f.s.countItem(Items.IRON_SWORD)==1,"waiting for legitimate equipment from a hostile mob");
+                check(!drop.isAlive()&&f.s.countItem(Items.IRON_SWORD)==1,"waiting for legitimate equipment from a hostile mob: soldier="
+                    +f.v.position()+" item="+drop.position()+" alive="+drop.isAlive()+" stock="+f.s.countItem(Items.IRON_SWORD));
                 check(f.s.getItem(0).getDamageValue()==123&&f.v.distanceToSqr(Vec3.atBottomCenterOf(origin))>4,
                         "equipment metadata lost or pickup was remote");
                 f.v.discard();

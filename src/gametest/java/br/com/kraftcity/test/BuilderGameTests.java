@@ -316,8 +316,7 @@ public final class BuilderGameTests {
     public static void four_active_builders_share_one_hundred_placements_equally(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
         var origin=h.absolutePos(new BlockPos(20,2,8));
-        area.include(origin);
-        area.include(origin.offset(13,0,14));
+        area.include(origin,origin.offset(13,0,14));
         area.whenReady(h,()->{
             var f=fixture(h);
             var schema=blueprint(f,100);

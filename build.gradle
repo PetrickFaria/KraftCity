@@ -145,7 +145,7 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
             }
         }
         def residenceResets = ['physical', 'full', 'dawn', 'floor', 'missing', 'available', 'index', 'lid', 'doors',
-                               'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'outputs', 'sleep'] as Set
+                               'doors-bedless', 'rain-sleep', 'rain-night-door', 'negative-y-sleep', 'outputs', 'sleep'] as Set
         def sourceOutput = generatedTestSources.get().asFile
         def dataOutput = generatedTestData.get().asFile
         project.delete(sourceOutput, dataOutput)

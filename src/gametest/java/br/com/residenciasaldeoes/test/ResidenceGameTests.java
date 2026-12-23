@@ -787,7 +787,7 @@ public final class ResidenceGameTests {
             }).thenExecute(area::release).thenSucceed();
         });
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/doors")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/doors-bedless")
     public static void night_door_task_resumes_inside_wandering_without_bed(GameTestHelper h){
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(18944,0,17408));
         area.whenReady(h,()->{
@@ -795,9 +795,10 @@ public final class ResidenceGameTests {
             var home=h.absolutePos(new BlockPos(6,2,6)).offset(area.offset);
             for(var pos:BlockPos.betweenClosed(home.offset(-2,0,-2),home.offset(2,0,2))){
                 if(!pos.equals(home))level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
-                if(Math.abs(pos.getX()-home.getX())!=2&&Math.abs(pos.getZ()-home.getZ())!=2)continue;
-                level.setBlockAndUpdate(pos.above(),Blocks.STONE.defaultBlockState());
-                level.setBlockAndUpdate(pos.above(2),Blocks.STONE.defaultBlockState());
+                boolean wall=Math.abs(pos.getX()-home.getX())==2||Math.abs(pos.getZ()-home.getZ())==2;
+                var block=wall?Blocks.STONE:Blocks.AIR;
+                level.setBlockAndUpdate(pos.above(),block.defaultBlockState());
+                level.setBlockAndUpdate(pos.above(2),block.defaultBlockState());
             }
             level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
             check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5,5),"Could not configure bedless residence");
@@ -820,7 +821,9 @@ public final class ResidenceGameTests {
                 // The resident's active stroll records the destination it walked toward.
                 var stroll=resident.getPersistentData().getCompoundOrEmpty("residenciasaldeoes_night_wander");
                 check(stroll.contains("target")&&stroll.getIntOr("phase", 0)==0,
-                        "Bedless resident did not receive an interior stroll after the route ended");
+                        "Bedless resident did not receive an interior stroll after the route ended: "
+                            +resident.position()+" closedAt="+closedAt[0]+" wander="+stroll
+                            +" clock="+level.getOverworldClockTime()+" target="+resident.getNavigation().getTargetPos());
                 check((Boolean)invoke("insideResidence",new Class[]{BlockPos.class,ResidenceData.Home.class},
                         BlockPos.of(stroll.getLongOr("target", 0L)),data.owner(resident.getUUID())),"Post-door stroll target escaped the residential bounds");
             }).thenWaitUntil(()->{

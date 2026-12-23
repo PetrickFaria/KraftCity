@@ -57,6 +57,7 @@ public final class BuilderVisualCheck {
     private static int recipeBookFrames,hirePaymentWait;
     private static boolean recipeSceneStarted,capturedRecipeBook;
     private static volatile boolean recipeFixtureClosed;
+    private static volatile boolean thirdRowTransferVerified;
     private static List<ItemStack> previousRecipeSlots;
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
     public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent event){
@@ -350,19 +351,18 @@ public final class BuilderVisualCheck {
             check(mc.gui.screen() instanceof BuilderScreen,"professional screen");GuiRefinementCheck.builder(mc,(BuilderScreen)mc.gui.screen());server(mc,p->{var l=p.level();var s=station(l,0);check(s.worker.equals(resident)&&s.getItem(31).getCount()==30,"legacy post balance was changed by payment");WorkforceData.get(l).setProgress(resident,Profession.BUILDER.id(),1,0);var d=BuilderData.get(l);check(d.ink==1000&&d.charge==1000&&d.stock.getItem(27).getCount()==11&&d.stock.getItem(28).getCount()==13,"15 ink / 15 emerald example");});capture(mc,"global");}if(age==68){
             if(!projects(mc)){age=67;return;}
             var menu=(BuilderMenu)mc.player.containerMenu;
-            if(!menu.getSlot(26).isActive()||!menu.getSlot(26).getItem().is(Items.DIAMOND)){age=67;return;}
+            if(menu.snapshot.getIntOr("page",-1)!=BuilderMenu.PROJECTS
+                    ||!menu.getSlot(26).isActive()||!menu.getSlot(26).getItem().is(Items.DIAMOND)){age=67;return;}
             capture(mc,"third-row");
             mc.gameMode.handleContainerInput(menu.containerId,26,0,net.minecraft.world.inventory.ContainerInput.QUICK_MOVE,mc.player);
         }if(age==72){
             var menu=(BuilderMenu)mc.player.containerMenu;
-            if(!menu.getSlot(26).getItem().isEmpty()||mc.player.getInventory().countItem(Items.DIAMOND)!=1){
+            if(!thirdRowTransferVerified)server(mc,p->thirdRowTransferVerified=p.getInventory().countItem(Items.DIAMOND)==1
+                &&BuilderData.get(p.level()).stock.getItem(26).isEmpty());
+            if(!thirdRowTransferVerified||!menu.getSlot(26).getItem().isEmpty()||mc.player.getInventory().countItem(Items.DIAMOND)!=1){
                 age=71;return;
             }
-            server(mc,p->{
-                check(p.getInventory().countItem(Items.DIAMOND)==1&&BuilderData.get(p.level()).stock.getItem(26).isEmpty(),
-                    "Forge Shift-click lost or duplicated the third-row item");
-                System.out.println("BUILDER_THIRD_ROW_REAL_CLIENT_SHIFT_CLICK_PASSED");
-            });
+            System.out.println("BUILDER_THIRD_ROW_REAL_CLIENT_SHIFT_CLICK_PASSED");
         }if(age==75){
             mc.player.closeContainer();
             server(mc,p->p.teleportTo(p.level(),BASE.getX()+50.5,-57,BASE.getZ()+2.5, java.util.Set.of(),180,15, true));

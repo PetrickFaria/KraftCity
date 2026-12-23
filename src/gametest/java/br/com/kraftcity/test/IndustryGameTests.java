@@ -2811,7 +2811,14 @@ public final class IndustryGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/trainer_rest_positions")
     public static void trainer_wolves_walk_to_four_rotated_blue_cells_and_resume_at_dawn(GameTestHelper h){
-        var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
+        var area=new IsolatedGameTestArea(h,new BlockPos(272384,0,200704));
+        area.include(h.absolutePos(new BlockPos(-12,0,-4)).offset(area.offset),
+            h.absolutePos(new BlockPos(27,0,20)).offset(area.offset));
+        area.whenReady(h,()->exerciseFourRotatedWolfPositions(h,area));
+    }
+
+    private static void exerciseFourRotatedWolfPositions(GameTestHelper h,IsolatedGameTestArea area){
+        var f=fixture(h,Profession.WOLF_TRAINER,22,area.offset,post->{});
         level(f,4,75);
         check(IndustrialRules.selectSize(f.l,f.s,7),"Trainer area");
         for(var floor:BlockPos.betweenClosed(f.p.offset(-18,0,-10),f.p.offset(18,0,10)))
@@ -2841,7 +2848,11 @@ public final class IndustryGameTests {
                 "Wolf did not finish centered, facing east in a distinct resting pose");
         }).thenExecute(()->br.com.kraftcity.test.ForgeFixtures.setDayTime(f.l, 23000)).thenWaitUntil(()->check(
             wolves.stream().noneMatch(Wolf::isInSittingPose),"Wolves did not leave the resting pose at dawn"))
-            .thenExecute(()->wolves.forEach(Entity::discard)).thenSucceed();
+            .thenExecute(()->{
+                wolves.forEach(Entity::discard);
+                f.v.discard();
+                area.release();
+            }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=560,environment="residenciasaldeoes:batch/trainer_rest_six")

@@ -2018,7 +2018,8 @@ public class VillagerResidenceEvents {
             state.putLong("until",now+20L);persistent.put(NIGHT_WANDER,state);return;
         }
         villager.getBrain().eraseMemory(MemoryModuleType.PATH);
-        villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(destination,(float)NIGHT_WANDER_SPEED,1));
+        int closeEnough=destination.distSqr(villager.blockPosition())<=1.0D?0:1;
+        villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(destination,(float)NIGHT_WANDER_SPEED,closeEnough));
         villager.getNavigation().moveTo(path,NIGHT_WANDER_SPEED);
         state.putInt("phase",0);state.putLong("target",destination.asLong());
         state.putLong("started",now);state.putLong("until",now+randomWanderDuration(villager));persistent.put(NIGHT_WANDER,state);
@@ -2161,15 +2162,19 @@ public class VillagerResidenceEvents {
                     if(!level.noCollision(villager,new AABB(x+.15,y,z+.15,x+.85,y+1.95,z+.85)))continue;
                     candidates.add(feet);
                 }
+        Path nearby=null;
         for(int attempt=0;attempt<24&&!candidates.isEmpty();attempt++){
             int index=villager.getRandom().nextInt(candidates.size());
             BlockPos candidate=candidates.remove(index);
-            if(candidate.distSqr(villager.blockPosition())<4.0D)continue;
+            double distance=candidate.distSqr(villager.blockPosition());
+            if(distance==0||distance<4.0D&&(!avoidDoors||nearby!=null))continue;
             Path path=villager.getNavigation().createPath(candidate,0);
             if(path==null||!path.canReach()||!pathStaysInside(path,home)||(avoidDoors&&!pathAvoidsWoodenDoors(level,path)))continue;
-            return path;
+            if(distance>=4.0D)return path;
+            // A small room can have clear footing only within one block of its center.
+            nearby=path;
         }
-        return null;
+        return nearby;
     }
     private static boolean pathAvoidsWoodenDoors(ServerLevel level,Path path){
         for(int i=path.getNextNodeIndex();i<path.getNodeCount();i++){

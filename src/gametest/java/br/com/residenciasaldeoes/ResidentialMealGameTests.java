@@ -27,7 +27,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
@@ -517,32 +516,23 @@ public final class ResidentialMealGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/meal_soldier_outside_area",maxTicks=1800)
     public static void garrison_eats_in_residence_outside_military_area_and_returns(GameTestHelper h){
-        var level=h.getLevel();
         // The corridor extends beyond the chunks ticked by the default test structure.
-        var origin=h.absolutePos(new BlockPos(5,2,5)).offset(29696,0,20480);
-        var first=ChunkPos.containing(origin.offset(-6,0,-6));
-        var last=ChunkPos.containing(origin.offset(61,0,6));
-        var corridor=new ArrayList<ChunkPos>();
-        var forced=new ArrayList<ChunkPos>();
-        for(int x=first.x();x<=last.x();x++)for(int z=first.z();z<=last.z();z++){
-            var chunk=new ChunkPos(x,z);
-            corridor.add(chunk);
-            if(level.setChunkForced(x,z,true))forced.add(chunk);
-        }
-        h.startSequence().thenWaitUntil(()->check(corridor.stream().allMatch(chunk->
-                level.isPositionEntityTicking(chunk.getWorldPosition())&&level.areEntitiesLoaded(chunk.pack())),
-                "waiting for the entire meal corridor to tick"))
-                .thenExecute(()->observeLongGarrisonMeal(h,level,origin,forced));
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,new BlockPos(29696,0,20480));
+        var origin=h.absolutePos(new BlockPos(5,2,5)).offset(area.offset);
+        area.include(origin.offset(-6,0,-6),origin.offset(61,0,6));
+        area.whenReady(h,()->observeLongGarrisonMeal(h,h.getLevel(),origin,area));
     }
 
-    private static void observeLongGarrisonMeal(GameTestHelper h,ServerLevel level,BlockPos origin,List<ChunkPos> forced){
+    private static void observeLongGarrisonMeal(GameTestHelper h,ServerLevel level,BlockPos origin,
+            br.com.kraftcity.test.IsolatedGameTestArea area){
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
         level.getServer().setWeatherParameters(10000,0,false,false);
         var home=home(h,origin);
         var post=home.east(57);
         for(var cell:BlockPos.betweenClosed(home.offset(17,0,-4),post.offset(3,0,4)))
             level.setBlock(cell,Blocks.STONE.defaultBlockState(),Block.UPDATE_CLIENTS);
-        for(int z=-4;z<=4;z++)level.setBlock(home.offset(18,1,z),Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
+        for(var cell:BlockPos.betweenClosed(home.offset(-4,1,-4),post.offset(3,2,4)))
+            level.setBlock(cell,Blocks.AIR.defaultBlockState(),Block.UPDATE_CLIENTS);
         var plate=home.west(2).above();
         level.setBlockAndUpdate(plate,ResidenciasDosAldeoes.IRON_PLATE.get().defaultBlockState());
         IronPlateBlock.add(level,plate,Food.ROAST,5);
@@ -564,7 +554,7 @@ public final class ResidentialMealGameTests {
                         "soldier did not resume at the same guard post: "+worker.position()))
                 .thenExecute(()->{
                     worker.discard();
-                    forced.forEach(chunk->level.setChunkForced(chunk.x(),chunk.z(),false));
+                    area.release();
                 }).thenSucceed();
     }
 
