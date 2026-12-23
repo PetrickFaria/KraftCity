@@ -96,15 +96,21 @@ final class WolfRestVisualCheck {
         regular.setInSittingPose(true);
         var restingState=wolfState(renderer,wolf);
         var sittingState=wolfState(renderer,regular);
-        // Compare the body pose with the same gaze and tail angle.
+        // Compare the sitting posture independently of gaze, wagging and shaking.
         sittingState.xRot=restingState.xRot;
         sittingState.yRot=restingState.yRot;
         sittingState.tailAngle=restingState.tailAngle;
+        sittingState.walkAnimationPos=restingState.walkAnimationPos;
+        sittingState.walkAnimationSpeed=restingState.walkAnimationSpeed;
+        sittingState.shakeAnim=restingState.shakeAnim;
+        sittingState.headRollAngle=restingState.headRollAngle;
         var resting=modelPose(model,restingState);
         var sitting=modelPose(model,sittingState);
-        if(!java.util.Arrays.equals(resting,sitting)
-                ||renderer.getTextureLocation(sittingState).getPath().startsWith("sleeping_wolf/"))
-            throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose or daytime eyes are closed");
+        if(!java.util.Arrays.equals(resting,sitting))
+            throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose at component "
+                +java.util.Arrays.mismatch(resting,sitting));
+        if(renderer.getTextureLocation(sittingState).getPath().startsWith("sleeping_wolf/"))
+            throw new IllegalStateException("The daytime wolf has closed eyes");
         sittingState.isSitting=false;
         if(java.util.Arrays.equals(resting,modelPose(model,sittingState)))
             throw new IllegalStateException("The sitting pose leaked into a standing wolf");

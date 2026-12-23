@@ -1,9 +1,11 @@
 package br.com.residenciasaldeoes.mixin;
 
+import br.com.kraftcity.builder.BuilderWork;
 import br.com.kraftcity.commerce.CommercialWork;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
 import br.com.kraftcity.employment.ResidentialLadderRoute;
+import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.ResidentialMeals;
 import br.com.residenciasaldeoes.VillagerResidenceEvents;
 import net.minecraft.core.BlockPos;
@@ -57,8 +59,20 @@ abstract class WorkerWaypointNavigationMixin {
     private boolean kraftcity$needsCenteredWaypoint() {
         if(!(mob instanceof Villager worker)||!(mob.level() instanceof ServerLevel level)||path==null||path.isDone())return false;
         int next=path.getNextNodeIndex();
-        if(next==path.getNodeCount()-1&&VillagerResidenceEvents.returningFromWork(worker))return true;
-        if(next==path.getNodeCount()-1&&ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;
+        if(next==path.getNodeCount()-1){
+            if(VillagerResidenceEvents.returningFromWork(worker)
+                    ||ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;
+            var station=EmploymentData.get(level).assigned(worker.getUUID());
+            // These tasks finish at a work cell. An offset reach check can skip
+            // the last step while the villager still stands beside that cell.
+            if(station!=null&&station.profession!=null&&switch(station.profession){
+                case BAKER->CommercialWork.ownsNavigation(worker);
+                case BUILDER->BuilderWork.ownsNavigation(worker);
+                case FARMER->IndustrialWork.ownsNavigation(worker);
+                case SOLDIER->true;
+                default->false;
+            })return true;
+        }
         if(ResidentialMeals.eating(worker)){
             if(next>=path.getNodeCount()-1)return true;
             for(int i=Math.max(0,next-1);i<Math.min(path.getNodeCount(),next+2);i++){
@@ -81,7 +95,7 @@ abstract class WorkerWaypointNavigationMixin {
                 ||station.profession==Profession.BEEKEEPER&&(ResidentialLadderRoute.walkingOut(worker,station.pos.above())
                     ||ResidentialMeals.eating(worker))
                 ||(station.profession==Profession.FISHERMAN||station.profession==Profession.MINER)
-                        &&br.com.kraftcity.industry.IndustrialWork.ownsNavigation(worker));
+                        &&IndustrialWork.ownsNavigation(worker));
     }
     @Unique
     private static boolean kraftcity$isStair(ServerLevel level,BlockPos pos) {

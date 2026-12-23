@@ -150,7 +150,7 @@ final class LumberjackTrees extends SavedData {
                 boolean terrainAtRoot = pos.getY() == base.getY() && side.getAxis().isHorizontal()
                         && state.is(BlockTags.BASE_STONE_OVERWORLD);
                 if (!besidePost && !terrainAtRoot && state.isCollisionShapeFullBlock(level, neighbor) && !state.is(BlockTags.LOGS)
-                        && !state.is(BlockTags.DIRT) && !state.is(Blocks.MANGROVE_ROOTS)
+                        && !isTreeSoil(state) && !state.is(Blocks.MANGROVE_ROOTS)
                         && !state.is(Blocks.MUDDY_MANGROVE_ROOTS) && !state.is(BlockTags.LEAVES)) return rejected(base, "adjoining solid block", neighbor);
             }
             // Vanilla branches can touch the leader at an edge or a corner.
@@ -208,13 +208,18 @@ final class LumberjackTrees extends SavedData {
     }
 
     static boolean rootSupport(BlockState state) {
-        return state.is(BlockTags.DIRT) || state.is(Blocks.MUD) || state.is(Blocks.MANGROVE_ROOTS)
+        return isTreeSoil(state) || state.is(Blocks.MUD) || state.is(Blocks.MANGROVE_ROOTS)
                 || state.is(Blocks.MUDDY_MANGROVE_ROOTS);
+    }
+
+    private static boolean isTreeSoil(BlockState state) {
+        // Minecraft 26.4.1 moved grass, podzol and mycelium out of the dirt tag.
+        return state.is(BlockTags.DIRT) || state.is(BlockTags.GRASS_BLOCKS);
     }
 
     private static boolean grounded(ServerLevel level, BlockPos pos, BlockState trunk) {
         BlockState floor = level.getBlockState(pos.below());
-        return floor.is(BlockTags.DIRT) || floor.is(Blocks.MUD) || trunk.is(Blocks.MANGROVE_LOG)
+        return isTreeSoil(floor) || floor.is(Blocks.MUD) || trunk.is(Blocks.MANGROVE_LOG)
                 && (floor.is(Blocks.MANGROVE_ROOTS) || floor.is(Blocks.MUDDY_MANGROVE_ROOTS));
     }
 

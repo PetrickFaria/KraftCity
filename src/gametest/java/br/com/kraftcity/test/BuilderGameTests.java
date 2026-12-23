@@ -161,6 +161,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1200,environment="residenciasaldeoes:batch/builder_idle_crew_navigation")
     public static void idle_crew_walks_into_line_and_reforms_after_dismissal(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseIdleCrewFormation);
+    }
+
+    private static void exerciseIdleCrewFormation(GameTestHelper h){
         var f=fixture(h);
         var post=f.s.pos;
         var front=Direction.EAST;
@@ -1871,6 +1875,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/builder_stationary_obstruction")
     public static void unsafe_stand_stops_work_and_preserves_it_on_a_safe_alternative(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseSafeStandReplacement);
+    }
+
+    private static void exerciseSafeStandReplacement(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         var b=blueprint(f,5);
