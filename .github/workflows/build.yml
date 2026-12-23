@@ -1,380 +1,56 @@
-name: Build and Forge GameTest (26.4.1)
+name: Publish approved KraftCity JAR
 on:
-  push:
-    branches: ['**']
-  pull_request:
   workflow_dispatch:
-    inputs:
-      parallel_tests:
-        description: Run the complete GameTest suite in isolated groups
-        type: boolean
-        default: false
-      retry_run:
-        description: Completed run to reuse when retrying specific GameTest groups
-        type: string
-      retry_evidence_run:
-        description: Comma-separated completed runs containing previously rerun GameTest groups
-        type: string
-      parts:
-        description: JSON array of GameTest groups to run, or [] when reusing all evidence
-        type: string
-        default: '[0,1,2,3,4,5,6,7]'
 permissions:
   actions: read
-  contents: read
+  contents: write
+concurrency:
+  group: kraftcity-release-26.4.1
+  cancel-in-progress: false
 jobs:
-  gametests:
-    if: inputs.parallel_tests && inputs.parts != '[]'
+  publish:
+    if: github.ref == 'refs/heads/release/forge-26.4.1-v1.0.0-delivery'
     runs-on: ubuntu-latest
-    timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(inputs.parts || '[0,1,2,3,4,5,6,7]') }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - name: Run Forge GameTests for this group
-        env:
-          PART: ${{ matrix.part }}
-        run: python3 tools/run_gametest_shards.py run "$PART"
-      - name: Upload logs and exact GameTest list
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kraftcity-gametest-part-${{ matrix.part }}
-          path: build/gametest-part/
-  verify:
-    needs: gametests
-    if: ${{ always() && (needs.gametests.result == 'success' || needs.gametests.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    # A cold Forge cache can take longer than 25 minutes to populate on a new
-    # release branch. Leave room for the GameTest server and both graphical JVMs.
-    timeout-minutes: 160
-    outputs:
-      version: ${{ steps.version.outputs.value }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '25'
-          cache: gradle
-      - name: Enforce sequential release versioning
+          ref: 611b24a2547ac84ef84faa4bd58418b1af7c4178
+      - name: Verify provenance and publish the approved JAR
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          current="$(sed -n 's/^mod_version=//p' gradle.properties)"
-          if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid mod_version: $current" >&2
-            exit 1
-          fi
-
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            git fetch --no-tags origin "$PR_BASE_SHA"
-            base="$(git show "$PR_BASE_SHA:gradle.properties" | sed -n 's/^mod_version=//p')"
-            if [[ "$current" != "$base" ]]; then
-              echo "PRs and test builds must not consume release numbers ($base -> $current)." >&2
-              exit 1
-            fi
-            exit 0
-          fi
-
-          previous_properties="$(git show 'HEAD^:gradle.properties')"
-          previous_game="$(sed -n 's/^minecraft_version=//p' <<< "$previous_properties")"
-          game="$(sed -n 's/^minecraft_version=//p' gradle.properties)"
-          if [[ "$game" != "$previous_game" ]]; then
-            [[ "$previous_game" == '1.19.2' && "$game" == '26.4.1' && "$current" == '1.0.0' ]]
-            exit 0
-          fi
-          previous="$(sed -n 's/^mod_version=//p' <<< "$previous_properties")"
-          subject="$(git log -1 --format=%s)"
-          if [[ "$subject" =~ ^chore\(release\):[[:space:]]prepare[[:space:]]([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            prepared="${BASH_REMATCH[1]}"
-            if [[ "$previous" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-              major="${BASH_REMATCH[1]}"
-              minor="$((10#${BASH_REMATCH[2]}))"
-              patch="$((10#${BASH_REMATCH[3]} + 1))"
-              if (( patch == 100 )); then
-                ((minor += 1))
-                patch=0
-              fi
-              printf -v expected '%d.%d.%d' "$major" "$minor" "$patch"
-            else
-              echo "Invalid previous mod_version: $previous" >&2
-              exit 1
-            fi
-            if [[ "$current" != "$prepared" || "$current" != "$expected" ]]; then
-              echo "Release commits must advance exactly one patch version ($previous -> $expected)." >&2
-              exit 1
-            fi
-          elif [[ "$current" != "$previous" ]]; then
-            echo "Only the release workflow may change mod_version ($previous -> $current)." >&2
-            exit 1
-          fi
-      - name: Read project version
-        id: version
-        run: |
-          version="$(sed -n 's/^mod_version=//p' gradle.properties)"
-          echo "value=$version" >> "$GITHUB_OUTPUT"
-      - name: Verify output and preserved behavior
-        run: |
-          python3 tools/verify_daily_production.py
-          python3 tools/verify_residence_food_slots_item.py
-          python3 tools/verify_reinforced_door.py
-          python3 tools/verify_emerald_chest.py
-          python3 tools/verify_fragment_drops.py
-          python3 tools/verify_approved_geometry.py
-          python3 tools/verify_texture_finish.py
-          python3 tools/verify_resident_spawn_exclusions.py
-          python3 tools/verify_emerald_fragment_texture.py
-          python3 tools/verify_capture_identity.py
-          python3 tools/verify_skin_preview_ui.py
-          python3 tools/verify_skin_opacity_uv_and_night_doors.py
-      - name: Identify a completed GameTest step to reuse
-        id: saved-tests
-        if: github.event_name == 'push'
-        run: |
-          run=$(git log -1 --format='%(trailers:key=GameTest-Run,valueonly,unfold)' | tr -d '\n')
-          shards=$(git log -1 --format='%(trailers:key=GameTest-Shards-Run,valueonly,unfold)' | tr -d '\n')
-          if [[ -n "$run" && ! "$run" =~ ^[0-9]+$ ]]; then
-            echo 'Invalid GameTest-Run commit trailer' >&2
-            exit 1
-          fi
-          if [[ -n "$shards" && ( ! "$shards" =~ ^[0-9]+$ || -n "$run" ) ]]; then
-            echo 'Invalid or conflicting GameTest-Shards-Run commit trailer' >&2
-            exit 1
-          fi
-          printf 'run=%s\nshards=%s\n' "$run" "$shards" >> "$GITHUB_OUTPUT"
-      - name: Restore the JAR and completed GameTest evidence
-        if: steps.saved-tests.outputs.run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ steps.saved-tests.outputs.run }}
-          VERSION: ${{ steps.version.outputs.value }}
-        run: |
-          set -euo pipefail
-          workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .path)
-          [[ "$workflow" == '.github/workflows/build.yml' ]]
-          previous=$(gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --json headBranch,headSha,status,jobs)
-          jq -e --arg branch "$GITHUB_REF_NAME" '
-            .status == "completed" and .headBranch == $branch
-            and any(.jobs[]; .name == "verify"
-              and any(.steps[]; .name == "Build installable mod" and .conclusion == "success")
-              and any(.steps[]; (.name == "Run actual Forge GameTest server" or .name == "Verify complete GameTest coverage")
-                and .conclusion == "success"))' <<< "$previous"
-          source=$(jq -r .headSha <<< "$previous")
-          [[ "$source" =~ ^[a-f0-9]{40}$ ]]
-          git fetch --no-tags origin "$source"
-          git diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**' ':(exclude)tools/run_visual_ci.py'
-          staging=$(mktemp -d)
-          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name "kraftcity-26.4.1-$VERSION" --dir "$staging"
-          jar="kraftcity-26.4.1-$VERSION.jar"
-          unzip -tq "$staging/build/libs/$jar"
-          unzip -p "$staging/build/libs/$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $VERSION"
-          install -D "$staging/build/libs/$jar" "build/libs/$jar"
-          if [[ -f "$staging/gametest-summary.json" ]]; then
-            mv "$staging/gametest-results" gametest-results
-            python3 tools/run_gametest_shards.py collect gametest-results
-          else
-            expected=$(grep -rEo '@GameTest[[:space:]]*\(' src/gametest/java | wc -l)
-            grep -Fm 1 "$expected GAME TESTS COMPLETE" "$staging/run-gametest/logs/latest.log"
-            grep -Fm 1 "All $expected required tests passed" "$staging/run-gametest/logs/latest.log"
-            grep -Fm 1 "All $expected required tests passed" "$staging/gametest-console.log"
-            install -D "$staging/run-gametest/logs/latest.log" run-gametest/logs/latest.log
-            install "$staging/gametest-console.log" gametest-console.log
-          fi
-          flat="$staging/run-gametest/gametestserver/gametestworld/level.dat"
-          if [[ ! -f "$flat" ]]; then
-            flat=src/visualTest/resources/fixtures/gametest-flat-level.dat
-          fi
-          install -D "$flat" run-gametest/gametestserver/gametestworld/level.dat
-          printf 'Source run %s, commit %s\n' "$SOURCE_RUN" "$source" > game-test-source.txt
-          sha256sum "build/libs/$jar" >> game-test-source.txt
-          cat game-test-source.txt
-      - name: Build installable mod
-        if: steps.saved-tests.outputs.run == ''
-        timeout-minutes: 45
-        run: bash gradlew --no-daemon clean build
-      - name: Run actual Forge GameTest server
-        if: steps.saved-tests.outputs.run == '' && steps.saved-tests.outputs.shards == '' && !inputs.parallel_tests
-        # The 502-test run took about 66 minutes, including physical mining
-        # routes and a full 3,000-active-tick fishing cycle.
-        timeout-minutes: 80
-        run: python3 tools/run_gametest_ci.py
-      - name: Download the latest successful evidence for each GameTest group
-        if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.retry_run || steps.saved-tests.outputs.shards }}
-          RETRY_RUN: ${{ inputs.retry_run }}
-          RETRY_EVIDENCE_RUN: ${{ inputs.retry_evidence_run }}
-        run: |
-          set -euo pipefail
-          shopt -s inherit_errexit
-          scratch=$(mktemp -d)
-          trap 'rm -rf "$scratch"' EXIT
-          run=${SOURCE_RUN:-$GITHUB_RUN_ID}
-          jobs='[]'
-          artifacts='[]'
-          append_evidence() {
-            local evidence_jobs evidence_artifacts
-            evidence_jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?filter=latest&per_page=100" | jq -s '[.[].jobs[]]')
-            evidence_artifacts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts?per_page=100" | jq -s '[.[].artifacts[]]')
-            jobs=$(jq -cs 'add' <<< "$jobs"$'\n'"$evidence_jobs")
-            artifacts=$(jq -cs 'add' <<< "$artifacts"$'\n'"$evidence_artifacts")
-            if [[ $# == 2 ]]; then
-              jq -c --arg revision "$2" '{
-                revision: $revision,
-                parts: [.[] | select(.conclusion == "success")
-                  | .name | capture("^gametests \\((?<part>[0-7])\\)$").part | tonumber] | unique
-              }' <<< "$evidence_jobs" >> "$scratch/sources.ndjson"
-              printf 'GameTest evidence from run %s, commit %s\n' "$1" "$2" >> game-test-source.txt
-            fi
-          }
-          completed_revision() {
-            [[ "$1" =~ ^[0-9]+$ ]]
-            local metadata revision
-            metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1")
-            jq -e --arg branch "$GITHUB_REF_NAME" '
-              .status == "completed" and .head_branch == $branch and .path == ".github/workflows/build.yml"
-            ' <<< "$metadata" >/dev/null
-            revision=$(jq -r .head_sha <<< "$metadata")
-            [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
-            git fetch --no-tags origin "$revision"
-            printf '%s\n' "$revision"
-          }
-          if [[ -n "$RETRY_RUN" ]]; then
-            : > game-test-source.txt
-            revision=$(completed_revision "$run")
-            append_evidence "$run" "$revision"
-            IFS=, read -r -a evidence_runs <<< "$RETRY_EVIDENCE_RUN"
-            for evidence_run in "${evidence_runs[@]}"; do
-              revision=$(completed_revision "$evidence_run")
-              append_evidence "$evidence_run" "$revision"
-            done
-            append_evidence "$GITHUB_RUN_ID" "$GITHUB_SHA"
-            python3 - "$scratch/sources.ndjson" <<'PY'
-          import json
-          from pathlib import Path
-          import re
-          import subprocess
-          import sys
-          from tools.run_gametest_shards import SOURCES, assignments
-
-          documents, parts = assignments()
-          assignments_by_source = {}
-          for line in Path(sys.argv[1]).read_text().splitlines():
-              evidence = json.loads(line)
-              for part in evidence["parts"]:
-                  assignments_by_source[part] = evidence["revision"]
-          if assignments_by_source.keys() != set(range(len(parts))):
-              sys.exit("Missing a successful GameTest group")
-          methods = re.compile(r"(^    @GameTest[^\n]*\n    public static void (\w+)\(GameTestHelper \w+\)[ \t]*\{\n).*?^    }$", re.M | re.S)
-
-          def without_retried_fixtures(source, path, selected):
-              def preserve(match):
-                  name = match[2]
-                  if f"{path.as_posix()}::{name}" in selected:
-                      references = sum(len(re.findall(rf"\b{re.escape(name)}\b", text)) for text in documents.values())
-                      if references == 1:
-                          return match[1] + "    }"
-                  return match[0]
-              return methods.sub(preserve, source)
-
-          def verify(source_revision, replaced):
-              selected = set().union(*(parts[index] for index in replaced))
-              paths = subprocess.check_output(
-                  ["git", "diff", "--name-only", "-z", source_revision, "HEAD"]).decode().split("\0")
-              for name in filter(None, paths):
-                  path = Path(name)
-                  if path == Path(".github/workflows/build.yml") or path.is_relative_to("src/visualTest"):
-                      continue
-                  if not path.is_relative_to(SOURCES):
-                      sys.exit(f"Changed build or production input: {path}")
-                  relative = path.relative_to(SOURCES)
-                  original = subprocess.check_output(["git", "show", f"{source_revision}:{name}"], text=True)
-                  if without_retried_fixtures(original, relative, selected) != without_retried_fixtures(
-                      documents[relative], relative, selected):
-                      sys.exit(f"Changed shared or previously tested code: {path}")
-
-          for revision in set(assignments_by_source.values()):
-              replaced = {part for part, source in assignments_by_source.items() if source != revision}
-              verify(revision, replaced)
-          PY
-          elif [[ -n "$SOURCE_RUN" ]]; then
-            revision=$(completed_revision "$run")
-            # Client-only test fixtures are exercised again by the graphical step below.
-            git diff --exit-code "$revision" HEAD -- . ':(exclude).github/workflows/build.yml' ':(exclude)src/visualTest/**'
-            : > game-test-source.txt
-            append_evidence "$run" "$revision"
-          else
-            append_evidence "$run"
-          fi
-          for part in {0..7}; do
-            read -r source_run started finished < <(jq -er --arg job "gametests ($part)" '
-              map(select(.name == $job and .conclusion == "success")) | last | [.run_id, .started_at, .completed_at] | @tsv
-            ' <<< "$jobs")
-            name=kraftcity-gametest-part-$part
-            read -r id digest < <(jq -er --arg name "$name" --argjson source_run "$source_run" --arg started "$started" --arg finished "$finished" '
-              map(select(.name == $name and .workflow_run.id == $source_run and (.expired | not) and .created_at >= $started and .created_at <= $finished))
-              | sort_by(.created_at) | last | [.id, .digest] | @tsv
-            ' <<< "$artifacts")
-            [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            archive="$scratch/$name.zip"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
-            printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum --check --status
-            mkdir -p "gametest-results/$name"
-            unzip -q "$archive" -d "gametest-results/$name"
-            echo "Verified $name from artifact $id"
-          done
-      - name: Verify complete GameTest coverage
-        if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
-        run: python3 tools/run_gametest_shards.py collect gametest-results
-      - name: Install the Forge client display and software Vulkan driver
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth libvulkan1 mesa-vulkan-drivers
-          software_driver="$(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print -quit)"
-          [[ -r "$software_driver" ]]
-          printf 'VK_DRIVER_FILES=%s\n' "$software_driver" >> "$GITHUB_ENV"
-      - name: Launch graphical Forge client and reopen world
-        # A complete software-rendered run took nearly 23 minutes across both JVMs.
-        timeout-minutes: 25
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          JDK_JAVA_OPTIONS: '-Drenderpearl.vulkan.allowcpudevice=true'
-        run: python3 tools/run_visual_ci.py
-      - name: Prepare compiled JAR, complete source and report
-        if: success()
-        run: python3 tools/prepare_delivery.py
-      - name: Upload mod and GameTest evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kraftcity-26.4.1-${{ steps.version.outputs.value }}
-          path: |
-            build/libs/*.jar
-            game-test-source.txt
-            gametest-console.log
-            gametest-summary.json
-            gametest-results/
-            run-gametest/logs/
-            run-gametest/gametestserver/gametestworld/level.dat
-            run-gametest/*.xml
-            build/screenshots/
-            client-console.log
-            client-restore-console.log
-            run/crash-reports/
-            artifact-output/
-          if-no-files-found: warn
+          branch=port/minecraft-26.4.1
+          revision=$(git rev-parse HEAD)
+          build_run=51258426660
+          version=$(sed -n 's/^mod_version=//p' gradle.properties)
+          game=$(sed -n 's/^minecraft_version=//p' gradle.properties)
+          artifact=kraftcity-$game-$version
+          release_tag=minecraft-$game-v$version
+          [[ "$revision" == "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$build_run" | jq -e --arg sha "$revision" --arg branch "$branch" '
+            .path == ".github/workflows/build.yml" and .status == "completed" and .conclusion == "success"
+            and .head_sha == $sha and .head_branch == $branch'
+          gh run download "$build_run" --name "$artifact" --dir delivery
+          cd delivery/artifact-output
+          jar=$artifact.jar
+          sha256sum --check SHA256SUMS.txt
+          checksum=$(sha256sum "$jar" | cut -d' ' -f1)
+          unzip -tq "$jar"
+          unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $version"
+          jq -e '.completed==784 and .passed==784 and .failed==0' gametest-summary.json
+          grep -F "$revision" "relatorio-$version.md"
+          grep -F "$checksum" "relatorio-$version.md"
+          grep -F BUILDER_RESUMED_ONCE_PASSED client-restore-console.log
+          grep -F BUILDER_WORLD_RESTART_PASSED client-restore-console.log
+          [[ -z "$(git ls-remote origin "refs/tags/$release_tag")" ]]
+          cp "relatorio-$version.md" release-notes.md
+          printf '\nA reabertura foi validada no mundo salvo pela suíte gráfica. A cópia integral de Teste requer os registros blueprint:modded e javd:void do modpack original.\n' >> release-notes.md
+          gh release create "$release_tag" "$jar" SHA256SUMS.txt "relatorio-$version.md" \
+            --repo "$GITHUB_REPOSITORY" --target "$revision" --latest=false \
+            --title "KraftCity $version para Minecraft $game" --notes-file release-notes.md
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$release_tag/$jar"
+          curl --fail --silent --show-error --location --retry 4 --retry-all-errors --output published.jar "$download"
+          [[ "$(sha256sum published.jar | cut -d' ' -f1)" == "$checksum" ]]
+          printf 'Public download verified %s\nSHA-256 %s\n' "$download" "$checksum"
