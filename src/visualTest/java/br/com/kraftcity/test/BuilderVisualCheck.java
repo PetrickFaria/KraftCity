@@ -54,22 +54,20 @@ public final class BuilderVisualCheck {
     private static int paymentStage;
     private static int expectedPaperUses=1;
     private static boolean capturedPaperUses;
-    private static int recipeBookFrames,hirePaymentWait;
+    private static int hirePaymentWait;
     private static boolean recipeSceneStarted,capturedRecipeBook;
     private static volatile boolean recipeFixtureClosed;
     private static volatile boolean thirdRowTransferVerified;
+    private static boolean activationCloseRequested;
+    private static volatile boolean activationMenuOpened;
+    private static boolean completedProgressFrame;
     private static List<ItemStack> previousRecipeSlots;
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void onChat(net.minecraftforge.client.event.ClientChatReceivedEvent event){
+    public static void onChat(net.minecraftforge.client.event.SystemMessageReceivedEvent event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
                 instanceof net.minecraft.network.chat.contents.TranslatableContents contents
                 &&contents.getKey().equals("message.kraftcity.builder_missing"))
                 &&event.getMessage().getString().toLowerCase(Locale.ROOT).contains("baú"))chestNotices++;
-    }
-    @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void onRecipeBookRender(net.minecraftforge.client.event.ScreenEvent.Render.Post event){
-        if(setupReady&&!capturedRecipeBook&&event.getScreen() instanceof CraftingScreen screen
-                &&recipeBook(screen).isVisible())recipeBookFrames++;
     }
     public static boolean done(){return finished;}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException("Builder visual: "+m);}
@@ -121,15 +119,14 @@ public final class BuilderVisualCheck {
             if (!renderedResults.contains(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id))) return false;
         }
         if(!recipeBook(screen).isVisible()){
-            recipeBookFrames=0;
             screen.children().stream().filter(ImageButton.class::isInstance).map(ImageButton.class::cast)
                 .findFirst().orElseThrow().onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
+            return false;
         }
-        return recipeBook(screen).isVisible();
+        return true;
     }
 
     private static void closeRecipeBookFixture(Minecraft mc){
-        capture(mc,"recipe-book");
         capturedRecipeBook=true;
         mc.player.closeContainer();
         server(mc,p->{
@@ -146,7 +143,7 @@ public final class BuilderVisualCheck {
             recipeSceneStarted=true;
             server(mc,BuilderVisualCheck::openRecipeBookFixture);
         }else if(!capturedRecipeBook){
-            if(checkRecipeBook(mc)&&recipeBookFrames>=2)closeRecipeBookFixture(mc);
+            if(checkRecipeBook(mc)&&IndustryVisualCheck.captureReady("visual-builder-recipe-book.png"))closeRecipeBookFixture(mc);
         }else if(recipeFixtureClosed){
             System.out.println("BUILDER_PARTIAL_PROJECT_SAVED");
             finished=true;
@@ -392,8 +389,21 @@ public final class BuilderVisualCheck {
         });
         if(age==320){if(!activationBlocked){age=319;return;}click(mc,"Construir");}
         if(age==329){
-            mc.player.closeContainer();
-            server(mc,p->WorkBlock.open(p,station(p.level(),0)));
+            if(!activationCloseRequested){
+                mc.player.closeContainer();
+                activationCloseRequested=true;
+            }
+            if(!activationMenuOpened){
+                // Wait until the vanilla close packet has reached the server.
+                server(mc,p->{
+                    if(p.containerMenu==p.inventoryMenu){
+                        WorkBlock.open(p,station(p.level(),0));
+                        activationMenuOpened=true;
+                    }
+                });
+                age=328;
+                return;
+            }
         }
         if(age==335){
             if(!(mc.gui.screen() instanceof BuilderScreen screen)||screen.getMenu().snapshot.isEmpty()){age=334;return;}
@@ -879,11 +889,11 @@ public final class BuilderVisualCheck {
 
     private static final br.com.kraftcity.test.VisualFrameProbe FRAME = new br.com.kraftcity.test.VisualFrameProbe();
 
-    private static boolean hasRenderedProgress(Minecraft mc){
+    private static boolean renderedProgressMatches(Minecraft mc,boolean expected){
         return FRAME.check(mc, frame -> {
             for(int y=0;y<frame.getHeight();y++)for(int x=0;x<frame.getWidth();x++)
-                if((br.com.kraftcity.client.GeneratedTextures.pixelAbgr(frame, x,y)&0xFFFFFF)==0x68DC53)return true;
-            return false;
+                if((br.com.kraftcity.client.GeneratedTextures.pixelAbgr(frame, x,y)&0xFFFFFF)==0x68DC53)return expected;
+            return !expected;
         });
     }
 
@@ -919,18 +929,23 @@ public final class BuilderVisualCheck {
             if(missingAt<0)missingAt=tick;
             if(tick>=missingAt+20){
                 check(chestNotices==1&&missingLabels(mc)==4,"global shortage must show once in chat and on all four active builders");
-                check(hasRenderedProgress(mc),"Active project did not draw the green bar when observed from the south");
-                capture(mc,"missing");
-                missingObserved=true;
-                System.out.println("BUILDER_SOUTH_PROGRESS_RENDERED_AFTER_REOPEN");
+                if(renderedProgressMatches(mc,true)){
+                    capture(mc,"missing");
+                    missingObserved=true;
+                    System.out.println("BUILDER_SOUTH_PROGRESS_RENDERED_AFTER_REOPEN");
+                }
             }
         }
-        if(tick==1100){
+        if(tick>=1100&&!completedProgressFrame){
             check(missingObserved&&chestNotices==1&&missingLabels(mc)==0,"shortage notification did not clear on restock");
-            check(!clientHasWorldProgress(job)&&!hasRenderedProgress(mc),"Verified project still renders world progress");
-            capture(mc,"complete-world");
-            System.out.println("BUILDER_VERIFIED_PROGRESS_REMOVED_FROM_WORLD_PASSED");
-            System.out.println("BUILDER_MISSING_MATERIAL_CLIENT_PASSED");
+            check(!clientHasWorldProgress(job),"Verified project still has world progress");
+            if(renderedProgressMatches(mc,false)){
+                capture(mc,"complete-world");
+                completedProgressFrame=true;
+                System.out.println("BUILDER_VERIFIED_PROGRESS_REMOVED_FROM_WORLD_PASSED");
+                System.out.println("BUILDER_MISSING_MATERIAL_CLIENT_PASSED");
+            }
+            check(tick<1150||completedProgressFrame,"Verified project still renders world progress");
         }
         if(tick>160&&tick%10==0&&!reserveStocked)server(mc,p->{
         if(reserveStocked)return;

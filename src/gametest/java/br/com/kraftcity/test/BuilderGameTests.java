@@ -2033,6 +2033,10 @@ public final class BuilderGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/builder_active_site_evacuation")
     public static void active_rotated_site_evacuates_three_residents_and_resumes_around_an_occupied_cell(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseRotatedSiteEvacuation);
+    }
+
+    private static void exerciseRotatedSiteEvacuation(GameTestHelper h){
         var f=fixture(h);
         var cells=List.of(new Blueprint.Cell(new BlockPos(2,0,2),Blocks.STONE.defaultBlockState()),
             new Blueprint.Cell(new BlockPos(2,1,2),Blocks.STONE.defaultBlockState()),

@@ -4589,7 +4589,9 @@ public final class IndustryGameTests {
                         " items="+f.l.getEntitiesOfClass(ItemEntity.class,area.inflate(2)).stream().map(item->item.getItem().toString()).toList()+
                         " worker_data="+f.v.getPersistentData()+" station="+f.s.industry))
                         .thenExecute(()->{
-                            check(f.l.getGameTime()-replacementStarted<=170,"Replacement admission exceeded observation and approach time");
+                            long elapsed=f.l.getGameTime()-replacementStarted;
+                            check(elapsed<=170,"Replacement admission exceeded observation and approach time: "+elapsed
+                                +" ticks, worker="+f.v.position()+", cow="+newCow.position()+", hen="+newHen.position());
                             var loaded=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
                             check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(loaded)==2
                                 &&area.contains(newCow.position())&&area.contains(newHen.position())
