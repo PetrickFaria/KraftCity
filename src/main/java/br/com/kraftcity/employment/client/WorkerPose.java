@@ -105,8 +105,8 @@ public final class WorkerPose {
     }
 
     private static boolean chopping(Villager worker){
-        return br.com.kraftcity.persistence.ItemMetadata.copy(worker.getMainHandItem())
-                .getBooleanOr(br.com.kraftcity.industry.LumberjackWork.CHOPPING_AXE, false);
+        var metadata = br.com.kraftcity.persistence.ItemMetadata.copy(worker.getMainHandItem());
+        return metadata != null && metadata.getBooleanOr(br.com.kraftcity.industry.LumberjackWork.CHOPPING_AXE, false);
     }
 
     public static boolean soldier(Villager worker){

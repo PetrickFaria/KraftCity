@@ -1,6 +1,11 @@
 package br.com.kraftcity.test;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 
 import br.com.kraftcity.KraftCity;
 import br.com.kraftcity.equipment.MaterialEquipment;
@@ -118,7 +123,69 @@ public final class ToolVisualCheck extends Screen {
         screen.verifySteveToolLayer();
         screen.verifySharedRenderer();
         screen.verifyCommercialArms();
+        screen.verifyVillagerShoulderTransform();
+        screen.verifySleepRenderOrigin();
         mc.setScreen(screen);
+    }
+
+    private void verifyVillagerShoulderTransform() {
+        var worker = workers[0];
+        var renderer = renderer(worker);
+        var model = renderer.getModel();
+        var expected = new PoseStack();
+        model.root().translateAndRotate(expected);
+        check(!expected.last().pose().equals(new org.joml.Matrix4f()), "Fixture did not use the baked villager root");
+        for (var profession : List.of(Profession.FARMER, Profession.LUMBERJACK, Profession.SOLDIER,
+                Profession.FISHERMAN, Profession.BAKER, Profession.CONFECTIONER, Profession.GRILL_COOK,
+                Profession.AQUARIST, Profession.BUILDER)) {
+            WorkerPose.receive(worker.getId(), worker.getUUID(), profession, true, true, ItemStack.EMPTY);
+            var state = renderState(worker);
+            state.workArms = true;
+            state.building = profession == Profession.BUILDER;
+            var geometry = new Geometry();
+            new BuilderArmsLayer(renderer).submit(new PoseStack(), geometry, LightTexture.FULL_BRIGHT, state, 0, 0);
+            check(geometry.customTransforms.size() == 2, "Worker sleeves were not submitted for " + profession);
+            for (var transform : geometry.customTransforms) {
+                check(transform.equals(expected.last().pose(), .0001F),
+                        "Worker shoulders bypassed the villager root for " + profession);
+            }
+        }
+        WorkerPose.receive(worker.getId(), worker.getUUID(), Profession.FARMER, false, ItemStack.EMPTY);
+        var geometry = new Geometry();
+        new BuilderArmsLayer(renderer).submit(new PoseStack(), geometry, LightTexture.FULL_BRIGHT, renderState(worker), 0, 0);
+        check(geometry.customTransforms.isEmpty(), "Idle resident retained the extended sleeves");
+        System.out.println("VILLAGER_WORK_ARMS_USE_MODEL_ROOT_PASSED");
+    }
+
+    private void verifySleepRenderOrigin() {
+        var worker = workers[5];
+        var level = worker.level();
+        var bed = Minecraft.getInstance().player.blockPosition().above(5);
+        var original = level.getBlockState(bed);
+        var head = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD)
+                .setValue(BedBlock.FACING, Direction.NORTH);
+        var renderer = renderer(worker);
+        var state = (ResidentVillagerRenderState) renderer.createRenderState();
+        try {
+            level.setBlock(bed, head, 3);
+            worker.startSleeping(bed);
+            worker.xo = bed.getX() + 1.5;
+            worker.yo = bed.getY() + .125;
+            worker.zo = bed.getZ() + 1.5;
+            for (float partialTick : new float[]{0F, .25F, .75F, 1F}) {
+                renderer.extractRenderState(worker, state, partialTick);
+                check(state.hasPose(Pose.SLEEPING) && state.bedOrientation == Direction.NORTH,
+                        "Sleep render lost the synchronized bed orientation");
+                check(state.x == bed.getX() + .5 && state.y == bed.getY() + .6875 && state.z == bed.getZ() + .5,
+                        "Sleeping model still used the previous walking position");
+            }
+            worker.stopSleeping();
+            renderer.extractRenderState(worker, state, 1F);
+            check(!state.hasPose(Pose.SLEEPING), "Reused render state retained sleeping pose after waking");
+        } finally {
+            level.setBlock(bed, original, 3);
+        }
+        System.out.println("RESIDENT_SLEEP_RENDER_ON_BED_FIRST_FRAME_PASSED");
     }
 
     private void verifyCommercialArms(){
@@ -288,6 +355,7 @@ public final class ToolVisualCheck extends Screen {
 
     private static final class Geometry extends SubmitNodeStorage implements VertexConsumer {
         private final List<Vec3> vertices = new ArrayList<>();
+        private final List<org.joml.Matrix4f> customTransforms = new ArrayList<>();
 
         @Override public void submitItem(PoseStack poses, ItemDisplayContext display, int light, int overlay, int outline,
                 int[] tints, List<BakedQuad> quads, RenderType type, ItemStackRenderState.FoilType foil) {
@@ -313,6 +381,7 @@ public final class ToolVisualCheck extends Screen {
         }
 
         @Override public void submitCustomGeometry(PoseStack poses, RenderType type, SubmitNodeCollector.CustomGeometryRenderer geometry) {
+            customTransforms.add(new org.joml.Matrix4f(poses.last().pose()));
             geometry.render(poses.last(), this);
         }
 

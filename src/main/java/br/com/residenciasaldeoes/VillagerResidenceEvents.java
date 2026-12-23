@@ -80,6 +80,8 @@ public class VillagerResidenceEvents {
     private static final Map<Villager, FailedReturn> FAILED_HOME_ROUTES = new WeakHashMap<>();
     private static final Map<Villager, Path> HOME_APPROACHES = new WeakHashMap<>();
     private record FailedReturn(BlockPos origin,BlockPos home,int attempts) {}
+    private record BedEntry(BlockPos bed, long deadline, long reachedAt) {}
+    private static final Map<Villager, BedEntry> ENTERING_BEDS = new WeakHashMap<>();
     private static final String STORM_RETURN="residenciasaldeoes_storm_return";
     private static final Map<Villager,Long> STORM_SHELTER_RETRY=new WeakHashMap<>();
     private record StormFooting(long expires,int width,int height,List<BlockPos> cells) {}
@@ -1487,6 +1489,7 @@ public class VillagerResidenceEvents {
         boolean wandering=entityData.contains(NIGHT_WANDER);
         if(villager.tickCount%10!=0&&!weather&&!forced&&!doorResume&&!wandering
                 &&!br.com.kraftcity.employment.ResidentialLadderRoute.active(villager)
+                &&!ENTERING_BEDS.containsKey(villager)
                 &&!(entityData.getBooleanOr(RETURN_ACTIVE, false)&&waitingForHomeSearch(level,villager.getUUID())))return;
         ResidenceData data=ResidenceData.get(level);ResidenceData.Home home=data.owner(villager.getUUID());if(home==null){entityData.remove(NIGHT_DOOR_BED_RETURN);clearNightWander(villager,true);return;}
         if(!home.dimension.equals(level.dimension())||!level.hasChunkAt(home.pos))return;
@@ -1538,6 +1541,10 @@ public class VillagerResidenceEvents {
             villager.getBrain().eraseMemory(MemoryModuleType.PATH);
             forced=false;
         }
+        if (!night) {
+            ENTERING_BEDS.remove(villager);
+            if (!employed && villager.isSleeping() && !villager.isNoAi()) villager.stopSleeping();
+        }
         if(!night&&!dusk&&!weather&&!forced){
             var approach=HOME_APPROACHES.remove(villager);
             if(approach!=null&&villager.getNavigation().getPath()==approach)villager.getNavigation().stop();
@@ -1582,7 +1589,7 @@ public class VillagerResidenceEvents {
                     villager.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
                     villager.getBrain().eraseMemory(MemoryModuleType.PATH);
                 }
-            }else if((doorResume||villager.tickCount%BED_ANCHOR_INTERVAL==0||workerRest)&&level.getGameTime()>=entityData.getLongOr(BED_RETRY_AFTER, 0L)){
+            }else if((doorResume||villager.tickCount%BED_ANCHOR_INTERVAL==0||workerRest||ENTERING_BEDS.containsKey(villager))&&level.getGameTime()>=entityData.getLongOr(BED_RETRY_AFTER, 0L)){
                 if(workerRest)br.com.kraftcity.employment.ResidentialLadderRoute.confirmFooting(villager);
                 ResidenceData.BedClaim claim=data.bedClaim(villager.getUUID());BlockPos bed=claim!=null&&claim.dimension().equals(level.dimension())&&claim.home().equals(home.pos)?claim.bed():null;
                 if(bed!=null&&!data.ownsBed(level.dimension(),bed,villager.getUUID())){
@@ -1594,7 +1601,7 @@ public class VillagerResidenceEvents {
                         ||!bedInsideHome(level,bed,home))){
                     data.releaseBed(villager.getUUID());bed=null;
                 }
-                BlockPos bedApproach=bed==null?null:findReachableBedApproach(level,villager,bed,home);
+                BlockPos bedApproach = bed == null ? null : findReachableBedApproach(level, villager, bed, home);
                 if(bed!=null&&bedApproach==null){
                     // Keep the valid claim while probing an alternative. A temporary
                     // path failure must not hand this worker's bed to another resident.
@@ -1604,6 +1611,7 @@ public class VillagerResidenceEvents {
                     data.releaseBed(villager.getUUID());bed=null;
                 }
                 if(bed==null&&(!workerRest||villager.onGround()))bed=findAvailableBed(level,data,villager,home);
+                if (bed == null) ENTERING_BEDS.remove(villager);
                 if(bed==null&&returningFromNightDoor){entityData.remove(NIGHT_DOOR_BED_RETURN);returningFromNightDoor=false;}
                 if(bed!=null&&level.hasChunkAt(bed)){
                     if(level.getBlockState(bed).getValue(BedBlock.OCCUPIED)){
@@ -1622,15 +1630,21 @@ public class VillagerResidenceEvents {
                         if(homeMemory==null||!homeMemory.dimension().equals(level.dimension())||!homeMemory.pos().equals(bed)){
                             villager.getBrain().setMemory(MemoryModuleType.HOME,net.minecraft.core.GlobalPos.of(level.dimension(),bed));
                         }
-                        if(villager.blockPosition().equals(bedApproach)){
-                            if(workerRest)stabilizeSleepingResident(villager);
+                        if (atBedSurface(villager, bed) || atLowBedside(level, villager, bed)) {
+                            if (!readyToLieDown(level, villager, bed)) return;
+                            ENTERING_BEDS.remove(villager);
+                            stabilizeSleepingResident(villager);
                             villager.startSleeping(bed);
-                            if(villager.isSleeping()){
-                                entityData.remove(BED_RETRY_AFTER);
-                                entityData.remove(NIGHT_DOOR_BED_RETURN);
+                            entityData.remove(BED_RETRY_AFTER);
+                            entityData.remove(NIGHT_DOOR_BED_RETURN);
+                        } else if (villager.blockPosition().equals(bedApproach) || enteringBed(villager, bed)) {
+                            if (!walkOntoBed(level, villager, bed)) {
+                                ENTERING_BEDS.remove(villager);
+                                releaseResidentialBedPoi(level, villager, bed);
+                                data.releaseBed(villager.getUUID());
+                                entityData.putLong(BED_RETRY_AFTER, level.getGameTime() + 20L);
                             }
-                            else{releaseResidentialBedPoi(level,villager,bed);data.releaseBed(villager.getUUID());entityData.putLong(BED_RETRY_AFTER,level.getGameTime()+200L);}
-                        }else{
+                        } else {
                             var walk=villager.getBrain().getMemory(MemoryModuleType.WALK_TARGET).orElse(null);
                             float bedWalkSpeed=(float)homeRouteSpeed(level,returningFromNightDoor);
                             if(walk==null||!walk.getTarget().currentBlockPosition().equals(bedApproach)){
@@ -1768,7 +1782,7 @@ public class VillagerResidenceEvents {
         long retry=storm?30+Math.floorMod(villager.getId(),17):RETURN_RETRY_TICKS;
         // Repeating the same exhausted search is expensive, particularly when a shift ends.
         // Movement or reaching the home clears the delay and reopening a passage is probed within four seconds.
-        retry=Math.max(retry,RETURN_RETRY_TICKS*Math.max(1,misses));
+        retry=Math.max(retry,RETURN_RETRY_TICKS*Math.clamp(misses,1,4));
         if(alreadyHeadingHome || now-last<retry&&tag.contains(RETURN_LAST_SEARCH)
                 || !allowReturnSearch(level,villager.getUUID(),now))return;
         tag.putLong(RETURN_LAST_ATTEMPT,now);
@@ -1776,9 +1790,9 @@ public class VillagerResidenceEvents {
         var destinations = new LinkedHashSet<BlockPos>();
         if(target!=null&&isSafeDestination(level,villager,target,home))destinations.add(target);
         if(storm)destinations.addAll(stormDestinations(level,villager,home,false));
-        else destinations.addAll(returnDestinations(level,villager,home));
+        else destinations.addAll(returnDestinations(level, villager, home, misses));
         if(destinations.isEmpty()){
-            FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
+            FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
             return;
         }
         Path destinationPath=planHomeReturn(villager,destinations,home.pos,workerRest||storm);
@@ -1793,7 +1807,7 @@ public class VillagerResidenceEvents {
             if(leavingGuardPost||br.com.kraftcity.employment.ResidentialLadderRoute.start(level,villager,nextHomeTarget,speed)
                     ||workerRest&&startHomeApproach(level,villager,home,nextHomeTarget,speed))
                 FAILED_HOME_ROUTES.remove(villager);
-            else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
+            else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
             if(storm)com.mojang.logging.LogUtils.getLogger().debug("No walking route to storm shelter {} from {}",home.pos,villager.blockPosition());
             return;
         }
@@ -1802,7 +1816,7 @@ public class VillagerResidenceEvents {
             FAILED_HOME_ROUTES.remove(villager);
             writeReturnTarget(tag,target);
             if(!workerRest)villager.getBrain().setMemory(MemoryModuleType.WALK_TARGET,new WalkTarget(target,(float)speed,0));
-        }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,Math.min(4,misses+1)));
+        }else FAILED_HOME_ROUTES.put(villager,new FailedReturn(origin,home.pos,misses+1));
     }
 
     private static boolean startHomeStepDown(ServerLevel level, Villager worker, double speed) {
@@ -1866,7 +1880,8 @@ public class VillagerResidenceEvents {
         return true;
     }
 
-    private List<BlockPos> returnDestinations(ServerLevel level, Villager resident, ResidenceData.Home home) {
+    private List<BlockPos> returnDestinations(ServerLevel level, Villager resident, ResidenceData.Home home,
+                                               int failedAttempts) {
         var beds = new LinkedHashSet<BlockPos>();
         var standing = new ArrayList<BlockPos>();
         for (BlockPos point : home.cells()) {
@@ -1883,9 +1898,27 @@ public class VillagerResidenceEvents {
         var distance = Comparator.<BlockPos>comparingInt(point -> point.distManhattan(resident.blockPosition()))
                 .thenComparing(Comparator.naturalOrder());
         var candidates = new ArrayList<BlockPos>(12);
-        beds.stream().sorted(distance).limit(6).forEach(candidates::add);
-        standing.stream().filter(point -> !beds.contains(point)).sorted(distance)
-                .limit(12 - candidates.size()).forEach(candidates::add);
+        var nearestBeds = beds.stream().sorted(distance).limit(6).toList();
+        standing.removeIf(beds::contains);
+        standing.sort(distance);
+        candidates.addAll(nearestBeds);
+        candidates.addAll(standing.subList(0, Math.min(12 - candidates.size(), standing.size())));
+        if (failedAttempts == 0) return candidates;
+
+        // The nearest cells can all be behind a wall or on an inaccessible floor.
+        // Retry the other destinations in bounded groups, including the first group
+        // again when the passage has been reopened.
+        var nearest = new HashSet<>(candidates);
+        var remaining = new ArrayList<BlockPos>();
+        standing.stream().filter(point -> !nearest.contains(point)).forEach(remaining::add);
+        beds.stream().filter(point -> !nearest.contains(point)).sorted(distance).forEach(remaining::add);
+        remaining.addAll(candidates);
+        if (remaining.isEmpty()) return List.of();
+        int start = Math.floorMod((long) (failedAttempts - 1) * 12, remaining.size());
+        candidates.clear();
+        for (int index = 0; index < Math.min(12, remaining.size()); index++) {
+            candidates.add(remaining.get((start + index) % remaining.size()));
+        }
         return candidates;
     }
 
@@ -2269,10 +2302,87 @@ public class VillagerResidenceEvents {
         return level!=null&&level.hasChunkAt(pos)&&level.getPoiManager().getType(pos)
                 .filter(type->type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME)).isPresent();
     }
+    public static boolean enteringResidentialBed(Villager resident) {
+        return ENTERING_BEDS.containsKey(resident);
+    }
+
+    private static boolean enteringBed(Villager resident, BlockPos bed) {
+        var entry = ENTERING_BEDS.get(resident);
+        return entry != null && entry.bed().equals(bed);
+    }
+
+    private static boolean atBedSurface(Villager resident, BlockPos bed) {
+        var center = Vec3.atBottomCenterOf(bed);
+        return resident.blockPosition().equals(bed)
+                && Math.abs(resident.getY() - bed.getY() - 9.0 / 16) < .02
+                && resident.position().subtract(center).horizontalDistanceSqr() <= .09
+                && supportedAtBed(resident);
+    }
+
+    private static boolean atLowBedside(ServerLevel level, Villager resident, BlockPos bed) {
+        var mattress = Vec3.atBottomCenterOf(bed).add(0, 9.0 / 16, 0);
+        var offset = resident.position().subtract(mattress);
+        double along = Math.max(Math.abs(offset.x), Math.abs(offset.z));
+        double across = Math.min(Math.abs(offset.x), Math.abs(offset.z));
+        if (Math.abs(resident.getY() - bed.getY()) > .5
+                || across > .3 || along < .5 || along > .54 + resident.getBbWidth() / 2 || !supportedAtBed(resident)
+                || level.noCollision(resident, resident.getBoundingBox().move(offset.scale(-1)))) return false;
+        // A low alcove can leave room to lie down but not to stand on the mattress.
+        // Approach the unobstructed bedside before switching to the pose on the bed.
+        return clearSleepingSpace(level, resident, bed, new Vec3(offset.x, 0, offset.z));
+    }
+
+    private static boolean supportedAtBed(Villager resident) {
+        return !resident.level().noCollision(resident, resident.getBoundingBox().move(0, -.025, 0));
+    }
+
+    private static boolean clearSleepingSpace(ServerLevel level, Villager resident, BlockPos bed, Vec3 bedsideOffset) {
+        var center = Vec3.atBottomCenterOf(bed).add(0, .6875, 0);
+        var sleeping = resident.getDimensions(net.minecraft.world.entity.Pose.SLEEPING).makeBoundingBox(center);
+        return level.noCollision(resident, sleeping.expandTowards(bedsideOffset));
+    }
+
+    private static boolean readyToLieDown(ServerLevel level, Villager resident, BlockPos bed) {
+        long now = level.getGameTime();
+        var entry = ENTERING_BEDS.get(resident);
+        if (entry != null && entry.bed().equals(bed) && entry.reachedAt() >= 0) {
+            return now > entry.reachedAt();
+        }
+        // Let physics and synchronization see the resident upright on the mattress
+        // before the next tick changes the pose.
+        ENTERING_BEDS.put(resident, new BedEntry(bed, now + 40L, now));
+        stabilizeSleepingResident(resident);
+        resident.getMoveControl().setWantedPosition(resident.getX(), resident.getY(), resident.getZ(), 0);
+        return false;
+    }
+
+    private static boolean walkOntoBed(ServerLevel level, Villager resident, BlockPos bed) {
+        var center = Vec3.atBottomCenterOf(bed).add(0, 9.0 / 16, 0);
+        var step = center.subtract(resident.position());
+        if (resident.isNoAi() || resident.isPassenger() || resident.isTrading()
+                || resident.isInWater() || resident.onClimbable()
+                || step.horizontalDistanceSqr() > 3.0 || Math.abs(step.y) > .75) return false;
+        boolean canStand = level.noCollision(resident, resident.getBoundingBox().move(step));
+        if (!canStand && !clearSleepingSpace(level, resident, bed, new Vec3(-step.x, 0, -step.z))) return false;
+        long now = level.getGameTime();
+        var entry = ENTERING_BEDS.get(resident);
+        if (entry == null || !entry.bed().equals(bed)) {
+            ENTERING_BEDS.put(resident, new BedEntry(bed, now + 40L, -1L));
+            stabilizeSleepingResident(resident);
+        } else if (now >= entry.deadline()) {
+            return false;
+        } else if (entry.reachedAt() >= 0) {
+            ENTERING_BEDS.put(resident, new BedEntry(bed, entry.deadline(), -1L));
+        }
+        resident.getMoveControl().setWantedPosition(center.x, canStand ? center.y : resident.getY(), center.z, .65);
+        return true;
+    }
+
     private BlockPos findReachableBedApproach(ServerLevel level,Villager villager,BlockPos bed,ResidenceData.Home home){
         boolean workerRest=ownsWorkerRest(villager);
         BlockPos origin=villager.blockPosition();
-        if(workerRest&&origin.equals(bed)&&bedInsideHome(level,bed,home))return bed;
+        if ((origin.equals(bed) || enteringBed(villager, bed))
+                && bedInsideHome(level, bed, home)) return bed;
         List<BlockPos> approaches=new ArrayList<>();
         for(Direction direction:Direction.Plane.HORIZONTAL){
             BlockPos approach=bed.relative(direction);

@@ -114,6 +114,9 @@ for scene in ("conflicts","materials","scale-0","scale-2","scale-4","world"):
 for marker in ("BUILDER_PLANNING_PREVIEW_CONFLICTS_SCALES_CANCEL_PASSED","BUILDER_PLANNING_ACTIVATION_RECHECK_PASSED"):
     if marker not in text:
         fail("Builder planning check missing "+marker)
+for marker in ("VILLAGER_WORK_ARMS_USE_MODEL_ROOT_PASSED", "RESIDENT_SLEEP_RENDER_ON_BED_FIRST_FRAME_PASSED"):
+    if marker not in text:
+        fail("Resident render regression check missing " + marker)
 tools=('materials','first-person','third-person','worker-hand','worker-animation','worker-back','worker-back-side','worker-back-running','worker-back-front')
 if len({(Path('build/screenshots')/f'visual-tool-{name}.png').read_bytes() for name in tools})!=len(tools):
     fail('Tool comparisons must capture a distinct rendered frame for each phase.')

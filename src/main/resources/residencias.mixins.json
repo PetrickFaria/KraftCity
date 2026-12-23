@@ -39,6 +39,7 @@
     "IndustrialNavigationMixin",
     "LumberjackTreeGrowthMixin",
     "ResidentSleepRecoveryMixin",
+    "ResidentialSleepBehaviorMixin",
     "FullnessEffectInstanceMixin",
     "ResidentEffectColorMixin",
     "AquaristTravelMixin",

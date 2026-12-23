@@ -23,7 +23,6 @@ import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.level.block.*;
-import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.*;
 import net.minecraft.world.damagesource.DamageSource;
@@ -555,10 +554,7 @@ public final class Military {
                 s.military.putBoolean("offDuty",true);
                 s.setChanged();
             }
-            if(!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v)){
-                if(discardBeforeRest(l,v))return;
-                sleep(l,s,v);
-            }
+            if (!br.com.residenciasaldeoes.VillagerResidenceEvents.ownsWorkerRest(v) && discardBeforeRest(l, v)) return;
             heal(l,v);
             return;
         }
@@ -765,25 +761,6 @@ public final class Military {
         if(villager.isSleeping()||br.com.residenciasaldeoes.ResidentHunger.critical(level,villager))return;
         int interval=MilitaryModule.HEAL_TICKS.get();
         if(villager.tickCount%interval==0&&villager.getHealth()<villager.getMaxHealth())villager.heal(1);
-    }
-    private static void sleep(ServerLevel l,EmploymentData.Station s,Villager v){
-        if(v.isSleeping())return;var data=ResidenceData.get(l);var home=data.owner(v.getUUID());if(home==null||!l.hasChunkAt(home.pos))return;
-        BlockPos bed=data.bedClaim(v.getUUID())==null?null:data.bedClaim(v.getUUID()).bed();
-        if(bed==null||!(l.getBlockState(bed).getBlock() instanceof BedBlock)){
-            bed=null;
-            // Keep the older soldier fallback around the anchor while also covering upper landings.
-            var top=home.maxCorner().atY(home.pos.getY()+Math.max(4,home.height()));
-            for(var pos:BlockPos.betweenClosed(home.minCorner().below(3),top)){
-                if(!l.hasChunkAt(pos))continue;
-                var state=l.getBlockState(pos);
-                if(state.getBlock() instanceof BedBlock&&state.getValue(BedBlock.PART)==BedPart.HEAD
-                        &&data.reserveBed(v.getUUID(),l.dimension(),home.pos,pos)){
-                    bed=pos.immutable();
-                    break;
-                }
-            }
-        }
-        if(bed==null){if(v.distanceToSqr(Vec3.atCenterOf(home.pos.above()))>4)v.getNavigation().moveTo(home.pos.getX()+.5,home.pos.getY()+1,home.pos.getZ()+.5,.7);else v.getNavigation().stop();return;}if(v.distanceToSqr(Vec3.atCenterOf(bed))<=4){v.getNavigation().stop();v.startSleeping(bed);}else v.getNavigation().moveTo(bed.getX()+.5,bed.getY(),bed.getZ()+.5,.7);
     }
     public static void combat(ServerLevel l,EmploymentData.Station s,Villager v,LivingEntity t){
         var area=new MilitaryArea(s);

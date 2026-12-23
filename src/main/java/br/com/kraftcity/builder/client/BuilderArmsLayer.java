@@ -47,8 +47,15 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         if (!(state instanceof ResidentVillagerRenderState resident) || state.isInvisible) return;
         var worker = resident.villager;
         var model = getParentModel();
+        pose.pushPose();
+        // The villager mesh bakes its scale and vertical offset into the root.
+        // The sleeves and their held items use that same model space.
+        model.root().translateAndRotate(pose);
         renderBack(pose, collector, light, resident, model.root().getChild("body"), 3.5F);
-        if (!resident.building && !resident.workArms) return;
+        if (!resident.building && !resident.workArms) {
+            pose.popPose();
+            return;
+        }
         var right = root.getChild("right");
         var left = root.getChild("left");
         poseArms(worker, right, left, state.walkAnimationPos, state.walkAnimationSpeed, state.ageInTicks, resident.building);
@@ -73,6 +80,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
             renderTool(pose, collector, light, resident, right);
             if (resident.soldier) renderShield(pose, collector, light, resident, left);
         }
+        pose.popPose();
     }
 
     public static void poseArms(Villager worker,ModelPart right,ModelPart left,float stride,float amount,float age,boolean building){

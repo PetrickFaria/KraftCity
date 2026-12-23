@@ -5,6 +5,7 @@ import br.com.kraftcity.builder.Blueprint;
 import br.com.kraftcity.builder.BuilderData;
 import br.com.kraftcity.industry.IndustrialWork;
 import br.com.kraftcity.test.IsolatedGameTestArea;
+import br.com.kraftcity.test.ForgeFixtures;
 import br.com.residenciasaldeoes.ResidenciasDosAldeoes;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -81,6 +82,121 @@ public final class ResidentWorkplaceGameTests {
         work.industry.putInt("size", 5);
         work.setChanged();
         return work;
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=540, environment="residenciasaldeoes:batch/residential_dusk_recovery")
+    public static void worker_recovers_dusk_return_when_the_nearest_rooms_are_sealed(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var home = center(helper);
+        var start = home.west(9).above();
+        floor(level, home.offset(-11, 0, -7), home.offset(6, 0, 7));
+        var worker = resident(level, start, home);
+        for (int z = -6; z <= 6; z++) {
+            for (int y = 1; y <= 3; y++) {
+                level.setBlockAndUpdate(home.offset(-6, y, z), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(home.offset(-1, y, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        for (int x = -6; x <= -1; x++) {
+            for (int y = 1; y <= 3; y++) {
+                level.setBlockAndUpdate(home.offset(x, y, -6), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(home.offset(x, y, 6), Blocks.STONE.defaultBlockState());
+            }
+        }
+        var post = home.west(9).south(2);
+        level.setBlockAndUpdate(post, WorkModule.PROFESSIONAL.get(Profession.FARMER).get().defaultBlockState());
+        hireAt(level, ((WorkBlockEntity) level.getBlockEntity(post)).station(), worker, Profession.FARMER);
+        var bed = home.east(2).above();
+        var housing = ResidenceData.get(level).owner(worker.getUUID());
+        ForgeFixtures.setDayTime(level, 12_790);
+        worker.setNoAi(false);
+        var previous = new Vec3[]{worker.position()};
+        var previousOnMattress = new boolean[1];
+        var slept = new boolean[1];
+        helper.onEachTick(() -> {
+            if (!slept[0]) {
+                check(worker.position().distanceToSqr(previous[0]) < 1.0, "Resident skipped part of the physical return route");
+            }
+            if (worker.isSleeping()) {
+                check(previousOnMattress[0], "Lying pose appeared before the resident reached the mattress");
+                check(worker.getSleepingPos().orElseThrow().equals(bed), "Resident slept outside the bound home");
+                check(worker.position().distanceToSqr(Vec3.atBottomCenterOf(bed).add(0, .6875, 0)) < .0001,
+                        "Resident did not align with the bed");
+                slept[0] = true;
+            }
+            previous[0] = worker.position();
+            previousOnMattress[0] = worker.blockPosition().equals(bed) && worker.getY() >= bed.getY() + .5;
+        });
+        helper.startSequence().thenExecuteFor(20, () ->
+                check(!housing.contains(worker.blockPosition()), "Worker entered through the sealed wall"))
+                .thenWaitUntil(() -> check(housing.contains(worker.blockPosition()), "Worker has not found the open side of the home"))
+                .thenExecute(() -> placeBed(level, bed))
+                .thenWaitUntil(() -> check(worker.isSleeping(), "Worker did not reach the newly placed bed"))
+                .thenExecute(() -> ForgeFixtures.setDayTime(level, 1_000))
+                .thenIdle(2)
+                .thenWaitUntil(() -> check(!worker.isSleeping(), "Worker did not wake at dawn"))
+                .thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=220, environment="residenciasaldeoes:batch/residential_bed_entry")
+    public static void unemployed_resident_in_vanilla_bed_range_stays_upright_until_mounting(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var home = center(helper);
+        floor(level, home.offset(-4, 0, -4), home.offset(4, 0, 4));
+        var bed = home.east(2).above();
+        placeBed(level, bed);
+        var worker = resident(level, bed.north(), home);
+        var homes = ResidenceData.get(level);
+        check(homes.reserveBed(worker.getUUID(), level.dimension(), home, bed), "Bed reservation failed");
+        worker.getBrain().setMemory(MemoryModuleType.HOME, net.minecraft.core.GlobalPos.of(level.dimension(), bed));
+        worker.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.REST);
+        ForgeFixtures.setDayTime(level, 13_200);
+        worker.setNoAi(false);
+        var previousOnMattress = new boolean[1];
+        helper.onEachTick(() -> {
+            if (worker.isSleeping()) {
+                check(previousOnMattress[0], "Vanilla put a linked resident to sleep off the mattress");
+                check(worker.getSleepingPos().orElseThrow().equals(bed), "Resident lost the assigned bed");
+            }
+            previousOnMattress[0] = worker.blockPosition().equals(bed) && worker.getY() >= bed.getY() + .5;
+        });
+        helper.startSequence().thenWaitUntil(() ->
+                check(worker.isSleeping(), "Unemployed resident never reached the bed")).thenSucceed();
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty", maxTicks=250, environment="residenciasaldeoes:batch/residential_bedside")
+    public static void resident_uses_clear_bedside_when_the_mattress_has_a_low_ceiling(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var home = center(helper);
+        floor(level, home.offset(-4, 0, -4), home.offset(4, 0, 4));
+        var bed = home.east(2).above();
+        placeBed(level, bed);
+        level.setBlockAndUpdate(bed.above(2), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(bed.west().above(2), Blocks.STONE.defaultBlockState());
+        var worker = resident(level, bed.north(3), home);
+        var previous = new Vec3[]{worker.position()};
+        ForgeFixtures.setDayTime(level, 13_200);
+        worker.setNoAi(false);
+        helper.onEachTick(() -> {
+            if (worker.isSleeping()) {
+                var edge = previous[0].subtract(Vec3.atBottomCenterOf(bed));
+                check(edge.horizontalDistanceSqr() <= .85 * .85 && Math.abs(edge.y) < .15,
+                        "Resident lay down before reaching the side of the low bed");
+                check(worker.getSleepingPos().orElseThrow().equals(bed), "Low ceiling changed the assigned bed");
+            }
+            previous[0] = worker.position();
+        });
+        helper.startSequence().thenWaitUntil(() ->
+                check(worker.isSleeping(), "Resident could not use a low but unobstructed sleeping space")).thenSucceed();
+    }
+
+    private static void placeBed(ServerLevel level, BlockPos head) {
+        var bed = ForgeFixtures.bed(net.minecraft.world.item.DyeColor.RED).defaultBlockState()
+                .setValue(net.minecraft.world.level.block.BedBlock.FACING, Direction.EAST);
+        level.setBlockAndUpdate(head.west(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.FOOT));
+        level.setBlockAndUpdate(head, bed.setValue(net.minecraft.world.level.block.BedBlock.PART,
+                net.minecraft.world.level.block.state.properties.BedPart.HEAD));
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=500,environment="residenciasaldeoes:batch/residential_vertical_access")

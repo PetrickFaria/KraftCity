@@ -6,6 +6,7 @@ import br.com.residenciasaldeoes.client.ResidentAppearanceModels;
 import br.com.residenciasaldeoes.client.ResidentOpacity;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
 import net.minecraft.client.renderer.entity.state.VillagerRenderState;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -23,6 +24,7 @@ public final class ResidentVillagerRenderState extends VillagerRenderState {
 
     public void extractResident(Villager villager, float partialTick) {
         this.villager = villager;
+        alignSleepingRender(villager);
         var id = villager.getUUID();
         skin = VillagerSkinTextures.get(id);
         completeSkin = skin != null && VillagerSkinTextures.isComplete(id);
@@ -32,6 +34,19 @@ public final class ResidentVillagerRenderState extends VillagerRenderState {
         soldier = WorkerPose.soldier(villager);
         swimTilt = WorkerPose.aquaristTilt(villager, partialTick);
         opacity = ResidentOpacity.get(id);
+    }
+
+    private void alignSleepingRender(Villager villager) {
+        if (!hasPose(Pose.SLEEPING)) return;
+        var bed = villager.getSleepingPos().orElse(null);
+        if (bed == null || bedOrientation == null) {
+            pose = Pose.STANDING;
+            return;
+        }
+        // Sleep data can arrive while ordinary movement is still interpolating.
+        x = bed.getX() + .5;
+        y = bed.getY() + .6875;
+        z = bed.getZ() + .5;
     }
 
     public int tint() {

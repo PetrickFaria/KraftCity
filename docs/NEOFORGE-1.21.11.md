@@ -11,3 +11,5 @@ A migração do KraftCity depende dos dados e registros do restante do mundo. A 
 ## Validação
 
 Com Java 21, execute `bash gradlew build` para compilar o mod. A suíte de servidor é executada por `python3 tools/run_gametest_ci.py`. Para repetir um teste específico, use `bash gradlew -Pgametest_filter=residenciasaldeoes:<teste> runGameTestServer`. A suíte de cliente `python3 tools/run_visual_ci.py` usa Xvfb, um mundo próprio e uma segunda sessão do Minecraft para verificar os dados após reabertura. A validação automatizada da branch percorre a lista de GameTests em oito servidores independentes.
+
+A [matriz de regressão](NEOFORGE-REGRESSION-MATRIX.md) relaciona as versões de referência, os testes automáticos e os cenários manuais.
