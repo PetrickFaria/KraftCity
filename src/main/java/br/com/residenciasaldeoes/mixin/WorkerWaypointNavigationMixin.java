@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.block.DoorBlock;
@@ -23,9 +24,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -41,13 +40,7 @@ abstract class WorkerWaypointNavigationMixin {
             opcode=org.objectweb.asm.Opcodes.PUTFIELD,shift=At.Shift.AFTER))
     private void kraftcity$centerNarrowPassages(CallbackInfo callback) {
         kraftcity$centeredWaypoint=kraftcity$needsCenteredWaypoint();
-        if(kraftcity$centeredWaypoint)maxDistanceToWaypoint=.22F;
-    }
-
-    // Vanilla compares against (width + 1) / 2 although the small mob is sent to 0.5.
-    @ModifyConstant(method="followThePath",constant=@Constant(floatValue=1.0F))
-    private float kraftcity$stairWaypointCenter(float offset) {
-        return kraftcity$centeredWaypoint?offset-mob.getBbWidth():offset;
+        if(kraftcity$centeredWaypoint)maxDistanceToWaypoint=mob instanceof Wolf ? .12F : .22F;
     }
 
     @Inject(method="shouldTargetNextNodeInDirection",at=@At("HEAD"),cancellable=true)
@@ -57,8 +50,17 @@ abstract class WorkerWaypointNavigationMixin {
 
     @Unique
     private boolean kraftcity$needsCenteredWaypoint() {
-        if(!(mob instanceof Villager worker)||!(mob.level() instanceof ServerLevel level)||path==null||path.isDone())return false;
+        if (!(mob.level() instanceof ServerLevel level) || path == null || path.isDone()) return false;
         int next=path.getNextNodeIndex();
+        if (mob instanceof Wolf wolf) {
+            for (int index = Math.max(0, next - 1); index < Math.min(path.getNodeCount(), next + 2); index++) {
+                var node = path.getNode(index).asBlockPos();
+                if (level.getBlockState(node).getBlock() instanceof FenceGateBlock
+                        && br.com.kraftcity.industry.WolfTrainerWork.canCrossGate(level, wolf, node)) return true;
+            }
+            return false;
+        }
+        if (!(mob instanceof Villager worker)) return false;
         if(next==path.getNodeCount()-1){
             if(VillagerResidenceEvents.returningFromWork(worker)
                     ||ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;

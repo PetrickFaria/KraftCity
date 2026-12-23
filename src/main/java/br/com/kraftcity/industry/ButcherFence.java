@@ -401,6 +401,7 @@ final class ButcherFence {
                 continue;
             }
             if(!IndustrialWork.allowed(level,station,worker,animal.blockPosition(),animal,"guide_herd"))continue;
+            if (alignOffCenterAnimal(level, animal, gate, approach, movement)) return guide(level,worker,animal);
             if(animal.distanceToSqr(Vec3.atBottomCenterOf(landing))>2.25){
                 var path=nav.createPath(landing,0);
                 if(path!=null&&path.canReach()){
@@ -433,6 +434,24 @@ final class ButcherFence {
         if(gates.isEmpty()&&area.contains(animal.position())&&guideToOpenExit(level,station,worker,animal,area))return true;
         IndustrialWork.alert(level,station,"herd_exit","Animal excedente aguardando uma saída segura pelo portão.");
         return false;
+    }
+
+    private static boolean alignOffCenterAnimal(ServerLevel level, Animal animal, BlockPos gate,
+                                                Direction approach, EvictionPlan movement) {
+        if (animal.getBbWidth() < .8 || level.getBlockState(gate).getValue(FenceGateBlock.OPEN)) return false;
+        var coordinates = animal.position().subtract(Vec3.atBottomCenterOf(gate));
+        var axis = Vec3.atLowerCornerOf(approach.getUnitVec3i());
+        double along = coordinates.dot(axis);
+        double side = coordinates.subtract(axis.scale(along)).horizontalDistance();
+        if (along < 0 || along > 2.5 || side < .3 || side > 2.5 || Math.abs(coordinates.y) > .15) return false;
+        var staging = passageEnd(level, gate.relative(approach, 2), approach);
+        if (staging == null || animal.distanceToSqr(Vec3.atBottomCenterOf(staging)) <= .36) return false;
+        if (movement != null && movement.crossing() == null && staging.equals(movement.destination())) return true;
+        // Move away from the fence before turning, so broad mobs clear the side posts.
+        var path = animal.getNavigation().createPath(staging, 0);
+        if (path == null || !path.canReach()) return false;
+        requestEvictionMovement(level, animal, staging, null);
+        return true;
     }
 
     private static AABB animalCrossingLane(Animal animal,BlockPos landing,BlockPos exit){

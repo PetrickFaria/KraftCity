@@ -463,6 +463,8 @@ public final class ResidentWorkplaceGameTests {
             var forbidden = post.east().above();
             var bounds = IndustrialWork.area(level, job);
             h.startSequence().thenIdle(3).thenExecute(() -> {
+                // NeoForge can tick the loaded workstation between setup and this sequence step.
+                job.active = false;
                 walker.setNoAi(false);
                 walker.setOnGround(true);
                 var original = walker.getNavigation().createPath(forbidden, 0);
