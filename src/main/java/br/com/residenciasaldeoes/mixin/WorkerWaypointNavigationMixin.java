@@ -61,6 +61,8 @@ abstract class WorkerWaypointNavigationMixin {
             return false;
         }
         if (!(mob instanceof Villager worker)) return false;
+        // A shortcut between safe nodes can still cut through another animal.
+        if (br.com.kraftcity.industry.FarmerLogistics.walkingLivestockRoute(worker, path)) return true;
         if(next==path.getNodeCount()-1){
             if(VillagerResidenceEvents.returningFromWork(worker)
                     ||ResidentialLadderRoute.approachingLanding(worker,path.getTarget()))return true;

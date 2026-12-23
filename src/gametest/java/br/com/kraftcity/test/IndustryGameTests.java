@@ -1986,7 +1986,8 @@ public final class IndustryGameTests {
         checksEveningDiscard(h,Profession.BUTCHER,Items.EGG);
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_shifts")
+    // Each test controls the shared world clock through the end of its shift.
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=45,environment="residenciasaldeoes:batch/kc153_shepherd_shift")
     public static void shepherd_waits_for_the_evening_bound_chest(GameTestHelper h){
         checksEveningDiscard(h,Profession.SHEPHERD,br.com.kraftcity.test.ForgeFixtures.wool(net.minecraft.world.item.DyeColor.WHITE).asItem());
     }

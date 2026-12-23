@@ -207,6 +207,11 @@ public final class FarmerLogistics {
         return result;
     }
 
+    public static boolean walkingLivestockRoute(Villager worker, Path path) {
+        var route = LIVESTOCK_ROUTES.get(worker);
+        return route != null && route.path() == path;
+    }
+
     static void stopLivestockRoute(Villager worker,net.minecraft.world.entity.animal.Animal animal){
         var route=LIVESTOCK_ROUTES.get(worker);
         if(route!=null&&route.animal().equals(animal.getUUID())&&route.path()==worker.getNavigation().getPath())
@@ -237,13 +242,18 @@ public final class FarmerLogistics {
     static boolean clearOfNearbyLivestock(ServerLevel level,net.minecraft.world.entity.Mob traveler,Path path){
         int first=path.getNextNodeIndex();
         int end=Math.min(path.getNodeCount(),first+3);
+        var from=traveler.position();
         for(int i=first;i<end;i++){
             var feet=path.getEntityPosAtNode(traveler,i);
-            if(traveler.position().distanceToSqr(feet)<.36)continue;
-            var box=traveler.getBoundingBox().move(feet.subtract(traveler.position())).inflate(.08,0,.08);
-            if(!level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,box,
-                    animal->animal!=traveler&&animal.isAlive()&&animal.isPushable()).isEmpty())
-                return false;
+            int steps=Math.clamp((int)Math.ceil(from.distanceTo(feet)*2),1,6);
+            for(int step=1;step<=steps;step++){
+                var point=from.lerp(feet,step/(double)steps);
+                if(traveler.position().distanceToSqr(point)<.36)continue;
+                var box=traveler.getBoundingBox().move(point.subtract(traveler.position())).inflate(.08,0,.08);
+                if(!level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,box,
+                        animal->animal!=traveler&&animal.isAlive()&&animal.isPushable()).isEmpty())return false;
+            }
+            from=feet;
         }
         return true;
     }
@@ -1011,6 +1021,9 @@ public final class FarmerLogistics {
     private static int approachDiscard(ServerLevel level,Villager worker,BlockPos pos,EmploymentData.Station station,int[] offers){
         var tile=DiscardChests.capability(level,pos);
         if(station!=null&&IndustrialWork.eveningOnly(station.profession)){
+            var pen=IndustrialWork.area(level,station);
+            if(pen.contains(Vec3.atBottomCenterOf(pos))&&!pen.contains(worker.position())
+                    &&ButcherFence.enterSupplyPen(level,station,worker))return 0;
             return br.com.kraftcity.commerce.BakerWork.approachTarget(level,worker,pos,
                 ()->approachBakeryDiscard(level,worker,station,pos,offers));
         }
