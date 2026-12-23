@@ -14,6 +14,7 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.*;
@@ -56,6 +57,8 @@ public final class BuilderVisualCheck {
     private static boolean capturedPaperUses;
     private static int hirePaymentWait;
     private static boolean recipeSceneStarted,capturedRecipeBook;
+    private static String recipeBookState="waiting for the crafting screen";
+    private static volatile String serverRecipeState="waiting for the server inventory";
     private static volatile boolean recipeFixtureClosed;
     private static volatile boolean thirdRowTransferVerified;
     private static boolean activationCloseRequested;
@@ -96,6 +99,15 @@ public final class BuilderVisualCheck {
             p.getInventory().setItem(18+slot,new ItemStack(RECIPE_CENTERS.get(slot)));
         p.getInventory().setItem(23,new ItemStack(Items.SPRUCE_PLANKS,8));
         p.inventoryMenu.broadcastChanges();
+        var minecraft=p.level().getServer();
+        serverRecipeState=MAIN_RECIPES.stream().map(name->{
+            var id=Identifier.fromNamespaceAndPath("residenciasaldeoes",name);
+            var key=ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE,id);
+            var advancement=minecraft.getAdvancements().get(Identifier.fromNamespaceAndPath(
+                id.getNamespace(),"recipes/decorations/"+name));
+            return name+" registered="+minecraft.getRecipeManager().byKey(key).isPresent()
+                +" known="+p.getRecipeBook().contains(key)+" rewards="+(advancement==null?"missing":advancement.value().rewards().recipes());
+        }).toList().toString();
         level.setBlockAndUpdate(RECIPE_TABLE,Blocks.CRAFTING_TABLE.defaultBlockState());
         ForgeFixtures.useBlock(level.getBlockState(RECIPE_TABLE), level, RECIPE_TABLE, p, InteractionHand.MAIN_HAND,
             new BlockHitResult(Vec3.atCenterOf(RECIPE_TABLE),Direction.UP,RECIPE_TABLE,false));
@@ -114,10 +126,12 @@ public final class BuilderVisualCheck {
             .flatMap(collection -> collection.getRecipes().stream())
             .map(recipe -> recipe.display().result().resolveForFirstStack(net.minecraft.util.context.ContextMap.EMPTY).getItem())
             .collect(java.util.stream.Collectors.toSet());
-        for (String name : MAIN_RECIPES) {
-            var id = Identifier.fromNamespaceAndPath("residenciasaldeoes", name);
-            if (!renderedResults.contains(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(id))) return false;
-        }
+        var missing=MAIN_RECIPES.stream()
+            .filter(name->!renderedResults.contains(net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(
+                Identifier.fromNamespaceAndPath("residenciasaldeoes",name))))
+            .toList();
+        recipeBookState="missing="+missing+", book visible="+recipeBook(screen).isVisible();
+        if(!missing.isEmpty())return false;
         if(!recipeBook(screen).isVisible()){
             screen.children().stream().filter(ImageButton.class::isInstance).map(ImageButton.class::cast)
                 .findFirst().orElseThrow().onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
@@ -325,7 +339,8 @@ public final class BuilderVisualCheck {
     public static void tick(Minecraft mc,int unused){
         total++;
         if(setupFailure!=null)throw setupFailure;
-        check(total<2400,"fixture timed out phase "+phase+" at "+age+" with "+mc.gui.screen());
+        check(total<2400,"fixture timed out phase "+phase+" at "+age+" with "+mc.gui.screen()
+            +(recipeSceneStarted?" ("+recipeBookState+"; server="+serverRecipeState+")":""));
         if(phase==0&&!setupReady){prepare(mc);return;}
         age++;
         if(phase==0&&age==67&&!paymentFlow(mc)){age=66;return;}

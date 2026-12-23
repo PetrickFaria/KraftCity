@@ -52,7 +52,15 @@ public final class MilitaryGameTests {
         check(result.equals("ok"),"Military hire "+result+" tracked="+(l.getEntity(v.getUUID())==v));
         return new F(l,s,v,player,home,p);
     }
-    private static <T extends Mob>T mob(F f,EntityType<T> type,int dx){var v=type.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setNoAi(true);v.setPos(f.p.getX()+dx+.5,f.p.getY()+1,f.p.getZ()+.5);f.l.addFreshEntity(v);return v;}
+    private static <T extends Mob>T mob(F f,EntityType<T> type,int dx){
+        var mob=type.create(f.l,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        mob.setNoAi(true);
+        // Match GameTestHelper.spawn and prevent distant test players from despawning the opponent.
+        mob.setPersistenceRequired();
+        mob.setPos(f.p.getX()+dx+.5,f.p.getY()+1,f.p.getZ()+.5);
+        check(f.l.addFreshEntity(mob),"Military fixture could not register "+type);
+        return mob;
+    }
     private static void clearTestHostiles(F f){
         f.l.getEntitiesOfClass(Monster.class,f.v.getBoundingBox().inflate(40)).forEach(Entity::discard);
     }
@@ -61,9 +69,11 @@ public final class MilitaryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1350,environment="residenciasaldeoes:batch/military_travel_defense")
     public static void guard_archer_defends_outside_post_range_and_resumes_the_commute(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(245760,0,196608));
-        for(int x=8;x<=64;x+=8)area.include(h.absolutePos(new BlockPos(x,38,8)).offset(area.offset));
+        var post=h.absolutePos(new BlockPos(8,38,8)).offset(area.offset);
+        area.include(post.offset(-6,0,-6),post.offset(48,0,4));
         area.whenReady(h,()->{
             var f=fixture(h,38,area.offset);
+            clearTestHostiles(f);
             for(var pos:BlockPos.betweenClosed(f.p.offset(-2,0,-4),f.p.offset(48,0,4)))
                 if(!pos.equals(f.p))f.l.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
             mode(f,Military.Mode.GUARD);
@@ -74,13 +84,16 @@ public final class MilitaryGameTests {
             f.v.setOnGround(true);
             f.v.setNoAi(false);
             var attacker=mob(f,net.minecraft.world.entity.EntityTypes.SKELETON,35);
+            check(f.l.getEntity(attacker.getUUID())==attacker,"Transit attacker was not registered");
             attacker.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
             check(f.v.hurtServer((net.minecraft.server.level.ServerLevel) f.v.level(), attacker.damageSources().mobAttack(attacker),1),"Archer did not receive the attack in transit");
             float health=attacker.getHealth();
             h.startSequence().thenWaitUntil(()->check(Military.defendingDuringTravel(f.v),"Hit did not start transit defence"))
                 .thenWaitUntil(()->check(attacker.getHealth()<health&&f.s.countItem(Items.ARROW)<8,
                     "Archer failed to hit the attacker outside the post's firing range: "+f.v.position()
-                    +" / "+attacker.position()+" / "+f.s.military+" / "+f.s.countItem(Items.ARROW)))
+                    +" / "+attacker.position()+" / "+f.s.military+" / "+f.s.countItem(Items.ARROW)
+                    +" alive="+attacker.isAlive()+" visible="+f.v.hasLineOfSight(attacker)
+                    +" duty="+Military.onDuty(f.l,f.s)))
                 .thenExecute(attacker::discard)
                 .thenWaitUntil(()->check(f.v.distanceToSqr(Vec3.atBottomCenterOf(f.p.above()))<.04
                     &&!Military.defendingDuringTravel(f.v)&&Military.mode(f.s)==Military.Mode.GUARD,
@@ -1070,15 +1083,17 @@ public final class MilitaryGameTests {
     public static void archer_hits_a_creeper_at_nineteen_blocks_without_leaving_guard(GameTestHelper h) {
         var area = new IsolatedGameTestArea(h, new BlockPos(166912, 0, 135168));
         var post = h.absolutePos(new BlockPos(8, 46, 8)).offset(area.offset);
-        area.include(post.east(20));
+        area.include(post.offset(-6,0,-6),post.offset(21,0,4));
         area.whenReady(h, () -> {
             var f = fixture(h, 46, area.offset);
+            clearTestHostiles(f);
             for (int x = 1; x <= 21; x++) f.l.setBlockAndUpdate(f.p.east(x), Blocks.STONE.defaultBlockState());
             mode(f, Military.Mode.GUARD);
             f.s.equipment.setItem(0, new ItemStack(Items.BOW));
             f.s.setItem(0, new ItemStack(Items.ARROW, 5));
             Military.bind(f.s, f.v);
             var creeper = mob(f, net.minecraft.world.entity.EntityTypes.CREEPER, 20);
+            check(f.l.getEntity(creeper.getUUID())==creeper,"Guard target was not registered");
             var center = f.v.position();
             float health = creeper.getHealth();
             h.startSequence().thenExecuteFor(25, () -> {
@@ -1087,7 +1102,10 @@ public final class MilitaryGameTests {
                 check(f.s.getItem(0).getCount() == 5, "Guard fired outside the bow radius");
             }).thenExecute(() -> creeper.setPos(center.add(19, 0, 0)))
                 .thenWaitUntil(() -> {
-                    check(Military.target(f.l, f.s, f.v) == creeper, "Creeper at 19 blocks was not acquired");
+                    var selected=Military.target(f.l,f.s,f.v);
+                    check(selected==creeper,"Creeper at 19 blocks was not acquired: selected="+selected
+                        +" distance="+Math.sqrt(f.v.distanceToSqr(creeper))+" alive="+creeper.isAlive()
+                        +" visible="+f.v.hasLineOfSight(creeper)+" duty="+Military.onDuty(f.l,f.s));
                     Military.combat(f.l, f.s, f.v, creeper);
                     check(creeper.getHealth() < health, "Arrow has not hit the Creeper at 19 blocks");
                 }).thenExecute(() -> {

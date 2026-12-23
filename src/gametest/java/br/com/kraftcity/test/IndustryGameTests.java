@@ -3802,6 +3802,8 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=270,environment="residenciasaldeoes:batch/kc130_hive_stock")
     public static void apiary_saves_occupied_nest_and_replaces_it_on_an_isolated_fence(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(102400,0,106496));
+        var expectedPost=h.absolutePos(new BlockPos(8,70,8)).offset(area.offset);
+        area.include(expectedPost.offset(-10,0,-10),expectedPost.offset(6,0,6));
         area.whenReady(h,()->{
             // The wider apiary can otherwise see fences and hives left by nearby batches.
             var f=fixture(h,Profession.BEEKEEPER,68,area.offset,post->{});
@@ -4533,6 +4535,8 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=780,environment="residenciasaldeoes:batch/breeder_replacements")
     public static void escaped_cow_and_chicken_release_their_places_for_live_replacements(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(267264,0,196608));
+        var expectedPost=h.absolutePos(new BlockPos(8,26,8)).offset(isolated.offset);
+        isolated.include(expectedPost.offset(-6,0,-6),expectedPost.offset(6,0,9));
         isolated.whenReady(h,()->{
             var f=fixture(h,Profession.BREEDER,24,isolated.offset,post->{});
             var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -4573,6 +4577,12 @@ public final class IndustryGameTests {
                 .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Recovery left the gate open"))
                 .thenExecute(()->{
                     check(h.getTick()<=600,"The two separate gate crossings did not finish within the recovery window");
+                    var recoveredGate=f.l.getBlockState(gate);
+                    // Vanilla can face the opener when the gate swings. Verify that
+                    // later work preserves the actual gate that closed after recovery.
+                    check(recoveredGate.is(Blocks.OAK_FENCE_GATE)
+                        &&recoveredGate.getValue(FenceGateBlock.FACING).getAxis()==Direction.Axis.Z
+                        &&!recoveredGate.getValue(FenceGateBlock.POWERED),"Recovery changed the manual pen entrance");
                     oldCow.hurtServer((net.minecraft.server.level.ServerLevel) oldCow.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fellOutOfWorld(),100);
                     oldHen.hurtServer((net.minecraft.server.level.ServerLevel) oldHen.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fellOutOfWorld(),100);
                     check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(f.s)==0,"Death left a ghost quota");
@@ -4593,9 +4603,12 @@ public final class IndustryGameTests {
                             check(elapsed<=170,"Replacement admission exceeded observation and approach time: "+elapsed
                                 +" ticks, worker="+f.v.position()+", cow="+newCow.position()+", hen="+newHen.position());
                             var loaded=EmploymentData.load(EmploymentData.get(f.l).save(new CompoundTag())).station(f.s.id);
-                            check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(loaded)==2
-                                &&area.contains(newCow.position())&&area.contains(newHen.position())
-                                &&f.l.getBlockState(gate).equals(gateState),"Replacement herd or manual gate did not persist");
+                            check(br.com.kraftcity.industry.ButcherWork.recordedAnimalCount(loaded)==2,
+                                "Replacement herd did not persist in the station");
+                            check(area.contains(newCow.position())&&area.contains(newHen.position()),
+                                "A replacement escaped: "+newCow.position()+" / "+newHen.position());
+                            check(f.l.getBlockState(gate).equals(recoveredGate),
+                                "Manual gate state changed: "+f.l.getBlockState(gate));
                             newCow.discard();newHen.discard();f.v.discard();isolated.release();
                         }).thenSucceed();
                 });
@@ -7763,6 +7776,13 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=430,environment="residenciasaldeoes:batch/lumberjack_extra_forest_drops")
     public static void lumberjack_physically_collects_only_forest_drops_up_to_three_blocks_beyond_the_edge(GameTestHelper h){
+        var loaded=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var post=h.absolutePos(new BlockPos(8,38,8));
+        loaded.include(post.offset(-6,0,-13),post.offset(18,0,10));
+        loaded.whenReady(h,()->exerciseForestDrops(h,loaded));
+    }
+
+    private static void exerciseForestDrops(GameTestHelper h,IsolatedGameTestArea loaded){
         var f=fixture(h,Profession.LUMBERJACK,36,post->{});
         for(var floor:BlockPos.betweenClosed(f.p.offset(-3,-1,-7),f.p.offset(13,-1,10)))
             f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
@@ -7820,8 +7840,12 @@ public final class IndustryGameTests {
         var outside=new boolean[1];
         h.startSequence().thenWaitUntil(()->{
             outside[0]|=!area.contains(f.v.position());
-            check(List.of(inner,one,two,three,log,stick,apple,overlapping).stream().noneMatch(ItemEntity::isAlive),
-                "Worker did not finish legitimate pickups from "+f.v.position()+" at "+f.v.getNavigation().getTargetPos());
+            var outstanding=List.of(inner,one,two,three,log,stick,apple,overlapping).stream()
+                .filter(ItemEntity::isAlive).toList();
+            check(outstanding.isEmpty(),
+                "Worker did not finish legitimate pickups from "+f.v.position()+" at "+f.v.getNavigation().getTargetPos()
+                +" remaining="+outstanding.stream().map(item->item.getItem()+" at "+item.position()).toList()
+                +" second="+second.position()+" at "+second.getNavigation().getTargetPos());
         }).thenWaitUntil(()->check(outside[0]&&area.contains(f.v.position()),"Worker did not leave and return physically"))
             .thenExecuteFor(50,()->{
                 check(List.of(four,reserved,blocked,unrelated).stream().allMatch(ItemEntity::isAlive),
@@ -7833,7 +7857,11 @@ public final class IndustryGameTests {
                 check(forester.countItem(Items.ACACIA_SAPLING)==7&&f.s.countItem(Items.ACACIA_SAPLING)==0,
                     "The second lumberjack lost its drop or the two workers duplicated it");
                 check(IndustrialWork.area(f.l,f.s).equals(area),"Collection expanded the chopping volume");
-            }).thenExecute(()->{f.v.setNoAi(true);second.setNoAi(true);}).thenSucceed();
+            }).thenExecute(()->{
+                f.v.setNoAi(true);
+                second.setNoAi(true);
+                loaded.release();
+            }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=290,environment="residenciasaldeoes:batch/lumberjack_vertical_forest_drops")

@@ -1941,12 +1941,7 @@ public final class BuilderGameTests {
         // Keep all five crews outside recruitment range of other GameTest fixtures.
         var area=new IsolatedGameTestArea(h,new BlockPos(22528,0,22528));
         var start=h.absolutePos(new BlockPos(8,2,8)).offset(area.offset).east(12);
-        for(int level=0;level<5;level++){
-            var site=start.south(level*14);
-            area.include(site);
-            area.include(site.south(3));
-            area.include(site.west(16));
-        }
+        area.include(start.offset(-16,0,-4),start.offset(8,0,62));
         area.whenReady(h,()->exerciseBuilderCadence(h,area));
     }
 
@@ -2332,6 +2327,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/builder_vanilla_support")
     public static void vanilla_floor_wall_gravity_and_paired_blocks_keep_their_real_support(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseVanillaBlockSupport);
+    }
+
+    private static void exerciseVanillaBlockSupport(GameTestHelper h){
         var f=fixture(h);
         var door=Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING,Direction.WEST);
         var trap=Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.FACING,Direction.EAST);

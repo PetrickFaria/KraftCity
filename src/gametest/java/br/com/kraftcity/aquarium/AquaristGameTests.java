@@ -545,6 +545,12 @@ public final class AquaristGameTests {
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_wide_approach",maxTicks=720)
     public static void aquarium_crosses_a_wide_surface_from_the_actual_staircase(GameTestHelper h) {
         var post=h.absolutePos(new BlockPos(6,2,6));
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(post.offset(-8,0,-6),post.offset(8,0,18));
+        area.whenReady(h,()->exerciseWideStaircase(h,post,area));
+    }
+
+    private static void exerciseWideStaircase(GameTestHelper h,BlockPos post,br.com.kraftcity.test.IsolatedGameTestArea area) {
         var home=post.offset(6,0,16);
         var f=fixture(h,post,home);
         for(var floor:BlockPos.betweenClosed(post.offset(-8,0,6),post.offset(8,0,18)))
@@ -577,6 +583,7 @@ public final class AquaristGameTests {
                     && AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>15,
                     "Aquarist did not reach the submerged post through the outer rim: "+f.worker.position()+" "+AquaristWork.status(f.post));
             f.worker.setNoAi(true);
+            area.release();
         });
     }
 

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -125,31 +126,39 @@ public final class BuilderSafety {
 
     static boolean evacuate(ServerLevel level, AABB area) {
         var occupants = level.getEntitiesOfClass(Villager.class, area, v -> resident(level, v));
-        for (var resident : occupants) findExit(level, resident, area);
-        return !occupants.isEmpty();
+        if (occupants.isEmpty()) return false;
+        var reserved = new LinkedHashSet<BlockPos>();
+        for (var resident : occupants) findExit(level, resident, area, reserved);
+        return true;
     }
 
-    private static void findExit(ServerLevel level, Villager resident, AABB area) {
+    private static void findExit(ServerLevel level, Villager resident, AABB area, Set<BlockPos> reserved) {
         if (resident.isNoAi() || resident.isPassenger() || ResidentWaterEscape.active(resident)) return;
         long now = level.getGameTime();
         var last = EXITS.get(resident);
-        if (last != null && now < last.retry) return;
         var navigation = resident.getNavigation();
         var current = navigation.getPath();
-        var from = resident.blockPosition();
+        boolean hasExit = current != null && current.canReach() && !area.intersects(resident.getBoundingBox()
+                .move(Vec3.atBottomCenterOf(current.getTarget()).subtract(resident.position())));
+        boolean sharedExit = hasExit && reserved.contains(current.getTarget());
+        if (last != null && now < last.retry && !sharedExit) {
+            if (hasExit) reserved.add(current.getTarget());
+            return;
+        }
         BlockPos avoid = last == null ? null : last.avoid;
-        if (current != null && current.canReach() && !area.intersects(resident.getBoundingBox()
-                .move(Vec3.atBottomCenterOf(current.getTarget()).subtract(resident.position())))) {
+        if (hasExit && !sharedExit) {
             boolean progressing = last == null || last.path != current
                 || resident.position().distanceToSqr(last.checkpoint) > .09;
             if (progressing) {
                 if (!current.isDone()) {
+                    reserved.add(current.getTarget());
                     EXITS.put(resident,new Exit(current,resident.position(),now+30,null));
                     return;
                 }
                 // Vanilla can finish a route up to half a block early while the body still overlaps.
                 var center = BuilderAccess.standingAt(level,resident,current.getTarget());
                 if (center != null && resident.distanceToSqr(center) < 1) {
+                    reserved.add(current.getTarget());
                     resident.getMoveControl().setWantedPosition(center.x,center.y,center.z,Employment.WALK_SPEED);
                     EXITS.put(resident,new Exit(current,resident.position(),now+20,null));
                     return;
@@ -160,11 +169,13 @@ public final class BuilderSafety {
         if (resident.isSleeping()) resident.stopSleeping();
         FarmerLogistics.stopRoute(resident);
         for (int clearance : new int[]{2,1}) {
-            var exits = exits(level,resident,from,area,clearance);
+            var exits = exits(level,resident,resident.blockPosition(),area,clearance);
+            exits.removeAll(reserved);
             if (exits.isEmpty()) continue;
             if (exits.size()>1) exits.remove(avoid);
             var path = BakerWork.withLongPathSearch(resident, () -> navigation.createPath(exits,0));
             if (path != null && path.canReach() && navigation.moveTo(path,Employment.WALK_SPEED)) {
+                reserved.add(path.getTarget());
                 EXITS.put(resident,new Exit(path,resident.position(),now+30,avoid));
                 return;
             }

@@ -31,6 +31,11 @@ public final class WorkerActor extends ServerPlayer {
             @Override public void send(Packet<?> packet) {}
             @Override public void send(Packet<?> packet, ChannelFutureListener listener) {}
         };
+        // Vanilla rebinds the UUID's advancement tracker in ServerPlayer's constructor.
+        // Placement needs the owner's identity for protection hooks, while rewards
+        // such as recipe unlocks must still go to the connected owner.
+        var connectedOwner = level.getServer().getPlayerList().getPlayer(profile.id());
+        if (connectedOwner != null) connectedOwner.getAdvancements().setPlayer(connectedOwner);
     }
 
     public static WorkerActor get(ServerLevel level, GameProfile profile) {

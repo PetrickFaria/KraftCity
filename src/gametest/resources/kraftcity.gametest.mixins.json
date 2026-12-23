@@ -3,7 +3,8 @@
   "minVersion": "0.8",
   "package": "br.com.kraftcity.test.mixin",
   "mixins": [
-    "GameTestGridMixin"
+    "GameTestGridMixin",
+    "GameTestFixtureChunksMixin"
   ],
   "injectors": {
     "defaultRequire": 1
