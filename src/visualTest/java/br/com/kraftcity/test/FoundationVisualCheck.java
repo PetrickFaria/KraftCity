@@ -38,6 +38,7 @@ public final class FoundationVisualCheck {
     private static final List<String> WOODS=List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped");
     private static final BlockPos STUMPS=new BlockPos(27,-58,30);
     private static int paletteDelay;
+    private static int offSyncWait;
     private static ItemStack heldBeforeServingCapture=ItemStack.EMPTY;
     private FoundationVisualCheck() {}
 
@@ -154,6 +155,14 @@ public final class FoundationVisualCheck {
             }
             toggle(mc);
         }
+        if (ticks == 736) {
+            if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())
+                    || br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF) {
+                if (++offSyncWait >= 100) throw new IllegalStateException("Limits toggle did not synchronize");
+                paletteDelay++;
+                return;
+            }
+        }
         if (ticks == 740) {
             mc.player.closeContainer();
             server.execute(() -> server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),35.5,-54,22.5, java.util.Set.of(),180F,25F, true));
@@ -216,8 +225,8 @@ public final class FoundationVisualCheck {
             player.teleportTo(server.overworld(),35.5,-54,22.5, java.util.Set.of(),180F,25F, true);
         });
         if (ticks == 830) {
-            if (previews().stream().noneMatch(e -> e.pos().equals(SECOND) && !e.permanent())
-                    || br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF) throw new IllegalStateException("Limits toggle did not synchronize");
+            if (br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF)
+                throw new IllegalStateException("Limits did not remain off");
             Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.gameRenderer.mainRenderTarget(), 1, message -> {});
             System.out.println("KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED");
         }

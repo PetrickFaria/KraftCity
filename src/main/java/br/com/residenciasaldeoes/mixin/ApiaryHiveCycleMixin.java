@@ -66,17 +66,20 @@ public abstract class ApiaryHiveCycleMixin {
     }
 
     @org.spongepowered.asm.mixin.injection.Redirect(method = "releaseOccupant", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/level/block/entity/BeehiveBlockEntity$Occupant;createEntity(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/entity/Entity;"))
-    private static Entity kraftcity$recordPollinationCooldown(BeehiveBlockEntity.Occupant occupant, Level world, BlockPos pos) {
-        var entity = occupant.createEntity(world,pos);
-        if (!(entity instanceof Bee bee) || !(world instanceof ServerLevel level)) return entity;
-        var data = bee.getPersistentData();
-        int original = data.getIntOr(KRAFTCITY$ORIGINAL_MINIMUM,0);
-        data.remove(KRAFTCITY$ORIGINAL_MINIMUM);
-        if (original > 0 && !bee.hasNectar() && ApiaryWork.reconcileStoredBond(level,data)) {
-            long cooldown = Math.max(0,original + 1L - occupant.ticksInHive());
-            if (cooldown > 0) data.putLong(ApiaryWork.POLLINATE_AFTER,level.getGameTime()+cooldown);
+            target = "Lnet/minecraft/world/level/Level;addFreshEntity(Lnet/minecraft/world/entity/Entity;)Z"))
+    private static boolean kraftcity$recordPollinationCooldown(Level world,Entity entity,Level source,BlockPos pos,
+            BlockState state,BeehiveBlockEntity.Occupant occupant,List<?> released,
+            BeehiveBlockEntity.BeeReleaseStatus status,BlockPos flower) {
+        if (entity instanceof Bee bee && world instanceof ServerLevel level) {
+            // Native release drops off the nectar between entity creation and registration.
+            var data = bee.getPersistentData();
+            int original = data.getIntOr(KRAFTCITY$ORIGINAL_MINIMUM,0);
+            data.remove(KRAFTCITY$ORIGINAL_MINIMUM);
+            if (original > 0 && !bee.hasNectar() && ApiaryWork.reconcileStoredBond(level,data)) {
+                long cooldown = Math.max(0,original + 1L - occupant.ticksInHive());
+                if (cooldown > 0) data.putLong(ApiaryWork.POLLINATE_AFTER,level.getGameTime()+cooldown);
+            }
         }
-        return entity;
+        return world.addFreshEntity(entity);
     }
 }

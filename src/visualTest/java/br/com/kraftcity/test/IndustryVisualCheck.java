@@ -252,7 +252,7 @@ public final class IndustryVisualCheck {
             if(!menu.settingsPage)press(mc,"›");
             if(!captureReady("visual-farmer-discard-linked.png"))return false;
             press(mc,"Desvincular Baú");
-            check(mc.gui.screen() instanceof net.minecraft.client.gui.screens.ConfirmScreen,"No unlink confirmation");
+            check(mc.gui.screen() instanceof br.com.kraftcity.client.gui.KraftConfirmScreen,"No unlink confirmation");
         }
         if(phase==24){
             if(!captureReady("visual-farmer-discard-confirm.png"))return false;

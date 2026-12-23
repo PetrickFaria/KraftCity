@@ -1,6 +1,5 @@
 package br.com.kraftcity.test;
 
-import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
 import br.com.kraftcity.employment.Profession;
@@ -49,7 +48,7 @@ public final class WorkerConversionGameTests {
         ((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(11, 11);
         level.setBlockAndUpdate(post,WorkModule.generic(profession.sector).defaultBlockState());
         var station=((WorkBlockEntity)level.getBlockEntity(post)).station();
-        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"ConversionTest"));
+        var player=br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level,new GameProfile(UUID.randomUUID(),"ConversionTest"));
         player.setPos(Vec3.atBottomCenterOf(post.south()));
         station.setItem(31,new ItemStack(Items.EMERALD,64));
         var worker=resident(level,home);

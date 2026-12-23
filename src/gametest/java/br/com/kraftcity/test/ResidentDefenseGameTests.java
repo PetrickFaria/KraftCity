@@ -93,7 +93,7 @@ public final class ResidentDefenseGameTests {
     public static void creeper_ignores_resident_and_still_uses_vanilla_fuse_against_player(GameTestHelper h) {
         start(h, 168960, false, scene -> {
             var creeper = spawn(scene, net.minecraft.world.entity.EntityTypes.CREEPER, 2);
-            var player = br.com.kraftcity.compat.WorkerActor.get(scene.level,
+            var player = ForgeFixtures.survivalPlayer(scene.level,
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "CreeperTarget"));
             var initialHealth = scene.villager.getHealth();
             h.startSequence().thenExecuteFor(45, () -> {

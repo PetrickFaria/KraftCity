@@ -215,7 +215,9 @@ public final class VisualClientCheck {
                 courierApproaches(level,true);
                 var courier=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                 courier.snapTo(1.5,-58,10.5,0F,0F);courier.setAge(0);level.addFreshEntity(courier);
-                var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);data.link(level,home,courier);
+                var data=br.com.residenciasaldeoes.data.ResidenceData.get(level);
+                var linked=data.link(level,home,courier);
+                if(!"ok".equals(linked))throw new IllegalStateException("Could not register the visual courier: "+linked);
                 long payment=data.nextProductionDawnEventId();anchor.recordDailyProduction(payment,17);
                 data.queueCollection(data.home(level,home),payment,level.getGameTime());
             });
@@ -234,7 +236,7 @@ public final class VisualClientCheck {
             // The configured trip limit is 15, so a 17-fragment collection is
             // intentionally delivered in two physical trips. Validate total
             // conservation only after the anchor and courier have both finished.
-            if(depositCaptured&&!graphicalDeliveryVerified&&clientTicks-lastCourierIntegrityCheckTick>=10){
+            if(courierStarted&&!graphicalDeliveryVerified&&clientTicks-lastCourierIntegrityCheckTick>=10){
                 lastCourierIntegrityCheckTick=clientTicks;
                 var server=mc.getSingleplayerServer();
                 server.execute(()->{
@@ -254,7 +256,7 @@ public final class VisualClientCheck {
                     }
                     courierState="chest="+deposited+" anchor="+anchor.countItem(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())
                         +" pending="+anchor.getPendingFragments()+" openers="+chest.getCombinedOpeners()+route;
-                    if(!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
+                    if(depositCaptured&&!courierInFlight&&anchor.isEmpty()&&anchor.getPendingFragments()==0){
                         long loose=level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                                 net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(anchorPos)).inflate(48.0D),item->item.getItem().is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()))
                                 .stream().mapToLong(item->item.getItem().getCount()).sum();

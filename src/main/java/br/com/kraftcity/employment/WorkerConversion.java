@@ -55,7 +55,7 @@ public final class WorkerConversion {
     public static boolean addOutcome(Level level,Mob source,Entity outcome){
         if(level instanceof ServerLevel server&&source instanceof Villager worker&&outcome instanceof ZombieVillager zombie){
             boolean added=level.addFreshEntity(outcome);
-            if(added)infected(server,worker,zombie);
+            if(added)br.com.residenciasaldeoes.VillagerResidenceEvents.finishResidentInfection(server,worker,zombie);
             return added;
         }
         if(!(level instanceof ServerLevel server)||!(source instanceof ZombieVillager)||!(outcome instanceof Villager))

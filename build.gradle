@@ -141,7 +141,7 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
                 }
                 definitions[id] = [type: 'minecraft:function', function: "residenciasaldeoes:${id}",
                         environment: environment.group(1), structure: structure.group(1),
-                        max_ticks: maximum.find() ? maximum.group(1).toInteger() : 100]
+                        max_ticks: maximum.find() ? maximum.group(1).toInteger() : 100, sky_access: true]
             }
         }
         def residenceResets = ['physical', 'full', 'dawn', 'floor', 'missing', 'available', 'index', 'lid', 'doors',
@@ -155,9 +155,15 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
         batches.mkdirs()
         instances.mkdirs()
         definitions.values().collect { it.environment.substring('residenciasaldeoes:batch/'.length()) }.toSet().each { name ->
-            def environment = residenceResets.contains(name)
-                    ? [type: 'residenciasaldeoes:clear_residence_fixture']
-                    : [type: 'minecraft:all_of', definitions: []]
+            def settings = [
+                    [type: 'minecraft:clock_time', clock: 'minecraft:overworld', time: 1000],
+                    [type: 'minecraft:weather', weather: 'clear']
+            ]
+            if (name == 'aquarist_five_births') {
+                settings.add([type: 'minecraft:game_rules', rules: ['minecraft:advance_time': false, 'minecraft:advance_weather': false]])
+            }
+            if (residenceResets.contains(name)) settings.add([type: 'residenciasaldeoes:clear_residence_fixture'])
+            def environment = [type: 'minecraft:all_of', definitions: settings]
             new File(batches, "${name}.json").setText(groovy.json.JsonOutput.toJson(environment) + '\n', 'UTF-8')
         }
         definitions.each { id, definition ->
@@ -172,6 +178,8 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.TestInstanceBlockEntity;
 import net.minecraftforge.eventbus.api.listener.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.RegisterEvent;
@@ -187,6 +195,14 @@ ${registrations}
 
     private static void execute(GameTestHelper helper, CheckedTest test) {
         try {
+            // These fixtures specify their own walls and may extend beyond the template.
+            // Remove the 26.4.1 runner's enclosure before installing any fixture blocks.
+            BlockPos testBlock = helper.absolutePos(BlockPos.ZERO)
+                    .subtract(TestInstanceBlockEntity.getStructurePos(BlockPos.ZERO));
+            if (!(helper.getLevel().getBlockEntity(testBlock) instanceof TestInstanceBlockEntity instance)) {
+                throw helper.throwing("Missing GameTest fixture block");
+            }
+            instance.removeBarriers();
             test.run(helper);
         } catch (RuntimeException error) {
             throw error;

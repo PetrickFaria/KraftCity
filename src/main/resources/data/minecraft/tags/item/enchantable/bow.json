@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "residenciasaldeoes:stone_bow",
+    "residenciasaldeoes:iron_bow",
+    "residenciasaldeoes:gold_bow",
+    "residenciasaldeoes:emerald_bow",
+    "residenciasaldeoes:diamond_bow",
+    "residenciasaldeoes:netherite_bow"
+  ]
+}

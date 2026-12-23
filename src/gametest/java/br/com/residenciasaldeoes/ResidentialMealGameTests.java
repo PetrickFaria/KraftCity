@@ -99,7 +99,7 @@ public final class ResidentialMealGameTests {
         resident.tickCount = 200;
         ResidentHunger.tick(level, resident);
         check(resident.getHealth() == 1 && resident.isAlive(), "starving did not stop at half a heart");
-        resident.setInvulnerableTime(0);
+        resident.damageCooldownTime=0;
         resident.hurtServer((net.minecraft.server.level.ServerLevel) resident.level(), net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer().overworld().damageSources().fall(), 3);
         check(!resident.isAlive(), "starvation protection blocked unrelated lethal damage");
         h.succeed();
@@ -360,7 +360,7 @@ public final class ResidentialMealGameTests {
     public static void all_nine_stumps_have_half_height_and_a_real_composite_support(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(4,4,4));
-        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
+        var player=br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level,new GameProfile(UUID.randomUUID(),"StumpBuilder"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
         var crafting=new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,2,2);
         for(var wood:java.util.List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","crimson","warped")){
@@ -406,7 +406,7 @@ public final class ResidentialMealGameTests {
     public static void oak_stump_supports_and_returns_a_spruce_top(GameTestHelper h){
         var level=h.getLevel();
         var pos=h.absolutePos(new BlockPos(4,4,4));
-        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
+        var player=br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level,new GameProfile(UUID.randomUUID(),"MixedStump"));
         player.setPos(pos.getX()+1.5,pos.getY()+.5,pos.getZ()+.5);
         var stump=net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","oak_stump"));
         level.setBlockAndUpdate(pos,stump.defaultBlockState());
@@ -793,7 +793,7 @@ public final class ResidentialMealGameTests {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(4,4,4));
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
-        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "IronPlateTester"));
+        var player = br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level, new GameProfile(UUID.randomUUID(), "IronPlateTester"));
         var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
         var grid = new net.minecraft.world.inventory.TransientCraftingContainer(player.inventoryMenu,3,3);
         for(int cell=6;cell<9;cell++) grid.setItem(cell,new ItemStack(Items.IRON_INGOT));
@@ -831,7 +831,7 @@ public final class ResidentialMealGameTests {
         var plate = ResidenciasDosAldeoes.IRON_PLATE.get();
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
-        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "RoastCreditTester"));
+        var player = br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level, new GameProfile(UUID.randomUUID(), "RoastCreditTester"));
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
         var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
         var meats = List.of(Items.COOKED_BEEF, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
@@ -855,7 +855,7 @@ public final class ResidentialMealGameTests {
         var saved = net.minecraft.nbt.NbtUtils.writeBlockState(level.getBlockState(pos));
         var drops = Block.getDrops(level.getBlockState(pos), level, pos, null, null, net.minecraft.world.item.ItemStack.EMPTY);
         check(drops.size() == 1 && drops.get(0).get(net.minecraft.core.component.DataComponents.BLOCK_STATE).properties().get("roast_credit")
-                .equals(saved.getCompoundOrEmpty("Properties").getStringOr("roast_credit", "")), "Breaking the plate discarded its credit");
+                .equals(saved.getCompoundOrEmpty("properties").getStringOr("roast_credit", "")), "Breaking the plate discarded its credit");
         level.setBlockAndUpdate(pos, plate.defaultBlockState());
         level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, saved));
         check(IronPlateBlock.add(level, pos, Food.ROAST, 5) == 4 && drainRoast(h, pos) == 6,
@@ -873,7 +873,7 @@ public final class ResidentialMealGameTests {
         for (int oldMeats : new int[]{6,7}) {
             var legacy = net.minecraft.nbt.NbtUtils.writeBlockState(plate.defaultBlockState()
                     .setValue(IronPlateBlock.FOOD, Food.ROAST).setValue(IronPlateBlock.PORTIONS, oldMeats));
-            legacy.getCompoundOrEmpty("Properties").remove("roast_credit");
+            legacy.getCompoundOrEmpty("properties").remove("roast_credit");
             level.setBlockAndUpdate(pos, net.minecraft.nbt.NbtUtils.readBlockState(net.minecraft.core.registries.BuiltInRegistries.BLOCK, legacy));
             check(IronPlateBlock.bites(level.getBlockState(pos)) == 7
                     && IronPlateBlock.add(level, pos, Food.ROAST, 1) == 0, "Legacy plate accepted an overfill");
@@ -1009,14 +1009,17 @@ public final class ResidentialMealGameTests {
         br.com.kraftcity.test.ForgeFixtures.loadEntity(saved, br.com.kraftcity.test.ForgeFixtures.saveEntity(resident));
         check(saved.getEffect(regeneration)!=null&&saved.getEffect(regeneration).getDuration()==300,"Effect lost in entity save");
         saved.baseTick();
+        saved.updateDataBeforeSync();
         check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness tint changed after saving");
         saved.addEffect(vanillaRegeneration);
         saved.baseTick();
+        saved.updateDataBeforeSync();
         check(((FullnessRegeneration.ParticleColor)saved).kraftcity$particleColor()==regeneration.value().getColor(),"Ordinary regeneration retained the fullness tint");
         var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"RegenerationTest"));
         player.setPos(resident.position());
         player.addEffect(new net.minecraft.world.effect.MobEffectInstance(regeneration,300));
         player.baseTick();
+        player.updateDataBeforeSync();
         check(((FullnessRegeneration.ParticleColor)(net.minecraft.world.entity.LivingEntity)player).kraftcity$particleColor()==regeneration.value().getColor(),"Player regeneration changed color");
         h.startSequence().thenExecuteAfter(2,()->{
             check(((FullnessRegeneration.ParticleColor)resident).kraftcity$particleColor()==FullnessRegeneration.PARTICLE_COLOR,"Fullness regeneration did not synchronize green");

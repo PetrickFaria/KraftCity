@@ -2,7 +2,7 @@ package br.com.residenciasaldeoes.mixin;
 
 import br.com.kraftcity.builder.client.BuilderArmsLayer;
 import br.com.kraftcity.employment.client.WorkerPose;
-import br.com.kraftcity.persistence.ItemMetadata;
+import br.com.kraftcity.industry.IndustrialWork;
 import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -23,7 +23,7 @@ public abstract class FarmerHoeLayerMixin {
         if (!(state instanceof ResidentVillagerRenderState resident)) return;
         var worker = resident.villager;
         if (WorkerPose.active(worker) || !WorkerPose.stowed(worker).isEmpty()
-                || worker.isSleeping() && ItemMetadata.copy(worker.getMainHandItem()).getBooleanOr("KCFarmerDisplay", false)) {
+                || worker.isSleeping() && IndustrialWork.isFarmerHoeDisplay(worker.getMainHandItem())) {
             callback.cancel();
         }
     }
@@ -33,7 +33,7 @@ public abstract class FarmerHoeLayerMixin {
         if (!(state instanceof ResidentVillagerRenderState resident)) return;
         var worker = resident.villager;
         var stack = worker.getMainHandItem();
-        if (stack.is(net.minecraft.tags.ItemTags.HOES) && ItemMetadata.copy(stack).getBooleanOr("KCFarmerDisplay", false)) {
+        if (IndustrialWork.isFarmerHoeDisplay(stack)) {
             pose.translate(.05, 0, -.12);
             pose.rotate(Axis.ZP.rotationDegrees(-12));
             pose.rotate(Axis.XP.rotationDegrees(30 * (float) Math.sin(Math.PI * worker.getSwingAnimation(state.ageInTicks - worker.tickCount))));

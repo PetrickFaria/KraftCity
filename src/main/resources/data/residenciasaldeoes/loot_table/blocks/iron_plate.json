@@ -7,9 +7,9 @@
         {
           "type": "minecraft:item",
           "name": "residenciasaldeoes:iron_plate",
-          "functions": [
+          "modifier": [
             {
-              "function": "minecraft:copy_state",
+              "type": "minecraft:copy_state",
               "block": "residenciasaldeoes:iron_plate",
               "properties": [
                 "food",

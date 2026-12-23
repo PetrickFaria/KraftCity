@@ -27,11 +27,13 @@ public final class MaterialEquipmentGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/kraftcity_material_equipment")
     public static void seven_player_bows_shoot_real_arrows_with_wear_and_enchantments(GameTestHelper test) {
         var level = test.getLevel();
-        var player = WorkerActor.get(level, new GameProfile(UUID.randomUUID(), "EquipmentArcher"));
+        var player = ForgeFixtures.survivalPlayer(level, new GameProfile(UUID.randomUUID(), "EquipmentArcher"));
         player.snapTo(test.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)), 0, 0);
         var materials = List.of(Items.OAK_PLANKS, Items.COBBLESTONE, Items.IRON_INGOT, Items.GOLD_INGOT,
             Items.EMERALD, Items.DIAMOND, Items.NETHERITE_INGOT);
         var bows = MaterialEquipment.bows();
+        var target = net.minecraft.world.entity.EntityTypes.ARMOR_STAND.create(level,
+                net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         double previous = 0;
         for (int i = 0; i < bows.size(); i++) {
             var bow = (BowItem)bows.get(i);
@@ -49,9 +51,13 @@ public final class MaterialEquipmentGameTests {
                 "Expected one regular projectile, arrow consumed and bow wear: " + stack
                     + " ammo=" + ammo.getCount() + " wear=" + stack.getDamageValue() + " shots=" + shots.size());
             var arrow = shots.get(0);
-            check(((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage() > previous && (i != 0 || ((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage() == 3),
-                "Unexpected player bow damage: " + ((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage() + " for " + stack);
-            previous = ((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage();
+            float baseDamage = (float) ((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) arrow).kraftcity$baseDamage();
+            var weapon = java.util.Objects.requireNonNull(arrow.getWeaponItem(), "Arrow lost its weapon snapshot");
+            var damage = EnchantmentHelper.modifyDamage(level, weapon, target,
+                    arrow.damageSources().arrow(arrow, player), baseDamage);
+            check(damage > previous && (i != 0 || damage == 3),
+                "Unexpected player bow damage: " + damage + " for " + stack);
+            previous = damage;
             arrow.discard();
             var restored = br.com.kraftcity.persistence.ItemStackNbt.read(br.com.kraftcity.persistence.ItemStackNbt.write(stack));
             check(restored.is(bow) && restored.getDamageValue() == 1

@@ -223,7 +223,7 @@ public final class Blueprint {
             else if(state.isAir()||state.is(Blocks.STRUCTURE_VOID))continue;
             cells.add(new Cell(at,state));
         }
-        if(sort)cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.isSolidRender()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
+        if(sort)cells.sort(Comparator.<Cell>comparingInt(c->c.pos.getY()).thenComparingInt(c->c.state.isSolid()?0:1).thenComparingInt(c->c.pos.getZ()).thenComparingInt(c->c.pos.getX()));
         if(cells.isEmpty())throw new IllegalArgumentException("Esquema sem blocos efetivos");
         if(id==null){
             String digest=fingerprint(size,cells,unresolved);

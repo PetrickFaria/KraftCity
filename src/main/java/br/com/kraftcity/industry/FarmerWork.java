@@ -495,7 +495,8 @@ public final class FarmerWork {
                 net.minecraft.core.Direction.UP,ground,false);
             boolean canInteract = BlockInteraction.canUseItem(actor,InteractionHand.MAIN_HAND,ground,hit);
             if(!canInteract)return false;
-            var result=soil.is(Blocks.ROOTED_DIRT)?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState();
+            var result=soil.is(Blocks.COARSE_DIRT)||soil.is(Blocks.ROOTED_DIRT)
+                ?Blocks.DIRT.defaultBlockState():Blocks.FARMLAND.defaultBlockState();
             if(!IndustrialWork.placeAllowed(l,s,v,ground,result)||s.getItem(slot)!=seed||l.getBlockState(ground)!=soil
                     ||!same(l,s,v,pos,Blocks.AIR.defaultBlockState(),tool))return false;
             var transform=tool.get(net.minecraft.core.component.DataComponents.BLOCK_TRANSFORMER);

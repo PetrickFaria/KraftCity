@@ -37,6 +37,11 @@ import net.minecraftforge.event.level.BlockEvent;
 
 /** Server-thread jobs. Scans are bounded and persisted; no chunk is force loaded. */
 public final class IndustrialWork {
+    public static boolean isFarmerHoeDisplay(ItemStack stack) {
+        if (!stack.is(net.minecraft.tags.ItemTags.HOES)) return false;
+        var data = ItemMetadata.copy(stack);
+        return data != null && data.getBooleanOr("KCFarmerDisplay", false);
+    }
 
     public static void stationLoaded(ServerLevel level,EmploymentData.Station station){
         ButcherFence.retire(level,station);

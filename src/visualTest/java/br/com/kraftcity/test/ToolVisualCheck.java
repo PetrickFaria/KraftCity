@@ -92,6 +92,8 @@ public final class ToolVisualCheck extends Screen {
             compare(mc,"fishing_rod_cast",material+"_fishing_rod_cast",false);
             verifyCastModel(mc,rod,material);
         }
+        net.minecraft.world.item.CreativeModeTabs.tryRebuildTabContents(
+                mc.level.enabledFeatures(), false, mc.level.registryAccess());
         var creative=IndustrialTools.TAB.get().getDisplayItems();
         var expected=new ArrayList<>(IndustrialTools.matrix().stream().flatMap(List::stream).toList());
         expected.add(IndustrialTools.PICKAXE.get());
@@ -234,7 +236,8 @@ public final class ToolVisualCheck extends Screen {
         var steve=workers[2];
         var traditional=workers[3];
         var renderer = renderer(steve);
-        var initial = renderer.getModel();
+        net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?, ?> shared = renderer;
+        var initial = shared.getModel();
         var seen = new boolean[2];
         var camera = new CameraRenderState();
         var geometry = new Geometry();
@@ -242,17 +245,17 @@ public final class ToolVisualCheck extends Screen {
         var listener = bus.addListener(net.minecraftforge.eventbus.api.listener.Priority.HIGHEST, event -> {
             if (!(event.getState() instanceof ResidentVillagerRenderState resident)) return false;
             if (resident.villager == steve) {
-                check(renderer.getModel().getClass().equals(SteveVillagerModel.class),
+                check(shared.getModel() instanceof SteveVillagerModel,
                     "Selected Steve resident received the traditional model");
                 renderer.submit(renderState(traditional), new PoseStack(), geometry, camera);
-                check(seen[1] && renderer.getModel().getClass().equals(SteveVillagerModel.class),
+                check(seen[1] && shared.getModel() instanceof SteveVillagerModel,
                     "Nested traditional render did not restore the outer Steve model");
                 ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.VILLAGER);
                 seen[0] = true;
                 return true;
             }
             if (resident.villager == traditional) {
-                check(renderer.getModel() == initial, "Traditional villager inherited a Steve model");
+                check(shared.getModel() == initial, "Traditional villager inherited a Steve model");
                 seen[1] = true;
                 return true;
             }
@@ -261,7 +264,7 @@ public final class ToolVisualCheck extends Screen {
         ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.STEVE);
         try {
             renderer.submit(renderState(steve), new PoseStack(), geometry, camera);
-            check(seen[0] && renderer.getModel() == initial, "Canceled render retained a Steve model after profile changed");
+            check(seen[0] && shared.getModel() == initial, "Canceled render retained a Steve model after profile changed");
         } finally {
             bus.removeListener(listener);
             ResidentAppearanceModels.clear(steve.getUUID());
@@ -415,7 +418,10 @@ public final class ToolVisualCheck extends Screen {
     private static final class DrawingVillager extends Villager {
         private ItemStack bow=ItemStack.EMPTY;
         private int ticks;
-        DrawingVillager(Minecraft mc){super(net.minecraft.world.entity.EntityTypes.VILLAGER,mc.level);}
+        DrawingVillager(Minecraft mc){
+            super(net.minecraft.world.entity.EntityTypes.VILLAGER,mc.level);
+            setId(-950);
+        }
         @Override public ItemStack getUseItem(){return ticks==0?ItemStack.EMPTY:bow;}
         @Override public boolean isUsingItem(){return ticks!=0;}
         @Override public int getUseItemRemainingTicks(){return bow.getUseDuration(this)-ticks;}

@@ -1,6 +1,5 @@
 package br.com.kraftcity.builder.client;
 
-import br.com.kraftcity.persistence.ItemMetadata;
 import br.com.kraftcity.employment.client.WorkerPose;
 import br.com.kraftcity.employment.client.WorkerTextures;
 import br.com.residenciasaldeoes.client.VillagerSkinTextures;
@@ -142,7 +141,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         pose.translate(-1.0 / 16, 9.0 / 16, 0);
         pose.rotate(Axis.XP.rotationDegrees(-90));
         pose.rotate(Axis.YP.rotationDegrees(180));
-        if (item.is(net.minecraft.tags.ItemTags.HOES) && ItemMetadata.copy(item).getBooleanOr("KCFarmerDisplay", false))
+        if (br.com.kraftcity.industry.IndustrialWork.isFarmerHoeDisplay(item))
             reportHoe();
         if (item.getItem() instanceof net.minecraft.world.item.FishingRodItem)
             br.com.kraftcity.industry.client.FishingLines.recordRodTip(pose, state.villager, firstLayer(model));

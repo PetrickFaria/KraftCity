@@ -1,6 +1,5 @@
 package br.com.kraftcity.aquarium;
 
-import br.com.kraftcity.compat.WorkerActor;
 import br.com.kraftcity.test.ForgeFixtures;
 import br.com.kraftcity.employment.Employment;
 import br.com.kraftcity.employment.EmploymentData;
@@ -16,6 +15,7 @@ import br.com.residenciasaldeoes.block.IronPlateBlock;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
 import com.mojang.authlib.GameProfile;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -78,7 +78,7 @@ public final class AquaristGameTests {
         br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1000);
         level.getServer().setWeatherParameters(12000,0,false,false);
         level.setBlockAndUpdate(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
-        var player=WorkerActor.get(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
+        var player=br.com.kraftcity.test.ForgeFixtures.survivalPlayer(level,new GameProfile(UUID.randomUUID(),"Aquarium"));
         player.setPos(Vec3.atBottomCenterOf(post.north(2).above()));
         worker.setNoAi(true);
         worker.setPersistenceRequired();
@@ -709,35 +709,61 @@ public final class AquaristGameTests {
         });
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_five_births",maxTicks=80)
+    @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_five_births",maxTicks=24300)
     public static void aquarium_completes_five_authorized_births_without_sharing_a_queue(GameTestHelper h) {
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(new BlockPos(0,0,0)),h.absolutePos(new BlockPos(36,0,12)));
+        area.whenReady(h,()->exerciseFiveBirths(h));
+    }
+
+    private static void exerciseFiveBirths(GameTestHelper h) {
         var f=fixture(h);
         var other=fixture(h,20);
         tank(f,3);
         tank(other,3);
+        // These fixtures drive the breeding action directly. Keep the inactive
+        // workers out of the water so native drowning cannot end the long test.
+        for(var resident:List.of(f,other)){
+            resident.worker.setNoGravity(true);
+            resident.worker.setPos(Vec3.atBottomCenterOf(resident.post.pos.above(4)));
+        }
         var parent=link(f,0,AquaticSpecies.SQUID);
-        link(f,1,AquaticSpecies.SQUID);
+        var mate=link(f,1,AquaticSpecies.SQUID);
+        parent.setNoAi(true);
+        mate.setNoAi(true);
         var unrelated=link(other,0,AquaticSpecies.SQUID);
         check(!AquaristWork.canQueue(f.level,other.post,AquaticSpecies.SQUID)
                 && !AquariumAnimals.protects(parent,unrelated),"Neighboring posts shared parents");
         for(int order=0;order<5;order++)AquaristWork.adjustQueue(f.level,f.post,AquaticSpecies.SQUID,1);
         f.post.setItem(AquaristWork.KELP,new ItemStack(Items.KELP,6));
-        var clock=f.level.getServer().getWorldData().overworldData();
-        long start=clock.getGameTime();
-        try {
-            for(int birth=0;birth<5;birth++){
-                clock.setGameTime(start+(long)birth*AquaristWork.BREED_INTERVAL);
-                AquaristWork.maintain(f.level,f.post,f.worker);
-                AquaristWork.maintain(f.level,f.post,f.worker);
-                check(AquaristWork.pending(f.post,AquaticSpecies.SQUID)==4-birth
-                        && f.post.getItem(AquaristWork.KELP).getCount()==5-birth,"Queue or kelp changed twice per birth");
-                check(AquaristWork.pending(other.post,AquaticSpecies.SQUID)==0,"Queue crossed into the other post");
+        var sequence=h.startSequence();
+        for(int birth=0;birth<5;birth++){
+            int completed=birth+1;
+            if(birth>0){
+                // The native squid now has an age cooldown in addition to the saved order cooldown.
+                sequence.thenIdle(AquaristWork.BREED_INTERVAL-1).thenExecute(()->{
+                    AquaristWork.maintain(f.level,f.post,f.worker);
+                    check(AquaristWork.pending(f.post,AquaticSpecies.SQUID)==6-completed
+                            &&f.post.getItem(AquaristWork.KELP).getCount()==7-completed,"Birth before the full cooldown");
+                }).thenIdle(1);
             }
-        } finally { clock.setGameTime(start); }
-        int offspring=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),animal ->
-                animal.getPersistentData().contains("KraftCityAquariumBirthPost")).size();
-        check(offspring==5&&AquariumAnimals.caredFor(f.level,f.post)==2,"Five authorized births altered professional capacity");
-        h.succeed();
+            sequence.thenExecute(()->{
+                AquaristWork.maintain(f.level,f.post,f.worker);
+                AquaristWork.maintain(f.level,f.post,f.worker);
+                check(AquaristWork.pending(f.post,AquaticSpecies.SQUID)==5-completed
+                        && f.post.getItem(AquaristWork.KELP).getCount()==6-completed,
+                        "Queue or kelp after birth "+completed+": "+AquaristWork.status(f.post)
+                            +" worker alive="+f.worker.isAlive()+" parents="
+                            +((net.minecraft.world.entity.AgeableMob)parent).getAge()+"/"
+                            +((net.minecraft.world.entity.AgeableMob)mate).getAge());
+                check(AquaristWork.pending(other.post,AquaticSpecies.SQUID)==0,"Queue crossed into the other post");
+            });
+        }
+        sequence.thenExecute(()->{
+            int offspring=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),animal ->
+                    animal.getPersistentData().contains("KraftCityAquariumBirthPost")).size();
+            check(offspring==5&&AquariumAnimals.caredFor(f.level,f.post)==2,"Five authorized births altered professional capacity");
+        }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_swim",maxTicks=820)

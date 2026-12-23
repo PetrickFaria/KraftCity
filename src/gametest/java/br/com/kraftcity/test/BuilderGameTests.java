@@ -34,8 +34,16 @@ public final class BuilderGameTests {
         var home=h.absolutePos(new BlockPos(2,2,2)).offset(offset);var post=h.absolutePos(new BlockPos(8,2,8)).offset(offset);var origin=post.east(12);ResidenceData.get(l).unlinkAll(l,l.dimension(),home);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
         for(var p:BlockPos.betweenClosed(origin.offset(-4,-1,-4),origin.offset(14,-1,14)))l.setBlock(p,Blocks.STONE.defaultBlockState(),3);for(var p:BlockPos.betweenClosed(origin.offset(-2,0,-2),origin.offset(12,8,12)))l.setBlock(p,Blocks.AIR.defaultBlockState(),3);
         var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(true);v.setPos(home.getX()+1.5,home.getY()+1,home.getZ()+.5);l.addFreshEntity(v);check(ResidenceData.get(l).link(l,home,v).equals("ok"),"Builder home");v.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);
-        l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,30));var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"BuilderTest"));player.setPos(v.position());check(Employment.hire(player,s,v.getUUID(),Profession.BUILDER).equals("ok"),"Builder hire");return new F(l,d,s,v,player,home,origin);
+        l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,30));var player=WorkerActor.get(l,new GameProfile(UUID.randomUUID(),"BuilderTest"));player.setPos(v.position());check(Employment.hire(player,s,v.getUUID(),Profession.BUILDER).equals("ok"),"Builder hire");
+        h.addCleanup(passed->{if(v.isAlive())v.discard();});
+        return new F(l,d,s,v,player,home,origin);
     }
+    private static void withBuilderYard(GameTestHelper h,java.util.function.Consumer<GameTestHelper> exercise){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(BlockPos.ZERO),h.absolutePos(new BlockPos(36,0,26)));
+        area.whenReady(h,()->exercise.accept(h));
+    }
+
     private static Blueprint blueprint(F f,int n){var cells=new ArrayList<Blueprint.Cell>();for(int i=0;i<n;i++)cells.add(new Blueprint.Cell(new BlockPos(i%10,i/100,(i/10)%10),Blocks.STONE.defaultBlockState()));var b=new Blueprint(UUID.randomUUID(),"Casa Teste",new BlockPos(Math.min(10,n),Math.max(1,(n+99)/100),n>10?10:1),cells,"fixture:"+UUID.randomUUID());f.d.library.put(b.id,b);return b;}
     private static BuilderData.Paper paper(F f,Blueprint b){var p=new BuilderData.Paper(UUID.randomUUID(),b.id,f.p.getUUID());p.issued=true;p.confirmed=true;p.origin=f.origin;p.dimension=f.l.dimension();f.d.papers.put(p.id,p);return p;}
     private static BuilderData.Job job(F f,Blueprint b,boolean replace){
@@ -360,6 +368,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/builder_independent_arrival")
     public static void east_builder_works_while_south_builder_is_unavailable(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseEastBuilderWorksWhileSouth);
+    }
+
+    private static void exerciseEastBuilderWorksWhileSouth(GameTestHelper h){
         var f=fixture(h);
         var schema=blueprint(f,8);
         var job=job(f,schema,false);
@@ -387,9 +399,7 @@ public final class BuilderGameTests {
     public static void four_at_one_post_build_nine_real_trees_then_return_one_sheet(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
         var origin=h.absolutePos(new BlockPos(20,2,8));
-        area.include(origin);
-        area.include(origin.offset(30,0,30));
-        area.include(origin.offset(-14,0,30));
+        area.include(origin.offset(-15,0,-7),origin.offset(31,0,32));
         area.whenReady(h,()->exerciseNineTrees(h,area));
     }
 
@@ -862,6 +872,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=750,environment="residenciasaldeoes:batch/builder_paper_return")
     public static void verified_builder_returns_one_paper_after_busy_output_and_reload(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseVerifiedBuilderReturnsOnePaper);
+    }
+
+    private static void exerciseVerifiedBuilderReturnsOnePaper(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         var b=blueprint(f,1);
@@ -1044,7 +1058,11 @@ public final class BuilderGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void locked_supply_barrel_is_not_opened_or_emptied(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);var at=f.s.pos.south(3);f.l.setBlock(at,Blocks.BARREL.defaultBlockState(),3);var barrel=(BarrelBlockEntity)f.l.getBlockEntity(at);barrel.setItem(0,new ItemStack(Items.STONE,5));ForgeFixtures.requireContainerKey(barrel, "BuilderSecret");f.d.charge=5;action(f,b,j,0);check(barrel.getItem(0).getCount()==5&&f.d.stock.getItem(0).isEmpty()&&j.placed==0,"Opened locked supply");h.succeed();}
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void file_import_rejects_symlink_without_reading_target(GameTestHelper h) throws Exception {var f=fixture(h);var b=blueprint(f,1);var dir=Files.createTempDirectory("kc-link-test");var target=Files.createTempFile("kc-private",".nbt");NbtIo.writeCompressed(b.save(),target);var link=dir.resolve("link.nbt");Files.createSymbolicLink(link,target);boolean denied=false;try{BlueprintLibrary.readFile(dir,link);}catch(Exception e){denied=true;}Files.delete(link);Files.delete(target);Files.delete(dir);check(denied,"Read symbolic-link target");h.succeed();}
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/builder_clock") public static void cancelled_idle_time_never_becomes_construction_progress(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;BuilderWork.tick(f.l);int initialAge=f.v.tickCount;j.cancelled=true;j.workers.clear();h.runAtTickTime(40,()->{check(f.v.tickCount>initialAge,"Idle fixture entity did not tick");j.cancelled=false;j.workers.put(f.v.getUUID(),0);f.v.setNoAi(false);BuilderWork.tick(f.l);check(j.tasks.size()==1&&j.tasks.get(0).elapsed==0&&j.placed==0&&f.d.charge==5,"Idle time credited to a resumed task");f.v.setNoAi(true);j.cancelled=true;j.workers.clear();h.succeed();});}
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=160,environment="residenciasaldeoes:batch/builder_clock") public static void cancelled_idle_time_never_becomes_construction_progress(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseCancelledIdleTimeNeverBecomes);
+    }
+
+    private static void exerciseCancelledIdleTimeNeverBecomes(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var j=job(f,b,false);fill(f,Items.STONE,1);f.d.charge=5;BuilderWork.tick(f.l);int initialAge=f.v.tickCount;j.cancelled=true;j.workers.clear();h.runAtTickTime(40,()->{check(f.v.tickCount>initialAge,"Idle fixture entity did not tick");j.cancelled=false;j.workers.put(f.v.getUUID(),0);f.v.setNoAi(false);BuilderWork.tick(f.l);check(j.tasks.size()==1&&j.tasks.get(0).elapsed==0&&j.placed==0&&f.d.charge==5,"Idle time credited to a resumed task");f.v.setNoAi(true);j.cancelled=true;j.workers.clear();h.succeed();});}
 
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder")
@@ -1543,6 +1561,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=2500,environment="residenciasaldeoes:batch/builder_shared_foundation")
     public static void four_workers_finish_one_hundred_and_eight_foundation_blocks_without_duplicates(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseFourWorkersFinishOneHundred);
+    }
+
+    private static void exerciseFourWorkersFinishOneHundred(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         var size=new BlockPos(12,1,9);
@@ -1644,6 +1666,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=2600,environment="residenciasaldeoes:batch/builder_resupply")
     public static void one_builder_fetches_fuel_respects_pause_and_returns_from_meal_and_sleep(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseOneBuilderFetchesFuelRespects);
+    }
+
+    private static void exerciseOneBuilderFetchesFuelRespects(GameTestHelper h){
         var f=fixture(h);
         var level=f.l;
         var data=f.d;
@@ -1738,6 +1764,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=2100,environment="residenciasaldeoes:batch/builder_repeated_meals")
     public static void builder_returns_after_two_daytime_meals_and_reloads_the_same_project(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseBuilderReturnsAfterTwoDaytime);
+    }
+
+    private static void exerciseBuilderReturnsAfterTwoDaytime(GameTestHelper h){
         var f=fixture(h);
         var l=f.l;
         for(var at:BlockPos.betweenClosed(f.home.offset(-2,-1,-2),f.origin.offset(10,-1,9)))
@@ -1793,6 +1823,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=2300,environment="residenciasaldeoes:batch/builder_stationary_distance")
     public static void one_builder_finishes_far_and_high_targets_without_leaving_the_front(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseOneBuilderFinishesFarAnd);
+    }
+
+    private static void exerciseOneBuilderFinishesFarAnd(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         // The neighboring batches can leave residents in the tower's safety footprint.

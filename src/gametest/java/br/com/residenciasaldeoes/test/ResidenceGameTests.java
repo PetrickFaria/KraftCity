@@ -96,6 +96,16 @@ public final class ResidenceGameTests {
         }
     }
 
+    private static BlockPos placeTestBed(GameTestHelper h, BlockPos localHead) {
+        var head = Blocks.BED.pick(net.minecraft.world.item.DyeColor.WHITE).defaultBlockState()
+                .setValue(BedBlock.FACING, Direction.NORTH)
+                .setValue(BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD);
+        h.setBlock(localHead.south(), head.setValue(BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.FOOT));
+        h.setBlock(localHead, head);
+        return h.absolutePos(localHead);
+    }
+
+
 
 
 
@@ -113,6 +123,12 @@ public final class ResidenceGameTests {
         try{var field=net.minecraft.world.entity.ai.navigation.PathNavigation.class.getDeclaredField("speedModifier");field.setAccessible(true);return field.getDouble(v.getNavigation());}
         catch(Exception e){throw new RuntimeException(e);}
     }
+    private static String weatherState(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+        return "rain=" + level.isRaining() + ", sky=" + level.canSeeSky(pos)
+                + ", surface=" + level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,pos)
+                + ", biome=" + level.getBiome(pos).unwrapKey() + ", sample=" + pos;
+    }
+
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/index")
     public static void indexed_chest_range_and_invalidation(GameTestHelper h){
         var level=h.getLevel();BlockPos center=h.absolutePos(new BlockPos(6,2,6));
@@ -687,7 +703,7 @@ public final class ResidenceGameTests {
         ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check(data.link(level,absoluteHome,leader).equals("ok")&&data.link(level,absoluteHome,awake).equals("ok")
                 &&data.link(level,absoluteHome,nearestDoor).equals("ok"),"Could not link residents");
-        BlockPos bed=h.absolutePos(new BlockPos(4,2,8));h.setBlock(bed,Blocks.BED.pick(net.minecraft.world.item.DyeColor.WHITE).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        BlockPos bed=placeTestBed(h,new BlockPos(4,2,8));
         leader.startSleeping(bed);check(leader.isSleeping(),"Leader did not enter the fixture sleeping state");
         placeOpenDoor(h,new BlockPos(7,2,6),Blocks.OAK_DOOR);br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 13_001L);
         invoke("beginNightDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,long.class},level,200_000L+level.getGameTime());
@@ -702,7 +718,7 @@ public final class ResidenceGameTests {
         floor(h);var level=h.getLevel();BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager villager=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,6));ResidenceData data=ResidenceData.get(level);BlockPos absoluteHome=h.absolutePos(homePos);
         check(data.link(level,absoluteHome,villager).equals("ok"),"Could not link fixture resident");
-        BlockPos bed=h.absolutePos(new BlockPos(5,2,7));h.setBlock(bed,Blocks.BED.pick(net.minecraft.world.item.DyeColor.WHITE).defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        BlockPos bed=placeTestBed(h,new BlockPos(5,2,7));
         check(data.reserveBed(villager.getUUID(),level.dimension(),absoluteHome,bed),"Could not reserve fixture bed");
         villager.startSleeping(bed);check(villager.isSleeping(),"Resident did not enter the fixture sleeping state");
         villager.getPersistentData().putBoolean("residenciasaldeoes_home_return_active",true);
@@ -940,6 +956,7 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/rain-doors")
     public static void daytime_rain_physically_closes_only_exposed_residential_doors(GameTestHelper h){
+        h.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
         floor(h);var level=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1_000L);level.getServer().setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos wetHome=new BlockPos(4,2,6),shelteredHome=new BlockPos(12,2,6);
         h.setBlock(wetHome,ResidenciasDosAldeoes.ANCHOR.get());h.setBlock(shelteredHome,ResidenciasDosAldeoes.ANCHOR.get());
@@ -960,7 +977,7 @@ public final class ResidenceGameTests {
         net.minecraft.world.phys.Vec3 initialPosition=wetResident.position();
         placeOpenDoor(h,wetDoor,Blocks.OAK_DOOR);placeOpenDoor(h,shelteredDoor,Blocks.OAK_DOOR);
         BlockPos absoluteWetHome=h.absolutePos(wetHome),absoluteShelteredHome=h.absolutePos(shelteredHome);
-        check(level.isRainingAt(absoluteWetHome.above()),"Rain fixture is not wet at the exposed residence");
+        check(level.isRainingAt(absoluteWetHome.above()),"Rain fixture is not wet at the exposed residence: " + weatherState(level,absoluteWetHome.above()));
         check(!level.isRainingAt(absoluteShelteredHome.above()),"Roof did not shelter the second residence from local rain");
         invoke("beginWeatherDoorClosure",new Class[]{net.minecraft.server.level.ServerLevel.class,ResidenceData.Home.class},
                 level,data.home(level,absoluteWetHome));
@@ -985,6 +1002,7 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-transition-a")
     public static void daytime_door_task_stops_after_local_rain_ends(GameTestHelper h){
+        h.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
         floor(h);var level=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1_000L);level.getServer().setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));
@@ -1009,18 +1027,20 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=100,environment="residenciasaldeoes:batch/rain-doors")
     public static void residential_rain_is_detected_at_exposed_perimeter_under_roofed_anchor(GameTestHelper h){
+        h.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
         floor(h);var level=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1_000L);level.getServer().setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homeLocal=new BlockPos(6,2,6);h.setBlock(homeLocal,ResidenciasDosAldeoes.ANCHOR.get());
         h.setBlock(homeLocal.above(),Blocks.STONE);
         BlockPos home=h.absolutePos(homeLocal);BlockPos exposedPerimeter=home.east(2).above();
         check(!level.isRainingAt(home.above()),"Roof did not shield the anchor sample");
-        check(level.isRainingAt(exposedPerimeter),"Rain fixture is not effective at the exposed residential perimeter");
+        check(level.isRainingAt(exposedPerimeter),"Rain fixture is not effective at the exposed residential perimeter: " + weatherState(level,exposedPerimeter));
         check((Boolean)invoke("isRainingAtResidentialArea",new Class[]{net.minecraft.server.level.ServerLevel.class,ResidenceData.Home.class},
                 level,ResidenceData.get(level).home(level,home)),"Residential weather detection ignored rain around a roofed anchor");
         h.succeed();
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=900,environment="residenciasaldeoes:batch/rain-doors")
     public static void residential_door_reopened_during_rain_is_closed_again(GameTestHelper h){
+        h.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
         floor(h);var level=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1_000L);level.getServer().setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
@@ -1052,6 +1072,7 @@ public final class ResidenceGameTests {
     }
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=700,environment="residenciasaldeoes:batch/rain-transition-b")
     public static void daytime_residential_doors_reopen_after_rain_ends(GameTestHelper h){
+        h.setBiome(net.minecraft.world.level.biome.Biomes.PLAINS);
         floor(h);var level=h.getLevel();br.com.kraftcity.test.ForgeFixtures.setDayTime(level, 1_000L);level.getServer().setWeatherParameters(0,12_000,true,true);level.setRainLevel(1.0F);
         BlockPos homePos=new BlockPos(6,2,6);h.setBlock(homePos,ResidenciasDosAldeoes.ANCHOR.get());
         Villager resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(4,2,6));var data=ResidenceData.get(level);
@@ -1201,7 +1222,7 @@ public final class ResidenceGameTests {
         Villager v=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(5,2,5));v.setAge(0);
         BlockPos home=new BlockPos(6,2,6);h.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get());
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),h.absolutePos(home),v).equals("ok"),"Link failed");
-        v.startSleeping(h.absolutePos(new BlockPos(5,2,5)));v.setDeltaMovement(.25D,0.0D,0.0D);
+        v.startSleeping(placeTestBed(h,new BlockPos(5,2,5)));v.setDeltaMovement(.25D,0.0D,0.0D);
         v.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET,
                 new net.minecraft.world.entity.ai.memory.WalkTarget(h.absolutePos(new BlockPos(10,2,5)),.8F,0));
         VillagerResidenceEvents.stabilizeSleepingResident(v);
@@ -1247,7 +1268,10 @@ public final class ResidenceGameTests {
     public static void stale_home_poi_during_negative_y_world_load_recovers_to_valid_bed(GameTestHelper h){
         var level=h.getLevel();BlockPos origin=h.absolutePos(BlockPos.ZERO);
         BlockPos home=new BlockPos(origin.getX()+6,-62,origin.getZ()+6);
-        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)level.setBlock(new BlockPos(home.getX()+x,-61,home.getZ()+z),Blocks.STONE.defaultBlockState(),3);
+        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
+            level.setBlock(new BlockPos(home.getX()+x,-61,home.getZ()+z),Blocks.STONE.defaultBlockState(),3);
+            for(int y=-60;y<=-57;y++)level.setBlock(new BlockPos(home.getX()+x,y,home.getZ()+z),Blocks.AIR.defaultBlockState(),3);
+        }
         level.setBlock(home.below(),Blocks.STONE.defaultBlockState(),3);
         level.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);
         check(((ResidentialAnchorBlockEntity)level.getBlockEntity(home)).setDimensions(5, 5),"Could not size negative-Y residence");

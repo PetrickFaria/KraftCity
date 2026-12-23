@@ -42,7 +42,6 @@ public abstract class ResidentSteveModelMixin implements RenderLayerParent<Villa
         if (!(state instanceof ResidentVillagerRenderState resident)) return;
         kraftcity$models.addLast(model);
         kraftcity$layers.addLast(layers);
-        model = kraftcity$models.getFirst();
         layers = kraftcity$layers.getFirst();
         if (!resident.steve) return;
         model = ResidentAppearanceModels.steveModel();

@@ -45,6 +45,7 @@ public final class AquaristVisualCheck {
     private static volatile int workerEntityId = -1;
     private static boolean swimmingVerified;
     private static boolean horizontalCaptured;
+    private static Vec3 horizontalStart;
     private static double floatingFirstY;
     private static UUID firstAnimal;
     private static volatile boolean collected, returned;
@@ -60,9 +61,13 @@ public final class AquaristVisualCheck {
         double height=aquarist.getY()-POST.getY();
         var server = client.getSingleplayerServer();
         var viewer = client.player.getUUID();
-        if ((motionStage==0 || motionStage==3) && !horizontalCaptured && swimming && Math.abs(aquarist.getX()-aquarist.xo)>.024) {
-            screenshot(client,"visual-aquarist-horizontal.png");
-            horizontalCaptured=true;
+        if (motionStage>=3 && !horizontalCaptured && swimming) {
+            if (horizontalStart==null) horizontalStart=aquarist.position();
+            Vec3 travel=aquarist.position().subtract(horizontalStart);
+            if (travel.horizontalDistanceSqr()>.01) {
+                screenshot(client,"visual-aquarist-horizontal.png");
+                horizontalCaptured=true;
+            }
         }
         if (motionStage==0 && !swimming && upright && height<1.1 && Math.abs(aquarist.getX()-POST.getX()-.5)<.1) {
             if (++readyFrames<4) return;

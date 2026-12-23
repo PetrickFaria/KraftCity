@@ -92,6 +92,13 @@ final class LumberjackTrees extends SavedData {
         return get(level).constructed.contains(pos.asLong());
     }
 
+    static void confirmNaturalRoots(ServerLevel level, List<BlockPos> roots) {
+        var data = get(level);
+        for (var root : roots) {
+            if (data.constructed.remove(root.asLong())) data.setDirty();
+        }
+    }
+
     static Tree identify(ServerLevel level, BlockPos base, AABB area, BlockPos workPost) {
         return identify(level, base, area, workPost, false);
     }

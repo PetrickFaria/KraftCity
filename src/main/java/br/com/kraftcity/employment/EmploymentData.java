@@ -151,12 +151,13 @@ public final class EmploymentData extends SavedData {
     }
     /** Keep saved contents if a mod or configuration that permitted larger stacks is absent. */
     public static void restoreStack(SimpleContainer inventory,int slot,ItemStack stack){
-        if(stack.getCount()<=inventory.getMaxStackSize()){
+        int limit=inventory.getMaxStackSize(stack);
+        if(stack.getCount()<=limit){
             inventory.setItem(slot,stack);
             return;
         }
         int count=stack.getCount();
-        stack.setCount(inventory.getMaxStackSize());
+        stack.setCount(limit);
         inventory.setItem(slot,stack);
         stack.setCount(count);
         inventory.setChanged();

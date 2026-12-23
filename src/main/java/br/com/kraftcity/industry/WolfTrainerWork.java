@@ -26,7 +26,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
@@ -135,18 +134,10 @@ public final class WolfTrainerWork {
                 : "Lobos "+ButcherWork.linkedWolfCount(level,post)+"/"+IndustrialRules.husbandryCapacity(level,post);
     }
 
-    static void restoreTaming(Wolf wolf){
-        if(wolf.isTame()||wolf.getOwnerReference()!=null||!wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isPresent())return;
-        // Vanilla restores taming from a player owner. Professional wolves store the caretaker instead.
-        var maximumHealth=wolf.getAttribute(Attributes.MAX_HEALTH);
-        var attackDamage=wolf.getAttribute(Attributes.ATTACK_DAMAGE);
-        double savedMaximum=maximumHealth.getBaseValue();
-        double savedDamage=attackDamage.getBaseValue();
-        float savedHealth=wolf.getHealth();
-        wolf.setTame(true, true);
-        maximumHealth.setBaseValue(savedMaximum);
-        attackDamage.setBaseValue(savedDamage);
-        wolf.setHealth(savedHealth);
+    public static boolean restoreTaming(Wolf wolf){
+        if(wolf.getOwnerReference()!=null||wolf.getPersistentData().read(CARETAKER, net.minecraft.core.UUIDUtil.CODEC).isEmpty())return false;
+        if(!wolf.isTame())wolf.setTame(true, false);
+        return true;
     }
 
     static boolean availableForWork(ServerLevel level, EmploymentData.Station station, Wolf wolf) {

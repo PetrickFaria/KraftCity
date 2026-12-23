@@ -224,7 +224,11 @@ public class AnchorScreen extends KraftContainerScreen<AnchorMenu> {
         if(!current.isEmpty()&&skinChoices.stream().noneMatch(o->o.id().equals(current)))skinChoices.add(new SkinChoice(current,Component.translatable("gui.residenciasaldeoes.current_skin",current).getString(),null));
         skinDialogLeft=leftPos+(imageWidth-220)/2;skinDialogTop=topPos+(imageHeight-190)/2;
         skinPreviewVillager=minecraft.level==null?null:net.minecraft.world.entity.EntityTypes.VILLAGER.create(minecraft.level,net.minecraft.world.entity.EntitySpawnReason.COMMAND);
-        if(skinPreviewVillager!=null)ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);
+        if(skinPreviewVillager!=null){
+            // This entity is rendered only inside the dialog and never receives a world-assigned ID.
+            skinPreviewVillager.setId(-1);
+            ResidentAppearanceModels.set(skinPreviewVillager.getUUID(),pendingModel);
+        }
         updateSkinPreview();
         setMainButtonsActive(false);
         rebuildSkinButtons();

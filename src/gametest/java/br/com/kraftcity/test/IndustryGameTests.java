@@ -1830,6 +1830,14 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=300,environment="residenciasaldeoes:batch/kc153_collector_edges")
     public static void collector_picks_up_corner_items_but_leaves_adjacent_outside_items(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,43008));
+        var post=h.absolutePos(new BlockPos(8,222,8)).offset(area.offset);
+        for(int width:new int[]{25,55,75,100,125}){
+            int min=-width/2,max=width-width/2-1;
+            area.include(post.offset(min-1,0,min-1),post.offset(min+1,0,min+1));
+            area.include(post.offset(max-1,0,max-1),post.offset(max+1,0,max+1));
+            area.include(post.offset(min-1,0,max-1),post.offset(min+1,0,max+1));
+            area.include(post.offset(max-1,0,min-1),post.offset(max+1,0,min+1));
+        }
         area.whenReady(h,()->exerciseCollectorCorners(h,area));
     }
 
@@ -1843,14 +1851,11 @@ public final class IndustryGameTests {
             cells.addAll(List.of(f.p.offset(min,1,min),f.p.offset(max,1,max),
                 f.p.offset(min,1,max),f.p.offset(max,1,min)));
         }
-        var tickets=new HashSet<ChunkPos>();
         var outsideCells=new ArrayList<BlockPos>();
         for(int i=0;i<cells.size();i++){
             var cell=cells.get(i);
             var outside=cell.relative(directions.get(i%4));
             outsideCells.add(outside);
-            keepCollectorTestChunk(f,cell,tickets);
-            keepCollectorTestChunk(f,outside,tickets);
         }
         h.startSequence().thenWaitUntil(()->check(cells.stream().allMatch(f.l::isPositionEntityTicking)
             &&outsideCells.stream().allMatch(f.l::isPositionEntityTicking),"corner chunks did not start ticking"))
@@ -1875,7 +1880,6 @@ public final class IndustryGameTests {
                         excluded.discard();
                     }
                 }
-                for(var chunk:tickets)f.l.setChunkForced(chunk.x(),chunk.z(),false);
             }).thenExecute(area::release).thenSucceed();
     }
 
@@ -2615,7 +2619,7 @@ public final class IndustryGameTests {
         for(int i=1;i<shortcut.getNodeCount();i++)
             if(shortcut.getNode(i-1).y-shortcut.getNode(i).y>1)drop=true;
         if(overhang){
-            check(shortcut.getNode(0).asBlockPos().equals(start.west())
+            check(f.v.blockPosition().equals(start.west())
                     &&f.l.isEmptyBlock(start.west().below()),"Expected an unsupported center at the edge of the supplier");
             f.v.setHealth(1);
         }else check(drop,"The unrestricted route must take the shortcut drop");
@@ -3157,7 +3161,7 @@ public final class IndustryGameTests {
         var original=net.minecraft.world.entity.EntityTypes.WOLF.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         original.setPos(Vec3.atBottomCenterOf(position.above()));
         original.setTame(true, true);
-        original.setOwnerReference(net.minecraft.world.entity.EntityReference.of(playerOwner));
+        original.setOwnerReference(playerOwner==null?null:net.minecraft.world.entity.EntityReference.of(playerOwner));
         original.setOrderedToSit(sitting);
         original.getAttribute(Attributes.MAX_HEALTH).setBaseValue(24);
         original.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(6);
@@ -3431,7 +3435,7 @@ public final class IndustryGameTests {
                         var distant=net.minecraft.world.entity.EntityTypes.BEE.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
                         distant.setPos(Vec3.atBottomCenterOf(f.p.east(20).above(3)));
                         var saved=br.com.kraftcity.test.ForgeFixtures.saveEntity(distant);
-                        saved.put("HivePos",net.minecraft.core.BlockPos.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE,wildPos).getOrThrow());
+                        saved.put(Bee.TAG_HIVE_POS,net.minecraft.core.BlockPos.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE,wildPos).getOrThrow());
                         br.com.kraftcity.test.ForgeFixtures.loadEntity(distant, saved);
                         check(f.l.addFreshEntity(distant)&&f.l.getEntity(distant.getUUID())==distant,
                                 "The distant bee did not enter a tracked chunk");
@@ -3505,6 +3509,12 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=420,environment="residenciasaldeoes:batch/apiary_lure")
     public static void apiary_lures_at_ten_blocks_and_bonds_only_inside(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(new BlockPos(19,0,8)));
+        area.whenReady(h,()->exerciseApiaryLure(h));
+    }
+
+    private static void exerciseApiaryLure(GameTestHelper h){
         var f=fixture(h,Profession.BEEKEEPER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         f.l.setRainLevel(0);
@@ -4920,7 +4930,7 @@ public final class IndustryGameTests {
             var retaliation=WolfTrainerWork.territorialBite(second,target);
             check(retaliation==null&&List.of(first,second,third).stream().allMatch(wolf->wolf.getTarget()==target),
                 "real incoming damage did not trigger collective defense");
-            target.setInvulnerableTime(0);
+            target.damageCooldownTime=0;
             float defense=(float)second.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
             check(second.doHurtTarget((net.minecraft.server.level.ServerLevel) second.level(), target)&&target.getHealth()==max-defense,"defensive strike did not use normal damage");
         }).thenSucceed();
@@ -5890,8 +5900,14 @@ public final class IndustryGameTests {
     }
 
     private static void verifyLongHomeReturn(GameTestHelper h,int distance,int height,Profession profession){
-        var level=h.getLevel();
         var post=h.absolutePos(new BlockPos(8,2,8)).above(height);
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(post.west(distance).offset(-4,0,-4),post.offset(3,0,4));
+        area.whenReady(h,()->runLongHomeReturn(h,post,distance,profession));
+    }
+
+    private static void runLongHomeReturn(GameTestHelper h,BlockPos post,int distance,Profession profession){
+        var level=h.getLevel();
         var home=post.west(distance);
         for(var pos:BlockPos.betweenClosed(home.offset(-4,0,-4),post.offset(3,0,4))){
             level.setBlockAndUpdate(pos,Blocks.SEA_LANTERN.defaultBlockState());
@@ -7003,11 +7019,15 @@ public final class IndustryGameTests {
 
     public static final class FarmYieldAudit {
         final F farm;
-        final Set<BlockPos> targets;
+        final Map<BlockPos,net.minecraft.sounds.SoundEvent> breakSounds=new HashMap<>();
         final Map<Item,Integer> drops=new HashMap<>();
         int sounds;
 
-        FarmYieldAudit(F farm,Set<BlockPos> targets){this.farm=farm;this.targets=targets;}
+        FarmYieldAudit(F farm,Set<BlockPos> targets){
+            this.farm=farm;
+            for(var pos:targets)farm.l.getBlockState(pos).getSounds(farm.l,pos,farm.v).breakSound()
+                .ifPresent(sound->breakSounds.put(pos,sound.value()));
+        }
 
         Runnable subscribe() {
             var drops = net.minecraftforge.event.entity.EntityJoinLevelEvent.BUS.addListener(this::drop);
@@ -7026,14 +7046,12 @@ public final class IndustryGameTests {
         }
 
         public void sound(net.minecraftforge.event.PlayLevelSoundEvent.AtPosition event){
-            if(event.getLevel()==farm.l&&targets.contains(BlockPos.containing(event.getPosition()))
-                &&event.getSource()==net.minecraft.sounds.SoundSource.BLOCKS)sounds++;
+            if(event.getLevel()==farm.l&&event.getSound()!=null&&event.getSource()==net.minecraft.sounds.SoundSource.BLOCKS
+                &&event.getSound().value().equals(breakSounds.get(BlockPos.containing(event.getPosition()))))sounds++;
         }
     }
 
-    private static final int FARM_YIELD_TIMEOUT = 1800;
-
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=FARM_YIELD_TIMEOUT,environment="residenciasaldeoes:batch/farmer_yield_conservation")
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1800,environment="residenciasaldeoes:batch/farmer_yield_conservation")
     public static void physical_harvest_conserves_ten_carrots_ten_potatoes_and_wheat_separately(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(45056,0,49152));
         area.whenReady(h,()->exercisePhysicalHarvestConservation(h,area));
@@ -7083,7 +7101,7 @@ public final class IndustryGameTests {
         var start=Vec3.atBottomCenterOf(f.p.south(3).above());
         f.v.setPos(start.x,start.y,start.z);
         f.v.setNoAi(false);
-        h.runAfterDelay(FARM_YIELD_TIMEOUT,()->{
+        h.addCleanup(passed->{
             unsubscribeaudit.run();
             unsubscribecaneAudit.run();
         });
@@ -7102,8 +7120,6 @@ public final class IndustryGameTests {
             check(IndustrialRules.level(f.l,f.s)==2&&IndustrialRules.size(f.l,f.s)==5,"area changed when the worker reached Lv2");
             check(IndustrialRules.selectSize(f.l,f.s,7)&&IndustrialRules.size(f.l,f.s)==7,"manual resize to 7 failed");
         }).thenExecute(()->{
-            unsubscribeaudit.run();
-            unsubscribecaneAudit.run();
             f.v.setNoAi(true);
             caneWorker.setNoAi(true);
             area.release();
@@ -7206,7 +7222,9 @@ public final class IndustryGameTests {
         h.succeed();
     }
 
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=1100,environment="residenciasaldeoes:batch/lumberjack_vanilla_growth")
+    // The seeded 26.4.1 tree has 21 logs at 100 ticks per cut. Allow
+    // navigation, pickups, and the existing 100-tick growth setup as well.
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=3250,environment="residenciasaldeoes:batch/lumberjack_vanilla_growth")
     public static void lumberjack_finishes_an_oak_grown_after_hiring_beside_its_post(GameTestHelper h){
         var area=new IsolatedGameTestArea(h,new BlockPos(-24576,0,24576));
         area.whenReady(h,()->assertLumberjackFellsVanillaTree(h,area,false));
@@ -8172,6 +8190,12 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=7600,environment="residenciasaldeoes:batch/spruce_vanilla_mega_resume")
     public static void lumberjack_resumes_the_same_generated_mega_spruce_after_a_storm(GameTestHelper h){
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(new BlockPos(-4,0,-4)),h.absolutePos(new BlockPos(24,0,24)));
+        area.whenReady(h,()->exerciseGeneratedSpruceAfterStorm(h,area));
+    }
+
+    private static void exerciseGeneratedSpruceAfterStorm(GameTestHelper h,IsolatedGameTestArea area){
         var f=fixture(h,Profession.LUMBERJACK,44,post->{});
         var root=f.p.east(3).above();
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
@@ -8206,6 +8230,7 @@ public final class IndustryGameTests {
             .thenExecute(()->{
                 check(f.s.industry.getLongOr("lumberjack_cut_count", 0L)==logs.size(),"The resumed task lost or duplicated a cut");
                 f.v.setNoAi(true);
+                area.release();
             }).thenSucceed();
     }
 
@@ -8660,6 +8685,8 @@ public final class IndustryGameTests {
         var f=fixture(h,Profession.COLLECTOR,36,post->{});
         var home=ResidenceData.get(f.l).owner(f.v.getUUID()).pos;
         buildWalkableFloor(f,home);
+        ForgeFixtures.useRainBiome(f.l,home.offset(-5,-4,-5),home.offset(5,8,5));
+        ForgeFixtures.useRainBiome(f.l,f.p.offset(-4,-4,-4),f.p.offset(4,8,4));
         var door=home.east(2).above();
         for(var wall:BlockPos.betweenClosed(home.offset(-2,1,-2),home.offset(2,3,2))){
             if(Math.abs(wall.getX()-home.getX())!=2&&Math.abs(wall.getZ()-home.getZ())!=2)continue;

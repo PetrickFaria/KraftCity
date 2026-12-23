@@ -340,6 +340,14 @@ jobs:
       - name: Verify complete GameTest coverage
         if: inputs.parallel_tests || steps.saved-tests.outputs.shards != ''
         run: python3 tools/run_gametest_shards.py collect gametest-results
+      - name: Install the Forge client display and software Vulkan driver
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libvulkan1 mesa-vulkan-drivers
+          software_driver="$(find /usr/share/vulkan/icd.d -maxdepth 1 -name 'lvp_icd*.json' -print -quit)"
+          [[ -r "$software_driver" ]]
+          printf 'VK_DRIVER_FILES=%s\n' "$software_driver" >> "$GITHUB_ENV"
       - name: Launch graphical Forge client and reopen world
         timeout-minutes: 20
         env:
@@ -366,5 +374,6 @@ jobs:
             build/screenshots/
             client-console.log
             client-restore-console.log
+            run/crash-reports/
             artifact-output/
           if-no-files-found: warn

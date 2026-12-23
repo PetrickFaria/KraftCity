@@ -148,6 +148,9 @@ public final class EmploymentGameTests {
     private static void check(boolean value,String message){if(!value)throw new GameTestAssertException(net.minecraft.network.chat.Component.literal(message), 0);}
     private record Fixture(ServerLevel level,ServerPlayer player,Villager resident,BlockPos home,BlockPos pos,EmploymentData.Station station){}
     private static Fixture fixture(GameTestHelper h,Profession.Sector sector){
+        return fixture(h,sector,WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest")));
+    }
+    private static Fixture fixture(GameTestHelper h,Profession.Sector sector,ServerPlayer player){
         BlockPos home=h.absolutePos(new BlockPos(2,2,2)),pos=h.absolutePos(new BlockPos(8,2,2));
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.ANCHOR.get());
         ((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)h.getLevel().getBlockEntity(home)).setDimensions(11, 11);
@@ -155,7 +158,7 @@ public final class EmploymentGameTests {
         h.setBlock(new BlockPos(8,2,2),WorkModule.generic(sector));
         var resident=h.spawn(net.minecraft.world.entity.EntityTypes.VILLAGER,new BlockPos(3,2,2));resident.setNoAi(true);resident.setAge(0);
         check(ResidenceData.get(h.getLevel()).link(h.getLevel(),home,resident).equals("ok"),"Fixture resident link failed");
-        var player=WorkerActor.get(h.getLevel(),new GameProfile(UUID.randomUUID(),"EmployerTest"));player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
+        player.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+1.5);
         check(player.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<64,"Fake player was not positioned near the workstation: "+player.position());
         var s=((WorkBlockEntity)h.getLevel().getBlockEntity(pos)).station();s.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,30));
         return new Fixture(h.getLevel(),player,resident,home,pos,s);
@@ -388,7 +391,7 @@ public final class EmploymentGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=60,environment="residenciasaldeoes:batch/builder_paid_levels")
     public static void builder_retains_fractional_progress_and_requires_fresh_payment_per_level(GameTestHelper h){
-        var f=fixture(h,Profession.Sector.BUILDER);
+        var f=fixture(h,Profession.Sector.BUILDER,checkoutPlayer(h));
         f.station.setItem(EmploymentData.PAYMENT,new ItemStack(Items.EMERALD,EmploymentConfig.cost(Profession.Sector.BUILDER)));
         check(attempt(f,Profession.BUILDER).equals("ok"),"Builder fixture hire");
         var worker=f.resident.getUUID();
@@ -432,6 +435,27 @@ public final class EmploymentGameTests {
         payload.writeUtf(profession.label);
         try{return new LevelPaymentMenu(31,f.player.getInventory(),payload);}
         finally{payload.release();}
+    }
+
+    private static ServerPlayer checkoutPlayer(GameTestHelper helper){
+        var level=helper.getLevel();
+        var server=level.getServer();
+        var cookie=net.minecraft.server.network.CommonListenerCookie.createInitial(
+                new GameProfile(UUID.randomUUID(),"BuilderCheckout"),false);
+        var player=new ServerPlayer(server,level,cookie.gameProfile(),cookie.clientInformation());
+        var flow=net.minecraft.network.protocol.PacketFlow.SERVERBOUND;
+        var connection=new net.minecraft.network.Connection(flow);
+        var channel=new io.netty.channel.embedded.EmbeddedChannel(new io.netty.channel.ChannelInitializer<io.netty.channel.Channel>(){
+            @Override protected void initChannel(io.netty.channel.Channel transport){
+                net.minecraft.network.Connection.configureInMemoryPipeline(transport.pipeline(),flow);
+                connection.configurePacketHandler(transport.pipeline());
+            }
+        });
+        player.connection=new net.minecraft.server.network.ServerGamePacketListenerImpl(server,connection,player,cookie);
+        connection.setupOutboundProtocol(net.minecraft.network.protocol.game.GameProtocols.CLIENTBOUND_TEMPLATE.bind(
+                net.minecraft.network.RegistryFriendlyByteBuf.decorator(server.registryAccess())));
+        helper.addCleanup(passed->channel.finishAndReleaseAll());
+        return player;
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/employment")

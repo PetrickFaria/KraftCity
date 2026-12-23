@@ -65,7 +65,7 @@ public final class LumberjackPlantings extends SavedData {
 
     public static void grew(ServerLevel level,BlockState sapling,List<BlockPos> footprint){
         var data=get(level);
-        if(footprint.stream().noneMatch(data.seedlings::containsKey))return;
+        if(footprint.stream().noneMatch(pos->data.seedlings.containsKey(pos)||LumberjackTrees.placed(level,pos)))return;
         var growth=new Growth(ForgeRegistries.BLOCKS.getKey(sapling.getBlock()),
             footprint.stream().map(BlockPos::immutable).toList());
         // Forge can still roll back the tree after a player uses bone meal.
@@ -83,6 +83,7 @@ public final class LumberjackPlantings extends SavedData {
 
     private void confirmGrowth(ServerLevel level,Growth growth){
         if(growth.roots().stream().anyMatch(pos->!level.getBlockState(pos).is(BlockTags.LOGS)))return;
+        LumberjackTrees.confirmNaturalRoots(level,growth.roots());
         boolean registered=growth.roots().stream().allMatch(pos->growth.block().equals(seedlings.get(pos)));
         for(var pos:growth.roots())if(seedlings.remove(pos)!=null)setDirty();
         if(registered)add(new Plot(UUID.randomUUID(),growth.block(),growth.roots(),false));

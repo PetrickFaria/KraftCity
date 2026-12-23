@@ -4,6 +4,8 @@ import br.com.kraftcity.military.Military;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.BlocksAttacks;
+import net.minecraft.world.level.Level;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.DamageTypeTags;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +24,19 @@ public abstract class MilitaryEquipmentMixin {
     @Inject(method="hurtHelmet",at=@At("HEAD")) private void kraftcity$helmet(DamageSource source,float damage,CallbackInfo ci){
         var v=(LivingEntity)(Object)this;if(v.level().isClientSide()||!Military.isSoldier(v))return;var stack=v.getItemBySlot(EquipmentSlot.HEAD);
         if(wears(stack,EquipmentSlot.HEAD,source))stack.hurtAndBreak(Math.max(1,(int)(damage/4)),v, EquipmentSlot.HEAD);var s=Military.station(v);if(s!=null)s.setChanged();
+    }
+    @Redirect(method="applyItemBlocking",at=@At(value="INVOKE",target=
+            "Lnet/minecraft/world/item/component/BlocksAttacks;hurtBlockingItem(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/InteractionHand;F)V"))
+    private void kraftcity$shieldWear(BlocksAttacks shield,Level level,ItemStack stack,LivingEntity user,
+            net.minecraft.world.InteractionHand hand,float blockedDamage){
+        shield.hurtBlockingItem(level,stack,user,hand,blockedDamage);
+        // The 26.4.1 implementation charges only players. At this call site Forge has already approved wear.
+        if(level.isClientSide()||!Military.isSoldier(user))return;
+        var station=Military.station(user);
+        int wear=shield.itemDamage().apply(blockedDamage);
+        if(wear<=0)return;
+        stack.hurtAndBreak(wear,user,hand.asEquipmentSlot());
+        if(station!=null)station.setChanged();
     }
     private static boolean wears(ItemStack stack, EquipmentSlot slot, DamageSource source) {
         var equippable=stack.get(DataComponents.EQUIPPABLE);

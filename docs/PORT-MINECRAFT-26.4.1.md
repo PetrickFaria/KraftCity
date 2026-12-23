@@ -87,3 +87,42 @@ A primeira execução completa no Forge terminou com 585 aprovações e 198 falh
 A suíte gráfica agora cria um mundo plano com o preset padrão do cliente. O terreno gerado pelo servidor de GameTests ficava acima do aquário e das demais cenas, que foram definidas em torno da camada de grama em Y=-61. No cliente Forge, passaram a animação aquática, os cliques da fila de reprodução, a retirada e a reinserção do animal e as partículas de regeneração. O cliente encerrou com erro antes da captura `visual-short-stumps-and-cake.png`. A reabertura do save da suíte gráfica segue pendente.
 
 O ensaio com uma nova cópia integral de `Teste` usou as versões oficiais do Sky Island e dos Baús Arcanos para Forge 68.0.1. O Forge bloqueou a abertura pelos registros ausentes `blueprint:modded` e `javd:void`. O RAR original conservou o SHA-256 `9278e3fc2e2f107ec13757b5fce2497aaa23ac6dce5d305efeec4199b8015458`. [Sky Island para Minecraft 26.4.1](https://github.com/PetrickFaria/Sky-Island/releases/tag/forge-26.4.1-v1.0.0)
+
+## Continuação a partir de `123efe40`
+
+O servidor GameTest da 26.4.1 cerca os modelos de teste e gera um deserto. As definições da suíte legada passaram a usar acesso ao céu e a retirar o cercamento nativo antes de montar as cenas. As paredes, portões, obstáculos e coberturas que constituem as próprias cenas continuam presentes. As rotas que atravessam chunks exigem que esses chunks estejam preparados para ticks de entidades. Os casos que verificam consumo foram configurados em Sobrevivência, e as cenas de chuva usam biomas com precipitação.
+
+| Evidência | Resultado |
+|---|---|
+| Última suíte completa disponível | 661 de 783 aprovados. |
+| Rodada direcionada das 122 falhas | 78 aprovados e 44 reprovados. |
+| Rodada posterior de 14 cenários de execução | 9 aprovados e 5 reprovados. Confirmou desgaste de escudos em combate, ciclo de trabalho no distrito, pagamento de evolução, restauração da cor da regeneração, estoques antigos e visitas das abelhas. |
+| Rodada direcionada das 44 falhas | 20 aprovados e 24 reprovados. |
+| Rodada direcionada das 24 falhas | 9 aprovados e 15 reprovados. Usou horário e clima iniciais definidos pela API nativa para cada grupo e recuperou os 1.800 ticks já previstos para o cenário de conservação de colheita. |
+| Verificadores estáticos | 12 aprovados. |
+| Forge 68.0.1 instalado e mundo novo | Criação, gravação e reabertura em dois processos. O segundo processo verificou o Bloco Residencial, o prato de carne com crédito fracionário e sete pães no barril. |
+| Distrito instrumentado | 16 profissões contratadas, 16 moradores comeram, 15 retornaram ao posto e 16 dormiram. O Coletor recolheu o item previsto. O cenário de 3.050 ticks mediu principalmente o ciclo residencial. |
+
+Dos 3.049 ticks instrumentados no distrito, a média de processamento foi 1,80 ms, com p95 de 2,90 ms, p99 de 14,77 ms e pico de 318,86 ms. O servidor de GameTests avança sem o limite normal de 20 TPS. No mundo novo com o servidor dedicado, o perfil de 202 ticks registrou 20,17 TPS. A consulta de ticks após o perfil mostrou média de 1,8 ms, p95 de 6,8 ms e p99 de 30,8 ms em 100 amostras. A inicialização de chunks na reabertura teve p99 de 851,4 ms. O JFR do servidor integrado coletou 1.101 amostras de CPU da thread do servidor durante as cenas gráficas. Entre as folhas mais frequentes estavam a consulta à paleta de blocos dos chunks (36 amostras), a verificação de fluidos sujeitos a ticks aleatórios (21) e a iteração de chunks (16). A carga difere do distrito e a amostragem ainda precisa ser correlacionada com o pico de 318,86 ms.
+
+O primeiro bloqueio gráfico reproduzido foi a ordem da aba criativa. O cliente só carrega a lista da aba depois que a API vanilla a prepara. A suíte avançou pelas verificações de natação, fila, variantes de animais, regeneração, arcos, ferramentas e renderização aninhada dos modelos Steve e Villager. O código passou a atribuir um ID à entidade de pré-visualização da interface, que existe fora do mundo. A captura `visual-short-stumps-and-cake.png` foi gerada. Uma rodada posterior passou pela vinculação, confirmação e desvinculação de baús e pela seleção e entrega do Coletor. A inspeção automática do lobo ainda usava a assinatura antiga do renderizador. A suíte completa e a reabertura do mundo gráfico permanecem pendentes.
+
+### Grupos das falhas originais
+
+| Grupo | Falhas originais | Causas verificadas e estado |
+|---|---:|---|
+| Industrial | 34 | O cercamento nativo, o tick de entidades em chunks adjacentes e a mudança da enxada afetavam cenários físicos. A colheita também perdia o prazo declarado por usar uma constante que o gerador tratava como 100 ticks. Pendências incluem Lenhador, replantio com sementes recuperadas e reassociação de lobos. |
+| Construtor | 23 | Chunks de estaleiro fora do modelo e uso de opacidade como critério de ordenação de estados. A importação de paleta e cenários cooperativos passaram em rodadas direcionadas. Segurança do posto e disposição da equipe ociosa ainda apresentaram falhas. |
+| Alimentação residencial | 22 | Cercamento, chunks na rota, jogador de teste em Criativo e estados de saque antigos. Transferências e persistência fracionária passaram em cenários direcionados. A bateria integral segue pendente. |
+| Militar | 13 | A API nativa deixou de cobrar desgaste de escudos de aldeões e separou o intervalo de dano da invulnerabilidade genérica. Restam cenários de combate e coleta para reverificar. |
+| Residencial | 9 | Camas precisam das duas metades, alguns retornos precisavam de espaço livre abaixo do terreno nativo e as cenas de chuva precisavam de um bioma com precipitação. |
+| Aquarista | 7 | Os baldes usam componentes, incluindo dados da variante. Lulas passaram a ter idade e intervalo nativo de reprodução. Captura, variantes e transferência passaram em rodadas direcionadas. |
+| Conversão de residentes | 4 | O evento do Forge podia ocorrer antes de a entidade convertida entrar no índice do mundo. Houve aprovações direcionadas de infecção e cura. |
+| Comercial | 3 | Rotas do cenário saíam da estrutura de teste. O fluxo com dois portões e três fontes ainda falhou após a primeira entrega. |
+| Vínculos e inventários profissionais | 3 | Abertura do menu exige conexão de jogo e restituição deve respeitar a capacidade por item. A restituição de 89 itens e a recuperação do posto passaram em testes direcionados. |
+| Equipamentos e materiais | 2 | Tags de armadura e encantamento migraram para o formato atual e o dano de Poder passou a ser aplicado no impacto. |
+| Defesa residencial e tempestade de Fazendeiros | 2 | A chuva nativa exige bioma e acesso ao céu. O caso de três Fazendeiros ainda apresentou falha. |
+
+`blueprint:modded` é o codec de fonte de biomas registrado pelo Blueprint 6.2.0 do perfil 1.19.2. `javd:void` é registrado pelo JAVD 4.0.1 build 2 como bioma e tipo de dimensão. O JAR do JAVD também fornece a dimensão `javd:void` por datapack e requer Architectury 6.2.43 ou superior na linha 1.19.2. O perfil usado no teste antigo tinha Architectury 6.6.92. As versões públicas consultadas do Blueprint e do JAVD ainda não fornecem esses registros para 26.4.1 com Forge 68. A autoria dos dados é do modpack. A versão histórica exata em que o save gravou os identificadores pela primeira vez não aparece nas declarações de geração. [Blueprint](https://modrinth.com/mod/blueprint) · [JAVD](https://github.com/UnRealModding/JAVD)
+
+Os relatórios XML, logs gráficos, perfil do distrito, consulta de ticks e registros de reabertura estão em `/workspace/scratch/port2641`. O workflow da branch aponta para Java 25 e Forge 68.0.1. A publicação depende de uma execução verde da suíte completa e da validação gráfica.

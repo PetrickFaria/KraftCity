@@ -2,6 +2,8 @@ package br.com.kraftcity.test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
@@ -17,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 public final class IsolatedGameTestArea {
     private final ServerLevel level;
     private final List<ChunkPos> forced = new ArrayList<>();
+    private final Set<ChunkPos> required = new LinkedHashSet<>();
     public final BlockPos offset;
 
     public IsolatedGameTestArea(GameTestHelper helper, BlockPos offset) {
@@ -34,7 +37,18 @@ public final class IsolatedGameTestArea {
         force(ChunkPos.containing(position));
     }
 
+    public void include(BlockPos first, BlockPos last) {
+        var start = ChunkPos.containing(first);
+        var end = ChunkPos.containing(last);
+        for (int x = Math.min(start.x(), end.x()); x <= Math.max(start.x(), end.x()); x++) {
+            for (int z = Math.min(start.z(), end.z()); z <= Math.max(start.z(), end.z()); z++) {
+                force(new ChunkPos(x, z));
+            }
+        }
+    }
+
     private void force(ChunkPos chunk) {
+        if (!required.add(chunk)) return;
         if (level.setChunkForced(chunk.x(), chunk.z(), true)) forced.add(chunk);
     }
 
@@ -42,14 +56,14 @@ public final class IsolatedGameTestArea {
         // Vanilla's GameTest ticker advances faster than chunk generation. Complete the
         // native generation stage before the fixture spends any of its behavior ticks.
         var chunks = level.getChunkSource();
-        var ready = CompletableFuture.allOf(forced.stream()
+        var ready = CompletableFuture.allOf(required.stream()
                 .map(chunk -> chunks.addTicketAndLoadWithRadius(net.minecraft.server.level.TicketType.FORCED, chunk, 2))
                 .toArray(CompletableFuture[]::new))
             .orTimeout(20, TimeUnit.SECONDS);
         level.getServer().managedBlock(ready::isDone);
         helper.assertTrue(!ready.isCompletedExceptionally(), "Could not generate isolated test chunks");
         helper.startSequence().thenWaitUntil(() -> {
-            for (var chunk : forced) {
+            for (var chunk : required) {
                 boolean entityTicking = level.isPositionEntityTicking(chunk.getWorldPosition());
                 boolean entitiesLoaded = level.areEntitiesLoaded(chunk.pack());
                 if (!entityTicking || !entitiesLoaded) {

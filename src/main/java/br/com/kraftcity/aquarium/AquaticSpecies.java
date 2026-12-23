@@ -49,7 +49,7 @@ public enum AquaticSpecies {
     Mob fromBucket(ServerLevel level, ItemStack stack) {
         Mob animal = type.create(level, net.minecraft.world.entity.EntitySpawnReason.BUCKET);
         if (animal instanceof Bucketable vanilla) {
-            AquariumBuckets.restoreVanillaBucketData(vanilla, stack);
+            AquariumBuckets.restoreVanillaBucketData(animal, vanilla, stack);
             vanilla.setFromBucket(true);
         } else if (animal != null) {
             AquariumBuckets.loadSquid(animal, stack);

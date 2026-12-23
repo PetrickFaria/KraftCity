@@ -2529,18 +2529,28 @@ public class VillagerResidenceEvents {
         return Component.literal(name+suffix);
     }
     @SubscribeEvent public void onVillagerConversion(LivingConversionEvent.Post event){
-        if(!(event.getEntity() instanceof Villager villager)||!(villager.level() instanceof ServerLevel level)
-                ||(!(event.getOutcome() instanceof Witch)&&!(event.getOutcome() instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager)))return;
-        ResidenceData data=ResidenceData.get(level);
-        if(villager.getPersistentData().contains(EMERALD_TRANSFER))finishEmeraldTransfer(level,villager,villager.getPersistentData().getCompoundOrEmpty(EMERALD_TRANSFER),true);
+        if(!(event.getEntity() instanceof Villager villager)||!(villager.level() instanceof ServerLevel level))return;
         if(event.getOutcome() instanceof Witch){
+            returnConversionCargo(level,villager);
+            ResidenceData data=ResidenceData.get(level);
             String name=data.residentName(villager.getUUID());
             broadcastResidentNotice(level,villager,data,RESIDENT_WITCH_NOTICE,Component.literal(name+" foi transformado em bruxa."));
             data.unlinkConverted(level,villager,event.getOutcome());
         }else if(event.getOutcome() instanceof net.minecraft.world.entity.monster.zombie.ZombieVillager zombie
-            &&!br.com.kraftcity.employment.WorkerConversion.infected(level,villager,zombie)){
-            data.unlinkConverted(level,villager,zombie);
+                &&level.getEntity(zombie.getUUID())==zombie){
+            // Forge's vanilla infection callback can run before the entity is added.
+            finishResidentInfection(level,villager,zombie);
         }
+    }
+    public static void finishResidentInfection(ServerLevel level,Villager villager,
+            net.minecraft.world.entity.monster.zombie.ZombieVillager zombie){
+        returnConversionCargo(level,villager);
+        if(!br.com.kraftcity.employment.WorkerConversion.infected(level,villager,zombie))
+            ResidenceData.get(level).unlinkConverted(level,villager,zombie);
+    }
+    private static void returnConversionCargo(ServerLevel level,Villager villager){
+        if(villager.getPersistentData().contains(EMERALD_TRANSFER))
+            finishEmeraldTransfer(level,villager,villager.getPersistentData().getCompoundOrEmpty(EMERALD_TRANSFER),true);
     }
     @SubscribeEvent public void onVillagerDrops(LivingDropsEvent event){
         if(!(event.getEntity() instanceof Villager villager)||villager.isBaby()||!(villager.level() instanceof ServerLevel))return;

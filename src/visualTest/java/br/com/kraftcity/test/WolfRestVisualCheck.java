@@ -19,13 +19,13 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.WolfRenderer;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.item.ItemStack;
@@ -69,11 +69,13 @@ final class WolfRestVisualCheck {
 
     private static void verifyGroundRotation(Minecraft mc,Wolf wolf){
         var poses=new PoseStack();
+        var renderer=(WolfRenderer)mc.getEntityRenderDispatcher().getRenderer(wolf);
+        var state=wolfState(renderer,wolf);
         try{
-            var rotation=LivingEntityRenderer.class.getDeclaredMethod("setupRotations",LivingEntity.class,
-                PoseStack.class,float.class,float.class,float.class);
+            var rotation=LivingEntityRenderer.class.getDeclaredMethod("setupRotations",LivingEntityRenderState.class,
+                PoseStack.class,float.class,float.class);
             rotation.setAccessible(true);
-            rotation.invoke(mc.getEntityRenderDispatcher().getRenderer(wolf),wolf,poses,0F,wolf.yBodyRot,0F);
+            rotation.invoke(renderer,state,poses,state.bodyRot,state.scale);
         }catch(ReflectiveOperationException error){
             throw new IllegalStateException("Could not inspect the rendered wolf pose",error);
         }
@@ -89,20 +91,23 @@ final class WolfRestVisualCheck {
         if(!renderer.getTextureLocation(wolfState(renderer, wolf)).getPath().startsWith("sleeping_wolf/"))
             throw new IllegalStateException("Sleeping wolf has no closed-eye texture");
         var regular=net.minecraft.world.entity.EntityTypes.WOLF.create(mc.level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
+        regular.setId(-951);
         regular.setTame(true, true);
-        try{
-            regular.setInSittingPose(true);
-            var resting=modelPose(model,wolfState(renderer, wolf));
-            var sitting=modelPose(model,wolfState(renderer, regular));
-            if(!java.util.Arrays.equals(resting,sitting)
-                    ||renderer.getTextureLocation(wolfState(renderer, regular)).getPath().startsWith("sleeping_wolf/"))
-                throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose or daytime eyes are closed");
-            regular.setInSittingPose(false);
-            if(java.util.Arrays.equals(resting,modelPose(model,wolfState(renderer, regular))))
-                throw new IllegalStateException("The sitting pose leaked into a standing wolf");
-        }catch(ReflectiveOperationException error){
-            throw new IllegalStateException("Could not inspect the vanilla wolf model",error);
-        }
+        regular.setInSittingPose(true);
+        var restingState=wolfState(renderer,wolf);
+        var sittingState=wolfState(renderer,regular);
+        // Compare the body pose with the same gaze and tail angle.
+        sittingState.xRot=restingState.xRot;
+        sittingState.yRot=restingState.yRot;
+        sittingState.tailAngle=restingState.tailAngle;
+        var resting=modelPose(model,restingState);
+        var sitting=modelPose(model,sittingState);
+        if(!java.util.Arrays.equals(resting,sitting)
+                ||renderer.getTextureLocation(sittingState).getPath().startsWith("sleeping_wolf/"))
+            throw new IllegalStateException("The resting wolf differs from the vanilla sitting pose or daytime eyes are closed");
+        sittingState.isSitting=false;
+        if(java.util.Arrays.equals(resting,modelPose(model,sittingState)))
+            throw new IllegalStateException("The sitting pose leaked into a standing wolf");
         System.out.println("WOLF_VANILLA_SIT_CLOSED_EYES_AND_VANILLA_RESET_PASSED");
     }
 
@@ -113,15 +118,13 @@ final class WolfRestVisualCheck {
     }
 
     private static float[] modelPose(net.minecraft.client.model.animal.wolf.WolfModel model,
-            net.minecraft.client.renderer.entity.state.WolfRenderState state) throws ReflectiveOperationException {
+            net.minecraft.client.renderer.entity.state.WolfRenderState state) {
         model.setupAnim(state);
-        var names=java.util.List.of("head","body","upperBody","tail","rightHindLeg","leftHindLeg","rightFrontLeg","leftFrontLeg");
+        var names=java.util.List.of("head","body","upper_body","tail","right_hind_leg","left_hind_leg","right_front_leg","left_front_leg");
         var pose=new float[names.size()*6];
         int index=0;
         for(var name:names){
-            var field=model.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            var part=(net.minecraft.client.model.geom.ModelPart)field.get(model);
+            var part=model.root().getChild(name);
             pose[index++]=part.x; pose[index++]=part.y; pose[index++]=part.z;
             pose[index++]=part.xRot; pose[index++]=part.yRot; pose[index++]=part.zRot;
         }

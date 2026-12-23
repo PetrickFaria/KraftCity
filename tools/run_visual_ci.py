@@ -23,6 +23,15 @@ def annotate_failure(error_type, error, tb):
     annotate_error(error)
     sys.__excepthook__(error_type,error,tb)
 
+def report_client_crash(started):
+    reports = [path for path in Path('run/crash-reports').glob('*-client.txt')
+               if path.stat().st_mtime >= started]
+    if reports:
+        latest = max(reports, key=lambda path: path.stat().st_mtime)
+        details = latest.read_text(errors='replace').splitlines()
+        print(f'Current Minecraft crash report: {latest}', flush=True)
+        print('\n'.join(details[:55]), flush=True)
+
 sys.excepthook=annotate_failure
 
 if not shutil.which('xvfb-run'):
@@ -39,6 +48,8 @@ with log.open('w') as out:
     result=subprocess.run(['xvfb-run','-a','-s','-screen 0 1920x1080x24','bash','gradlew','--no-daemon','-Pvisual_check=true','runClient'],stdout=out,stderr=subprocess.STDOUT)
 text=log.read_text(errors='replace')
 print('\n'.join(text.splitlines()[-35:]))
+if result.returncode:
+    report_client_crash(started)
 for aquarium_state in ('idle', 'queued'):
     capture = Path(f'build/screenshots/visual-aquarist-breeding-{aquarium_state}.png')
     if not capture.is_file() or capture.stat().st_mtime < started or 'AQUARIST_REAL_CLIENT_SPECIES_QUEUE_PASSED' not in text:
@@ -224,6 +235,8 @@ for marker in ('WORKER_DOUBLE_CHEST_LIDS_AND_SOUNDS_PASSED',
                'PROFESSIONAL_BLACKLIST_CLIENT_PASSED SOLDIER'):
     if marker not in text:fail(f'Client evidence missing: {marker}')
 restored_text=restore_log.read_text(errors='replace')
+if restore_status:
+    report_client_crash(restore_started)
 if 'AQUARIST_LINKS_QUEUE_WORLD_RESTART_PASSED' not in restored_text:
     fail('Aquarist bonds and breeding queue did not survive the Forge restart.')
 print('\n'.join(restored_text.splitlines()[-25:]))

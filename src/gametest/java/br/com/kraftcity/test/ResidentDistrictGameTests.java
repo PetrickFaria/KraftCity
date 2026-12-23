@@ -266,10 +266,18 @@ public final class ResidentDistrictGameTests {
         var reportPath = System.getenv("KRAFTCITY_AUDIT_OUTPUT");
         var perTick = reportPath == null ? null : new StringBuilder(
                 "elapsed_tick\tday_time\tuuid\tprofession\tlevel\thunger\thome\tpost\tposition\tstate\tdestination\tnavigation\taction\tlast_action_ticks\txp\n");
+        var tickTimes = reportPath == null ? null : new StringBuilder("elapsed_tick\tprocessing_ns\n");
+        var server = level.getServer();
         long start = level.getGameTime();
         int sampleInterval = duration > OBSERVATION_TICKS ? 200 : 20;
         h.onEachTick(() -> {
             long elapsed = level.getGameTime() - start;
+            if (tickTimes != null && elapsed > 1 && elapsed <= duration) {
+                var samples = server.getTickTimesNanos();
+                // The current tick is still being processed. Read the previous completed tick.
+                long processingTime = samples[Math.floorMod(server.getTickCount() - 1, samples.length)];
+                tickTimes.append(elapsed - 1).append('\t').append(processingTime).append('\n');
+            }
             for (var resident : residents) resident.observe(level, perTick, elapsed, sampleInterval);
         });
         h.startSequence().thenIdle(duration).thenExecute(() -> {
@@ -286,6 +294,7 @@ public final class ResidentDistrictGameTests {
                             : Path.of(reportPath).resolve(scenario.name().toLowerCase(Locale.ROOT)));
                     Files.writeString(dir.resolve("district-trace.tsv"), perTick);
                     Files.writeString(dir.resolve("district-residents.tsv"), summary);
+                    Files.writeString(dir.resolve("district-tick-times.tsv"), tickTimes);
                 } catch (IOException error) {
                     throw new GameTestAssertException(net.minecraft.network.chat.Component.literal("Could not save the district observation: " + error.getMessage()), 0);
                 }

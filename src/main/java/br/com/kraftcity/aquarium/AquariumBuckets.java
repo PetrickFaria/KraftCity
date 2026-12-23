@@ -27,6 +27,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Bucketable;
+import net.minecraft.world.entity.animal.fish.TropicalFish;
 import net.minecraft.world.entity.animal.squid.Squid;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
@@ -127,7 +128,7 @@ public final class AquariumBuckets {
             var type=((MobBucketTypeAccessor)stack.getItem()).kraftcity$bucketEntityType();
             if (type==null||!(type.create(level, EntitySpawnReason.BUCKET) instanceof Mob animal)||!(animal instanceof Bucketable bucketable)
                     || !animal.canBreatheUnderwater()) return null;
-            restoreVanillaBucketData(bucketable, stack);
+            restoreVanillaBucketData(animal, bucketable, stack);
             if (!bucketable.getBucketItemStack().is(stack.getItem())) return null;
             bucketable.setFromBucket(true);
             restoreIdentity(animal,stack);
@@ -139,9 +140,19 @@ public final class AquariumBuckets {
         }
     }
 
-    static void restoreVanillaBucketData(Bucketable animal, ItemStack stack) {
+    static void restoreVanillaBucketData(Mob animal, Bucketable bucketable, ItemStack stack) {
         var bucketData = stack.get(DataComponents.BUCKET_ENTITY_DATA);
-        if (bucketData != null) animal.loadFromBucketTag(bucketData.copyTag());
+        var tag = bucketData == null ? new CompoundTag() : bucketData.copyTag();
+        var legacyVariant = tag.getInt("BucketVariantTag");
+        if (animal instanceof TropicalFish && legacyVariant.isPresent()) {
+            var variant = new TropicalFish.Variant(legacyVariant.get());
+            stack = stack.copy();
+            if (!stack.has(DataComponents.TROPICAL_FISH_PATTERN)) stack.set(DataComponents.TROPICAL_FISH_PATTERN, variant.pattern());
+            if (!stack.has(DataComponents.TROPICAL_FISH_BASE_COLOR)) stack.set(DataComponents.TROPICAL_FISH_BASE_COLOR, variant.baseColor());
+            if (!stack.has(DataComponents.TROPICAL_FISH_PATTERN_COLOR)) stack.set(DataComponents.TROPICAL_FISH_PATTERN_COLOR, variant.patternColor());
+        }
+        animal.applyComponentsFromItemStack(stack);
+        bucketable.loadFromBucketTag(tag);
     }
 
     static ItemStack representation(ItemStack source, UUID animalId) {

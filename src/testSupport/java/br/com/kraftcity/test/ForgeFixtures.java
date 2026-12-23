@@ -27,6 +27,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.bee.Bee;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
@@ -49,8 +50,24 @@ public final class ForgeFixtures {
         level.clockManager().setTotalTicks(clock, ticks);
     }
 
+    public static void useRainBiome(ServerLevel level, BlockPos min, BlockPos max) {
+        var plains = level.registryAccess().lookupOrThrow(Registries.BIOME)
+                .getOrThrow(net.minecraft.world.level.biome.Biomes.PLAINS);
+        var fill = net.minecraft.server.commands.FillBiomeCommand.fill(level, min, max, plains);
+        fill.right().ifPresent(error -> {
+            if (error.getType() != net.minecraft.server.commands.FillBiomeCommand.ERROR_NO_BIOMES_SET)
+                throw new IllegalStateException("Could not prepare the fixture's rain biome", error);
+        });
+    }
+
     public static WorkerActor actor(ServerLevel level) {
         return WorkerActor.get(level, WORKER);
+    }
+
+    public static WorkerActor survivalPlayer(ServerLevel level, GameProfile profile) {
+        var player = WorkerActor.get(level, profile);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
     }
 
     public static CompoundTag saveEntity(Entity entity) {
