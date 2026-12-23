@@ -2970,7 +2970,15 @@ public final class IndustryGameTests {
     }
 
     private static void exerciseNightReturn(GameTestHelper h,Direction front,int rank,int size,int number,Set<BlockPos> slots) {
-        var f=fixture(h,Profession.WOLF_TRAINER,22,post->{});
+        var area=new IsolatedGameTestArea(h,new BlockPos(274432+rank*2048+number*128,0,200704));
+        area.include(h.absolutePos(new BlockPos(-12,0,-4)).offset(area.offset),
+            h.absolutePos(new BlockPos(23,0,20)).offset(area.offset));
+        area.whenReady(h,()->exerciseNightReturn(h,front,rank,size,number,slots,area));
+    }
+
+    private static void exerciseNightReturn(GameTestHelper h,Direction front,int rank,int size,int number,
+            Set<BlockPos> slots,IsolatedGameTestArea area) {
+        var f=fixture(h,Profession.WOLF_TRAINER,22,area.offset,post->{});
         level(f,rank,50);
         check(IndustrialRules.selectSize(f.l,f.s,size),"Trainer area");
         for(var floor:BlockPos.betweenClosed(f.p.offset(-20,0,-12),f.p.offset(15,0,12))){
@@ -3009,7 +3017,11 @@ public final class IndustryGameTests {
                         +wolf.isOrderedToSit()+" managed="+WolfTrainerWork.managed(f.l,wolf)
                         +" night="+((br.com.kraftcity.industry.WolfSleeping)wolf).kraftcity$isResting()).toList()
                     +" roster="+f.s.industry.getListOrEmpty("butcher_herd")))
-                .thenExecute(()->pack.forEach(Entity::discard)).thenSucceed();
+                .thenExecute(()->{
+                    pack.forEach(Entity::discard);
+                    f.v.discard();
+                    area.release();
+                }).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/trainer_remote_capacity")
@@ -6097,6 +6109,15 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/industry")
     public static void farmer_jumps_physically_on_only_one_empty_cell_beside_mature_stem(GameTestHelper h){
+        exerciseFarmerFruitSoil(h,false);
+    }
+
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=220,environment="residenciasaldeoes:batch/farmer_fruit_soil_edge")
+    public static void farmer_centers_the_jump_when_the_farmland_borders_a_full_height_block(GameTestHelper h){
+        exerciseFarmerFruitSoil(h,true);
+    }
+
+    private static void exerciseFarmerFruitSoil(GameTestHelper h,boolean startsAtEdge){
         var f=fixture(h,Profession.FARMER);
         buildWalkableFloor(f,ResidenceData.get(f.l).owner(f.v.getUUID()).pos);
         var stem=f.p.offset(-2,1,0);
@@ -6109,6 +6130,10 @@ public final class IndustryGameTests {
         f.l.setBlock(stem,mature,3);
         f.l.setBlock(neighbor,crop,3);
         var start=Vec3.atBottomCenterOf(f.p.east(2).north(2).above());
+        if (startsAtEdge) {
+            f.l.setBlock(empty.west().below(),Blocks.STONE.defaultBlockState(),3);
+            start=Vec3.atBottomCenterOf(empty).add(-.45,0,0);
+        }
         f.v.setPos(start.x,start.y,start.z);
         f.s.setItem(27,new ItemStack(Items.IRON_HOE));
         f.s.setItem(30,new ItemStack(Items.WATER_BUCKET));

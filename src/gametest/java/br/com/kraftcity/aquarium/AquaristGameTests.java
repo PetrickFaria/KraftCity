@@ -612,6 +612,12 @@ public final class AquaristGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_tower_meal",maxTicks=1250)
     public static void aquarium_uses_the_dry_staircase_for_a_daytime_meal_in_the_tower(GameTestHelper h) {
+        var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,BlockPos.ZERO);
+        area.include(h.absolutePos(new BlockPos(2,0,4)),h.absolutePos(new BlockPos(22,0,23)));
+        area.whenReady(h,()->exerciseTowerMeal(h,area));
+    }
+
+    private static void exerciseTowerMeal(GameTestHelper h,br.com.kraftcity.test.IsolatedGameTestArea area) {
         var post=h.absolutePos(new BlockPos(18,2,8));
         var home=post.west(12).above(14);
         var f=raisedHomeAndTank(h,post,home);
@@ -640,7 +646,7 @@ public final class AquaristGameTests {
             if(data.residentHunger(f.worker.getUUID())==16&&usedLadder[0])fed[0]=true;
         });
         h.startSequence().thenWaitUntil(()->check(AquaristWork.state(f.post).getIntOr("phase_elapsed", 0)>20,
-                    "Aquarist did not start work before the meal"))
+                    "Aquarist did not start work before the meal: "+f.worker.position()+" "+AquaristWork.status(f.post)))
             .thenExecute(()->diner.setNoAi(false))
             .thenWaitUntil(()->check(ResidentialMeals.seated(diner),
                     "The tower plate was never occupied: "+diner.position()+" hunger="+data.residentHunger(diner.getUUID())
@@ -654,7 +660,10 @@ public final class AquaristGameTests {
             .thenExecute(()->mealExperience[0]=experience(f))
             .thenWaitUntil(()->check(f.worker.isEyeInFluid(FluidTags.WATER)&&experience(f)>mealExperience[0],
                     "Aquarist did not resume underwater care after the meal: "+f.worker.position()))
-            .thenExecute(()->f.worker.setNoAi(true)).thenSucceed();
+            .thenExecute(()->{
+                f.worker.setNoAi(true);
+                area.release();
+            }).thenSucceed();
     }
 
     private static Fixture raisedHomeAndTank(GameTestHelper h,BlockPos post,BlockPos home){

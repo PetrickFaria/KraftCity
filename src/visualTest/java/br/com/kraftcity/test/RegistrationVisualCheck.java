@@ -27,18 +27,36 @@ final class RegistrationVisualCheck {
     private static final int[] TARGETS={0,0,1,2,3,4,5};
     private static final ArrayList<UUID> VILLAGERS=new ArrayList<>();
     private static volatile UUID pig;
+    private static volatile boolean trackingResidents;
     private record Status(boolean active,int residents){}
     private static volatile Status status=new Status(false,0);
     private static int phase,click,cancel,ticks;
     private static int shrinkClickTick;
+    private static int lastAdvance;
+    private static int progress;
 
     static boolean tick(Minecraft mc){
+        int currentProgress = (phase * TARGETS.length + click) * 4 + cancel;
+        if (progress != currentProgress) {
+            progress = currentProgress;
+            lastAdvance = ticks;
+        } else if (ticks - lastAdvance > 400) {
+            throw new IllegalStateException("Registration stalled at phase " + phase + ", click " + click
+                + ", cancellation " + cancel + ", server " + status + ", screen " + mc.gui.screen());
+        }
         if(ticks++%3==0)server(mc,player->{
             var home=ResidenceData.get(player.level()).home(player.level(),HOME);
             status=new Status(player.getPersistentData().getBooleanOr(ACTIVE, false),home.residents.size());
         });
         switch(phase){
-            case 0 -> {server(mc,RegistrationVisualCheck::setup);phase=5;}
+            case 0 -> {
+                server(mc,player->{
+                    var level=player.level();
+                    player.teleportTo(level,HOME.getX()+1.5,HOME.getY()+1,HOME.getZ()+1.5, java.util.Set.of(),180,10, true);
+                    level.getChunkAt(HOME);
+                });
+                phase=11;
+            }
             case 1 -> {
                 if(!(mc.gui.screen() instanceof AnchorScreen screen))break;
                 var label=Component.translatable("gui.residenciasaldeoes.register").getString();
@@ -54,6 +72,8 @@ final class RegistrationVisualCheck {
                     if(status.residents()!=expected||ticks%8!=0)break;
                     var entity=entity(mc,VILLAGERS.get(TARGETS[click]));
                     if(entity==null)break;
+                    if (!mc.player.isWithinEntityInteractionRange(entity, 0))
+                        throw new IllegalStateException("Registration villager is outside click reach: " + TARGETS[click]);
                     use(mc,new EntityHitResult(entity));
                     click++;
                 }else if(status.residents()==5){
@@ -135,6 +155,15 @@ final class RegistrationVisualCheck {
                 System.out.println("CONTINUOUS_RESIDENT_REGISTRATION_REAL_INPUT_PASSED");
                 return true;
             }
+            case 11 -> {
+                if(!trackingResidents){
+                    if(ticks%3==0)server(mc,player->trackingResidents=player.level().isPositionEntityTicking(HOME)
+                        &&player.level().areEntitiesLoaded(net.minecraft.world.level.ChunkPos.containing(HOME).pack()));
+                    break;
+                }
+                server(mc,RegistrationVisualCheck::setup);
+                phase=5;
+            }
             default -> throw new IllegalStateException("Invalid registration visual phase");
         }
         return false;
@@ -172,14 +201,15 @@ final class RegistrationVisualCheck {
             var villager=net.minecraft.world.entity.EntityTypes.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
             villager.setAge(0);villager.setNoAi(true);villager.setPermanentlyInvulnerable(true);
             villager.setPos(Vec3.atBottomCenterOf(HOME.offset(1+index%3,1,-1+index/3)));
-            level.addFreshEntity(villager);
+            if(!level.addFreshEntity(villager)||level.getEntity(villager.getUUID())!=villager)
+                throw new IllegalStateException("Registration villager was not tracked: "+index);
             VILLAGERS.add(villager.getUUID());
         }
         var other=net.minecraft.world.entity.EntityTypes.PIG.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
         other.setNoAi(true);other.setPos(Vec3.atBottomCenterOf(HOME.west(2).above()));
-        level.addFreshEntity(other);
+        if(!level.addFreshEntity(other)||level.getEntity(other.getUUID())!=other)
+            throw new IllegalStateException("Registration cancellation animal was not tracked");
         pig=other.getUUID();
-        player.teleportTo(level,HOME.getX()+1.5,HOME.getY()+1,HOME.getZ()+1.5, java.util.Set.of(),180,10, true);
         player.getInventory().setItem(player.getInventory().getSelectedSlot(),net.minecraft.world.item.ItemStack.EMPTY);
         open(player);
     }

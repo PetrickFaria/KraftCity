@@ -39,6 +39,7 @@ public final class AquaristVisualCheck {
     private static final BlockPos POST=new BlockPos(15,-59,-40);
     private static final BlockPos HOME=new BlockPos(15,-59,-45);
     private static int ticks,stage,readyFrames,motionStage;
+    private static int lastStep = -1, lastAdvance;
     private static Villager worker;
     private static EmploymentData.Station station;
     private static volatile boolean restored;
@@ -137,10 +138,18 @@ public final class AquaristVisualCheck {
             setupScheduled = true;
             server.execute(() -> setup(server, viewer));
         }
-        if (ticks>400) {
+        // A menu packet may need another server tick even when the client has
+        // used the original budget animating and capturing the preceding poses.
+        int step = swimmingVerified ? motionStage + 1 + stage : motionStage;
+        if (step != lastStep) {
+            lastStep = step;
+            lastAdvance = ticks;
+        }
+        if (ticks - lastAdvance > 400) {
             var queue = client.gui.screen() instanceof WorkScreen screen
                 ? screen.getMenu().aquaristQueue(AquaticSpecies.AXOLOTL) : -1;
             throw new IllegalStateException(swimmingVerified ? "Aquarist menu timed out at step " + stage + ", queue=" + queue
+                + ", screen=" + client.gui.screen()
                 : "Aquarist did not render the required swimming pose at step " + motionStage);
         }
         if (!swimmingVerified) return false;

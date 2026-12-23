@@ -426,6 +426,14 @@ public final class FarmerLogistics {
     static boolean jumpOn(Villager v,BlockPos soil,BlockPos stem){
         if(!v.onGround()||BLOCKED.getOrDefault(v,Map.of()).getOrDefault(soil.above(),0L)>v.level().getGameTime())return false;
         v.getNavigation().stop();
+        var landing = Vec3.atBottomCenterOf(soil.above());
+        double clearance = (1.0 - v.getBbWidth()) / 2.0 - .02;
+        if (clearance <= 0) return false;
+        if (Math.abs(v.getX() - landing.x) > clearance || Math.abs(v.getZ() - landing.z) > clearance) {
+            // A full-height block beside the lower farmland can catch the edge of the villager's feet.
+            v.getMoveControl().setWantedPosition(landing.x, v.getY(), landing.z, Employment.WALK_SPEED);
+            return true;
+        }
         v.setDeltaMovement(0,v.getDeltaMovement().y,0);
         JUMPS.put(v,new Jump(soil.immutable(),stem.immutable(),v.level().getGameTime()+30));
         v.getJumpControl().jump();

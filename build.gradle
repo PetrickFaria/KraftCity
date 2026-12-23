@@ -64,7 +64,7 @@ minecraft.runs {
     }
     register('gameTestServer') {
         workingDir = layout.projectDirectory.dir('run-gametest')
-        args '--tests', "${mod_id}:*", '--report', 'gametest-results.xml'
+        args '--tests', "${mod_id}:*", '--report', 'gametest-results.xml', '--mixin.config=kraftcity.gametest.mixins.json'
         systemProperty 'forge.enabledGameTestNamespaces', mod_id
     }
 }

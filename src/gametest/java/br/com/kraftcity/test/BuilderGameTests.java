@@ -751,6 +751,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=850,environment="residenciasaldeoes:batch/builder_collect_storage")
     public static void replacement_waits_for_professional_discard_to_make_space(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseReplacementWithFullStock);
+    }
+
+    private static void exerciseReplacementWithFullStock(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         f.l.setBlock(f.origin,Blocks.DIRT.defaultBlockState(),3);
@@ -784,6 +788,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=1400,environment="residenciasaldeoes:batch/builder_supply_preparation")
     public static void builder_organizes_then_collects_five_materials_in_two_supplier_visits(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseBuilderMaterialTrips);
+    }
+
+    private static void exerciseBuilderMaterialTrips(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         var blocks=List.of(Blocks.STONE,Blocks.GLASS,Blocks.BRICKS,Blocks.OAK_PLANKS,Blocks.COBBLESTONE);
@@ -835,6 +843,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/builder_supply_reporting")
     public static void locked_supplier_is_reported_as_blocked_then_fetched_after_unlock(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseLockedBuilderSupplier);
+    }
+
+    private static void exerciseLockedBuilderSupplier(GameTestHelper h){
         var f=fixture(h);
         groundToPost(f);
         var schema=supportBlueprint(f,new BlockPos(1,1,1),List.of(cell(BlockPos.ZERO,Blocks.GLASS)));
@@ -1043,12 +1055,15 @@ public final class BuilderGameTests {
         check(alternate!=null&&alternate.getX()==obstruction.getX()&&!alternate.equals(obstruction),"Obstruction changed the worker's face");
         h.succeed();
     }
-    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
+    @GameTest(structure="residenciasaldeoes:empty",maxTicks=80,environment="residenciasaldeoes:batch/builder_recruitment_stands") public static void recruit_six_nearest_range_and_no_double_assignment(GameTestHelper h){var f=fixture(h);var b=blueprint(f,1);var p=paper(f,b);f.d.start(p.id,false);var j=f.d.jobs.get(p.job);var created=new ArrayList<Villager>();created.add(f.v);f.v.setNoAi(false);try{for(int i=0;i<8;i++){var post=f.origin.offset(i==7?151:(i+1)*10,0,0);var home=post.offset(0,-1,3);f.l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)f.l.getBlockEntity(home)).setDimensions(11, 11);var v=net.minecraft.world.entity.EntityTypes.VILLAGER.create(f.l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);v.setAge(0);v.setNoAi(false);v.setPos(f.origin.getX()+.5,f.origin.getY(),f.origin.getZ()+1.5);f.l.addFreshEntity(v);check(ResidenceData.get(f.l).link(f.l,home,v).equals("ok"),"Extra home");created.add(v);f.l.setBlock(post,WorkModule.BUILDER.get().defaultBlockState(),3);var s=((WorkBlockEntity)f.l.getBlockEntity(post)).station();s.setItem(31,new ItemStack(Items.EMERALD,10));f.p.setPos(post.getX()+.5,post.getY(),post.getZ()+1.5);String result=Employment.hire(f.p,s,v.getUUID(),Profession.BUILDER);check(result.equals("ok"),"Extra hire "+i+": "+result);}BuilderWork.recruit(f.l,f.d,j,b);check(j.workers.size()==6&&!j.workers.containsKey(created.get(8).getUUID()),"Six nearest/range");var second=paper(f,b);second.origin=f.origin.south(12);f.d.start(second.id,false);var other=f.d.jobs.get(second.job);BuilderWork.recruit(f.l,f.d,other,b);check(Collections.disjoint(j.workers.keySet(),other.workers.keySet()),"Worker in two jobs");check(j.workers.keySet().stream().allMatch(id->EmploymentData.get(f.l).assigned(id).pos.distSqr(j.origin)<=22500),"Recruit beyond150");other.paused=true;var invited=new HashSet<>(j.workers.keySet());int arrivalOrder=0;
         for(var id:j.workers.keySet()){
             var v=(Villager)f.l.getEntity(id);
             var stand=arrivalOrder<4?BuilderWork.spot(f.l,b,j,arrivalOrder,v):f.origin.south(4+arrivalOrder);
             check(stand!=null,"Missing rollout stand");v.setPos(Vec3.atBottomCenterOf(stand));v.setOnGround(true);arrivalOrder++;
-        }BuilderWork.tick(f.l);var roles=j.workers.values().stream().filter(role->role>=0).toList();check(roles.size()==4&&roles.stream().allMatch(role->role<4)&&new HashSet<>(roles).size()==4,"First four arrivals");
+        }
+        fill(f,Items.STONE,1);
+        f.d.charge=10;
+        BuilderWork.tick(f.l);var roles=j.workers.values().stream().filter(role->role>=0).toList();check(roles.size()==4&&roles.stream().allMatch(role->role<4)&&new HashSet<>(roles).size()==4,"First four arrivals");
         check(j.workers.keySet().stream().map(j::standingPosition).filter(Objects::nonNull).distinct().count()==4,"Overlapping assigned stands");check(j.workers.keySet().equals(invited)&&j.workers.values().stream().filter(role->role<0).count()==2,"Two excess workers reserved for logistics");}finally{created.forEach(v->v.setNoAi(true));}h.succeed();}
 
     public static final class PlaceVeto {private final BlockPos pos;private final ServerLevel level;private final UUID worker;private final boolean removeHome;PlaceVeto(F f,boolean removeHome){pos=f.origin;level=f.l;worker=f.v.getUUID();this.removeHome=removeHome;}public boolean onPlace(net.minecraftforge.event.level.BlockEvent.EntityPlaceEvent e){if(!e.getPos().equals(pos))return false;if(removeHome)ResidenceData.get(level).unlink(level,worker);return !removeHome;}}
@@ -1376,6 +1391,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=6350,environment="residenciasaldeoes:batch/builder_two_story")
     public static void two_workers_erect_a_two_story_house_from_fixed_stands(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseTwoStoryHouseWithTwoWorkers);
+    }
+
+    private static void exerciseTwoStoryHouseWithTwoWorkers(GameTestHelper h){
         var f=fixture(h);
         var level=f.l;
         var data=f.d;
@@ -2284,6 +2303,10 @@ public final class BuilderGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=260,environment="residenciasaldeoes:batch/builder_circular_support")
     public static void circular_support_reports_the_sites_and_waits_for_a_real_anchor(GameTestHelper h){
+        withBuilderYard(h,BuilderGameTests::exerciseSupportCycle);
+    }
+
+    private static void exerciseSupportCycle(GameTestHelper h){
         var f=fixture(h);
         var b=supportBlueprint(f,new BlockPos(3,3,1),List.of(
             cell(new BlockPos(2,2,0),Blocks.STONE),cell(new BlockPos(1,2,0),Blocks.STONE)));
@@ -2384,6 +2407,10 @@ public final class BuilderGameTests {
     }
 
     private static void verifySouthernStand(GameTestHelper h,int rotation){
+        withBuilderYard(h,fixture->exerciseSouthernStand(fixture,rotation));
+    }
+
+    private static void exerciseSouthernStand(GameTestHelper h,int rotation){
         var f=fixture(h);
         var b=supportBlueprint(f,new BlockPos(5,2,2),List.of(
             cell(new BlockPos(0,0,0),Blocks.STONE),
