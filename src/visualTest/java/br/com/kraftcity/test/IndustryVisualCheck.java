@@ -49,20 +49,54 @@ public final class IndustryVisualCheck {
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
     // Keep the demo workstations away from the generated GameTest grid.
     // Use an isolated strip so its leftover containers cannot receive demo output.
+    private static int requestedFixture = -1;
+    private static volatile int readyFixture = -1;
+    private static int fixtureWait;
+
     private static BlockPos post(int i){return new BlockPos(100+i*18,-57,-120);}
+
+    private static boolean prepareFixture(Minecraft mc, int index) {
+        if (readyFixture == index) return true;
+        var server = mc.getSingleplayerServer();
+        var playerId = mc.player.getUUID();
+        var pos = post(index);
+        if (requestedFixture != index) {
+            requestedFixture = index;
+            fixtureWait = 0;
+            server.execute(() -> {
+                var player = server.getPlayerList().getPlayer(playerId);
+                player.teleportTo(player.level(), pos.getX()+.5, pos.getY(), pos.getZ()+2.5,
+                    java.util.Set.of(), 180F, 20F, true);
+            });
+        }
+        if (++fixtureWait % 3 == 0) {
+            server.execute(() -> {
+                if (readyFixture == index) return;
+                var level = server.overworld();
+                var chunk = new net.minecraft.world.level.ChunkPos(pos.south());
+                if (!level.isPositionEntityTicking(pos.south()) || !level.areEntitiesLoaded(chunk.toLong())) return;
+                setup(server.getPlayerList().getPlayer(playerId), index);
+                readyFixture = index;
+            });
+        }
+        check(fixtureWait < 160, "Industry fixture entities or menu were unavailable for " + Profession.values()[index]);
+        return false;
+    }
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(post(i))).station();}
     private static <T extends Animal>T animal(ServerLevel l,EmploymentData.Station s,EntityType<T> type){var a=type.create(l, net.minecraft.world.entity.EntitySpawnReason.COMMAND);a.setPos(s.pos.getX()+1.5,s.pos.getY()+(IndustrialRules.husbandry(s.profession)?1:0),s.pos.getZ()+.5);a.setNoAi(true);a.setAge(0);a.getPersistentData().store("KCIndustryStation",net.minecraft.core.UUIDUtil.CODEC, s.id);l.addFreshEntity(a);return a;}
     private static int count(EmploymentData.Station s,Item item){int n=0;for(int i=0;i<27;i++)if(s.getItem(i).is(item))n+=s.getItem(i).getCount();return n;}
     private static void setup(ServerPlayer p,int i){
         var l=p.level();
         if(i==0){
-            var original=new BlockPos(1,-58,8);var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(original);
+            var original=new BlockPos(1,-58,8);
+            l.getChunkAt(original);
+            var anchor=(br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(original);
             for(int slot=0;slot<10;slot++)check(anchor.getItem(slot).getCount()==slot+1,"Original persistence fixture changed before industrial scenes");
             // Alpha/courier scenes are complete. Retire only their actors before another workday.
             // Keep every stored stack untouched for the final fresh-JVM conservation assertion.
             ResidenceData.get(l).unlinkResidents(l,l.dimension(),original);
         }
-        br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.setWeatherParameters(10000,0,false,false);var pos=post(i);p.teleportTo(l,pos.getX()+.5,pos.getY(),pos.getZ()+2.5, java.util.Set.of(),180F,20F, true);
+        br.com.kraftcity.test.ForgeFixtures.setDayTime(l, 1000);l.setWeatherParameters(10000,0,false,false);var pos=post(i);
         for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++){l.setBlock(pos.offset(x,-1,z),Blocks.STONE.defaultBlockState(),3);for(int y=0;y<5;y++)l.setBlock(pos.offset(x,y,z),Blocks.AIR.defaultBlockState(),3);}
         l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,net.minecraft.world.phys.AABB.unitCubeFromLowerCorner(net.minecraft.world.phys.Vec3.atLowerCornerOf(pos)).inflate(7)).forEach(Entity::discard);
         var profession=Profession.values()[i];var home=pos.offset(-3,-1,0);l.setBlock(home,ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState(),3);((br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity)l.getBlockEntity(home)).setDimensions(11, 11);
@@ -429,7 +463,10 @@ public final class IndustryVisualCheck {
                 check(++bindingDelay<160,"Discard binding UI timed out during phase "+phase);
                 return;
             }
-            if(phase==0)mc.getSingleplayerServer().execute(()->setup(mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()),i));
+            if (phase == 0 && !prepareFixture(mc, i)) {
+                bindingDelay++;
+                return;
+            }
             if(phase==45){
                 check(mc.screen instanceof WorkScreen&&mc.player.containerMenu instanceof WorkMenu,"Industry menu missing");
                 var menu=(WorkMenu)mc.player.containerMenu;

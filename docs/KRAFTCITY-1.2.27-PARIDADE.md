@@ -37,3 +37,9 @@ O servidor dedicado rodou 72.000 ticks, salvou e encerrou. Uma segunda JVM reabr
 O Construtor colocou 32 blocos usando 32 unidades de energia. O Minerador produziu 36 pedregulhos antes de alcançar a barreira de proteção do cenário. O Pescador entregou 14 peixes, o Criador entregou 18 ovos e o Apicultor entregou 15 favos. O Açougueiro manteve as mesmas duas matrizes registradas após o salvamento e reabertura. Houve reprodução, com até três bezerros observados. O Aquarista comeu e dormiu nas sete noites. O JAR de produção foi usado em uma terceira JVM para reabrir uma cópia da cidade e verificar os blocos dos cinco sistemas, os residentes e a obra concluída.
 
 A coleta de estados da cidade é amostral. Ela complementa os GameTests de dano, colisão, navegação física e retomada do trabalho. Os dois cenários residenciais de desvio ao entardecer e assento bloqueado passaram também na 1.2.26. A auditoria não reproduziu todos os relatos da partida original. As comparações do código de referência Forge são estáticas.
+
+## Execuções nas coordenadas do CI
+
+A execução 51446748389 encontrou dois cenários que haviam passado localmente. No teste de retorno do Açougueiro pelo portão oposto, o ponto de partida ficava dois chunks ao norte do posto quando este coincidia com a borda de um chunk. Nas mesmas coordenadas do CI, o trabalhador permaneceu no ponto inicial sem receber ticks. Com toda a rota ativada na preparação, o teste registrou a travessia do portão e a entrega das quatro cenouras, sem mudar o prazo nem as asserções.
+
+O teste de alimentação do Aquarista na torre passou duas vezes nas coordenadas da falha. As duas execuções observaram fila, escada, três mordidas e retomada submersa. O código e as asserções desse teste foram mantidos. A execução oficial é o requisito de aprovação para a publicação.

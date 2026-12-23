@@ -935,6 +935,9 @@ public final class IndustryGameTests {
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=560,environment="residenciasaldeoes:batch/kc175_butcher_sole_gate")
     public static void butcher_finishes_restored_supply_trip_through_a_gate_on_the_far_side(GameTestHelper h){
         var isolated=new IsolatedGameTestArea(h,new BlockPos(-45056,0,-49152));
+        var enclosure = h.absolutePos(new BlockPos(8, 36, 8)).offset(isolated.offset);
+        // The worker starts 17 blocks north, two chunks away when the post is on a chunk edge.
+        isolated.include(enclosure.offset(-11, 0, -18), enclosure.offset(11, 0, 11));
         isolated.whenReady(h,()->{
             var f=fixture(h,Profession.BUTCHER,34,isolated.offset,post->{});
             level(f,5,100);
