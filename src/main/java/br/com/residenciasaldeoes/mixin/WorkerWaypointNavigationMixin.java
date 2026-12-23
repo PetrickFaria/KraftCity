@@ -65,13 +65,15 @@ abstract class WorkerWaypointNavigationMixin {
             var station=EmploymentData.get(level).assigned(worker.getUUID());
             // These tasks finish at a work cell. An offset reach check can skip
             // the last step while the villager still stands beside that cell.
-            if(station!=null&&station.profession!=null&&switch(station.profession){
-                case BAKER->CommercialWork.ownsNavigation(worker);
-                case BUILDER->BuilderWork.ownsNavigation(worker);
-                case FARMER->IndustrialWork.ownsNavigation(worker);
-                case SOLDIER->true;
-                default->false;
-            })return true;
+            if (station != null) {
+                var profession = station.profession;
+                if (profession == Profession.SOLDIER
+                        || profession == Profession.BAKER && CommercialWork.ownsNavigation(worker)
+                        || profession == Profession.BUILDER && BuilderWork.ownsNavigation(worker)
+                        || profession == Profession.FARMER && IndustrialWork.ownsNavigation(worker)) {
+                    return true;
+                }
+            }
         }
         if(ResidentialMeals.eating(worker)){
             if(next>=path.getNodeCount()-1)return true;

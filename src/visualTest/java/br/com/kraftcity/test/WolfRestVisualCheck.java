@@ -144,7 +144,7 @@ final class WolfRestVisualCheck {
             level.setBlockAndUpdate(cell,Blocks.STONE.defaultBlockState());
             for(int y=1;y<=3;y++)level.removeBlock(cell.above(y),false);
         }
-        for(var spot:REST)level.setBlockAndUpdate(spot.below(),Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE).defaultBlockState());
+        for(var spot:REST)level.setBlockAndUpdate(spot.below(),br.com.kraftcity.test.ForgeFixtures.concrete(net.minecraft.world.item.DyeColor.LIGHT_BLUE).defaultBlockState());
         for(var light:BlockPos.betweenClosed(POST.west(7).above(),POST.east(7).above())){
             if(light.getX()%3==0)level.setBlockAndUpdate(light,Blocks.TORCH.defaultBlockState());
         }

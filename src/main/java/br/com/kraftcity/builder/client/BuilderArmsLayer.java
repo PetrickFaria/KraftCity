@@ -144,7 +144,7 @@ public final class BuilderArmsLayer extends RenderLayer<VillagerRenderState,Vill
         if (br.com.kraftcity.industry.IndustrialWork.isFarmerHoeDisplay(item))
             reportHoe();
         if (item.getItem() instanceof net.minecraft.world.item.FishingRodItem)
-            br.com.kraftcity.industry.client.FishingLines.recordRodTip(pose, state.villager, firstLayer(model));
+            br.com.kraftcity.industry.client.FishingLines.recordRodTip(pose, state.villager, firstLayer(model).kraftcity$itemTransform());
         model.submit(pose, collector, light, OverlayTexture.NO_OVERLAY, state.outlineColor);
         pose.popPose();
     }

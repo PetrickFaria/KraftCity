@@ -28,7 +28,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 public final class EmploymentVisualCheck {
     private static final BlockPos HOME=new BlockPos(60,-58,8),POST=new BlockPos(64,-57,10),COMMERCIAL=new BlockPos(68,-57,10),BED=new BlockPos(59,-57,7);
     private static volatile UUID worker;
-    private static com.electronwill.nightconfig.core.CommentedConfig approvedConfig;
+    private static boolean commercialWasEnabled;
     private static volatile boolean hired,shared,portable,pending,rehired;
     private static int paymentDelay;
     private static void check(boolean value,String message){if(!value)throw new IllegalStateException(message);}
@@ -119,7 +119,7 @@ public final class EmploymentVisualCheck {
         System.out.println("PROFESSIONAL_XP_SHADING_AND_OPAQUE_SLEEVES_PASSED");
     }
 
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
     public static void tick(Minecraft mc,int ticks){
         ticks-=paymentDelay;
         boolean ready=switch(ticks){
@@ -264,7 +264,7 @@ public final class EmploymentVisualCheck {
             var confirm=mc.screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(b->b.getMessage().getString().equals("Demitir")).findFirst().orElseThrow();
             confirm.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
-            WorkNetwork.CHANNEL.send(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,menu.snapshot.epoch()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+            net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new WorkNetwork.Dismiss(menu.containerId,menu.stationId,menu.snapshot.epoch()));
         }
         if(ticks==925){
             check(button(screen(mc),"Demitir")==null&&button(screen(mc),"Contratar")!=null,"Dismiss UI remained available at vacant post");
@@ -316,16 +316,16 @@ public final class EmploymentVisualCheck {
         if(ticks==945){check(portable&&mc.player.containerMenu instanceof WorkMenu menu&&menu.inventory.countItem(Items.APPLE)==13,"Recovered inventory did not sync");capture(mc,"visual-replaced-workstation.png");}
         if(ticks==950)mc.player.closeContainer();
         if(ticks==955)server.execute(()->{
-            approvedConfig=net.neoforged.fml.config.ConfigTracker.configSets().get(net.neoforged.fml.config.ModConfig.Type.SERVER).stream().filter(c->c.getSpec()==EmploymentConfig.SPEC).findFirst().orElseThrow().getConfigData();
-            EmploymentConfig.SPEC.setConfig(com.electronwill.nightconfig.core.CommentedConfig.inMemory());EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.level(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
+            commercialWasEnabled=EmploymentConfig.COMMERCIAL_ENABLED.get();
+            EmploymentConfig.COMMERCIAL_ENABLED.set(false);var player=server.getPlayerList().getPlayer(playerId);station(player.level(),COMMERCIAL).setItem(31,new ItemStack(Items.EMERALD,20));open(player,COMMERCIAL);});
         if(ticks==985){
             selectWorker(mc);click(screen(mc),"Padeiro");check(!button(screen(mc),"Contratar").active,"Commercial hire was enabled without a decided price");capture(mc,"visual-commercial-pending.png");
-            var menu=(WorkMenu)mc.player.containerMenu;WorkNetwork.CHANNEL.send(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+            var menu=(WorkMenu)mc.player.containerMenu;net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new WorkNetwork.Hire(menu.containerId,menu.stationId,worker,Profession.BAKER.ordinal()));
         }
         if(ticks==995)mc.player.closeContainer();
         if(ticks==1000)server.execute(()->{
             var level=server.overworld();var s=station(level,COMMERCIAL);check(s.worker==null&&s.getItem(31).getCount()==20,"Forged commercial request charged emeralds");
-            EmploymentConfig.SPEC.setConfig(approvedConfig);approvedConfig=null;
+            EmploymentConfig.COMMERCIAL_ENABLED.set(commercialWasEnabled);
             pending=true;System.out.println("COMMERCIAL_PENDING_NO_CHARGE_PASSED");station(level,POST).setItem(31,ItemStack.EMPTY);server.getPlayerList().getPlayer(playerId).getInventory().setItem(1,new ItemStack(Items.EMERALD,10));open(server.getPlayerList().getPlayer(playerId),POST);
         });
         if(ticks==1020)click(screen(mc),"Contratar");

@@ -52,11 +52,11 @@ public final class AquaristVisualCheck {
     private static volatile boolean collected, returned;
 
     @SubscribeEvent
-    public static void captureSwimming(TickEvent.RenderTickEvent.Post event) {
+    public static void captureSwimming(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
         if (workerEntityId == -1 || swimmingVerified) return;
         var client = Minecraft.getInstance();
         if (client.level == null || !(client.level.getEntity(workerEntityId) instanceof Villager aquarist)
-                || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isSectionCompiledAndVisible(POST, 0L)) return;
+                || WorkerPose.profession(aquarist)!=Profession.AQUARIST || !client.levelRenderer.isSectionCompiledAndVisible(POST)) return;
         boolean swimming=WorkerPose.aquaristSwimming(aquarist);
         boolean upright=Math.abs(WorkerPose.aquaristTilt(aquarist,1))<1;
         double height=aquarist.getY()-POST.getY();
@@ -116,7 +116,7 @@ public final class AquaristVisualCheck {
     }
 
     private static void screenshot(Minecraft client,String name) {
-        Screenshot.grab(new File("../build"), name, client.gameRenderer.mainRenderTarget(), 1, message -> {});
+        Screenshot.grab(new File("../build"), name, client.getMainRenderTarget(), 1, message -> {});
     }
 
     private static boolean setupScheduled;
@@ -193,13 +193,13 @@ public final class AquaristVisualCheck {
             click(screen,axolotl,0);
             stage=5;
         } else if (stage==5 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
-            client.gameMode.handleContainerInput(menu.containerId,0,0,ClickType.PICKUP,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
             stage=6;
         } else if (stage==6 && menu.getSlot(0).getItem().isEmpty() && menu.getCarried().is(Items.AXOLOTL_BUCKET)
                 && axolotl==null) {
             server.execute(()->collected=server.overworld().getEntity(firstAnimal)==null);
             if (!collected) return false;
-            client.gameMode.handleContainerInput(menu.containerId,0,0,ClickType.PICKUP,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,0,0,ClickType.PICKUP,client.player);
             stage=7;
         } else if (stage==7 && menu.getSlot(0).getItem().is(Items.AXOLOTL_BUCKET) && menu.getCarried().isEmpty()
                 && menu.aquaristQueue(AquaticSpecies.AXOLOTL)==1) {
@@ -248,11 +248,11 @@ public final class AquaristVisualCheck {
             check(screen.levelLabel().equals("Atual Lv1 → Próximo Lv2")&&screen.progressLabel().equals("Cuidado 0%")
                     &&client.font.width(screen.progressLabel())<=156
                     &&menu.deposited()==0&&!confirm.active,"Client did not distinguish current level, goal and deposited funds");
-            client.gameMode.handleContainerInput(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,1,0,ClickType.QUICK_MOVE,client.player);
             stage=10;
         }else if(stage==10&&menu.deposited()==9){
             check(!confirm.active,"Nine emeralds enabled payment");
-            client.gameMode.handleContainerInput(menu.containerId,2,0,ClickType.QUICK_MOVE,client.player);
+            client.gameMode.handleInventoryMouseClick(menu.containerId,2,0,ClickType.QUICK_MOVE,client.player);
             stage=11;
         }else if(stage==11&&menu.deposited()==10&&confirm.active){
             click(screen,confirm,0);

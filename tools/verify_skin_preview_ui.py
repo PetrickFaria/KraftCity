@@ -21,15 +21,15 @@ click=screen[screen.index("@Override protected boolean panelClicked"):screen.ind
 drag=screen[screen.index("@Override protected boolean panelDragged"):screen.index("@Override protected boolean panelReleased")]
 assert click.index("draggingSkinPreview=true") < click.index("skinOpacitySlider.mouseClicked")
 assert "draggingOpacitySlider=true" in click
-assert "if(draggingSkinPreview&&event.buttonInfo().isLeftMouse())" in drag
-assert drag.index("draggingSkinPreview&&event.buttonInfo().isLeftMouse()") < drag.index("draggingOpacitySlider")
+assert "if(draggingSkinPreview&&event.button() == 0)" in drag
+assert drag.index("draggingSkinPreview&&event.button() == 0") < drag.index("draggingOpacitySlider")
 assert "skinPreviewYaw=(skinPreviewYaw+" in drag
 assert "skinPreviewPitch=Math.max(-90.0F,Math.min(90.0F" in drag
 assert "skinOpacitySlider.mouseDragged(event,dx,dy)" in drag
 
 assert "ResidentOpacity.set(skinPreviewVillager.getUUID(),pendingOpacity)" in screen
 assert "renderer.createRenderState(skinPreviewVillager,1F)" in screen
-assert "graphics.entity(state,scale*factor,translation,rotation,pitch" in screen
+assert "graphics.submitEntityRenderState(state,scale*factor,translation,rotation,pitch" in screen
 assert "extractResident(villager, partialTick)" in renderer
 assert "opacity = ResidentOpacity.get(id)" in state
 assert "ARGB.color(Math.round(opacity * 2.55F), 255, 255, 255)" in state

@@ -4281,7 +4281,7 @@ public final class IndustryGameTests {
     private static void checkStoneRecipe(GameTestHelper h,net.minecraft.world.inventory.CraftingContainer grid,String id,Item item){
         var recipe=h.getLevel().getServer().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,grid.asCraftInput(),h.getLevel()).orElseThrow();
         check(recipe.id().identifier().equals(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes",id))
-            &&recipe.value().assemble(grid.asCraftInput(),f.l.registryAccess()).is(item),"Stone recipe did not craft "+id);
+            &&recipe.value().assemble(grid.asCraftInput(),h.getLevel().registryAccess()).is(item),"Stone recipe did not craft "+id);
     }
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=40,environment="residenciasaldeoes:batch/industry")
@@ -7104,8 +7104,7 @@ public final class IndustryGameTests {
 
         FarmYieldAudit(F farm,Set<BlockPos> targets){
             this.farm=farm;
-            for(var pos:targets)farm.l.getBlockState(pos).getSounds(farm.l,pos,farm.v).breakSound()
-                .ifPresent(sound->breakSounds.put(pos,sound.value()));
+            for(var pos:targets)breakSounds.put(pos,farm.l.getBlockState(pos).getSoundType(farm.l,pos,farm.v).getBreakSound());
         }
 
         Runnable subscribe() {

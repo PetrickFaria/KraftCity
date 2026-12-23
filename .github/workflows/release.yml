@@ -1,24 +1,24 @@
-name: Publish validated KraftCity (26.4.1)
+name: Publish validated KraftCity (NeoForge 1.21.11)
 on:
   workflow_dispatch:
     inputs:
       build_run:
-        description: Successful Build and Forge GameTest run for the current port commit
+        description: Successful NeoForge validation run for the current branch commit
         required: true
         type: string
 permissions:
   actions: read
   contents: write
 concurrency:
-  group: kraftcity-release-26.4.1
+  group: kraftcity-release-neoforge-1.21.11
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.ref == 'refs/heads/port/minecraft-26.4.1'
+    if: github.ref == 'refs/heads/neoforge-1.21.11'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify build provenance and publish artifact
+      - name: Verify provenance and publish the exact tested JAR
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build_run }}
@@ -32,14 +32,19 @@ jobs:
           jq -e --arg sha "$GITHUB_SHA" --arg branch "$GITHUB_REF_NAME" '
             .path == ".github/workflows/build.yml" and .head_sha == $sha
             and .head_branch == $branch and .conclusion == "success"' <<< "$run"
-          gh run download "$BUILD_RUN" --name "kraftcity-26.4.1-$version" --dir delivery
-          cd delivery/artifact-output
-          jar="kraftcity-26.4.1-$version.jar"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/jobs" --paginate |
+            jq -s -e 'map(.jobs) | add | any(.name == "game-test-coverage" and .conclusion == "success")
+              and any(.name == "graphics" and .conclusion == "success")'
+          gh run download "$BUILD_RUN" --name kraftcity-neoforge-1.21.11 --dir delivery
+          cd delivery
+          jar="kraftcity-neoforge-1.21.11-$version.jar"
           sha256sum --check SHA256SUMS.txt
           unzip -tq "$jar"
-          unzip -p "$jar" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $version"
-          tag="minecraft-26.4.1-v$version"
+          unzip -p "$jar" META-INF/neoforge.mods.toml | grep -Fx "version=\"$version\""
+          tag="neoforge-1.21.11-v$version"
           [[ -z "$(git ls-remote origin "refs/tags/$tag")" ]]
-          gh release create "$tag" "$jar" SHA256SUMS.txt "relatorio-$version.md" \
-            --target "$GITHUB_SHA" --latest=false --title "KraftCity $version para Minecraft 26.4.1" \
-            --notes-file "relatorio-$version.md"
+          gh release create "$tag" "$jar" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --latest=false --title "KraftCity $version para Minecraft 1.21.11 (NeoForge)" \
+            --notes "Minecraft 1.21.11 · NeoForge 21.11.48 · Java 21. Validação em $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN"
+          gh release download "$tag" --pattern "$jar" --dir downloaded
+          cmp "$jar" "downloaded/$jar"

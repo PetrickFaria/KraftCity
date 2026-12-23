@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(WakeUp.class)
 abstract class ResidentWakeUpMixin {
-    @Inject(method="lambda$create$1",
+    @Inject(method="lambda$create$0(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;J)Z",
         at=@At("HEAD"),cancellable=true)
     private static void kraftcity$respectMilitaryRest(ServerLevel level,LivingEntity entity,long gameTime,CallbackInfoReturnable<Boolean> result){
         if(entity instanceof Villager soldier&&Military.isSoldier(soldier)

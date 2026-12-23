@@ -139,7 +139,7 @@ public final class VisualClientCheck {
             }
             if(ticks==120){
                 if(!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen))throw new IllegalStateException("Restored anchor GUI did not open");
-                Screenshot.grab(new File("../build"),"visual-anchor-restored.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+                Screenshot.grab(new File("../build"),"visual-anchor-restored.png",mc.getMainRenderTarget(), 1, message->{});
             }
             restoreOperations(mc);
             return;
@@ -225,7 +225,7 @@ public final class VisualClientCheck {
         if(mc.level.getBlockEntity(new BlockPos(4,-58,8)) instanceof br.com.residenciasaldeoes.block.EmeraldChestBlockEntity delivery){
             if(!depositCaptured&&mc.screen==null&&delivery.getCourierOpeners()>0&&delivery.getOpenNess(0)>.8F){
                 depositCaptured=true;
-                Screenshot.grab(new File("../build"),"visual-courier-deposit.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+                Screenshot.grab(new File("../build"),"visual-courier-deposit.png",mc.getMainRenderTarget(), 1, message->{});
                 var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
                 server.execute(()->{
                     var level=server.overworld();BlockPos pos=new BlockPos(4,-58,8);var player=server.getPlayerList().getPlayer(uuid);
@@ -274,7 +274,7 @@ public final class VisualClientCheck {
             }
             if(overlapVerified&&!closedCaptured&&delivery.getCombinedOpeners()==0&&delivery.getOpenNess(0)<.05F){
                 closedCaptured=true;System.out.println("COURIER_CLIENT_OPEN_CLOSE_PASSED");
-                Screenshot.grab(new File("../build"),"visual-courier-closed.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+                Screenshot.grab(new File("../build"),"visual-courier-closed.png",mc.getMainRenderTarget(), 1, message->{});
                 var server=mc.getSingleplayerServer();
                 server.execute(()->courierApproaches(server.overworld(),false));
             }
@@ -286,12 +286,12 @@ public final class VisualClientCheck {
             ticks--;if(++courierWaitTicks>1200)throw new IllegalStateException("Courier scene timed out: deposit="+depositCaptured+" conserved="+graphicalDeliveryVerified+" overlap="+overlapVerified+" closed="+closedCaptured+" "+courierState);
             return;
         }
-        if(ticks==250)Screenshot.grab(new File("../build"),"visual-chests.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        if(ticks==250)Screenshot.grab(new File("../build"),"visual-chests.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==270){
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),14,-56,18.5, java.util.Set.of(),180F,22F, true));
         }
-        if(ticks==340)Screenshot.grab(new File("../build"),"visual-doors.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        if(ticks==340)Screenshot.grab(new File("../build"),"visual-doors.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==345){
             VisualTestInput.setHudHidden(mc, true);
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
@@ -302,12 +302,12 @@ public final class VisualClientCheck {
                 server.getPlayerList().getPlayer(uuid).teleportTo(level,10.5,-58,12, java.util.Set.of(),180F,9F, true);
             });
         }
-        if(ticks==395)Screenshot.grab(new File("../build"),"visual-reference-door.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        if(ticks==395)Screenshot.grab(new File("../build"),"visual-reference-door.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==400){
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
             server.execute(()->server.getPlayerList().getPlayer(uuid).teleportTo(server.overworld(),6.8,-56.3,11.2, java.util.Set.of(),194F,46F, true));
         }
-        if(ticks==450)Screenshot.grab(new File("../build"),"visual-chest-cavity.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        if(ticks==450)Screenshot.grab(new File("../build"),"visual-chest-cavity.png",mc.getMainRenderTarget(), 1, message->{});
         if(ticks==460){
             VisualTestInput.setHudHidden(mc, false);
             var server=mc.getSingleplayerServer();var uuid=mc.player.getUUID();
@@ -336,7 +336,7 @@ public final class VisualClientCheck {
         if(ticks==493){
             if(!(mc.screen instanceof br.com.residenciasaldeoes.client.AnchorScreen)||mc.player.containerMenu.slots.size()!=10)
                 throw new IllegalStateException("Anchor screen with ten slots did not open");
-            Screenshot.grab(new File("../build"),"visual-anchor-slots.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+            Screenshot.grab(new File("../build"),"visual-anchor-slots.png",mc.getMainRenderTarget(), 1, message->{});
         }
         if(ticks>=500&&ticks<=529){
             if(GuiRefinementCheck.waitingForFrame()){
@@ -352,7 +352,7 @@ public final class VisualClientCheck {
                 var level=server.overworld();var player=server.getPlayerList().getPlayer(uuid);
                 // High-contrast wall behind the resident makes partial alpha visible in the capture.
                 for(int x=0;x<=10;x++)for(int y=-58;y<=-53;y++){
-                    var block=((x+y)&1)==0?Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.RED):Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.BLUE);
+                    var block=((x+y)&1)==0?br.com.kraftcity.test.ForgeFixtures.concrete(net.minecraft.world.item.DyeColor.RED):br.com.kraftcity.test.ForgeFixtures.concrete(net.minecraft.world.item.DyeColor.BLUE);
                     level.setBlock(new BlockPos(x,y,3),block.defaultBlockState(),3);
                 }
                 var resident=net.minecraft.world.entity.EntityType.VILLAGER.create(level, net.minecraft.world.entity.EntitySpawnReason.COMMAND);
@@ -414,7 +414,7 @@ public final class VisualClientCheck {
                 if(ticks==setTick)br.com.residenciasaldeoes.client.ResidentOpacity.set(resident.getUUID(),OPACITY_PERCENTAGES[i]);
                 if(ticks==captureTick){
                     String name="visual-steve-opacity-"+OPACITY_PERCENTAGES[i]+".png";
-                    Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});
+                    Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});
                     if(i==3)System.out.println("STEVE_WORLD_OPACITY_50_PASSED");
                     if(i==OPACITY_PERCENTAGES.length-1){System.out.println("STEVE_WORLD_OPACITY_PERCENTAGES_PASSED");opacitySceneCaptured=true;}
                 }
@@ -422,7 +422,7 @@ public final class VisualClientCheck {
         }
         if(ticks==585){
             if(multiOpacityVillagerIds.length!=MULTI_OPACITY_PERCENTAGES.length)throw new IllegalStateException("Multi-resident opacity scene was not created");
-            Screenshot.grab(new File("../build"),"visual-steve-opacity-multiple.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+            Screenshot.grab(new File("../build"),"visual-steve-opacity-multiple.png",mc.getMainRenderTarget(), 1, message->{});
             multiOpacityCaptured=true;System.out.println("STEVE_MULTI_RESIDENT_OPACITY_CAPTURED");
         }
         if(ticks==590){if(!depositCaptured||!overlapVerified||!closedCaptured||!opacitySceneCaptured||!multiOpacityCaptured)throw new IllegalStateException("Courier/client opening or Steve opacity checks incomplete");}
@@ -436,8 +436,9 @@ public final class VisualClientCheck {
             return;
         }
         var settings = new net.minecraft.world.level.LevelSettings("KraftCity Visual Test",
-            net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT,
-            true, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+            net.minecraft.world.level.GameType.CREATIVE, false, net.minecraft.world.Difficulty.NORMAL,
+            true, new net.minecraft.world.level.gamerules.GameRules(net.minecraft.world.flag.FeatureFlags.DEFAULT_FLAGS),
+            net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
         var options = new net.minecraft.world.level.levelgen.WorldOptions(0, false, false);
         // Visual scenes use coordinates relative to the standard flat grass layer at Y=-61.
         worlds.createFreshLevel("visual-check", settings, options, registries -> registries

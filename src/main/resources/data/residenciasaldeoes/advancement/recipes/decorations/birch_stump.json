@@ -16,7 +16,7 @@
     "crafted": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "residenciasaldeoes:birch_stump"
+        "recipe": "residenciasaldeoes:birch_stump"
       }
     }
   },

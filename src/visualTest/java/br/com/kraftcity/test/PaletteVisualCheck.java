@@ -32,7 +32,7 @@ public final class PaletteVisualCheck {
     }
 
     @SubscribeEvent
-    public static void render(TickEvent.RenderTickEvent.Post event) {
+    public static void render(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
         if (pending == null) return;
         var scene = pending;
         pending = null;
@@ -40,7 +40,7 @@ public final class PaletteVisualCheck {
         if (mc.screen != scene.screen()) throw new IllegalStateException("Palette screen closed before capture: " + scene.name());
         var scale = mc.getWindow().getGuiScale();
         capturing = true;
-        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> verifyFrame(scene, scale, image));
+        Screenshot.takeScreenshot(mc.getMainRenderTarget(), image -> verifyFrame(scene, scale, image));
     }
 
     private static void verifyFrame(Scene scene, double scale, NativeImage image) {
@@ -48,7 +48,7 @@ public final class PaletteVisualCheck {
             int ordinary = 0;
             boolean limitsFound = false;
             for (var listener : scene.screen().children()) {
-                if (!(listener instanceof KraftButton button) || !button.isVisible()) continue;
+                if (!(listener instanceof KraftButton button) || !button.visible) continue;
                 int rgb = sample(image, scale, button.getX()+1, button.getY()+1);
                 if (button instanceof LimitsButton) {
                     if (scene.limits() == 0) continue;

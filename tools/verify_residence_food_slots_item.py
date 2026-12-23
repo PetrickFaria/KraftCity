@@ -29,10 +29,11 @@ assert "if(night||dusk||forced||weather)" in events, "Sunset, night and rain mus
 assert "boolean dusk=military?militaryRest&&!night:employed&&sunsetHours(time);" in events
 assert "if(!night&&!dusk&&!weather&&!forced)" in events, "Sunset must reach the shared return rather than clearing it"
 assert "LivingConversionEvent.Post" in events and "unlinkConverted(level,villager,event.getOutcome())" in events
-register_start=events.index("@SubscribeEvent public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event)")
-register_end=events.index("@SubscribeEvent public void onVillagerConversion",register_start)
+register_start=events.index("public boolean onRegister(PlayerInteractEvent.EntityInteractSpecific event)")
+register_end=events.index("private static void broadcastResidentNotice",register_start)
 register_handler=events[register_start:register_end]
 assert register_handler.index("event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS)") < register_handler.index("ResidenceData.get(level).link(level,pos,villager)")
+assert "if (onRegister(event)) event.setCanceled(true);" in events
 assert "return true;" in register_handler.split("ResidenceData.get(level).link(level,pos,villager)",1)[1]
 assert "super(m,i,t,AnchorMenu.WIDTH,232)" in screen, "Refined panel must remain compact while fitting four resource indicators"
 assert "listClipRight()" in screen
@@ -57,7 +58,7 @@ recipe_files=list((root/"src/main/resources/data/residenciasaldeoes/recipe").glo
 fragment_recipes=[p for p in recipe_files if "emerald_fragment" in p.read_text()]
 assert fragment_recipes==[root/"src/main/resources/data/residenciasaldeoes/recipe/emerald_from_fragment.json"]
 network=(root/"src/main/java/br/com/residenciasaldeoes/network/ModNetwork.java").read_text()
-assert 'VERSION=18' in network and 'b.writeByte(e.hunger())' in network
+assert 'event.registrar("18")' in network and 'b.writeByte(e.hunger())' in network
 assert 'b.writeVarInt(e.size());b.writeVarInt(e.height());' in network
 assert 'b.writeUtf(e.profession(),64)' in network and 'drawHunger(p,' in screen
 assert 'gui.residenciasaldeoes.hunger' in screen and lang["gui.residenciasaldeoes.hunger"]=="Fartura: %s/16"

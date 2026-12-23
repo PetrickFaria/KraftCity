@@ -5,6 +5,7 @@ plugins {
 
 version = mod_version
 group = 'br.com.residenciasaldeoes'
+def gameTestRun = gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') }
 base.archivesName = "kraftcity-neoforge-${minecraft_version}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -31,6 +32,7 @@ neoForge {
     runs {
         client {
             client()
+            if (providers.gradleProperty('graphics_compatibility').present) gameDirectory = project.file('run-graphics')
             if (providers.gradleProperty('visual_check').present) {
                 systemProperty 'residencias.visualCheck', 'true'
                 systemProperty 'kraftcity.commerceVisualOnly', providers.gradleProperty('commerce_visual_only').present.toString()
@@ -47,14 +49,14 @@ neoForge {
             type = 'gameTestServer'
             gameDirectory = project.file('run-gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
-            programArguments.addAll('--tests', "${mod_id}:*", '--report', 'gametest-results.xml')
+            programArguments.addAll('--tests', providers.gradleProperty('gametest_filter').getOrElse("${mod_id}:*"), '--report', 'gametest-results.xml')
         }
     }
 
     mods {
         "${mod_id}" {
             sourceSet(sourceSets.main)
-            if (gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') }) {
+            if (gameTestRun) {
                 sourceSet(sourceSets.gametest)
             }
             if (providers.gradleProperty('visual_check').present) {
@@ -69,7 +71,8 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.named('processResources', ProcessResources) {
-    def metadata = [mod_version: project.version, minecraft_version: minecraft_version, neo_version: neo_version]
+    def metadata = [mod_version: project.version, minecraft_version: minecraft_version, neo_version: neo_version,
+                    gametest_mixins: gameTestRun ? '\n[[mixins]]\nconfig="kraftcity.gametest.mixins.json"\n' : '']
     inputs.properties metadata
     filesMatching('META-INF/neoforge.mods.toml') { expand metadata }
 }

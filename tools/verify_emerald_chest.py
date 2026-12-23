@@ -3,21 +3,21 @@ import json
 import struct
 root=Path('src/main');java=root/'java/br/com/residenciasaldeoes';resources=root/'resources'
 main=(java/'ResidenciasDosAldeoes.java').read_text();block=(java/'block/EmeraldChestBlock.java').read_text();be=(java/'block/EmeraldChestBlockEntity.java').read_text();anchor=(java/'block/ResidentialAnchorBlockEntity.java').read_text();events=(java/'VillagerResidenceEvents.java').read_text();renderer=(java/'client/EmeraldChestRenderer.java').read_text()
-assert 'BLOCKS.register("emerald_chest", () -> new EmeraldChestBlock(BLOCKS.key("emerald_chest")))' in main
+assert 'BLOCKS.register("emerald_chest", () -> new EmeraldChestBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "emerald_chest")))' in main
 assert 'ITEMS.register("emerald_chest"' in main and 'BLOCK_ENTITIES.register("emerald_chest"' in main
 assert 'extends ChestBlock' in block and 'ChestType.SINGLE' in block
 assert 'extends ChestBlockEntity' in be and 'ResidenciasDosAldeoes.EMERALD_FRAGMENT.get()' in be
-assert 'ItemStack.isSameItemSameComponents' in be and 'stack.shrink(moved)' in be and 'ForgeCapabilities.ITEM_HANDLER' in be
-assert 'new InvWrapper(this)' in be and 'if (!stack.isEmpty() && !stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())) return stack;' in be
+assert 'ItemStack.isSameItemSameComponents' in be and 'stack.shrink(moved)' in be and 'Capabilities.Item.BLOCK' in main
+assert 'VanillaContainerWrapper.of(chest)' in main and '&& stack.is(ResidenciasDosAldeoes.EMERALD_FRAGMENT.get())' in be
 assert 'return LazyOptional.empty()' not in be
 assert 'if (!stack.isEmpty() && !canPlaceItem(slot, stack)) return;' in be
 assert 'takeAvailableFragments(int maxFragments)' in anchor and 'remaining>0' in anchor and 'restoreFragments(' in anchor
 assert 'pending_emerald_collections' in (java/'data/ResidenceData.java').read_text()
 assert 'villager.getNavigation().moveTo' in events and 'insertFragments(stack)' in events
 assert 'super.render(' not in renderer and 'implements BlockEntityRenderer' in renderer
-assert 'EMERALD_CHEST_BODY' in renderer and 'state.body.submit(pose,collector,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
+assert 'EMERALD_CHEST_BODY' in renderer and 'collector.submitBlock(pose,state.body,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 model=json.loads((resources/'assets/residenciasaldeoes/models/item/emerald_chest.json').read_text())
-assert model['loader']=='residenciasaldeoes:composite'
+assert model['loader']=='neoforge:composite'
 assert set(model['children'])=={'body_body','body_side_crystals','body_side_trim',
     'lid_panel','lid_top_crystal','lid_top_trim','lid_clasp'}
 assert model['display']['gui']['scale']==[0.7,0.7,0.7]
@@ -34,7 +34,7 @@ assert any(e['faces'].get('north',{}).get('texture')=='#frontwood' for e in body
 assert body_model['elements'][0]['to'][1]==3.5
 assert max(e['to'][1] for e in body_model['elements'])<=13
 assert 'entity.getOpenNess(partial)' in renderer
-assert 'state.lid.submit(pose,collector,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
+assert 'collector.submitBlock(pose,state.lid,state.lightCoords,OverlayTexture.NO_OVERLAY,0)' in renderer
 menu=(java/'menu/EmeraldChestMenu.java').read_text()
 assert 'boolean mayPlace(ItemStack stack)' in menu and 'i<27' in menu
 assert body_model['textures']['side']!=anchor_model['textures']['side']

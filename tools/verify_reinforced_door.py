@@ -5,7 +5,7 @@ import zlib
 
 root=Path('src/main');java=root/'java/br/com/residenciasaldeoes';resources=root/'resources'
 main=(java/'ResidenciasDosAldeoes.java').read_text();door=(java/'block/ReinforcedDoorBlock.java').read_text()
-assert 'BLOCKS.register("reinforced_door", () -> new ReinforcedDoorBlock(BLOCKS.key("reinforced_door")))' in main
+assert 'BLOCKS.register("reinforced_door", () -> new ReinforcedDoorBlock(br.com.kraftcity.core.RegistryKeys.key(BLOCKS, "reinforced_door")))' in main
 assert 'ITEMS.register("reinforced_door"' in main and 'CreativeModeTabs.FUNCTIONAL_BLOCKS' in main
 assert 'extends DoorBlock' in door and 'panelShape' not in door
 assert 'getShape(' not in door and 'getCollisionShape(' not in door

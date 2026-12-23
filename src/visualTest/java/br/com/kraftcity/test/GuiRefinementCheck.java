@@ -205,10 +205,10 @@ public final class GuiRefinementCheck {
         capture=part;
     }
 
-    @SubscribeEvent public static void afterFrame(TickEvent.RenderTickEvent.Post event) {
+    @SubscribeEvent public static void afterFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event) {
         if(capture==null)return;
         var mc=Minecraft.getInstance();
-        Screenshot.grab(new File("../build"),"visual-gui-refinement-"+capture+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        Screenshot.grab(new File("../build"),"visual-gui-refinement-"+capture+".png",mc.getMainRenderTarget(), 1, message->{});
         capture=null;
     }
 
@@ -234,13 +234,13 @@ public final class GuiRefinementCheck {
             switch((scaleStep-1)%5){
                 case 0 -> {
                     mc.options.guiScale().set(option);
-                    mc.resizeGui();
+                    mc.resizeDisplay();
                 }
                 case 1 -> {
                     int effective=option==0?3:option;
                     check(window.getGuiScale()==effective&&screen.width==960/effective&&screen.height==720/effective,
                         "Minecraft GUI scale was not applied "+option);
-                    mc.gui.toastManager().clear();
+                    mc.getToastManager().clear();
                     capture("builder-scale-"+option);
                 }
                 case 2 -> {

@@ -20,7 +20,7 @@ abstract class ResidentAgeableModelMixin extends MobRenderer<Mob, LivingEntityRe
         super(context, model, shadow);
     }
 
-    @WrapMethod(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V")
+    @WrapMethod(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V")
     private void kraftcity$preserveOuterModel(LivingEntityRenderState state, PoseStack pose,
             SubmitNodeCollector collector, CameraRenderState camera, Operation<Void> render) {
         if (!(state instanceof ResidentVillagerRenderState)) {

@@ -26,7 +26,7 @@ public final class ResidentRegenerationVisualCheck {
             var level = server.overworld();
             for (var pos : BlockPos.betweenClosed(new BlockPos(0, -59, -12), new BlockPos(11, -55, -4))) {
                 if (pos.getY() == -59 || pos.getZ() == -12 || pos.getX() == 0 || pos.getX() == 11)
-                    level.setBlockAndUpdate(pos, Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
+                    level.setBlockAndUpdate(pos, br.com.kraftcity.test.ForgeFixtures.concrete(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
             }
             level.setBlockAndUpdate(HOME, ResidenciasDosAldeoes.ANCHOR.get().defaultBlockState());
             var resident = spawn(level, 4.35);
@@ -58,7 +58,7 @@ public final class ResidentRegenerationVisualCheck {
             data.unlink(level, resident.getUUID());
             resident.discard();
             level.getEntity(comparisonId).discard();
-            level.setBlockAndUpdate(HOME, Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
+            level.setBlockAndUpdate(HOME, br.com.kraftcity.test.ForgeFixtures.concrete(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
             server.getPlayerList().getPlayer(viewer).removeEffect(MobEffects.REGENERATION);
         });
         System.out.println("RESIDENT_GREEN_REGENERATION_REAL_CLIENT_PASSED");

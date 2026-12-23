@@ -371,7 +371,7 @@ public final class MilitaryGameTests {
                 "Material shot fell outside the inherited difficulty spread");
             if(item instanceof br.com.kraftcity.equipment.MaterialBow materialBow){
                 double damage=((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) shot).kraftcity$baseDamage();
-                check(Math.abs(((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) materialBow.customArrow(shot)).kraftcity$baseDamage()-damage-expectedBonus[tier])<1.0E-8,
+                check(Math.abs(((br.com.residenciasaldeoes.mixin.ArrowBaseDamageAccessor) materialBow.customArrow(shot, arrows, bow)).kraftcity$baseDamage()-damage-expectedBonus[tier])<1.0E-8,
                     "Material bow did not add its declared projectile bonus");
             }
             shots.get(0).discard();

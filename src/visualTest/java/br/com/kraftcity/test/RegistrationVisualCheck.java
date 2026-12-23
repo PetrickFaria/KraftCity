@@ -158,7 +158,7 @@ final class RegistrationVisualCheck {
             case 11 -> {
                 if(!trackingResidents){
                     if(ticks%3==0)server(mc,player->trackingResidents=player.level().isPositionEntityTicking(HOME)
-                        &&player.level().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(HOME).pack()));
+                        &&player.level().areEntitiesLoaded(new net.minecraft.world.level.ChunkPos(HOME).toLong()));
                     break;
                 }
                 server(mc,RegistrationVisualCheck::setup);

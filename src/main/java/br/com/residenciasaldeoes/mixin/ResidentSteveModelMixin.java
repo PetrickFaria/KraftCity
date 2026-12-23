@@ -35,7 +35,7 @@ public abstract class ResidentSteveModelMixin implements RenderLayerParent<Villa
     @Unique private final ArrayDeque<List<RenderLayer<?, ?>>> kraftcity$layers = new ArrayDeque<>();
     @Unique private SteveWorkerToolLayer kraftcity$steveTool;
 
-    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V",
             at = @At("HEAD"))
     private void kraftcity$useSteveModel(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                         CameraRenderState camera, CallbackInfo callback) {
@@ -54,7 +54,7 @@ public abstract class ResidentSteveModelMixin implements RenderLayerParent<Villa
         layers = compatible;
     }
 
-    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+    @Inject(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/CameraRenderState;)V",
             at = @At("RETURN"))
     private void kraftcity$restoreVillagerModel(LivingEntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
                                                CameraRenderState camera, CallbackInfo callback) {

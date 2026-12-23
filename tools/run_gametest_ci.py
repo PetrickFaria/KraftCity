@@ -14,7 +14,7 @@ def fail(message, logs=''):
             line,re.I
         )]
         for line in dict.fromkeys([message,*lines[-12:]]):
-            print('::error title=Forge GameTest::'+line.replace('%','%25')[:450])
+            print('::error title=NeoForge GameTest::'+line.replace('%','%25')[:450])
     raise SystemExit(message)
 
 run=Path('run-gametest');run.mkdir(exist_ok=True)
@@ -39,19 +39,19 @@ for attempt in range(2):
     if not (attempt==0 and result.returncode and not server_started
             and '> Task :downloadAssets FAILED' in text and 'SocketTimeoutException' in text):
         break
-    print('Minecraft asset download timed out before Forge started. Retrying setup once.')
+    print('Minecraft asset download timed out before NeoForge started. Retrying setup once.')
 if not server_log.exists() or server_log.stat().st_mtime < started:
-    fail('Forge did not write a fresh server log for this run.',text)
+    fail('NeoForge did not write a fresh server log for this run.',text)
 evidence=server_log.read_text(errors='replace') if server_log.exists() else ''
 completed=re.search(r'\b(\d+) GAME TESTS COMPLETE\b',evidence)
 passed=re.search(r'All (\d+) required tests passed',evidence)
 if not completed or not passed or completed.group(1)!=passed.group(1):
-    fail('Forge server did not confirm that all completed GameTests passed.',evidence+'\n'+text)
+    fail('NeoForge server did not confirm that all completed GameTests passed.',evidence+'\n'+text)
 expected=sum(len(re.findall(r'@GameTest\s*\(',p.read_text())) for p in sources.rglob('*.java'))
 if int(passed.group(1)) != expected or expected == 0:
-    sys.exit(f'Forge ran {passed.group(1)} tests; the selected source set contains {expected}.')
-print(f"Forge confirmed all {passed.group(1)} required GameTests passed.")
+    sys.exit(f'NeoForge ran {passed.group(1)} tests; the selected source set contains {expected}.')
+print(f"NeoForge confirmed all {passed.group(1)} required GameTests passed.")
 if result.returncode and 'Gradle build daemon disappeared unexpectedly' not in text:
     sys.exit(result.returncode)
 if result.returncode:
-    print(f"Forge confirmed all {passed.group(1)} GameTests passed; Gradle reported daemon shutdown afterward.")
+    print(f"NeoForge confirmed all {passed.group(1)} GameTests passed; Gradle reported daemon shutdown afterward.")

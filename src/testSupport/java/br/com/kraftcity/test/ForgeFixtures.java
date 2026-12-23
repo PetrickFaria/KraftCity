@@ -159,6 +159,10 @@ public final class ForgeFixtures {
         return coloredBlock(color, "_wool");
     }
 
+    public static net.minecraft.world.level.block.Block concrete(net.minecraft.world.item.DyeColor color) {
+        return coloredBlock(color, "_concrete");
+    }
+
     private static net.minecraft.world.level.block.Block coloredBlock(net.minecraft.world.item.DyeColor color, String suffix) {
         return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(
                 net.minecraft.resources.Identifier.withDefaultNamespace(color.getName() + suffix)).orElseThrow();

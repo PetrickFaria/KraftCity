@@ -16,7 +16,7 @@
     "crafted": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "residenciasaldeoes:jungle_stump"
+        "recipe": "residenciasaldeoes:jungle_stump"
       }
     }
   },

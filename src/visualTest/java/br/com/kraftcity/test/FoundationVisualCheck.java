@@ -136,7 +136,7 @@ public final class FoundationVisualCheck {
         if (ticks == 680) {
             long visible = previews().stream().filter(e -> (e.pos().equals(FIRST)||e.pos().equals(SECOND)) && e.permanent()).count();
             if (visible != 2) throw new IllegalStateException("Both residence limits were not synchronized");
-            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-two.png", mc.gameRenderer.mainRenderTarget(), 1, message -> {});
+            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-two.png", mc.getMainRenderTarget(), 1, message -> {});
             server.execute(() -> {
                 server.overworld().removeBlock(FIRST, false);
                 VillagerResidenceEvents.syncPreviews(server.getPlayerList().getPlayer(uuid));
@@ -144,7 +144,7 @@ public final class FoundationVisualCheck {
         }
         if (ticks == 710) {
             if (previews().stream().anyMatch(e -> e.pos().equals(FIRST))) throw new IllegalStateException("Removed residence left a ghost preview");
-            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-removed.png", mc.gameRenderer.mainRenderTarget(), 1, message -> {});
+            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-removed.png", mc.getMainRenderTarget(), 1, message -> {});
             server.execute(() -> open(server.getPlayerList().getPlayer(uuid), SECOND));
         }
         if (ticks == 730) toggle(mc);
@@ -178,7 +178,7 @@ public final class FoundationVisualCheck {
                         || state.getValue(IronPlateBlock.PORTIONS) != PORTIONS.get(i))
                     throw new IllegalStateException("Iron plate state did not reach the client");
             }
-            Screenshot.grab(new File("../build"), "visual-iron-plate-foods.png", mc.gameRenderer.mainRenderTarget(), 1, message -> {});
+            Screenshot.grab(new File("../build"), "visual-iron-plate-foods.png", mc.getMainRenderTarget(), 1, message -> {});
             System.out.println("IRON_PLATE_MODELS_PASSED");
         }
         if (ticks == 762) server.execute(() -> {
@@ -229,7 +229,7 @@ public final class FoundationVisualCheck {
         if (ticks == 830) {
             if (br.com.kraftcity.employment.client.LimitRenderer.mode(SECOND) != br.com.kraftcity.logistics.LimitViews.Mode.OFF)
                 throw new IllegalStateException("Limits did not remain off");
-            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.gameRenderer.mainRenderTarget(), 1, message -> {});
+            Screenshot.grab(new File("../build"), "visual-kraftcity-limits-off.png", mc.getMainRenderTarget(), 1, message -> {});
             System.out.println("KRAFTCITY_LIMITS_TOGGLE_AND_REMOVAL_PASSED");
         }
         if(ticks>=830)EmploymentVisualCheck.tick(mc,ticks-60);

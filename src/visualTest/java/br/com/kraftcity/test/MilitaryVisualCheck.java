@@ -26,7 +26,7 @@ import net.minecraft.world.phys.*;
 public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
     @net.neoforged.bus.api.SubscribeEvent
-    public static void chat(net.neoforged.neoforge.client.event.SystemMessageReceivedEvent event){
+    public static void chat(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event){
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
         switch(text.getKey()){
@@ -51,7 +51,7 @@ public final class MilitaryVisualCheck {
     private static int wonAt=-1,openedAt=-1,trainedAt=-1,paymentDelay;
     private static EmploymentData.Station station(ServerLevel l){return ((WorkBlockEntity)l.getBlockEntity(POST)).station();}
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException(m);}
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
     private static Button button(Minecraft mc,String text){return mc.screen.children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Military button missing: "+text));}
     private static void click(Minecraft mc,String text){var b=button(mc,text);check(b.active,"Disabled military button "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static ServerPlayer player(Minecraft mc){return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());}
@@ -100,11 +100,11 @@ public final class MilitaryVisualCheck {
         }
         if(trainedAt>=0)t-=trainedAt-36;
         if(t==60)mc.getSingleplayerServer().execute(()->{var p=player(mc);var s=station(p.level());check(s.worker.equals(worker)&&s.getItem(31).isEmpty(),"Military contract/payment");p.getInventory().setItem(9,new ItemStack(Items.IRON_SWORD));p.getInventory().setItem(10,new ItemStack(Items.SHIELD));p.getInventory().setItem(11,new ItemStack(Items.IRON_CHESTPLATE));p.getInventory().setItem(12,new ItemStack(Items.IRON_HELMET));p.getInventory().setItem(13,new ItemStack(Items.CHAINMAIL_LEGGINGS));p.getInventory().setItem(14,new ItemStack(Items.DIAMOND_BOOTS));s.setItem(0,new ItemStack(Items.ARROW,16));WorkforceData.get(p.level()).setProgress(worker,Profession.SOLDIER.id(),1,15000);});
-        if(t==70)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
+        if(t==70)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
             SoldierMenu.PLAYER_START,0,net.minecraft.world.inventory.ClickType.PICKUP,mc.player);
-        if(t==72)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
+        if(t==72)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
             SoldierMenu.GEAR_START,0,net.minecraft.world.inventory.ClickType.PICKUP,mc.player);
-        if(t==74)for(int i=1;i<6;i++)mc.gameMode.handleContainerInput(mc.player.containerMenu.containerId,
+        if(t==74)for(int i=1;i<6;i++)mc.gameMode.handleInventoryMouseClick(mc.player.containerMenu.containerId,
             SoldierMenu.PLAYER_START+i,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
         if(t==78)verifyScreenFits(mc);
         if(t==80){

@@ -35,9 +35,8 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.gui.render.state.GuiItemRenderState;
 import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.client.renderer.state.CameraRenderState;
-import net.minecraft.client.renderer.texture.UvMapping;
 import net.minecraft.client.renderer.block.model.ItemTransform;
-import net.minecraft.client.resources.model.geometry.ItemQuads;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.world.item.ItemDisplayContext;
 import br.com.residenciasaldeoes.client.SteveVillagerModel;
 import br.com.residenciasaldeoes.client.render.ResidentVillagerRenderState;
@@ -243,9 +242,9 @@ public final class ToolVisualCheck extends Screen {
         var seen = new boolean[2];
         var camera = new CameraRenderState();
         var geometry = new Geometry();
-        var bus = RenderLivingEvent.Pre.BUS;
-        var listener = bus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, event -> {
-            if (!(event.getState() instanceof ResidentVillagerRenderState resident)) return false;
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        java.util.function.Consumer<RenderLivingEvent.Pre> listener = event -> {
+            if (!(event.getRenderState() instanceof ResidentVillagerRenderState resident)) return;
             if (resident.villager == steve) {
                 check(shared.getModel() instanceof SteveVillagerModel,
                     "Selected Steve resident received the traditional model");
@@ -254,21 +253,23 @@ public final class ToolVisualCheck extends Screen {
                     "Nested traditional render did not restore the outer Steve model");
                 ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.VILLAGER);
                 seen[0] = true;
-                return true;
+                event.setCanceled(true);
+                return;
             }
             if (resident.villager == traditional) {
                 check(shared.getModel() == initial, "Traditional villager inherited a Steve model");
                 seen[1] = true;
-                return true;
+                event.setCanceled(true);
+                return;
             }
-            return false;
-        });
+        };
+        bus.addListener(net.neoforged.bus.api.EventPriority.HIGHEST, false, RenderLivingEvent.Pre.class, listener);
         ResidentAppearanceModels.set(steve.getUUID(), ResidentModelType.STEVE);
         try {
             renderer.submit(renderState(steve), new PoseStack(), geometry, camera);
             check(seen[0] && shared.getModel() == initial, "Canceled render retained a Steve model after profile changed");
         } finally {
-            bus.removeListener(listener);
+            bus.unregister(listener);
             ResidentAppearanceModels.clear(steve.getUUID());
         }
         System.out.println("VILLAGER_SHARED_RENDERER_STATE_PASSED");
@@ -289,8 +290,8 @@ public final class ToolVisualCheck extends Screen {
         private final List<Vec3> vertices = new ArrayList<>();
 
         @Override public void submitItem(PoseStack poses, ItemDisplayContext display, int light, int overlay, int outline,
-                int[] tints, ItemQuads quads, ItemStackRenderState.FoilType foil) {
-            for (var quad : quads.all()) {
+                int[] tints, List<BakedQuad> quads, RenderType type, ItemStackRenderState.FoilType foil) {
+            for (var quad : quads) {
                 for (int index = 0; index < 4; index++) {
                     var position = poses.last().pose().transformPosition(quad.position(index), new Vector3f());
                     addVertex(position.x, position.y, position.z);
@@ -299,7 +300,8 @@ public final class ToolVisualCheck extends Screen {
         }
 
         @Override public <S> void submitModel(Model<? super S> model, S state, PoseStack poses, RenderType type,
-                int light, int overlay, int tint, UvMapping uv, int outline) {
+                int light, int overlay, int tint, TextureAtlasSprite sprite, int outline,
+                net.minecraft.client.renderer.feature.ModelFeatureRenderer.CrumblingOverlay crumbling) {
             model.setupAnim(state);
             model.renderToBuffer(poses, this, light, overlay, tint);
         }
@@ -318,7 +320,6 @@ public final class ToolVisualCheck extends Screen {
         @Override public VertexConsumer setUv(float u, float v) { return this; }
         @Override public VertexConsumer setUv1(int u, int v) { return this; }
         @Override public VertexConsumer setUv2(int u, int v) { return this; }
-        @Override public VertexConsumer setUv3(float u, float v) { return this; }
         @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
         @Override public VertexConsumer setLineWidth(float width) { return this; }
     }
@@ -336,7 +337,7 @@ public final class ToolVisualCheck extends Screen {
 
     static TextureAtlasSprite particle(Minecraft mc, net.minecraft.world.entity.LivingEntity owner, ItemStack stack) {
         var state = resolve(mc, owner, stack, ItemDisplayContext.GUI);
-        return java.util.Objects.requireNonNull(state.pickParticleMaterial(net.minecraft.util.RandomSource.create(0))).sprite();
+        return java.util.Objects.requireNonNull(state.pickParticleIcon(net.minecraft.util.RandomSource.create(0)));
     }
 
     private static void verifyCastModel(Minecraft mc,Item rod,String material){
@@ -564,7 +565,7 @@ public final class ToolVisualCheck extends Screen {
         try {
             var field = GuiGraphics.class.getDeclaredField("guiRenderState");
             field.setAccessible(true);
-            ((GuiRenderState) field.get(graphics)).addItem(new GuiItemRenderState(placement, state, -8, -8, null));
+            ((GuiRenderState) field.get(graphics)).submitItem(new GuiItemRenderState(stack.getHoverName().getString(), placement, state, -8, -8, null));
         } catch (ReflectiveOperationException error) {
             throw new IllegalStateException("Could not submit the resolved hand model", error);
         }
@@ -579,7 +580,7 @@ public final class ToolVisualCheck extends Screen {
         worker.walkAnimation.update(stride, 1, 1);
         worker.setItemSlot(EquipmentSlot.MAINHAND, held ? item : ItemStack.EMPTY);
         WorkerPose.receive(worker.getId(), worker.getUUID(), true, held, held ? ItemStack.EMPTY : item);
-        if (phase == 4 && !worker.isSwinging()) {
+        if (phase == 4 && !worker.swinging) {
             worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND, false);
             for (int tick = 0; tick < 3; tick++) worker.baseTick();
         }
@@ -593,14 +594,14 @@ public final class ToolVisualCheck extends Screen {
         worker.yHeadRot = worker.yHeadRotO = facing;
         var state = renderState(worker);
         var rotation = new Quaternionf().rotateZ((float) Math.PI);
-        graphics.entity(state, 34, new Vector3f(0, state.boundingBoxHeight / 2, 0), rotation, null,
+        graphics.submitEntityRenderState(state, 34, new Vector3f(0, state.boundingBoxHeight / 2, 0), rotation, null,
             x-42, y-86, x+42, y+6);
     }
 
     public static void captureRenderedPhase(Minecraft mc){
         if(!(mc.screen instanceof ToolVisualCheck screen)||screen.renderedPhase!=screen.phase)return;
         String name=CAPTURES[screen.phase];
-        Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        Screenshot.grab(new File("../build"),"visual-tool-"+name+".png",mc.getMainRenderTarget(), 1, message->{});
         if(screen.phase==12)System.out.println("SOLDIER_WOOD_STONE_ARMOR_BOTH_MODELS_CAPTURED");
         if(++screen.phase==CAPTURES.length){
             for(var worker:screen.workers){

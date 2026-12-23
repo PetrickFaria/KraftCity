@@ -68,7 +68,7 @@ public final class BuilderVisualCheck {
     private static boolean completedProgressFrame;
     private static List<ItemStack> previousRecipeSlots;
     @net.neoforged.bus.api.SubscribeEvent
-    public static void onChat(net.neoforged.neoforge.client.event.SystemMessageReceivedEvent event){
+    public static void onChat(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event){
         if(event.getMessage().getSiblings().stream().anyMatch(part->part.getContents()
                 instanceof net.minecraft.network.chat.contents.TranslatableContents contents
                 &&contents.getKey().equals("message.kraftcity.builder_missing"))
@@ -78,7 +78,7 @@ public final class BuilderVisualCheck {
     private static void check(boolean b,String m){if(!b)throw new IllegalStateException("Builder visual: "+m);}
     private static ServerPlayer player(Minecraft mc){return mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());}
     private static EmploymentData.Station station(ServerLevel l,int i){return ((WorkBlockEntity)l.getBlockEntity(BASE.east(i*10))).station();}
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),"visual-builder-"+name+".png",mc.gameRenderer.mainRenderTarget(), 1, m->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),"visual-builder-"+name+".png",mc.getMainRenderTarget(), 1, m->{});}
     private static void click(Minecraft mc,String text){var b=mc.screen.children().stream().filter(x->x instanceof Button).map(x->(Button)x).filter(x->x.getMessage().getString().contains(text)).min(Comparator.comparingInt(x->x.getMessage().getString().equals(text)?0:1)).orElseThrow(()->new IllegalStateException("Builder button missing "+text));check(b.active,"Disabled "+text);b.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);}
     private static void server(Minecraft mc,java.util.function.Consumer<ServerPlayer> action){mc.getSingleplayerServer().execute(()->action.accept(player(mc)));}
     private static void use(Minecraft mc,BlockPos pos){mc.gameMode.useItemOn(mc.player,InteractionHand.MAIN_HAND,new BlockHitResult(Vec3.atCenterOf(pos),Direction.UP,pos,false));}
@@ -271,7 +271,7 @@ public final class BuilderVisualCheck {
             if(age==98&&mc.getWindow().getHeight()!=900){age=97;return;}
             int scale=age==80?2:age==89?4:0;
             mc.options.guiScale().set(scale);
-            mc.resizeGui();
+            mc.resizeDisplay();
         }
         if(age==85||age==94||age==103){
             int expected=age==85?2:age==94?4:0;
@@ -283,13 +283,13 @@ public final class BuilderVisualCheck {
         }
         if(age==108){
             mc.options.guiScale().set(3);
-            mc.resizeGui();
+            mc.resizeDisplay();
             click(mc,"Observar");
         }
         if(age==113){
             check(mc.screen==null&&BuilderClient.hasProjectionMesh(),"observe mode obscures the world");
             capture(mc,"planning-world");
-            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM
                 .getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_O));
         }
         if(age==118){
@@ -318,7 +318,7 @@ public final class BuilderVisualCheck {
         if(!setupStarted){
             setupStarted=true;
             mc.getTutorial().setStep(net.minecraft.client.tutorial.TutorialSteps.NONE);
-            mc.gui.toastManager().clear();
+            mc.getToastManager().clear();
             server(mc,p->p.teleportTo(p.level(),BASE.getX()+25.5,BASE.getY(),BASE.getZ()+2.5, java.util.Set.of(),180,15, true));
             return;
         }
@@ -368,7 +368,7 @@ public final class BuilderVisualCheck {
             if(menu.snapshot.getIntOr("page",-1)!=BuilderMenu.PROJECTS
                     ||!menu.getSlot(26).isActive()||!menu.getSlot(26).getItem().is(Items.DIAMOND)){age=67;return;}
             capture(mc,"third-row");
-            mc.gameMode.handleContainerInput(menu.containerId,26,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
+            mc.gameMode.handleInventoryMouseClick(menu.containerId,26,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
         }if(age==72){
             var menu=(BuilderMenu)mc.player.containerMenu;
             if(!thirdRowTransferVerified)server(mc,p->thirdRowTransferVerified=p.getInventory().countItem(Items.DIAMOND)==1
@@ -395,8 +395,8 @@ public final class BuilderVisualCheck {
             // Wait within the existing fixture deadline for the synchronized output.
             if(!menu.stock.getItem(30).is(BuilderModule.PAPER.get())){age=174;return;}
             check(!menu.stock.getItem(30).hasFoil(),"printed paper");
-            mc.gameMode.handleContainerInput(menu.containerId,30,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
-        }paperPlacement(mc);if(age==270&&!preparation(mc)){age=269;return;}if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleContainerInput(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.level().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
+            mc.gameMode.handleInventoryMouseClick(menu.containerId,30,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);
+        }paperPlacement(mc);if(age==270&&!preparation(mc)){age=269;return;}if(age==280){var m=mc.player.containerMenu;int index=60+paperSlot;check(m.getSlot(index).getItem().is(BuilderModule.PAPER.get()),"hotbar menu index");mc.gameMode.handleInventoryMouseClick(m.containerId,index,0,net.minecraft.world.inventory.ClickType.QUICK_MOVE,mc.player);}if(age==293)server(mc,p->p.level().setBlock(DEST.east(),Blocks.GOLD_BLOCK.defaultBlockState(),3));
         if(age==300){check(mc.player.containerMenu instanceof BuilderMenu m&&m.snapshot.getBooleanOr("planValid", false),"confirmed plan sync");click(mc,"Construir");}
         if(age==311)server(mc,p->{
             var l=p.level();var d=BuilderData.get(l);
@@ -552,7 +552,7 @@ public final class BuilderVisualCheck {
         if(age==230){
             check(BuilderClient.previewOrigin().equals(DEST),"a fixed hologram followed the camera");
             if(!IndustryVisualCheck.captureReady("visual-builder-paper-fixed.png")){age=229;return;}
-            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYBOARD
+            net.minecraft.client.KeyMapping.click(com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM
                 .getOrCreate(com.mojang.blaze3d.platform.InputConstants.KEY_O));
         }
         if(age==235){
@@ -644,8 +644,8 @@ public final class BuilderVisualCheck {
                 age=119;
                 return;
             }
-            var event = new net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered.UseItem(
-                mc.options.keyUse, InteractionHand.MAIN_HAND);
+            var event = new net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered(
+                1, mc.options.keyUse, InteractionHand.MAIN_HAND);
             check(net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled(),"Engineer click interacted with the animal");
         }
         if(age==127){
@@ -740,7 +740,7 @@ public final class BuilderVisualCheck {
             engineerWindowHeight=mc.getWindow().getScreenHeight();
             engineerScale=mc.options.guiScale().get();
             mc.options.guiScale().set(2);
-            mc.resizeGui();
+            mc.resizeDisplay();
         }
         if(age==195||age==207){
             int scale=age==195?2:4;
@@ -758,12 +758,12 @@ public final class BuilderVisualCheck {
         if(age==201){
             if(mc.getWindow().getHeight()<960){age=200;return;}
             mc.options.guiScale().set(4);
-            mc.resizeGui();
+            mc.resizeDisplay();
         }
         if(age==212){
             mc.getWindow().setWindowed(engineerWindowWidth,engineerWindowHeight);
             mc.options.guiScale().set(engineerScale);
-            mc.resizeGui();
+            mc.resizeDisplay();
         }
         if(age==218){
             if(mc.getWindow().getScreenWidth()!=engineerWindowWidth||mc.getWindow().getScreenHeight()!=engineerWindowHeight
@@ -804,8 +804,8 @@ public final class BuilderVisualCheck {
     }
 
     private static void engineerScroll(int sequence,Direction face,int steps){
-        BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
-            sequence+","+face.ordinal()+","+steps), net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new BuilderNetwork.Command(-1,new UUID(0,0),BuilderNetwork.ENGINEER_SCROLL,
+            sequence+","+face.ordinal()+","+steps));
     }
 
     private static void engineerName(Minecraft mc,String value){
@@ -988,7 +988,7 @@ public final class BuilderVisualCheck {
         check(l.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,reproduced,e->true).isEmpty()
             &&l.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,reproduced,e->e.getItem().is(Items.APPLE)).isEmpty(),
             "saved structure recreated a creature or the captured item");
-        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5, java.util.Set.of(),180,15, true);WorkBlock.open(p,station(p.level(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;BuilderNetwork.CHANNEL.send(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()), net.minecraftforge.network.PacketDistributor.SERVER.noArg());}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
+        System.out.println("BUILDER_RESUMED_ONCE_PASSED");});if(tick==1110)server(mc,p->{p.teleportTo(p.level(),BASE.getX()+.5,-57,BASE.getZ()+2.5, java.util.Set.of(),180,15, true);WorkBlock.open(p,station(p.level(),0));});if(tick==1125){check(mc.screen instanceof BuilderScreen screen&&screen.getMenu().page==BuilderMenu.PREPARATION,"A completed job must reopen on preparation");check(projects(mc),"Management remains available after completion");var m=(BuilderMenu)mc.player.containerMenu;net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new BuilderNetwork.Command(m.containerId,m.stationId,4,job.toString()));}if(tick==1145){check(mc.screen instanceof BuilderScreen&&mc.player.containerMenu instanceof BuilderMenu m&&m.selectedJob==null,"completed job stayed selected");var history=(BuilderMenu)mc.player.containerMenu;
         var listed=history.snapshot.getListOrEmpty("jobs").stream().map(CompoundTag.class::cast).toList();
         check(listed.stream().noneMatch(row->row.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(job)
                 ||row.read("id", net.minecraft.core.UUIDUtil.CODEC).orElseThrow().equals(completedHistory)),"Completed jobs leaked to the active interface");

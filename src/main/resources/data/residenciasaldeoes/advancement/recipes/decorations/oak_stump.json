@@ -16,7 +16,7 @@
     "crafted": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "residenciasaldeoes:oak_stump"
+        "recipe": "residenciasaldeoes:oak_stump"
       }
     }
   },

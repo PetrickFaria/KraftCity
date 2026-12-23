@@ -7,9 +7,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 
 public final class VisualTestInput {
-    public static final KeyEvent CONFIRM = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
+    public static final KeyEvent CONFIRM = new KeyEvent(InputConstants.KEY_RETURN, 0, 0);
 
-    public static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0, false);
+    public static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0);
 
     private VisualTestInput() {}
 
@@ -24,6 +24,6 @@ public final class VisualTestInput {
     }
 
     public static void setHudHidden(Minecraft minecraft, boolean hidden) {
-        if (minecraft.gui.hud.isHidden() != hidden) minecraft.gui.hud.toggle();
+        minecraft.options.hideGui = hidden;
     }
 }

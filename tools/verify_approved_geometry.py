@@ -27,8 +27,8 @@ for rel,entry in expected.items():
         continue
     if 'json' in entry:
         data=json.loads(p.read_text());data.pop('textures',None)
-        if data.get('loader') == 'residenciasaldeoes:composite':
-            data['loader'] = 'forge:composite'
+        if data.get('loader') in ('neoforge:composite', 'neoforge:obj'):
+            data['loader'] = data['loader'].replace('neoforge:', 'forge:', 1)
         if rel.endswith('/models/item/emerald_chest.json'):
             parts = {}
             for group, child in entry['json']['children'].items():

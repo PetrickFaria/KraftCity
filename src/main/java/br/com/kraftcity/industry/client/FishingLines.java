@@ -1,6 +1,6 @@
 package br.com.kraftcity.industry.client;
 
-import br.com.residenciasaldeoes.mixin.ItemLayerTransformAccessor;
+import net.minecraft.client.renderer.block.model.ItemTransform;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
 import java.util.Map;
@@ -57,10 +57,10 @@ public final class FishingLines {
         capturingRods = dimension != null && !LINES.isEmpty() && !WorkPreview.isOculusShadowPass();
     }
 
-    public static void recordRodTip(PoseStack pose, Villager worker, ItemLayerTransformAccessor layer) {
+    public static void recordRodTip(PoseStack pose, Villager worker, ItemTransform transform) {
         if (!capturingRods || !casting(worker)) return;
         pose.pushPose();
-        layer.kraftcity$applyTransform(pose.last());
+        transform.apply(false, pose.last());
         var tip = new Vector3f(14.5F / 16 - .5F, 14.5F / 16 - .5F, 0);
         pose.last().pose().transformPosition(tip);
         pose.popPose();

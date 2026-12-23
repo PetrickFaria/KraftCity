@@ -1,5 +1,10 @@
 package br.com.residenciasaldeoes;
 
+import net.neoforged.neoforge.event.entity.living.EffectParticleModificationEvent;
+import net.minecraft.util.ARGB;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.ColorParticleOption;
 import br.com.residenciasaldeoes.block.ResidenceChestBinding;
 import br.com.residenciasaldeoes.block.ResidentialAnchorBlockEntity;
 import br.com.residenciasaldeoes.data.ResidenceData;
@@ -144,6 +149,15 @@ public class VillagerResidenceEvents {
      * Captures /time changes before a same-tick set/add can be overwritten by the level sampler.
      * The predicted clock sample also prevents the corresponding END tick from counting twice.
      */
+    @SubscribeEvent
+    public void colorFullnessRegeneration(EffectParticleModificationEvent event) {
+        if (event.getEntity() instanceof Villager && event.getEffect().getEffect().is(MobEffects.REGENERATION)
+                && ((FullnessRegeneration) event.getEffect()).kraftcity$isFullnessRegeneration()) {
+            event.setParticleOptions(ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT,
+                    ARGB.opaque(FullnessRegeneration.PARTICLE_COLOR)));
+        }
+    }
+
     @SubscribeEvent public void onTimeCommand(CommandEvent event){
         ServerLevel level=event.getParseResults().getContext().getSource().getLevel();
         String input=event.getParseResults().getReader().getString().trim();

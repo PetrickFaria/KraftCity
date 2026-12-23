@@ -49,7 +49,12 @@ public final class FarmerVisualCheck {
     private static final BlockPos FORGE_ALIAS=FORGE_CHEST.north(2);
     private static final BlockPos COMPANION_CHEST=POST.offset(-6,1,-5);
     private static final BlockPos ENDER_ALIAS=POST.offset(-6,1,-4);
-    private static net.neoforged.neoforge.items.ItemStackHandler forgeStorage;
+    private static final net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler forgeStorage =
+        new net.neoforged.neoforge.transfer.item.ItemStacksResourceHandler(1) {
+            @Override public boolean isValid(int slot, net.neoforged.neoforge.transfer.item.ItemResource resource) {
+                return resource.is(Items.CARROT);
+            }
+        };
     private static final BlockPos CARROTS=POST.offset(-2,1,-1);
     private static final BlockPos POTATOES=POST.offset(2,1,0);
     private static final List<BlockPos> ROW=List.of(POST.offset(-2,1,-2),POST.offset(-1,1,-2),POST.offset(0,1,-2),POST.offset(2,1,-2),POST.offset(2,1,-1),POST.offset(1,1,-1));
@@ -234,8 +239,7 @@ public final class FarmerVisualCheck {
                 if(i==1){
                     l.setBlock(FORGE_CHEST,Blocks.BEACON.defaultBlockState(),3);
                     l.setBlock(FORGE_ALIAS,Blocks.BEACON.defaultBlockState(),3);
-                    check(forgeStorage!=null,"missing test capability");
-                    forgeStorage.setStackInSlot(0,new ItemStack(Items.CARROT,62));
+                    forgeStorage.set(0,net.neoforged.neoforge.transfer.item.ItemResource.of(new ItemStack(Items.CARROT)),62);
                     job.setItem(0,new ItemStack(Items.CARROT,15));
                     job.setItem(1,new ItemStack(Items.STICK,2));
                     bindDiscard(p,job,FORGE_CHEST);
@@ -344,8 +348,8 @@ public final class FarmerVisualCheck {
             }
             if(!v.isSleeping()||companions.stream().anyMatch(id->!(l.getEntity(id) instanceof Villager resident)||!resident.isSleeping()))return;
             var forgeJob=EmploymentData.get(l).assigned(companions.get(1));
-            check(forgeStorage.getStackInSlot(0).getCount()==64&&forgeJob.countItem(Items.CARROT)==13
-                &&forgeJob.countItem(Items.STICK)==2,"Forge partial insert or filter failed: shared="+forgeStorage.getStackInSlot(0)+" carrots="+forgeJob.countItem(Items.CARROT)+" sticks="+forgeJob.countItem(Items.STICK));
+            check(forgeStorage.getAmountAsInt(0)==64&&forgeJob.countItem(Items.CARROT)==13
+                &&forgeJob.countItem(Items.STICK)==2,"Forge partial insert or filter failed: shared="+forgeStorage.getResource(0)+" carrots="+forgeJob.countItem(Items.CARROT)+" sticks="+forgeJob.countItem(Items.STICK));
             var enderJob=EmploymentData.get(l).assigned(companions.get(0));
             check(p.getEnderChestInventory().countItem(Items.COBBLESTONE)==64&&enderJob.countItem(Items.COBBLESTONE)==1,
                 "partial Ender discard lost items or inserted twice through the alias: chest="
@@ -436,7 +440,7 @@ public final class FarmerVisualCheck {
         stageTicks++;
         if(stage>=2&&stage!=capturedStage&&stageTicks>=8){
             capturedStage=stage;
-            Screenshot.grab(new File("../build"),"visual-farmer-field-"+stage+".png",mc.gameRenderer.mainRenderTarget(), 1, m->{});
+            Screenshot.grab(new File("../build"),"visual-farmer-field-"+stage+".png",mc.getMainRenderTarget(), 1, m->{});
         }
         check(ticks<3600&&(stage==3||stage==4||stage>=8||ticks<2400),"field or sleep sequence timed out at stage "+stage+" "+progressDetail);
         return stage==12&&capturedStage==12;
@@ -452,22 +456,13 @@ public final class FarmerVisualCheck {
     }
 
     @net.neoforged.bus.api.SubscribeEvent
-    public static void testForgeInventory(net.neoforged.neoforge.event.AttachCapabilitiesEvent.BlockEntities event){
-        if(stage!=5||!(event.getObject() instanceof net.minecraft.world.level.block.entity.BeaconBlockEntity beacon)
-            ||!beacon.getBlockPos().equals(FORGE_CHEST)&&!beacon.getBlockPos().equals(FORGE_ALIAS))return;
-        if(forgeStorage==null)forgeStorage=new net.neoforged.neoforge.items.ItemStackHandler(1){
-            @Override public boolean isItemValid(int slot,ItemStack stack){return stack.is(Items.CARROT);}
-        };
-        var capability=net.neoforged.neoforge.common.util.LazyOptional.of(()->forgeStorage);
-        event.addCapability(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes","visual_forge_chest"),
-            new net.neoforged.neoforge.common.capabilities.ICapabilityProvider(){
-                @Override public <T> net.neoforged.neoforge.common.util.LazyOptional<T> getCapability(
-                    net.neoforged.neoforge.common.capabilities.Capability<T> type,Direction face){
-                    return type==net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK&&face==Direction.WEST
-                        ?capability.cast():net.neoforged.neoforge.common.util.LazyOptional.empty();
-                }
+    public static void testModInventory(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK,
+            net.minecraft.world.level.block.entity.BlockEntityType.BEACON, (beacon, face) -> {
+                BlockPos position = beacon.getBlockPos();
+                return face == Direction.WEST && (position.equals(FORGE_CHEST) || position.equals(FORGE_ALIAS))
+                    ? forgeStorage : null;
             });
-        event.addListener(capability::invalidate);
     }
 
     public static boolean verifyWorkersSleepAgain(Minecraft mc){
@@ -531,7 +526,7 @@ public final class FarmerVisualCheck {
         }
         if(serverFailure!=null)throw new IllegalStateException(serverFailure);
         if(!restoredSleeping)return false;
-        Screenshot.grab(new File("../build"),"visual-farmers-restored.png",mc.gameRenderer.mainRenderTarget(), 1, m->{});
+        Screenshot.grab(new File("../build"),"visual-farmers-restored.png",mc.getMainRenderTarget(), 1, m->{});
         System.out.println("FARMER_THREE_SLEEP_AFTER_RESTART_PASSED");
         return true;
     }

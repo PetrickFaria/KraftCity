@@ -149,13 +149,13 @@ public final class WorkshopIcons implements PackResources {
                     draw(canvas, crop("entity/wolf/wolf_tame",4,14,3,3),23,31,6,0);
                 }
                 case "chicken" -> {
-                    var image = texture("entity/chicken/chicken_temperate");
+                    var image = texture("entity/chicken/temperate_chicken");
                     draw(canvas,image.getSubimage(3,3,4,6),20,12,6,0);
                     draw(canvas,image.getSubimage(16,2,4,2),20,30,6,0);
                     draw(canvas,image.getSubimage(16,6,2,2),26,42,6,0);
                 }
                 case "equipment" -> {
-                    draw(canvas,crop("entity/shield/shield_base_nopattern",1,1,12,22),20,10,2,0);
+                    draw(canvas,crop("entity/shield_base_nopattern",1,1,12,22),20,10,2,0);
                     draw(canvas,texture("item/bow_pulling_2"),9,9,3,0);
                     draw(canvas,texture("item/iron_sword"),14,16,2,0);
                 }

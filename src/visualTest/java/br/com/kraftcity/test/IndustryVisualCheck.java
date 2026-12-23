@@ -27,10 +27,10 @@ public final class IndustryVisualCheck {
     private static String pendingCapture,completedCapture;
 
     @net.neoforged.bus.api.SubscribeEvent
-    public static void captureFrame(net.neoforged.neoforge.event.tick.RenderTickEvent.Post event){
+    public static void captureFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
         if(pendingCapture==null)return;
         var mc=Minecraft.getInstance();
-        Screenshot.grab(new File("../build"),pendingCapture,mc.gameRenderer.mainRenderTarget(), 1, message->{});
+        Screenshot.grab(new File("../build"),pendingCapture,mc.getMainRenderTarget(), 1, message->{});
         completedCapture=pendingCapture;
         pendingCapture=null;
     }
@@ -196,8 +196,8 @@ public final class IndustryVisualCheck {
             var owner=(net.minecraft.world.Container)inventory.invoke(storage,player.getUUID(),channel.getInt(tile));
             var stranger=(net.minecraft.world.Container)inventory.invoke(storage,UUID.randomUUID(),channel.getInt(tile));
             check(owner.isEmpty()&&stranger.isEmpty(),"Unexpected stock in Arcane test channels");
-            check(tile.getCapability(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK).orElseThrow(IllegalStateException::new)
-                .getSlots()==0,"Arcane version no longer exposes its zero-slot automation capability");
+            check(java.util.Objects.requireNonNull(net.neoforged.neoforge.capabilities.Capabilities.Item.BLOCK
+                .getCapability(level, target, tile.getBlockState(), tile, null)).size()==0,"Arcane version no longer exposes its zero-slot automation capability");
             br.com.kraftcity.logistics.DiscardChests.deposit(level,station,worker,target,offer,"deposit");
             check(station.getItem(slot).isEmpty()&&owner.countItem(Items.COBBLESTONE)==4&&stranger.isEmpty(),
                 "Arcane discard did not reach the authorized personal channel exactly once");
@@ -471,7 +471,7 @@ public final class IndustryVisualCheck {
                 check(seven.active,"Lv2 did not unlock 7×7");
                 seven.onPress(br.com.kraftcity.test.VisualTestInput.CONFIRM);
             }
-            if(phase==50)Screenshot.grab(new File("../build"),"visual-industry-"+Profession.values()[i].path+".png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+            if(phase==50)Screenshot.grab(new File("../build"),"visual-industry-"+Profession.values()[i].path+".png",mc.getMainRenderTarget(), 1, message->{});
             if(i==5&&phase==52){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 check(menu.snapshot.size()==11&&menu.snapshot.level()==1,"Apiary client did not receive its new initial area");
@@ -484,7 +484,7 @@ public final class IndustryVisualCheck {
                 press(mc,"›");
                 check(menu.slots.stream().noneMatch(net.minecraft.world.inventory.Slot::isActive),"Apiary settings exposed stock slots");
             }
-            if(i==5&&phase==54)Screenshot.grab(new File("../build"),"visual-apiary-settings.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+            if(i==5&&phase==54)Screenshot.grab(new File("../build"),"visual-apiary-settings.png",mc.getMainRenderTarget(), 1, message->{});
             if(i==5&&phase==55){
                 var menu=(WorkMenu)mc.player.containerMenu;
                 press(mc,"‹");
@@ -526,14 +526,14 @@ public final class IndustryVisualCheck {
                 }
             }
             if(phase==63)mc.player.closeContainer();
-            if(i==0&&phase==64)Screenshot.grab(new File("../build"),"visual-farmer-hoe.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+            if(i==0&&phase==64)Screenshot.grab(new File("../build"),"visual-farmer-hoe.png",mc.getMainRenderTarget(), 1, message->{});
             if(i==0&&phase==65)mc.getSingleplayerServer().execute(()->{
                 var player=mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID());var pos=post(0);
                 player.teleportTo(player.level(),pos.getX()+7.5,pos.getY()+4,pos.getZ()+7.5, java.util.Set.of(),135F,35F, true);
             });
             if(i==0&&phase==69){
                 if(waitingForBounds(bounds().stream().anyMatch(b->b.pos().equals(post(0))),"Blue toggle on missing"))return;
-                Screenshot.grab(new File("../build"),"visual-industry-blue-limits.png",mc.gameRenderer.mainRenderTarget(), 1, message->{});
+                Screenshot.grab(new File("../build"),"visual-industry-blue-limits.png",mc.getMainRenderTarget(), 1, message->{});
                 System.out.println("INDUSTRY_BLUE_LIMITS_PASSED");
             }
         }

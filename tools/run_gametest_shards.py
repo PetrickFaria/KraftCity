@@ -54,7 +54,7 @@ def assignments():
         parts[part].extend(batches[batch])
         workloads[part] += costs[batch] + 25
     if any(not part for part in parts):
-        raise ValueError('Every Forge server must have at least one GameTest')
+        raise ValueError('Every NeoForge server must have at least one GameTest')
     return documents, [sorted(part) for part in parts]
 
 
@@ -98,9 +98,9 @@ def collect(folder):
             raw = (part / filename).read_text(errors='replace')
             for marker in (f'{len(names)} GAME TESTS COMPLETE', f'All {len(names)} required tests passed'):
                 if not re.search(r'\b' + re.escape(marker) + r'\b', raw):
-                    raise ValueError(f'Missing Forge success evidence in part {index} ({filename}): {marker}')
+                    raise ValueError(f'Missing NeoForge success evidence in part {index} ({filename}): {marker}')
             if filename == 'console.log':
-                consoles.append(f'--- Forge GameTest part {index + 1} ---\n{raw}')
+                consoles.append(f'--- NeoForge GameTest part {index + 1} ---\n{raw}')
     flat = Path('run-gametest/gametestserver/gametestworld/level.dat')
     flat.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(folder / 'kraftcity-gametest-part-0' / 'level.dat', flat)
@@ -108,7 +108,7 @@ def collect(folder):
     result = {'completed': sum(map(len, parts)), 'passed': sum(map(len, parts)), 'failed': 0,
               'parts': [len(part) for part in parts]}
     Path('gametest-summary.json').write_text(json.dumps(result, indent=2) + '\n')
-    print(f"Forge confirmed {result['passed']} required GameTests in {len(parts)} isolated parts.")
+    print(f"NeoForge confirmed {result['passed']} required GameTests in {len(parts)} isolated parts.")
 
 
 if __name__ == '__main__':

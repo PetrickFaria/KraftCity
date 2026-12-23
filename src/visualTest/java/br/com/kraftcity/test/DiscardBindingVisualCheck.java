@@ -348,8 +348,13 @@ final class DiscardBindingVisualCheck {
         try {
             mc.hitResult=target;
             var info = new net.minecraft.client.input.MouseButtonInfo(button, 0);
-            mc.mouseHandler.onButton(mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.PRESS);
-            mc.mouseHandler.onButton(mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.RELEASE);
+            var onButton = net.minecraft.client.MouseHandler.class.getDeclaredMethod("onButton", long.class,
+                net.minecraft.client.input.MouseButtonInfo.class, int.class);
+            onButton.setAccessible(true);
+            onButton.invoke(mc.mouseHandler, mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.PRESS);
+            onButton.invoke(mc.mouseHandler, mc.getWindow().handle(), info, com.mojang.blaze3d.platform.InputConstants.RELEASE);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException("Could not exercise the native mouse handler", error);
         } finally {
             mc.hitResult=original;
         }

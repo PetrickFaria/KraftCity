@@ -14,7 +14,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "residenciasaldeoes:ancora_residencial"
+        "recipe": "residenciasaldeoes:ancora_residencial"
       }
     }
   },

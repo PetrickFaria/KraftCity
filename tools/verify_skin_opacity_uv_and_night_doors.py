@@ -24,7 +24,7 @@ model = read("src/main/java/br/com/residenciasaldeoes/client/SteveVillagerModel.
 data = read("src/main/java/br/com/residenciasaldeoes/data/ResidenceData.java")
 
 assert "renderer.createRenderState(skinPreviewVillager,1F)" in screen
-assert "graphics.entity(state,scale*factor,translation,rotation,pitch" in screen
+assert "graphics.submitEntityRenderState(state,scale*factor,translation,rotation,pitch" in screen
 assert "state.nameTag=null" in screen and "state.shadowPieces.clear()" in screen
 assert 'method = "getRenderType"' in render_opacity_mixin
 assert 'method = "getModelTint"' in render_opacity_mixin

@@ -215,7 +215,7 @@ public final class CommerceVisualCheck {
         System.out.println("BAKER_GUI_SCALE_MATRIX_PASSED");
     }
 
-    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.gameRenderer.mainRenderTarget(), 1, message->{});}
+    private static void capture(Minecraft mc,String name){Screenshot.grab(new File("../build"),name,mc.getMainRenderTarget(), 1, message->{});}
     @net.neoforged.bus.api.SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
     public static void actualSupply(WorkActionEvent event) {
         if(!event.station.commerce.contains("visual_stage"))return;

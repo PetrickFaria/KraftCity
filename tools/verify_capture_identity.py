@@ -3,7 +3,7 @@ root=Path('src/main/java/br/com/residenciasaldeoes')
 data=(root/'data/ResidenceData.java').read_text()
 events=(root/'VillagerResidenceEvents.java').read_text()
 tests=Path('src/gametest/java/br/com/residenciasaldeoes/test/ResidenceGameTests.java').read_text()
-mods=(Path('src/main/resources/META-INF/mods.toml')).read_text().lower()
+mods=(Path('src/main/resources/META-INF/neoforge.mods.toml')).read_text().lower()
 assert 'residenciasaldeoes_resident_identity' in data
 assert 'residentIdentityOwners.put(identity,id)' in data
 assert 'resident_identity' in data and 'u.read("resident_identity", net.minecraft.core.UUIDUtil.CODEC).isPresent()' in data

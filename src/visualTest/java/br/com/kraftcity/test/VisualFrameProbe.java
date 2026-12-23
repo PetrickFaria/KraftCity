@@ -21,7 +21,7 @@ public final class VisualFrameProbe {
         }
         if (!pending) {
             pending = true;
-            Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), frame -> {
+            Screenshot.takeScreenshot(client.getMainRenderTarget(), frame -> {
                 try (frame) {
                     result = verify.test(frame);
                 } finally {

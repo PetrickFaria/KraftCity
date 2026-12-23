@@ -523,7 +523,7 @@ public final class ResidenceGameTests {
     public static void chest_filter_and_capacity(GameTestHelper h){
         h.setBlock(new BlockPos(2,2,2),ResidenciasDosAldeoes.EMERALD_CHEST.get());
         EmeraldChestBlockEntity chest=h.getBlockEntity(new BlockPos(2,2,2), EmeraldChestBlockEntity.class);
-        IItemHandler handler=IItemHandler.of(java.util.Objects.requireNonNull(Capabilities.Item.BLOCK.getCapability(level,chest.getBlockPos(),chest.getBlockState(),chest,null)));
+        IItemHandler handler=IItemHandler.of(java.util.Objects.requireNonNull(Capabilities.Item.BLOCK.getCapability(h.getLevel(),chest.getBlockPos(),chest.getBlockState(),chest,null)));
         ItemStack dirt=new ItemStack(Items.DIRT,17);
         check(handler.insertItem(0,dirt,false).getCount()==17,"Invalid items consumed");
         check(dirt.getCount()==17&&chest.isEmpty(),"Invalid insertion mutated storage/source");

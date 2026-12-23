@@ -16,7 +16,7 @@
     "crafted": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipes": "residenciasaldeoes:crimson_stump"
+        "recipe": "residenciasaldeoes:crimson_stump"
       }
     }
   },
