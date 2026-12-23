@@ -729,19 +729,22 @@ public final class AquaristGameTests {
     public static void aquarium_completes_five_authorized_births_without_sharing_a_queue(GameTestHelper h) {
         var area=new br.com.kraftcity.test.IsolatedGameTestArea(h,BlockPos.ZERO);
         area.include(h.absolutePos(new BlockPos(0,0,0)),h.absolutePos(new BlockPos(36,0,12)));
-        area.whenReady(h,()->exerciseFiveBirths(h));
+        area.whenReady(h,()->exerciseFiveBirths(h,area::release));
     }
 
-    private static void exerciseFiveBirths(GameTestHelper h) {
+    private static void exerciseFiveBirths(GameTestHelper h,Runnable release) {
         var f=fixture(h);
         var other=fixture(h,20);
         tank(f,3);
         tank(other,3);
         // These fixtures drive the breeding action directly. Keep the inactive
-        // workers out of the water so native drowning cannot end the long test.
+        // workers above the roof and the native squid in water throughout the long test.
         for(var resident:List.of(f,other)){
+            var roof=resident.post.pos.above(4);
+            for(var cell:BlockPos.betweenClosed(roof.offset(-2,0,-2),roof.offset(2,0,2)))
+                resident.level.setBlockAndUpdate(cell,Blocks.GLASS.defaultBlockState());
             resident.worker.setNoGravity(true);
-            resident.worker.setPos(Vec3.atBottomCenterOf(resident.post.pos.above(4)));
+            resident.worker.setPos(Vec3.atBottomCenterOf(roof.above()));
         }
         var parent=link(f,0,AquaticSpecies.SQUID);
         var mate=link(f,1,AquaticSpecies.SQUID);
@@ -777,9 +780,12 @@ public final class AquaristGameTests {
         }
         sequence.thenExecute(()->{
             int offspring=f.level.getEntitiesOfClass(Mob.class,AquariumAnimals.territory(f.post.pos),animal ->
-                    animal.getPersistentData().contains("KraftCityAquariumBirthPost")).size();
-            check(offspring==5&&AquariumAnimals.caredFor(f.level,f.post)==2,"Five authorized births altered professional capacity");
-        }).thenSucceed();
+                    animal.isAlive() && animal.getPersistentData().read("KraftCityAquariumBirthPost",
+                            net.minecraft.core.UUIDUtil.CODEC).filter(f.post.id::equals).isPresent()).size();
+            int managed=AquariumAnimals.caredFor(f.level,f.post);
+            check(offspring==5&&managed==2,"Expected five live offspring and two managed parents: "
+                    +offspring+" offspring, "+managed+" managed");
+        }).thenExecute(release).thenSucceed();
     }
 
     @GameTest(structure="residenciasaldeoes:empty",environment="residenciasaldeoes:batch/aquarist_swim",maxTicks=820)

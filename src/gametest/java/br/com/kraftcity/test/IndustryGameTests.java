@@ -1885,35 +1885,35 @@ public final class IndustryGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=650,environment="residenciasaldeoes:batch/kc153_collector_travel")
     public static void collector_walks_to_a_far_drop_at_maximum_area_with_many_candidates(GameTestHelper h){
-        var f=fixture(h,Profession.COLLECTOR,250,post->{});
-        level(f,5,100);
-        check(IndustrialRules.selectSize(f.l,f.s,125),"collector width");
-        for(var floor:BlockPos.betweenClosed(f.p.offset(0,0,-2),f.p.offset(62,0,2))){
-            if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
-        }
-        var tickets=new HashSet<ChunkPos>();
-        for(int dx=0;dx<=64;dx+=8)
-            for(int dz=-2;dz<=22;dz+=8)keepCollectorTestChunk(f,f.p.offset(dx,0,dz),tickets);
-        var targetPos=f.p.east(48).above();
-        var center=Vec3.atBottomCenterOf(targetPos);
-        var target=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x,center.y,center.z,new ItemStack(Items.COBBLESTONE));
-        target.setDeltaMovement(Vec3.ZERO);
-        target.setNoGravity(true);
-        f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
-        h.startSequence().thenWaitUntil(()->check(f.l.isPositionEntityTicking(targetPos),"target chunk did not start ticking"))
-            .thenExecute(()->{
-                check(f.l.addFreshEntity(target)&&count(f,Items.COBBLESTONE)==0,"drop did not start on the floor");
-                for(int i=0;i<220;i++){
-                    var item=loose(f,f.p.offset(52+i%11,1,3+i/11),Items.DIRT);
-                    item.setNoGravity(true);
-                }
-                f.v.setNoAi(false);
-            }).thenWaitUntil(()->check(!target.isAlive()&&count(f,Items.COBBLESTONE)==1
-                &&f.v.distanceToSqr(target.position())<4,"collector did not physically reach the distant drop: "+f.v.position()))
-            .thenExecute(()->{
-                f.v.setNoAi(true);
-                for(var chunk:tickets)f.l.setChunkForced(chunk.x(),chunk.z(),false);
-            }).thenSucceed();
+        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
+        var post=h.absolutePos(new BlockPos(8,252,8));
+        area.include(post.offset(0,0,-2),post.offset(64,0,22));
+        area.whenReady(h,()->{
+            var f=fixture(h,Profession.COLLECTOR,250,unused->{});
+            level(f,5,100);
+            check(IndustrialRules.selectSize(f.l,f.s,125),"collector width");
+            for(var floor:BlockPos.betweenClosed(f.p.offset(0,0,-2),f.p.offset(62,0,2))){
+                if(!floor.equals(f.p))f.l.setBlockAndUpdate(floor,Blocks.STONE.defaultBlockState());
+            }
+            var targetPos=f.p.east(48).above();
+            var center=Vec3.atBottomCenterOf(targetPos);
+            var target=new net.minecraft.world.entity.item.ItemEntity(f.l,center.x,center.y,center.z,new ItemStack(Items.COBBLESTONE));
+            target.setDeltaMovement(Vec3.ZERO);
+            target.setNoGravity(true);
+            f.v.setPos(Vec3.atBottomCenterOf(f.p.east(2).above()));
+            check(f.l.addFreshEntity(target)&&count(f,Items.COBBLESTONE)==0,"drop did not start on the floor");
+            for(int i=0;i<220;i++){
+                var item=loose(f,f.p.offset(52+i%11,1,3+i/11),Items.DIRT);
+                item.setNoGravity(true);
+            }
+            f.v.setNoAi(false);
+            h.startSequence().thenWaitUntil(()->check(!target.isAlive()&&count(f,Items.COBBLESTONE)==1
+                    &&f.v.distanceToSqr(target.position())<4,"collector did not physically reach the distant drop: "+f.v.position()))
+                .thenExecute(()->{
+                    f.v.setNoAi(true);
+                    area.release();
+                }).thenSucceed();
+        });
     }
 
     private static void keepCollectorTestChunk(F f,BlockPos pos,Set<ChunkPos> tickets){
