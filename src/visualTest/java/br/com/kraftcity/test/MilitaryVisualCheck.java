@@ -26,7 +26,7 @@ import net.minecraft.world.phys.*;
 public final class MilitaryVisualCheck {
     private static int transformedNotices,cureNotices,fallNotices,creeperNotices,incorrectDeathNotices;
     @net.minecraftforge.eventbus.api.listener.SubscribeEvent
-    public static void chat(net.minecraftforge.client.event.ClientChatReceivedEvent event){
+    public static void chat(net.minecraftforge.client.event.SystemMessageReceivedEvent event){
         if(!(event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents text))return;
         String rendered=event.getMessage().getString();
         switch(text.getKey()){
@@ -247,7 +247,9 @@ public final class MilitaryVisualCheck {
             if(elapsed==205)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var z=(SoldierZombie)l.getEntity(worker);z.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS,200));player(mc).setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(Items.GOLDEN_APPLE,2));player(mc).setGameMode(net.minecraft.world.level.GameType.SURVIVAL);z.mobInteract(player(mc),InteractionHand.MAIN_HAND);player(mc).setGameMode(net.minecraft.world.level.GameType.CREATIVE);check(z.isConverting()&&player(mc).getMainHandItem().getCount()==1,"Vanilla weakness/apple cure");var tag=br.com.kraftcity.test.ForgeFixtures.saveEntity(z);tag.putInt("ConversionTime",1);ForgeFixtures.loadEntity(z, tag);z.setNoAi(false);});
             if(elapsed==225)mc.getSingleplayerServer().execute(()->{var l=player(mc).level();var s=station(l);check(l.getEntity(worker) instanceof Villager&&s.worker.equals(worker)&&!s.military.getBooleanOr("zombie", false),"Military cure recovery");s.military.putBoolean("visual_passed",true);s.military.putLong("visual_xp",WorkforceData.get(l).progress(worker,Profession.SOLDIER.id()).xp());s.military.putInt("visual_wear",s.equipment.getItem(0).getDamageValue());s.setChanged();if(!Boolean.getBoolean("kraftcity.militaryVisualOnly")&&!Boolean.getBoolean("kraftcity.commerceVisualOnly"))WorkerConversionVisualCheck.prepare(l);finished=true;System.out.println("MILITARY_VANILLA_CURE_PASSED");});
             if(elapsed==240){
-                check(transformedNotices==1&&cureNotices==1&&incorrectDeathNotices==0,"Expected conversion and cure without definitive death");
+                check(transformedNotices==1&&cureNotices==1&&incorrectDeathNotices==0,
+                    "Expected conversion and cure without definitive death: converted="+transformedNotices
+                    +" cured="+cureNotices+" definitive deaths="+incorrectDeathNotices);
                 System.out.println("MILITARY_TRANSFORMATION_CHAT_PASSED");
             }
             if(elapsed>=245)advanceRangedClock(mc,t);

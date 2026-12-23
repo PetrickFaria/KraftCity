@@ -40,10 +40,8 @@ public final class ApiaryBeeFlight {
                 var destination=active.destination;
                 var navigation=bee.getNavigation();
                 if(bee.position().distanceToSqr(destination)<=.16)return;
-                var hit=bee.level().clip(new net.minecraft.world.level.ClipContext(
-                    bee.position().add(0,bee.getBbHeight()/2,0),destination.add(0,bee.getBbHeight()/2,0),
-                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,bee));
-                if(hit.getType()==net.minecraft.world.phys.HitResult.Type.MISS){
+                var movement=destination.subtract(bee.position());
+                if(clearFlight(bee,movement)){
                     navigation.stop();
                     bee.getMoveControl().setWantedPosition(destination.x,destination.y,destination.z,1);
                 }else if(navigation.isDone()){
@@ -52,6 +50,14 @@ public final class ApiaryBeeFlight {
             }
             @Override public void stop(){bee.getNavigation().stop();}
         });
+    }
+
+    private static boolean clearFlight(Bee bee,Vec3 movement){
+        var body=bee.getBoundingBox();
+        for(var shape:bee.level().getBlockCollisions(bee,body.expandTowards(movement))){
+            if(body.collidedAlongVector(movement,shape.toAabbs()))return false;
+        }
+        return true;
     }
 
     static void lure(Bee bee,Villager worker,AABB area){

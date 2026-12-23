@@ -142,6 +142,8 @@ public final class MilitaryGameTests {
 
     private static void exerciseSkeletonRetreat(GameTestHelper h,boolean shielded,BlockPos offset){
         var isolated=new IsolatedGameTestArea(h,offset);
+        var post=h.absolutePos(new BlockPos(8,38,8)).offset(offset);
+        isolated.include(post.offset(-12,0,-12),post.offset(15,0,5));
         isolated.whenReady(h,()->{
             var f=fixture(h,38,isolated.offset);
             for(var cell:BlockPos.betweenClosed(f.p.offset(-12,0,-12),f.p.offset(15,0,5)))
@@ -204,9 +206,13 @@ public final class MilitaryGameTests {
 
     private static void fireSkeletonArrow(F fixture,Skeleton skeleton){
         var arrow=new Arrow(fixture.l,skeleton,new ItemStack(Items.ARROW),null);
-        var aim=fixture.v.position().add(0,1.25,0).subtract(arrow.position());
+        float speed=2.4F;
+        double flightTicks=arrow.position().distanceTo(fixture.v.position())/speed;
+        var movement=fixture.v.getDeltaMovement().multiply(1,0,1).scale(flightTicks);
+        var hit=fixture.v.position().add(movement).add(0,1.1+.025*flightTicks*flightTicks,0);
+        var aim=hit.subtract(arrow.position());
         arrow.setBaseDamage(3);
-        arrow.shoot(aim.x,aim.y,aim.z,2.4F,0);
+        arrow.shoot(aim.x,aim.y,aim.z,speed,0);
         check(fixture.l.addFreshEntity(arrow),"Could not launch the skeleton's arrow");
     }
 

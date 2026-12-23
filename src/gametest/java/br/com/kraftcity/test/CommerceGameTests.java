@@ -1212,32 +1212,28 @@ public final class CommerceGameTests {
 
     @GameTest(structure="residenciasaldeoes:empty",maxTicks=360,environment="residenciasaldeoes:batch/shepherd_distance_selection")
     public static void industry_withdraws_only_at_eligible_supply_distances(GameTestHelper h) {
-        var area=new IsolatedGameTestArea(h,BlockPos.ZERO);
-        area.whenReady(h,()->{
-            try {
-                checkSupplyDistances(h,Profession.SHEPHERD);
-            } finally {
-                area.release();
-            }
-        });
+        checkSupplyDistances(h,Profession.SHEPHERD);
     }
 
     private static void checkSupplyDistances(GameTestHelper h,Profession job) {
-        boolean industrial=job==Profession.SHEPHERD;
-        var f=industrial?industrialSource(h,fixture(h,Profession.BAKER,80),job):fixture(h,job,80);
-        level(f,5,100);
         int[] distances={20,50,80,99,100,101,150,250};
-        var tickets=new HashSet<ChunkPos>();
+        var area=new IsolatedGameTestArea(h,new BlockPos(131072,0,20480+1024*job.ordinal()));
+        var requester=h.absolutePos(new BlockPos(8,82,8)).offset(area.offset);
+        if(job==Profession.SHEPHERD)requester=requester.east(6);
+        for(int distance:distances)area.include(requester.east(distance),requester.east(distance).south(3));
+        area.whenReady(h,()->exerciseSupplyDistances(h,job,distances,area));
+    }
+
+    private static void exerciseSupplyDistances(GameTestHelper h,Profession job,int[] distances,IsolatedGameTestArea area) {
+        boolean industrial=job==Profession.SHEPHERD;
+        var merchant=fixture(h,industrial?Profession.BAKER:job,80,area.offset);
+        var f=industrial?industrialSource(h,merchant,job):merchant;
+        level(f,5,100);
         var stocks=new ArrayList<BarrelBlockEntity>();
         var items=new ArrayList<Item>();
         for(int index=0;index<distances.length;index++){
             var pos=f.p.east(distances[index]);
             var supplierPos=pos.south(3);
-            for(var cell:List.of(pos,pos.south(),supplierPos)){
-                var chunk=ChunkPos.containing(cell);
-                if(f.l.setChunkForced(chunk.x(),chunk.z(),true))tickets.add(chunk);
-                f.l.getChunk(chunk.x(),chunk.z());
-            }
             f.l.setBlock(pos.south().below(),Blocks.STONE.defaultBlockState(),3);
             f.l.setBlock(pos.south(),Blocks.AIR.defaultBlockState(),3);
             f.l.setBlock(pos.south().above(),Blocks.AIR.defaultBlockState(),3);
@@ -1290,7 +1286,7 @@ public final class CommerceGameTests {
         }
         sequence.thenExecute(()->{
             if(job==Profession.BAKER)check(BakerWork.collected(f.l,f.v)==5,"Incorrect cumulative wheat tally");
-            for(var chunk:tickets)f.l.setChunkForced(chunk.x(),chunk.z(),false);
+            area.release();
         }).thenSucceed();
     }
 

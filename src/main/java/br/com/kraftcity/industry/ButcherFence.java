@@ -692,7 +692,7 @@ final class ButcherFence {
 
     private static boolean clearGateForClosing(ServerLevel level,EmploymentData.Station station,Villager worker,BlockPos gate){
         if(worker.distanceToSqr(Vec3.atCenterOf(gate))>4||!level.hasChunkAt(gate))return false;
-        if(station.profession==Profession.BREEDER&&!worker.getNavigation().isDone())return false;
+        if(station.profession==Profession.BREEDER&&!worker.getNavigation().isDone()&&!worker.horizontalCollision)return false;
         var state=level.getBlockState(gate);
         if(!(state.getBlock() instanceof FenceGateBlock))return false;
         var closed=state.setValue(FenceGateBlock.OPEN,false).getCollisionShape(level,gate);

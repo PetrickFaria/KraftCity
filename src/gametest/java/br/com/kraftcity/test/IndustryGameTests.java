@@ -4574,7 +4574,10 @@ public final class IndustryGameTests {
                     f.v.setNoAi(false);
                 }).thenWaitUntil(()->check(area.contains(oldCow.position())&&area.contains(oldHen.position()),
                     "The breeder did not retrieve both escaped animals: "+oldCow.position()+" / "+oldHen.position()))
-                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),"Recovery left the gate open"))
+                .thenWaitUntil(()->check(!f.l.getBlockState(gate).getValue(FenceGateBlock.OPEN),
+                    "Recovery left the gate open: worker="+f.v.position()+" cow="+oldCow.position()+" hen="+oldHen.position()
+                    +" route="+f.v.getNavigation().getTargetPos()
+                    +" leased="+br.com.kraftcity.employment.WorkerGates.leasedBy(f.l,gate,f.v.getUUID())))
                 .thenExecute(()->{
                     check(h.getTick()<=600,"The two separate gate crossings did not finish within the recovery window");
                     var recoveredGate=f.l.getBlockState(gate);
