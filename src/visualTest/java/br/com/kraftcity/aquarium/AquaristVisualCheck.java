@@ -145,6 +145,8 @@ public final class AquaristVisualCheck {
         if (++ticks == 1) {
             server.execute(() -> {
                 var player = server.getPlayerList().getPlayer(viewer);
+                // Hold the viewer in reach while a new chunk finishes building on the client.
+                server.overworld().setBlockAndUpdate(BlockPos.containing(nearPost).below(), Blocks.STONE.defaultBlockState());
                 check(player.teleportTo(server.overworld(), nearPost.x, nearPost.y, nearPost.z, java.util.Set.of(),
                     111, 12, true), "Could not move the client to the aquarium fixture");
             });
