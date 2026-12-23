@@ -139,6 +139,10 @@ def generateGameTestDefinitions = tasks.register('generateGameTestDefinitions') 
             if (name == 'aquarist_five_births') {
                 settings.add([type: 'minecraft:game_rules', rules: ['minecraft:advance_time': false, 'minecraft:advance_weather': false]])
             }
+            if (name == 'farmer_replant_preflight') {
+                // The neighboring crop and soil are intentionally compared by exact state.
+                settings.add([type: 'minecraft:game_rules', rules: ['minecraft:random_tick_speed': 0]])
+            }
             if (residenceResets.contains(name)) settings.add([type: 'residenciasaldeoes:clear_residence_fixture'])
             def environment = [type: 'minecraft:all_of', definitions: settings]
             new File(batches, "${name}.json").setText(groovy.json.JsonOutput.toJson(environment) + '\n', 'UTF-8')
