@@ -1,5 +1,6 @@
 package br.com.kraftcity.client;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.lang.reflect.Method;
 import net.neoforged.fml.ModList;
 
@@ -17,6 +18,17 @@ public final class ShaderPasses {
             return (boolean) IRIS.shadowPass().invoke(IRIS.api());
         } catch (ReflectiveOperationException | LinkageError unavailable) {
             return true;
+        }
+    }
+
+    public static void registerPositionColorPipeline(RenderPipeline pipeline) {
+        if (IRIS == null) return;
+        try {
+            var program = Class.forName("net.irisshaders.iris.api.v0.IrisProgram");
+            IRIS.shadowPass().getDeclaringClass().getMethod("assignPipeline", RenderPipeline.class, program)
+                    .invoke(IRIS.api(), pipeline, program.getField("BASIC").get(null));
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            com.mojang.logging.LogUtils.getLogger().debug("Iris cannot register the KraftCity position-color pipeline", unavailable);
         }
     }
 

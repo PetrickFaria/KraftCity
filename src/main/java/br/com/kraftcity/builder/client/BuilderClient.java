@@ -4,13 +4,17 @@ import net.neoforged.fml.common.EventBusSubscriber;
 
 import br.com.kraftcity.builder.*;
 import java.util.*;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.LevelRenderState;
 import net.minecraft.util.ARGB;
@@ -65,6 +69,17 @@ public final class BuilderClient {
     private static int groupCursor;
     private static AABB groupBounds;
     private static final float PROJECTION_OPACITY = .50F;
+    private static final RenderPipeline PROGRESS_PIPELINE = RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+            .withLocation(net.minecraft.resources.Identifier.fromNamespaceAndPath("residenciasaldeoes", "pipeline/builder_progress")).withCull(false).build();
+    private static final RenderType PROGRESS_LAYER = RenderType.create("kraftcity_builder_progress",
+            RenderSetup.builder(PROGRESS_PIPELINE).sortOnUpload().createRenderSetup());
+
+    @SubscribeEvent
+    public static void registerProgressPipeline(RegisterRenderPipelinesEvent event) {
+        event.registerPipeline(PROGRESS_PIPELINE);
+        br.com.kraftcity.client.ShaderPasses.registerPositionColorPipeline(PROGRESS_PIPELINE);
+    }
+
     private static List<CompoundTag> jobs=List.of();private static final Map<Integer,Long> WORKING=new HashMap<>();
     private static String jobsDimension="";
     private static final Map<Integer,Component> MISSING=new HashMap<>();
@@ -457,7 +472,7 @@ public final class BuilderClient {
             collector.submitText(pose,-mc.font.width(name)/2F,-12,name,false,Font.DisplayMode.NORMAL,15728880,0xFFFFFFFF,0x70203040,0);
             collector.submitText(pose,left,0,progress,false,Font.DisplayMode.NORMAL,15728880,0xFFA0EEA0,0x70203040,0);
             float barLeft=left+progressWidth+4;
-            collector.submitCustomGeometry(pose,RenderTypes.debugQuads(),(at,out)->{
+            collector.submitCustomGeometry(pose,PROGRESS_LAYER,(at,out)->{
                 progressRect(at,out,barLeft,1,barLeft+barWidth,8,0xFF385A40);
                 progressRect(at,out,barLeft+1,2,barLeft+barWidth-1,7,0xFF212820);
                 if(percent>0)progressRect(at,out,barLeft+1,2,barLeft+1+(barWidth-2)*percent/100F,7,0xFF53DC68);
