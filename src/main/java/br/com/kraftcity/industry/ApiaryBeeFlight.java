@@ -5,6 +5,7 @@ import java.util.EnumSet;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -21,6 +22,7 @@ public final class ApiaryBeeFlight {
     static void install(Bee bee){
         if(INSTALLED.put(bee,Boolean.TRUE)!=null)return;
         bee.getGoalSelector().addGoal(0,new Goal(){
+            private Vec3 detour;
             {setFlags(EnumSet.of(Flag.MOVE));}
             @Override public boolean canUse(){
                 var lure=LURES.get(bee);
@@ -32,7 +34,7 @@ public final class ApiaryBeeFlight {
             }
             @Override public boolean canContinueToUse(){return canUse();}
             @Override public boolean requiresUpdateEveryTick(){return true;}
-            @Override public void start(){follow();}
+            @Override public void start(){detour=null;follow();}
             @Override public void tick(){if(bee.tickCount%5==0)follow();}
             private void follow(){
                 var active=LURES.get(bee);
@@ -40,24 +42,48 @@ public final class ApiaryBeeFlight {
                 var destination=active.destination;
                 var navigation=bee.getNavigation();
                 if(bee.position().distanceToSqr(destination)<=.16)return;
+                var body=bee.getBoundingBox();
                 var movement=destination.subtract(bee.position());
-                if(clearFlight(bee,movement)){
+                if(detour!=null&&bee.position().distanceToSqr(detour)>.08
+                        &&clearFlight(bee,body,detour.subtract(bee.position()))){
+                    bee.getMoveControl().setWantedPosition(detour.x,detour.y,detour.z,1);
+                    return;
+                }
+                detour=null;
+                if(clearFlight(bee,body,movement)){
                     navigation.stop();
                     bee.getMoveControl().setWantedPosition(destination.x,destination.y,destination.z,1);
                 }else if(navigation.isDone()){
-                    navigation.moveTo(destination.x,destination.y,destination.z,1.05);
+                    detour=clearDetour(bee,body,movement);
+                    if(detour!=null){
+                        bee.getMoveControl().setWantedPosition(detour.x,detour.y,detour.z,1);
+                    }else{
+                        navigation.moveTo(destination.x,destination.y,destination.z,1.05);
+                    }
                 }
             }
             @Override public void stop(){bee.getNavigation().stop();}
         });
     }
 
-    private static boolean clearFlight(Bee bee,Vec3 movement){
-        var body=bee.getBoundingBox();
+    private static boolean clearFlight(Bee bee,AABB body,Vec3 movement){
         for(var shape:bee.level().getBlockCollisions(bee,body.expandTowards(movement))){
             if(body.collidedAlongVector(movement,shape.toAabbs()))return false;
         }
         return true;
+    }
+
+    private static Vec3 clearDetour(Bee bee,AABB body,Vec3 movement){
+        // Block navigation may end at an obstacle's corner. Try a nearby
+        // waypoint with enough clearance for the bee on both flight segments.
+        for(int distance=1;distance<=2;distance++){
+            for(var direction:Direction.values()){
+                var turn=Vec3.atLowerCornerOf(direction.getUnitVec3i()).scale(distance);
+                if(clearFlight(bee,body,turn)&&clearFlight(bee,body.move(turn),movement.subtract(turn)))
+                    return bee.position().add(turn);
+            }
+        }
+        return null;
     }
 
     static void lure(Bee bee,Villager worker,AABB area){
